@@ -400,10 +400,10 @@ export function PartyHub({
                             kind === "chess" ||
                             kind === "backgammon" ||
                             kind === "shed") && (
-                        <p className="mx-auto max-w-xl text-center text-sm text-muted-foreground">
-                            {t(`party.rules.${kind}`)}
-                        </p>
-                    )}
+                            <p className="mx-auto max-w-xl text-center text-sm text-muted-foreground">
+                                {t(`party.rules.${kind}`)}
+                            </p>
+                        )}
                     <p role="alert" className="text-sm text-danger">
                         {error && t(`party.errors.${error}`)}
                     </p>
@@ -420,14 +420,14 @@ export function PartyHub({
                 <>
                     {together ? (
                         policy === "host" && (
-                        <label className="flex items-center gap-3 text-sm">
-                            <Switch
-                                checked={guests}
-                                onChange={setGuests}
-                                aria-label={t("party.guests")}
-                            />
-                            {t("party.guests")}
-                        </label>
+                            <label className="flex items-center gap-3 text-sm">
+                                <Switch
+                                    checked={guests}
+                                    onChange={setGuests}
+                                    aria-label={t("party.guests")}
+                                />
+                                {t("party.guests")}
+                            </label>
                         )
                     ) : (
                         <p className="text-sm text-muted-foreground">{t("party.togetherDenied")}</p>
@@ -469,84 +469,86 @@ export function PartyHub({
                         />
                     ) : (
                         <>
-                        {kind === "trivia" && (
-                            <OwnQuestions value={ownQuiz} onChange={setOwnQuiz} />
-                        )}
-                        <ul className="grid gap-4 sm:grid-cols-2">
-                            {modes.map((mode) => {
-                                const Icon = ICONS[mode];
-                                const shared = mode === "screen" || mode === "online";
-                                return (
-                                    <li
-                                        key={mode}
-                                        className="kit-rise kit-lift min-w-0 rounded-lg"
-                                        style={{ animationDelay: `${modes.indexOf(mode) * 70}ms` }}
-                                    >
-                                        <Card
-                                            className="h-full cursor-pointer"
-                                            onClick={(event) => {
-                                                // A click on the card, not on one of its controls
-                                                const target = event.target as HTMLElement;
-                                                if (target.closest(CONTROLS)) return;
-                                                if (shared && (!together || busy)) return;
-                                                choose(mode);
+                            {kind === "trivia" && (
+                                <OwnQuestions value={ownQuiz} onChange={setOwnQuiz} />
+                            )}
+                            <ul className="grid gap-4 sm:grid-cols-2">
+                                {modes.map((mode) => {
+                                    const Icon = ICONS[mode];
+                                    const shared = mode === "screen" || mode === "online";
+                                    return (
+                                        <li
+                                            key={mode}
+                                            className="kit-rise kit-lift min-w-0 rounded-lg"
+                                            style={{
+                                                animationDelay: `${modes.indexOf(mode) * 70}ms`
                                             }}
                                         >
-                                            <CardBody className="flex h-full min-w-0 flex-col items-start gap-3">
-                                                <span
-                                                    className="flex h-12 w-12 items-center justify-center rounded-xl text-white"
-                                                    style={{ background: ACCENTS[kind] }}
-                                                >
-                                                    <Icon className="h-7 w-7" aria-hidden />
-                                                </span>
-                                                <p className="font-medium">
-                                                    {t(`party.modes.${mode}.title`)}
-                                                </p>
-                                                <p className="flex-1 text-sm text-muted-foreground">
-                                                    {t(`party.modes.${mode}.body`)}
-                                                </p>
-                                                {mode === "computer" && kind !== "chess" && (
-                                                    <SegmentedControl
-                                                        value={level}
-                                                        onValueChange={(value) =>
-                                                            setLevel(value as Level)
-                                                        }
-                                                        options={[
-                                                            {
-                                                                value: "easy",
-                                                                label: t("party.easy")
-                                                            },
-                                                            {
-                                                                value: "hard",
-                                                                label: t("party.hard")
-                                                            }
-                                                        ]}
-                                                    />
-                                                )}
-                                                <div className="flex max-w-full flex-wrap gap-2">
-                                                    <Button
-                                                        size="lg"
-                                                        disabled={shared && (!together || busy)}
-                                                        onClick={() => choose(mode)}
+                                            <Card
+                                                className="h-full cursor-pointer"
+                                                onClick={(event) => {
+                                                    // A click on the card, not on one of its controls
+                                                    const target = event.target as HTMLElement;
+                                                    if (target.closest(CONTROLS)) return;
+                                                    if (shared && (!together || busy)) return;
+                                                    choose(mode);
+                                                }}
+                                            >
+                                                <CardBody className="flex h-full min-w-0 flex-col items-start gap-3">
+                                                    <span
+                                                        className="flex h-12 w-12 items-center justify-center rounded-xl text-white"
+                                                        style={{ background: ACCENTS[kind] }}
                                                     >
-                                                        {t("play")}
-                                                    </Button>
-                                                    {mode === "solo" && kind === "memory" && (
+                                                        <Icon className="h-7 w-7" aria-hidden />
+                                                    </span>
+                                                    <p className="font-medium">
+                                                        {t(`party.modes.${mode}.title`)}
+                                                    </p>
+                                                    <p className="flex-1 text-sm text-muted-foreground">
+                                                        {t(`party.modes.${mode}.body`)}
+                                                    </p>
+                                                    {mode === "computer" && kind !== "chess" && (
+                                                        <SegmentedControl
+                                                            value={level}
+                                                            onValueChange={(value) =>
+                                                                setLevel(value as Level)
+                                                            }
+                                                            options={[
+                                                                {
+                                                                    value: "easy",
+                                                                    label: t("party.easy")
+                                                                },
+                                                                {
+                                                                    value: "hard",
+                                                                    label: t("party.hard")
+                                                                }
+                                                            ]}
+                                                        />
+                                                    )}
+                                                    <div className="flex max-w-full flex-wrap gap-2">
                                                         <Button
                                                             size="lg"
-                                                            variant="outline"
-                                                            onClick={() => setMapping(true)}
+                                                            disabled={shared && (!together || busy)}
+                                                            onClick={() => choose(mode)}
                                                         >
-                                                            {t("party.memory.levels.title")}
+                                                            {t("play")}
                                                         </Button>
-                                                    )}
-                                                </div>
-                                            </CardBody>
-                                        </Card>
-                                    </li>
-                                );
-                            })}
-                        </ul>
+                                                        {mode === "solo" && kind === "memory" && (
+                                                            <Button
+                                                                size="lg"
+                                                                variant="outline"
+                                                                onClick={() => setMapping(true)}
+                                                            >
+                                                                {t("party.memory.levels.title")}
+                                                            </Button>
+                                                        )}
+                                                    </div>
+                                                </CardBody>
+                                            </Card>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
                         </>
                     )}
                     {together && hasTv && (

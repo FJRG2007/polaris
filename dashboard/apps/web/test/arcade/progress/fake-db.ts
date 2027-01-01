@@ -80,7 +80,10 @@ function table(rows: Row[], unique: readonly string[] = []) {
             return { ...made };
         },
         update: async ({ where, data }: any) =>
-            apply(rows.find((row) => matches(row, where))!, data)
+            apply(
+                rows.find((row) => matches(row, where))!,
+                data
+            )
     };
 }
 

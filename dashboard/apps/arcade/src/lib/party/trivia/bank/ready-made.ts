@@ -22,11 +22,18 @@ function shuffled<T>(items: readonly T[], random: () => number): T[] {
 
 /** `count` questions, as evenly from each category as they last, easier ones
  *  first, each with its options shuffled. */
-export function readyQuiz(locale: string | undefined, wish: ReadyQuiz, random: () => number = Math.random): Quiz {
+export function readyQuiz(
+    locale: string | undefined,
+    wish: ReadyQuiz,
+    random: () => number = Math.random
+): Quiz {
     const bank = localeBank(locale);
     const pools = wish.categories.map((category) =>
         shuffled(bank[category], random).flatMap((stored): (Question & { level: number })[] => {
-            const order = shuffled(stored.options.map((_, index) => index), random);
+            const order = shuffled(
+                stored.options.map((_, index) => index),
+                random
+            );
             const asked = questionSchema.safeParse({
                 text: stored.question,
                 options: order.map((index) => stored.options[index]!),
@@ -38,8 +45,13 @@ export function readyQuiz(locale: string | undefined, wish: ReadyQuiz, random: (
         })
     );
     const picked: (Question & { level: number })[] = [];
-    for (let round = 0; picked.length < wish.count && pools.some((pool) => pool.length > round); round++)
-        for (const pool of pools) if (pool[round] && picked.length < wish.count) picked.push(pool[round]!);
+    for (
+        let round = 0;
+        picked.length < wish.count && pools.some((pool) => pool.length > round);
+        round++
+    )
+        for (const pool of pools)
+            if (pool[round] && picked.length < wish.count) picked.push(pool[round]!);
     const questions = shuffled(picked, random)
         .sort((a, b) => a.level - b.level)
         .map(({ level: _level, ...question }) => question);

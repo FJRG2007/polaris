@@ -20,7 +20,15 @@ import { findGame } from "../games/registry";
 import { hostUi } from "@polaris/app-host/client";
 import { useEffect, useRef, useState } from "react";
 import { Expand, Shrink, UserPlus, Users, X } from "lucide-react";
-import { clearWindowControls, Dialog, windowControlsBand, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@polaris/ui";
+import {
+    clearWindowControls,
+    Dialog,
+    windowControlsBand,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle
+} from "@polaris/ui";
 
 type InviteAccess = { ok: true } | { ok: false; reason: "denied" | "missing" };
 
@@ -147,7 +155,8 @@ export function GamePlayer({
                         <button
                             type="button"
                             onClick={() => {
-                                if (fullscreen) void document.exitFullscreen().catch(() => undefined);
+                                if (fullscreen)
+                                    void document.exitFullscreen().catch(() => undefined);
                                 else void stage.current?.requestFullscreen().catch(() => undefined);
                             }}
                             aria-pressed={fullscreen}

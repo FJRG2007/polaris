@@ -116,8 +116,7 @@ export function soundsFor(prev: MatchView, next: MatchView, shared = false): Sfx
     const told = prev.memory?.last ?? prev.mines?.last ?? prev.sudoku?.last;
     if (next.backgammon && prev.backgammon && next.backgammon.seq > prev.backgammon.seq)
         sounds.push(GAMMON_SOUNDS[next.backgammon.event]!);
-    if (puzzle && puzzle.seq !== told?.seq)
-        sounds.push(PUZZLE_SOUNDS[puzzle.event]!);
+    if (puzzle && puzzle.seq !== told?.seq) sounds.push(PUZZLE_SOUNDS[puzzle.event]!);
     if (next.race && prev.race && next.race.ply > prev.race.ply)
         for (const event of next.race.events) {
             const sound = RACE_SOUNDS[event];

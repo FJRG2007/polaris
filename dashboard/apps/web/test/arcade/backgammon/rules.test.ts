@@ -39,10 +39,7 @@ const faces = (...values: number[]) => {
 describe("moving", () => {
     it("starts with fifteen a side, 167 pips and different opening dice", () => {
         for (const seed of ["a", "b", "c", "d"]) {
-            const state = rules.startBackgammon(
-                parseRules("backgammon", {})!,
-                seeded(seed)
-            );
+            const state = rules.startBackgammon(parseRules("backgammon", {})!, seeded(seed));
             for (const each of state.sides) {
                 expect(rules.borneOff(each)).toBe(0);
                 expect(rules.pipCount(each)).toBe(167);
@@ -160,7 +157,12 @@ describe("the cube and the score", () => {
         expect(rules.mayDouble({ ...next, step: "roll" }, next.turn)).toBe(false);
         // The game after it has the cube again
         const after = rules.roll(
-            { ...next, step: "between", result: { winner: 1, points: 1, kind: "single" }, score: [4, 1] },
+            {
+                ...next,
+                step: "between",
+                result: { winner: 1, points: 1, kind: "single" },
+                score: [4, 1]
+            },
             0,
             faces(3, 1)
         )!;
@@ -168,7 +170,10 @@ describe("the cube and the score", () => {
     });
 
     it("leaves the cube out of a single point match", () => {
-        const state = rules.startBackgammon(parseRules("backgammon", { points: "1" })!, seeded("x"));
+        const state = rules.startBackgammon(
+            parseRules("backgammon", { points: "1" })!,
+            seeded("x")
+        );
         expect(state.useCube).toBe(false);
     });
 });

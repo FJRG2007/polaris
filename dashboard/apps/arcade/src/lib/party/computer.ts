@@ -86,7 +86,9 @@ export function computerAction(match: engine.Match, seat: number, level: ai.Leve
             ? botMove(match.backgammon, seat, level, Math.random)
             : null;
     if (match.phase === "placing")
-        return match.fleets[seat] ? null : { type: "place", ships: randomFleet(Math.random, match.rules) };
+        return match.fleets[seat]
+            ? null
+            : { type: "place", ships: randomFleet(Math.random, match.rules) };
     if (match.phase !== "playing" || match.turn !== seat) return null;
     if (isBoardKind(match.kind))
         return match.position

@@ -152,11 +152,19 @@ export function drawArena(
     context.beginPath();
     const left = Math.max(0, camX - width / scale);
     const top = Math.max(0, camY - height / scale);
-    for (let x = Math.ceil(left / 200) * 200; x <= Math.min(scene.size, camX + width / scale); x += 200) {
+    for (
+        let x = Math.ceil(left / 200) * 200;
+        x <= Math.min(scene.size, camX + width / scale);
+        x += 200
+    ) {
         context.moveTo(x, 0);
         context.lineTo(x, scene.size);
     }
-    for (let y = Math.ceil(top / 200) * 200; y <= Math.min(scene.size, camY + height / scale); y += 200) {
+    for (
+        let y = Math.ceil(top / 200) * 200;
+        y <= Math.min(scene.size, camY + height / scale);
+        y += 200
+    ) {
         context.moveTo(0, y);
         context.lineTo(scene.size, y);
     }

@@ -83,7 +83,10 @@ export function useControls({
             if (target?.closest('input, textarea, select, [role="dialog"]')) return;
             const key = event.key.toLowerCase();
             if (key === "escape" || key === "p") return menu.current();
-            if (arena && (key === " " || key === "e" || (key === "enter" && !target?.closest("button")))) {
+            if (
+                arena &&
+                (key === " " || key === "e" || (key === "enter" && !target?.closest("button")))
+            ) {
                 event.preventDefault();
                 if (!event.repeat) act(0, key === "e" ? "eject" : "split");
                 return;

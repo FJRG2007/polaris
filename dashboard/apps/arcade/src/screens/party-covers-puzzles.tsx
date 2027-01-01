@@ -21,7 +21,10 @@ export function MemoryCover() {
                         {up ? (
                             <>
                                 <circle cx="25" cy="36" r="15" fill="#f97316" />
-                                <path d="M12 30 L12 14 L22 24Z M38 30 L38 14 L28 24Z" fill="#f97316" />
+                                <path
+                                    d="M12 30 L12 14 L22 24Z M38 30 L38 14 L28 24Z"
+                                    fill="#f97316"
+                                />
                                 <circle cx="20" cy="34" r="2.5" fill="#0f172a" />
                                 <circle cx="30" cy="34" r="2.5" fill="#0f172a" />
                             </>
@@ -38,13 +41,7 @@ export function MemoryCover() {
     );
 }
 
-const FIELD = [
-    "1-F-----",
-    "1221----",
-    " 01*----",
-    " 0112---",
-    "00  1221"
-];
+const FIELD = ["1-F-----", "1221----", " 01*----", " 0112---", "00  1221"];
 
 export function MinesCover() {
     return (
@@ -60,9 +57,19 @@ export function MinesCover() {
                     const open = cell !== "-" && cell !== "F";
                     return (
                         <g key={`${x}-${y}`} transform={`translate(${32 + x * 32} ${10 + y * 32})`}>
-                            <rect width="29" height="29" rx="5" fill={open ? "#ecfdf5" : "#14b8a6"} />
+                            <rect
+                                width="29"
+                                height="29"
+                                rx="5"
+                                fill={open ? "#ecfdf5" : "#14b8a6"}
+                            />
                             {cell === "F" && (
-                                <path d="M11 6 V23 M11 7 L22 11 L11 16Z" stroke="#be123c" strokeWidth="2.5" fill="#be123c" />
+                                <path
+                                    d="M11 6 V23 M11 7 L22 11 L11 16Z"
+                                    stroke="#be123c"
+                                    strokeWidth="2.5"
+                                    fill="#be123c"
+                                />
                             )}
                             {cell === "*" && <circle cx="14.5" cy="14.5" r="8" fill="#0f172a" />}
                             {(cell === "1" || cell === "2") && (
@@ -86,13 +93,7 @@ export function MinesCover() {
     );
 }
 
-const SUDOKU = [
-    "53..7....",
-    "6..195...",
-    ".98....6.",
-    "8...6...3",
-    "4..8.3..1"
-];
+const SUDOKU = ["53..7....", "6..195...", ".98....6.", "8...6...3", "4..8.3..1"];
 
 export function SudokuCover() {
     return (

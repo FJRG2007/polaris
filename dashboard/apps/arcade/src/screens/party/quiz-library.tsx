@@ -112,99 +112,102 @@ export function QuizLibrary({
         );
     return (
         <div className="flex min-w-0 flex-col gap-6">
-        <ReadyQuizzes
-            together={together}
-            busy={busy}
-            onOpen={(play, ready) => onOpen(play, { ready })}
-            onLocal={(ready) => void fetchReady(ready)}
-        />
-        <section className="flex min-w-0 flex-col gap-3">
-            {confirmNode}
-            <div className="flex flex-wrap items-center gap-3">
-                <h2 className="min-w-0 flex-[1_1_12rem] font-semibold">{t("party.quizzes")}</h2>
-                <Button onClick={() => setEditing({ id: null, quiz: null })}>
-                    <Plus className="h-4 w-4" aria-hidden />
-                    {t("party.newQuiz")}
-                </Button>
-            </div>
-            <p role="alert" className="text-sm text-danger">
-                {error && t(`party.errors.${error}`)}
-            </p>
-            {quizzes === null && !error && <Skeleton aria-busy="true" className="h-24 w-full" />}
-            {quizzes?.length === 0 && (
-                <p className="text-sm text-muted-foreground">{t("party.noQuizzes")}</p>
-            )}
-            <ul className="flex flex-col gap-3">
-                {quizzes?.map((summary) => (
-                    <li key={summary.id}>
-                        <Card>
-                            <CardBody className="flex min-w-0 flex-wrap items-center gap-2">
-                                <p
-                                    className="min-w-0 flex-[1_1_12rem] truncate font-medium"
-                                    title={summary.title}
-                                >
-                                    {summary.title}
-                                </p>
-                                <Button
-                                    size="sm"
-                                    disabled={!together || busy}
-                                    title={t("party.modes.screen.body")}
-                                    onClick={() => onOpen(false, { quizId: summary.id })}
-                                >
-                                    <Tv className="h-4 w-4" aria-hidden />
-                                    {t("party.modes.screen.title")}
-                                </Button>
-                                <Button
-                                    size="sm"
-                                    variant="outline"
-                                    disabled={!together || busy}
-                                    title={t("party.modes.online.body")}
-                                    onClick={() => onOpen(true, { quizId: summary.id })}
-                                >
-                                    <MonitorSmartphone className="h-4 w-4" aria-hidden />
-                                    {t("party.modes.online.title")}
-                                </Button>
-                                <Button
-                                    size="sm"
-                                    variant="outline"
-                                    title={t("party.modes.local.body")}
-                                    onClick={() =>
-                                        void fetchQuiz(summary.id).then(
-                                            (quiz) => quiz && setSeating(quiz)
-                                        )
-                                    }
-                                >
-                                    <Users className="h-4 w-4" aria-hidden />
-                                    {t("party.modes.local.title")}
-                                </Button>
-                                <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    aria-label={t("party.edit")}
-                                    title={t("party.edit")}
-                                    onClick={() =>
-                                        void fetchQuiz(summary.id).then(
-                                            (quiz) => quiz && setEditing({ id: summary.id, quiz })
-                                        )
-                                    }
-                                >
-                                    <Pencil className="h-4 w-4" aria-hidden />
-                                </Button>
-                                <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    aria-label={t("party.delete")}
-                                    title={t("party.delete")}
-                                    onClick={() => void remove(summary)}
-                                >
-                                    <Trash2 className="h-4 w-4" aria-hidden />
-                                </Button>
-                            </CardBody>
-                        </Card>
-                    </li>
-                ))}
-            </ul>
-        </section>
+            <ReadyQuizzes
+                together={together}
+                busy={busy}
+                onOpen={(play, ready) => onOpen(play, { ready })}
+                onLocal={(ready) => void fetchReady(ready)}
+            />
+            <section className="flex min-w-0 flex-col gap-3">
+                {confirmNode}
+                <div className="flex flex-wrap items-center gap-3">
+                    <h2 className="min-w-0 flex-[1_1_12rem] font-semibold">{t("party.quizzes")}</h2>
+                    <Button onClick={() => setEditing({ id: null, quiz: null })}>
+                        <Plus className="h-4 w-4" aria-hidden />
+                        {t("party.newQuiz")}
+                    </Button>
+                </div>
+                <p role="alert" className="text-sm text-danger">
+                    {error && t(`party.errors.${error}`)}
+                </p>
+                {quizzes === null && !error && (
+                    <Skeleton aria-busy="true" className="h-24 w-full" />
+                )}
+                {quizzes?.length === 0 && (
+                    <p className="text-sm text-muted-foreground">{t("party.noQuizzes")}</p>
+                )}
+                <ul className="flex flex-col gap-3">
+                    {quizzes?.map((summary) => (
+                        <li key={summary.id}>
+                            <Card>
+                                <CardBody className="flex min-w-0 flex-wrap items-center gap-2">
+                                    <p
+                                        className="min-w-0 flex-[1_1_12rem] truncate font-medium"
+                                        title={summary.title}
+                                    >
+                                        {summary.title}
+                                    </p>
+                                    <Button
+                                        size="sm"
+                                        disabled={!together || busy}
+                                        title={t("party.modes.screen.body")}
+                                        onClick={() => onOpen(false, { quizId: summary.id })}
+                                    >
+                                        <Tv className="h-4 w-4" aria-hidden />
+                                        {t("party.modes.screen.title")}
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={!together || busy}
+                                        title={t("party.modes.online.body")}
+                                        onClick={() => onOpen(true, { quizId: summary.id })}
+                                    >
+                                        <MonitorSmartphone className="h-4 w-4" aria-hidden />
+                                        {t("party.modes.online.title")}
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        title={t("party.modes.local.body")}
+                                        onClick={() =>
+                                            void fetchQuiz(summary.id).then(
+                                                (quiz) => quiz && setSeating(quiz)
+                                            )
+                                        }
+                                    >
+                                        <Users className="h-4 w-4" aria-hidden />
+                                        {t("party.modes.local.title")}
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        aria-label={t("party.edit")}
+                                        title={t("party.edit")}
+                                        onClick={() =>
+                                            void fetchQuiz(summary.id).then(
+                                                (quiz) =>
+                                                    quiz && setEditing({ id: summary.id, quiz })
+                                            )
+                                        }
+                                    >
+                                        <Pencil className="h-4 w-4" aria-hidden />
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        aria-label={t("party.delete")}
+                                        title={t("party.delete")}
+                                        onClick={() => void remove(summary)}
+                                    >
+                                        <Trash2 className="h-4 w-4" aria-hidden />
+                                    </Button>
+                                </CardBody>
+                            </Card>
+                        </li>
+                    ))}
+                </ul>
+            </section>
         </div>
     );
 }

@@ -225,7 +225,9 @@ export const actionSchema = z.discriminatedUnion("type", [
             note: z.boolean().optional()
         })
         .strict(),
-    z.object({ type: z.literal("hint"), cell: z.number().int().min(0).max(80).optional() }).strict(),
+    z
+        .object({ type: z.literal("hint"), cell: z.number().int().min(0).max(80).optional() })
+        .strict(),
     z.object({ type: z.literal("undo") }).strict(),
     /** Offers to double a backgammon game, or answers the offer. */
     z.object({ type: z.literal("cube"), do: z.enum(["double", "take", "drop"]) }).strict(),

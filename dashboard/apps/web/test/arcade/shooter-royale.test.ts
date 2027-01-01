@@ -8,13 +8,28 @@ import { canonical, bindings } from "../../../arcade/engine/shooter/input/keybin
 import { SPAWN_RULES, findSpawnPoint } from "../../../arcade/engine/shooter/combat/spawning.js";
 import { createCrewMember, pickTarget } from "../../../arcade/engine/shooter/combat/combat-ai.js";
 import {
-    AMMO_BOXES, CHEST_TABLES, RARITIES, ammoOf, cellContent, rollChest
+    AMMO_BOXES,
+    CHEST_TABLES,
+    RARITIES,
+    ammoOf,
+    cellContent,
+    rollChest
 } from "../../../arcade/engine/shooter/combat/loot.js";
 import {
-    MATCH_MODES, createMatch, eliminate, enter, nextEntrant, readSettings, teamsAlive
+    MATCH_MODES,
+    createMatch,
+    eliminate,
+    enter,
+    nextEntrant,
+    readSettings,
+    teamsAlive
 } from "../../../arcade/engine/shooter/modes/match.js";
 import {
-    DROP, createDropSchedule, pickDropSpot, takeDrop, updateDrop
+    DROP,
+    createDropSchedule,
+    pickDropSpot,
+    takeDrop,
+    updateDrop
 } from "../../../arcade/engine/shooter/world/supply-drop.js";
 
 /** A repeatable stand-in for Math.random. */
@@ -34,7 +49,13 @@ describe("where a hostile appears", () => {
         const random = seeded();
         for (let i = 0; i < 200; i++) {
             // Everything ahead is in plain view, everything behind is hidden
-            const at = findSpawnPoint({ player, forward, random, blocked: () => false, visible: (_x, z) => z > 0 })!;
+            const at = findSpawnPoint({
+                player,
+                forward,
+                random,
+                blocked: () => false,
+                visible: (_x, z) => z > 0
+            })!;
             expect(Math.hypot(at.x, at.z)).toBeGreaterThanOrEqual(SPAWN_RULES.minDistance);
             expect(at.z).toBeLessThanOrEqual(0);
         }
@@ -43,11 +64,21 @@ describe("where a hostile appears", () => {
     it("is far and behind on open ground, and nowhere at all when every spot is walled in", () => {
         const random = seeded(3);
         for (let i = 0; i < 100; i++) {
-            const at = findSpawnPoint({ player, forward, random, blocked: () => false, visible: () => true })!;
+            const at = findSpawnPoint({
+                player,
+                forward,
+                random,
+                blocked: () => false,
+                visible: () => true
+            })!;
             expect(Math.hypot(at.x, at.z)).toBeGreaterThanOrEqual(SPAWN_RULES.openDistance - 0.001);
-            expect(at.z / Math.hypot(at.x, at.z)).toBeLessThanOrEqual(Math.cos((SPAWN_RULES.viewHalfAngle * Math.PI) / 180));
+            expect(at.z / Math.hypot(at.x, at.z)).toBeLessThanOrEqual(
+                Math.cos((SPAWN_RULES.viewHalfAngle * Math.PI) / 180)
+            );
         }
-        expect(findSpawnPoint({ player, forward, random, blocked: () => true, visible: () => false })).toBeNull();
+        expect(
+            findSpawnPoint({ player, forward, random, blocked: () => true, visible: () => false })
+        ).toBeNull();
     });
 });
 
@@ -114,13 +145,23 @@ describe("a match", () => {
 
     it("reads whatever was saved as settings that exist", () => {
         expect(readSettings(null)).toEqual({ mode: "solo", difficulty: "normal" });
-        expect(readSettings({ mode: "constructor", difficulty: "x" })).toEqual({ mode: "solo", difficulty: "normal" });
-        expect(readSettings({ mode: "free", difficulty: "hard" })).toEqual({ mode: "free", difficulty: "hard" });
+        expect(readSettings({ mode: "constructor", difficulty: "x" })).toEqual({
+            mode: "solo",
+            difficulty: "normal"
+        });
+        expect(readSettings({ mode: "free", difficulty: "hard" })).toEqual({
+            mode: "free",
+            difficulty: "hard"
+        });
     });
 });
 
 describe("loot", () => {
-    const weapons = { pistol: { model: "pistol" }, rifle: { model: "rifle" }, shotgun: { model: "shotgun" } };
+    const weapons = {
+        pistol: { model: "pistol" },
+        rifle: { model: "rifle" },
+        shotgun: { model: "shotgun" }
+    };
 
     it("gives weapons of the chest's rarities with the ammo they take", () => {
         const random = seeded(11);
@@ -133,7 +174,9 @@ describe("loot", () => {
                     if (gun.kind !== "weapon") continue;
                     expect(Object.keys(table.weights)).toContain(gun.rarity);
                     const kind = ammoOf(weapons[gun.weapon as keyof typeof weapons]);
-                    expect(items.some((item) => item.kind === "ammo" && item.ammo === kind)).toBe(true);
+                    expect(items.some((item) => item.kind === "ammo" && item.ammo === kind)).toBe(
+                        true
+                    );
                 }
             }
         }
@@ -168,7 +211,11 @@ describe("the supply drop", () => {
     });
 
     it("lands on open ground within walking distance, or waits", () => {
-        const at = pickDropSpot({ center: { x: 0, z: 0 }, blocked: (x) => x < 0, random: seeded(5) })!;
+        const at = pickDropSpot({
+            center: { x: 0, z: 0 },
+            blocked: (x) => x < 0,
+            random: seeded(5)
+        })!;
         expect(at.x).toBeGreaterThanOrEqual(2);
         expect(Math.hypot(at.x, at.z)).toBeLessThanOrEqual(DROP.maxDistance);
         const schedule = createDropSchedule(0);

@@ -274,7 +274,16 @@ const castle: TutorialStep = {
 const promote: TutorialStep = {
     ...chess(
         "promotion",
-        [[15, 31], [54, 38], [31, 38], [55, 47], [38, 47], [61, 54], [47, 54], [52, 44]],
+        [
+            [15, 31],
+            [54, 38],
+            [31, 38],
+            [55, 47],
+            [38, 47],
+            [61, 54],
+            [47, 54],
+            [52, 44]
+        ],
         54,
         63
     ),
@@ -391,14 +400,8 @@ const dig = (cell: number, what: "open" | "mark" | "chord"): Action => ({
 
 export const TUTORIALS: Readonly<Partial<Record<PartyKind, readonly TutorialStep[]>>> = {
     shed: CARD_TUTORIAL,
-    three: [
-        pick("mark", after("three", []), 4),
-        pick("win", after("three", [0, 3, 1, 4]), 2)
-    ],
-    four: [
-        pick("drop", after("four", []), 3),
-        pick("win", after("four", [0, 0, 1, 1, 2, 2]), 3)
-    ],
+    three: [pick("mark", after("three", []), 4), pick("win", after("three", [0, 3, 1, 4]), 2)],
+    four: [pick("drop", after("four", []), 3), pick("win", after("four", [0, 0, 1, 1, 2, 2]), 3)],
     sea: [
         { id: "place", setup: placing, move: place, targets: ['[data-action="place"]'] },
         { id: "shot", setup: shooting(), move: shot(23), targets: [target(23)] },
@@ -420,10 +423,7 @@ export const TUTORIALS: Readonly<Partial<Record<PartyKind, readonly TutorialStep
         jump("capture", board("checkers", 64, { 1: 1, 35: 1, 42: 0 }), 42, 28),
         jump("king", board("checkers", 64, { 10: 0, 23: 1 }), 10, 1)
     ],
-    dots: [
-        pick("line", after("dots", []), 12),
-        pick("box", after("dots", [0, 5, 30, 20]), 31)
-    ],
+    dots: [pick("line", after("dots", []), 12), pick("box", after("dots", [0, 5, 30, 20]), 31)],
     mancala: [
         pick("sow", after("mancala", []), 0),
         pick("again", after("mancala", []), 2),

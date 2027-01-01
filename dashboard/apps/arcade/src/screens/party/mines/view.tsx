@@ -192,10 +192,7 @@ function Grid({
                                 ) : value === BOOM || value === MINE ? (
                                     <Bomb className="h-3/5 w-3/5" aria-hidden />
                                 ) : !shown && mark === 1 ? (
-                                    <Flag
-                                        className="kit-pop h-3/5 w-3/5 text-danger"
-                                        aria-hidden
-                                    />
+                                    <Flag className="kit-pop h-3/5 w-3/5 text-danger" aria-hidden />
                                 ) : !shown && mark === 2 ? (
                                     <HelpCircle className="h-3/5 w-3/5" aria-hidden />
                                 ) : null}
@@ -316,13 +313,7 @@ export function MinesView(props: MatchProps) {
                 </div>
             )}
             {table.cells.length ? (
-                <Grid
-                    table={table}
-                    over={over}
-                    mayDig={mayDig}
-                    marking={marking}
-                    act={act}
-                />
+                <Grid table={table} over={over} mayDig={mayDig} marking={marking} act={act} />
             ) : (
                 <p className="max-w-full break-words text-center text-muted-foreground">
                     {t("party.puzzle.watching")}

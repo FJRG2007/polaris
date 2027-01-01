@@ -122,11 +122,9 @@ const declare = (game: PartyKind | null, seed: Seed): Achievement => ({
 
 export const ACHIEVEMENTS: readonly Achievement[] = [
     ...PARTY_KINDS.flatMap((game) =>
-        [
-            ...COMMON,
-            ...(game === "quiz" || game === "trivia" ? [] : [MACHINE]),
-            ...OWN[game]
-        ].map((seed) => declare(game, seed))
+        [...COMMON, ...(game === "quiz" || game === "trivia" ? [] : [MACHINE]), ...OWN[game]].map(
+            (seed) => declare(game, seed)
+        )
     ),
     ...OVERALL.map((seed) => declare(null, seed))
 ];

@@ -31,7 +31,9 @@ import {
     Switch
 } from "@polaris/ui";
 
-const devicesSchema = z.object({ devices: z.array(z.object({ transport: z.string().nullable() })) });
+const devicesSchema = z.object({
+    devices: z.array(z.object({ transport: z.string().nullable() }))
+});
 const storedSchema = z.object({
     code: z.string(),
     token: z.string(),
@@ -225,14 +227,18 @@ function TvPanel({
             const held = await call(`party/${kept.code}?token=${kept.token}`);
             if (held.ok) return { ...source, match: { code: kept.code, token: kept.screen } };
         }
-        const answer = await call<{ code: string; token: string; screen: string }>("party", "POST", {
-            kind: party,
-            quizId: quizId || undefined,
-            play,
-            guests,
-            rules,
-            locale
-        });
+        const answer = await call<{ code: string; token: string; screen: string }>(
+            "party",
+            "POST",
+            {
+                kind: party,
+                quizId: quizId || undefined,
+                play,
+                guests,
+                rules,
+                locale
+            }
+        );
         if (!answer.ok) {
             setError(answer.error);
             return null;

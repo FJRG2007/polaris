@@ -366,7 +366,10 @@ function turnBack(board: Board, toad: Toad): void {
 function runnerTurn(maze: Maze, runner: Runner, tile: number): void {
     const { board } = maze;
     const threats = maze.toads.filter((toad) => !toad.eyes && !toad.fright && !toad.wait);
-    const danger = distances(board, threats.map((toad) => at(board, toad)));
+    const danger = distances(
+        board,
+        threats.map((toad) => at(board, toad))
+    );
     const dew = distances(
         board,
         board.dew.filter((each) => !maze.eaten.has(each))

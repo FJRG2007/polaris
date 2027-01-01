@@ -22,7 +22,9 @@ vi.mock("@polaris/app-host", () => ({
         rateLimitService: { rateLimit: async () => ({ ok: true, retryAfterMs: 0 }) }
     }
 }));
-vi.mock("@polaris/db", () => ({ prisma: { arcadeQuiz: { findFirst: async () => null, findMany: async () => [] } } }));
+vi.mock("@polaris/db", () => ({
+    prisma: { arcadeQuiz: { findFirst: async () => null, findMany: async () => [] } }
+}));
 
 import { quizSchema } from "../../../../arcade/src/lib/party/schema";
 import { BANKS } from "../../../../arcade/src/lib/party/trivia/bank";
@@ -41,7 +43,11 @@ beforeEach(() => void (state.user = { id: "owner", name: "Olga" }));
 
 describe("a ready-made quiz", () => {
     it("asks the chosen categories in the reader's language, the right answer kept", () => {
-        const quiz = readyQuiz("es-ES", { categories: ["sports", "history"], count: 20, title: "Mix" });
+        const quiz = readyQuiz("es-ES", {
+            categories: ["sports", "history"],
+            count: 20,
+            title: "Mix"
+        });
         expect(quizSchema.safeParse(quiz).success).toBe(true);
         expect(quiz.questions).toHaveLength(20);
         const spanish = [...BANKS["es-ES"].sports, ...BANKS["es-ES"].history];
@@ -51,7 +57,9 @@ describe("a ready-made quiz", () => {
             expect(question.options[question.correct[0]!]).toBe(stored!.options[0]);
         }
         // Both categories, about evenly
-        const sports = quiz.questions.filter((q) => BANKS["es-ES"].sports.some((s) => s.question === q.text));
+        const sports = quiz.questions.filter((q) =>
+            BANKS["es-ES"].sports.some((s) => s.question === q.text)
+        );
         expect(sports.length).toBe(10);
     });
 
@@ -59,7 +67,9 @@ describe("a ready-made quiz", () => {
         const quiz = readyQuiz("fr-FR", { categories: ["science"], count: 30, title: "S" });
         const texts = quiz.questions.map((q) => q.text);
         expect(new Set(texts).size).toBe(texts.length);
-        expect(texts.every((text) => BANKS["en-US"].science.some((s) => s.question === text))).toBe(true);
+        expect(texts.every((text) => BANKS["en-US"].science.some((s) => s.question === text))).toBe(
+            true
+        );
     });
 
     it("opens a match from the server, with no quiz of one's own", async () => {
@@ -69,16 +79,21 @@ describe("a ready-made quiz", () => {
         expect(response.status).toBe(200);
         expect(await response.json()).toMatchObject({ code: expect.any(String) });
         expect((await open(post({ ...body, kind: "trivia", ready }))).status).toBe(400);
-        expect((await open(post({ ...body, ready: { ...ready, categories: ["cooking"] } }))).status).toBe(400);
+        expect(
+            (await open(post({ ...body, ready: { ...ready, categories: ["cooking"] } }))).status
+        ).toBe(400);
     });
 
     it("is handed over to play on this device", async () => {
-        const url = "http://localhost/api/arcade/quizzes?ready=sports,general&count=10&title=Mix&locale=es-ES";
+        const url =
+            "http://localhost/api/arcade/quizzes?ready=sports,general&count=10&title=Mix&locale=es-ES";
         const response = await quizzes(new Request(url));
         expect(response.status).toBe(200);
         const { quiz } = (await response.json()) as { quiz: unknown };
         expect(quizSchema.safeParse(quiz).success).toBe(true);
-        const bad = await quizzes(new Request("http://localhost/api/arcade/quizzes?ready=&count=10&title=x"));
+        const bad = await quizzes(
+            new Request("http://localhost/api/arcade/quizzes?ready=&count=10&title=x")
+        );
         expect(bad.status).toBe(400);
     });
 });

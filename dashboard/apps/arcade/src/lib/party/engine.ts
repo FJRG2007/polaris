@@ -162,8 +162,7 @@ export function maxPlayers(
     if (race.isRaceKind(match.kind))
         return race.raceSeats(match.rules ?? race.raceDefaults(match.kind));
     if (match.kind === "shed") return Number(match.rules?.players ?? 4);
-    if (isPuzzleKind(match.kind))
-        return Number((match.rules ?? defaultRules(match.kind)).players);
+    if (isPuzzleKind(match.kind)) return Number((match.rules ?? defaultRules(match.kind)).players);
     if (!isAsking(match.kind)) return 2;
     return match.turns ? MAX_LOCAL_PLAYERS : MAX_QUIZ_PLAYERS;
 }
@@ -292,8 +291,7 @@ function pass(match: Match, now: number) {
 /** Settles who plays which color for the round about to start. */
 function colorRound(match: Match, rematch: boolean, random: () => number) {
     // A bigger parchis table has a color for every arm of its board
-    const count =
-        match.kind === "parchis" ? armsFor(match.players.length) : colorCount(match.kind);
+    const count = match.kind === "parchis" ? armsFor(match.players.length) : colorCount(match.kind);
     if (!count) return;
     const seats = match.players.length;
     const standard = match.players.map((_, seat) => {
@@ -321,7 +319,9 @@ function beginRound(
 ) {
     colorRound(match, rematch, random);
     match.board = grid.emptyBoard(shapeOf(match.kind, match.rules));
-    match.position = isBoardKind(match.kind) ? RULES[match.kind].start(match.starter, match.rules) : null;
+    match.position = isBoardKind(match.kind)
+        ? RULES[match.kind].start(match.starter, match.rules)
+        : null;
     match.fleets = [null, null];
     match.shots = [[], []];
     match.turn = match.starter;
@@ -401,8 +401,7 @@ function openAnswers(match: Match, now: number) {
 }
 
 function reveal(match: Match, now: number) {
-    if (match.trivia)
-        trivia.settle(match, match.quiz?.questions[match.index]?.correct ?? []);
+    if (match.trivia) trivia.settle(match, match.quiz?.questions[match.index]?.correct ?? []);
     match.phase = "reveal";
     match.steppedAt = now;
     match.deadline = null;
@@ -461,9 +460,7 @@ function answer(match: Match, playerId: string, choice: number, now: number): Ma
 }
 
 const everyoneAnswered = (match: Match) =>
-    match.trivia
-        ? trivia.allAnswered(match)
-        : match.players.every((each) => each.choice !== null);
+    match.trivia ? trivia.allAnswered(match) : match.players.every((each) => each.choice !== null);
 
 function finish(match: Match, winner: grid.Seat | "draw", line: number[]) {
     match.phase = "over";

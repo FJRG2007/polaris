@@ -43,7 +43,11 @@ export function ReadyQuizzes({
             <h2 className="font-semibold">{t("party.readyMade.title")}</h2>
             <Card>
                 <CardBody className="flex min-w-0 flex-col gap-3">
-                    <div className="flex flex-wrap gap-2" role="group" aria-label={t("party.readyMade.categories")}>
+                    <div
+                        className="flex flex-wrap gap-2"
+                        role="group"
+                        aria-label={t("party.readyMade.categories")}
+                    >
                         {CATEGORIES.map((category) => (
                             <Button
                                 key={category}
@@ -56,8 +60,14 @@ export function ReadyQuizzes({
                             </Button>
                         ))}
                     </div>
-                    <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("party.readyMade.count")}>
-                        <span className="text-sm text-muted-foreground">{t("party.readyMade.count")}</span>
+                    <div
+                        className="flex flex-wrap items-center gap-2"
+                        role="group"
+                        aria-label={t("party.readyMade.count")}
+                    >
+                        <span className="text-sm text-muted-foreground">
+                            {t("party.readyMade.count")}
+                        </span>
                         {READY_COUNTS.map((each) => (
                             <Button
                                 key={each}
@@ -70,7 +80,9 @@ export function ReadyQuizzes({
                             </Button>
                         ))}
                     </div>
-                    {none && <p className="text-sm text-muted-foreground">{t("party.readyMade.pick")}</p>}
+                    {none && (
+                        <p className="text-sm text-muted-foreground">{t("party.readyMade.pick")}</p>
+                    )}
                     <div className="flex flex-wrap gap-2">
                         <Button
                             size="sm"

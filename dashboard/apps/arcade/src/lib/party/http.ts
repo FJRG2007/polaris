@@ -9,7 +9,15 @@ import { createHash } from "node:crypto";
 import { host } from "@polaris/app-host";
 
 export type Refusal =
-    "invalid" | "signin" | "denied" | "missing" | "full" | "taken" | "limited" | "refused" | "locked";
+    | "invalid"
+    | "signin"
+    | "denied"
+    | "missing"
+    | "full"
+    | "taken"
+    | "limited"
+    | "refused"
+    | "locked";
 
 const STATUS: Record<Refusal, number> = {
     invalid: 400,

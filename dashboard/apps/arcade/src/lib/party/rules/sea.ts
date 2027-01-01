@@ -124,8 +124,7 @@ export function fits(ships: readonly Ship[], touching = false): boolean {
     for (const ship of ships) {
         const cells = shipCells(ship);
         if (!cells || cells.some((cell) => taken.has(cell))) return false;
-        for (const cell of cells)
-            for (const near of area(cell, touching ? 0 : 1)) taken.add(near);
+        for (const cell of cells) for (const near of area(cell, touching ? 0 : 1)) taken.add(near);
     }
     return true;
 }

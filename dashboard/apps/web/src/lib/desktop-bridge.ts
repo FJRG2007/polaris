@@ -775,7 +775,11 @@ const answered = new WeakMap<object, object>();
 /** Every key a reader of the object can reach, inherited methods included. */
 function ownAndInherited(value: object): string[] {
     const keys = new Set<string>();
-    for (let at: object | null = value; at && at !== Object.prototype; at = Object.getPrototypeOf(at))
+    for (
+        let at: object | null = value;
+        at && at !== Object.prototype;
+        at = Object.getPrototypeOf(at)
+    )
         for (const key of Object.getOwnPropertyNames(at)) if (key !== "constructor") keys.add(key);
     return [...keys];
 }

@@ -5,7 +5,12 @@
 
 import * as engine from "../../../lib/party/engine";
 import type { Action } from "../../../lib/party/schema";
-import { LEARNER, loaded, type TutorialStep, type TutorialText } from "../../../lib/party/tutorials";
+import {
+    LEARNER,
+    loaded,
+    type TutorialStep,
+    type TutorialText
+} from "../../../lib/party/tutorials";
 
 /** How long the learner is taken to have thought, for what is scored by time. */
 const THOUGHT_MS = 2000;

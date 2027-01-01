@@ -107,7 +107,8 @@ export function LocalMatch(options: LocalOptions) {
     const [holder, setHolder] = useState<number | null>(hidden ? null : due);
     const player = match.players[due];
     // Between rounds nobody holds the cards, so the next hand asks for its owner
-    const dealtOut = match.shed !== null && (match.shed.step === "scored" || match.phase === "over");
+    const dealtOut =
+        match.shed !== null && (match.shed.step === "scored" || match.phase === "over");
     useEffect(() => {
         if (dealtOut && !computer) setHolder(null);
     }, [dealtOut, computer]);
@@ -167,10 +168,13 @@ export function LocalMatch(options: LocalOptions) {
             .find((each) => each.action !== null);
         if (!found?.action) return;
         const { seat, action } = found;
-        const timer = setTimeout(() => {
-            const actor = { host: false, playerId: String(seat) };
-            setMatch((current) => engine.act(current, actor, action, Date.now()) ?? current);
-        }, thinkMs(match, level));
+        const timer = setTimeout(
+            () => {
+                const actor = { host: false, playerId: String(seat) };
+                setMatch((current) => engine.act(current, actor, action, Date.now()) ?? current);
+            },
+            thinkMs(match, level)
+        );
         return () => clearTimeout(timer);
     }, [match, options.level]);
 
@@ -179,19 +183,22 @@ export function LocalMatch(options: LocalOptions) {
     useEffect(() => {
         const { kind, level } = options;
         if (level === undefined || !engine.isPuzzleKind(kind)) return;
-        const timer = setInterval(() => {
-            setMatch((current) => {
-                for (const [seat, player] of current.players.entries()) {
-                    if (!player.computer) continue;
-                    const action = computerAction(current, seat, level);
-                    if (!action) continue;
-                    const actor = { host: false, playerId: String(seat) };
-                    const next = engine.act(current, actor, action, Date.now());
-                    if (next) current = next;
-                }
-                return current;
-            });
-        }, thinkMs({ kind, shed: null }, level));
+        const timer = setInterval(
+            () => {
+                setMatch((current) => {
+                    for (const [seat, player] of current.players.entries()) {
+                        if (!player.computer) continue;
+                        const action = computerAction(current, seat, level);
+                        if (!action) continue;
+                        const actor = { host: false, playerId: String(seat) };
+                        const next = engine.act(current, actor, action, Date.now());
+                        if (next) current = next;
+                    }
+                    return current;
+                });
+            },
+            thinkMs({ kind, shed: null }, level)
+        );
         return () => clearInterval(timer);
     }, [options.kind, options.level]);
 

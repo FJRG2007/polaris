@@ -55,7 +55,11 @@ describe("playing on one device", () => {
     it("hands the device over between two fleets and tells what each shot did", () => {
         // A hit would keep the turn: here every shot hands the device over
         render(
-            <LocalMatch kind="sea" names={["Ana", "Ben"]} rules={{ ...defaultRules("sea"), hitAgain: false }} />
+            <LocalMatch
+                kind="sea"
+                names={["Ana", "Ben"]}
+                rules={{ ...defaultRules("sea"), hitAgain: false }}
+            />
         );
         expect(screen.getByText("party.passTo:Ana")).toBeTruthy();
         press("party.ready");

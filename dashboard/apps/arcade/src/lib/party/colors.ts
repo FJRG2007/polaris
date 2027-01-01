@@ -31,18 +31,7 @@ export const COLOR_NAMES: Partial<Record<PartyKind, readonly string[]>> = {
     mines: PUZZLE,
     sudoku: PUZZLE,
     backgammon: ["white", "red"],
-    shed: [
-        "coral",
-        "yellow",
-        "green",
-        "blue",
-        "violet",
-        "pink",
-        "teal",
-        "orange",
-        "lime",
-        "gray"
-    ]
+    shed: ["coral", "yellow", "green", "blue", "violet", "pink", "teal", "orange", "lime", "gray"]
 };
 
 export const colorCount = (kind: PartyKind): number => COLOR_NAMES[kind]?.length ?? 0;

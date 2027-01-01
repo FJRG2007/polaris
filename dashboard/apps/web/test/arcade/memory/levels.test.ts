@@ -10,8 +10,7 @@ import {
     levelStars
 } from "../../../../arcade/src/lib/party/memory/levels";
 
-const start = (level: number) =>
-    memory.startMemory(defaultRules("memory"), 1, 0, "test", 0, level);
+const start = (level: number) => memory.startMemory(defaultRules("memory"), 1, 0, "test", 0, level);
 
 const pairsOf = (state: memory.MemoryState) => {
     const deck = state.boards[0]!.deck;

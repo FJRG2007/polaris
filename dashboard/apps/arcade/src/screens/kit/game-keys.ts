@@ -22,10 +22,14 @@ export function useGameKeys(): void {
     useEffect(() => {
         const leaving = (event: BeforeUnloadEvent) => event.preventDefault();
         window.addEventListener("beforeunload", leaving);
-        void desktop()?.holdGameKeys?.(true)?.catch(() => false);
+        void desktop()
+            ?.holdGameKeys?.(true)
+            ?.catch(() => false);
         return () => {
             window.removeEventListener("beforeunload", leaving);
-            void desktop()?.holdGameKeys?.(false)?.catch(() => false);
+            void desktop()
+                ?.holdGameKeys?.(false)
+                ?.catch(() => false);
         };
     }, []);
 }

@@ -137,7 +137,8 @@ export function endEvents(
     if (!id) return;
     const won = (name: string) => emit(id, name);
     if (match.kind === "three" || match.kind === "four") {
-        const width = match.kind === "three" ? side(match.board.length) : (match.rules.columns ?? 7);
+        const width =
+            match.kind === "three" ? side(match.board.length) : (match.rules.columns ?? 7);
         if (diagonal(match.line, Number(width))) won("diagonal");
         // No disc of the winner's outside the line
         if (match.board.filter((cell) => cell === seat).length === match.line.length)

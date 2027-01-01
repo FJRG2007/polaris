@@ -335,22 +335,25 @@ function think(entry: Entry) {
     };
     const first = due();
     if (!first) return;
-    entry.thinking = setTimeout(() => {
-        entry.thinking = null;
-        if (matches.get(entry.code) !== entry) return;
-        const move = due();
-        if (!move) return;
-        const next = engine.act(
-            entry.match,
-            { host: false, playerId: move.playerId },
-            move.action,
-            Date.now(),
-            fair
-        );
-        if (next) update(entry, next);
-        // Frozen out of a race: it tries again, as nothing else would wake it
-        else if (engine.isPuzzleKind(entry.match.kind)) think(entry);
-    }, thinkMs(entry.match, first.level));
+    entry.thinking = setTimeout(
+        () => {
+            entry.thinking = null;
+            if (matches.get(entry.code) !== entry) return;
+            const move = due();
+            if (!move) return;
+            const next = engine.act(
+                entry.match,
+                { host: false, playerId: move.playerId },
+                move.action,
+                Date.now(),
+                fair
+            );
+            if (next) update(entry, next);
+            // Frozen out of a race: it tries again, as nothing else would wake it
+            else if (engine.isPuzzleKind(entry.match.kind)) think(entry);
+        },
+        thinkMs(entry.match, first.level)
+    );
     entry.thinking.unref?.();
 }
 
@@ -414,12 +417,7 @@ function thinkChess(entry: Entry) {
         if (matches.get(entry.code) !== entry) return;
         const next =
             move !== null && playerId && current()
-                ? engine.act(
-                      entry.match,
-                      { host: false, playerId },
-                      chessAnswer(move),
-                      Date.now()
-                  )
+                ? engine.act(entry.match, { host: false, playerId }, chessAnswer(move), Date.now())
                 : null;
         if (next) update(entry, next);
         // Taken back or started again while searching: the new position is due
@@ -542,10 +540,7 @@ export function openMatch(options: {
             drawColors: true,
             level: options.level,
             turns: Boolean(options.names),
-            bank:
-                options.kind === "trivia"
-                    ? triviaBank(options.locale, options.quiz)
-                    : undefined
+            bank: options.kind === "trivia" ? triviaBank(options.locale, options.quiz) : undefined
         }),
         players: new Map(),
         listeners: new Set(),

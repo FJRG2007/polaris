@@ -75,7 +75,9 @@ export function GameStage({
     return (
         <div
             onClickCapture={pressSound}
-            className={clearWindowControls("kit-root fixed inset-0 z-50 flex flex-col bg-background")}
+            className={clearWindowControls(
+                "kit-root fixed inset-0 z-50 flex flex-col bg-background"
+            )}
             style={{
                 backgroundImage: `radial-gradient(120% 80% at 50% 0%, ${accent}40, transparent 70%)`,
                 paddingBottom: "env(safe-area-inset-bottom)",

@@ -187,22 +187,24 @@ function AddComputer({
     const [busy, setBusy] = useState(false);
     return (
         <div className="flex min-w-0 flex-wrap items-center justify-center gap-2">
-            {levels && <SegmentedControl
-                value={level}
-                onValueChange={(value) => setLevel(value as Level)}
-                options={[
-                    { value: "easy", label: t("party.easy") },
-                    { value: "hard", label: t("party.hard") }
-                ]}
-            />}
+            {levels && (
+                <SegmentedControl
+                    value={level}
+                    onValueChange={(value) => setLevel(value as Level)}
+                    options={[
+                        { value: "easy", label: t("party.easy") },
+                        { value: "hard", label: t("party.hard") }
+                    ]}
+                />
+            )}
             <Button
                 variant="outline"
                 disabled={busy}
                 onClick={() => {
                     setBusy(true);
-                    void Promise.resolve(
-                        send({ type: "computer", level, name })
-                    ).finally(() => setBusy(false));
+                    void Promise.resolve(send({ type: "computer", level, name })).finally(() =>
+                        setBusy(false)
+                    );
                 }}
             >
                 <Bot className="h-4 w-4" aria-hidden />
@@ -242,7 +244,11 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
                     rules={view.rules}
                     onChange={
                         host
-                            ? (rules) => void send({ type: "rules", rules: rules as Record<string, string> })
+                            ? (rules) =>
+                                  void send({
+                                      type: "rules",
+                                      rules: rules as Record<string, string>
+                                  })
                             : undefined
                     }
                 />
@@ -328,30 +334,33 @@ function Play({ view, send, shared, code, onTv, coach }: MatchProps & { code?: s
         : isRaceKind(view.kind)
           ? RaceView
           : view.kind === "shed"
-          ? ShedView
-          : view.kind === "memory"
-          ? MemoryView
-          : view.kind === "mines"
-          ? MinesView
-          : view.kind === "sudoku"
-          ? SudokuView
-          : view.kind === "backgammon"
-          ? BackgammonView
-          : isAsking(view.kind)
-          ? QuizView
-          : view.kind === "chess"
-            ? ChessView
-            : view.kind === "sea"
-            ? SeaView
-            : GridView;
+            ? ShedView
+            : view.kind === "memory"
+              ? MemoryView
+              : view.kind === "mines"
+                ? MinesView
+                : view.kind === "sudoku"
+                  ? SudokuView
+                  : view.kind === "backgammon"
+                    ? BackgammonView
+                    : isAsking(view.kind)
+                      ? QuizView
+                      : view.kind === "chess"
+                        ? ChessView
+                        : view.kind === "sea"
+                          ? SeaView
+                          : GridView;
     return (
         <>
             <Tones.Provider value={view.colors}>
                 <Game view={view} send={send} shared={shared} coach={coach} />
             </Tones.Provider>
-            {!coach && view.kind !== "chess" && !view.memory?.level && changedRules(view.kind, view.rules).length > 0 && (
-                <RulesSummary kind={view.kind} rules={view.rules} />
-            )}
+            {!coach &&
+                view.kind !== "chess" &&
+                !view.memory?.level &&
+                changedRules(view.kind, view.rules).length > 0 && (
+                    <RulesSummary kind={view.kind} rules={view.rules} />
+                )}
             {code && view.you.host && !view.turns && <Seats view={view} send={send} />}
         </>
     );

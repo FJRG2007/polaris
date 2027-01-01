@@ -11,7 +11,10 @@ import { cleanup, render, screen } from "@testing-library/react";
 vi.mock("@polaris/app-host/client", () => ({
     hostUi: {
         arcadeRooms: { GameRooms: () => null },
-        arcadeInvite: { GameInviteDialog: () => null, gameInviteAccess: async () => ({ ok: true }) },
+        arcadeInvite: {
+            GameInviteDialog: () => null,
+            gameInviteAccess: async () => ({ ok: true })
+        },
         confirmDialog: { useConfirm: () => [async () => true, null] }
     }
 }));

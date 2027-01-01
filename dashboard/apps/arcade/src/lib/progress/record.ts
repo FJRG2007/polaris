@@ -63,9 +63,10 @@ function write(result: MatchResult): Promise<Achievement[]> {
             streak,
             bestStreak: Math.max(row.bestStreak, streak),
             bestScore: score === null ? row.bestScore : Math.max(row.bestScore ?? score, score),
-            fastestWinMs: won && !result.forfeit
-                ? Math.min(row.fastestWinMs ?? durationMs, durationMs)
-                : row.fastestWinMs
+            fastestWinMs:
+                won && !result.forfeit
+                    ? Math.min(row.fastestWinMs ?? durationMs, durationMs)
+                    : row.fastestWinMs
         };
         await tx.arcadeGameProgress.update({
             where: { userId_game: { userId, game } },
