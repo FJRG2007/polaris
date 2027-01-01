@@ -303,6 +303,8 @@ describe("what Polar does", () => {
         await page.goto(`/polar?session=${second}`);
         const tabs = page.getByRole("tablist", { name: word("bench.tabs") }).first().getByRole("tab");
         await expect.poll(() => tabs.count(), { timeout: WAIT }).toBeGreaterThanOrEqual(2);
+        await code.replyBox(page).first().waitFor({ timeout: 240_000 });
+        await settled(page);
         await shoot(page, "code-tabs");
     });
 
@@ -311,6 +313,8 @@ describe("what Polar does", () => {
         await menus.first().click();
         await page.getByRole("menuitem", { name: word("bench.splitRight") }).click();
         await expect.poll(() => menus.count(), { timeout: WAIT }).toBeGreaterThanOrEqual(2);
+        await code.replyBox(page).first().waitFor({ timeout: 240_000 });
+        await settled(page);
         await shoot(page, "code-split");
     });
 

@@ -12,6 +12,7 @@ import { MessagesWrapper } from "../setup/i18n";
 import type { PolarCodeEntry } from "@/lib/polar/code";
 import { messageFromSession } from "@/lib/agents/session-lifecycle-shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { forgetThreads } from "@/lib/polar/thread-cache";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 vi.mock("@/components/agents/sessions/actions", () => ({
@@ -72,6 +73,7 @@ function wrap(children: ReactNode) {
 }
 
 beforeEach(() => {
+    forgetThreads();
     calls.length = 0;
     vi.stubGlobal("Audio", FakeAudio);
     URL.createObjectURL = () => "blob:x";
