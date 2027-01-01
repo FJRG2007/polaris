@@ -53,7 +53,7 @@ beforeEach(() => {
             if (url.includes("sessions/diff"))
                 return answer({ answer: { kind: "diff", diff: { kind: "diff", text: DIFF } } });
             if (url.includes("sessions/file?")) return answer({ answer: file });
-            return answer({ ok: true });
+            return answer({ ok: true, repos: [] });
         })
     );
 });

@@ -47,6 +47,14 @@ vi.mock("@/lib/agents/session-checkout", () => ({
     gitPaths: state.write,
     commitSession: state.write,
     syncSession: state.write,
+    switchSessionBranch: state.write,
+    bringSession: state.write,
+    unbringSession: state.write,
+    halfwaySession: state.write,
+    sessionBranches: state.look,
+    sessionBlame: state.look,
+    sessionHistory: state.look,
+    sessionCommit: state.look,
     searchSession: state.look,
     sessionGitStatus: state.look
 }));
