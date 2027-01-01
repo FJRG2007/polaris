@@ -19,10 +19,19 @@ describe("a game on the call's stage", () => {
         expect(staging.enlarged).toBe(false);
     });
 
-    it("shares the stage with a screen until one of them is asked for", () => {
+    it("has the stage over a screen, which waits beside it", () => {
         const staging = stagingOf([screen], null, true);
-        expect(staging.activity).toBe(true);
+        expect(staging.main).toBe(ACTIVITY_KEY);
+        expect(staging.showing).toEqual([]);
+        expect(staging.others).toEqual([screen]);
+        expect(staging.enlarged).toBe(false);
+    });
+
+    it("gives the stage to the screen picked beside it", () => {
+        const staging = stagingOf([screen], null, true, screen.key);
+        expect(staging.activity).toBe(false);
         expect(staging.showing).toEqual([screen]);
+        expect(staging.others).toEqual([]);
         expect(staging.enlarged).toBe(false);
     });
 
@@ -51,5 +60,22 @@ describe("a game on the call's stage", () => {
         const staging = stagingOf([], null);
         expect(staging.activity).toBe(false);
         expect(staging.staged).toBe(false);
+    });
+});
+
+describe("several screens", () => {
+    const other = { key: "screen:p3", stream: stream("p3"), name: "Alan - screen" };
+    const own = { key: "screen:self", stream: stream("self"), name: "Your screen" };
+
+    it("puts one on the stage, somebody else's before your own, and lists the rest", () => {
+        const staging = stagingOf([own, screen, other], null);
+        expect(staging.main).toBe(screen.key);
+        expect(staging.showing).toEqual([screen]);
+        expect(staging.others).toEqual([own, other]);
+    });
+
+    it("switches to the one picked, and falls back once it ends", () => {
+        expect(stagingOf([screen, other], null, false, other.key).showing).toEqual([other]);
+        expect(stagingOf([screen], null, false, other.key).showing).toEqual([screen]);
     });
 });
