@@ -2404,7 +2404,8 @@
             "artifacts": "Archivos",
             "browser": "Navegador",
             "git": "Control de código",
-            "find": "Buscar en archivos"
+            "find": "Buscar en archivos",
+            "ports": "Puertos"
         },
         "preview": {
             "none": "Aún no hay ningún servidor web en esta sesión.",
@@ -6205,7 +6206,8 @@
             "stop": "Detener",
             "stopTitle": "Detener el puerto {port}",
             "stopWhy": "Se cierra el proceso que lo sirve. Lo que no haya guardado se pierde.",
-            "stopFailed": "No se detuvo nada."
+            "stopFailed": "No se detuvo nada.",
+            "readAgain": "Revisar"
         },
         "float": {
             "title": "Terminal flotante",

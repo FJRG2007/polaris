@@ -2404,7 +2404,8 @@
             "artifacts": "Artifacts",
             "browser": "Browser",
             "git": "Source control",
-            "find": "Search in files"
+            "find": "Search in files",
+            "ports": "Ports"
         },
         "preview": {
             "none": "No web server is running in this session yet.",
@@ -6205,7 +6206,8 @@
             "stop": "Stop",
             "stopTitle": "Stop port {port}",
             "stopWhy": "The process serving it is ended. Anything it has not saved is lost.",
-            "stopFailed": "Nothing was stopped."
+            "stopFailed": "Nothing was stopped.",
+            "readAgain": "Look again"
         },
         "float": {
             "title": "Floating terminal",

@@ -9,6 +9,7 @@
 import * as ui from "@polaris/ui";
 import { STRIP_BUTTON } from "./tab-strip";
 import { GitPanel } from "./git-panel";
+import { PortsPanel } from "./status-ports";
 import { FileExplorer } from "./file-explorer";
 import { ContentSearch } from "./content-search";
 import { fileKey, goToLine } from "@/lib/polar/workbench/file-drafts";
@@ -24,11 +25,12 @@ import {
     GitCommitHorizontal,
     FileDiff,
     GitPullRequest,
+    Network,
     PanelRight,
     Search
 } from "lucide-react";
 
-export const DOCK_VIEWS = ["files", "find", "git", "changes", "pull", "artifacts"] as const;
+export const DOCK_VIEWS = ["files", "find", "git", "changes", "pull", "ports", "artifacts"] as const;
 export type DockView = (typeof DOCK_VIEWS)[number];
 
 const ICONS = {
@@ -37,6 +39,7 @@ const ICONS = {
     git: GitCommitHorizontal,
     changes: FileDiff,
     pull: GitPullRequest,
+    ports: Network,
     artifacts: FileBox
 } as const;
 
@@ -167,6 +170,17 @@ export function WorkbenchDock({
                                 goToLine(fileKey(sessionId, path), line);
                                 onOpen({ kind: "file", sessionId, path }, { preview: !keep });
                             }}
+                        />
+                    ) : view === "ports" ? (
+                        <PortsPanel
+                            key={sessionId}
+                            sessionId={sessionId}
+                            onPreview={() =>
+                                onOpen(
+                                    { kind: "view", sessionId, view: "preview" },
+                                    { preview: false }
+                                )
+                            }
                         />
                     ) : view === "git" ? (
                         <GitPanel
