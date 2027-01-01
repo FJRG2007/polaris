@@ -20,6 +20,7 @@ import { rulesConcern } from "@/lib/polar/rules/guard";
 import { enterRuleScope } from "@/lib/polar/rules/scope";
 import { quotaError, quotaRetryAfter } from "@/lib/polar/router/quota";
 import { withPairedToolCalls } from "@/lib/polar/tool-pairing";
+import { estimatedUsage } from "@/lib/polar/stopped-usage";
 import type { z } from "zod";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { readCappedBody } from "@/lib/request-body";
@@ -702,10 +703,7 @@ export async function openCall(
                 void iterator.return?.();
                 record({
                     type: "finish",
-                    totalUsage: {
-                        inputTokens: Math.ceil(signalsOf(call.messages, false).contextChars / 4),
-                        outputTokens: Math.ceil(written / 4)
-                    }
+                    totalUsage: estimatedUsage(call.messages, written)
                 } as Extract<Part, { type: "finish" }>);
             }
         }
