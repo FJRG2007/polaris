@@ -421,7 +421,22 @@
             "revertLarge": "This change is too large to revert alone. Revert the whole file instead.",
             "revertFailed": "Could not revert it. Try again.",
             "revertOver": "The session has ended, so its files can no longer be changed.",
-            "loadAnyway": "Load anyway"
+            "loadAnyway": "Load anyway",
+            "compareWith": "Compare with",
+            "compareStart": "Where the branch started",
+            "compareHead": "Uncommitted changes only",
+            "compareMissing": "This checkout does not have that branch to compare with.",
+            "options": {
+                "allFiles": "All files",
+                "wrap": "Wrap lines",
+                "ignoreSpace": "Hide whitespace",
+                "fullFile": "Whole file"
+            },
+            "onlySpace": "Only whitespace changed in this file.",
+            "toggleDiff": "Show or hide the changes of {path}",
+            "before": "Before",
+            "after": "After",
+            "noImage": "No image to show in this version."
         },
         "ship": {
             "open": "Open a pull request",

@@ -6,7 +6,9 @@
  * text, so there are no bytes to hand over from one.
  */
 
+import { prisma } from "@polaris/db";
 import { checkoutPath, checkoutOf } from "./session-files";
+import { baseBlobScript, parseBaseBlob } from "./session-changes";
 import { sliceStream } from "@/lib/polar/workbench/file-kind";
 
 /** The largest file handed to the browser. */
@@ -21,7 +23,12 @@ export type RawFile =
       }
     | { kind: "missing" | "tooLarge" | "unavailable" };
 
-export async function openSessionBytes(sessionId: string, rawPath: string): Promise<RawFile> {
+export async function openSessionBytes(
+    sessionId: string,
+    rawPath: string,
+    /** The file as it was at the base instead of as it is now. */
+    base?: { compare?: string }
+): Promise<RawFile> {
     const path = checkoutPath(rawPath);
     if (!path) return { kind: "missing" };
     const container = await checkoutOf(sessionId);
@@ -30,6 +37,46 @@ export async function openSessionBytes(sessionId: string, rawPath: string): Prom
     const release = () => void Promise.resolve(ports.dispose?.()).catch(() => undefined);
     let reading = false;
     try {
+        if (base) {
+            const row = await prisma.agentSession.findUnique({
+                where: { id: sessionId },
+                select: { baseRef: true }
+            });
+            const answer = await ports.runIn(container.containerId, [
+                "sh",
+                "-c",
+                baseBlobScript({
+                    workdir: container.workdir,
+                    baseRef: row?.baseRef ?? "",
+                    path,
+                    compare: base.compare
+                })
+            ]);
+            const blob = parseBaseBlob(answer.output);
+            if (!blob) return { kind: "unavailable" };
+            if (blob.kind !== "blob") return { kind: blob.kind };
+            // The copy made for this read goes with the connection.
+            const drop = () =>
+                void Promise.resolve(
+                    ports.runIn(container.containerId, ["rm", "-f", "--", blob.file])
+                )
+                    .catch(() => undefined)
+                    .finally(release);
+            reading = true;
+            return {
+                kind: "file",
+                size: blob.size,
+                read: async (from, to) => {
+                    try {
+                        const stream = await ports.readFile(container.containerId, blob.file);
+                        return sliceStream(stream, from, to, drop);
+                    } catch (error) {
+                        drop();
+                        throw error;
+                    }
+                }
+            };
+        }
         // A link is followed only while it stays inside the checkout.
         const sized = await ports.runIn(container.containerId, [
             "sh",

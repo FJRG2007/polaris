@@ -421,7 +421,22 @@
             "revertLarge": "Este cambio es muy grande para revertirlo solo. Revierte el archivo entero.",
             "revertFailed": "No se pudo revertir. Inténtalo de nuevo.",
             "revertOver": "La sesión terminó, así que ya no se pueden cambiar sus archivos.",
-            "loadAnyway": "Cargar igual"
+            "loadAnyway": "Cargar igual",
+            "compareWith": "Comparar con",
+            "compareStart": "El inicio de la rama",
+            "compareHead": "Solo cambios sin commit",
+            "compareMissing": "Esta copia no tiene esa rama para comparar.",
+            "options": {
+                "allFiles": "Todos",
+                "wrap": "Ajustar líneas",
+                "ignoreSpace": "Ocultar espacios",
+                "fullFile": "Archivo entero"
+            },
+            "onlySpace": "En este archivo solo cambiaron espacios.",
+            "toggleDiff": "Mostrar u ocultar los cambios de {path}",
+            "before": "Antes",
+            "after": "Después",
+            "noImage": "No hay imagen que mostrar en esta versión."
         },
         "ship": {
             "open": "Abrir una pull request",

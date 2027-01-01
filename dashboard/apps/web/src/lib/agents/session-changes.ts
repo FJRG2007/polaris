@@ -48,12 +48,27 @@ const DEFAULT_WORKDIR = "/session/repo";
  * commit it was created on, which is the same answer for a clone whose remote
  * refs were pruned.
  */
-function preamble(workdir: string, baseRef: string): string[] {
-    return [
+function preamble(workdir: string, baseRef: string, compare?: string): string[] {
+    const found = `[ -n "$base" ] || { echo "${MARK} nobase"; exit 0; }`;
+    const head = [
         "export GIT_TERMINAL_PROMPT=0 GIT_LITERAL_PATHSPECS=1",
         `cd ${shellPath(workdir || DEFAULT_WORKDIR)} 2>/dev/null || { echo "${MARK} nocheckout"; exit 0; }`,
         "g() { git -c safe.directory='*' -c core.quotePath=false \"$@\"; }",
-        `g rev-parse --git-dir >/dev/null 2>&1 || { echo "${MARK} nocheckout"; exit 0; }`,
+        `g rev-parse --git-dir >/dev/null 2>&1 || { echo "${MARK} nocheckout"; exit 0; }`
+    ];
+    // A comparison the person chose is never swapped for another: a branch the
+    // checkout does not have answers so.
+    if (compare === UNCOMMITTED)
+        return [...head, "base=$(g rev-parse --verify --quiet HEAD 2>/dev/null)", found];
+    if (compare)
+        return [
+            ...head,
+            `ref=${shellQuote(compare)}`,
+            'base=$(g merge-base HEAD "refs/remotes/origin/$ref" 2>/dev/null || g merge-base HEAD "refs/heads/$ref" 2>/dev/null)',
+            found
+        ];
+    return [
+        ...head,
         `ref=${shellQuote(baseRef)}`,
         "if [ -z \"$ref\" ]; then ref=$(g symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##'); fi",
         'base=""',
@@ -62,8 +77,44 @@ function preamble(workdir: string, baseRef: string): string[] {
         "  head=$(g symbolic-ref --quiet --short HEAD 2>/dev/null)",
         '  [ -n "$head" ] && base=$(g reflog show --format=%H "refs/heads/$head" 2>/dev/null | tail -n 1)',
         "fi",
-        `[ -n "$base" ] || { echo "${MARK} nobase"; exit 0; }`
+        found
     ];
+}
+
+/** The base meaning "only what has not been committed". Git forbids a branch
+ *  named HEAD, so the word is free for it. */
+export const UNCOMMITTED = "HEAD";
+
+/** Whether a branch name the browser sent may be compared against. */
+export function safeCompareRef(ref: string): boolean {
+    if (!ref || ref.length > 250 || ref.includes("..") || ref.endsWith("/")) return false;
+    // eslint-disable-next-line no-control-regex
+    return /^(?![-/.])[^\u0000-\u0020\u007f~^:?*[\\]+$/.test(ref);
+}
+
+/** How many branches the comparison picker is offered. */
+const MAX_COMPARE_REFS = 200;
+
+/** The script that lists the branches the checkout can be compared with. */
+export function compareRefsScript(input: { workdir: string; baseRef: string }): string {
+    return [
+        ...preamble(input.workdir, input.baseRef, UNCOMMITTED),
+        `g for-each-ref --sort=-committerdate --count=${MAX_COMPARE_REFS} --format='${MARK} ref %(refname)' refs/remotes/origin refs/heads 2>/dev/null`,
+        `echo "${MARK} refs"`
+    ].join("\n");
+}
+
+/** The branch names the refs script printed, each once, or null when it never
+ *  finished. */
+export function parseCompareRefs(output: string): string[] | null {
+    const lines = output.split("\n").map((line) => line.trim());
+    if (!lines.includes(`${MARK} refs`)) return null;
+    const names = new Set<string>();
+    for (const line of lines) {
+        const name = /^polaris-changes: ref refs\/(?:heads|remotes\/origin)\/(.+)$/.exec(line)?.[1];
+        if (name && name !== UNCOMMITTED && safeCompareRef(name)) names.add(name);
+    }
+    return [...names];
 }
 
 /**
@@ -79,10 +130,11 @@ export function listChangesScript(input: {
     workdir: string;
     baseRef: string;
     offset: number;
+    compare?: string;
 }): string {
     const offset = Math.max(0, Math.floor(input.offset));
     return [
-        ...preamble(input.workdir, input.baseRef),
+        ...preamble(input.workdir, input.baseRef, input.compare),
         "list() {",
         '  g diff --numstat --no-renames "$base" -- 2>/dev/null',
         // One name a line: core.quotePath is off, so only a name with a newline
@@ -218,18 +270,24 @@ export function fileDiffScript(input: {
     offset: number;
     /** The person asked for a diff past the usual limit. */
     anyway?: boolean;
+    compare?: string;
+    /** Leave changes of whitespace alone out of the diff. */
+    ignoreSpace?: boolean;
+    /** Every unchanged line too, rather than three around each change. */
+    full?: boolean;
 }): string {
     const offset = Math.max(0, Math.floor(input.offset));
     const path = shellQuote(input.path);
+    const options = `${input.ignoreSpace ? " -w" : ""}${input.full ? " -U100000" : ""}`;
     return [
-        ...preamble(input.workdir, input.baseRef),
+        ...preamble(input.workdir, input.baseRef, input.compare),
         `f=${path}`,
         "tmp=$(mktemp 2>/dev/null || echo /tmp/polaris-diff-$$)",
         "trap 'rm -f \"$tmp\"' EXIT",
         'if g ls-files --error-unmatch -- "$f" >/dev/null 2>&1 || g cat-file -e "$base:$f" 2>/dev/null; then',
-        '  g diff --no-renames --no-color "$base" -- "$f" > "$tmp" 2>/dev/null',
+        `  g diff --no-renames --no-color${options} "$base" -- "$f" > "$tmp" 2>/dev/null`,
         'elif g ls-files --others --exclude-standard -- "$f" 2>/dev/null | grep -qxF -- "$f"; then',
-        '  g diff --no-index --no-color -- /dev/null "$f" > "$tmp" 2>/dev/null',
+        `  g diff --no-index --no-color${options} -- /dev/null "$f" > "$tmp" 2>/dev/null`,
         "else",
         `  echo "${MARK} gone"; exit 0`,
         "fi",
@@ -320,6 +378,45 @@ export async function readFileDiff(run: (offset: number) => Promise<string>): Pr
     const text = Buffer.concat(parts).toString("utf8");
     if (/^Binary files .* differ$/m.test(text) && !/^@@ /m.test(text)) return { kind: "binary" };
     return { kind: "diff", text };
+}
+
+// ---------------------------------------------------------------------------
+// The earlier version of a file, as bytes
+// ---------------------------------------------------------------------------
+
+/** The largest earlier version of a file read for showing it. */
+export const MAX_BASE_BLOB_BYTES = 16 * 1024 * 1024;
+
+/** The script that puts a file as it was at the base into a temporary file and
+ *  says where, so its bytes can be streamed rather than printed. */
+export function baseBlobScript(input: {
+    workdir: string;
+    baseRef: string;
+    path: string;
+    compare?: string;
+}): string {
+    return [
+        ...preamble(input.workdir, input.baseRef, input.compare),
+        `f=${shellQuote(input.path)}`,
+        'size=$(g cat-file -s "$base:$f" 2>/dev/null)',
+        `[ -n "$size" ] || { echo "${MARK} gone"; exit 0; }`,
+        `if [ "$size" -gt ${MAX_BASE_BLOB_BYTES} ]; then echo "${MARK} large $size"; exit 0; fi`,
+        `tmp=$(mktemp /tmp/polaris-blob.XXXXXX) || { echo "${MARK} failed"; exit 0; }`,
+        `g cat-file blob "$base:$f" > "$tmp" 2>/dev/null || { rm -f "$tmp"; echo "${MARK} failed"; exit 0; }`,
+        `echo "${MARK} blob $size $tmp"`
+    ].join("\n");
+}
+
+export function parseBaseBlob(
+    output: string
+): { kind: "blob"; size: number; file: string } | { kind: "missing" | "tooLarge" } | null {
+    const line = output.split("\n").find((row) => row.startsWith(MARK));
+    const [word, size, file = ""] = line?.slice(MARK.length).trim().split(/\s+/) ?? [];
+    if (word === "gone" || word === "nobase" || word === "nocheckout") return { kind: "missing" };
+    if (word === "large") return { kind: "tooLarge" };
+    // Only a name this script makes: it is removed afterwards.
+    if (word !== "blob" || !/^\/tmp\/polaris-blob\.[A-Za-z0-9]+$/.test(file)) return null;
+    return { kind: "blob", size: Number(size) || 0, file };
 }
 
 // ---------------------------------------------------------------------------

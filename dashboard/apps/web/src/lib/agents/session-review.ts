@@ -59,7 +59,8 @@ export type ChangesAnswer =
 /** One page of the files a session changed. */
 export async function listSessionChanges(
     session: SessionView,
-    offset: number
+    offset: number,
+    compare?: string
 ): Promise<ChangesAnswer> {
     const computer = computerCheckout(session);
     if (computer) {
@@ -77,7 +78,8 @@ export async function listSessionChanges(
         const script = changes.listChangesScript({
             workdir: machine.workdir,
             baseRef: session.baseRef,
-            offset
+            offset,
+            compare
         });
         const result = await runInSession(session.id, script, { evenIfFinished: true });
         const listing = changes.parseChangesList(result.output);
@@ -98,7 +100,12 @@ export type DiffAnswer =
 export async function sessionFileDiff(
     session: SessionView,
     path: string,
-    anyway = false
+    options: {
+        anyway?: boolean;
+        compare?: string;
+        ignoreSpace?: boolean;
+        full?: boolean;
+    } = {}
 ): Promise<DiffAnswer> {
     const computer = computerCheckout(session);
     if (computer) {
@@ -119,7 +126,7 @@ export async function sessionFileDiff(
                 baseRef: session.baseRef,
                 path,
                 offset,
-                anyway
+                ...options
             });
             return (await runInSession(session.id, script, { evenIfFinished: true })).output;
         });
@@ -127,6 +134,25 @@ export async function sessionFileDiff(
     } catch (error) {
         console.error(`polaris: could not read a diff of session ${session.id}:`, error);
         return { kind: "unreachable" };
+    }
+}
+
+/** The branches the session's checkout can be compared with; null when they
+ *  cannot be read. A person's own computer has no such reading. */
+export async function sessionCompareRefs(session: SessionView): Promise<string[] | null> {
+    if (session.place === "computer") return null;
+    const machine = await machineOf(session.id);
+    if (changesUnavailable(session, machine.hasMachine)) return null;
+    try {
+        const script = changes.compareRefsScript({
+            workdir: machine.workdir,
+            baseRef: session.baseRef
+        });
+        const result = await runInSession(session.id, script, { evenIfFinished: true });
+        return changes.parseCompareRefs(result.output);
+    } catch (error) {
+        console.error(`polaris: could not list the branches of session ${session.id}:`, error);
+        return null;
     }
 }
 
