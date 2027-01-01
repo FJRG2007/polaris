@@ -43,12 +43,19 @@ let session = "";
 const errors: string[] = [];
 const shots: { stop: string; variant: string; file: string }[] = [];
 
+/**
+ * Not the page's fault: a request the next page cancelled, the network changing
+ * because a session's container joined it, and the chat keys' route, which
+ * answers 404 until that feature is switched on (`lib/chat/e2ee/handlers.ts`).
+ */
+const EXPECTED_ERRORS = /favicon|ERR_ABORTED|ERR_NETWORK_CHANGED|404 \(Not Found\) \S*\/api\/e2ee\/keys/;
+
 function watch(target: Page): void {
     target.on("pageerror", (error) => errors.push(`${new URL(target.url()).pathname}: ${error.message}`));
     target.on("console", (message) => {
         if (message.type() !== "error") return;
         const text = `${new URL(target.url()).pathname}: ${message.text()} ${message.location().url}`;
-        if (!/favicon|ERR_ABORTED/.test(text)) errors.push(text.slice(0, 400));
+        if (!EXPECTED_ERRORS.test(text)) errors.push(text.slice(0, 400));
     });
 }
 
@@ -101,8 +108,14 @@ async function settled(target: Page): Promise<void> {
 
 async function shoot(target: Page, stop: string, variant = "dark-1440"): Promise<void> {
     const file = `${stop}--${variant}.png`;
-    await target.screenshot({ path: join(SHOTS, file) });
+    await target.screenshot({ path: join(SHOTS, file), animations: "disabled" });
     shots.push({ stop, variant, file });
+}
+
+/** A session's own buttons sit behind one in its tab's strip. */
+async function unfold(target: Page, locale: Locale = "en-US"): Promise<void> {
+    const fold = target.locator(`button[aria-label="${word("bench.tools", locale)}"]:visible`).first();
+    if (await fold.isVisible()) await fold.click();
 }
 
 /** The account's own theme, read by the server on the next page. */
@@ -228,6 +241,7 @@ describe("what Polar does", () => {
             await composer().fill("");
             await composer().pressSequentially(mark);
             await page.getByRole("listbox").last().waitFor({ timeout: WAIT });
+            await settled(page);
             await shoot(page, `chat-${name}-menu`);
             await page.keyboard.press("Escape");
         }
@@ -286,14 +300,14 @@ describe("what Polar does", () => {
         const show = page.getByRole("button", { name: word("bench.dock.show") });
         if (await show.isVisible()) await show.click();
         const dock = page.getByRole("tablist", { name: word("bench.dock.title") });
-        await dock.getByRole("tab", { name: word("code.pane.files") }).click();
+        await dock.getByRole("tab", { name: word("code.pane.files"), exact: true }).click();
         await page.getByRole("button", { name: word("bench.files.newFile") }).click();
         await page.keyboard.type("tour.txt");
         await page.keyboard.press("Enter");
         await page.getByText("tour.txt").first().waitFor({ timeout: WAIT });
         await shoot(page, "code-editor");
         for (const view of ["git", "changes"]) {
-            await dock.getByRole("tab", { name: word(`code.pane.${view}`) }).click();
+            await dock.getByRole("tab", { name: word(`code.pane.${view}`), exact: true }).click();
             await settled(page);
             await shoot(page, `code-${view}`);
         }
@@ -301,6 +315,8 @@ describe("what Polar does", () => {
 
     it("pauses the session's machine and says so", async () => {
         await page.goto(`/polar?session=${session}`);
+        await code.replyBox(page).waitFor({ timeout: 240_000 });
+        await unfold(page);
         await page.getByRole("button", { name: word("sessionLifecycle.details.open") }).first().click();
         await page.getByRole("button", { name: word("machine.pause"), exact: true }).click({ timeout: WAIT });
         await page.keyboard.press("Escape");
@@ -333,9 +349,11 @@ async function visit(target: Page, stop: Stop, variant: (typeof VARIANTS)[number
     const label = `${stop.name} (${variant.name})`;
     if (stop.press && (own || !needsOwn)) {
         const name = word(stop.press, variant.locale);
+        if (stop.folded) await unfold(target, variant.locale);
         const control = target
             .getByRole("button", { name })
             .or(target.locator(`button[title="${name}"]`))
+            .filter({ visible: true })
             .last();
         // A control the phone layout keeps elsewhere is reported, not a crash.
         const pressed = await control.click({ timeout: 10_000 }).then(
@@ -350,7 +368,7 @@ async function visit(target: Page, stop: Stop, variant: (typeof VARIANTS)[number
     expect.soft(await checks.rawKeys(target), `${label}: raw translation keys`).toEqual([]);
     expect.soft(await checks.overflow(target), `${label}: wider than the window`).toEqual([]);
     expect.soft(found.unnamed, `${label}: controls with no name`).toEqual([]);
-    expect.soft(found.small, `${label}: touch targets under 44 px`).toEqual([]);
+    expect.soft(found.small, `${label}: too small to tap`).toEqual([]);
     expect.soft(errors, `${label}: console errors`).toEqual([]);
 }
 

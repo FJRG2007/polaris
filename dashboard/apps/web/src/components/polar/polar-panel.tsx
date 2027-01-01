@@ -3011,6 +3011,7 @@ export function PolarChat({
                     <>
                         <ModelSelector
                             providers={providers ?? []}
+                            loading={providers === null}
                             problems={problems}
                             routes={routes}
                             choice={choice}

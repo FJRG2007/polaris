@@ -101,6 +101,7 @@ import {
 } from "@/lib/agents/agent-providers";
 import {
     getCatalogModel,
+    ensureModelCatalog,
     latestCatalogModels,
     listCatalogModels,
     type CatalogModel
@@ -497,8 +498,17 @@ async function keyedModelOptions(
         const prefix = modelProviders().find((provider) => provider.slug === slug)?.modelPrefix;
         if (prefix) prefixes.set(prefix, slug);
     }
+    const listed = async () => {
+        if (prefixes.size === 0) return [];
+        const models = await listCatalogModels([...prefixes.keys()]);
+        // A new install has read no catalog yet, and its first picker would
+        // leave out every provider that depends on it.
+        return models.length === 0 && waitForWindows && (await ensureModelCatalog())
+            ? listCatalogModels([...prefixes.keys()])
+            : models;
+    };
     const [catalogue, windows, keyLists] = await Promise.all([
-        prefixes.size > 0 ? listCatalogModels([...prefixes.keys()]) : [],
+        listed(),
         windowsBySlug(userId, served, granted, waitForWindows),
         keyListsBySlug(userId, served, granted, waitForWindows)
     ]);

@@ -27,6 +27,10 @@ import {
 
 type ModelEntry = ModelSelectorProvider["models"][number];
 
+/** What to do about it, in the card's own line; taller under a finger. */
+const ACTION =
+    "inline-flex items-center font-medium underline [@media(pointer:coarse)]:min-h-9";
+
 /**
  * A model that can stand in for the one that failed. A refused key, an empty
  * balance, a rate limit or an outage is the provider's, so the stand-in comes
@@ -224,7 +228,7 @@ export function PolarFailureNotice({
                                 {mayFix && fixable(entry.kind) ? (
                                     <>
                                         {" "}
-                                        <Link href={keysHref} className="font-medium underline">
+                                        <Link href={keysHref} className={ACTION}>
                                             {t(`errors.provider.fixes.${entry.kind}`)}
                                         </Link>
                                     </>
@@ -244,7 +248,7 @@ export function PolarFailureNotice({
             ) : null}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 {failure && keyProblem && mayFix ? (
-                    <Link href={keysHref} className="font-medium underline">
+                    <Link href={keysHref} className={ACTION}>
                         {failure.payer === "own"
                             ? t("errors.provider.ownKey")
                             : t("errors.provider.openKey")}
@@ -253,27 +257,27 @@ export function PolarFailureNotice({
                 {alternative && onTryWith ? (
                     <button
                         type="button"
-                        className="font-medium underline"
+                        className={ACTION}
                         onClick={() => onTryWith(alternative)}
                     >
                         {t("errors.provider.tryWith", { model: alternative.name })}
                     </button>
                 ) : null}
                 {failure?.keptToPick ? (
-                    <Link href="/polar/settings/routing" className="font-medium underline">
+                    <Link href="/polar/settings/routing" className={ACTION}>
                         {t("errors.provider.keptToPickChange")}
                     </Link>
                 ) : null}
                 {stored?.code === "subscription" &&
                 (stored.reason === "offline" || stored.reason === "relink") ? (
-                    <Link href="/polar/settings/providers" className="font-medium underline">
+                    <Link href="/polar/settings/providers" className={ACTION}>
                         {stored.reason === "relink"
                             ? t("claudeSubscription.signInAgain")
                             : t("claudeSubscription.signIn")}
                     </Link>
                 ) : null}
                 {retry ? (
-                    <button type="button" className="font-medium underline" onClick={retry}>
+                    <button type="button" className={ACTION} onClick={retry}>
                         {t("errors.provider.retry")}
                     </button>
                 ) : null}

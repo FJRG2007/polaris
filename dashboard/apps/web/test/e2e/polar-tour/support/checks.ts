@@ -1,7 +1,8 @@
 /**
  * What every stop is held to: no raw translation key, nothing wider than the
- * window, every focusable control has a name, and on a phone every control is
- * big enough to touch. Each returns the offenders, so a failure names them.
+ * window, every focusable control has a name, and on a phone every control
+ * answers a tap over at least 24 px each way, the size WCAG 2.2 AA asks for
+ * (2.5.8). Each returns the offenders, so a failure names them.
  */
 
 import { join } from "node:path";
@@ -51,9 +52,21 @@ export async function overflow(page: Page): Promise<string[]> {
     });
 }
 
-/** Visible controls with no accessible name and, when `touch`, those under 44 px. */
+/** Visible controls with no accessible name and, when `touch`, those too small to tap. */
 export async function controls(page: Page, touch: boolean): Promise<{ unnamed: string[]; small: string[] }> {
     return page.evaluate((measure) => {
+        const HALF = 11.5;
+        // What answers a tap is the area, which can reach past the drawing.
+        const answers = (element: HTMLElement): boolean => {
+            element.scrollIntoView({ block: "center", inline: "center" });
+            const box = element.getBoundingClientRect();
+            const x = box.left + box.width / 2;
+            const y = box.top + box.height / 2;
+            return [[0, -HALF], [0, HALF], [-HALF, 0], [HALF, 0]].every(([dx, dy]) => {
+                const hit = document.elementFromPoint(x + dx!, y + dy!);
+                return hit !== null && (element.contains(hit) || Boolean(hit.closest("label")?.contains(element)));
+            });
+        };
         const unnamed: string[] = [];
         const small: string[] = [];
         const all = document.querySelectorAll<HTMLElement>(
@@ -81,7 +94,8 @@ export async function controls(page: Page, touch: boolean): Promise<{ unnamed: s
             // A link inside a sentence is as tall as its line.
             const inline = element.tagName === "A" && style.display === "inline";
             const target = labels?.[0]?.getBoundingClientRect() ?? box;
-            if (measure && !inline && (target.height < 43.5 || target.width < 43.5)) small.push(what);
+            if (measure && !inline && (target.height < 24 || target.width < 24) && !answers(element))
+                small.push(what);
         }
         return { unnamed: unnamed.slice(0, 10), small: small.slice(0, 15) };
     }, touch);

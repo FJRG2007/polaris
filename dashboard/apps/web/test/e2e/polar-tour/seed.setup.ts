@@ -76,6 +76,14 @@ it("seeds the Polar tour", { timeout: 120_000 }, async () => {
         secret: "sk-ant-tour-not-a-secret",
         config: {}
     });
+    // Something to hear with, so voice mode can be opened. It is never called:
+    // the tour's browser refuses the microphone.
+    await modelKeys.createModelKey(modelKeys.INSTANCE, {
+        provider: "deepgram",
+        name: "Tour speech",
+        secret: "tour-speech-not-a-secret",
+        config: {}
+    });
     // Two keys of one endpoint, so a refusal has somewhere to rotate to.
     for (const name of ["one", "two"]) {
         await modelKeys.createModelKey(modelKeys.INSTANCE, {

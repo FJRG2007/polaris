@@ -115,10 +115,19 @@ export function TabStrip({
 
     // The tab on screen is never scrolled out of its strip.
     useEffect(() => {
-        if (!group.active) return;
-        row.current
-            ?.querySelector(`[data-tab-id="${CSS.escape(group.active)}"]`)
-            ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+        const strip = row.current;
+        if (!group.active || !strip) return;
+        const show = () =>
+            strip
+                .querySelector(`[data-tab-id="${CSS.escape(group.active!)}"]`)
+                ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+        show();
+        // A split, the side panel or the tab's own buttons narrow the strip
+        // after the tab was chosen.
+        if (typeof ResizeObserver === "undefined") return;
+        const watcher = new ResizeObserver(show);
+        watcher.observe(strip);
+        return () => watcher.disconnect();
     }, [group.active, group.tabs.length]);
 
     const onKey = (event: KeyboardEvent<HTMLElement>, index: number) => {
