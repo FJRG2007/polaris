@@ -111,6 +111,7 @@ import {
     needsEgressProxy,
     type EnvironmentBoot
 } from "@/lib/agents/environments/apply";
+import { launchOptionsForBoot } from "@/lib/agents/launch-options-store";
 import { getCapabilities } from "@polaris/config";
 import { computerSessionRunner, runComputerSnapshot } from "@/lib/computers/computer-workspace";
 import {
@@ -271,6 +272,8 @@ interface Bootstrap {
     /** The Code environment the session runs in, made into boot values
      *  (`environments/apply.ts`), or null for none. */
     readonly environment: EnvironmentBoot | null;
+    /** The owner's own arguments and variables for this tool. */
+    readonly ownLaunch: { args: string; variables: Record<string, string> };
     /** The proxy variables of a session whose network is restricted. */
     readonly proxyEnv: Record<string, string>;
     /** The repository's .polaris/agents as the coding tools' own agent files
@@ -683,6 +686,12 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
         repoSetup: setup?.setupScript.trim() ? asFile(setup.setupScript) : "",
         repoSetupRequired: setup?.setupRequired ?? false,
         environment,
+        ownLaunch: await launchOptionsForBoot(session.ownerId, session.cli).catch((error) => {
+            console.error(`polaris: session ${session.id}: launch options unreadable:`, error);
+            throw new SessionRefusal(
+                "Your saved launch variables for this tool could not be read. Save them again in Polar settings, Coding tools."
+            );
+        }),
         // Where the proxy is, and where its authority is fetched from when it
         // adds network secrets. The secrets themselves never come this way.
         proxyEnv: egressSessionEnv(environment, commands.egressServiceName(session.id)),
@@ -1013,6 +1022,11 @@ export async function placeAttachments(
     files: readonly attachments.SessionAttachment[]
 ): Promise<void> {
     if (files.length === 0) return;
+    const total = files.reduce((sum, file) => sum + file.size, 0);
+    if (total > attachments.SESSION_ATTACHMENTS_INLINE_BYTES) {
+        await streamAttachments(session, userId, files);
+        return;
+    }
     const bytes = await attachments.attachmentBytes(userId, files);
     // Where this session actually checked out: one started before checkouts
     // moved to a path per repository is still where it began.
@@ -1020,6 +1034,31 @@ export async function placeAttachments(
     for (const command of attachments.attachmentCommands(workdir, bytes)) {
         await steer(session.id, command, "The attached files did not reach the session");
     }
+}
+
+/** Large files go into the checkout as they are read, never held whole. */
+async function streamAttachments(
+    session: SessionView,
+    userId: string,
+    files: readonly attachments.SessionAttachment[]
+): Promise<void> {
+    // Loaded here: both read this module.
+    const { checkoutOf } = await import("./session-files");
+    const checkout = await checkoutOf(session.id);
+    if (!checkout)
+        throw new SessionRefusal(
+            "This session takes up to 10 MB of files with one message. Send fewer."
+        );
+    const [prepare = "", finish = ""] = attachments.attachmentCommands(checkout.workdir, []);
+    const failed = "The attached files did not reach the session";
+    await steer(session.id, prepare, failed);
+    const machine = checkout.write ? null : await import("./session-machine");
+    for (const file of files) {
+        const { body, size } = await attachments.attachmentStream(userId, file);
+        if (checkout.write) await checkout.write(file.path, body, size);
+        else await machine!.writeFile(session.id, file.path, body, size);
+    }
+    await steer(session.id, finish, failed);
 }
 
 /**
@@ -1184,6 +1223,9 @@ function bootEnv(boot: Bootstrap): Record<string, string> {
         // The environment's variables and secrets first, so every name of
         // Polaris's below wins (the schema keeps them from using those anyway).
         ...environmentEnv(boot.environment),
+        // The owner's own, over the environment's, under Polaris's.
+        ...boot.ownLaunch.variables,
+        POLARIS_AGENT_EXTRA: boot.ownLaunch.args,
         GITHUB_REPOSITORY: boot.repoFullName,
         GIT_AUTH_HEADER: boot.cloneHeader,
         POLARIS_EXTRA_REPOS: boot.extraClones ? asFile(boot.extraClones) : "",
@@ -1834,7 +1876,7 @@ export async function applyCarriedWork(sessionId: string): Promise<void> {
  *  command that never answers would otherwise leave the session on "Starting"
  *  with nothing said. */
 const PROBE_TIMEOUT_MS = 30 * 1000;
-const ATTACHMENTS_TIMEOUT_MS = 2 * 60 * 1000;
+const ATTACHMENTS_TIMEOUT_MS = 5 * 60 * 1000;
 const PROMPT_TIMEOUT_MS = 3 * 60 * 1000;
 
 /** `work`, or a rejection naming `step` once `ms` has passed. The work itself is
@@ -2414,6 +2456,18 @@ export async function changeSessionEffort(
         sessionId,
         commands.effortCommand(stateDirFor(placement), support.command, level),
         "The agent's terminal did not take the effort"
+    );
+}
+
+/** Switch a running Claude session's fast mode on or off. */
+export async function changeSessionFast(sessionId: string, on: boolean): Promise<void> {
+    await wakeMachine(sessionId);
+    const placement = await sessionPlacement(sessionId);
+    if (!placement) throw new Error("That session no longer exists.");
+    await steer(
+        sessionId,
+        commands.fastCommand(stateDirFor(placement), on),
+        "The agent's terminal did not take fast mode"
     );
 }
 

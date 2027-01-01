@@ -33,6 +33,8 @@ import {
 } from "@/components/polar/elements/model-picker-menu";
 import {
     effortPanel,
+    speedPanel,
+    type ModelSpeed,
     makerLogo,
     MODEL_TRIGGER,
     type ModelEffort
@@ -174,6 +176,7 @@ export function CodeModelPicker({
     open,
     onOpenChange,
     effort = null,
+    speed = null,
     problems = null,
     unavailable = null,
     triggerClassName,
@@ -209,6 +212,8 @@ export function CodeModelPicker({
     /** The picked tool's effort steps, chosen inside this menu; none when it
      *  takes no effort level. */
     effort?: ModelEffort | null;
+    /** Set where the session's model has a faster tier. */
+    speed?: ModelSpeed | null;
 }) {
     const t = useTranslations("polar");
     const { prefs } = usePickerPrefs();
@@ -372,7 +377,7 @@ export function CodeModelPicker({
             }
             extra={typedRows}
             problems={problems}
-            panels={effortPanel(effort, t)}
+            panels={[...effortPanel(effort, t), ...speedPanel(speed, t)]}
             automatic={
                 automatic
                     ? {

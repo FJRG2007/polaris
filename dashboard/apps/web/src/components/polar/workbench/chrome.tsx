@@ -8,6 +8,7 @@ import * as ui from "@polaris/ui";
 import { StatusPorts } from "./status-ports";
 import { StatusResources, type LiveTask } from "./status-resources";
 import { StatusConnections } from "./status-connections";
+import { AttentionInbox } from "./attention-inbox";
 import { StatusCommands } from "./status-commands";
 import { usePeek } from "@/lib/polar/workbench/ui-requests";
 import { SIDE_ACTION } from "./side";
@@ -271,8 +272,9 @@ const HIDDEN_KEY = "polar-status-hidden";
 export function StatusBar({
     sessionId,
     working,
-    asking,
-    onAsking,
+    attention,
+    onOpenAttention,
+    onMark,
     onPreview,
     onTerminal,
     repo,
@@ -284,9 +286,10 @@ export function StatusBar({
 }: {
     sessionId: string | null;
     working: number;
-    asking: number;
-    /** Goes to the session that has waited longest. */
-    onAsking: () => void;
+    /** What is asking or finished unseen. */
+    attention: ComponentProps<typeof AttentionInbox>["items"];
+    onOpenAttention: ComponentProps<typeof AttentionInbox>["onOpen"];
+    onMark: ComponentProps<typeof AttentionInbox>["onMark"];
     /** Opens the preview of the session on screen; absent when Code is not theirs. */
     onPreview: (() => void) | null;
     /** Shows or hides the floating terminal; absent where there is none. */
@@ -356,15 +359,8 @@ export function StatusBar({
                         />
                     ) : null}
                     <span className="flex-1" />
-                    {shown("asking") && asking > 0 ? (
-                        <button
-                            type="button"
-                            onClick={onAsking}
-                            className="flex h-6 shrink-0 items-center gap-1 rounded px-1 text-warning hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                        >
-                            <MessageCircleQuestion className="size-3" aria-hidden />
-                            {t("bench.asking", { count: asking })}
-                        </button>
+                    {shown("asking") ? (
+                        <AttentionInbox items={attention} onOpen={onOpenAttention} onMark={onMark} />
                     ) : null}
                     {shown("working") && working > 0 ? (
                         <span className="flex shrink-0 items-center gap-1">

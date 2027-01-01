@@ -1205,6 +1205,8 @@
             "codePullRequestMerged": "When a pull request is merged",
             "codeReviewRequested": "When a review is requested",
             "codeReviewSubmitted": "When a review is submitted",
+            "codePushed": "When a branch is pushed",
+            "codeWorkflowFailed": "When a workflow fails",
             "codeChecksFailed": "When checks fail"
         },
         "schedules": {

@@ -546,7 +546,7 @@
         "tooMany": "Up to {most} files per message.",
         "errors": {
             "unsupported_type": "{name}: that kind of file can't be attached.",
-            "too_large": "{name} is bigger than 10 MB.",
+            "too_large": "{name} is bigger than {most} MB.",
             "rate_limited": "Too many uploads. Wait a minute.",
             "storage_failed": "{name} couldn't be saved. Try again.",
             "upload_failed": "{name} didn't upload. Try again.",
@@ -1694,6 +1694,25 @@
             "label": "Send with Ctrl+Enter",
             "hint": "Enter adds a new line instead. Cmd+Enter on a Mac. This browser only."
         },
+        "launch": {
+            "title": "Launch options",
+            "intro": "Your own arguments and environment variables for each coding tool. They apply the next time a session starts.",
+            "tool": "Coding tool",
+            "args": "Arguments",
+            "name": "Name",
+            "value": "Value",
+            "secret": "Secret",
+            "kept": "Saved. Type to replace.",
+            "add": "Add variable",
+            "remove": "Remove {name}",
+            "save": "Save",
+            "saved": "Launch options saved.",
+            "failed": "The launch options could not be saved.",
+            "problems": {
+                "shape": "{argument} has a character that is not allowed. Use letters, numbers and . _ : / @ = , + % -",
+                "owned": "{argument} is set by Polaris for each session."
+            }
+        },
         "branch": {
             "title": "Branch prefix",
             "intro": "What new tasks put in front of their branch name",
@@ -2151,6 +2170,7 @@
         }
     },
     "code": {
+        "openPicture": "Open {name}",
         "signInRefused": "{account} was refused by its provider. Every turn fails until you link it again.",
         "signInRefusedUnnamed": "This session's sign-in was refused by its provider. Every turn fails until you link it again.",
         "linkAgain": "Link again",
@@ -3354,6 +3374,14 @@
         "invalid": "Check this field",
         "stars": "{count} of {max} stars"
     },
+    "speed": {
+        "title": "Speed",
+        "intro": "Fast answers sooner and costs more per token. On a Claude subscription it is billed to usage credits.",
+        "standard": "Standard",
+        "fast": "Fast",
+        "dearer": "Higher price",
+        "failed": "The agent's speed could not be changed."
+    },
     "effort": {
         "default": "Default",
         "title": "Effort",
@@ -4535,6 +4563,18 @@
         }
     },
     "sessionLifecycle": {
+        "purge": {
+            "kind": "session",
+            "action": "Delete for good",
+            "title": "Delete this session for good?",
+            "body": "Its conversation and files are deleted. This cannot be undone. Its cost stays in your usage.",
+            "failed": "Not deleted. A session with unpushed work is kept.",
+            "many": "A long archive takes space. Delete for good what you no longer need."
+        },
+        "idleCompact": {
+            "title": "Compact when idle",
+            "intro": "A long conversation is compacted after a few quiet minutes, while the provider still has it cached."
+        },
         "keepGoing": {
             "title": "Keep going while you are away",
             "on": "After a usage limit or a server restart, it carries on by itself.",
@@ -5940,6 +5980,15 @@
         }
     },
     "bench": {
+        "inbox": {
+            "title": "Needs you",
+            "none": "Nothing is waiting.",
+            "asks": "Asks",
+            "done": "Done",
+            "clear": "Mark finished as read",
+            "undo": "Undo",
+            "unread": "{count} to read"
+        },
         "history": {
             "title": "History",
             "empty": "No commits yet.",
@@ -7025,6 +7074,16 @@
         }
     },
     "alwaysOn": {
+        "offer": {
+            "review": "Review and create",
+            "open": "Open agent"
+        },
+        "steps": {
+            "noted": "Memory updated",
+            "notedNamed": "Memory updated: {name}",
+            "forgot": "Memory removed",
+            "forgotNamed": "Memory removed: {name}"
+        },
         "filter": {
             "label": "Show",
             "all": "All",
@@ -7130,7 +7189,22 @@
         "resetBody": "Your memory, history and chats with it are deleted. Its settings stay.",
         "stoppedEdited": "Someone else changed its instructions. Review them, then resume.",
         "stoppedFailures": "It stopped after three failures in a row. Check the history, then resume.",
+        "chats": {
+            "new": "New chat",
+            "home": "Home",
+            "none": "No chats with this agent yet."
+        },
+        "import": {
+            "open": "Import",
+            "title": "Import notes",
+            "hint": "One note per heading. A note with the same name is replaced.",
+            "large": "Choose a file under 256 KB.",
+            "empty": "That file has no text to keep.",
+            "left": "{count, plural, one {# note was not saved.} other {# notes were not saved.}}",
+            "save": "{count, plural, one {Save # note} other {Save # notes}}"
+        },
         "tabs": {
+            "chats": "Chats",
             "activity": "Activity",
             "memory": "Memory",
             "settings": "Settings"

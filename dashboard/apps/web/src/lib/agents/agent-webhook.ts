@@ -15,6 +15,7 @@
  */
 
 import { prisma } from "@polaris/db";
+import { repoNewsOf } from "./repo-news";
 import { dispatchRun } from "@/lib/agents/agent-dispatch";
 import { considerFallback } from "@/lib/agents/agent-fallback";
 import { githubAppInstallationToken } from "@/lib/github-service";
@@ -418,7 +419,11 @@ export async function handleAgentWebhook(params: {
     // started it - so it has to be handled before the self-ignore below, which
     // used to swallow it and leave every failed run running until the six-hour
     // sweep while the Actions tab had said "failed" within the minute.
-    if (params.event === "workflow_run") return closeOutWorkflowRun(payload);
+    if (params.event === "workflow_run") {
+        // Their own workflows only: the agent's is read below.
+        if (!isAgentWorkflowRun(payload.workflow_run)) void hearRepoNews(params, repoFullName);
+        return closeOutWorkflowRun(payload);
+    }
 
     // A session's pull request failing its checks, readied or merged is news to
     // whoever started the session. Before the self-ignore below, because that
@@ -433,6 +438,7 @@ export async function handleAgentWebhook(params: {
     const repo = await agentRepoByFullName(repoFullName);
     if (!repo) return [];
     void recordWebhookSeen(repoFullName);
+    if (params.event === "push") void hearRepoNews(params, repoFullName);
 
     // An edit of our own actions comment is a ticked box, never a mention.
     if (
@@ -890,6 +896,25 @@ async function canWriteToRepo(repoFullName: string, actor: string): Promise<bool
 /** Whether a finished workflow is the agent's own, by the file it ran from. */
 export function isAgentWorkflowRun(workflowRun: { path?: string } | undefined): boolean {
     return (workflowRun?.path ?? "").split("@")[0] === AGENT_WORKFLOW_PATH;
+}
+
+/** Tell automations about a push or a failed workflow. Never fails the delivery. */
+async function hearRepoNews(
+    params: { event: string; payload: unknown; delivery?: string | null },
+    repoFullName: string
+): Promise<void> {
+    const news = repoNewsOf(params.event, params.payload);
+    if (!news) return;
+    try {
+        const repo = await agentRepoByFullName(repoFullName);
+        if (!repo) return;
+        const policy = await policyForRepo(repo.ownerId, repo);
+        if (!policyAllowsVisibility(policy, repo.isPrivate)) return;
+        const { announceRepoNews } = await import("@/lib/automations/code-events");
+        await announceRepoNews(repo, news, params.delivery ?? null);
+    } catch (error) {
+        console.error("polaris: could not tell automations about a repository event:", error);
+    }
 }
 
 /**

@@ -339,6 +339,32 @@ export function effortPanel(effort: ModelEffort | null, t: Words): PickerPanel[]
     ];
 }
 
+/** Standard or fast, as a panel of the picker's menu. The price is said where
+ *  the choice is made. */
+export function speedPanel(speed: ModelSpeed | null, t: Words): PickerPanel[] {
+    if (!speed) return [];
+    return [
+        {
+            key: "speed",
+            title: t("speed.title"),
+            intro: t("speed.intro"),
+            current: t(speed.fast ? "speed.fast" : "speed.standard"),
+            options: [false, true].map((fast) => ({
+                key: fast ? "fast" : "standard",
+                label: t(fast ? "speed.fast" : "speed.standard"),
+                badge: fast ? { text: t("speed.dearer"), tone: "warning" as const } : undefined,
+                picked: fast === speed.fast,
+                onPick: () => speed.onChange(fast)
+            }))
+        }
+    ];
+}
+
+export interface ModelSpeed {
+    readonly fast: boolean;
+    readonly onChange: (fast: boolean) => void;
+}
+
 /** What the picker calls a routing alias: a strategy in the reader's words,
  *  a profile by its own name. */
 export function routeAliasLabel(alias: RouteAliasEntry, t: NamespaceTranslator<"polar">): string {

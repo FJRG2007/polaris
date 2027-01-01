@@ -573,6 +573,7 @@ model User {
     polarCheckWithheld PolarCheckWithheld[]
     reviewFindings ReviewFinding[]
     reviewGuidance ReviewGuidance[]
+    agentLaunchOptions AgentLaunchOption[]
 }
 
 // What somebody last searched for, so the panel opens on their own work.
@@ -11586,6 +11587,8 @@ model AgentSession {
     // How hard Claude Code thinks: one of AGENT_EFFORT_LEVELS, from the start
     // and from a change mid-session. Null leaves it to the tool's own default,
     // as every session before this did.
+    // Anthropic's faster tier, billed higher. Only Claude Code takes it.
+    fast         Boolean @default(false)
     effort         String?
     // The /goal the agent keeps working toward, judged after each turn: the
     // shape `PolarGoal` in apps/web/src/lib/polar/goals.ts. Null is none.
@@ -11756,6 +11759,11 @@ model AgentSession {
     // overloaded. Back to 0 when a turn finishes.
     limitRetries   Int       @default(0)
     // Whether the wait above ends by sending the turn again on its own.
+    // Compacted on its own when idle and long, if its owner asked.
+    autoCompact     Boolean   @default(false)
+    autoCompactedAt DateTime?
+    // Its conversation and files were deleted; the row is kept for spend.
+    contentDeletedAt DateTime?
     autoResume     Boolean   @default(true)
     // The "/" commands its agent last said it runs: [{name, description}].
     agentCommands Json?
@@ -27233,4 +27241,18 @@ model PolarBoard {
     user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
     data      Json
     updatedAt DateTime @default(now()) @updatedAt
+}
+
+// A person's own arguments and variables for one coding tool. Every value is
+// sealed; `secretNames` are the ones no screen reads back.
+model AgentLaunchOption {
+    userId          String   @db.Uuid
+    cli             String
+    args            String   @default("")
+    secretNames     String[] @default([])
+    encryptedValues Bytes
+    valuesNonce     Bytes
+    user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@id([userId, cli])
 }

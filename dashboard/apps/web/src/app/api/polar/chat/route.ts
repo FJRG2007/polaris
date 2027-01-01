@@ -71,6 +71,7 @@ import { polarTools } from "@/lib/polar/tools";
 import { polarLockdownOn } from "@polaris/auth";
 import { withheldUnderLockdown } from "@/lib/polar/lockdown";
 import { polarAskTools } from "@/lib/polar/ask-tools";
+import { agentOwnTools, notesPrompt } from "@/lib/polar/always-on/memory";
 import { settleUnansweredAsks } from "@/lib/polar/ask";
 import { checkFormReply } from "@/lib/polar/forms";
 import {
@@ -506,6 +507,7 @@ export async function POST(request: Request): Promise<Response> {
             ...toolset.tools,
             ...screenTools,
             ...memoryTools,
+            ...agentOwnTools({ agentId: "", userId: user.id, owner: false, limits: {} }),
             ...visualTools,
             ...cardTools,
             // Every turn knows their names, so an older answer still validates.
@@ -621,6 +623,20 @@ export async function POST(request: Request): Promise<Response> {
     }
     // The stored kind decides, whatever this request said.
     const temporary = owned.temporary;
+    // An agent keeps notes of its own, apart from the person's memory. A
+    // temporary or locked down chat neither reads nor writes them.
+    const agentNotes =
+        agent && !temporary && !lockedDown
+            ? {
+                  tools: agentOwnTools({
+                      agentId: agent.id,
+                      userId: user.id,
+                      owner: false,
+                      limits: {}
+                  }),
+                  prompt: await notesPrompt(agent.id, user.id).catch(() => "")
+              }
+            : { tools: {}, prompt: "" };
     // The chat's /goal (`goals.ts`): the message that sets it names it, and a
     // turn the goal sends itself is admitted only while it has room left.
     const goalTurn = goalTurnOf(messages.at(-1));
@@ -868,6 +884,7 @@ export async function POST(request: Request): Promise<Response> {
             ...screenTools,
             ...Object.fromEntries(Object.entries(toolset.tools).filter(([name]) => !off.has(name))),
             ...(remembers ? memoryTools : {}),
+            ...agentNotes.tools,
             ...visualTools,
             ...cardTools,
             ...uiTools,
@@ -1016,6 +1033,7 @@ export async function POST(request: Request): Promise<Response> {
         ...(wantsLayout(firstText(messages.at(-1))) ? [RENDER_UI_TOOL] : []),
         ...(!automationChat && wantsCard(firstText(messages.at(-1))) ? [POLAR_CARD_TOOL] : []),
         ...Object.keys(remembers ? memoryTools : {}),
+        ...Object.keys(agentNotes.tools),
         ...Object.keys(webTools),
         ...Object.keys(web && !automationChat ? weatherTools : {}),
         ...(repoOffered ? Object.keys(repoTools) : []),
@@ -1221,6 +1239,7 @@ export async function POST(request: Request): Promise<Response> {
             polarSystemPrompt(user.name, instructions, memories, web),
             timeZoneLine(await zoneRead),
             agent ? agentPrompt(agent) : "",
+            agentNotes.prompt,
             group?.brief ?? "",
             agentKnowledge,
             connectorsPrompt(connectorSet, offeredConnectors),

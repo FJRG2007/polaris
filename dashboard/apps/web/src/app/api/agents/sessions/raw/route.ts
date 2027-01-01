@@ -14,6 +14,7 @@ import { requirePermission } from "@/lib/session";
 import { sameOriginRead } from "@/lib/same-origin";
 import { getSession } from "@/lib/agents/session-service";
 import { openSessionBytes } from "@/lib/agents/session-raw";
+import { passively } from "@/lib/agents/machine/passive";
 import { safeCompareRef } from "@/lib/agents/session-changes";
 import { inlineType } from "@/lib/polar/workbench/file-kind";
 
@@ -24,6 +25,8 @@ const query = z.object({
     sessionId: z.string().uuid(),
     path: z.string().min(1).max(1024),
     download: z.literal("1").optional(),
+    /** A small preview in the thread, which wakes no sleeping machine. */
+    thumb: z.literal("1").optional(),
     /** The file as it was at the base, for showing an image before and after. */
     version: z.literal("base").optional(),
     compare: z.string().max(250).refine(safeCompareRef).optional()
@@ -38,9 +41,10 @@ export async function GET(request: Request): Promise<Response> {
     const user = await requirePermission("agents.manage");
     const parsed = query.safeParse(Object.fromEntries(new URL(request.url).searchParams));
     if (!parsed.success) return new Response(null, { status: 400 });
-    const { sessionId, path, download, version, compare } = parsed.data;
+    const { sessionId, path, download, thumb, version, compare } = parsed.data;
     if (!(await getSession(sessionId, user.id))) return new Response(null, { status: 404 });
-    const file = await openSessionBytes(sessionId, path, version ? { compare } : undefined);
+    const open = () => openSessionBytes(sessionId, path, version ? { compare } : undefined);
+    const file = await (thumb ? passively(open) : open());
     if (file.kind !== "file")
         return new Response(null, { status: STATUS[file.kind], headers: NO_STORE });
 

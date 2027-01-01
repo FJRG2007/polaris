@@ -143,6 +143,8 @@ import * as acpProviders from "@/lib/agents/acp/providers";
 import * as drafts from "@/lib/agents/draft-frames";
 import { automaticChoice, type ModelChoice } from "@/lib/polar/shared";
 import { usePolarUploads } from "@/components/polar/polar-uploads";
+import { readSnapshot, writeSnapshot } from "@/lib/snapshot-cache";
+import { offersFastMode } from "@/lib/polar/fast-mode";
 import {
     POLAR_ATTACHMENT_MOST,
     POLAR_ATTACHMENT_TYPES,
@@ -737,6 +739,10 @@ export function PolarModeSwitch({ code }: { code: PolarCodeState }) {
 /** The choices read last in this tab, so the side panel and the full page open
  *  on them at once instead of filling in a moment later. Read again behind. */
 let choicesCache: Choices | null = null;
+/** The same, kept over a reload of the tab: the model picker is filled before
+ *  the read answers. Dropped with the account (`snapshot-cache.ts`). */
+const CHOICES_SNAPSHOT = "polar.code-choices";
+const CHOICES_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 /** Told to every open Code when the repository pick changes in this tab; the
  *  `storage` event tells the other tabs. */
 const REPO_EVENT = "polar:code-repo";
@@ -801,6 +807,7 @@ function useCodeChoices(
                 if (!loaded) return;
                 setError(null);
                 choicesCache = loaded;
+                writeSnapshot(CHOICES_SNAPSHOT, loaded);
                 setChoices(loaded);
                 // A pick that is gone (a repository disconnected meanwhile) falls back.
                 // One past the first page is asked about by id rather than taken
@@ -852,7 +859,13 @@ function useCodeChoices(
     }, [startRepo]);
 
     useEffect(() => {
-        if (canStart) load();
+        if (!canStart) return;
+        // After the first paint, so it matches what the server drew.
+        const kept = choicesCache
+            ? null
+            : readSnapshot<Choices>(CHOICES_SNAPSHOT, CHOICES_MAX_AGE_MS);
+        if (kept) setChoices((current) => current ?? kept.value);
+        load();
     }, [canStart, load]);
     // Coming back to the tab (after connecting an account in another one) asks
     // again, so a new account's models are in the picker without a reload.
@@ -1177,7 +1190,7 @@ function useCodeComposerParts(
 ) {
     const t = useTranslations("polar");
     const [notice, setNotice] = useState<VoiceNotice | null>(null);
-    const uploads = usePolarUploads();
+    const uploads = usePolarUploads("session");
     return {
         notice,
         setNotice,
@@ -2570,6 +2583,36 @@ function CodeThread({
             });
         });
     };
+    const liveSpeed =
+        thread?.session.live &&
+        view &&
+        offersFastMode({
+            cli: view.cli,
+            place: view.place,
+            provider: view.modelChoice?.provider,
+            model: view.modelChoice?.model
+        })
+            ? {
+                  fast: view.fast,
+                  onChange: (fast: boolean) => {
+                      if (fast === view.fast) return;
+                      setError(null);
+                      startTransition(() => {
+                          void runAction(
+                              () =>
+                                  postCode<{ error?: string }>("/api/polar/code/fast", {
+                                      sessionId,
+                                      fast
+                                  }),
+                              setError
+                          ).then((result) => {
+                              if (result?.error) setError(result.error);
+                              read();
+                          });
+                      });
+                  }
+              }
+            : null;
     // One step of effort, and Terminal or Chat, from the keyboard.
     const stepEffort = (by: 1 | -1) => {
         if (!liveEffort || !cli) return false;
@@ -3127,6 +3170,7 @@ function CodeThread({
                                         disabled={busy}
                                         open={modelOpen}
                                         onOpenChange={setModelOpen}
+                                        speed={liveSpeed}
                                         effort={
                                             liveEffort && cli
                                                 ? codeEffort(
@@ -3320,6 +3364,7 @@ function CodeThread({
                             ) : (
                                 <CodeActions
                                     entries={block.entries}
+                                    sessionId={live ? sessionId : null}
                                     detailed={stepView === "detailed"}
                                     // A message sent mid-turn leaves the running steps
                                     // live; one sent after it does not revive the last.

@@ -1419,6 +1419,9 @@ export const LAUNCH_SCRIPT = [
     'if [ -z "$id" ] && [ -n "${POLARIS_AGENT_FORK:-}" ] && [ ! -e "$POLARIS_STATE_DIR/forked" ] && [ -f "$POLARIS_AGENT_FORK" ]; then',
     '  case "$POLARIS_AGENT_FORK" in *[!A-Za-z0-9_./-]*) ;; *) line="$line --resume $POLARIS_AGENT_FORK --fork-session"; : > "$POLARIS_STATE_DIR/forked" ;; esac',
     "fi",
+    // The owner's own arguments, held to a set of characters no shell reads
+    // anything into (`launch-options.ts`).
+    'if [ -n "${POLARIS_AGENT_EXTRA:-}" ]; then line="$line $POLARIS_AGENT_EXTRA"; fi',
     // Through Enigma where Polaris asked for it AND Enigma is actually here: the
     // install that put it there is best effort, and a launcher that did not
     // arrive falls back to the tool itself.
@@ -1441,7 +1444,12 @@ export const LAUNCH_SCRIPT = [
     // reason: the later `--effort` outranks the one the boot gave.
     '  m="$(head -c 10 "$POLARIS_STATE_DIR/effort" 2>/dev/null || true)"',
     '  case "$m" in low|medium|high|xhigh|max) line="$line --effort $m" ;; esac',
-    '  line="$line --settings \\"$POLARIS_STATE_DIR/settings.json\\" --mcp-config \\"$POLARIS_STATE_DIR/mcp.json\\""',
+    // Fast mode switched mid-session (see fastCommand): said in the settings of
+    // the next start, both ways, over whatever the tool saved for itself.
+    '  s="$POLARIS_STATE_DIR/settings.json"',
+    '  case "$(head -c 3 "$POLARIS_STATE_DIR/fast" 2>/dev/null)" in on) f=true ;; off) f=false ;; *) f= ;; esac',
+    `  if [ -n "$f" ] && sed '1s/^{"/{"fastMode":'"$f"',"/' "$s" > "$s.fast" 2>/dev/null; then s="$s.fast"; fi`,
+    '  line="$line --settings \\"$s\\" --mcp-config \\"$POLARIS_STATE_DIR/mcp.json\\""',
     // One argument for everything Polaris tells the agent: the machine it is
     // on, where it is the session image, and the preview, where there is one.
     '  ap=""',
@@ -1896,6 +1904,23 @@ export function effortCommand(stateDir: string, command: string, level: string):
         `if ${runnerIn(stateDir)} && ! ${interfaceOpen()}; then exit 0; fi`,
         `t=${shellQuote(TMUX_SESSION)}; if ${interfaceOpen()}; then t=${shellQuote(target)}; fi`,
         `tmux send-keys -t "$t" -l ${shellQuote(`${command} ${level}`)}`,
+        'tmux send-keys -t "$t" Enter'
+    ].join("\n");
+}
+
+/**
+ * Switch a running Claude session's fast mode, as `effortCommand` changes its
+ * effort: kept in the state dir for the next start, and said with `/fast` when
+ * nothing else holds the terminal.
+ */
+export function fastCommand(stateDir: string, on: boolean): string {
+    const word = on ? "on" : "off";
+    const target = `${TMUX_SESSION}:${INTERFACE_WINDOW}`;
+    return [
+        `printf %s ${word} > "${stateDir}/fast"`,
+        `if ${runnerIn(stateDir)} && ! ${interfaceOpen()}; then exit 0; fi`,
+        `t=${shellQuote(TMUX_SESSION)}; if ${interfaceOpen()}; then t=${shellQuote(target)}; fi`,
+        `tmux send-keys -t "$t" -l ${shellQuote(`/fast ${word}`)}`,
         'tmux send-keys -t "$t" Enter'
     ].join("\n");
 }

@@ -256,7 +256,7 @@
             "noModelKey": "There is no key for the model you picked. Add one under AI providers, or pick another model.",
             "files": {
                 "missing": "One of the files is gone. Attach it again.",
-                "tooLarge": "The files add up to more than 10 MB. Send fewer."
+                "tooLarge": "The files add up to more than 100 MB. Send fewer."
             },
             "signInLocal": "Nothing here signs {agent} in, so it would start and sit at its own login prompt. Add {ways} under AI providers.",
             "or": "or",

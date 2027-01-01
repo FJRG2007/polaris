@@ -358,11 +358,11 @@ export const MAX_SUBAGENT_ROWS = 500;
 /** Chunks of a subagent's transcript read at most (`TRANSCRIPT_CHUNK_BYTES` each). */
 const SUBAGENT_CHUNKS = 48;
 
-/** `~/.claude/projects/<project>/.../subagents/<agent>.jsonl`, from the home
- *  or absolute. A config home moved by `CLAUDE_CONFIG_DIR` is still a
+/** `~/.claude/projects/<project>/.../subagents/<agent>.jsonl`, or a workflow's
+ *  `subagents/workflows/<run>/<agent>.jsonl`, from the home or absolute. A config home moved by `CLAUDE_CONFIG_DIR` is still a
  *  `.claude*` directory. No step up, nothing a shell would read. */
 const SUBAGENT_TRANSCRIPT =
-    /^(?:~|(?:\/[A-Za-z0-9._-]+)+)\/\.claude[A-Za-z0-9_-]*\/projects\/(?:[A-Za-z0-9._-]+\/)+subagents\/[A-Za-z0-9._-]+\.jsonl$/;
+    /^(?:~|(?:\/[A-Za-z0-9._-]+)+)\/\.claude[A-Za-z0-9_-]*\/projects\/(?:[A-Za-z0-9._-]+\/)+subagents\/(?:workflows\/[A-Za-z0-9._-]+\/)?[A-Za-z0-9._-]+\.jsonl$/;
 
 /**
  * A subagent transcript's path, or null for anything else. The path came from

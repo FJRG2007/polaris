@@ -9,6 +9,8 @@ import { listNotes } from "./memory";
 import * as core from "@polaris/core";
 import { loadEnv } from "@polaris/config";
 import { dropRunThreads } from "./run-threads";
+import { homeThreadId } from "./home-thread";
+import { agentChatTree, type AgentChatNode } from "./chat-tree";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { encryptSecret } from "@polaris/storage";
 import { rulesOf } from "@/lib/polar/agents/permissions";
@@ -146,6 +148,26 @@ async function grantViews(agentId: string): Promise<shared.GrantView[]> {
  * One agent's page as this person may see it. Runs, approvals and memory are
  * the person's own; its triggers and who it is shared with are the owner's.
  */
+/** The chats this person holds with the agent, or null when they may not see it. */
+export async function agentChats(userId: string, agentId: string): Promise<AgentChatNode[] | null> {
+    if (!(await agentForUser(userId, agentId))) return null;
+    const home = homeThreadId(agentId, userId);
+    const rows = await prisma.polarThread.findMany({
+        where: {
+            userId,
+            temporary: false,
+            OR: [{ agentId, archivedAt: null }, { id: home }]
+        },
+        select: { id: true, title: true, branchRootId: true, updatedAt: true },
+        orderBy: { updatedAt: "desc" },
+        take: 100
+    });
+    return agentChatTree(
+        rows.map((row) => ({ ...row, updatedAt: row.updatedAt.toISOString() })),
+        home
+    );
+}
+
 export async function agentDetail(
     userId: string,
     agentId: string

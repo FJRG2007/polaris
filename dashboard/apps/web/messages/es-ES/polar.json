@@ -546,7 +546,7 @@
         "tooMany": "Hasta {most} archivos por mensaje.",
         "errors": {
             "unsupported_type": "{name}: ese tipo de archivo no se adjunta.",
-            "too_large": "{name} pesa más de 10 MB.",
+            "too_large": "{name} pesa más de {most} MB.",
             "rate_limited": "Demasiadas subidas. Espera un minuto.",
             "storage_failed": "{name} no se pudo guardar. Reinténtalo.",
             "upload_failed": "{name} no se subió. Reinténtalo.",
@@ -1694,6 +1694,25 @@
             "label": "Enviar con Ctrl+Intro",
             "hint": "Intro pasa a la línea siguiente. Cmd+Intro en Mac. Solo este navegador."
         },
+        "launch": {
+            "title": "Opciones de inicio",
+            "intro": "Tus argumentos y variables de entorno por herramienta. Se aplican al iniciar la próxima sesión.",
+            "tool": "Herramienta",
+            "args": "Argumentos",
+            "name": "Nombre",
+            "value": "Valor",
+            "secret": "Secreto",
+            "kept": "Guardado. Escribe otro.",
+            "add": "Añadir variable",
+            "remove": "Quitar {name}",
+            "save": "Guardar",
+            "saved": "Opciones guardadas.",
+            "failed": "No se pudieron guardar las opciones.",
+            "problems": {
+                "shape": "{argument} tiene un carácter no permitido. Usa letras, números y . _ : / @ = , + % -",
+                "owned": "{argument} lo decide Polaris en cada sesión."
+            }
+        },
         "branch": {
             "title": "Prefijo de rama",
             "intro": "Lo que las tareas nuevas ponen delante de su rama",
@@ -2151,6 +2170,7 @@
         }
     },
     "code": {
+        "openPicture": "Abrir {name}",
         "signInRefused": "El proveedor rechazó {account}. Cada turno fallará hasta que lo vuelvas a vincular.",
         "signInRefusedUnnamed": "El proveedor rechazó el acceso de esta sesión. Cada turno fallará hasta que lo vuelvas a vincular.",
         "linkAgain": "Vincular",
@@ -3354,6 +3374,14 @@
         "invalid": "Revisa este campo",
         "stars": "{count} de {max} estrellas"
     },
+    "speed": {
+        "title": "Ritmo",
+        "intro": "Rápido contesta antes y cuesta más por token. Con suscripción de Claude se cobra de los créditos de uso.",
+        "standard": "Normal",
+        "fast": "Rápido",
+        "dearer": "Más caro",
+        "failed": "No se pudo cambiar la velocidad del agente."
+    },
     "effort": {
         "default": "Estándar",
         "title": "Esfuerzo",
@@ -4535,6 +4563,18 @@
         }
     },
     "sessionLifecycle": {
+        "purge": {
+            "kind": "sesión",
+            "action": "Borrar del todo",
+            "title": "¿Borrar del todo esta sesión?",
+            "body": "Se borran su conversación y sus archivos. No se puede deshacer. Su coste sigue en tu consumo.",
+            "failed": "No se borró. Se conserva la que tiene trabajo sin subir.",
+            "many": "Un archivo largo ocupa espacio. Borra del todo lo que ya no necesites."
+        },
+        "idleCompact": {
+            "title": "Compactar en reposo",
+            "intro": "Una conversación larga se compacta tras unos minutos sin actividad, con la caché aún viva."
+        },
         "keepGoing": {
             "title": "Seguir mientras no estás",
             "on": "Tras un límite de uso o un reinicio del servidor, sigue por sí sola.",
@@ -5940,6 +5980,15 @@
         }
     },
     "bench": {
+        "inbox": {
+            "title": "Te esperan",
+            "none": "Nada pendiente.",
+            "asks": "Pide",
+            "done": "Listo",
+            "clear": "Marcar lo acabado leído",
+            "undo": "Volver",
+            "unread": "{count} sin leer"
+        },
         "history": {
             "title": "Historial",
             "empty": "Aún no hay commits.",
@@ -6104,7 +6153,7 @@
             "save": "Guardar"
         },
         "files": {
-            "undo": "Deshacer",
+            "undo": "Volver",
             "created": "Creado: {name}",
             "moved": "Movido a {name}",
             "deleted": "Eliminado: {name}",
@@ -7025,6 +7074,16 @@
         }
     },
     "alwaysOn": {
+        "offer": {
+            "review": "Revisar y crear",
+            "open": "Abrir agente"
+        },
+        "steps": {
+            "noted": "Memoria al día",
+            "notedNamed": "Memoria al día: {name}",
+            "forgot": "Nota borrada",
+            "forgotNamed": "Nota borrada: {name}"
+        },
         "filter": {
             "label": "Mostrar",
             "all": "Todo",
@@ -7130,7 +7189,22 @@
         "resetBody": "Se borran tu memoria, historial y chats con él. Sus ajustes se mantienen.",
         "stoppedEdited": "Otra persona cambió sus instrucciones. Revísalas y reanúdalo.",
         "stoppedFailures": "Se detuvo tras tres fallos seguidos. Mira el historial y reanúdalo.",
+        "chats": {
+            "new": "Nuevo chat",
+            "home": "Inicio",
+            "none": "Aún no hay chats con este agente."
+        },
+        "import": {
+            "open": "Traer",
+            "title": "Importar notas",
+            "hint": "Una nota por título. La que tenga el mismo nombre se sustituye.",
+            "large": "Elige un archivo de menos de 256 KB.",
+            "empty": "Ese archivo no tiene texto que guardar.",
+            "left": "{count, plural, one {No se guardó # nota.} other {No se guardaron # notas.}}",
+            "save": "{count, plural, one {Guardar # nota} other {Guardar # notas}}"
+        },
         "tabs": {
+            "chats": "Chats",
             "activity": "Actividad",
             "memory": "Memoria",
             "settings": "Ajustes"

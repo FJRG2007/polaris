@@ -82,7 +82,7 @@ export function useSessionTerminalLinks(sessionId: string, open?: Open): Termina
                     if (typeof sent === "string") {
                         const known = UPLOAD_ERRORS.find((error) => error === sent);
                         return refused(
-                            t(`files.errors.${known ?? "upload_failed"}`, { name: file.name })
+                            t(`files.errors.${known ?? "upload_failed"}`, { name: file.name, most: 10 })
                         );
                     }
                     ids.push(...storedIds([sent]));

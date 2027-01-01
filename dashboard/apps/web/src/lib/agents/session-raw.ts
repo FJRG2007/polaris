@@ -33,10 +33,18 @@ export async function openSessionBytes(
     const beside = rawPath.startsWith(EXTRA_MARK)
         ? splitExtraPath(rawPath, await extraReposOf(sessionId))
         : null;
-    const path = checkoutPath(beside?.path ?? rawPath);
-    if (!path) return { kind: "missing" };
+    // A tool names files by their absolute path: one inside the checkout is
+    // the same file, and anything else is refused by `checkoutPath` below.
+    const asked = beside?.path ?? rawPath;
+    const absolute = !beside && asked.startsWith("/");
+    if (!absolute && !checkoutPath(asked)) return { kind: "missing" };
     const container = await checkoutOf(sessionId, beside?.dir);
     if (!container) return { kind: "unavailable" };
+    const root = `${container.workdir}/`;
+    const path = checkoutPath(
+        absolute && asked.startsWith(root) ? asked.slice(root.length) : asked
+    );
+    if (!path) return { kind: "missing" };
     const ports = await container.open();
     const release = () => void Promise.resolve(ports.dispose?.()).catch(() => undefined);
     let reading = false;
