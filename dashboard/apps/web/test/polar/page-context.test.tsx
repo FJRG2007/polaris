@@ -38,6 +38,11 @@ vi.mock("@ai-sdk/react", () => ({
         addToolApprovalResponse: async () => undefined
     })
 }));
+vi.mock("@/components/agents/sessions/actions", () => ({
+    sessionTurnsAction: async () => ({ ok: false, error: "invalid" }),
+    stepSessionTurnAction: async () => ({ ok: false, error: "invalid" }),
+    forkSessionAction: async () => ({ ok: false, error: "invalid" })
+}));
 vi.mock("next/navigation", () => ({
     usePathname: () => "/tasks",
     useRouter: () => ({ push: () => undefined })

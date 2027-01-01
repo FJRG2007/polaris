@@ -14,6 +14,11 @@ import { messageFromSession } from "@/lib/agents/session-lifecycle-shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
+vi.mock("@/components/agents/sessions/actions", () => ({
+    sessionTurnsAction: async () => ({ ok: false, error: "invalid" }),
+    stepSessionTurnAction: async () => ({ ok: false, error: "invalid" }),
+    forkSessionAction: async () => ({ ok: false, error: "invalid" })
+}));
 vi.mock("next/navigation", () => ({
     usePathname: () => "/polar",
     useRouter: () => ({ push: () => undefined })
