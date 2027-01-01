@@ -37,7 +37,9 @@ describe("Code on every provider", () => {
     it.each(providers.flatMap((slug) => [[slug, "e2e-chat"] as const, [slug, `${slug}/e2e-chat`] as const]))(
         "%s runs %s on Polaris's own agent",
         (slug, model) => {
-            const listed = [{ provider: slug, model, name: model }];
+            const listed = [
+                { provider: slug, model, name: model, reasoning: false, attachment: false, inputs: [], contextTokens: 0 }
+            ];
             const [source] = polarSourcesFor(
                 [{ provider: slug, name: slug, payers: ["own"], models: listed as never }],
                 []
