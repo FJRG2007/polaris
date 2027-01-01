@@ -145,13 +145,13 @@ export class ComputerEngine {
      * holding the computer: only apps already allowed, everything else painted
      * over, and nothing at all while a protected app is in front.
      */
-    glance(image: boolean): Promise<ComputerGlance> {
-        const next = this.#queue.then(() => this.#glance(image));
+    glance(image: boolean, sent = false): Promise<ComputerGlance> {
+        const next = this.#queue.then(() => this.#glance(image, sent));
         this.#queue = next.catch(() => undefined);
         return next;
     }
 
-    async #glance(wanted: boolean): Promise<ComputerGlance> {
+    async #glance(wanted: boolean, sent: boolean): Promise<ComputerGlance> {
         const none = (blocked: ComputerGlance["blocked"]): ComputerGlance => ({ image: null, text: null, app: null, blocked });
         if (!this.deps.enabled()) return none("off");
         const eye = this.deps.eye();
@@ -167,7 +167,9 @@ export class ComputerEngine {
         if (!front) return none("not-allowed");
         if (own(front) || (await this.#siteOf(front)) === "own") return none("protected");
         const app = appOf(front);
-        const task = this.#task ?? { allowed: new Set<string>() };
+        // A window the person sends with the shortcut is theirs to send; one Polar
+        // merely looks at needs the app allowed.
+        const task = sent ? { allowed: new Set([access.appKey(app, this.deps.platform)]) } : (this.#task ?? { allowed: new Set<string>() });
         if (this.#decision(task, app).kind !== "allow") return { ...none("not-allowed"), app: app.name };
         const elements = await eye.tree(front.handle).catch(() => [] as view.EyeElement[]);
         const listed = view.elementLines(elements, view.mappingFor(front.bounds, GLANCE_WIDTH), 4_000);

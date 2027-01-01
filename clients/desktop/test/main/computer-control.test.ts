@@ -308,6 +308,14 @@ describe("what a live conversation is shown", () => {
         expect(engine.active).toBe(false);
     });
 
+    it("sends a window the person asks to, but never a protected one", async () => {
+        const { engine, log } = setup();
+        expect(await engine.glance(true, true)).toMatchObject({ image: "AAAA", blocked: null });
+        expect(log.asked).toEqual([]);
+        const guarded = setup({ windows: [win(9, SAFE, at(0, 0, 400, 400), { front: true })] });
+        expect(await guarded.engine.glance(true, true)).toMatchObject({ image: null, text: null });
+    });
+
     it("drops the picture while a protected app is in front", async () => {
         const { engine, log } = setup({ windows: [win(9, SAFE, at(0, 0, 400, 400), { front: true })] });
         expect(await engine.glance(true)).toMatchObject({ image: null, blocked: "protected" });

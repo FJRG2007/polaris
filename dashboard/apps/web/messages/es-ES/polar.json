@@ -6844,7 +6844,8 @@
             "code": "Code",
             "voice": "Voz",
             "media": "Imagen y vídeo",
-            "agents": "Agentes fijos"
+            "agents": "Agentes fijos",
+            "computer": "Control del equipo"
         },
         "agentsTitle": "Agentes fijos",
         "sharedAgents": "Los compartidos con ellos",

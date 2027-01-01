@@ -186,6 +186,9 @@ export interface DesktopComputer {
         | null
     >;
     removeFolder?(folder: string): Promise<readonly string[] | null>;
+    /** The window sent with the shortcut, once. Absent on an older app. */
+    takeWindow?(): Promise<{ image: string | null; text: string; app: string; } | null>;
+    onWindowReady?(listener: () => void): () => void;
     /** Grows or shrinks the floating Polar, asked by its page. Absent on an older app. */
     barSize?(expanded: boolean): Promise<void>;
     /** The screen for a live conversation, in the floating Polar only. Absent on an older app. */

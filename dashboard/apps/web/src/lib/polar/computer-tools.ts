@@ -17,6 +17,7 @@ import { z } from "zod";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { fenceUntrusted } from "@/lib/polar/web";
+import { UNRESTRICTED, allowsFeature } from "@/lib/polar/company/rules";
 import { rememberLook } from "@/lib/polar/computer-last-look";
 import type { ComputerSettings } from "@/lib/polar/computer-settings";
 import { tool, type ModelMessage, type ToolSet } from "ai";
@@ -32,6 +33,10 @@ export interface ControllableComputer {
 
 /** The person's connected computers with "Let Polar use this computer" on. */
 export async function controllableComputers(userId: string): Promise<ControllableComputer[]> {
+    // An access policy may keep computer control from this person altogether.
+    const { polarAccessFor } = await import("@/lib/polar/access");
+    const access = await polarAccessFor(userId);
+    if (!allowsFeature(access.company ?? UNRESTRICTED, "computer")) return [];
     const rows = await prisma.agentRunner.findMany({
         where: { userId, disabledAt: null, relayNode: { not: null } },
         select: { id: true, name: true, relayNode: true, lastSeenAt: true, capabilities: true },
@@ -91,6 +96,8 @@ export interface ComputerToolsOptions {
     readonly run?: typeof runComputerStep;
     /** Whose chat this is, to keep its last picture for the card. */
     readonly owner?: string;
+    /** Writes the activity log: which app and which kind of step, never what. */
+    readonly record?: (computerId: string, app: string, kind: string) => void;
     readonly pointer?: ComputerSettings["pointer"];
     /** Give the window that was in front back when the task ends. */
     readonly restoreFocus?: boolean;
@@ -114,6 +121,8 @@ export function polarComputerTools(computers: readonly ControllableComputer[], o
         if (!target) return { ok: false, text: `No such computer. Connected: ${computers.map((each) => each.name).join(", ") || "none"}.` };
         used.add(target.id);
         const answer = await run(target.id, options.taskId, op);
+        if (answer?.ok && (op.kind === "act" || op.kind === "open_app" || op.kind === "look"))
+            options.record?.(target.id, answer.app ?? "", op.kind === "act" ? op.step.action : op.kind);
         if (!answer) return { ok: false, text: "The computer did not answer. It may be off, asleep, or need the newest Polaris app." };
         if (!answer.ok) {
             const partial = answer.typed ? ` Only the first ${answer.typed} characters were typed.` : "";

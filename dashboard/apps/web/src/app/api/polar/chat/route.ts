@@ -94,6 +94,7 @@ import {
 import { trimEarlierResults, withCachedHistory } from "@/lib/polar/history-trim";
 import { isComputerTool } from "@/lib/polar/computer-steps";
 import { runComputerStep } from "@/lib/computers/computer-workspace";
+import { recordAudit } from "@/lib/audit-service";
 import { computerSettingsOf } from "@/lib/polar/computer-settings-store";
 import { controllableComputers, keepLastShots, polarComputerTools } from "@/lib/polar/computer-tools";
 import { namedApps } from "@/lib/mcp/search-intent";
@@ -804,6 +805,14 @@ export async function POST(request: Request): Promise<Response> {
     const computerUse = polarComputerTools(computers, {
         ...(computerPrefs ? { pointer: computerPrefs.pointer, restoreFocus: computerPrefs.restoreFocus } : {}),
         owner: user.id,
+        record: (computerId, app, kind) =>
+            void recordAudit({
+                actorId: user.id,
+                action: "polar.computer.step",
+                targetType: "agent-runner",
+                targetId: computerId,
+                metadata: { app, kind }
+            }),
         taskId: body.data.threadId ?? user.id,
         images:
             resolved.option.inputs.includes("image") ||

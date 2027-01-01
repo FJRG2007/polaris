@@ -1156,7 +1156,8 @@ export function PolarChat({
         messages: chat.messages,
         waiting: !!waitingApproval,
         choice,
-        setChoice: (next) => setChoice(next as ModelChoice)
+        setChoice: (next) => setChoice(next as ModelChoice),
+        attach: (sent) => addFiles(sent)
     });
     /** "Computer" in the tools menu: the same chip "@Computer" leaves. */
     const pointAtComputer = async () => {

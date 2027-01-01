@@ -6844,7 +6844,8 @@
             "code": "Code",
             "voice": "Voice",
             "media": "Images and video",
-            "agents": "Always-on agents"
+            "agents": "Always-on agents",
+            "computer": "Computer control"
         },
         "agentsTitle": "Always-on agents",
         "sharedAgents": "Those shared with them",

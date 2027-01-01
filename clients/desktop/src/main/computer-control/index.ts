@@ -11,6 +11,7 @@
 import { z } from "zod";
 import { join } from "node:path";
 import { eyeScript } from "./eye-source";
+import { CHANNELS } from "@/shared/bridge";
 import { readdir } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import * as view from "@/shared/computer-screen";
@@ -18,7 +19,7 @@ import * as access from "@/shared/computer-access";
 import { openPolarisWindow } from "@/main/windows";
 import { holdGlobalKey } from "@/main/call-hotkeys";
 import { spawnPowerShell } from "@/main/window-track";
-import { app, BrowserWindow, screen, shell } from "electron";
+import { app, BrowserWindow, powerSaveBlocker, screen, shell } from "electron";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { startInputDriver, STOP_KEYS } from "@/main/remote-control";
 import { indicatorHtml, type PixelRect } from "@/shared/remote-control";
@@ -68,6 +69,7 @@ function save(next: Store): void {
 const SPANISH = {
     askTitle: "Polar quiere usar {app}",
     askBody: "Podrá ver su ventana, hacer clic y escribir en ella.",
+    warn: "Con esta app se puede hacer cualquier cosa en el equipo.",
     once: "Permitir una vez", always: "Permitir siempre", deny: "No permitir",
     title: "Polar usa este equipo",
     on: "Polar puede ver y usar las apps que permitas. Te pregunta antes de cada una.",
@@ -80,6 +82,7 @@ const SPANISH = {
 const ENGLISH: typeof SPANISH = {
     askTitle: "Polar wants to use {app}",
     askBody: "It will see its window, and click and type in it.",
+    warn: "This app can do anything on the computer.",
     once: "Allow once", always: "Always allow", deny: "Don't allow",
     title: "Polar uses this computer",
     on: "Polar can see and use the apps you allow. It asks before each one.",
@@ -138,7 +141,7 @@ function askPerson(name: string, canAlways: boolean): Promise<access.AppChoice |
             if (!window.isDestroyed()) window.destroy();
             resolve(choice);
         };
-        const window = panelWindow(view.panelHtml(t.askTitle.replace("{app}", name), t.askBody, [], buttons), { width: 440, height: 200 }, (action, from) => {
+        const window = panelWindow(view.panelHtml(t.askTitle.replace("{app}", name), canAlways ? t.askBody : `${t.askBody} ${t.warn}`, [], buttons), { width: 440, height: 200 }, (action, from) => {
             if (action === "once" || action === "always" || action === "deny") done(action, from);
         });
         const timer = setTimeout(() => done(null, window), CONSENT_TIMEOUT_MS);
@@ -265,7 +268,19 @@ function hands(): Hands | null {
     };
 }
 
+let awake: number | null = null;
+
+/** The computer does not sleep while a task holds it. */
+function keepAwake(working: boolean): void {
+    if (working && awake === null) awake = powerSaveBlocker.start("prevent-app-suspension");
+    else if (!working && awake !== null) {
+        powerSaveBlocker.stop(awake);
+        awake = null;
+    }
+}
+
 function showIndicator(appName: string | null): void {
+    keepAwake(appName !== null);
     if (indicator && (appName === null || indicator.app !== appName)) {
         if (!indicator.window.isDestroyed()) indicator.window.destroy();
         indicator = null;
@@ -404,6 +419,30 @@ export function toggleBar(): void {
     bar.once("closed", () => (bar = null));
 }
 
+/** Sends the window in front to the floating Polar's message box. */
+export const WINDOW_SHORTCUT = "CommandOrControl+Alt+Period";
+let takenWindow: { image: string | null; text: string; app: string; } | null = null;
+
+async function sendWindow(): Promise<void> {
+    const seen = await engine.glance(true, true).catch(() => null);
+    if (!seen?.text || !seen.app) return;
+    takenWindow = { image: seen.image, text: seen.text, app: seen.app };
+    if (!bar || bar.isDestroyed()) toggleBar();
+    else {
+        bar.show();
+        bar.focus();
+        bar.webContents.send(CHANNELS.computerWindowReady);
+    }
+}
+
+/** The window sent with the shortcut, handed to the floating Polar once. */
+export function takeWindow(sender: Electron.WebContents): typeof takenWindow {
+    if (!bar || bar.isDestroyed() || bar.webContents !== sender) return null;
+    const taken = takenWindow;
+    takenWindow = null;
+    return taken;
+}
+
 function holdShortcut(): boolean {
     releaseBarKey?.();
     releaseBarKey = null;
@@ -488,6 +527,7 @@ export function startComputerControl(server: () => string | null, onChange: () =
     addressesOf = addresses;
     changed = onChange;
     holdShortcut();
+    if (SUPPORTED) holdGlobalKey(WINDOW_SHORTCUT, () => void sendWindow());
     app.on("will-quit", () => {
         engine.stop();
         clearDrawing();

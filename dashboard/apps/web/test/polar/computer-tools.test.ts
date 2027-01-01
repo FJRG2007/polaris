@@ -115,6 +115,14 @@ describe("Polar's computer tools", () => {
         expect(chatSendRoute({ busy: true, waitingApproval: false, queued: 0 })).toBe("queue");
     });
 
+    it("logs the app and the kind of step, never what was typed", async () => {
+        const record = vi.fn();
+        const use = polarComputerTools([desk], { taskId: "t1", images: false, record, run: async () => ({ ok: true, text: "", app: "Notes" }) });
+        await use.tools.computer_act!.execute!({ action: "type", text: "a private line" }, call("a"));
+        expect(record).toHaveBeenCalledWith("c1", "Notes", "type");
+        expect(JSON.stringify(record.mock.calls)).not.toContain("private");
+    });
+
     it("leaves an action to the tool's own approval in every mode but a block", () => {
         expect(callKind("computer_act", { action: "click" }, undefined)).toMatchObject({ risky: true, highRisk: false });
         expect(callKind("computer_look", {}, undefined)).toMatchObject({ risky: false, highRisk: false });

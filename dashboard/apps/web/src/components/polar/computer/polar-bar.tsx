@@ -23,6 +23,17 @@ interface BarInput {
     waiting: boolean;
     choice: unknown;
     setChoice: (choice: unknown) => void;
+    /** Adds files to the message being written. */
+    attach: (files: File[]) => void;
+}
+
+/** A sent window as files: its picture, and the words it shows. */
+export function windowFiles(taken: { image: string | null; text: string; app: string }): File[] {
+    const name = taken.app.replace(/[^\p{L}\p{N} _-]/gu, "").trim() || "window";
+    const text = new File([taken.text], `${name}.txt`, { type: "text/plain" });
+    if (!taken.image) return [text];
+    const bytes = Uint8Array.from(atob(taken.image), (char) => char.charCodeAt(0));
+    return [new File([bytes], `${name}.jpg`, { type: "image/jpeg" }), text];
 }
 
 export function usePolarBar(bar: boolean, input: BarInput) {
@@ -42,6 +53,22 @@ export function usePolarBar(bar: boolean, input: BarInput) {
             opened.close();
             setSight(null);
         };
+    }, [bar]);
+
+    // A window sent with the shortcut: its picture and its words, attached to
+    // the message being written. Nothing is sent until the person sends.
+    const attach = useRef(input.attach);
+    attach.current = input.attach;
+    useEffect(() => {
+        const computer = bar ? desktopBridge()?.computer : undefined;
+        if (!computer?.takeWindow) return;
+        const take = () =>
+            void computer
+                .takeWindow?.()
+                .then((taken) => taken && attach.current(windowFiles(taken)))
+                .catch(() => undefined);
+        take();
+        return computer.onWindowReady?.(take);
     }, [bar]);
 
     // A permission card has to be read: the bar opens up for it.
