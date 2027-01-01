@@ -573,6 +573,7 @@ model User {
     polarCheckWithheld PolarCheckWithheld[]
     reviewFindings ReviewFinding[]
     reviewGuidance ReviewGuidance[]
+    agentLaunchOptions AgentLaunchOption[]
 }
 
 // What somebody last searched for, so the panel opens on their own work.
@@ -27231,4 +27232,18 @@ model PolarBoard {
     user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
     data      Json
     updatedAt DateTime @default(now()) @updatedAt
+}
+
+// A person's own arguments and variables for one coding tool. Every value is
+// sealed; `secretNames` are the ones no screen reads back.
+model AgentLaunchOption {
+    userId          String   @db.Uuid
+    cli             String
+    args            String   @default("")
+    secretNames     String[] @default([])
+    encryptedValues Bytes
+    valuesNonce     Bytes
+    user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@id([userId, cli])
 }

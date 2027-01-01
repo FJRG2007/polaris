@@ -1417,6 +1417,9 @@ export const LAUNCH_SCRIPT = [
     'if [ -z "$id" ] && [ -n "${POLARIS_AGENT_FORK:-}" ] && [ ! -e "$POLARIS_STATE_DIR/forked" ] && [ -f "$POLARIS_AGENT_FORK" ]; then',
     '  case "$POLARIS_AGENT_FORK" in *[!A-Za-z0-9_./-]*) ;; *) line="$line --resume $POLARIS_AGENT_FORK --fork-session"; : > "$POLARIS_STATE_DIR/forked" ;; esac',
     "fi",
+    // The owner's own arguments, held to a set of characters no shell reads
+    // anything into (`launch-options.ts`).
+    'if [ -n "${POLARIS_AGENT_EXTRA:-}" ]; then line="$line $POLARIS_AGENT_EXTRA"; fi',
     // Through Enigma where Polaris asked for it AND Enigma is actually here: the
     // install that put it there is best effort, and a launcher that did not
     // arrive falls back to the tool itself.

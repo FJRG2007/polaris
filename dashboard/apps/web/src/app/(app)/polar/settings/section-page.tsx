@@ -72,6 +72,8 @@ import { PolarHelperSettings } from "@/components/polar/polar-helper-settings";
 import { SessionEngineSettings } from "@/components/polar/session-engine";
 import { branchPrefixOf } from "@/lib/polar/branch-prefix";
 import { BranchPrefixSetting } from "@/components/polar/branch-prefix";
+import { launchOptionsOf } from "@/lib/agents/launch-options-store";
+import { LaunchOptionsSettings } from "@/components/polar/launch-options-settings";
 import { polarPreferences } from "@/lib/polar/preferences";
 import { PolarWritingSettings } from "@/components/polar/polar-writing-settings";
 import { DataSettings, MemorySettings, PolarToolSettings } from "@/components/polar/polar-settings";
@@ -328,6 +330,18 @@ async function BranchPrefixSection({ userId, readOnly }: { userId: string; readO
     return <BranchPrefixSetting initial={await branchPrefixOf(userId)} readOnly={readOnly} />;
 }
 
+/** The person's own arguments and variables, for the tools they can run. */
+async function LaunchOptionsSection({ userId, readOnly }: { userId: string; readOnly: boolean }) {
+    const [offered, saved] = await Promise.all([
+        agentOptionsFor(userId),
+        launchOptionsOf(userId)
+    ]);
+    const tools = [...new Set(offered.map((option) => option.cli))].filter(
+        (id) => core.agentCliById(id) !== null
+    );
+    return <LaunchOptionsSettings tools={tools} initial={saved} readOnly={readOnly} />;
+}
+
 /** The session engine setting, with the coding tools this person can run. */
 async function SessionEngineSection({ userId, readOnly }: { userId: string; readOnly: boolean }) {
     const [options, stored] = await Promise.all([
@@ -513,6 +527,9 @@ export async function SettingsSectionPage({
                     </Suspense>
                     <Suspense fallback={<ListSkeleton />}>
                         <BranchPrefixSection userId={user.id} readOnly={Boolean(user.viewingAs)} />
+                    </Suspense>
+                    <Suspense fallback={<ListSkeleton />}>
+                        <LaunchOptionsSection userId={user.id} readOnly={Boolean(user.viewingAs)} />
                     </Suspense>
                     <Suspense fallback={<ListSkeleton />}>
                         <AgentsSection

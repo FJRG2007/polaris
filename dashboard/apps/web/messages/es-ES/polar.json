@@ -1694,6 +1694,25 @@
             "label": "Enviar con Ctrl+Intro",
             "hint": "Intro pasa a la línea siguiente. Cmd+Intro en Mac. Solo este navegador."
         },
+        "launch": {
+            "title": "Opciones de inicio",
+            "intro": "Tus argumentos y variables de entorno por herramienta. Se aplican al iniciar la próxima sesión.",
+            "tool": "Herramienta",
+            "args": "Argumentos",
+            "name": "Nombre",
+            "value": "Valor",
+            "secret": "Secreto",
+            "kept": "Guardado. Escribe otro.",
+            "add": "Añadir variable",
+            "remove": "Quitar {name}",
+            "save": "Guardar",
+            "saved": "Opciones guardadas.",
+            "failed": "No se pudieron guardar las opciones.",
+            "problems": {
+                "shape": "{argument} tiene un carácter no permitido. Usa letras, números y . _ : / @ = , + % -",
+                "owned": "{argument} lo decide Polaris en cada sesión."
+            }
+        },
         "branch": {
             "title": "Prefijo de rama",
             "intro": "Lo que las tareas nuevas ponen delante de su rama",

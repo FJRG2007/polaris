@@ -109,6 +109,7 @@ import {
     needsEgressProxy,
     type EnvironmentBoot
 } from "@/lib/agents/environments/apply";
+import { launchOptionsForBoot } from "@/lib/agents/launch-options-store";
 import { getCapabilities } from "@polaris/config";
 import { computerSessionRunner, runComputerSnapshot } from "@/lib/computers/computer-workspace";
 import {
@@ -267,6 +268,8 @@ interface Bootstrap {
     /** The Code environment the session runs in, made into boot values
      *  (`environments/apply.ts`), or null for none. */
     readonly environment: EnvironmentBoot | null;
+    /** The owner's own arguments and variables for this tool. */
+    readonly ownLaunch: { args: string; variables: Record<string, string> };
     /** The proxy variables of a session whose network is restricted. */
     readonly proxyEnv: Record<string, string>;
     /** The repository's .polaris/agents as the coding tools' own agent files
@@ -678,6 +681,12 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
         repoSetup: setup?.setupScript.trim() ? asFile(setup.setupScript) : "",
         repoSetupRequired: setup?.setupRequired ?? false,
         environment,
+        ownLaunch: await launchOptionsForBoot(session.ownerId, session.cli).catch((error) => {
+            console.error(`polaris: session ${session.id}: launch options unreadable:`, error);
+            throw new SessionRefusal(
+                "Your saved launch variables for this tool could not be read. Save them again in Polar settings, Coding tools."
+            );
+        }),
         // Where the proxy is, and where its authority is fetched from when it
         // adds network secrets. The secrets themselves never come this way.
         proxyEnv: egressSessionEnv(environment, commands.egressServiceName(session.id)),
@@ -1193,6 +1202,9 @@ function bootEnv(boot: Bootstrap): Record<string, string> {
         // The environment's variables and secrets first, so every name of
         // Polaris's below wins (the schema keeps them from using those anyway).
         ...environmentEnv(boot.environment),
+        // The owner's own, over the environment's, under Polaris's.
+        ...boot.ownLaunch.variables,
+        POLARIS_AGENT_EXTRA: boot.ownLaunch.args,
         GITHUB_REPOSITORY: boot.repoFullName,
         GIT_AUTH_HEADER: boot.cloneHeader,
         POLARIS_WORKDIR: boot.workdir,

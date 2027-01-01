@@ -1694,6 +1694,25 @@
             "label": "Send with Ctrl+Enter",
             "hint": "Enter adds a new line instead. Cmd+Enter on a Mac. This browser only."
         },
+        "launch": {
+            "title": "Launch options",
+            "intro": "Your own arguments and environment variables for each coding tool. They apply the next time a session starts.",
+            "tool": "Coding tool",
+            "args": "Arguments",
+            "name": "Name",
+            "value": "Value",
+            "secret": "Secret",
+            "kept": "Saved. Type to replace.",
+            "add": "Add variable",
+            "remove": "Remove {name}",
+            "save": "Save",
+            "saved": "Launch options saved.",
+            "failed": "The launch options could not be saved.",
+            "problems": {
+                "shape": "{argument} has a character that is not allowed. Use letters, numbers and . _ : / @ = , + % -",
+                "owned": "{argument} is set by Polaris for each session."
+            }
+        },
         "branch": {
             "title": "Branch prefix",
             "intro": "What new tasks put in front of their branch name",
