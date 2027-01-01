@@ -26,6 +26,8 @@ import * as servers from "@/lib/service-servers/service";
 import * as moves from "@/lib/server-moves/service";
 import { currentReleaseRef } from "@/lib/deploy/releases";
 import { applyOutgoingHosts } from "@/lib/deploy/outgoing";
+import { runDesiredStatePass } from "@/lib/deploy/desired-state";
+import { restartForIsolation } from "@/lib/deploy/network-isolation";
 import { sweepPagePreviews } from "@/lib/deploy/page-previews";
 import { importPlatform } from "@/lib/deploy/platform-import/create";
 import { readPlatform } from "@/lib/deploy/platform-import/sources";
@@ -278,6 +280,54 @@ describe("a service in use", () => {
         expect(await deploys.deployAndWait(app.id, ownerId, ownerId)).toBeNull();
         await sleep(15_000);
         expect((await stop("a new deploy")).cut).toEqual([]);
+    });
+
+    it("restarts beside the others, refusing nobody, and a stopped one stays stopped", async () => {
+        const apps = [];
+        for (const name of ["fleet-a", "fleet-b", "fleet-c", "fleet-d"]) apps.push(await site(name, false));
+        const shut = apps.pop()!;
+        await deploys.setApplicationRunning(shut.id, ownerId, false);
+        const ids = apps.map((app) => app.id);
+        const stops = apps.map((app) => visit(addressOf("one"), app.host));
+        const from = new Date();
+        await restartForIsolation(
+            [
+                {
+                    environmentId,
+                    projectId: "",
+                    change: "restart",
+                    from: "environment",
+                    databaseIds: [],
+                    applicationIds: ids
+                }
+            ],
+            ownerId,
+            ownerId
+        );
+        const runs = () =>
+            prisma.deployment.findMany({
+                where: { deployableId: { in: ids }, createdAt: { gte: from } },
+                select: { status: true, startedAt: true, finishedAt: true, error: true }
+            });
+        for (let look = 0; look < 300 && (await runs()).some((run) => !run.finishedAt); look++)
+            await sleep(500);
+        await sleep(15_000);
+        for (const [index, stop] of stops.entries())
+            expect((await stop(`${index + 1} of 3 restarted together`)).cut).toEqual([]);
+
+        const done = await runs();
+        expect(done.map((run) => run.status)).toEqual(["running", "running", "running"]);
+        // Every one started before the first was done.
+        const firstEnd = Math.min(...done.map((run) => run.finishedAt!.getTime()));
+        expect(done.filter((run) => run.startedAt!.getTime() < firstEnd).length).toBeGreaterThan(1);
+
+        // The pass that keeps stopped services down leaves it alone when nobody asked,
+        // and leaves it up once somebody deploys it.
+        await runDesiredStatePass();
+        expect((await get(addressOf("one"), shut.host, "/")).status).not.toBe(200);
+        expect(await deploys.deployAndWait(shut.id, ownerId, ownerId)).toBeNull();
+        await runDesiredStatePass();
+        await answers(addressOf("one"), shut.host);
     });
 
     it("has a picture of its front page taken, and leaves no browser behind", async () => {
