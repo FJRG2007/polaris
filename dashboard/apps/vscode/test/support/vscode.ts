@@ -28,6 +28,7 @@ export const workspace = {
     },
     /** Files a test has, by path. */
     files: new Map<string, string>(),
+    isTrusted: true,
     fs: {
         stat: async (uri: Uri) => {
             if (!workspace.files.has(uri.path)) throw new Error("no such file");

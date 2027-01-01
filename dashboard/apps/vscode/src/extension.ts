@@ -2,6 +2,7 @@
 
 import * as vscode from "vscode";
 import { registerUpdate } from "./update";
+import { registerWriting } from "./features/writing";
 import { Chat } from "./chat/chat";
 import { registerVirtualDocuments } from "./changes/virtual";
 import { registerSessionChanges } from "./changes/session-changes";
@@ -17,6 +18,7 @@ export function activate(context: vscode.ExtensionContext): void {
     const accounts = new Accounts(context);
     registerAuth(context, accounts);
     registerUpdate(context, accounts);
+    registerWriting(context, accounts);
 
     const sidebar = new Sidebar(context.extensionUri);
     const chat = new Chat(context, accounts, sidebar);

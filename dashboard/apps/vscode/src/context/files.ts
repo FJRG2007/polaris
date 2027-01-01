@@ -16,9 +16,12 @@ export function isSecretPath(path: string): boolean {
 /** Which of these paths (relative to `root`) git ignores. None outside a repository. */
 export function gitIgnored(root: string, paths: readonly string[]): Promise<Set<string>> {
     if (paths.length === 0) return Promise.resolve(new Set());
+    // Git runs what a repository's own settings name, so not in an untrusted
+    // folder: there every file counts as ignored and nothing is sent unasked.
+    if (!vscode.workspace.isTrusted) return Promise.resolve(new Set(paths));
     return new Promise((resolve) => {
         // `--no-index` also answers for a file that was committed before it was ignored.
-        const child = spawn("git", ["check-ignore", "--no-index", "--stdin", "-z"], { windowsHide: true, cwd: root, stdio: ["pipe", "pipe", "ignore"] });
+        const child = spawn("git", ["-c", "core.fsmonitor=false", "check-ignore", "--no-index", "--stdin", "-z"], { windowsHide: true, cwd: root, stdio: ["pipe", "pipe", "ignore"] });
         let out = "";
         child.stdout.setEncoding("utf8").on("data", (chunk: string) => (out += chunk));
         child.on("error", () => resolve(new Set()));
