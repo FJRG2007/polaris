@@ -23,6 +23,7 @@ import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { sso } from "@better-auth/sso";
 import { Extractor } from "samlify";
+import { SSO_GROUPS_FIELD } from "./saml-config.js";
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 
@@ -214,9 +215,42 @@ async function requireAnsweredRequest(ctx: {
     if (providerId !== ctx.params?.providerId) return refuse("request was for another provider");
 }
 
+/** Told who signed in through a provider, and the groups it says they are in. */
+export type SsoSignedIn = (input: {
+    userId: string;
+    providerId: string;
+    groups: readonly string[];
+}) => Promise<void>;
+
+/** The groups an assertion carried: an attribute with one value is one string. */
+export function assertedGroups(value: unknown): string[] {
+    const list = Array.isArray(value) ? value : [value];
+    return [
+        ...new Set(
+            list
+                .filter((entry): entry is string => typeof entry === "string")
+                .map((entry) => entry.trim())
+                .filter((entry) => entry.length > 0 && entry.length <= 256)
+        )
+    ].slice(0, 2000);
+}
+
 /** The SSO plugin with Polaris's rules around it. */
-export function samlSsoPlugin(): BetterAuthPlugin {
+export function samlSsoPlugin(onSignedIn?: SsoSignedIn): BetterAuthPlugin {
     const plugin = sso({
+        // Every sign-in and not only the first: somebody taken out of a group at
+        // the provider loses here what the group gave them.
+        provisionUserOnEveryLogin: true,
+        ...(onSignedIn
+            ? {
+                  provisionUser: async ({ user, userInfo, provider }) =>
+                      onSignedIn({
+                          userId: user.id,
+                          providerId: provider.providerId,
+                          groups: assertedGroups(userInfo[SSO_GROUPS_FIELD])
+                      })
+              }
+            : {}),
         // Polaris's action proves the domains (a DNS record) before it marks a
         // provider verified; the plugin refuses an unverified provider and links
         // an existing account only when the address is in a verified domain.

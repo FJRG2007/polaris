@@ -66,7 +66,9 @@ export function ProgressPanel({ kind }: { kind: PartyKind }) {
         [t("progress.bestStreak"), stats.bestStreak],
         ...(stats.bestScore === null
             ? []
-            : [[t("progress.bestScore"), stats.bestScore] as const]),
+            : kind === "reaction"
+              ? [[t("progress.bestAverage"), t("party.reaction.ms", { ms: stats.bestScore })] as const]
+              : [[t("progress.bestScore"), stats.bestScore] as const]),
         ...(stats.fastestWinMs === null
             ? []
             : [[t("progress.fastestWin"), clock(stats.fastestWinMs)] as const])

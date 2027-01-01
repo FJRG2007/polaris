@@ -30,8 +30,10 @@
 import { RestoreHistoryButton } from "@/components/restore-history";
 import { searchItems, type SearchField } from "@polaris/core/search-text";
 import { RuleList } from "./rule-list";
+import { RuleTester } from "./rule-tester";
 import { Section } from "@/components/rules/page-parts";
 import { ruleDescription } from "./rule-language";
+import { useValueNames } from "./use-value-names";
 import { ChipList } from "@/components/rules/chip-list";
 import { Frame, Loader2, Mail, Search } from "lucide-react";
 import { ManagedRulePage } from "./managed-rule-page";
@@ -216,9 +218,10 @@ export function WafEditor({
     offerLogin?: boolean;
     callerIp?: string | null;
     canOperate?: boolean;
-    initialRule?: "login";
+    initialRule?: string;
 }) {
     const t = useTranslations("firewall");
+    const nameOf = useValueNames();
     // What the server holds. Every immediate change is composed against this, so a
     // half-typed address list can never ride along with a switch.
     const [saved, setSaved] = useState<WafScopeRule | null>(null);
@@ -232,7 +235,11 @@ export function WafEditor({
     // The first read lands on the rule a link named; every read after it (a restore
     // from History) goes back to the list as before.
     const opening = useRef<View>(
-        initialRule === "login" && offerLogin ? { kind: "login" } : { kind: "list" }
+        initialRule === "login" && offerLogin
+            ? { kind: "login" }
+            : initialRule && wafManagedRule(initialRule)
+              ? { kind: "managed", id: initialRule }
+              : { kind: "list" }
     );
     const [view, setView] = useState<View>(opening.current);
     const [error, setError] = useState<string | null>(null);
@@ -586,7 +593,7 @@ export function WafEditor({
                           ...saved.rules.map((rule, index) => ({
                               key: `custom:${index}`,
                               name: rule.name,
-                              description: ruleDescription(rule, t)
+                              description: ruleDescription(rule, t, nameOf)
                           })),
                           ...accessRows.map((row) => ({
                               key: `row:${row.id}`,
@@ -660,6 +667,7 @@ export function WafEditor({
                     ]}
                     onValueChange={(value) => setStatus(value as "all" | "active" | "off")}
                 />
+                <RuleTester scopeType={scopeType} scopeId={scopeId} />
                 <RestoreHistoryButton
                     target={{ kind: "firewall", scopeType, scopeId }}
                     canRestore={

@@ -27,10 +27,16 @@ export const TOOLS_IMAGE =
 
 /** The command a server is given over SSH: what the daemon runs on its own machine. */
 export function hostScriptCommand(script: string): string {
+    return hostCommand(["chroot", "/host", "/bin/sh", "-c", script]);
+}
+
+/** The same container, with the host's root at `/host` and `command` run beside it. */
+export function hostCommand(command: readonly string[]): string {
     return quoteArgv([
         ...["docker", "run", "--rm", "--name", HOST_CONTAINER, "--cpu-shares", "64"],
         ...["--privileged", "--pid", "host", "--network", "host", "-v", "/:/host"],
-        ...[TOOLS_IMAGE, "chroot", "/host", "/bin/sh", "-c", script]
+        TOOLS_IMAGE,
+        ...command
     ]);
 }
 

@@ -15,6 +15,7 @@ import { getDomainConfig, publicAppUrl } from "@/lib/domain-service";
 import { CONNECTION_PROVIDERS, findConnectionProvider } from "@polaris/core";
 import type { IntegrationCard } from "./integrations-view";
 import { commonSetupValues, setupValuesFor } from "@/lib/integrations/setup-values";
+import { listDnsAccounts } from "@/lib/dns/providers/accounts";
 import { getCloudflareAccountStatus } from "@/lib/integrations/cloudflare-account-service";
 import {
     OAUTH_APP_SLUGS,
@@ -86,7 +87,8 @@ export async function loadIntegrationsAction() {
         proven,
         emailTrust,
         imageryFailure,
-        gamesApp
+        gamesApp,
+        dnsAccounts
     ] = await Promise.all([
         listIntegrationStates(),
         getGithubStatus(),
@@ -121,7 +123,9 @@ export async function loadIntegrationsAction() {
         readImageryFailure(),
         // Minecraft accounts only matter to the Game servers app, so its card is
         // offered only while that app is installed. Its stored settings stay.
-        isAppInstalled(GAME_SERVERS_APP_ID).catch(() => false)
+        isAppInstalled(GAME_SERVERS_APP_ID).catch(() => false),
+        // Accounts at other DNS hosts are rows of their own, several to a card.
+        listDnsAccounts()
     ]);
     const accountLimits = new Map(oauthLimits);
     // What a step can ask the operator to paste in: the public pages a review desk
@@ -145,6 +149,7 @@ export async function loadIntegrationsAction() {
         const criminalIp =
             entry.slug === "criminalip" ? readCriminalIpConfig(state?.config) : undefined;
         const isDuck = entry.slug === "duckdns";
+        const isDnsAccounts = entry.slug === "dns-accounts";
         const duckConfigured =
             isDuck && domains.hasDuckdnsToken && Boolean(domains.duckdnsSubdomain);
         return {
@@ -172,8 +177,17 @@ export async function loadIntegrationsAction() {
             requiresApiKey: entry.requiresApiKey,
             apiKeyLabel: words.apiKeyLabel,
             apiKeyHelp: words.apiKeyHelp,
-            enabled: isDuck ? duckConfigured : (state?.enabled ?? false),
-            hasSecret: isDuck ? domains.hasDuckdnsToken : (state?.hasSecret ?? false),
+            enabled: isDuck
+                ? duckConfigured
+                : isDnsAccounts
+                  ? dnsAccounts.length > 0
+                  : (state?.enabled ?? false),
+            hasSecret: isDuck
+                ? domains.hasDuckdnsToken
+                : isDnsAccounts
+                  ? dnsAccounts.length > 0
+                  : (state?.hasSecret ?? false),
+            dnsAccounts: isDnsAccounts ? dnsAccounts : undefined,
             duckdnsSubdomain: isDuck ? domains.duckdnsSubdomain : undefined,
             scanDropPoints: virustotal?.scanDropPoints ?? true,
             onDetection: virustotal?.onDetection ?? "block",

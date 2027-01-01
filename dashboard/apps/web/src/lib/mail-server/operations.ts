@@ -156,7 +156,7 @@ export async function listMailboxes(server: MailServer): Promise<MailboxView[]> 
     return rows
         .filter(
             (row) =>
-                !(row.domainId === primaryId && (row.name === core.MAIL_ADMIN_NAME || row.name === core.MAIL_REPORTS_NAME))
+                !(row.domainId === primaryId && (row.name === core.MAIL_ADMIN_NAME || row.name === core.MAIL_REPORTS_NAME || row.name === core.MAIL_APPS_NAME || row.name.startsWith(core.MAIL_INBOX_PREFIX)))
         )
         .map((row) => ({
             id: row.id,
@@ -175,9 +175,9 @@ export async function listMailboxes(server: MailServer): Promise<MailboxView[]> 
 
 /** Whether an address is one of Polaris's own: its administrator and sender on
  *  the first domain, and the report mailbox, which has an alias at every one. */
-function reservedAt(domain: MailDomainView, localPart: string): boolean {
-    if (localPart === core.MAIL_REPORTS_NAME) return true;
-    return domain.primary && (localPart === core.MAIL_ADMIN_NAME || localPart === core.MAIL_SENDER_NAME);
+export function reservedAt(domain: Pick<MailDomainView, "primary">, localPart: string): boolean {
+    if (localPart === core.MAIL_REPORTS_NAME || localPart.startsWith(core.MAIL_INBOX_PREFIX)) return true;
+    return domain.primary && [core.MAIL_ADMIN_NAME, core.MAIL_SENDER_NAME, core.MAIL_APPS_NAME].includes(localPart);
 }
 
 /**

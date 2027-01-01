@@ -23,7 +23,7 @@ import { prisma } from "@polaris/db";
 import { loadEnv } from "@polaris/config";
 import { decryptSecret, encryptSecret } from "@polaris/storage";
 import type { CloudflareTokenScope } from "./cloudflare-token-link";
-import { listAccounts, listZones, verifyToken, type CfAccount, type CfZone } from "./cloudflare-api";
+import { listAccounts, listZones, verifyToken, withEveryHost, type CfAccount, type CfZone } from "./cloudflare-api";
 
 const KEYS = {
     // The original key, kept as the tunnel slot so installs that connected a token
@@ -73,9 +73,16 @@ async function readToken(key: string): Promise<string | null> {
  * The token to write DNS records with, or null when none. Falls back to the tunnel
  * slot because a token carrying both permission sets is stored once, in that slot -
  * and because every install predating the split has its only token there.
+ *
+ * With accounts connected at other DNS hosts it reaches their domains too, whether or
+ * not there is a Cloudflare account beside them.
  */
-export function loadCloudflareToken(): Promise<string | null> {
-    return readToken(KEYS.dnsToken).then((dns) => dns ?? readToken(KEYS.tunnelToken));
+export async function loadCloudflareToken(): Promise<string | null> {
+    const [own, others] = await Promise.all([
+        readToken(KEYS.dnsToken).then((dns) => dns ?? readToken(KEYS.tunnelToken)),
+        prisma.dnsAccount.findFirst({ select: { id: true } })
+    ]);
+    return others ? withEveryHost(own) : own;
 }
 
 /** The token to create tunnels with, or null when none. Never the DNS slot: that one

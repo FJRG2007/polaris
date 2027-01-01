@@ -221,6 +221,16 @@ export function alarmHref(alarm: Pick<AlarmRow, "id" | "targetType" | "targetId"
     return `/watch/alarms${marked}`;
 }
 
+/** The Deploy project of the service an alarm watches, when it watches one. */
+async function projectOf(alarm: AlarmRow): Promise<string | undefined> {
+    if (alarm.targetType !== "application") return undefined;
+    const app = await prisma.application.findUnique({
+        where: { id: alarm.targetId },
+        select: { environment: { select: { projectId: true } } }
+    });
+    return app?.environment.projectId;
+}
+
 async function notifyTransition(
     alarm: AlarmRow,
     kind: "triggered" | "resolved",
@@ -239,6 +249,7 @@ async function notifyTransition(
         body: said,
         actionRequired: triggered,
         href: alarmHref(alarm),
+        projectId: await projectOf(alarm),
         metadata: { alarmId: alarm.id }
     });
     if (alarm.notifyChannelId && alarm.notifyPeerId) {

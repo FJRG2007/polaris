@@ -66,6 +66,7 @@ const { connectionSignInPlugin, CONNECTION_SIGN_IN_PATH } = await import(
 type Db = Record<string, Record<string, unknown>[]>;
 let db: Db;
 let auth: ReturnType<typeof createTestAuth>;
+const onSignedIn = vi.fn(async (_input: unknown) => undefined);
 
 function createTestAuth() {
     return betterAuth({
@@ -86,7 +87,7 @@ function createTestAuth() {
                 }
             }
         },
-        plugins: [samlSsoPlugin(), connectionSignInPlugin()]
+        plugins: [samlSsoPlugin(onSignedIn), connectionSignInPlugin()]
     });
 }
 
@@ -128,7 +129,12 @@ function setProvider(policy: Partial<Policy> = {}): void {
                 },
                 spMetadata: { entityID: SP_ENTITY },
                 identifierFormat: "urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress",
-                mapping: { id: "nameID", email: "email", name: "displayName" }
+                mapping: {
+                    id: "nameID",
+                    email: "email",
+                    name: "displayName",
+                    extraFields: { ssoGroups: "memberOf" }
+                }
             })
         }
     ];
@@ -166,7 +172,7 @@ let counter = 0;
 function samlResponse(
     email: string,
     requestId: string,
-    options: { sign?: boolean; audience?: string; now?: Date } = {}
+    options: { sign?: boolean; audience?: string; now?: Date; groups?: string[] } = {}
 ): string {
     counter += 1;
     const now = options.now ?? new Date();
@@ -183,7 +189,11 @@ function samlResponse(
         `<saml:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:bearer"><saml:SubjectConfirmationData NotOnOrAfter="${later}" Recipient="${ACS}" InResponseTo="${requestId}"/></saml:SubjectConfirmation></saml:Subject>` +
         `<saml:Conditions NotBefore="${before}" NotOnOrAfter="${later}"><saml:AudienceRestriction><saml:Audience>${options.audience ?? SP_ENTITY}</saml:Audience></saml:AudienceRestriction></saml:Conditions>` +
         `<saml:AuthnStatement AuthnInstant="${issued}" SessionIndex="_session${counter}"><saml:AuthnContext><saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport</saml:AuthnContextClassRef></saml:AuthnContext></saml:AuthnStatement>` +
-        `<saml:AttributeStatement><saml:Attribute Name="email"><saml:AttributeValue>${email}</saml:AttributeValue></saml:Attribute><saml:Attribute Name="displayName"><saml:AttributeValue>Fixture Person</saml:AttributeValue></saml:Attribute></saml:AttributeStatement>` +
+        `<saml:AttributeStatement><saml:Attribute Name="email"><saml:AttributeValue>${email}</saml:AttributeValue></saml:Attribute><saml:Attribute Name="displayName"><saml:AttributeValue>Fixture Person</saml:AttributeValue></saml:Attribute>${
+            options.groups
+                ? `<saml:Attribute Name="memberOf">${options.groups.map((group) => `<saml:AttributeValue>${group}</saml:AttributeValue>`).join("")}</saml:Attribute>`
+                : ""
+        }</saml:AttributeStatement>` +
         `</saml:Assertion></samlp:Response>`;
     if (options.sign === false) return Buffer.from(xml).toString("base64");
     const signer = new SignedXml({
@@ -231,8 +241,30 @@ function signedIn(response: Response): boolean {
 beforeEach(() => {
     db = { user: [], session: [], account: [], verification: [], ssoProvider: [] };
     state.admins = new Set();
+    onSignedIn.mockClear();
     auth = createTestAuth();
     setProvider();
+});
+
+describe("groups", () => {
+    it("hands over the groups of every sign-in, the first and the next", async () => {
+        for (const groups of [["Sales", "Support"], ["Support"], undefined]) {
+            onSignedIn.mockClear();
+            const { requestId, relayState } = await startSignIn("ana@acme.test");
+            const answer = samlResponse("ana@acme.test", requestId, { groups });
+            expect(signedIn(await acs(answer, relayState))).toBe(true);
+            expect(onSignedIn.mock.calls).toEqual([
+                [{ userId: db.user![0]!.id, providerId: PROVIDER_ID, groups: groups ?? [] }]
+            ]);
+        }
+    });
+
+    it("hands over nothing for a sign-in that was refused", async () => {
+        const { requestId, relayState } = await startSignIn("ana@acme.test");
+        const answer = samlResponse("ana@acme.test", requestId, { sign: false, groups: ["Sales"] });
+        await acs(answer, relayState);
+        expect(onSignedIn).not.toHaveBeenCalled();
+    });
 });
 
 describe("SAML assertion", () => {

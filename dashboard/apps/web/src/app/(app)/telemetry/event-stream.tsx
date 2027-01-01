@@ -6,6 +6,7 @@
  */
 
 import Link from "next/link";
+import * as paths from "./paths";
 import * as polls from "./telemetry-polls";
 import { EventPanel } from "./event-detail";
 import { LEVEL_TONE } from "./issue-stream";
@@ -179,7 +180,7 @@ export function EventView({
                 )}
             </div>
             {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-            {event ? <EventPanel event={event} kept={1} /> : !error && <Skeleton className="h-64 w-full" />}
+            {event ? <EventPanel event={event} projectId={projectId} kept={1} releasesHref={paths.projectHref(projectId, "releases")} /> : !error && <Skeleton className="h-64 w-full" />}
         </div>
     );
 }

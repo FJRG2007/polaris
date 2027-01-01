@@ -109,6 +109,22 @@ for await (const frame of polaris.sessions.events(session.id)) {
 }
 ```
 
+A session that runs in a container is also a machine you can use directly:
+
+```ts
+const tests = await polaris.sessions.exec.finish(session.id, { command: "npm test", timeoutSeconds: 1800 });
+console.log(tests.exitCode, tests.stdout);
+
+await polaris.sessions.files.write(session.id, "data/input.csv", csv);
+const { entries } = await polaris.sessions.files.list(session.id, "data");
+const report = await (await polaris.sessions.files.read(session.id, "report.pdf")).arrayBuffer();
+```
+
+`exec.run()` answers after `waitSeconds` even if the command is still going;
+follow it with `exec.read()` and end it, with everything it started, with
+`exec.end()`. Paths are full ones or start at the checkout. A session on your
+own server or computer has no machine here: those calls answer 409.
+
 `query()` does what `plr run --output-format stream-json` does, in the call
 shape of the Claude Agent SDK's
 [`query()`](https://code.claude.com/docs/en/agent-sdk/typescript):

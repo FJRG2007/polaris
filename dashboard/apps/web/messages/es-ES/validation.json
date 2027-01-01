@@ -37,5 +37,6 @@
     "samlCertificateTooLarge": "Este certificado es demasiado grande.",
     "samlName": "Escribe un nombre.",
     "samlDomainsMin": "Añade al menos un dominio.",
-    "samlDomainsMax": "Usa como máximo {count} dominios."
+    "samlDomainsMax": "Usa como máximo {count} dominios.",
+    "samlGroup": "Escribe el nombre del grupo."
 }

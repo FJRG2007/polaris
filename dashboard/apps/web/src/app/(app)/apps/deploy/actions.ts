@@ -629,6 +629,8 @@ export async function createApplicationAction(input: {
         revalidatePath(DEPLOY_PATH);
         return { deploymentId, applicationId: app.id, ...(needs.length > 0 ? { needs } : {}) };
     } catch (caught) {
+        if ((caught as { code?: unknown } | null)?.code === "P2002")
+            return { error: await reply("service.nameTaken", { name }) };
         return {
             error: caught instanceof Error ? caught.message : await reply("service.createFailed")
         };
