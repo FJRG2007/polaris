@@ -378,6 +378,9 @@ function parseCondition(raw: string): { labels: string[]; branches: string[]; au
     }
 }
 
+/** The reviews a push starts by itself. */
+const PUSH_REVIEWS = ["pr.opened", "pr.updated"];
+
 // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
 const SUPERSEDED = "Replaced by the review of a newer commit.";
 
@@ -547,7 +550,12 @@ export async function handleAgentWebhook(params: {
     // The review itself. The gates above already read the repository's switch and
     // its review settings, so nothing else has to say yes: no rule, and no
     // automation somebody could delete.
-    if (isReviewTrigger(trigger) && incident.prNumber !== null) {
+    const head = payload.pull_request?.head?.sha ?? null;
+    if (
+        isReviewTrigger(trigger) &&
+        incident.prNumber !== null &&
+        !(await reviewedAlready(repo.id, incident.prNumber, head))
+    ) {
         const review = await dispatchRun({
             repo,
             id: claim("review"),
@@ -561,13 +569,13 @@ export async function handleAgentWebhook(params: {
             issueNumber: incident.issueNumber,
             prNumber: incident.prNumber,
             // The commit reviewed, so the run reports on it and a newer push is told apart.
-            headSha: payload.pull_request?.head?.sha ?? null
+            headSha: head
         });
         if (review.runId) {
             started.push(review.runId);
-            await supersedeQueuedReviews(repo.id, incident.prNumber, review.runId).catch(
+            await supersedeReviews(repo.id, incident.prNumber, review.runId, head).catch(
                 (error: unknown) =>
-                    console.error("polaris: could not drop the older queued reviews:", error)
+                    console.error("polaris: could not replace the older reviews:", error)
             );
         }
     }
@@ -611,30 +619,55 @@ export async function handleAgentWebhook(params: {
     return started;
 }
 
-/**
- * A review still waiting to start would read the same head the newer one does,
- * so it is dropped. One already running is left to finish.
- */
-async function supersedeQueuedReviews(
+/** Whether this commit of the pull request already has its review: one webhook
+ *  per push is not promised. A failed one may be asked again. */
+async function reviewedAlready(
     repoId: string,
     prNumber: number,
-    keep: string
+    headSha: string | null
+): Promise<boolean> {
+    if (!headSha) return false;
+    const count = await prisma.agentRun.count({
+        where: {
+            repoId,
+            prNumber,
+            headSha,
+            trigger: { in: PUSH_REVIEWS },
+            state: { in: ["queued", "running", "succeeded"] }
+        }
+    });
+    return count > 0;
+}
+
+/**
+ * A newer push replaces the review of the commit before it, waiting or running:
+ * left to finish, it would post about code that is no longer the pull request.
+ */
+async function supersedeReviews(
+    repoId: string,
+    prNumber: number,
+    keep: string,
+    headSha: string | null
 ): Promise<void> {
-    const waiting = await prisma.agentRun.findMany({
+    const older = await prisma.agentRun.findMany({
         where: {
             repoId,
             prNumber,
             id: { not: keep },
             execution: "server",
-            state: "queued",
-            startedAt: null,
-            trigger: { in: ["pr.opened", "pr.updated"] }
+            state: { in: ["queued", "running"] },
+            trigger: { in: PUSH_REVIEWS },
+            ...(headSha ? { NOT: { headSha } } : {})
         },
-        select: { id: true },
+        select: { id: true, startedAt: true },
         take: 20
     });
-    for (const run of waiting)
+    for (const run of older) {
         await finishAgentRun(run.id, { state: "cancelled", error: SUPERSEDED });
+        if (!run.startedAt) continue;
+        const { stopServerRun } = await import("@/lib/agents/agent-server-executor");
+        await stopServerRun(run.id);
+    }
 }
 
 /**
