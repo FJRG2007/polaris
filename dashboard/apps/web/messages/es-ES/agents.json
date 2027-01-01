@@ -271,7 +271,9 @@
             "notResumable": "Esta sesión aún no tiene una conversación que reabrir.",
             "stillRunning": "El agente sigue en marcha, así que no hay nada que reanudar.",
             "permissionGone": "Esa petición ya no espera respuesta.",
-            "permissionAnswered": "Esa petición ya tiene respuesta."
+            "permissionAnswered": "Esa petición ya tiene respuesta.",
+            "extraRepos": "Los repositorios extra necesitan uno principal, en Polaris o un servidor.",
+            "extraRepoSignIn": "Conecta tu cuenta de GitHub para clonar {name}."
         },
         "taskNote": "Entregada a un agente. Está trabajando en `{branch}` en {repo}: [la sesión]({href}).",
         "taskNoteWorkspace": "Pasada a un agente: [la sesión]({href}).",
@@ -731,6 +733,34 @@
                 "notAllowed": "GitHub no te deja resolver hilos en este repositorio.",
                 "limited": "Se alcanzó el límite de GitHub. Inténtalo en unos minutos.",
                 "failed": "GitHub no cambió el hilo. Inténtalo de nuevo."
+            },
+            "stack": {
+                "open": "Fusionar hasta #{number}",
+                "title": "Fusionar la pila hasta #{number}",
+                "reading": "Leyendo la pila...",
+                "description": "Se fusionan en {trunk} en este orden, con tu cuenta de GitHub. Se detiene ante cualquier sorpresa.",
+                "rewrites": "Squash o rebase reescriben commits: la siguiente puede entrar en conflicto y parar.",
+                "submit": "Fusionar {count}",
+                "done": "Fusionadas: {list}.",
+                "noOwnSignIn": "Conecta tu cuenta de GitHub para fusionar una pila.",
+                "refusals": {
+                    "missing": "#{number} no está abierta.",
+                    "closed": "#{number} no está abierta.",
+                    "draft": "#{number} es un borrador.",
+                    "fork": "#{number} viene de un fork.",
+                    "gap": "Ninguna PR abierta une la principal con {branch}, bajo #{number}.",
+                    "closedLink": "La PR de {branch}, bajo #{number}, se cerró.",
+                    "twoParents": "Dos PR salen de {branch}: el orden no está claro.",
+                    "cycle": "Las ramas base de #{number} se apuntan entre sí.",
+                    "branched": "#{number} tiene dos PR apiladas encima.",
+                    "tooLong": "La pila bajo #{number} es demasiado larga."
+                },
+                "stopped": {
+                    "moved": "Parado en #{number}: ya no es lo que confirmaste.",
+                    "unreachable": "Parado en #{number}: GitHub no respondió.",
+                    "retarget": "Parado en #{number}: no se pudo cambiar su base.",
+                    "merge": "Parado en #{number}: no se fusionó."
+                }
             }
         },
         "reviewer": {
@@ -829,6 +859,12 @@
         "previewCommand": {
             "none": "Este repositorio no tiene comando de vista previa.",
             "failed": "El comando de vista previa no arrancó. Revísalo en los ajustes del repositorio."
+        },
+        "rename": {
+            "pushed": "Esa rama ya está en GitHub.",
+            "moved": "La copia está en otra rama.",
+            "noModel": "Ningún modelo pudo nombrarla.",
+            "unreachable": "No se pudo renombrar la rama."
         }
     },
     "rules": {

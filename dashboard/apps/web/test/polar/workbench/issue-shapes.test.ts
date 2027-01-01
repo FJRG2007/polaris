@@ -36,3 +36,23 @@ describe("an issue from any code host", () => {
         ).toBe(false);
     });
 });
+
+describe("a tracker's issues", () => {
+    it("are named by their key and requested by a stable number", () => {
+        const issue = shapes.issueFromTracker({
+            id: "1",
+            key: "ENG-12",
+            title: "Fix it",
+            description: "",
+            url: "http://insecure",
+            status: "Done",
+            statusType: "done",
+            assignee: "",
+            updatedAt: ""
+        });
+        expect(issue).toMatchObject({ ref: "ENG-12", open: false, url: "", labels: ["Done"] });
+        expect(issue.number).toBe(shapes.refNumber("ENG-12"));
+        expect(shapes.refNumber("ENG-12")).not.toBe(shapes.refNumber("ENG-13"));
+        expect(shapes.refNumber("ENG-12")).toBeGreaterThan(0);
+    });
+});

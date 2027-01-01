@@ -38,7 +38,7 @@ export interface SessionTitlePorts {
 }
 
 /** The owner's helper model (their pick, else Automatic's fastest), as the goal judge uses it. */
-async function name(userId: string, asked: string, answered: string): Promise<string | null> {
+export async function helperTitle(userId: string, asked: string, answered: string): Promise<string | null> {
     const fallback = await resolvePolarModel(userId, automaticChoice("fast"), PLAIN_TURN);
     if (typeof fallback === "string") return null;
     const settings = await polarPreferences(userId).catch(() => null);
@@ -49,7 +49,7 @@ async function name(userId: string, asked: string, answered: string): Promise<st
     return named.title;
 }
 
-const PORTS: SessionTitlePorts = { name, sync: (sessionId) => syncSessionHistorySoon(sessionId) };
+const PORTS: SessionTitlePorts = { name: helperTitle, sync: (sessionId) => syncSessionHistorySoon(sessionId) };
 
 /** Sessions being named in this process, so two turn ends ask once. */
 const running = new Set<string>();

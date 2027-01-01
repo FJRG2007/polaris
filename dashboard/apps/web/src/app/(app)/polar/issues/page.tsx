@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { polarAccessFor } from "@/lib/polar/access";
 import { getTranslations } from "@/lib/i18n/request";
 import { homePathForUser, requireUser } from "@/lib/session";
-import { IssuesView } from "@/components/polar/issues/issues-view";
+import { IssuesScreen } from "@/components/polar/issues/issues-screen";
 
 export async function generateMetadata(): Promise<Metadata> {
     const t = await getTranslations("polar");
@@ -17,7 +17,7 @@ export default async function PolarIssuesPage() {
     if (!(await polarAccessFor(user.id)).use) redirect(await homePathForUser(user));
     return (
         <div className={cn(PAGE_FILL, "flex min-w-0 flex-col")}>
-            <IssuesView />
+            <IssuesScreen />
         </div>
     );
 }

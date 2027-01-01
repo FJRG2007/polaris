@@ -26,6 +26,7 @@
  * to an enrolled server, so there is one steering path rather than two.
  */
 
+import { CLONE_EXTRA_REPOS } from "./extra-repos";
 import { shellQuote } from "./session-hooks";
 import { POLICY_PATHS } from "@/lib/polar/agents/cli-policies";
 import { STATE_DIR_MARK, TOOLS_NO_NODE_FILE, TOOLS_SERVER_FILE } from "./session-tools-mcp";
@@ -521,6 +522,7 @@ const PREPARE_WORKTREE = [
     'git checkout -b "$POLARIS_BRANCH"',
     "POLARIS_WORKDIR_NEW=yes",
     "fi",
+    ...CLONE_EXTRA_REPOS,
     // From here on git asks Polaris for a token scoped to this repository each
     // time it needs one, rather than the agent holding one. See
     // `gitCredentialScript`. Written on a reopen too: the helper carries the

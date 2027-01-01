@@ -331,6 +331,8 @@ export function GitPanel({
             {status.shallow
                 ? notice("shallow", t("bench.git.shallow"), t("bench.git.allHistory"), "history")
                 : null}
+            <ForkSync sessionId={sessionId} />
+            <BranchRename sessionId={sessionId} />
             {status.submodules
                 ? notice(
                       "subs",
@@ -495,6 +497,109 @@ export function GitPanel({
                     </p>
                 ) : null}
             </div>
+        </div>
+    );
+}
+
+/** A name for the branch from the work, shown before it is applied. */
+function BranchRename({ sessionId }: { sessionId: string }) {
+    const t = useTranslations("polar");
+    const [confirm, confirmDialog] = useConfirm();
+    const [busy, setBusy] = useState(false);
+    const [said, setSaid] = useState("");
+    const press = async () => {
+        setBusy(true);
+        setSaid("");
+        const { sessionBranchRenameAction } = await import("@/components/agents/sessions/actions");
+        const found = await runAction(() => sessionBranchRenameAction({ sessionId }), setSaid);
+        if (found?.error) setSaid(found.error);
+        else if (
+            found?.name &&
+            (await confirm({
+                title: t("bench.git.rename.title", { name: found.name }),
+                description: t("bench.git.rename.description"),
+                confirmLabel: t("bench.git.rename.apply")
+            }))
+        ) {
+            const done = await runAction(
+                () => sessionBranchRenameAction({ sessionId, to: found.name }),
+                setSaid
+            );
+            if (done?.error) setSaid(done.error);
+            else if (done) await refreshGit(sessionId);
+        }
+        setBusy(false);
+    };
+    return (
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+            {confirmDialog}
+            <ui.Button
+                size="sm"
+                variant="ghost"
+                className="[@media(pointer:coarse)]:h-11"
+                disabled={busy}
+                onClick={() => void press()}
+            >
+                {t("bench.git.rename.open")}
+            </ui.Button>
+            {said ? (
+                <p role="status" className="min-w-0 break-words text-xs text-muted-foreground">
+                    {said}
+                </p>
+            ) : null}
+        </div>
+    );
+}
+
+/** Nothing is asked of GitHub until it is pressed. */
+function ForkSync({ sessionId }: { sessionId: string }) {
+    const t = useTranslations("polar");
+    const [confirm, confirmDialog] = useConfirm();
+    const [busy, setBusy] = useState(false);
+    const [said, setSaid] = useState("");
+    const press = async () => {
+        setBusy(true);
+        setSaid("");
+        const { sessionForkSyncAction } = await import("@/components/agents/sessions/actions");
+        const found = await runAction(() => sessionForkSyncAction({ sessionId }), setSaid);
+        if (found?.error) setSaid(found.error);
+        else if (found && !found.fork) setSaid(t("bench.git.fork.notFork"));
+        else if (
+            found?.fork &&
+            (await confirm({
+                title: t("bench.git.fork.title", { branch: found.fork.branch }),
+                description: t("bench.git.fork.description", {
+                    branch: found.fork.branch,
+                    parent: found.fork.parent
+                }),
+                confirmLabel: t("bench.git.fork.sync")
+            }))
+        ) {
+            const done = await runAction(
+                () => sessionForkSyncAction({ sessionId, sync: true }),
+                setSaid
+            );
+            if (done) setSaid(done.error ?? t("bench.git.fork.done"));
+        }
+        setBusy(false);
+    };
+    return (
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+            {confirmDialog}
+            <ui.Button
+                size="sm"
+                variant="ghost"
+                className="[@media(pointer:coarse)]:h-11"
+                disabled={busy}
+                onClick={() => void press()}
+            >
+                {t("bench.git.fork.sync")}
+            </ui.Button>
+            {said ? (
+                <p role="status" className="min-w-0 break-words text-xs text-muted-foreground">
+                    {said}
+                </p>
+            ) : null}
         </div>
     );
 }

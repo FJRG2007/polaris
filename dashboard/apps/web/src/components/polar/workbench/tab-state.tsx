@@ -8,7 +8,7 @@
 import { cn } from "@polaris/ui";
 import type { PolarCodeRow } from "@/lib/polar/code";
 import type { PolarRunView } from "@/lib/polar/runs";
-import { Clock, Eye, MessageCircleQuestion, Moon } from "lucide-react";
+import { CirclePause, Clock, Eye, MessageCircleQuestion, Moon } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
 export type TabState =
@@ -16,6 +16,7 @@ export type TabState =
     | "queued"
     | "asking"
     | "failed"
+    | "interrupted"
     | "unread"
     | "monitoring"
     | "done"
@@ -24,7 +25,7 @@ export type TabState =
 
 /** What a Code session's state is drawn as. */
 export function sessionTabState(
-    row: Pick<PolarCodeRow, "state" | "asleep" | "turnFailed" | "watching">,
+    row: Pick<PolarCodeRow, "state" | "asleep" | "turnFailed" | "watching" | "interrupted">,
     unread: boolean
 ): TabState {
     const { state, asleep } = row;
@@ -36,6 +37,7 @@ export function sessionTabState(
     if (state === "failed" || (row.turnFailed && state !== "stopped")) return "failed";
     if (unread) return "unread";
     if (state !== "idle") return "off";
+    if (row.interrupted) return "interrupted";
     return row.watching ? "monitoring" : "done";
 }
 
@@ -55,10 +57,11 @@ export const STATE_RANK: Record<TabState, number> = {
     unread: 2,
     working: 3,
     queued: 4,
-    monitoring: 5,
-    done: 6,
-    asleep: 7,
-    off: 8
+    interrupted: 5,
+    monitoring: 6,
+    done: 7,
+    asleep: 8,
+    off: 9
 };
 
 export function StateMark({ state, className }: { state: TabState; className?: string }) {
@@ -78,6 +81,8 @@ export function StateMark({ state, className }: { state: TabState; className?: s
                 <Clock className="size-3 text-muted-foreground" aria-hidden />
             ) : state === "asleep" ? (
                 <Moon className="size-3 text-muted-foreground" aria-hidden />
+            ) : state === "interrupted" ? (
+                <CirclePause className="size-3 text-muted-foreground" aria-hidden />
             ) : state === "monitoring" ? (
                 <Eye className="size-3 text-muted-foreground" aria-hidden />
             ) : state === "asking" ? (

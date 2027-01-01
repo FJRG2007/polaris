@@ -2905,7 +2905,13 @@
                 "folder": "Claude Code solo la reabre desde {folder}. Copia el comando y ejecútalo allí."
             }
         },
-        "showEarlier": "Ver mensajes anteriores"
+        "showEarlier": "Ver mensajes anteriores",
+        "extraRepos": {
+            "add": "Más repositorios",
+            "some": "{count} repositorios más",
+            "hint": "Se clonan junto al primero. Los cambia su agente; tú los lees en Archivos y Cambios.",
+            "none": "Conecta otro repositorio para añadirlo."
+        }
     },
     "compare": {
         "open": "Preguntar a varios",
@@ -5992,7 +5998,8 @@
             "off": "Detenida",
             "queued": "Esperando un hueco libre",
             "asleep": "Dormida",
-            "monitoring": "Vigilando algo en segundo plano"
+            "monitoring": "Vigilando algo en segundo plano",
+            "interrupted": "La detuviste"
         },
         "colors": {
             "none": "Sin color",
@@ -6183,7 +6190,20 @@
             "shallow": "Solo se descargó el historial reciente",
             "allHistory": "Descargar todo",
             "submodules": "{count, plural, one {# submódulo sin descargar} other {# submódulos sin descargar}}",
-            "getSubmodules": "Descargar"
+            "getSubmodules": "Descargar",
+            "fork": {
+                "sync": "Poner al día",
+                "notFork": "Este repositorio no es un fork.",
+                "title": "¿Actualizar {branch} de tu fork?",
+                "description": "Pone {branch} en GitHub al día con {parent}. No se sobrescribe nada tuyo.",
+                "done": "Tu fork está al día."
+            },
+            "rename": {
+                "open": "Renombrar rama",
+                "title": "¿Renombrar a {name}?",
+                "description": "Solo cambia la rama en la copia de esta sesión.",
+                "apply": "Renombrar"
+            }
         },
         "problem": {
             "badBranch": "Ese nombre de rama no sirve.",
@@ -8173,6 +8193,32 @@
             "unreachable": "El servidor de código no respondió",
             "notConnected": "Conecta antes tu cuenta de ese servidor",
             "offline": "No se pudo contactar con Polaris"
+        },
+        "projects": {
+            "title": "Proyectos",
+            "project": "Proyecto",
+            "none": "Sin proyectos",
+            "noStatus": "Sin estado",
+            "noColumns": "Este proyecto no tiene campo Status para mover tarjetas.",
+            "partial": "Se muestran las primeras {count} tarjetas.",
+            "move": "Mover",
+            "moveTitle": "¿Mover a {column}?",
+            "actsAs": "Mueve {card} en GitHub como {login}, en {project}."
+        },
+        "assignees": "Asignados, separados por comas",
+        "saveAssignees": "Guardar asignados",
+        "pulls": {
+            "title": "Pull requests",
+            "close": "Cerrar pull request",
+            "reopen": "Reabrir pull request",
+            "closeTitle": "¿Cerrar la pull request #{number}?",
+            "reopenTitle": "¿Reabrir la pull request #{number}?",
+            "merge": "Fusionar",
+            "mergeTitle": "¿Fusionar #{number}?",
+            "mergeDescription": "Fusiona {from} en {into} en {commit}, como {login} en {host}.",
+            "draft": "Borrador",
+            "merged": "Fusionada",
+            "taskPrompt": "Revisa la pull request #{number}: {title}\n{url}"
         }
     }
 }

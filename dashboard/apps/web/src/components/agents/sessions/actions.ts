@@ -10,6 +10,7 @@
  * itself may have ended.
  */
 
+import { EXTRA_REPOS_MAX, extraReposFor, type ExtraRepo } from "@/lib/agents/extra-repos";
 import { THREAD_PAGE, THREAD_PAGES_MAX } from "@/lib/polar/thread-depth";
 import { PULL_CHANGES, changePull } from "@/lib/agents/pull-lifecycle";
 import { pausedSessionIds } from "@/lib/agents/machine/db";
@@ -59,6 +60,11 @@ import * as forking from "@/lib/agents/session-fork";
 import * as handoffs from "@/lib/agents/session-handoff-service";
 import * as handoff from "@/lib/agents/session-handoff";
 import { mergePullRequest, pullRequestChecks } from "@/lib/github-service";
+import * as stacks from "@/lib/agents/pull-stack-service";
+import * as forks from "@/lib/agents/fork-sync";
+import * as rename from "@/lib/agents/branch-rename";
+import { STACK_MAX } from "@/lib/agents/pull-stack";
+import { githubTokenForUser } from "@/lib/github-access";
 import { agentChoicesFor, agentOptionsFor, type AgentOption } from "@/lib/agents/agent-readiness";
 import { chatCredentialFor } from "@/lib/agents/model-keys";
 import * as sessionAttachments from "@/lib/agents/session-attachments";
@@ -183,6 +189,10 @@ export async function sessionDetailAction(
     return { session, events, messages, tools };
 }
 
+const extraReposInput = z.object({
+    extraRepoIds: z.array(z.string().uuid()).max(EXTRA_REPOS_MAX).catch([]).default([])
+});
+
 /**
  * Start a session.
  *
@@ -221,7 +231,8 @@ export async function startSessionAction(
         t,
         null,
         permissionRulesSchema.catch([]).parse(rules),
-        shelf.orgId
+        shelf.orgId,
+        extraReposInput.parse(input).extraRepoIds
     );
 }
 
@@ -241,7 +252,9 @@ async function startParsed(
     } | null,
     agentPermission: PermissionRule[] = [],
     /** The workspace shelf it starts on; absent for a fork, which stays on its parent's. */
-    orgId?: string | null
+    orgId?: string | null,
+    /** Other connected repositories to clone beside the first. */
+    extraRepoIds: readonly string[] = []
 ): Promise<{
     id?: string;
     error?: string;
@@ -269,6 +282,30 @@ async function startParsed(
             const message = installGapMessage(gap, repo.repoFullName);
             return { error: t(message.key, message.values), githubGap: gap };
         }
+    }
+
+    let extraRepos: ExtraRepo[] = [];
+    if (extraRepoIds.length) {
+        if (!repoFullName || value.place === "computer")
+            return { error: t("sessions.errors.extraRepos") };
+        const rows = await prisma.agentRepo.findMany({
+            where: { id: { in: [...extraRepoIds] }, ownerId: user.id },
+            select: { repoFullName: true }
+        });
+        if (rows.length !== new Set(extraRepoIds).size)
+            return { error: t("sessions.errors.repoNotConnected") };
+        // Each is cloned with the person's own sign-in, so each needs one now.
+        for (const row of rows) {
+            const owner = row.repoFullName.split("/")[0]!;
+            if (!(await githubTokenForUser(user.id, owner).catch(() => null)))
+                return {
+                    error: t("sessions.errors.extraRepoSignIn", { name: row.repoFullName })
+                };
+        }
+        extraRepos = extraReposFor(
+            repoFullName,
+            rows.map((row) => row.repoFullName)
+        );
     }
 
     // The machine everybody shares only exists where an administrator said so.
@@ -359,6 +396,7 @@ async function startParsed(
     try {
         admission = await queue.admitSession(
             {
+                extraRepos,
                 repoId: value.repoId,
                 startedById: user.id,
                 agentPermission,
@@ -993,6 +1031,10 @@ export async function interruptSessionAction(sessionId: string): Promise<{ error
     if (!session) return { error: t("sessions.errors.gone") };
     try {
         await runtime.interruptSession(sessionId);
+        await prisma.agentSession.update({
+            where: { id: session.id },
+            data: { turnInterruptedAt: new Date() }
+        });
     } catch (error) {
         return {
             error: agentText(t, sessions.readableFailure(error, `interrupting ${sessionId}`))
@@ -2479,4 +2521,146 @@ export async function sessionArtifactAction(artifactId: unknown): Promise<{
     const detail = await artifacts.artifactDetail(parsed.data);
     if (!detail) return { error: t("sessions.errors.gone") };
     return { detail: { artifact: detail.artifact, versions: detail.versions } };
+}
+
+const mergeStackSchema = z
+    .object({
+        sessionId: sessionIdSchema,
+        method: z.enum(["merge", "squash", "rebase"]),
+        /** The list the person confirmed, each at the head they saw. */
+        pulls: z
+            .array(
+                z
+                    .object({
+                        number: z.number().int().positive(),
+                        headSha: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/i)
+                    })
+                    .strict()
+            )
+            .min(1)
+            .max(STACK_MAX)
+    })
+    .strict();
+
+/** The session's pull request's repository, as the person themselves: a stack
+ *  is never merged with the app's own access. */
+async function stackTarget(sessionId: string) {
+    const user = await requirePermission("agents.manage");
+    const t = await getTranslations("agents");
+    const session = await sessions.getSession(sessionId, user.id);
+    if (!session) return { error: t("sessions.errors.gone") };
+    if (!session.pullRequest || !session.repoFullName) return { error: t("session.checks.noPull") };
+    if ((await review.sessionPushSetting(session.id)) === "disabled")
+        return { error: t("session.ship.refusals.readOnly") };
+    const [owner, repo] = session.repoFullName.split("/") as [string, string];
+    const token = await githubTokenForUser(user.id, owner).catch(() => null);
+    if (!token) return { error: t("session.pr.stack.noOwnSignIn") };
+    return {
+        id: session.id,
+        number: session.pullRequest.number,
+        target: { owner, repo, token }
+    };
+}
+
+/** The chain under the session's pull request, for the person to confirm. */
+export async function sessionStackAction(
+    input: unknown
+): Promise<{ view?: stacks.StackView; error?: string }> {
+    const t = await getTranslations("agents");
+    const parsed = sessionIdSchema.safeParse(input);
+    if (!parsed.success) return { error: t("session.pr.errors.invalid") };
+    const found = await stackTarget(parsed.data);
+    if (!found.target) return { error: found.error };
+    const view = await stacks.readStack(found.target, found.number);
+    return view ? { view } : { error: t("session.checks.unreachable") };
+}
+
+/** Merge the confirmed stack through the session's pull request. */
+export async function mergeSessionStackAction(
+    input: unknown
+): Promise<{ said?: string; error?: string }> {
+    const t = await getTranslations("agents");
+    const parsed = mergeStackSchema.safeParse(input);
+    if (!parsed.success) return { error: t("session.merge.errors.invalid") };
+    const found = await stackTarget(parsed.data.sessionId);
+    if (!found.target) return { error: found.error };
+    const run = await stacks.mergeStack(
+        found.target,
+        found.number,
+        parsed.data.pulls,
+        parsed.data.method
+    );
+    timelines.forgetTimeline(found.id);
+    const list = run.merged.map((number) => `#${number}`).join(", ");
+    if (!run.stopped) return { said: t("session.pr.stack.done", { list }) };
+    const why = t(`session.pr.stack.stopped.${run.stopped.reason}`, {
+        number: run.stopped.number
+    });
+    const said = run.stopped.message
+        ? ` ${t("session.merge.githubSaid", { message: run.stopped.message })}`
+        : "";
+    const before = list ? `${t("session.pr.stack.done", { list })} ` : "";
+    return { said: `${before}${why}${said}` };
+}
+
+const forkSyncSchema = z
+    .object({ sessionId: sessionIdSchema, sync: z.boolean().optional() })
+    .strict();
+
+/** Whether the session's repository is a fork and, asked to, bring its main
+ *  branch level with where it was forked from, as the person themselves. */
+export async function sessionForkSyncAction(
+    input: unknown
+): Promise<{ fork?: forks.ForkFacts | null; done?: boolean; error?: string }> {
+    const user = await requirePermission("agents.manage");
+    const t = await getTranslations("agents");
+    const parsed = forkSyncSchema.safeParse(input);
+    if (!parsed.success) return { error: t("session.pr.errors.invalid") };
+    const session = await sessions.getSession(parsed.data.sessionId, user.id);
+    if (!session) return { error: t("sessions.errors.gone") };
+    if (!session.repoFullName) return { error: t("session.checks.noPull") };
+    const [owner, repo] = session.repoFullName.split("/") as [string, string];
+    const token = await githubTokenForUser(user.id, owner).catch(() => null);
+    if (!token) return { error: t("session.ship.refusals.noAuth") };
+    try {
+        const fork = await forks.readFork(owner, repo, token);
+        if (!fork || !parsed.data.sync) return { fork };
+        if ((await review.sessionPushSetting(session.id)) === "disabled")
+            return { error: t("session.ship.refusals.readOnly") };
+        const synced = await forks.syncFork(owner, repo, fork.branch, token);
+        if (synced.ok) return { fork, done: true };
+        return { error: t("session.merge.githubSaid", { message: synced.message }) };
+    } catch (error) {
+        console.error(`polaris: could not sync the fork of session ${session.id}:`, error);
+        return { error: t("session.checks.unreachable") };
+    }
+}
+
+const branchRenameSchema = z
+    .object({ sessionId: sessionIdSchema, to: z.string().max(200).optional() })
+    .strict();
+
+/** A new name for the session's unpushed branch: proposed from its work, and
+ *  applied when the person sends that name back. */
+export async function sessionBranchRenameAction(
+    input: unknown
+): Promise<{ name?: string; done?: boolean; error?: string }> {
+    const user = await requirePermission("agents.manage");
+    const t = await getTranslations("agents");
+    const parsed = branchRenameSchema.safeParse(input);
+    if (!parsed.success) return { error: t("session.pr.errors.invalid") };
+    const session = await sessions.getSession(parsed.data.sessionId, user.id);
+    if (!session) return { error: t("sessions.errors.gone") };
+    if (!session.repoFullName || session.place === "computer" || core.isSessionOver(session.state))
+        return { error: t("session.rename.unreachable") };
+    try {
+        const said = parsed.data.to
+            ? await rename.renameBranch(session, parsed.data.to)
+            : await rename.proposeBranch(session, user.id);
+        if ("problem" in said) return { error: t(`session.rename.${said.problem}`) };
+        return "name" in said ? { name: said.name } : { done: true };
+    } catch (error) {
+        console.error(`polaris: could not rename the branch of session ${session.id}:`, error);
+        return { error: t("session.rename.unreachable") };
+    }
 }

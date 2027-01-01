@@ -19,12 +19,15 @@ import { CircleCheck, CircleDot, ExternalLink, Plus } from "lucide-react";
 
 const PATH = "/api/polar/issues";
 const SOURCE_KEY = "polar.issues.source";
-const draftKey = (url: string, number: number) => `polar.issues.draft:${url}#${number}`;
+const draftKey = (url: string, number: number, kind: shapes.IssueKind = "issue") =>
+    `polar.issues.draft:${url}#${kind === "pull" ? "!" : ""}${number}`;
 
 const HOSTS: Record<shapes.IssueHost, string> = {
     github: "GitHub",
     gitlab: "GitLab",
-    gitea: "Gitea"
+    gitea: "Gitea",
+    linear: "Linear",
+    jira: "Jira"
 };
 
 type Failure = "denied" | "missing" | "busy" | "unreachable" | "notConnected" | "offline";
@@ -33,6 +36,7 @@ type Answer<T> = T | { error: Failure };
 interface Source {
     readonly url: string;
     readonly name: string;
+    readonly host: shapes.IssueHost | "other";
 }
 interface Listed {
     readonly source: shapes.IssueSource;
@@ -76,7 +80,7 @@ const change = (body: shapes.IssueChange) =>
         error: "offline"
     }));
 
-export function IssuesView() {
+export function IssuesView({ kind = "issue" }: { kind?: shapes.IssueKind }) {
     const t = useTranslations("polar");
     const [source, setSource] = useState("");
     const [state, setState] = useState<shapes.IssueState>("open");
@@ -87,7 +91,13 @@ export function IssuesView() {
     const [turn, setTurn] = useState(0);
     const [writing, setWriting] = useState(false);
     const sources = useRead<readonly Source[]>({ sources: "1" });
-    const known = sources && !failed(sources) ? sources : null;
+    // A task tracker has no pull requests.
+    const known =
+        sources && !failed(sources)
+            ? sources.filter(
+                  (each) => kind === "issue" || each.host === "other" || !shapes.isTracker(each.host)
+              )
+            : null;
 
     useEffect(() => {
         if (!known || source) return;
@@ -103,7 +113,7 @@ export function IssuesView() {
     }, [typed]);
 
     const list = useRead<Listed>(
-        source ? { source, state, q, page: String(page) } : null,
+        source ? { source, state, q, page: String(page), kind } : null,
         turn
     );
     const pick = (url: string) => {
@@ -118,7 +128,7 @@ export function IssuesView() {
     return (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 p-3">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <h1 className="me-auto text-sm font-semibold">{t("issues.title")}</h1>
+                <h1 className="me-auto text-sm font-semibold">{t(kind === "pull" ? "issues.pulls.title" : "issues.title")}</h1>
                 <div className="w-64 max-w-full min-w-0">
                     <ui.Select
                         searchable
@@ -132,15 +142,17 @@ export function IssuesView() {
                         disabled={!known}
                     />
                 </div>
-                <ui.Button
+                {kind === "issue" ? (
+                    <ui.Button
                     size="sm"
-                    disabled={!listed?.source.login}
+                    disabled={!listed?.source.login || shapes.isTracker(listed.source.host)}
                     onClick={() => setWriting(true)}
                     className="[@media(pointer:coarse)]:h-11"
                 >
                     <Plus className="size-4" aria-hidden />
                     {t("issues.new")}
                 </ui.Button>
+                ) : null}
             </div>
             {sources && failed(sources) ? (
                 <Problem error={sources.error} />
@@ -206,7 +218,7 @@ export function IssuesView() {
                                                         {issue.title}
                                                     </span>
                                                     <span className="block truncate text-xs text-muted-foreground">
-                                                        #{issue.number} {issue.author}
+                                                        {issue.ref ?? `#${issue.number}`} {issue.author}
                                                         {issue.labels.length
                                                             ? ` - ${issue.labels.join(", ")}`
                                                             : ""}
@@ -252,6 +264,7 @@ export function IssuesView() {
                         ) : (
                             <Detail
                                 key={`${source}#${number}`}
+                                kind={kind}
                                 source={source}
                                 number={number}
                                 onBack={() => setNumber(null)}
@@ -322,11 +335,13 @@ function Problem({ error, onRetry }: { error: Failure; onRetry?: () => void }) {
 }
 
 function Detail({
+    kind,
     source,
     number,
     onBack,
     onChanged
 }: {
+    kind: shapes.IssueKind;
     source: string;
     number: number;
     onBack: () => void;
@@ -336,11 +351,12 @@ function Detail({
     const toast = ui.useToast();
     const [confirm, confirmDialog] = useConfirm();
     const [turn, setTurn] = useState(0);
-    const [draft, setDraft] = useState(() => readStored(draftKey(source, number)) ?? "");
+    const [draft, setDraft] = useState(() => readStored(draftKey(source, number, kind)) ?? "");
     const [labels, setLabels] = useState<string | null>(null);
+    const [assignees, setAssignees] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     // The last one read stays on screen while it is read again.
-    const fresh = useRead<Read>({ source, number: String(number) }, turn);
+    const fresh = useRead<Read>({ source, number: String(number), kind }, turn);
     const [kept, setKept] = useState<Read | null>(null);
     useEffect(() => {
         if (fresh && !failed(fresh)) setKept(fresh);
@@ -358,7 +374,7 @@ function Detail({
     const where = HOSTS[host];
     const write = (text: string) => {
         setDraft(text);
-        writeStored(draftKey(source, number), text);
+        writeStored(draftKey(source, number, kind), text);
     };
     const send = async (body: shapes.IssueChange) => {
         setBusy(true);
@@ -374,15 +390,52 @@ function Detail({
     };
     const toggle = async () => {
         const yes = await confirm({
-            title: t(issue.open ? "issues.closeTitle" : "issues.reopenTitle", { number }),
+            title: t(
+                kind === "pull"
+                    ? issue.open
+                        ? "issues.pulls.closeTitle"
+                        : "issues.pulls.reopenTitle"
+                    : issue.open
+                      ? "issues.closeTitle"
+                      : "issues.reopenTitle",
+                { number }
+            ),
             description: t("issues.actsAs", { login: login ?? "", host: where, name }),
-            confirmLabel: t(issue.open ? "issues.close" : "issues.reopen")
+            confirmLabel: t(
+                kind === "pull"
+                    ? issue.open
+                        ? "issues.pulls.close"
+                        : "issues.pulls.reopen"
+                    : issue.open
+                      ? "issues.close"
+                      : "issues.reopen"
+            )
         });
-        if (yes) await send({ op: "state", source, number, open: !issue.open });
+        if (yes) await send({ op: "state", source, number, open: !issue.open, kind });
+    };
+    const pull = issue.pull;
+    const merge = async () => {
+        if (!pull) return;
+        const yes = await confirm({
+            title: t("issues.pulls.mergeTitle", { number }),
+            description: t("issues.pulls.mergeDescription", {
+                from: pull.from,
+                into: pull.into,
+                commit: pull.sha.slice(0, 7),
+                login: login ?? "",
+                host: where
+            }),
+            confirmLabel: t("issues.pulls.merge")
+        });
+        if (yes) await send({ op: "merge", source, number, sha: pull.sha });
     };
     const start = new URLSearchParams({
         session: "new",
-        prompt: t("issues.taskPrompt", { number, title: issue.title, url: issue.url })
+        prompt: t(kind === "pull" ? "issues.pulls.taskPrompt" : "issues.taskPrompt", {
+                number: issue.ref ?? number,
+                title: issue.title,
+                url: issue.url
+            })
     });
     if (host === "github") start.set("repo", name);
 
@@ -396,11 +449,19 @@ function Detail({
                 <h2 className="flex items-start gap-2 text-sm font-semibold">
                     <StateIcon open={issue.open} />
                     <span className="min-w-0 break-words">
-                        {issue.title} <span className="text-muted-foreground">#{number}</span>
+                        {issue.title} <span className="text-muted-foreground">{issue.ref ?? `#${number}`}</span>
                     </span>
                 </h2>
                 <p className="break-words text-xs text-muted-foreground">
-                    {[issue.author, issue.assignees.join(", ")].filter(Boolean).join(" - ")}
+                    {[
+                        issue.author,
+                        issue.assignees.join(", "),
+                        pull ? `${pull.from} -> ${pull.into}` : "",
+                        pull?.draft ? t("issues.pulls.draft") : "",
+                        pull?.merged ? t("issues.pulls.merged") : ""
+                    ]
+                        .filter(Boolean)
+                        .join(" - ")}
                 </p>
                 <div className="flex flex-wrap gap-2 pt-1">
                     <ui.Button asChild size="sm" variant="primary">
@@ -408,9 +469,22 @@ function Detail({
                             {t("issues.startTask")}
                         </Link>
                     </ui.Button>
-                    {login ? (
+                    {pull && login && issue.open && !pull.draft ? (
+                        <ui.Button size="sm" variant="outline" disabled={busy} onClick={merge}>
+                            {t("issues.pulls.merge")}
+                        </ui.Button>
+                    ) : null}
+                    {login && !shapes.isTracker(host) && !pull?.merged ? (
                         <ui.Button size="sm" variant="outline" disabled={busy} onClick={toggle}>
-                            {t(issue.open ? "issues.close" : "issues.reopen")}
+                            {t(
+                                kind === "pull"
+                                    ? issue.open
+                                        ? "issues.pulls.close"
+                                        : "issues.pulls.reopen"
+                                    : issue.open
+                                      ? "issues.close"
+                                      : "issues.reopen"
+                            )}
                         </ui.Button>
                     ) : null}
                     {issue.url ? (
@@ -423,7 +497,38 @@ function Detail({
                     ) : null}
                 </div>
             </header>
-            {host !== "gitea" && login ? (
+            {!shapes.isTracker(host) && login && kind === "issue" ? (
+                <form
+                    className="flex min-w-0 flex-wrap gap-2"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        const next = (assignees ?? "")
+                            .split(",")
+                            .map((each) => each.trim().replace(/^@/, ""))
+                            .filter(Boolean)
+                            .slice(0, 10);
+                        void send({ op: "assignees", source, number, assignees: next }).then(
+                            (done) => {
+                                if (done) setAssignees(null);
+                            }
+                        );
+                    }}
+                >
+                    <ui.Input
+                        value={assignees ?? issue.assignees.join(", ")}
+                        aria-label={t("issues.assignees")}
+                        placeholder={t("issues.assignees")}
+                        onChange={(event) => setAssignees(event.target.value)}
+                        className="min-w-0 flex-1"
+                    />
+                    {assignees !== null ? (
+                        <ui.Button type="submit" size="sm" variant="outline" disabled={busy}>
+                            {t("issues.saveAssignees")}
+                        </ui.Button>
+                    ) : null}
+                </form>
+            ) : null}
+            {host !== "gitea" && !shapes.isTracker(host) && login && kind === "issue" ? (
                 <form
                     className="flex min-w-0 flex-wrap gap-2"
                     onSubmit={(event) => {
@@ -472,7 +577,7 @@ function Detail({
                     onSubmit={(event) => {
                         event.preventDefault();
                         if (!draft.trim() || busy) return;
-                        void send({ op: "comment", source, number, body: draft }).then((done) => {
+                        void send({ op: "comment", source, number, body: draft, kind }).then((done) => {
                             if (done) write("");
                         });
                     }}

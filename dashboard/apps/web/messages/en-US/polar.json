@@ -2905,7 +2905,13 @@
                 "folder": "Claude Code only reopens this from {folder}. Copy the command and run it there."
             }
         },
-        "showEarlier": "Show earlier messages"
+        "showEarlier": "Show earlier messages",
+        "extraRepos": {
+            "add": "More repositories",
+            "some": "{count} more repositories",
+            "hint": "Cloned beside the first. Its agent changes them; you read them in Files and Changes.",
+            "none": "Connect another repository to add it."
+        }
     },
     "compare": {
         "open": "Ask several models",
@@ -5992,7 +5998,8 @@
             "off": "Stopped",
             "queued": "Waiting for a free slot",
             "asleep": "Asleep",
-            "monitoring": "Watching something in the background"
+            "monitoring": "Watching something in the background",
+            "interrupted": "Stopped by you"
         },
         "colors": {
             "none": "No color",
@@ -6183,7 +6190,20 @@
             "shallow": "Only recent history was downloaded",
             "allHistory": "Download all history",
             "submodules": "{count, plural, one {# submodule is not downloaded} other {# submodules are not downloaded}}",
-            "getSubmodules": "Download"
+            "getSubmodules": "Download",
+            "fork": {
+                "sync": "Sync fork",
+                "notFork": "This repository is not a fork.",
+                "title": "Update {branch} of your fork?",
+                "description": "Brings {branch} on GitHub level with {parent}. Nothing of yours is overwritten.",
+                "done": "Your fork is up to date."
+            },
+            "rename": {
+                "open": "Rename branch",
+                "title": "Rename to {name}?",
+                "description": "Only the branch in this session's checkout changes.",
+                "apply": "Rename"
+            }
         },
         "problem": {
             "badBranch": "That branch name cannot be used.",
@@ -8173,6 +8193,32 @@
             "unreachable": "The code host did not answer",
             "notConnected": "Connect your account on that code host first",
             "offline": "Polaris could not be reached"
+        },
+        "projects": {
+            "title": "Projects",
+            "project": "Project",
+            "none": "No open projects",
+            "noStatus": "No status",
+            "noColumns": "This project has no Status field to move cards by.",
+            "partial": "Showing the first {count} cards.",
+            "move": "Move",
+            "moveTitle": "Move to {column}?",
+            "actsAs": "Moves {card} on GitHub as {login}, in {project}."
+        },
+        "assignees": "Assignees, separated by commas",
+        "saveAssignees": "Save assignees",
+        "pulls": {
+            "title": "Pull requests",
+            "close": "Close pull request",
+            "reopen": "Reopen pull request",
+            "closeTitle": "Close pull request #{number}?",
+            "reopenTitle": "Reopen pull request #{number}?",
+            "merge": "Merge",
+            "mergeTitle": "Merge #{number}?",
+            "mergeDescription": "Merges {from} into {into} at {commit}, as {login} on {host}.",
+            "draft": "Draft",
+            "merged": "Merged",
+            "taskPrompt": "Review pull request #{number}: {title}\n{url}"
         }
     }
 }

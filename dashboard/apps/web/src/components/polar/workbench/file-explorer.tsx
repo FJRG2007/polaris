@@ -4,6 +4,7 @@
  *  now. A press previews a file in a tab; a double press keeps it open. Files
  *  are made, renamed, moved, copied and deleted here too. */
 
+import { EXTRA_MARK, shownPath } from "@/lib/agents/extra-repos";
 import { rawUrl } from "./file-view";
 import { pickForSession, usePolarPane } from "./pane";
 import { readStored, writeStored } from "@/lib/polar/stored";
@@ -418,7 +419,7 @@ export function FileExplorer({
             }
         } else if (event.key === "Enter" && row) press(row, true);
         else if (event.key === " " && row) press(row, false);
-        else if (event.key === "F2" && row && live) setNaming({ kind: "rename", path: row.path });
+        else if (event.key === "F2" && row && live && !row.path.startsWith(EXTRA_MARK)) setNaming({ kind: "rename", path: row.path });
         else if (event.key === "Delete" && row && live) void remove(row);
         else if (event.key === "z" && (event.ctrlKey || event.metaKey) && live) undo();
         else return;
@@ -580,6 +581,8 @@ export function FileExplorer({
                             const tone = row.folder ? marks.folders.get(row.path) : mark?.tone;
                             const parent = row.folder ? row.path : folderOf(row.path);
                             const renaming = naming?.kind === "rename" && naming.path === row.path;
+                            // Another repository's files are read here and changed by the agent.
+                            const changeable = live && !row.path.startsWith(EXTRA_MARK);
                             const line = (
                                 <div
                                     id={`file-${row.path}`}
@@ -587,8 +590,8 @@ export function FileExplorer({
                                     aria-level={row.depth + 1}
                                     aria-expanded={row.folder ? row.open : undefined}
                                     aria-selected={row.path === active}
-                                    title={renaming ? undefined : row.path}
-                                    draggable={live && !renaming}
+                                    title={renaming ? undefined : shownPath(row.path)}
+                                    draggable={changeable && !renaming}
                                     onDragStart={(event) => {
                                         event.dataTransfer.setData(DRAGGED, row.path);
                                         event.dataTransfer.effectAllowed = "move";
@@ -632,12 +635,12 @@ export function FileExplorer({
                                                 tone && gitView.TONE_TEXT[tone]
                                             )}
                                         >
-                                            {row.name}
+                                            {shownPath(row.name)}
                                         </span>
                                     )}
                                     {within ? (
                                         <span className="min-w-0 truncate text-[0.6875rem] text-muted-foreground">
-                                            {within}
+                                            {shownPath(within)}
                                         </span>
                                     ) : null}
                                     {mark && !renaming ? (
@@ -656,7 +659,7 @@ export function FileExplorer({
                                 <RowMenu
                                     key={item.key}
                                     row={row}
-                                    live={live}
+                                    live={changeable}
                                     onOpen={(beside) => onOpen(row.path, { keep: true, beside })}
                                     onNew={(kind) => add(kind, parent)}
                                     onRename={() => setNaming({ kind: "rename", path: row.path })}

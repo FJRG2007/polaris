@@ -15,6 +15,9 @@
  * wherever the session lives.
  */
 
+import { EXTRA_MARK, extraPath, siblingDir, splitExtraPath } from "./extra-repos";
+import { storedExtraRepos, type ExtraRepo } from "./extra-repos";
+import { prisma } from "@polaris/db";
 import { wakeMachine } from "./machine/pause";
 import { createHash } from "node:crypto";
 import * as core from "@polaris/core";
@@ -130,8 +133,14 @@ export interface SessionCheckout {
 
 /** The checkout of a live session, in its container or on its server. Never
  *  for anything that runs a caller's command or ends a process. */
-export async function checkoutOf(sessionId: string): Promise<SessionCheckout | null> {
-    const container = await containerOf(sessionId);
+export async function checkoutOf(
+    sessionId: string,
+    /** The folder of another repository beside the checkout. */
+    beside?: string
+): Promise<SessionCheckout | null> {
+    const own = await containerOf(sessionId);
+    const container =
+        own && beside ? { ...own, workdir: siblingDir(own.workdir, beside) } : own;
     if (container) {
         return {
             containerId: container.containerId,
@@ -146,7 +155,8 @@ export async function checkoutOf(sessionId: string): Promise<SessionCheckout | n
         return null;
     if (core.isSessionOver(placement.state)) return null;
     const hostId = placement.hostId;
-    const roots = await hostRoots(sessionId, hostId, placement.workdir).catch((error) => {
+    const workdir = beside ? siblingDir(placement.workdir, beside) : placement.workdir;
+    const roots = await hostRoots(sessionId, hostId, workdir).catch((error) => {
         console.error(`[agent-session] ${sessionId}: could not reach its server:`, error);
         return null;
     });
@@ -171,6 +181,29 @@ export async function checkoutOf(sessionId: string): Promise<SessionCheckout | n
 
 /** Every tracked and new file, ignored ones left out, as git sees them. */
 export async function listSessionFiles(sessionId: string): Promise<FilesAnswer> {
+    const own = await listRootFiles(sessionId);
+    if (own.kind !== "files") return own;
+    const paths = [...own.paths];
+    let truncated = own.truncated;
+    for (const { dir } of await extraReposOf(sessionId)) {
+        const other = await listRootFiles(sessionId, dir);
+        if (other.kind !== "files") continue;
+        truncated ||= other.truncated;
+        paths.push(...other.paths.map((path) => extraPath(dir, path)));
+    }
+    return { kind: "files", paths, truncated };
+}
+
+/** The other repositories of a session, as stored with it. */
+export async function extraReposOf(sessionId: string): Promise<ExtraRepo[]> {
+    const row = await prisma.agentSession.findUnique({
+        where: { id: sessionId },
+        select: { extraRepos: true }
+    });
+    return storedExtraRepos(row?.extraRepos);
+}
+
+async function listRootFiles(sessionId: string, beside?: string): Promise<FilesAnswer> {
     const runnerId = await computerSessionRunner(sessionId);
     if (runnerId) {
         const answer = await readComputerWorkspace({ id: sessionId, runnerId }, { kind: "files" });
@@ -178,9 +211,9 @@ export async function listSessionFiles(sessionId: string): Promise<FilesAnswer> 
             ? { kind: "files", paths: [...answer.paths].sort(), truncated: answer.truncated }
             : { kind: "unavailable" };
     }
-    const container = await checkoutOf(sessionId);
+    const container = await checkoutOf(sessionId, beside);
     if (!container) return { kind: "unavailable" };
-    const listing = `${container.scratch}/polaris-files-${sessionId}.txt`;
+    const listing = `${container.scratch}/polaris-files-${sessionId}-${beside ?? ""}.txt`;
     try {
         return await container.use(async (ports) => {
             const listed = await ports.runIn(container.containerId, [
@@ -212,7 +245,10 @@ export async function listSessionFiles(sessionId: string): Promise<FilesAnswer> 
 
 /** One file's text, or why it is not shown. */
 export async function readSessionFile(sessionId: string, rawPath: string): Promise<FileAnswer> {
-    const path = checkoutPath(rawPath);
+    const beside = rawPath.startsWith(EXTRA_MARK)
+        ? splitExtraPath(rawPath, await extraReposOf(sessionId))
+        : null;
+    const path = checkoutPath(beside?.path ?? rawPath);
     if (!path) return { kind: "missing", path: rawPath };
     const runnerId = await computerSessionRunner(sessionId);
     if (runnerId)
@@ -220,7 +256,7 @@ export async function readSessionFile(sessionId: string, rawPath: string): Promi
             await readComputerWorkspace({ id: sessionId, runnerId }, { kind: "file", path }),
             path
         );
-    const container = await checkoutOf(sessionId);
+    const container = await checkoutOf(sessionId, beside?.dir);
     if (!container) return { kind: "unavailable" };
     try {
         return await container.use(async (ports) => {
@@ -249,9 +285,9 @@ export async function readSessionFile(sessionId: string, rawPath: string): Promi
             const whole = Buffer.from(text, "utf8").equals(body);
             return {
                 kind: "text" as const,
-                path,
+                path: beside ? rawPath : path,
                 text,
-                ...(whole ? { version: blobVersion(body) } : {})
+                ...(whole && !beside ? { version: blobVersion(body) } : {})
             };
         });
     } catch (error) {

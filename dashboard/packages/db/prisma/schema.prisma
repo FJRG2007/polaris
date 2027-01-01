@@ -11522,6 +11522,8 @@ model AgentSession {
     // Who started it. Not a relation, the same way a run's is not: a session is a
     // record of work that happened, and it has to survive the account closing.
     startedById String?   @db.Uuid
+    /// Repositories cloned beside its own: [{repo, dir}].
+    extraRepos  Json?
     title       String
     // A catalog id from AGENT_CLIS in @polaris/core, or `custom`.
     cli         String
@@ -11632,6 +11634,8 @@ model AgentSession {
     // when the next turn starts or ends cleanly. What sets "Failed" apart from
     // "Done" on a session that is still up.
     turnFailedAt  DateTime?
+    /// The person stopped the latest turn; cleared by the next prompt.
+    turnInterruptedAt DateTime?
     // The background commands and monitors its agent reported, and what its
     // subagents spent (lib/agents/session-background).
     liveState     Json?
