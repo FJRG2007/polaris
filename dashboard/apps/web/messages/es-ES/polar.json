@@ -5933,7 +5933,10 @@
             "addToChat": "Añadir al chat",
             "previousChange": "Cambio anterior",
             "nextChange": "Cambio siguiente",
-            "autoSave": "Autoguardado"
+            "autoSave": "Autoguardado",
+            "copyContext": "Copiar con líneas",
+            "copyContextHint": "Copiar el archivo, las líneas y el código",
+            "copyFailed": "No se pudo copiar."
         },
         "unsaved": {
             "title": "{count, plural, one {¿Guardar archivo?} other {¿Guardar # archivos?}}",

@@ -7,6 +7,8 @@
  * reader chooses.
  */
 
+import { writeClipboardText } from "@polaris/ui/clipboard";
+import { withContext } from "@/lib/polar/code-context-copy";
 import { useDisplayFormat } from "@/components/display-format";
 import * as ui from "@polaris/ui";
 import dynamic from "next/dynamic";
@@ -38,7 +40,8 @@ import {
     UserRoundSearch,
     Crosshair,
     ListTree,
-    PenLine
+    PenLine,
+    Copy
 } from "lucide-react";
 
 const RichMarkdown = dynamic(() => import("./file-rich"), { ssr: false, loading: () => <Lines /> });
@@ -124,6 +127,13 @@ export function FileEditor({
     const [lookUp, setLookUp] = useState<{ want: LookUp["want"]; turn: number } | null>(null);
     const ask = (want: LookUp["want"]) => setLookUp((now) => ({ want, turn: (now?.turn ?? 0) + 1 }));
     const cursor = useRef(1);
+    const copyWithContext = () => {
+        if (!selection) return;
+        void writeClipboardText(withContext(path, selection)).then(
+            () => toast.show({ title: t("bench.copied") }),
+            () => toast.show({ title: t("bench.editor.copyFailed") })
+        );
+    };
     const [blaming, setBlaming] = useState(false);
     const [blamed, setBlamed] = useState<BlamedLine[] | null>(null);
     /** The line whose note was pressed, told in full above the text. */
@@ -312,6 +322,11 @@ export function FileEditor({
         <div
             className="relative flex h-full min-h-0 min-w-0 flex-col"
             onKeyDown={(event) => {
+                if (selection && event.altKey && (event.ctrlKey || event.metaKey) && event.code === "KeyC") {
+                    event.preventDefault();
+                    copyWithContext();
+                    return;
+                }
                 if (!preview || !event.shiftKey || !(event.ctrlKey || event.metaKey)) return;
                 if (event.code !== "KeyV") return;
                 event.preventDefault();
@@ -547,20 +562,31 @@ export function FileEditor({
                 />
             )}
             {selection ? (
-                <ui.Button
-                    size="sm"
-                    variant="secondary"
-                    className="absolute bottom-3 end-4 z-10 shadow-lg"
-                    onClick={() => {
-                        const lines = { path, ...selection };
-                        // Its thread may be closed: opened, it is there to take the next one.
-                        if (!pickForSession(sessionId, { lines }))
-                            pane?.open({ kind: "session", sessionId }, { beside: true });
-                    }}
-                >
-                    <MessageSquarePlus className="size-3.5" />
-                    {t("bench.editor.addToChat")}
-                </ui.Button>
+                <div className="absolute bottom-3 end-4 z-10 flex gap-2 [&>*]:shadow-lg">
+                    <ui.Button
+                        size="sm"
+                        variant="secondary"
+                        aria-keyshortcuts="Control+Alt+C Meta+Alt+C"
+                        title={`${t("bench.editor.copyContextHint")} (Ctrl+Alt+C)`}
+                        onClick={copyWithContext}
+                    >
+                        <Copy className="size-3.5" />
+                        {t("bench.editor.copyContext")}
+                    </ui.Button>
+                    <ui.Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                            const lines = { path, ...selection };
+                            // Its thread may be closed: opened, it is there to take the next one.
+                            if (!pickForSession(sessionId, { lines }))
+                                pane?.open({ kind: "session", sessionId }, { beside: true });
+                        }}
+                    >
+                        <MessageSquarePlus className="size-3.5" />
+                        {t("bench.editor.addToChat")}
+                    </ui.Button>
+                </div>
             ) : null}
         </div>
     );

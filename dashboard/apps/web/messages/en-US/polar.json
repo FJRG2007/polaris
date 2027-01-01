@@ -5933,7 +5933,10 @@
             "addToChat": "Add to chat",
             "previousChange": "Previous change",
             "nextChange": "Next change",
-            "autoSave": "Auto save"
+            "autoSave": "Auto save",
+            "copyContext": "Copy with lines",
+            "copyContextHint": "Copy the file, line numbers and code",
+            "copyFailed": "It could not be copied."
         },
         "unsaved": {
             "title": "{count, plural, one {Save this file?} other {Save # files?}}",
