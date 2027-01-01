@@ -734,7 +734,8 @@ export const AWAIT_PREINSTALL: readonly string[] = [
 
 /** The agent itself, where Polaris owns the machine. Best effort - the check that
  *  follows is what decides. */
-const INSTALL_AGENT = [
+/** Exported for the CLI end to end test, which installs with these lines. */
+export const INSTALL_AGENT = [
     // Neither image ships uv, which some tools are installed with
     // (https://docs.astral.sh/uv/getting-started/installation/).
     'case "$POLARIS_AGENT_INSTALL" in "uv tool install "*)',
@@ -2177,7 +2178,7 @@ export const LAUNCH_AGENT = [
 
 /** Exit 0 when the sign-in in the variable named first was renewed after the
  *  file named second. Neither is printed. */
-const STORED_NEWER_PROGRAM = [
+export const STORED_NEWER_PROGRAM = [
     'const fs = require("node:fs");',
     "const when = (text) => { try { return Date.parse(JSON.parse(text).last_refresh) || 0; } catch { return 0; } };",
     'const stored = when(Buffer.from(process.env[process.argv[1]] || "", "base64").toString("utf8"));',

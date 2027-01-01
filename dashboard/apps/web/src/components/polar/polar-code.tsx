@@ -125,6 +125,7 @@ import {
     type SetStateAction
 } from "react";
 import type { GithubAppGap } from "@/lib/github-app-reach";
+import { agentText } from "@/lib/agents/words";
 import type { SpareTask } from "@/lib/agents/session-prepare";
 import type { VoiceNotice } from "@/components/polar/polar-voice";
 import { GithubAppGapNotice } from "@/components/github-app-gap";
