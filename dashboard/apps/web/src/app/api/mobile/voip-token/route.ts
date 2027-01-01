@@ -9,7 +9,7 @@
 import { apiPermission } from "@/lib/api-session";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { sameOrigin } from "@/lib/same-origin";
-import { forgetVoipToken, registerVoipToken, voipTokenSchema } from "@/lib/mobile/voip-push";
+import { ALERT_PREFIX, forgetVoipToken, registerVoipToken, voipTokenSchema } from "@/lib/mobile/voip-push";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,8 +27,9 @@ async function handle(request: Request, register: boolean): Promise<Response> {
     const input = voipTokenSchema.safeParse(await request.json().catch(() => null));
     // i18n-ignore: as above
     if (!input.success) return Response.json({ error: "Bad request" }, { status: 400 });
-    if (register) await registerVoipToken(user.id, input.data.token);
-    else await forgetVoipToken(user.id, input.data.token);
+    const token = input.data.alert ? `${ALERT_PREFIX}${input.data.token}` : input.data.token;
+    if (register) await registerVoipToken(user.id, token);
+    else await forgetVoipToken(user.id, token);
     return new Response(null, { status: 204 });
 }
 

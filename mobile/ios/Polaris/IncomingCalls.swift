@@ -91,7 +91,7 @@ final class IncomingCalls: NSObject {
     }
 
     /// A request carrying the host's session cookie, and its origin, which its routes check.
-    private func authorized(_ url: URL, for host: Host) async -> URLRequest? {
+    func authorized(_ url: URL, for host: Host) async -> URLRequest? {
         let cookies = await ServerStore.dataStore(for: host).httpCookieStore.allCookies()
         let mine = cookies.filter { cookie in
             guard let domain = url.host else { return false }
