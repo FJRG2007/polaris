@@ -26,7 +26,8 @@ interface Held {
     next: number | null;
 }
 
-const MAX_HELD = 500;
+/** A page of jobs is hundreds of kilobytes, so this is tens of megabytes at most. */
+const MAX_HELD = 100;
 const held = new Map<string, Held>();
 const asking = new Map<string, Promise<Read<Held>>>();
 

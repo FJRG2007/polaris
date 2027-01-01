@@ -464,8 +464,8 @@
             "github": "No se pudo contactar con GitHub."
         },
         "filters": {
-            "workflow": "Flujo",
-            "everyWorkflow": "Todo flujo",
+            "workflow": "Workflow",
+            "everyWorkflow": "Todo workflow",
             "branch": "Rama",
             "event": "Evento",
             "everyEvent": "Todo evento",
@@ -478,7 +478,7 @@
             "idle": "Nada en curso",
             "queued": "{count} en espera",
             "noRuns": "Ninguna",
-            "noWorkflows": "Este repositorio no tiene flujos.",
+            "noWorkflows": "Este repositorio no tiene workflows.",
             "off": "Parado",
             "seeRuns": "Ver ejecuciones",
             "openPools": "Abrir grupos",
@@ -488,7 +488,7 @@
         },
         "tabs": {
             "runs": "Ejecuciones",
-            "workflows": "Flujos",
+            "workflows": "Workflows",
             "settings": "Ajustes"
         },
         "run": {
