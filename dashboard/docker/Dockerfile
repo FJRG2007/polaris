@@ -126,10 +126,18 @@ COPY patches ./patches
 # lockfile changes, which is exactly when the packages have to be fetched anyway.
 RUN npm ci
 
-FROM deps AS builder
+# The workspace packages, built from their sources alone, so a change to an app
+# reuses this layer instead of rebuilding them (about two minutes). The builder's
+# `COPY . .` lays the same sources over it; `dist/` is not in the build context,
+# so what was built here stays. CI keeps the layer in its cache (`ci-cache`).
+FROM deps AS packages
+COPY tsconfig.base.json ./
+COPY scripts/build-packages.mjs scripts/scope-editor-styles.mjs ./scripts/
+COPY packages ./packages
+ARG NODE_BUILD_OPTIONS=""
+RUN NODE_OPTIONS="$NODE_BUILD_OPTIONS" npm run build:packages
 
-# The source tree follows (node_modules/.next/dist are .dockerignore'd, so this
-# does not clobber the installed dependencies above).
+FROM packages AS builder
 COPY . .
 
 # Build all packages, then the app. `npm run build` fans out across the
@@ -163,7 +171,7 @@ ARG POLARIS_CORE_RS_REQUIRED=""
 # the entrypoint replaces it with the deployment's own before anything is served
 # (apps/web/boot/action-key.mjs).
 RUN NEXT_SERVER_ACTIONS_ENCRYPTION_KEY="cG9sYXJpcy1zZXJ2ZXItYWN0aW9uLWlkcy12MS4uLi4=" \
-    NODE_OPTIONS="$NODE_BUILD_OPTIONS" POLARIS_BUILD_COMPILE_CACHE=off POLARIS_CORE_RS_REQUIRED="$POLARIS_CORE_RS_REQUIRED" npm run build
+    NODE_OPTIONS="$NODE_BUILD_OPTIONS" POLARIS_BUILD_COMPILE_CACHE=off POLARIS_CORE_RS_REQUIRED="$POLARIS_CORE_RS_REQUIRED" npm run build -w @polaris/web
 
 # The Rust core's facades as the server loads them: the built package, its one
 # dependency, the Node binding for Linux and the check that proves it loads.
@@ -440,6 +448,7 @@ RUN npm install -g prisma@6.2.1 && npm cache clean --force \
 # ---------------------------------------------------------------------------
 FROM scratch AS ci-cache
 COPY --from=deps /build/package-lock.json /deps/
+COPY --from=packages /build/packages/core/package.json /packages/
 COPY --from=runtime-base /usr/lib/os-release /runtime-base/
 COPY --from=minecraft-mods /out /minecraft-mods/
 COPY --from=minecraft-plugins /out /minecraft-plugins/

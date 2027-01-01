@@ -1,6 +1,7 @@
 name: Cache cleanup
 
-# Deletes a pull request's caches once it is closed or merged.
+# Deletes a pull request's caches once it is closed or merged, and, once a day and
+# after each publish, the ones nothing will restore again (the `stale` job).
 #
 # Every run of Dashboard CI on a pull request saves a Next build cache of about
 # 350 MB under that pull request's ref, and nothing else can ever read it. The
@@ -24,13 +25,19 @@ name: Cache cleanup
 on:
   pull_request:
     types: [closed]
+  schedule:
+    - cron: "41 4 * * *"
+  workflow_run:
+    workflows: ["Publish dashboard image"]
+    types: [completed]
+  workflow_dispatch:
 
 permissions:
   actions: write
 
 jobs:
   cleanup:
-    if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -69,3 +76,29 @@ jobs:
             while read -r id; do
               gh cache delete "$id" --repo "$GITHUB_REPOSITORY" || echo "::warning::Could not delete cache $id."
             done
+
+  # Caches of branches and pull requests that are gone, and every cache of the
+  # terminal's Rust builds but the newest per job: at 1-2 GB each they pushed
+  # main's npm, package and binding caches out of the repository's 10 GB.
+  # From main alone (.github/scripts/prune-caches.mjs).
+  stale:
+    if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    concurrency:
+      group: cache-cleanup-stale
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts/prune-caches.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Delete the caches nothing will restore
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/prune-caches.mjs

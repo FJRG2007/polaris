@@ -34,10 +34,15 @@ describe("dashboard-publish schedule", () => {
         for (const line of conditions) expect(line).toContain("github.event_name == 'schedule'");
     });
 
-    it("keeps one publish queue that never cancels the running build", () => {
-        expect(WORKFLOW).toContain(
-            "group: dashboard-publish${{ inputs.dry_run && '-dry-run' || '' }}"
-        );
-        expect(WORKFLOW).toContain("cancel-in-progress: false");
+    it("never cancels a run, and queues every job that moves what deployments read", () => {
+        // Runs overlap (docs/ci-publish-speed.md); each job that moves a tag or a
+        // catalogue keeps its own queue, every waiting run kept, oldest first.
+        expect(WORKFLOW).not.toContain("cancel-in-progress: true");
+        const groups = [...WORKFLOW.matchAll(/group: (dashboard-publish-[a-z-]+)/g)].map((m) => m[1]);
+        expect(groups).toContain("dashboard-publish-tag");
+        const blocks = WORKFLOW.split("concurrency:").slice(1);
+        for (const block of blocks.filter((text) => text.includes("group: dashboard-publish-"))) {
+            expect(block.slice(0, 300)).toContain("queue: max");
+        }
     });
 });

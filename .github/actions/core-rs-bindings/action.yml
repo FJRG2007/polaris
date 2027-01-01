@@ -10,17 +10,41 @@ inputs:
   wasm:
     description: '"true" builds the WebAssembly binding (Linux x64 runners only).'
     default: "false"
+  cache:
+    description: '"true" restores the bindings an earlier run built from the same sources instead of compiling them.'
+    default: "false"
 runs:
   using: composite
   steps:
+    # The finished bindings, not cargo's target folder: with `lto` and one
+    # codegen unit most of the time is the final link, which a cargo cache does
+    # not skip. The key is everything that decides the bytes - the crates and
+    # what they build with, the compiler and the runner's OS (its glibc) - so
+    # there are no restore-keys: a partial match would be a stale binary.
+    - name: Toolchain for the cache key
+      id: toolchain
+      if: inputs.cache == 'true'
+      shell: bash
+      run: echo "id=${ImageOS:-$RUNNER_OS}-$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+    - name: Restore the built bindings
+      id: built
+      if: inputs.cache == 'true'
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          dashboard/packages/core-rs/native
+          dashboard/packages/core-rs/wasm
+          dashboard/packages/core-rs/wasm-mls
+        key: core-rs-built-${{ steps.toolchain.outputs.id }}-${{ runner.arch }}-${{ inputs.node-target }}-${{ inputs.wasm }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'crates/polaris-core*/**', 'vendor/**', 'dashboard/packages/core-rs/scripts/**', '.github/actions/core-rs-bindings/action.yml') }}
     - name: Rust targets
+      if: steps.built.outputs.cache-hit != 'true'
       shell: bash
       run: |
         cargo --version
         if [ -n "${{ inputs.node-target }}" ]; then rustup target add "${{ inputs.node-target }}"; fi
         if [ "${{ inputs.wasm }}" = "true" ]; then rustup target add wasm32-unknown-unknown; fi
     - name: Install wasm-bindgen and wasm-opt
-      if: inputs.wasm == 'true'
+      if: inputs.wasm == 'true' && steps.built.outputs.cache-hit != 'true'
       shell: bash
       env:
         WASM_BINDGEN_VERSION: "0.2.130"
@@ -44,10 +68,20 @@ runs:
         if [ -d "binaryen-version_$BINARYEN_VERSION/lib" ]; then cp -r "binaryen-version_$BINARYEN_VERSION/lib" .; fi
         echo "$RUNNER_TEMP/core-rs-tools/bin" >> "$GITHUB_PATH"
     - name: Build the Node binding
-      if: inputs.node-target != ''
+      if: inputs.node-target != '' && steps.built.outputs.cache-hit != 'true'
       shell: bash
       run: node dashboard/packages/core-rs/scripts/build-rust.mjs --only node --node-target "${{ inputs.node-target }}"
     - name: Build the WebAssembly binding
-      if: inputs.wasm == 'true'
+      if: inputs.wasm == 'true' && steps.built.outputs.cache-hit != 'true'
       shell: bash
       run: node dashboard/packages/core-rs/scripts/build-rust.mjs --only wasm
+    # Reached only when both builds above passed.
+    - name: Save the built bindings
+      if: inputs.cache == 'true' && steps.built.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: |
+          dashboard/packages/core-rs/native
+          dashboard/packages/core-rs/wasm
+          dashboard/packages/core-rs/wasm-mls
+        key: ${{ steps.built.outputs.cache-primary-key }}

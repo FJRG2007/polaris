@@ -61,3 +61,9 @@ test("a dashboard held back for its manifest turns the run red", () => {
         /- name: Report a dashboard held back for its integrity manifest\n\s+if: \$\{\{[^}]*needs\.integrity\.result != 'success'[^}]*\}\}/
     );
 });
+
+test("nothing between the build and the tag waits for the layer cache", () => {
+    for (const id of ["integrity", "tag"]) assert.ok(!needs(id).includes("web-cache"), id);
+    assert.doesNotMatch(job("web"), /cache-to:/);
+    assert.match(job("web-cache"), /cache-to: \S+polaris-buildcache:web,mode=max/);
+});
