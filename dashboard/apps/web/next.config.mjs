@@ -31,7 +31,7 @@ const coreSourceAliases = Object.fromEntries(
 
 /** Every path except a published calendar's embed, a shared analytics link's
  *  embed and Polar's embed, in the matcher syntax Next uses for `headers()`. */
-const FRAMEABLE_EXCEPT_EMBEDS = "/:path((?!cal/embed/|sa/embed/|polar/embed$).*)";
+const FRAMEABLE_EXCEPT_EMBEDS = "/:path((?!cal/embed/|sa/embed/|sites/|polar/embed$).*)";
 
 /**
  * The browser extension's own origin, as `lib/polar/embed-bridge.ts` spells it

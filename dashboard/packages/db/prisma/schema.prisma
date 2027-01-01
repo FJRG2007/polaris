@@ -26080,3 +26080,58 @@ model PolarKnowledgeLink {
     @@unique([threadId, knowledgeId])
     @@index([knowledgeId])
 }
+
+// A page Polar wrote, published from a conversation. Only `publishedVersion` is
+// served to anybody but its owner; with none it is a draft, or taken down.
+model PolarSite {
+    id               String    @id @default(uuid(7)) @db.Uuid
+    ownerId          String    @db.Uuid
+    // The address: /sites/<slug>.
+    slug             String    @unique
+    title            String
+    // private | people | organization | public
+    audience         String    @default("private")
+    remixable        Boolean   @default(false)
+    latestVersion    Int       @default(1)
+    publishedVersion Int?
+    publishedAt      DateTime?
+    remixOfId        String?   @db.Uuid
+    visits           Int       @default(0)
+    createdAt        DateTime  @default(now())
+    updatedAt        DateTime  @updatedAt
+    versions         PolarSiteVersion[]
+    people           PolarSitePerson[]
+    days             PolarSiteDay[]
+
+    @@index([ownerId, updatedAt])
+}
+
+model PolarSiteVersion {
+    id        String    @id @default(uuid(7)) @db.Uuid
+    siteId    String    @db.Uuid
+    site      PolarSite @relation(fields: [siteId], references: [id], onDelete: Cascade)
+    version   Int
+    html      String
+    note      String    @default("")
+    createdAt DateTime  @default(now())
+
+    @@unique([siteId, version])
+}
+
+model PolarSitePerson {
+    siteId String    @db.Uuid
+    site   PolarSite @relation(fields: [siteId], references: [id], onDelete: Cascade)
+    userId String    @db.Uuid
+
+    @@id([siteId, userId])
+    @@index([userId])
+}
+
+model PolarSiteDay {
+    siteId String    @db.Uuid
+    site   PolarSite @relation(fields: [siteId], references: [id], onDelete: Cascade)
+    day    DateTime  @db.Date
+    visits Int       @default(0)
+
+    @@id([siteId, day])
+}
