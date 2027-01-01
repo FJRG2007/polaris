@@ -29,6 +29,8 @@ import { RaceView } from "./race-view";
 import { ShedView } from "./shed-view";
 import { MemoryView } from "./memory/view";
 import { MinesView } from "./mines/view";
+import { SudokuView } from "./sudoku/view";
+import { BackgammonView } from "./backgammon/view";
 import { isPuzzleKind } from "../../lib/party/engine";
 import { Bot, GraduationCap, UserMinus, Users } from "lucide-react";
 import type { Level } from "../../lib/party/ai";
@@ -248,6 +250,7 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
                 !isAsking(view.kind) &&
                 view.kind !== "shed" &&
                 !isRaceKind(view.kind) &&
+                view.kind !== "backgammon" &&
                 !isPuzzleKind(view.kind) && <ClockChoice view={view} send={send} />
             )}
             {host &&
@@ -330,6 +333,10 @@ function Play({ view, send, shared, code, onTv, coach }: MatchProps & { code?: s
           ? MemoryView
           : view.kind === "mines"
           ? MinesView
+          : view.kind === "sudoku"
+          ? SudokuView
+          : view.kind === "backgammon"
+          ? BackgammonView
           : isAsking(view.kind)
           ? QuizView
           : view.kind === "chess"

@@ -86,5 +86,21 @@
     "flock": {
         "title": "Whole flock",
         "body": "Land on three geese."
+    },
+    "flawlessGrid": {
+        "title": "Spotless",
+        "body": "Solve with no mistake and no hint."
+    },
+    "mastermind": {
+        "title": "Mastermind",
+        "body": "Solve an expert grid."
+    },
+    "gammoned": {
+        "title": "Left behind",
+        "body": "Win a game by a gammon."
+    },
+    "blotHunter": {
+        "title": "Blot hunter",
+        "body": "Hit five checkers in one match."
     }
 }

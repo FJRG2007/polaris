@@ -57,6 +57,14 @@ const OWN: Record<PartyKind, readonly Seed[]> = {
     shed: [],
     memory: [],
     mines: [],
+    sudoku: [
+        egg("flawlessGrid", { event: "clean-grid", win: true }, "gem"),
+        egg("mastermind", { event: "expert-grid", win: true }, "crown")
+    ],
+    backgammon: [
+        egg("gammoned", { event: "gammon", win: true }, "ghost"),
+        egg("blotHunter", { event: "blot-hit", atLeast: 5 }, "target")
+    ],
     quiz: [
         egg("flawless", { event: "perfect" }, "gem"),
         egg("fullHouse", { event: "crowd", win: true }, "crown")

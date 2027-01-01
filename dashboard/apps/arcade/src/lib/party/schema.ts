@@ -18,7 +18,9 @@ export const PARTY_KINDS = [
     ...BOARD_KINDS,
     ...RACE_KINDS,
     "memory",
-    "mines"
+    "mines",
+    "sudoku",
+    "backgammon"
 ] as const;
 export type PartyKind = (typeof PARTY_KINDS)[number];
 
@@ -214,6 +216,19 @@ export const actionSchema = z.discriminatedUnion("type", [
             do: z.enum(["open", "mark", "chord"])
         })
         .strict(),
+    /** Writes a sudoku digit, 0 to erase, or pencils one in. */
+    z
+        .object({
+            type: z.literal("fill"),
+            cell: z.number().int().min(0).max(80),
+            digit: z.number().int().min(0).max(9),
+            note: z.boolean().optional()
+        })
+        .strict(),
+    z.object({ type: z.literal("hint"), cell: z.number().int().min(0).max(80).optional() }).strict(),
+    z.object({ type: z.literal("undo") }).strict(),
+    /** Offers to double a backgammon game, or answers the offer. */
+    z.object({ type: z.literal("cube"), do: z.enum(["double", "take", "drop"]) }).strict(),
     z.object({ type: z.literal("chat"), text: chatTextSchema }).strict(),
     z.object({ type: z.literal("react"), reaction: z.enum(REACTIONS) }).strict(),
     /** The host fills the empty seat of a board game with the computer. */

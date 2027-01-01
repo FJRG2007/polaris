@@ -49,7 +49,25 @@ const PUZZLE_SOUNDS: Readonly<Record<string, Sfx>> = {
     freeze: "sink",
     open: "place",
     mark: "move",
-    boom: "bomb"
+    boom: "bomb",
+    fill: "place",
+    note: "move",
+    erase: "move",
+    undo: "move",
+    wrong: "miss",
+    hint: "sonar"
+};
+
+const GAMMON_SOUNDS: Readonly<Record<string, Sfx>> = {
+    roll: "dice",
+    next: "dice",
+    move: "place",
+    hit: "capture",
+    off: "box",
+    blocked: "miss",
+    double: "check",
+    take: "join",
+    game: "box"
 };
 
 const taken = (view: MatchView) => view.board.filter((cell) => cell !== null).length;
@@ -68,7 +86,7 @@ function strike(prev: MatchView, next: MatchView): Sfx[] {
  *  or one that only watches, celebrates whoever won. */
 function ending(view: MatchView, shared: boolean): Sfx {
     if (view.kind === "quiz" || view.kind === "trivia") return "win";
-    const winners = view.memory?.winners ?? view.mines?.winners;
+    const winners = view.memory?.winners ?? view.mines?.winners ?? view.sudoku?.winners;
     if (winners) {
         const mine = view.players.findIndex((player) => player.id === view.you.playerId);
         if (!winners.length) return "lose";
@@ -94,8 +112,11 @@ export function soundsFor(prev: MatchView, next: MatchView, shared = false): Sfx
     if (made?.event && prev.position && made.ply > prev.position.ply)
         sounds.push(made.event === "move" ? "place" : made.event);
     sounds.push(...strike(prev, next));
-    const puzzle = next.memory?.last ?? next.mines?.last;
-    if (puzzle && puzzle.seq !== (prev.memory?.last ?? prev.mines?.last)?.seq)
+    const puzzle = next.memory?.last ?? next.mines?.last ?? next.sudoku?.last;
+    const told = prev.memory?.last ?? prev.mines?.last ?? prev.sudoku?.last;
+    if (next.backgammon && prev.backgammon && next.backgammon.seq > prev.backgammon.seq)
+        sounds.push(GAMMON_SOUNDS[next.backgammon.event]!);
+    if (puzzle && puzzle.seq !== told?.seq)
         sounds.push(PUZZLE_SOUNDS[puzzle.event]!);
     if (next.race && prev.race && next.race.ply > prev.race.ply)
         for (const event of next.race.events) {

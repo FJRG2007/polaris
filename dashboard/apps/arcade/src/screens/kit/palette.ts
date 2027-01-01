@@ -59,6 +59,13 @@ export const MANCALA_COLORS = {
     stones: ["#38bdf8", "#4ade80", "#f472b6", "#facc15", "#c084fc"]
 } as const;
 
+export const BACKGAMMON_COLORS = {
+    seats: ["#fef3c7", "#dc2626"],
+    felt: "#14532d",
+    rail: "#713f12",
+    points: ["#fbbf24", "#9a3412"]
+} as const;
+
 /** One color a seat in the games one to four may play. */
 export const SEAT_PALETTE = ["#38bdf8", "#fb923c", "#4ade80", "#f472b6"] as const;
 
@@ -90,7 +97,9 @@ export const SEAT_COLORS = {
     parchis: ["#facc15", "#ef4444"],
     goose: ["#facc15", "#3b82f6"],
     memory: SEAT_PALETTE,
-    mines: SEAT_PALETTE
+    mines: SEAT_PALETTE,
+    sudoku: SEAT_PALETTE,
+    backgammon: BACKGAMMON_COLORS.seats
 } as const;
 
 /** One color a ship of the fleet, in the order of `FLEET`. */
@@ -113,7 +122,9 @@ export const ACCENTS = {
     parchis: "#a16207",
     goose: "#166534",
     memory: "#6d28d9",
-    mines: "#0f766e"
+    mines: "#0f766e",
+    sudoku: "#1d4ed8",
+    backgammon: "#9a3412"
 } as const;
 
 const AVATARS = [

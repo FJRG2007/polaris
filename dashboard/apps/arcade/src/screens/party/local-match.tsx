@@ -7,6 +7,7 @@
  */
 
 import { useArcadeT } from "../i18n";
+import { dueSide } from "../../lib/party/backgammon/rules";
 import { Button } from "@polaris/ui";
 import * as ai from "../../lib/party/ai";
 import type { ColorWish } from "../../lib/party/colors";
@@ -88,6 +89,7 @@ function seatDue(match: engine.Match, computer: boolean): number {
     if (match.shed) return match.shed.turn;
     if (match.memory) return match.memory.turn;
     if (match.mines) return match.mines.turn;
+    if (match.backgammon) return dueSide(match.backgammon);
     if (match.phase === "placing") return match.fleets[0] ? 1 : 0;
     return match.turn;
 }

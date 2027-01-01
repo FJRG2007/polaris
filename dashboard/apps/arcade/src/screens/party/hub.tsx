@@ -397,6 +397,7 @@ export function PartyHub({
                             isRaceKind(kind) ||
                             isPuzzleKind(kind) ||
                             kind === "chess" ||
+                            kind === "backgammon" ||
                             kind === "shed") && (
                         <p className="mx-auto max-w-xl text-center text-sm text-muted-foreground">
                             {t(`party.rules.${kind}`)}

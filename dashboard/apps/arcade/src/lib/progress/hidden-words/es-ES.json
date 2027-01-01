@@ -86,5 +86,21 @@
     "flock": {
         "title": "Bandada",
         "body": "Cae en tres ocas."
+    },
+    "flawlessGrid": {
+        "title": "Impecable",
+        "body": "Resuelve sin errores ni pistas."
+    },
+    "mastermind": {
+        "title": "Mente maestra",
+        "body": "Resuelve un sudoku experto."
+    },
+    "gammoned": {
+        "title": "Sin salir",
+        "body": "Gana una partida con gammon."
+    },
+    "blotHunter": {
+        "title": "Cazador",
+        "body": "Golpea cinco fichas en un enfrentamiento."
     }
 }

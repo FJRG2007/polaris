@@ -11,6 +11,8 @@ import { isBoardKind } from "./boards/rules";
 import { isRaceKind, RACES } from "./race/rules";
 import { minesBot } from "./mines/rules";
 import { memoryBot } from "./memory/rules";
+import { sudokuBot } from "./sudoku/rules";
+import { botMove } from "./backgammon/computer";
 import { boardMove } from "./boards/computer";
 import type { Action } from "./schema";
 import { botAction } from "./shed/bot";
@@ -27,9 +29,14 @@ export const CATCH_THINK_MS = 2500;
 /** A puzzle's computer is slower when easy: in a race that is its handicap. */
 const PUZZLE_THINK_MS = { easy: 1800, hard: 1000 } as const;
 
+/** A sudoku digit takes a person far longer than a card. */
+const SUDOKU_THINK_MS = { easy: 9000, hard: 5000 } as const;
+
 /** How long the computer waits before its next move in this match. */
 export function thinkMs(match: Pick<engine.Match, "kind" | "shed">, level: ai.Level): number {
+    if (match.kind === "sudoku") return SUDOKU_THINK_MS[level];
     if (engine.isPuzzleKind(match.kind)) return PUZZLE_THINK_MS[level];
+    if (match.kind === "backgammon") return RACE_THINK_MS;
     if (isRaceKind(match.kind)) return RACE_THINK_MS;
     if (match.shed) return match.shed.exposed === null ? RACE_THINK_MS : CATCH_THINK_MS;
     return THINK_MS;
@@ -68,7 +75,16 @@ export function computerAction(match: engine.Match, seat: number, level: ai.Leve
         const dug = mines && minesBot(mines, seat, level, Math.random);
         return match.phase === "playing" && dug ? { type: "dig", ...dug } : null;
     }
+    if (match.kind === "sudoku") {
+        const { sudoku } = match;
+        const move = sudoku && sudokuBot(sudoku, seat, level, Math.random);
+        return match.phase === "playing" && move ? move : null;
+    }
     if (seat !== 0 && seat !== 1) return null;
+    if (match.kind === "backgammon")
+        return match.phase === "playing" && match.backgammon
+            ? botMove(match.backgammon, seat, level, Math.random)
+            : null;
     if (match.phase === "placing")
         return match.fleets[seat] ? null : { type: "place", ships: randomFleet(Math.random, match.rules) };
     if (match.phase !== "playing" || match.turn !== seat) return null;

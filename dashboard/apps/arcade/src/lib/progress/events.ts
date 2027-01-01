@@ -30,6 +30,20 @@ export function stepEvents(before: Match, after: Match, emit: Emit) {
             if (home && id) emit(id, "sent-home");
         });
     }
+    const table = after.backgammon;
+    if (table && before.backgammon && table.ply > before.backgammon.ply && table.last) {
+        const id = after.players[table.last.side]?.id;
+        // A checker hit leaves the other side one more on its bar
+        const rival = table.last.side === 0 ? 1 : 0;
+        if (id && table.sides[rival][24]! > before.backgammon.sides[rival][24]!)
+            emit(id, "blot-hit");
+    }
+    // Every game of a match, not only the one that ends it
+    const result = table?.result;
+    if (result && before.backgammon?.step !== "between") {
+        const id = after.players[result.winner]?.id;
+        if (id && (result.kind === "gammon" || result.kind === "backgammon")) emit(id, "gammon");
+    }
     const mover = before.players[before.turn]?.id;
     const position = after.position;
     if (mover && position && before.position && position.ply !== before.position.ply) {
@@ -107,6 +121,14 @@ export function endEvents(
             if (match.players.length >= CROWD) emit(player.id, "crowd");
         }
         return;
+    }
+    const grid = match.sudoku;
+    for (const winner of grid?.winners ?? []) {
+        const player = match.players[winner];
+        if (!player) continue;
+        if (grid!.check && !grid!.mistakes[winner] && !grid!.hints[winner])
+            emit(player.id, "clean-grid");
+        if (grid!.difficulty === "expert") emit(player.id, "expert-grid");
     }
     const seat = winnerOf(match);
     if (typeof seat !== "number") return;

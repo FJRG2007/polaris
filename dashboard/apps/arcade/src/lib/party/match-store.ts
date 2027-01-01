@@ -740,9 +740,10 @@ function seatComputer(
 ): boolean {
     if (!actor.host || engine.isAsking(entry.match.kind) || entry.match.phase !== "lobby")
         return false;
-    // A race and a card table have room for several; the other games take one
+    // A race, a card table and a puzzle have room for several; the other games take one
     const { kind } = entry.match;
-    if (entry.computers.size > 0 && !isRaceKind(kind) && kind !== "shed") return false;
+    const many = isRaceKind(kind) || kind === "shed" || engine.isPuzzleKind(kind);
+    if (entry.computers.size > 0 && !many) return false;
     const id = token();
     const next = engine.joinMatch(entry.match, { id, name: action.name, computer: true });
     if (!next) return false;

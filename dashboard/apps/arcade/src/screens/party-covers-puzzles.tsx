@@ -1,4 +1,4 @@
-/** The library covers of Twin cards and Mine scout. */
+/** The library covers of Twin cards, Mine scout, Sudoku and Backgammon. */
 
 const CARDS = [0, 1, 2, 3, 4, 5, 6, 7];
 
@@ -82,6 +82,111 @@ export function MinesCover() {
                     );
                 })
             )}
+        </svg>
+    );
+}
+
+const SUDOKU = [
+    "53..7....",
+    "6..195...",
+    ".98....6.",
+    "8...6...3",
+    "4..8.3..1"
+];
+
+export function SudokuCover() {
+    return (
+        <svg
+            viewBox="0 0 320 180"
+            aria-hidden
+            preserveAspectRatio="xMidYMid slice"
+            className="block aspect-video w-full border-b border-border"
+        >
+            <rect width="320" height="180" fill="#1e3a8a" />
+            <rect x="70" y="0" width="180" height="180" fill="#f8fafc" />
+            <rect x="130" y="60" width="60" height="60" fill="#bfdbfe" />
+            {Array.from({ length: 10 }, (_, line) => (
+                <path
+                    key={line}
+                    d={`M${70 + line * 20} 0V180M70 ${line * 20}H250`}
+                    stroke="#1e293b"
+                    strokeWidth={line % 3 ? 0.8 : 2.5}
+                />
+            ))}
+            {SUDOKU.flatMap((row, y) =>
+                [...row].map((cell, x) =>
+                    cell === "." ? null : (
+                        <text
+                            key={`${x}-${y}`}
+                            x={80 + x * 20}
+                            y={55 + y * 20}
+                            textAnchor="middle"
+                            fontFamily="system-ui, sans-serif"
+                            fontSize="14"
+                            fontWeight="800"
+                            fill={(x + y) % 4 ? "#0f172a" : "#2563eb"}
+                        >
+                            {cell}
+                        </text>
+                    )
+                )
+            )}
+        </svg>
+    );
+}
+
+export function BackgammonCover() {
+    return (
+        <svg
+            viewBox="0 0 320 180"
+            aria-hidden
+            preserveAspectRatio="xMidYMid slice"
+            className="block aspect-video w-full border-b border-border"
+        >
+            <rect width="320" height="180" fill="#713f12" />
+            <rect x="12" y="10" width="296" height="160" rx="4" fill="#14532d" />
+            <rect x="152" y="10" width="16" height="160" fill="#713f12" />
+            {Array.from({ length: 12 }, (_, point) => {
+                const x = 16 + point * 23 + (point >= 6 ? 14 : 0);
+                const fill = point % 2 ? "#fbbf24" : "#9a3412";
+                return (
+                    <g key={point} fill={fill}>
+                        <path d={`M${x} 10h22l-11 66Z`} />
+                        <path d={`M${x} 170h22l-11-66Z`} />
+                    </g>
+                );
+            })}
+            {[
+                [27, 20, "#fef3c7"],
+                [27, 40, "#fef3c7"],
+                [27, 60, "#fef3c7"],
+                [119, 160, "#dc2626"],
+                [119, 140, "#dc2626"],
+                [280, 160, "#fef3c7"],
+                [280, 20, "#dc2626"],
+                [280, 40, "#dc2626"]
+            ].map(([x, y, fill]) => (
+                <circle
+                    key={`${x}-${y}`}
+                    cx={x}
+                    cy={y}
+                    r="10"
+                    fill={String(fill)}
+                    stroke="#1c1917"
+                    strokeWidth="1.5"
+                />
+            ))}
+            {[
+                [190, -10],
+                [224, 14]
+            ].map(([x, turn]) => (
+                <g key={x} transform={`translate(${x} 76) rotate(${turn} 14 14)`}>
+                    <rect width="28" height="28" rx="6" fill="#ffffff" stroke="#0f172a" />
+                    <circle cx="8" cy="8" r="3" fill="#0f172a" />
+                    <circle cx="14" cy="14" r="3" fill="#0f172a" />
+                    <circle cx="20" cy="20" r="3" fill="#0f172a" />
+                </g>
+            ))}
         </svg>
     );
 }

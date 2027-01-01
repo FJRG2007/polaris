@@ -16,6 +16,11 @@ import type { BankQuestion } from "./trivia/play";
 import type { Action, PartyKind, Quiz } from "./schema";
 import type { HouseRules } from "./rules/options";
 import { defaultRules } from "./house-rules";
+import {
+    encodeMove as checkerMove,
+    startingCheckers,
+    type BackgammonState
+} from "./backgammon/rules";
 
 export const LEARNER = { host: true, playerId: "0" } as const;
 const RIVAL = { host: false, playerId: "1" } as const;
@@ -312,6 +317,66 @@ function field(open: readonly number[], flags: readonly number[] = []) {
     };
 }
 
+/** A finished grid, so each step knows what goes where. */
+const SOLVED = Array.from(
+    { length: 81 },
+    (_, cell) => ((Math.floor(cell / 9) * 3 + Math.floor(cell / 27) + (cell % 9)) % 9) + 1
+);
+
+/** A board alone with only the `open` cells still to fill. */
+function sheet(open: readonly number[]) {
+    return (text: TutorialText, now: number): engine.Match => {
+        const rules = { ...defaultRules("sudoku"), players: 1 };
+        const match = seated("sudoku", text, now, rules);
+        const givens = SOLVED.map((value, cell) => (open.includes(cell) ? 0 : value));
+        const board = { values: givens, notes: new Array<number>(81).fill(0), history: [] };
+        return {
+            ...match,
+            sudoku: { ...match.sudoku!, givens, solution: SOLVED, boards: [board] }
+        };
+    };
+}
+
+const digit = (value: number) => `[data-digit="${value}"]`;
+
+/** A backgammon position with the learner to act. */
+function gammon(
+    more: Partial<BackgammonState>,
+    mine: Readonly<Record<number, number>> | null = null,
+    theirs: Readonly<Record<number, number>> | null = null
+) {
+    const side = (held: Readonly<Record<number, number>> | null) =>
+        held ? Array.from({ length: 25 }, (_, at) => held[at] ?? 0) : startingCheckers();
+    return (text: TutorialText, now: number): engine.Match => {
+        const match = seated("backgammon", text, now);
+        const table: BackgammonState = {
+            ...match.backgammon!,
+            sides: [side(mine), side(theirs)],
+            turn: 0,
+            actor: 0,
+            step: "move",
+            last: null,
+            ...more
+        };
+        return { ...match, turn: 0, backgammon: table };
+    };
+}
+
+/** One checker moved: picked up, then set down. */
+const checker = (
+    id: string,
+    setup: TutorialStep["setup"],
+    from: number,
+    die: number
+): TutorialStep => ({
+    id,
+    setup,
+    move: move(checkerMove({ from, die })),
+    targets: [target(from), target(from - die < 0 ? 25 : from - die)]
+});
+
+const threwThreeOne = { dice: [3, 1], left: [3, 1] };
+
 const TUTORIAL_MINES: readonly number[] = [10, 8, 72, 80];
 const dig = (cell: number, what: "open" | "mark" | "chord"): Action => ({
     type: "dig",
@@ -408,6 +473,45 @@ export const TUTORIALS: Readonly<Partial<Record<PartyKind, readonly TutorialStep
     memory: [
         { id: "flip", setup: cards([]), move: { type: "flip", card: 0 }, targets: [target(0)] },
         { id: "pair", setup: cards([0]), move: { type: "flip", card: 4 }, targets: [target(4)] }
+    ],
+    sudoku: [
+        {
+            id: "fill",
+            setup: sheet([40, 60, 70]),
+            move: { type: "fill", cell: 40, digit: SOLVED[40]! },
+            targets: [target(40), digit(SOLVED[40]!)]
+        },
+        {
+            id: "note",
+            setup: sheet([60, 70]),
+            move: { type: "fill", cell: 60, digit: SOLVED[60]!, note: true },
+            targets: ['[data-action="notes"]', target(60), digit(SOLVED[60]!)]
+        },
+        {
+            id: "hint",
+            setup: sheet([70]),
+            move: { type: "hint" },
+            targets: ['[data-action="hint"]']
+        }
+    ],
+    backgammon: [
+        {
+            id: "roll",
+            setup: gammon({ step: "roll", dice: [], left: [] }),
+            move: { type: "roll" },
+            faces: [3, 1],
+            targets: ['[data-action="roll"]']
+        },
+        checker("move", gammon(threwThreeOne), 7, 3),
+        checker("hit", gammon(threwThreeOne, null, { 19: 1, 12: 5, 7: 3, 5: 6 }), 7, 3),
+        checker("enter", gammon(threwThreeOne, { 24: 1, 12: 5, 7: 3, 5: 6 }), 24, 3),
+        checker("bearOff", gammon({ dice: [6, 2], left: [6, 2] }, { 5: 2, 3: 2, 1: 2 }), 5, 6),
+        {
+            id: "double",
+            setup: gammon({ step: "roll" }),
+            move: { type: "cube", do: "double" },
+            targets: ['[data-action="double"]']
+        }
     ],
     mines: [
         {
