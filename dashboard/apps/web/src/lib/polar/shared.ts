@@ -271,6 +271,9 @@ export const POLAR_ATTACHMENT_TYPES = [
 
 /** Largest single file. */
 export const POLAR_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
+/** Largest single file handed to a coding agent: it reads it from its disk,
+ *  so no provider's limit on a request applies. */
+export const POLAR_SESSION_ATTACHMENT_MAX_BYTES = 50 * 1024 * 1024;
 /** Most files one message carries. */
 export const POLAR_ATTACHMENT_MOST = 6;
 

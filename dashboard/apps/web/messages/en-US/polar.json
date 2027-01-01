@@ -546,7 +546,7 @@
         "tooMany": "Up to {most} files per message.",
         "errors": {
             "unsupported_type": "{name}: that kind of file can't be attached.",
-            "too_large": "{name} is bigger than 10 MB.",
+            "too_large": "{name} is bigger than {most} MB.",
             "rate_limited": "Too many uploads. Wait a minute.",
             "storage_failed": "{name} couldn't be saved. Try again.",
             "upload_failed": "{name} didn't upload. Try again.",

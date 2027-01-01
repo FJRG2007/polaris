@@ -1827,7 +1827,7 @@ export function PolarChat({
             const code: UploadError = (UPLOAD_ERRORS as readonly string[]).includes(stored)
                 ? (stored as UploadError)
                 : "upload_failed";
-            const sentence = t(`files.errors.${code}`, { name });
+            const sentence = t(`files.errors.${code}`, { name, most: 10 });
             setFiles((current) =>
                 current.map((entry) =>
                     entry.id === key ? { ...entry, pending: false, failed: sentence } : entry
@@ -1851,7 +1851,7 @@ export function PolarChat({
         const refused: string[] = [];
         const accepted = chosen.filter((file) => {
             const refusal = refusalOf(file);
-            if (refusal) refused.push(t(`files.errors.${refusal}`, { name: file.name }));
+            if (refusal) refused.push(t(`files.errors.${refusal}`, { name: file.name, most: 10 }));
             return !refusal;
         });
         const room = Math.max(0, POLAR_ATTACHMENT_MOST - files.length);

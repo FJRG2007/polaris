@@ -1176,7 +1176,7 @@ function useCodeComposerParts(
 ) {
     const t = useTranslations("polar");
     const [notice, setNotice] = useState<VoiceNotice | null>(null);
-    const uploads = usePolarUploads();
+    const uploads = usePolarUploads("session");
     return {
         notice,
         setNotice,

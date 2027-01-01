@@ -546,7 +546,7 @@
         "tooMany": "Hasta {most} archivos por mensaje.",
         "errors": {
             "unsupported_type": "{name}: ese tipo de archivo no se adjunta.",
-            "too_large": "{name} pesa más de 10 MB.",
+            "too_large": "{name} pesa más de {most} MB.",
             "rate_limited": "Demasiadas subidas. Espera un minuto.",
             "storage_failed": "{name} no se pudo guardar. Reinténtalo.",
             "upload_failed": "{name} no se subió. Reinténtalo.",

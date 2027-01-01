@@ -15,7 +15,8 @@ import {
     polarAttachmentId,
     POLAR_ATTACHMENT_MAX_BYTES,
     POLAR_ATTACHMENT_MOST,
-    POLAR_ATTACHMENT_TYPES
+    POLAR_ATTACHMENT_TYPES,
+    POLAR_SESSION_ATTACHMENT_MAX_BYTES
 } from "@/lib/polar/shared";
 import { shrinkImage, shrinkableImage } from "@/lib/polar/shrink-image";
 
@@ -30,29 +31,46 @@ export const UPLOAD_ERRORS = [
 ] as const;
 export type UploadError = (typeof UPLOAD_ERRORS)[number];
 
+/** Who reads the files: a model through its provider, or a coding agent from
+ *  its own disk, which takes larger ones. */
+export type UploadScope = "chat" | "session";
+
+export function uploadLimit(scope: UploadScope): number {
+    return scope === "session" ? POLAR_SESSION_ATTACHMENT_MAX_BYTES : POLAR_ATTACHMENT_MAX_BYTES;
+}
+
+/** The same, in the megabytes a refusal names. */
+export function uploadLimitMegabytes(scope: UploadScope): number {
+    return uploadLimit(scope) / (1024 * 1024);
+}
+
 /** Why a file cannot be attached at all, decided before a byte is sent. */
-export function refusalOf(file: Pick<File, "type" | "size">): UploadError | null {
+export function refusalOf(
+    file: Pick<File, "type" | "size">,
+    scope: UploadScope = "chat"
+): UploadError | null {
     // Redrawn on the way up (`uploadFile`), which refuses it if that fails.
     if (shrinkableImage(file, POLAR_ATTACHMENT_TYPES, POLAR_ATTACHMENT_MAX_BYTES)) return null;
     if (!(POLAR_ATTACHMENT_TYPES as readonly string[]).includes(file.type))
         return "unsupported_type";
-    if (file.size > POLAR_ATTACHMENT_MAX_BYTES) return "too_large";
+    if (file.size > uploadLimit(scope)) return "too_large";
     return null;
 }
 
 export async function uploadFile(
     picked: File,
-    onProgress: (share: number) => void
+    onProgress: (share: number) => void,
+    scope: UploadScope = "chat"
 ): Promise<AttachmentData | string> {
     let file = picked;
     if (shrinkableImage(picked, POLAR_ATTACHMENT_TYPES, POLAR_ATTACHMENT_MAX_BYTES)) {
         const smaller = await shrinkImage(picked, POLAR_ATTACHMENT_MAX_BYTES);
         if (!smaller)
-            return picked.size > POLAR_ATTACHMENT_MAX_BYTES ? "too_large" : "unsupported_type";
+            return picked.size > uploadLimit(scope) ? "too_large" : "unsupported_type";
         file = smaller;
     }
     const sent = await sendFile(
-        `/api/polar/attachments?name=${encodeURIComponent(file.name)}`,
+        `/api/polar/attachments?name=${encodeURIComponent(file.name)}${scope === "session" ? "&for=session" : ""}`,
         file,
         {
             method: "POST",
@@ -90,7 +108,7 @@ export function storedIds(files: readonly AttachmentData[]): string[] {
  * Files from the computer on one composer: picked, uploaded, retried and
  * removed. `clear` empties it after a send without deleting what was sent.
  */
-export function usePolarUploads() {
+export function usePolarUploads(scope: UploadScope = "chat") {
     const t = useTranslations("polar");
     const [files, setFiles] = useState<AttachmentData[]>([]);
     const [error, setError] = useState<string | null>(null);
@@ -111,16 +129,22 @@ export function usePolarUploads() {
 
     const upload = useCallback(
         async (key: string, file: File) => {
-            const stored = await uploadFile(file, (share) =>
-                setFiles((current) =>
-                    current.map((entry) => (entry.id === key ? { ...entry, progress: share } : entry))
-                )
+            const stored = await uploadFile(
+                file,
+                (share) =>
+                    setFiles((current) =>
+                        current.map((entry) =>
+                            entry.id === key ? { ...entry, progress: share } : entry
+                        )
+                    ),
+                scope
             );
             if (typeof stored === "string") {
                 const code: UploadError = (UPLOAD_ERRORS as readonly string[]).includes(stored)
                     ? (stored as UploadError)
                     : "upload_failed";
-                const sentence = t(`files.errors.${code}`, { name: file.name });
+                const most = uploadLimitMegabytes(scope);
+                const sentence = t(`files.errors.${code}`, { name: file.name, most });
                 setFiles((current) =>
                     current.map((entry) =>
                         entry.id === key ? { ...entry, pending: false, failed: sentence } : entry
@@ -136,14 +160,17 @@ export function usePolarUploads() {
                 )
             );
         },
-        [t]
+        [t, scope]
     );
 
     const add = (chosen: File[]) => {
         const refused: string[] = [];
         const accepted = chosen.filter((file) => {
-            const refusal = refusalOf(file);
-            if (refusal) refused.push(t(`files.errors.${refusal}`, { name: file.name }));
+            const refusal = refusalOf(file, scope);
+            if (refusal) {
+                const most = uploadLimitMegabytes(scope);
+                refused.push(t(`files.errors.${refusal}`, { name: file.name, most }));
+            }
             return !refusal;
         });
         const room = Math.max(0, POLAR_ATTACHMENT_MOST - live.current.length);

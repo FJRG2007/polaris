@@ -1008,6 +1008,11 @@ export async function placeAttachments(
     files: readonly attachments.SessionAttachment[]
 ): Promise<void> {
     if (files.length === 0) return;
+    const total = files.reduce((sum, file) => sum + file.size, 0);
+    if (total > attachments.SESSION_ATTACHMENTS_INLINE_BYTES) {
+        await streamAttachments(session, userId, files);
+        return;
+    }
     const bytes = await attachments.attachmentBytes(userId, files);
     // Where this session actually checked out: one started before checkouts
     // moved to a path per repository is still where it began.
@@ -1015,6 +1020,31 @@ export async function placeAttachments(
     for (const command of attachments.attachmentCommands(workdir, bytes)) {
         await steer(session.id, command, "The attached files did not reach the session");
     }
+}
+
+/** Large files go into the checkout as they are read, never held whole. */
+async function streamAttachments(
+    session: SessionView,
+    userId: string,
+    files: readonly attachments.SessionAttachment[]
+): Promise<void> {
+    // Loaded here: both read this module.
+    const { checkoutOf } = await import("./session-files");
+    const checkout = await checkoutOf(session.id);
+    if (!checkout)
+        throw new SessionRefusal(
+            "This session takes up to 10 MB of files with one message. Send fewer."
+        );
+    const [prepare = "", finish = ""] = attachments.attachmentCommands(checkout.workdir, []);
+    const failed = "The attached files did not reach the session";
+    await steer(session.id, prepare, failed);
+    const machine = checkout.write ? null : await import("./session-machine");
+    for (const file of files) {
+        const { body, size } = await attachments.attachmentStream(userId, file);
+        if (checkout.write) await checkout.write(file.path, body, size);
+        else await machine!.writeFile(session.id, file.path, body, size);
+    }
+    await steer(session.id, finish, failed);
 }
 
 /**
@@ -1812,7 +1842,7 @@ export async function applyCarriedWork(sessionId: string): Promise<void> {
  *  command that never answers would otherwise leave the session on "Starting"
  *  with nothing said. */
 const PROBE_TIMEOUT_MS = 30 * 1000;
-const ATTACHMENTS_TIMEOUT_MS = 2 * 60 * 1000;
+const ATTACHMENTS_TIMEOUT_MS = 5 * 60 * 1000;
 const PROMPT_TIMEOUT_MS = 3 * 60 * 1000;
 
 /** `work`, or a rejection naming `step` once `ms` has passed. The work itself is

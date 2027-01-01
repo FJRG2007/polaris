@@ -256,7 +256,7 @@
             "noModelKey": "No hay clave para el modelo elegido. Añade una en Proveedores de IA o elige otro.",
             "files": {
                 "missing": "Falta uno de los archivos. Adjúntalo otra vez.",
-                "tooLarge": "Los archivos pasan de 10 MB. Envía menos."
+                "tooLarge": "Los archivos pasan de 100 MB. Envía menos."
             },
             "signInLocal": "Nada de aquí inicia sesión en {agent}, así que arrancaría y se quedaría en su propia pantalla de inicio de sesión. Añade {ways} en Proveedores de IA.",
             "or": "o",
