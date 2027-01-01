@@ -2146,7 +2146,14 @@ class PersonRig {
       _shoulder.y + (-0.06 + 0.08 * out) * s,
       _shoulder.z + Math.cos(this.yaw) * ahead + Math.sin(this.yaw) * across
     );
-    this.limb(LIMB.upperArm[i], LIMB.forearm[i], _shoulder, _target, UPPER_ARM * s, (FOREARM + 0.07) * s, _pole, _front, side * ARM_BIND_ABDUCTION);
+    const hand = this.limb(LIMB.upperArm[i], LIMB.forearm[i], _shoulder, _target, UPPER_ARM * s, (FOREARM + 0.07) * s, _pole, _front, side * ARM_BIND_ABDUCTION);
+    // A knife goes with the right hand
+    if (i === 1) {
+      this.gripPos.copy(hand);
+      this.gunPos.copy(hand);
+      this.gunYaw = this.yaw;
+      this.gunPitch = 0;
+    }
   }
 
   // Where the right palm goes with a weapon, and how the weapon lies (gunYaw, gunPitch, gunRoll)

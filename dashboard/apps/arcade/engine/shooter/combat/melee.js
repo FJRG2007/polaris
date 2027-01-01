@@ -8,8 +8,7 @@ export const MELEE = Object.freeze({
   combo: 1.2,        // seconds within which the next punch adds to the run
   finisher: 3,       // the punch of a run that puts somebody on the ground
   damage: 20,
-  heavyDamage: 35,
-  civilianDamage: 6  // what a passer-by's punch takes from the player
+  heavyDamage: 35
 });
 
 const FALL = 0.9; // seconds to go down, and to get up again
@@ -37,6 +36,3 @@ export function knockPose(elapsed) {
 
 /** How far out the punching arm is, 0..1, `progress` (0..1) of the way through. */
 export const punchReach = (progress) => Math.sin(Math.PI * Math.min(1, Math.max(0, progress)));
-
-/** Whether the passer-by whose own number is `roll` (0..1) hits back instead of running. */
-export const hitsBack = (roll) => roll < 0.3;

@@ -17,6 +17,7 @@ import { DIFFICULTIES, createMatch, eliminate, enter, isFriend, nextEntrant, pla
 import { findSpawnPoint } from './spawning.js';
 import { RARITIES, ammoOf } from './loot.js';
 import { ColliderGrid } from '../world/collider-grid.js';
+import { BODY_RADIUS, separate } from '../characters/separation.js';
 import { withinBox } from '../world/solids.js';
 import { LootField } from '../world/loot-field.js';
 import { WEAPON_POINTS, createWeaponModel } from './weapon-models.js';
@@ -133,7 +134,8 @@ class Shooter {
     this.unarmed = false;
     this.punchedAt = -Infinity;
     this.combo = 0;
-    this.onPunch = null; // (from, forward, heavy) => where a passer-by was struck, or null
+    this.civilians = null; // the passers-by: { targets, hurt, punch, bodies, shove } (pedestrian-system.js)
+    this.others = null; // () => the other players on foot, as { x, z }
     this.match = null;
     this.matchEndsAt = 0;
     this.onMatchEnd = null; // (result) => void, once a match is decided
@@ -793,16 +795,18 @@ class Shooter {
     const length = Math.hypot(view.x, view.z) || 1;
     const forward = { x: view.x / length, z: view.z / length };
     const foe = meleeTarget(player, forward, this.crew.filter((m) => m.alive && !(this.match && isFriend(m.team, 0))));
-    const struck = foe ?? this.onPunch?.({ x: player.x, z: player.z }, forward, heavy);
+    const amount = heavy ? MELEE.heavyDamage : MELEE.damage;
+    const struck = foe ?? this.civilians?.punch({ x: player.x, z: player.z }, forward, amount, heavy);
     if (!struck) return;
     const at = { x: struck.x, y: this.groundAt(struck.x, struck.z) + 1.4, z: struck.z };
     this.sfx.at(surfaceStyle('body').sound, at, 1);
     if (!foe) {
-      this.feedback.hit('hit', this.time);
+      addDamageNumber(this.damageNumbers, { target: struck.person, point: at, amount, head: false, critical: heavy }, this.time);
+      this.feedback.hit(struck.dead ? 'kill' : 'hit', this.time);
+      if (!this.match) raiseWanted(this.wanted, struck.dead ? 'takedown' : 'hit');
       return;
     }
     foe.rig.hit(Math.atan2(forward.x, forward.z));
-    const amount = heavy ? MELEE.heavyDamage : MELEE.damage;
     addDamageNumber(this.damageNumbers, { target: foe, point: at, amount, head: false, critical: heavy }, this.time);
     foe.lastSeen = { x: player.x, z: player.z };
     const fell = damageMember(foe, amount);
@@ -855,6 +859,7 @@ class Shooter {
     holder.localToWorld(_muzzle.fromArray(WEAPON_POINTS[weapon.model].muzzle));
     holder.getWorldQuaternion(_facing);
     const targets = this.hitTargets();
+    for (const person of this.civilians?.targets(player, Math.min(weapon.range, 90)) ?? []) targets.push(person);
     const vehicles = this.vehiclesAround();
     let marked = null;
     _side.crossVectors(_forward, camera.up).normalize();
@@ -872,11 +877,17 @@ class Shooter {
         this.effects.impact(_end, _normal.copy(_dir).negate(), false, 'body');
         marked ??= 'hit';
         if (hit.part === 'head' && marked !== 'kill') marked = 'head';
-        const member = hit.target.member;
+        const member = hit.target.member ?? hit.target.person;
         const amount = Math.round(damageAt(weapon, hit.distance, hit.part) * RARITIES[state.rarity ?? 'common'].damage);
         addDamageNumber(this.damageNumbers, {
           target: member, point: _end, amount, head: hit.part === 'head', critical: isCritical(weapon, hit.distance, hit.part)
         }, this.time);
+        if (hit.target.person) {
+          const dead = this.civilians.hurt(member, amount, player);
+          if (dead) marked = 'kill';
+          if (!this.match) raiseWanted(this.wanted, dead ? 'takedown' : 'hit');
+          continue;
+        }
         member.lastSeen = { x: player.x, z: player.z };
         member.rig.hit(Math.atan2(_dir.x, _dir.z));
         if (member.state !== 'engage') member.state = 'engage';
@@ -1089,6 +1100,35 @@ class Shooter {
     }
     coolWanted(this.wanted, dt, engaged);
     this.heardShotAt = null;
+  }
+
+  /** Nobody stands inside anybody: one pass over the player, the gunmen, the passers-by and the other players. */
+  keepApart(player) {
+    const bodies = [];
+    const add = (who, x, z, weight) => bodies.push({ who, x, z, fromX: x, fromZ: z, radius: BODY_RADIUS, weight });
+    const onFoot = this.controllerManager.activeMode === 'person' && this.deadUntil <= this.time;
+    const body = onFoot ? this.controllerManager.entities?.person : null;
+    if (body) add(body, player.x, player.z, 2);
+    for (const other of this.others?.() ?? []) add(null, other.x, other.z, 0);
+    for (const m of this.crew) if (m.alive && m.knockedAt === undefined) add(m, m.x, m.z, 1.5);
+    const passers = this.civilians?.bodies(player.x, player.z, 50) ?? [];
+    for (const p of passers) add(p, p.x, p.z, 1);
+    separate(bodies);
+    for (const b of bodies) {
+      const dx = b.x - b.fromX, dz = b.z - b.fromZ;
+      if (!b.who || (!dx && !dz)) continue;
+      if (b.who === body) {
+        // Never pushed into a wall
+        const at = { x: b.x, y: body.position.y, z: b.z };
+        this.controllerManager.pushOut?.(at, 0.48);
+        body.position.x = at.x;
+        body.position.z = at.z;
+      } else if (this.blocked(b.x, b.z)) continue;
+      else if (this.crew.includes(b.who)) {
+        b.who.x = b.x;
+        b.who.z = b.z;
+      } else this.civilians.shove(b.who, dx, dz);
+    }
   }
 
   /** A bot with nothing to fight wanders; in a match, around a circle that closes on the arena's middle. */
@@ -1308,6 +1348,7 @@ class Shooter {
       this.say(t('shooter.supplyDrop'), 3);
     }
     this.updateCrew(dt, player, this.controllerManager.activeMode === 'car');
+    this.keepApart(player);
     this.poseCrew(dt, player);
 
     camera.getWorldDirection(_forward);

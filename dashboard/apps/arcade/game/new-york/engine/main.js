@@ -41,7 +41,6 @@ import { buildStreetDetails } from "./street-details.js";
 import { createTrafficSystem, createHighwayTraffic } from "./traffic.js";
 import { buildRoadPaint } from "./road-paint.js";
 import { ThirdPersonControllerManager } from "./controllers.js";
-import { MELEE } from "../../../engine/shooter/combat/melee.js";
 import { createLooseProps } from "./loose-props.js";
 import { createHudLayout } from "../../../engine/shooter/ui/hud-layout.js";
 import { TouchControls } from "../../../engine/shooter/input/touch-controls.js";
@@ -508,8 +507,9 @@ async function initApp() {
     });
     // What vehicles knock about on the sidewalks
     looseProps = createLooseProps(scene, streetDetails.looseProps, (x, z) => controllerManager.getGroundHeight(x, z));
-    // Fists reach the passers-by too
-    shooter.onPunch = (from, forward, heavy) => trafficSystem.punch(from, forward, heavy);
+    // Passers-by can be shot and punched, and nobody walks through anybody (separation.js)
+    shooter.civilians = trafficSystem.civilians;
+    shooter.others = () => remotePlayers.list().filter((p) => p.mode === "person");
     await stepDone("postFX");
 
     // 6. Wire UI Controls (Strictly using safe DOM APIs: textContent, classList, addEventListener)
@@ -1297,7 +1297,8 @@ async function initApp() {
         shooter.update(dt);
         const onFoot = controllerManager.activeMode === "person" && shooter.deadUntil <= shooter.time;
         const blows = trafficSystem.brawlAt(onFoot ? shooter.brawlTarget : null);
-        if (blows) shooter.hurtPlayer(blows * MELEE.civilianDamage, shooter.player);
+        for (const shot of blows.shots) shooter.remoteShot({ weapon: "pistol", ...shot });
+        if (blows.damage) shooter.hurtPlayer(blows.damage, blows.shots[0]?.from);
         const threat = shooter.threat();
         if (threat) for (const at of trafficSystem.alarm(threat)) shooter.scream(at);
     }
