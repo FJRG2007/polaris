@@ -907,7 +907,7 @@ export const DOCUMENTED_ROUTES: readonly DocumentedRoute[] = [
         file: "api/v1/chat/completions/route.ts",
         tag: "Polar",
         summary: "OpenAI Chat Completions, answered by Polar",
-        description: "For OpenAI-compatible clients: base URL is the origin plus /api/v1. Needs polar.use.",
+        description: "For OpenAI-compatible clients: base URL is the origin plus /api/polar/v1. Needs polar.use.",
         changes: true,
         body: compatBody,
         responses: { 200: ok(compatAnswer("A chat completion, or its event stream"), false) }
@@ -918,7 +918,7 @@ export const DOCUMENTED_ROUTES: readonly DocumentedRoute[] = [
         file: "api/v1/responses/route.ts",
         tag: "Polar",
         summary: "OpenAI Responses API, answered by Polar",
-        description: "What Codex speaks: base URL is the origin plus /api/v1. Needs polar.use. Responses are not stored.",
+        description: "What Codex speaks: base URL is the origin plus /api/polar/v1. Needs polar.use. Responses are not stored.",
         changes: true,
         body: compatBody,
         responses: { 200: ok(compatAnswer("A response, or its event stream"), false) }
