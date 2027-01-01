@@ -26,5 +26,5 @@ export async function refuseRootImage(
     if (user === null)
         return "this service only runs images that do not run as root, and which user this one runs as could not be read";
     if (!runsAsRoot(user)) return null;
-    return "this image runs as root, and this service refuses images that do. Set a USER in its Dockerfile, or allow it under Settings, Security";
+    return "this image runs as root, and this service refuses images that do. Set a USER in its Dockerfile, or allow it under Settings, Security, unless an administrator refuses it for every service";
 }

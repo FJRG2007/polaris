@@ -166,7 +166,8 @@ function resultsOf(round: Round, match: Match, seats: Seats, now: number): Match
         match.word?.winners ??
         match.reaction?.winners ??
         match.bingo?.winners ??
-        match.dominoes?.winners;
+        match.dominoes?.winners ??
+        match.pool?.winners;
     const drawn = match.draw?.winners;
     // Pool's computer takes its skill from the match's rules
     const hard =
@@ -176,6 +177,8 @@ function resultsOf(round: Round, match: Match, seats: Seats, now: number): Match
     const table = match.memory;
     const path = table?.level ? levelRules(table.level) : null;
     return match.players.flatMap((player, seat) => {
+        // Settled when they gave up or walked out
+        if (round.left.has(player.id)) return [];
         let outcome: Outcome;
         // Outlasting somebody who walked out is not playing alone
         // A word is found or it is not, alone too: that is what its streak counts

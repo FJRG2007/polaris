@@ -77,6 +77,7 @@ const net = require("net");
 const tls = require("tls");
 const dns = require("dns");
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 
@@ -364,6 +365,10 @@ function main() {
   const exact = new Set(policy.exact || []);
   const suffixes = policy.suffixes || [];
   const trusted = new Set(policy.trusted || []);
+  // The services on the proxy's own networks, by the names they have there:
+  // an environment of deployed services, whose programs send every request
+  // through here, the ones to a service beside them included.
+  const beside = policy.beside === true;
   const port = Number(process.env.POLARIS_EGRESS_PORT || 3128);
 
   // The secrets, by host. Read once and taken out of this process's own
@@ -406,10 +411,23 @@ function main() {
     if (!name) return null;
     if (open) return "trusted";
     if (trusted.has(name + ":" + target)) return "trusted";
+    if (beside && name !== "localhost" && (/^[a-z][a-z0-9_-]*$/.test(name) || name.endsWith(".polaris.internal"))) return "beside";
     if (target !== 443 && target !== 80) return null;
     if (exact.has(name)) return "public";
     for (const suffix of suffixes) if (name.endsWith("." + suffix)) return "public";
     return null;
+  }
+
+  // Whether an address is on one of the networks this proxy is on.
+  function isBeside(address) {
+    const list = new net.BlockList();
+    for (const entries of Object.values(os.networkInterfaces())) {
+      for (const entry of entries || []) {
+        if (entry.internal || !entry.cidr) continue;
+        list.addSubnet(entry.address.split("%")[0], Number(entry.cidr.split("/")[1]), entry.family === "IPv6" ? "ipv6" : "ipv4");
+      }
+    }
+    return list.check(address, net.isIPv6(address) ? "ipv6" : "ipv4");
   }
 
   // Every usable address of a host, resolved once: a connection tries them in
@@ -422,7 +440,8 @@ function main() {
     }
     dns.lookup(host, { all: true }, (error, addresses) => {
       if (error || !addresses || addresses.length === 0) return done(new Error("unresolved"));
-      const usable = kind === "trusted" ? addresses : addresses.filter((entry) => !isPrivate(entry.address));
+      const usable = kind === "trusted" ? addresses
+        : addresses.filter((entry) => kind === "beside" ? isBeside(entry.address) : !isPrivate(entry.address));
       if (usable.length === 0) return done(new Error("private"));
       done(null, usable);
     });

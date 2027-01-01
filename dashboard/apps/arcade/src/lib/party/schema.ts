@@ -151,6 +151,9 @@ export const actionSchema = z.discriminatedUnion("type", [
     z.object({ type: z.literal("rematch") }).strict(),
     /** Throws the dice of a race game: the server decides what they show. */
     z.object({ type: z.literal("roll") }).strict(),
+    z.object({ type: z.literal("resign") }).strict(),
+    // The language the words or questions are in, apart from the interface's
+    z.object({ type: z.literal("language"), language: z.enum(["auto", "en", "es"]) }).strict(),
     z.object({ type: z.literal("ready") }).strict(),
     /** Picks the sender's own color, or a random one, for the next round. */
     z.object({ type: z.literal("color"), color: colorWishSchema }).strict(),
@@ -193,7 +196,13 @@ export const actionSchema = z.discriminatedUnion("type", [
         .strict(),
     /** The host sets a match up between games; checked against the game's own. */
     z
-        .object({ type: z.literal("rules"), rules: z.record(z.string(), z.string().max(20)) })
+        .object({
+            type: z.literal("rules"),
+            rules: z.record(
+                z.string().max(40),
+                z.union([z.string().max(20), z.number().int(), z.boolean()])
+            )
+        })
         .strict(),
     z
         .object({ type: z.literal("place"), ships: z.array(shipSchema).min(1).max(MAX_SHIPS) })

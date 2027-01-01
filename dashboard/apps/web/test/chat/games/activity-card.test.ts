@@ -139,7 +139,7 @@ describe("lobbies and invitations", () => {
 
     it("keeps a lobby's room, page and passes apart from any call's", () => {
         const id = "0192f6a0-0000-7000-8000-0000000000bb";
-        expect(card.lobbyHref(id)).toBe(`/chat/play/${id}`);
+        expect(card.lobbyHref(id)).toBe(`/games/lobby/${id}`);
         expect(card.lobbyRoom(id)).not.toBe(id);
         expect(card.lobbyPassScope(id)).not.toBe(id);
         expect(card.sessionInviteSchema.safeParse({ sessionId: id, userIds: [] }).success).toBe(

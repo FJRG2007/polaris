@@ -796,5 +796,11 @@
         "notConfirmed": "{storage} responde en su dirección, pero ahora se llama {device}, así que Polaris no le ha enviado la contraseña y no se ha desplegado nada. Si es tu dispositivo, un administrador puede confirmarlo en Subidas.",
         "unknownDevice": "otro dispositivo",
         "noShare": "{storage} no tiene ninguna carpeta compartida para montar, así que este servicio no puede usarlo para volúmenes. Un administrador puede indicarla en los ajustes de almacenamiento."
+    },
+    "attention": {
+        "title": "{count, plural, one {# cosa necesita atención} other {# cosas necesitan atención}}",
+        "more": "{count, plural, one {Ver # más} other {Ver # más}}",
+        "less": "Ver menos",
+        "beyond": "{count, plural, one {Y # más, en su proyecto.} other {Y # más, en sus proyectos.}}"
     }
 }

@@ -46,9 +46,10 @@ export function passTurn(state: RaceState): RaceState {
     const seats = state.pawns.length;
     const skips = [...state.skips];
     let turn = (state.turn + 1) % seats;
-    // Ends: every pass over a waiting seat uses one of its turns
-    while (skips[turn]! > 0) {
-        skips[turn]!--;
+    // Ends: every pass over a waiting seat uses one of its turns, and two or
+    // more are still racing while a turn is passed
+    while (state.finished?.includes(turn) || skips[turn]! > 0) {
+        if (!state.finished?.includes(turn)) skips[turn]!--;
         turn = (turn + 1) % seats;
     }
     return { ...state, turn, skips, step: "roll", pending: [], bonus: [], again: false, streak: 0 };
@@ -72,6 +73,24 @@ export function freshRace(pawns: number[][], first: number): RaceState {
         ply: 0,
         events: [],
         actor: first
+    };
+}
+
+/** The state once `seat` is all in: the next place taken, and the game over when
+ *  only one seat is left, or at once where only the winner is played for. */
+export function comeIn(state: RaceState, seat: number, ranking: boolean): RaceState {
+    const finished = [...(state.finished ?? []), seat];
+    const rest = state.pawns.map((_, each) => each).filter((each) => !finished.includes(each));
+    if (ranking && rest.length > 1) return passTurn({ ...state, finished });
+    const winner = finished[0]!;
+    return {
+        ...state,
+        ...(ranking ? { finished: [...finished, ...rest] } : {}),
+        winner,
+        winners: [winner],
+        step: "roll",
+        pending: [],
+        bonus: []
     };
 }
 

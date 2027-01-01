@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { prisma } from "@polaris/db";
 import { Readable } from "node:stream";
 import { buildSelector } from "../schemas";
+import type { Restored } from "../progress";
 import { createWriteStream } from "node:fs";
 import { LocalDriver } from "@polaris/storage";
 import { pipeline } from "node:stream/promises";
@@ -133,28 +134,57 @@ export const deployVolumeSource: BackupSource = {
      * Deliberately additive - `tar -x` overwrites what the archive holds and
      * leaves anything else alone - because emptying the volume first would turn
      * a restore that fails halfway into a service with no data at all.
+     *
+     * The archive is streamed into the container: a volume can be larger than this
+     * machine's memory, and far larger than a command line.
      */
-    async restore(resource: SourceResource, body: ReadableStream<Uint8Array>): Promise<void> {
+    async restore(
+        resource: SourceResource,
+        body: ReadableStream<Uint8Array>,
+        metadata: Record<string, unknown>
+    ): Promise<Restored | undefined> {
         const id = resource.selector.split(":")[1];
         if (!id) throw new SourceUnavailableError("This volume's id is missing from its record");
         const runtime = await volumeRuntime(id, resource.ownerId);
         const ports = await getPorts(runtime.target, resource.ownerId);
         const inContainer = `/tmp/polaris-restore-${stamp(new Date())}.tar.gz`;
+        const run = (script: string, long = false) =>
+            ports.runIn(
+                runtime.container,
+                ["sh", "-c", script, "polaris", inContainer, runtime.volume.mountPath],
+                { long }
+            );
         try {
-            const bytes = Buffer.from(await new Response(body).arrayBuffer());
-            await writeThroughShell(ports, runtime.container, inContainer, bytes);
-            const unpacked = await ports.runIn(runtime.container, [
-                "sh",
-                "-c",
-                `tar -xzf ${shellQuote(inContainer)} -C ${shellQuote(runtime.volume.mountPath)}`
-            ], { long: true });
+            const size = metadata.sizeBytes;
+            if (ports.writeFile && typeof size === "number") {
+                const stream = Readable.fromWeb(body as import("node:stream/web").ReadableStream);
+                await ports.writeFile(runtime.container, inContainer, stream, size);
+                const arrived = await run('wc -c < "$1"');
+                if (arrived.code !== 0 || Number.parseInt(arrived.output.trim(), 10) !== size) {
+                    throw new SourceUnavailableError(
+                        "The copy did not arrive whole inside the container. Nothing was changed."
+                    );
+                }
+            } else {
+                const bytes = Buffer.from(await new Response(body).arrayBuffer());
+                await writeThroughShell(ports, runtime.container, inContainer, bytes);
+            }
+            const unpacked = await run('tar -xzf "$1" -C "$2"', true);
             if (unpacked.code !== 0) {
                 throw new SourceUnavailableError(
                     `Unpacking into ${runtime.volume.mountPath} failed: ${unpacked.output.trim().slice(0, 400)}`
                 );
             }
+            // The files that came back, not the folders. Only for the report.
+            const listed = await run('tar -tzf "$1" | grep -vc "/$"', true).catch(() => null);
+            const files = Number.parseInt(listed?.output.trim() ?? "", 10);
+            return Number.isFinite(files)
+                ? { unit: "files", count: files, rows: null, items: [] }
+                : undefined;
         } finally {
-            await ports.runIn(runtime.container, ["rm", "-f", "--", inContainer]).catch(() => undefined);
+            await ports
+                .runIn(runtime.container, ["rm", "-f", "--", inContainer])
+                .catch(() => undefined);
             await ports.dispose();
         }
     }

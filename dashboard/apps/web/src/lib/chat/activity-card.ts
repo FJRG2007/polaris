@@ -177,7 +177,7 @@ export const INVITE_WINDOW_MS = 10 * 60 * 1000;
 
 /** Where a lobby is played: its own page, with no call around it. */
 export function lobbyHref(sessionId: string): string {
-    return `/chat/play/${sessionId}`;
+    return `/games/lobby/${sessionId}`;
 }
 
 /** The media server room a lobby's players meet in - data only, nobody

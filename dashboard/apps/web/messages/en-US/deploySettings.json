@@ -299,12 +299,14 @@
         "modes": {
             "shared": "Shared network",
             "environment": "Own network",
-            "links": "Canvas links only"
+            "links": "Canvas links only",
+            "limited": "Own network, limited exit"
         },
         "hints": {
             "shared": "Every service joins the network all deployments share, so services in other projects can reach these by name.",
             "environment": "Services in this environment reach each other by name. Nothing outside it can.",
-            "links": "A service reaches only the services it is linked to on the canvas, and a database is reached only through a link."
+            "links": "A service reaches only the services it is linked to on the canvas, and a database is reached only through a link.",
+            "limited": "Services in this environment reach each other, and outside only the addresses you list."
         },
         "title": "Private networking",
         "description": "Which services can reach each other by name. Domains and published ports are not affected.",
@@ -317,7 +319,19 @@
         "leavesShared": "Anything that reaches these services by name from another project stops reaching them.",
         "cancel": "Cancel",
         "save": "Save",
-        "saveDeploy": "Save and deploy"
+        "saveDeploy": "Save and deploy",
+        "outgoing": {
+            "title": "Addresses they can connect to",
+            "none": "None yet: services reach only each other and this Polaris.",
+            "add": "Add address",
+            "addTitle": "Add an address",
+            "shapes": "A site, all of its subdomains with *. in front, or an address with its port.",
+            "listed": "It is already on the list.",
+            "remove": "Remove {name}",
+            "how": "Services go out through a proxy set in their HTTP_PROXY and HTTPS_PROXY variables. A program that ignores them connects to nothing outside.",
+            "saved": "Saved. It applies now, with no deploy.",
+            "stale": "Saved, but it could not be applied on {names}. Try again when it answers."
+        }
     },
     "sharedVariables": {
         "title": "Shared variables",
@@ -616,7 +630,8 @@
         "networkModes": {
             "shared": "Shared network",
             "environment": "Own network",
-            "links": "Linked services only"
+            "links": "Linked services only",
+            "limited": "Own network, limited exit"
         },
         "changes": {
             "added": "Added",

@@ -11,6 +11,7 @@ import { searchItems, type SearchField } from "@polaris/core/search-text";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ServiceIcon, type ServiceKind } from "./deploy-view";
+import { AttentionPanel } from "./attention-panel";
 import { RecycleBinButton } from "./recycle-bin";
 import { ImportSiteButton } from "./import-site";
 import { VariableGroupsButton } from "./variable-groups";
@@ -77,6 +78,8 @@ export interface ProjectCardData {
     manageable?: boolean;
     name: string;
     environmentName: string;
+    /** Where a picture of its site is, once one was taken. */
+    preview?: string;
     services: ServiceKind[];
     online: number;
     /** Services building or provisioning right now: what the card reports instead of
@@ -257,6 +260,8 @@ export function ProjectsGrid({
                     })}
                 </div>
             )}
+
+            {projects.length > 0 && <AttentionPanel />}
 
             <div data-tour="deploy.search" className="flex items-center justify-between gap-2">
                 <div className="relative max-w-xs flex-1">
@@ -582,7 +587,7 @@ const ProjectCard = forwardRef<
                 </span>
             </div>
             <div
-                className="mx-4 flex min-h-44 flex-1 items-center justify-center rounded-lg border border-border/60"
+                className="relative mx-4 flex min-h-44 flex-1 items-center justify-center overflow-hidden rounded-lg border border-border/60"
                 style={DOT_CANVAS}
             >
                 {project.total === 0 ? (
@@ -590,7 +595,7 @@ const ProjectCard = forwardRef<
                         {t("projects.emptyProject")}
                     </span>
                 ) : (
-                    <ServiceTiles services={project.services} />
+                    <ProjectPreview project={project} />
                 )}
             </div>
             {project.tags.length > 0 && (
@@ -625,6 +630,38 @@ const ProjectCard = forwardRef<
         </Link>
     );
 });
+
+/** What its site looks like, with what it is made of over a corner; without a picture,
+ *  what it is made of alone. */
+function ProjectPreview({ project }: { project: ProjectCardData }) {
+    const [broken, setBroken] = useState<string | null>(null);
+    if (!project.preview || broken === project.preview)
+        return <ServiceTiles services={project.services} />;
+    return (
+        <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+                src={project.preview}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                draggable={false}
+                onError={() => setBroken(project.preview ?? null)}
+                className="absolute inset-0 size-full object-cover object-top"
+            />
+            <span className="absolute bottom-2 start-2 flex items-center gap-1.5 rounded-md border border-border bg-card px-2 py-1">
+                {project.services.slice(0, 5).map((kind, index) => (
+                    <ServiceIcon key={index} kind={kind} className="size-3.5 text-muted-foreground" />
+                ))}
+                {project.services.length > 5 && (
+                    <span className="text-[11px] tabular-nums text-muted-foreground">
+                        +{project.services.length - 5}
+                    </span>
+                )}
+            </span>
+        </>
+    );
+}
 
 const ProjectRow = forwardRef<
     HTMLAnchorElement,

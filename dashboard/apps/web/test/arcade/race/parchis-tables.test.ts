@@ -116,10 +116,10 @@ describe("the other tables and house rules", () => {
         expect(parchis.moves(state, house)).toEqual([encodeMove(0, 2), encodeMove(1, 2)]);
     });
 
-    it("counts twelve for a six with every pawn out, where the house says so", () => {
-        const house = rules(2, { allOutSix: "twelve" });
+    it("counts seven for a six with every pawn out, where the house says so", () => {
+        const house = rules(2, { allOutSix: "seven" });
         const state = parchis.roll(table(2, { 0: [1, 2, 3, 4] }, house), [6], house);
-        expect(state.pending).toEqual([12]);
+        expect(state.pending).toEqual([7]);
     });
 
     it("lets a finished player move the partner's pawns, and the pair win", () => {

@@ -72,6 +72,7 @@ vi.mock("@/lib/deploy/direct-port", () => ({
 vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_DATA_DIR: dataDir }) }));
 vi.mock("@polaris/db", () => ({
     prisma: {
+        setting: { findUnique: vi.fn(async () => null) },
         variableGroupLink: { findMany: vi.fn(async () => []) },
         application: { findFirst: vi.fn(async () => app), findUnique: vi.fn(async () => null) },
         envVar: { findMany: vi.fn(async () => []) },
