@@ -126,6 +126,7 @@ describe.each(DEVICE_KINDS)("a %s sign-in has a session's controls", (kind) => {
         cli: "Command line",
         streamdeck: "Stream Deck",
         tv: "Polaris TV",
+        watch: "Watch",
         terminal: "Polaris Terminal"
     }[kind];
 

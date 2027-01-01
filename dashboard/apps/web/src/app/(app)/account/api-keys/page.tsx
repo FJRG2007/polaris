@@ -13,7 +13,7 @@ import { ApiKeysView } from "./api-keys-view";
 import { PolarKeyAccess } from "./polar-access";
 import { polarKeyAccess } from "@/lib/polar/gateway/account-view";
 import { isClientKey } from "@/lib/vault/client-key";
-import { isDeviceSessionKind, WATCH_KEY_DESCRIPTION } from "@/lib/device-sessions/kinds";
+import { isDeviceSessionKind } from "@/lib/device-sessions/kinds";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +34,7 @@ export default async function ApiKeysPage() {
     // revoked in the VPN, under Add a device (`/vpn/add`).
     const [all, polar] = await Promise.all([listApiKeys(user.id), polarKeyAccess(user.id)]);
     const keys = all.filter(
-        (key) => !isClientKey(key.description) && !isDeviceSessionKind(key.kind) && key.description !== WATCH_KEY_DESCRIPTION
+        (key) => !isClientKey(key.description) && !isDeviceSessionKind(key.kind)
     );
 
     return (

@@ -10,7 +10,6 @@
  * it exists are all the caller's problem, not information to hand out.
  */
 
-import { prisma } from "@polaris/db";
 import { touchApiKey, verifyApiKey, type ApiKeyKind } from "@polaris/auth";
 import { isDeviceBlocked } from "@/lib/device-sessions/device-key";
 import { deviceAddressAllows } from "@/lib/device-sessions/sessions";
@@ -30,11 +29,6 @@ export interface ApiKeyPrincipal {
     projectId: string | null;
     /** What issued it; a device kind (`lib/device-sessions/kinds`) for an app's sign-in. */
     kind: ApiKeyKind;
-}
-
-async function isWatchKey(id: string): Promise<boolean> {
-    const row = await prisma.apiKey.findUnique({ where: { id }, select: { kind: true } });
-    return row?.kind === "watch";
 }
 
 /** Extract the presented key, or null when the header is absent or malformed. */
@@ -77,9 +71,8 @@ export async function authenticateKeyToken(
 ): Promise<ApiKeyPrincipal | null> {
     const verified = await verifyApiKey(token);
     if (!verified || (verified.kind === "tv" && !tv)) return null;
-    // A watch's key is no key outside `/api/v1/watch` (`lib/polar/wrist/auth`). It
-    // carries no scope, which no key made on the API keys screen can.
-    if (verified.kind === "key" && verified.scopes.length === 0 && (await isWatchKey(verified.id))) return null;
+    // A watch's key opens `/api/v1/watch` (`lib/polar/wrist/auth`) and nothing else.
+    if (verified.kind === "watch") return null;
 
     // The key's own allowlist, and whatever an administrator imposed on the
     // account behind it: a key must not be a way around a limit set on its owner.

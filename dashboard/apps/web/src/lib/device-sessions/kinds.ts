@@ -40,7 +40,7 @@ export const DEVICE_SESSION_KINDS = {
         label: "sessionsTable.appSignIn.kinds.terminal",
         namesMachine: true
     }
-} as const satisfies Partial<Record<ApiKeyKind | "watch", DeviceSessionKindEntry>>;
+} as const satisfies Partial<Record<ApiKeyKind, DeviceSessionKindEntry>>;
 
 export type DeviceSessionKind = keyof typeof DEVICE_SESSION_KINDS;
 
@@ -74,10 +74,3 @@ export function deviceSessionLabel(session: {
         ? "sessionsTable.appSignIn.kinds.companion"
         : DEVICE_SESSION_KINDS[session.kind].label;
 }
-
-/**
- * What a watch's sign-in is stored with. The auth package reads its kind as an
- * ordinary key, so this is how the API keys screen knows not to list it.
- */
-// i18n-ignore stored with the key; never shown
-export const WATCH_KEY_DESCRIPTION = "Connected from Polaris on a watch.";

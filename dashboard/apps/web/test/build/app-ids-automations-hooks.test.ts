@@ -58,6 +58,8 @@ const SURFACES = [
 /** Why a file on those surfaces still names an app, until it moves. */
 const ALLOWED: Readonly<Record<string, string>> = {
     // Legit exceptions: they stay.
+    "apps/web/src/app/api/v1/watch/home/route.ts":
+        "the first screen of Polar on a watch, not the Places app",
     "apps/web/src/lib/backups/adoption.ts":
         "one-time carry-over of game-world backups stored before the backup engine, behind a per-owner marker",
     "apps/web/src/lib/backups/manage.ts":

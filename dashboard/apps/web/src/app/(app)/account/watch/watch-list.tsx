@@ -62,7 +62,7 @@ export function WatchList({ initial }: { initial: WatchRow[] }) {
                     {sent ? <p className={cn(settingType.body, "text-muted-foreground")}>{t("watch.list.sent")}</p> : null}
                 </div>
             ) : null}
-            <h2 className="text-sm font-medium">{t("watch.list.title")}</h2>
+            <h2 className={settingType.title}>{t("watch.list.title")}</h2>
             {error ? <p role="alert" className={cn(settingType.body, "text-destructive")}>{error}</p> : null}
             {watches.length === 0 ? (
                 <p className={cn(settingType.body, "text-muted-foreground")}>{t("watch.list.none")}</p>
@@ -71,7 +71,7 @@ export function WatchList({ initial }: { initial: WatchRow[] }) {
                     {watches.map((watch) => (
                         <li key={watch.id} className="flex items-center gap-2 p-2">
                             <Watch aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                            <span className="min-w-0 flex-1 truncate text-sm" title={watch.name}>
+                            <span className="min-w-0 flex-1 truncate" title={watch.name}>
                                 {watch.name}
                             </span>
                             <Button

@@ -111,6 +111,7 @@
     "dashboard/apps/web/src/app/api/tours/overview-offer/route.ts": "poll answered by an action that returns false unless the caller is signed in",
     "dashboard/apps/web/src/app/api/tv/authorize/claim/route.ts": "device sign-in: the code the person approves is the proof, limited per address",
     "dashboard/apps/web/src/app/api/tv/authorize/route.ts": "device sign-in: the code the person approves is the proof, limited per address",
+    "dashboard/apps/web/src/app/api/v1/watch/authorize/claim/route.ts": "device sign-in: the code the person approves is the proof, limited per address",
     "dashboard/apps/web/src/app/c/[token]/page.tsx": "share link page: token in the path is the credential",
     "dashboard/apps/web/src/app/cal/[[...path]]/page.tsx": "public calendar pages of the calendar app: booking slug or feed token",
     "dashboard/apps/web/src/app/continue/[code]/page.tsx": "sign-in handoff page: one-time code",

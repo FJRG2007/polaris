@@ -65,6 +65,7 @@ describe("apiKeyKindOf", () => {
     it("names a deck's key, and reads anything unknown as an ordinary key", () => {
         expect(apiKeyKindOf("streamdeck")).toBe("streamdeck");
         expect(apiKeyKindOf("cli")).toBe("cli");
+        expect(apiKeyKindOf("watch")).toBe("watch");
         expect(apiKeyKindOf("key")).toBe("key");
         expect(apiKeyKindOf("something-else")).toBe("key");
     });

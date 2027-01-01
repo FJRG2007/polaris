@@ -108,7 +108,7 @@ describe("revealing the full addresses", () => {
     it("reads only the owner's keys, and only then asks for the addresses unmasked", async () => {
         const result = await usageAddressesAction({ keyId: OWN_KEY, range: "24h" });
         expect(state.listed).toEqual([
-            { userId: "user-1", kind: { notIn: ["cli", "streamdeck", "tv", "terminal"] }, id: OWN_KEY }
+            { userId: "user-1", kind: { notIn: ["cli", "streamdeck", "tv", "watch", "terminal"] }, id: OWN_KEY }
         ]);
         expect(state.revealed).toEqual([{ keyIds: [OWN_KEY], options: { reveal: true } }]);
         expect(result.addresses?.[0]?.name).toBe("203.0.113.7");
@@ -124,7 +124,7 @@ describe("the account's usage overview", () => {
     it("sums only the signed-in account's own keys, sessions of devices left out", async () => {
         const result = await accountUsageAction({ range: "30d" });
         expect(state.listed).toEqual([
-            { userId: "user-1", kind: { notIn: ["cli", "streamdeck", "tv", "terminal"] } }
+            { userId: "user-1", kind: { notIn: ["cli", "streamdeck", "tv", "watch", "terminal"] } }
         ]);
         expect(state.summed).toEqual([{ keyIds: [OWN_KEY], options: { shares: true } }]);
         expect(result.usage?.labels).toEqual([
@@ -153,7 +153,7 @@ describe("a key's usage action", () => {
             {
                 id: OTHER_KEY,
                 userId: "user-1",
-                kind: { notIn: ["cli", "streamdeck", "tv", "terminal"] }
+                kind: { notIn: ["cli", "streamdeck", "tv", "watch", "terminal"] }
             }
         ]);
         expect(state.reports).toEqual([]);

@@ -28,9 +28,9 @@ import { TV_TOKEN_DAYS } from "@/lib/tv/scopes";
 import { WATCH_TOKEN_DAYS } from "@/lib/polar/wrist/token-days";
 import { DECK_TOKEN_DAYS, isDeckScope, type DeckScope } from "@/lib/deck/scopes";
 import { TERMINAL_TOKEN_DAYS, isTerminalScope, type TerminalScope } from "@/lib/terminal/scopes";
-import { createApiKey, scopesAvailableTo, type ApiKeyKind } from "@polaris/auth";
+import { createApiKey, scopesAvailableTo } from "@polaris/auth";
 import { revokeDeviceSession } from "@/lib/device-sessions/sessions";
-import { COMPANION_KEY_DESCRIPTION, WATCH_KEY_DESCRIPTION } from "@/lib/device-sessions/kinds";
+import { COMPANION_KEY_DESCRIPTION } from "@/lib/device-sessions/kinds";
 import { AUTHORIZATION_POLL_MS, AUTHORIZATION_TTL_MS, newUserCode } from "@/lib/device-code";
 import { createApiKeySchema, parseStringList, stringifyList } from "@polaris/core";
 import { cliOs } from "@/lib/device-sessions/client-os";
@@ -146,8 +146,8 @@ const SIGN_IN_KEYS: Record<
     watch: {
         // i18n-ignore the name of a key, in the list its owner reads
         name: "Watch",
-        // The watch's routes and the API keys screen both read this one.
-        description: WATCH_KEY_DESCRIPTION,
+        // i18n-ignore stored with the key; the list shows it as written
+        description: "Connected from Polaris on a watch.",
         days: WATCH_TOKEN_DAYS
     },
     terminal: {
@@ -338,7 +338,7 @@ export async function claimCliSignIn(
     };
     const created = await createApiKey(account.id, input, {
         // The column holds any kind; the package's list of them does not name the watch's.
-        kind: kind as ApiKeyKind,
+        kind,
         // What the sessions screen shows for this sign-in.
         client: {
             name: row.deviceName,

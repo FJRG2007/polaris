@@ -491,7 +491,7 @@ const CORE_APPS: AppEntry[] = [
         id: "watch",
         notificationGroups: ["watch"],
         category: "infrastructure",
-        label: "Smartwatch", // i18n-ignore
+        label: "Watch", // i18n-ignore
         description: "Alarms on app health, spikes and outages", // i18n-ignore
         icon: Activity,
         href: "/watch",
