@@ -2,7 +2,7 @@
 
 import { APICallError } from "ai";
 import { describe, expect, it } from "vitest";
-import { retryAfterMs } from "@/lib/polar/router/health";
+import { retryAfterMs } from "@/lib/polar/router/retry-after";
 
 const refusal = (headers: Record<string, string>, body = "{}") =>
     new APICallError({

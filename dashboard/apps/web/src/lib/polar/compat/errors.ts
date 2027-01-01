@@ -16,7 +16,7 @@
  * Pure.
  */
 
-import { retryAfterMs } from "@/lib/polar/router/health";
+import { retryAfterMs } from "@/lib/polar/router/retry-after";
 import { ruleStopOf } from "@/lib/polar/rules/errors";
 import { isContextOverflow } from "@/lib/polar/native/model-wire";
 import {
