@@ -5743,7 +5743,8 @@
             "board": "Board",
             "scheduled": "Scheduled",
             "review": "Code review",
-            "artifacts": "Artifacts"
+            "artifacts": "Artifacts",
+            "live": "Live"
         },
         "chatGone": "This chat was deleted.",
         "chatFailed": "This chat could not be read.",
@@ -7377,6 +7378,55 @@
             "rateLimited": "Too many requests at once. Wait a minute.",
             "failed": "That did not work. Try again.",
             "moved": "That text changed meanwhile. Select it again."
+        }
+    },
+    "live": {
+        "title": "Live",
+        "allStates": "All states",
+        "stateFilter": "Filter by state",
+        "state": {
+            "waiting": "Waiting for you",
+            "working": "Working",
+            "failed": "Failed",
+            "finished": "Finished"
+        },
+        "empty": "No sessions yet",
+        "noMatch": "No session matches",
+        "more": "Show more",
+        "loadFailed": "Could not load. Check your connection.",
+        "gone": "This session is no longer available to you.",
+        "refresh": "Refresh",
+        "showList": "List",
+        "showOpen": "Open ({count})",
+        "close": "Close",
+        "openSession": "Open the session",
+        "stopTurn": "Stop turn",
+        "message": "Message the agent",
+        "background": "Background",
+        "kind": {
+            "shell": "Command",
+            "monitor": "Monitor"
+        },
+        "task": {
+            "running": "Running",
+            "stopped": "Stopped",
+            "ended": "Ended"
+        },
+        "askStop": "Ask to stop",
+        "askStopNote": "It can only be stopped by its agent. This writes the request for you to send.",
+        "stopRequest": "Stop the background task {id}.",
+        "output": {
+            "unreported": "The agent has not said where this writes its output.",
+            "unavailable": "The output cannot be read right now.",
+            "cut": "Only the end is shown.",
+            "empty": "No output yet."
+        },
+        "open": "Open {port}",
+        "notReported": "{agent} does not report: {parts}.",
+        "parts": {
+            "subagents": "subagents",
+            "tasks": "task list",
+            "background": "background commands"
         }
     }
 }

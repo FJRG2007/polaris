@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { PlanUsagePopover } from "@/components/polar/plan-usage/plan-usage-popover";
 import {
+    Activity,
     ArrowLeft,
     ArrowRight,
     CalendarClock,
@@ -23,6 +24,7 @@ import {
 } from "lucide-react";
 
 const LINKS = [
+    { href: "/polar/live", icon: Activity, label: "live", code: true },
     { href: "/polar/board", icon: KanbanSquare, label: "board", code: true },
     { href: "/polar/scheduled", icon: CalendarClock, label: "scheduled", code: false },
     { href: "/polar/code-review", icon: GitPullRequest, label: "review", code: true },

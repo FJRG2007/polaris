@@ -15,6 +15,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { PhoneRow, type RowHandlers } from "@/components/polar/phone/row";
 import { PhoneSheet, SheetItem, haptic } from "@/components/polar/phone/sheet";
 import {
+    Activity,
     Bot,
     CalendarClock,
     ChevronDown,
@@ -177,6 +178,7 @@ export function PhoneHome({
             </PhoneSheet>
             <PhoneSheet open={more} onClose={() => setMore(false)} title={t("phone.tabs.more")}>
                 <MoreLink href="/polar/sessions" icon={<ListChecks />} label={t("phone.more.sessions")} shown={codeShown} />
+                <MoreLink href="/polar/live" icon={<Activity />} label={t("live.title")} shown={codeShown} />
                 <MoreLink href="/polar/board" icon={<KanbanSquare />} label={t("phone.more.board")} shown={codeShown} />
                 <MoreLink href="/polar/scheduled" icon={<CalendarClock />} label={t("phone.more.scheduled")} shown={codeShown} />
                 <MoreLink href="/polar/reviews" icon={<ListChecks />} label={t("phone.more.reviews")} shown />
