@@ -25,7 +25,7 @@ const { polarServesProvider } = await import("@/lib/polar/models");
 
 /** Providers with no route, each with why. */
 const NO_ROUTE: Readonly<Record<string, string>> = {
-    llama: "no chat address: Meta's Llama API documents none Polaris could confirm"
+    llama: "retired by Meta: no chat address, and not offered for new keys"
 };
 
 const speech = new Set<string>(SPEECH_PROVIDER_SEEDS.map((seed) => seed.slug));

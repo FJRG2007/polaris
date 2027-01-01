@@ -177,10 +177,14 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         name: "Meta Llama",
         kind: "lab",
         envVar: "LLAMA_API_KEY",
-        summary: "Llama from Meta itself, rather than from somebody hosting it.",
-        docsUrl: "https://llama.developer.meta.com/docs/models",
-        keyUrl: "https://llama.developer.meta.com/api-keys",
-        probe: "https://api.llama.com/compat/v1/models",
+        summary: "The Meta Llama API has been retired. A key already stored is kept.",
+        // Every page of llama.developer.meta.com now redirects here, and the
+        // models listed there do not include it (read 2027-01-01). The preview
+        // ended 2026-07-06.
+        docsUrl: "https://dev.meta.ai/docs/models",
+        // Deprecated rather than removed: nobody new is offered it, and what is
+        // stored stays as it was.
+        status: { state: "deprecated", since: "2026-07-06", reason: "shutdown" },
         defaultModel: { label: "Llama 4 Scout", slug: "llama/llama-4-scout-17b-16e-instruct-fp8" } // i18n-ignore
     },
     {
@@ -1813,6 +1817,8 @@ const HANDLING =
 
 /** One provider's description, assembled rather than written out. */
 export function describe(seed: ModelProviderSeed): string {
+    // A service that is gone connects nothing: its summary says so, alone.
+    if (seed.status?.reason === "shutdown") return seed.summary;
     const billing =
         seed.kind === "gateway"
             ? `Usage is billed by ${seed.name} directly.`
