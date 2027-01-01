@@ -1,5 +1,5 @@
 /**
- * The account's terminal list (`listTerminals`, behind /account/terminals and
+ * The account's terminal list (`listTerminals`, behind /terminals and
  * GET /api/terminal/instances).
  *
  * What this pins: a terminal shows up from its approved sign-in, not from its

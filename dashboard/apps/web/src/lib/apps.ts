@@ -488,6 +488,17 @@ const CORE_APPS: AppEntry[] = [
         permission: "office.use"
     },
     {
+        // Every Polaris Terminal the account signed in or was shared, opened
+        // through the relay.
+        id: "terminals",
+        category: "infrastructure",
+        label: "Terminals", // i18n-ignore
+        description: "Your computers' terminals, live from here", // i18n-ignore
+        icon: Terminal,
+        href: "/terminals",
+        permission: "terminal.control"
+    },
+    {
         id: "watch",
         notificationGroups: ["watch"],
         category: "infrastructure",
@@ -2390,16 +2401,6 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
                 "oauth"
             ],
             group: DEVELOPERS_GROUP
-        },
-        // Every Polaris Terminal the account signed in or was shared, opened
-        // through the relay.
-        {
-            label: "Your terminals", // i18n-ignore
-            href: "/account/terminals",
-            icon: Terminal,
-            keywords: ["terminal", "polaris terminal", "remote", "shell", "share terminal"],
-            group: DEVELOPERS_GROUP,
-            needs: "terminal.control"
         },
         {
             label: "Domains", // i18n-ignore
