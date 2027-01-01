@@ -14,7 +14,7 @@ import { Button, Input } from "@polaris/ui";
 import { useEffect, useRef, useState } from "react";
 import type { ISearchOptions } from "@xterm/addon-search";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { CaseSensitive, ChevronDown, ChevronUp, X } from "lucide-react";
+import { CaseSensitive, ChevronDown, ChevronUp, X, Regex, WholeWord } from "lucide-react";
 
 /** How many matches are highlighted at most; past it the count says so. */
 export const FIND_HIGHLIGHT_LIMIT = 1000;
@@ -27,6 +27,15 @@ export interface TerminalSearch {
     onDidChangeResults(listener: (results: { resultIndex: number; resultCount: number }) => void): {
         dispose(): void;
     };
+}
+
+function compiles(source: string): boolean {
+    try {
+        new RegExp(source);
+        return true;
+    } catch {
+        return false;
+    }
 }
 
 /** Matches drawn in the terminal's dark theme: every one, then the current one. */
@@ -50,6 +59,10 @@ export function TerminalFindBar({
     const t = useTranslations("common");
     const [query, setQuery] = useState("");
     const [caseSensitive, setCaseSensitive] = useState(false);
+    const [wholeWord, setWholeWord] = useState(false);
+    const [regex, setRegex] = useState(false);
+    // A half-typed expression is not searched for: the addon would throw on it.
+    const readable = !regex || compiles(query);
     const [results, setResults] = useState<{ resultIndex: number; resultCount: number } | null>(null);
     const inputRef = useRef<HTMLInputElement>(null);
 
@@ -69,6 +82,8 @@ export function TerminalFindBar({
 
     const options = (incremental: boolean): ISearchOptions => ({
         caseSensitive,
+        wholeWord,
+        regex,
         incremental,
         decorations: DECORATIONS
     });
@@ -77,18 +92,18 @@ export function TerminalFindBar({
     // highlight grows with the word instead of jumping to the next line.
     useEffect(() => {
         if (!search) return;
-        if (!query) {
+        if (!query || !readable) {
             search.clearDecorations();
             setResults(null);
             return;
         }
         search.findNext(query, options(true));
         // eslint-disable-next-line react-hooks/exhaustive-deps -- options is
-        // rebuilt from caseSensitive, which is listed.
-    }, [search, query, caseSensitive]);
+        // rebuilt from the three switches, which are listed.
+    }, [search, query, caseSensitive, wholeWord, regex]);
 
     const step = (backwards: boolean): void => {
-        if (!search || !query) return;
+        if (!search || !query || !readable) return;
         if (backwards) search.findPrevious(query, options(false));
         else search.findNext(query, options(false));
     };
@@ -100,7 +115,7 @@ export function TerminalFindBar({
           : results.resultIndex < 0
             ? t("terminal.find.tooMany", { limit: FIND_HIGHLIGHT_LIMIT })
             : t("terminal.find.count", { current: results.resultIndex + 1, total: results.resultCount });
-    const none = Boolean(query) && results?.resultCount === 0;
+    const none = Boolean(query) && (!readable || results?.resultCount === 0);
 
     return (
         <div
@@ -145,6 +160,28 @@ export function TerminalFindBar({
                 onClick={() => setCaseSensitive((current) => !current)}
             >
                 <CaseSensitive />
+            </Button>
+            <Button
+                size="icon-xs"
+                variant="ghost"
+                aria-pressed={wholeWord}
+                aria-label={t("terminal.find.wholeWord")}
+                title={t("terminal.find.wholeWord")}
+                className={wholeWord ? "bg-accent text-foreground" : undefined}
+                onClick={() => setWholeWord((current) => !current)}
+            >
+                <WholeWord />
+            </Button>
+            <Button
+                size="icon-xs"
+                variant="ghost"
+                aria-pressed={regex}
+                aria-label={t("terminal.find.regex")}
+                title={t("terminal.find.regex")}
+                className={regex ? "bg-accent text-foreground" : undefined}
+                onClick={() => setRegex((current) => !current)}
+            >
+                <Regex />
             </Button>
             <Button
                 size="icon-xs"

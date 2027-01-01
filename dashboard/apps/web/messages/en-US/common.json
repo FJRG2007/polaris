@@ -250,6 +250,8 @@
         "find": {
             "label": "Find in terminal",
             "placeholder": "Find",
+            "wholeWord": "Whole word",
+            "regex": "Regular expression",
             "matchCase": "Match case",
             "previous": "Previous match",
             "next": "Next match",

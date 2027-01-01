@@ -250,6 +250,8 @@
         "find": {
             "label": "Buscar en terminal",
             "placeholder": "Buscar",
+            "wholeWord": "Palabra completa",
+            "regex": "Expresión regular",
             "matchCase": "Mayúsculas",
             "previous": "Anterior",
             "next": "Siguiente",
