@@ -13,7 +13,39 @@ const placesStill = defineScene({
     id: "places",
     app: "home",
     path: "/places",
-    actions: (ctx) => ({ placeOverviewAction: () => ({ overview: placeOverview(ctx) }) }),
+    actions: (ctx) => ({
+        placeOverviewAction: () => ({ overview: placeOverview(ctx) }),
+        listDeviceOrderAction: () => ({ keys: [] }),
+        listScenesAction: () => ({
+            data: {
+                scenes: [
+                    {
+                        id: "morning",
+                        name: ctx.say("Good morning", "Buenos días"),
+                        icon: "sun",
+                        color: "amber",
+                        active: false
+                    },
+                    {
+                        id: "movie",
+                        name: ctx.say("Movie night", "Noche de cine"),
+                        icon: "film",
+                        color: "primary",
+                        active: true
+                    },
+                    {
+                        id: "away",
+                        name: ctx.say("Away", "Fuera de casa"),
+                        icon: "house",
+                        color: "neutral",
+                        active: false
+                    }
+                ],
+                candidates: [],
+                canCreate: false
+            }
+        })
+    }),
     // The page `/places` draws, with what it would have read.
     render: (ctx) => {
         const t = placesCatalogs.translator(ctx.locale, "places");
