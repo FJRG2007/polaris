@@ -24,6 +24,7 @@ import { copilotModelsFor, type CopilotModel } from "@/lib/polar/copilot-models"
 import { statelessResponses } from "@/lib/polar/cloud-gateways";
 import { cloudLanguageModel, cloudListsModel } from "@/lib/polar/cloud-models";
 import { bedrockListFor } from "@/lib/polar/bedrock-list";
+import { azureDeploymentsFor } from "@/lib/polar/azure-list";
 import {
     baseModelId,
     choicesFromCatalog,
@@ -521,13 +522,11 @@ async function keyedModelOptions(
             models = named ? [...listed, gatewayOption(slug, name, model)] : listed;
         } else if (slug === "azure") {
             // An Azure resource serves its deployments, named by whoever made
-            // them; the ones listed when the account was added are its models.
+            // them (`azure-list.ts`).
             const credential = await polarCredentialFor(userId, slug, null, granted);
-            const cloud = credential ? readCloudSecret(credential.secret) : null;
-            models =
-                cloud?.provider === "azure"
-                    ? cloud.deployments.map((entry) => gatewayOption(slug, name, entry))
-                    : [];
+            models = credential
+                ? azureDeploymentsFor(credential.secret).map((entry) => gatewayOption(slug, name, entry))
+                : [];
         } else if (slug === GATEWAY_SLUG) {
             const credential = await polarCredentialFor(userId, slug, null, granted);
             models = credential?.gatewayModel
