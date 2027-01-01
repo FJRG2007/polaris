@@ -30,13 +30,19 @@ const MAX_PENDING = 500;
  *  index takes a while the first time. */
 export const SNAPSHOT_TIMEOUT_MS = 60_000;
 
-type Read = "workspace" | "transcript" | "snapshot";
+type Read = "workspace" | "transcript" | "snapshot" | "computer";
 type AnswerOf<K extends Read> = K extends "workspace"
     ? core.WorkspaceAnswer
     : K extends "transcript"
       ? core.TranscriptAnswer
-      : core.SnapshotAnswer;
-type AnyAnswer = core.WorkspaceAnswer | core.TranscriptAnswer | core.SnapshotAnswer;
+      : K extends "snapshot"
+        ? core.SnapshotAnswer
+        : core.ComputerAnswer;
+type AnyAnswer =
+    | core.WorkspaceAnswer
+    | core.TranscriptAnswer
+    | core.SnapshotAnswer
+    | core.ComputerAnswer;
 
 interface Pending {
     readonly runnerId: string;
@@ -60,7 +66,12 @@ async function storedFeatures(runnerId: string): Promise<readonly string[] | nul
 }
 
 function receiveLive(notice: LiveNotice): void {
-    if (notice.k === "workspace" || notice.k === "transcript" || notice.k === "snapshot")
+    if (
+        notice.k === "workspace" ||
+        notice.k === "transcript" ||
+        notice.k === "snapshot" ||
+        notice.k === "computer"
+    )
         deliverLocal(notice.k, notice.runnerId, notice.requestId, notice.answer);
 }
 
@@ -202,6 +213,39 @@ export function deliverSnapshotAnswer(
 ): boolean {
     if (deliverLocal("snapshot", runnerId, requestId, answer)) return true;
     if (!pending.has(requestId)) void publish({ k: "snapshot", runnerId, requestId, answer });
+    return false;
+}
+
+/** A step may wait for the person to answer the prompt on the computer. */
+export const COMPUTER_STEP_TIMEOUT_MS = 120_000;
+
+/** One step on the computer's screen. Null when the desktop app is older, has
+ *  it switched off, is not connected, or did not answer in time. */
+export async function runComputerStep(
+    runnerId: string,
+    taskId: string,
+    op: core.ComputerOp,
+    deps: WorkspaceDeps = defaults
+): Promise<core.ComputerAnswer | null> {
+    return ask(
+        "computer",
+        runnerId,
+        "computer-control",
+        (requestId) => ({ type: "computer.run", requestId, taskId, op }),
+        deps,
+        COMPUTER_STEP_TIMEOUT_MS
+    );
+}
+
+/** A runner's `computer.answer`, delivered like a workspace answer. */
+export function deliverComputerAnswer(
+    runnerId: string,
+    requestId: string,
+    answer: core.ComputerAnswer,
+    publish: (notice: LiveNotice) => Promise<void> = publishRunnerLive
+): boolean {
+    if (deliverLocal("computer", runnerId, requestId, answer)) return true;
+    if (!pending.has(requestId)) void publish({ k: "computer", runnerId, requestId, answer });
     return false;
 }
 

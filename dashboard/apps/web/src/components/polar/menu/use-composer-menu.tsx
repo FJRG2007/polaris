@@ -32,7 +32,8 @@ import {
     ToggleRight,
     User,
     Wrench,
-    BookOpen
+    BookOpen,
+    Monitor
 } from "lucide-react";
 import { menuTrigger } from "@/lib/polar/menu/trigger";
 import { connectorServer } from "@/lib/polar/tool-servers";
@@ -75,7 +76,8 @@ const ICONS = {
     agent: Bot,
     resource: FileText,
     person: User,
-    knowledge: BookOpen
+    knowledge: BookOpen,
+    computer: Monitor
 } as const;
 
 const PAGE_STEP = 8;

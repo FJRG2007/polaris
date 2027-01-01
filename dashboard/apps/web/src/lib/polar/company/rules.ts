@@ -9,7 +9,7 @@
 import { z } from "zod";
 import { INTELLIGENCE_LEVELS, type Intelligence } from "@/lib/polar/shared";
 
-export const FEATURES = ["chat", "code", "voice", "media", "agents"] as const;
+export const FEATURES = ["chat", "code", "voice", "media", "agents", "computer"] as const;
 export type Feature = (typeof FEATURES)[number];
 
 export const SCOPE_TYPES = ["everyone", "org", "team", "role"] as const;

@@ -242,7 +242,11 @@ export function chatSendRoute(input: {
     busy: boolean;
     waitingApproval: boolean;
     queued: number;
-}): "deny-then-send" | "queue" | "full" | "send" {
+    /** The answer being written is using the computer. */
+    computer?: boolean;
+}): "deny-then-send" | "redirect" | "queue" | "full" | "send" {
+    // What is said while Polar uses the computer redirects it at once.
+    if (input.computer && input.busy && !input.waitingApproval) return "redirect";
     if (input.waitingApproval && !input.busy) return "deny-then-send";
     if (input.busy || input.waitingApproval) return input.queued >= MAX_QUEUE ? "full" : "queue";
     return "send";

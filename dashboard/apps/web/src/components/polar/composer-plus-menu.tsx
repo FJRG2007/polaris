@@ -30,7 +30,8 @@ import {
     SquareSlash,
     ToggleLeft,
     ToggleRight,
-    Wrench
+    Wrench,
+    Monitor
 } from "lucide-react";
 import {
     DropdownMenu,
@@ -221,7 +222,8 @@ export function ComposerPlusMenu({
     views = [],
     registerOpenFiles,
     servers,
-    onMake
+    onMake,
+    onComputer
 }: {
     attach: PlusMenuAttach;
     /** The id the hidden attach button sits under, for a command that presses it. */
@@ -240,6 +242,8 @@ export function ComposerPlusMenu({
     servers?: ConversationServers;
     /** Make a picture or a video with the next message; Chat only. */
     onMake?: (kind: "image" | "video") => void;
+    /** Aim the next message at the person's computer. */
+    onComputer?: () => void;
 }) {
     const t = useTranslations("polar");
     const [open, setOpen] = useState(false);
@@ -323,6 +327,12 @@ export function ComposerPlusMenu({
                                 <span className="min-w-0 truncate">{t("media.makeVideo")}</span>
                             </DropdownMenuItem>
                         </>
+                    ) : null}
+                    {onComputer ? (
+                        <DropdownMenuItem onSelect={onComputer}>
+                            <Monitor />
+                            <span className="min-w-0 truncate">{t("computer.card.menu")}</span>
+                        </DropdownMenuItem>
                     ) : null}
                     <DropdownMenuItem
                         disabled={!slashable}

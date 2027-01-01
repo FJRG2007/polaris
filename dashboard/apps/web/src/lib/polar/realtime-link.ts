@@ -45,6 +45,10 @@ export type RealtimeError =
 export interface SightSource {
     readonly kind: "camera" | "screen";
     readonly track: MediaStreamTrack;
+    /** A picture taken now, for a source that shows nothing until asked. */
+    readonly fresh?: () => Promise<string | null>;
+    /** Takes a picture and leaves it for a link that reads frames or the track. */
+    readonly renew?: () => void;
     /** The picture on it now as a JPEG data URL, or null before the first. */
     readonly frame: () => string | null;
 }
@@ -86,6 +90,10 @@ export interface RealtimeLink {
     outputLevel?(): number;
     /** What the model is shown from now on, or nothing. */
     see?(source: SightSource | null): void;
+    /** Sends a picture now, where pictures otherwise go with what is said. */
+    show?(): void;
+    /** Words the model is given about the screen, without asking it to answer. */
+    tell?(text: string): void;
     close(): void;
 }
 
@@ -294,6 +302,19 @@ export function openRealtimeLink(
         });
     };
 
+    /** What the camera or screen shows now, as part of the conversation. */
+    const showSight = () => {
+        const show = (picture: string | null | undefined) => {
+            if (!picture || closed) return;
+            send({
+                type: "conversation.item.create",
+                item: { type: "message", role: "user", content: [{ type: "input_image", image_url: picture }] }
+            });
+        };
+        if (sight?.fresh) void sight.fresh().then(show, () => undefined);
+        else show(sight?.frame());
+    };
+
     const heard = (data: unknown) => {
         if (typeof data !== "string") return;
         let event: Record<string, unknown> | null;
@@ -306,17 +327,7 @@ export function openRealtimeLink(
         if (event.type === "input_audio_buffer.speech_started") {
             // What the camera or screen shows goes in with each thing said,
             // ahead of the reply the end of the turn asks for.
-            const picture = sight?.frame();
-            if (picture) {
-                send({
-                    type: "conversation.item.create",
-                    item: {
-                        type: "message",
-                        role: "user",
-                        content: [{ type: "input_image", image_url: picture }]
-                    }
-                });
-            }
+            showSight();
         } else if (event.type === "response.output_audio_transcript.delta") {
             if (typeof event.delta === "string" && event.delta) {
                 saying += event.delta;
@@ -440,6 +451,9 @@ export function openRealtimeLink(
             return Math.min(1, Math.max(voice, mic) / 100);
         },
         outputLevel: () => Math.min(1, (voiceLevel?.read() ?? 0) / 100),
+        show: showSight,
+        tell: (text) =>
+            send({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text }] } }),
         see: (source) => {
             sight = source;
         },

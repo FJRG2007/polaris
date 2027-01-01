@@ -302,6 +302,10 @@ Ollama keeps, on loopback, with a random key. A newer build is kept only when
 it loads the model and is not slower than `slowerThan` of the last one. A
 runner without the feature is never sent any of these.
 
+### Using the computer (`computer-control`)
+
+A runner lists `computer-control` only while the person has it switched on at that computer. It then takes `computer.run` (`requestId`, `taskId`, `op`) and answers `computer.answer`. The shapes are in `computer-control.ts` of `@polaris/core`. Which apps may be used is decided and asked on the computer; the server cannot grant it.
+
 ## How it runs inside Polaris
 
 - `apps/web/ws-server.mjs` routes upgrades by path: `/api/deploy/ws` for

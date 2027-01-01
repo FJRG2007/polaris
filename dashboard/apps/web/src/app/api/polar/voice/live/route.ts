@@ -25,6 +25,7 @@ import { liveInstructions, mintLiveSecret } from "@/lib/polar/voice-realtime";
 import { mintGeminiLiveToken } from "@/lib/polar/gemini-live";
 import { mintElevenLabsCall } from "@/lib/polar/elevenlabs-live";
 import {
+    COMPUTER_CALL_INSTRUCTIONS,
     LIVE_VOICE_PROVIDERS,
     liveBodySchema,
     liveVoiceProvider,
@@ -135,7 +136,9 @@ export async function POST(request: Request): Promise<Response> {
             model: model.id,
             voice,
             sdp: body.data.sdp,
-            instructions: liveInstructions(lang, history),
+            instructions: body.data.computer
+                ? `${liveInstructions(lang, history)}\n${COMPUTER_CALL_INSTRUCTIONS}`
+                : liveInstructions(lang, history),
             onRefused
         });
     } else {

@@ -267,6 +267,16 @@ async function resolveOne(
             if (!base) throw new Refused("gone");
             return { kind: "knowledge", body: attachedNote([base]) };
         }
+        case "computer": {
+            const { controllableComputers } = await import("@/lib/polar/computer-tools");
+            const computer = (await controllableComputers(user.id)).find((each) => each.id === ref.id);
+            if (!computer) throw new Refused("gone");
+            const app = ref.app ? ` in the app ${JSON.stringify(ref.app)}` : "";
+            return {
+                kind: "computer",
+                body: `The person asks for this to be done on their computer ${JSON.stringify(computer.name)}${app}. Use the computer_ tools.`
+            };
+        }
         case "project": {
             const scope = polarScope(await polarShelfOrg(user));
             const project = scope

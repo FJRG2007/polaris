@@ -34,7 +34,9 @@ import {
     MessageSquareText,
     UserCog,
     Users,
-    AppWindow
+    AppWindow,
+    MonitorCog,
+    PictureInPicture2
 } from "lucide-react";
 import {
     MAX_STATUS,
@@ -667,6 +669,20 @@ export function AccountMenu({
                             {t("account.getApps")}
                         </Link>
                     </DropdownMenuItem>
+                    {/* The floating Polar and this computer's own switch, on a
+                        desktop app that has them. */}
+                    {desktop?.computer?.toggleBar ? (
+                        <>
+                            <DropdownMenuItem onSelect={() => void desktop.computer?.toggleBar?.()}>
+                                <PictureInPicture2 className="size-4" />
+                                {t("account.polarBar")}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => void desktop.computer?.openAccess?.()}>
+                                <MonitorCog className="size-4" />
+                                {t("account.polarComputer")}
+                            </DropdownMenuItem>
+                        </>
+                    ) : null}
                     <DropdownMenuItem onSelect={openTourList}>
                         <Compass className="size-4" />
                         {tTours("menu")}

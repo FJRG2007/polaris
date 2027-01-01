@@ -103,6 +103,7 @@ export function PolarComposer({
     marks = [],
     servers,
     onMake,
+    onComputer,
     onSubmit,
     sent,
     header,
@@ -143,6 +144,8 @@ export function PolarComposer({
     /** This conversation's connector switches, offered in the "+" menu. */
     servers?: ConversationServers;
     onMake?: (kind: "image" | "video") => void;
+    /** Aim the next message at the person's computer. */
+    onComputer?: () => void;
     onSubmit: () => void;
     /** What was sent before here, oldest first, for arrow up to bring back. */
     sent?: readonly string[];
@@ -361,6 +364,7 @@ export function PolarComposer({
                             views={views}
                             servers={servers}
                             onMake={onMake}
+                            onComputer={onComputer}
                             registerOpenFiles={registerOpenFiles}
                         />
                         <DictationButton

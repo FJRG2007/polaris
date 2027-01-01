@@ -31,6 +31,7 @@ import {
     ollamaTagSchema,
     pullableRefSchema
 } from "./local-models/index.js";
+import { computerAnswerSchema, computerOpSchema } from "./computer-control.js";
 
 /** The protocol version this build speaks. A runner announces the range it
  *  speaks in `hello`; the server refuses one that does not include this. */
@@ -394,6 +395,9 @@ export const runnerCapabilitiesSchema = frame("capabilities", {
  * - `local-engine`: loads and unloads models, keeps their load settings, stops
  *   the engines, and runs llama.cpp beside Ollama (`local.install` with `load`,
  *   `unload`, `stop-engine`; `capabilities.localEngine`).
+ * - `computer-control`: the person turned on "Let Polar use this computer" at
+ *   this computer; it takes `computer.run` and answers `computer.answer`. A
+ *   runner without it is never sent one.
  */
 export const RUNNER_FEATURES = [
     "toolchain",
@@ -405,7 +409,8 @@ export const RUNNER_FEATURES = [
     "local-install",
     "native-agent",
     "hf-pull",
-    "local-engine"
+    "local-engine",
+    "computer-control"
 ] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 
@@ -692,6 +697,11 @@ export const runnerSnapshotAnswerSchema = frame("snapshot.answer", {
     answer: snapshotAnswerSchema
 });
 
+export const runnerComputerAnswerSchema = frame("computer.answer", {
+    requestId: id,
+    answer: computerAnswerSchema
+});
+
 export const runnerErrorSchema = frame("error", {
     code: shortText(60),
     message: shortText(500),
@@ -713,6 +723,7 @@ export const runnerMessageSchema = z.discriminatedUnion("type", [
     runnerWorkspaceAnswerSchema,
     runnerTranscriptAnswerSchema,
     runnerSnapshotAnswerSchema,
+    runnerComputerAnswerSchema,
     runnerErrorSchema
 ]);
 export type RunnerMessage = z.infer<typeof runnerMessageSchema>;
@@ -1093,6 +1104,14 @@ export const serverSnapshotRunSchema = frame("snapshot.run", {
     action: snapshotActionSchema
 });
 
+/** One step on the computer's screen (`computer-control`). Steps with the same
+ *  `taskId` are one task: a computer serves one task at a time. */
+export const serverComputerRunSchema = frame("computer.run", {
+    requestId: id,
+    taskId: z.string().min(1).max(64),
+    op: computerOpSchema
+});
+
 export const serverErrorSchema = frame("error", {
     code: shortText(60),
     message: shortText(500)
@@ -1120,6 +1139,7 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
     serverLocalConfigSchema,
     serverLocalInstallSchema,
     serverSnapshotRunSchema,
+    serverComputerRunSchema,
     serverErrorSchema
 ]);
 export type ServerMessage = z.infer<typeof serverMessageSchema>;
@@ -1152,7 +1172,8 @@ export const RELAYED_SERVER_TYPES = [
     "transcript.read",
     "snapshot.run",
     "local.config",
-    "local.install"
+    "local.install",
+    "computer.run"
 ] as const;
 
 /** The frames a runner must have announced a feature for before it is sent
@@ -1165,7 +1186,8 @@ export const SERVER_FRAME_FEATURE: Partial<Record<ServerMessage["type"], RunnerF
     "workspace.read": "workspace-read",
     "transcript.read": "transcript-read",
     "snapshot.run": "workspace-snapshot",
-    "local.install": "local-install"
+    "local.install": "local-install",
+    "computer.run": "computer-control"
 };
 
 /** Whether a runner speaking `range` can talk to this server. */

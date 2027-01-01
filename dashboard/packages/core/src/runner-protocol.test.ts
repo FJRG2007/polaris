@@ -185,3 +185,23 @@ describe("snapshot frames", () => {
         expect(parseRunnerFrame(frame([{ ...turn, label: "x".repeat(161) }])).ok).toBe(false);
     });
 });
+
+describe("computer control frames", () => {
+    it("sends a screen step only to a runner that announced it", () => {
+        const raw = encodeServerFrame({ type: "computer.run", requestId: SESSION, taskId: "t1", op: { kind: "look", image: true } });
+        expect(parseServerFrame(raw).ok).toBe(true);
+        expect(SERVER_FRAME_FEATURE["computer.run"]).toBe("computer-control");
+        expect(RELAYED_SERVER_TYPES).toContain("computer.run");
+        expect(runnerHasFeature({ features: ["workspace-read"] }, "computer-control")).toBe(false);
+    });
+
+    it("refuses a step that is not one, and reads an answer and a refusal", () => {
+        expect(() =>
+            encodeServerFrame({ type: "computer.run", requestId: SESSION, taskId: "t1", op: { kind: "act", step: { action: "click", element: "body" }, image: false } })
+        ).toThrow();
+        const frame = (answer: unknown) => JSON.stringify({ v: 1, type: "computer.answer", requestId: SESSION, answer });
+        expect(parseRunnerFrame(frame({ ok: true, text: "Window: x" })).ok).toBe(true);
+        expect(parseRunnerFrame(frame({ ok: false, code: "protected", app: "Keys" })).ok).toBe(true);
+        expect(parseRunnerFrame(frame({ ok: false, code: "anything" })).ok).toBe(false);
+    });
+});

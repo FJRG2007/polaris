@@ -6253,7 +6253,8 @@
             "people": "People",
             "recent": "Recent",
             "group": "In this chat",
-            "knowledge": "Knowledge"
+            "knowledge": "Knowledge",
+            "computer": "Computer"
         },
         "kinds": {
             "drive": "File",
@@ -7250,7 +7251,8 @@
             "code": "Code",
             "voice": "Voice",
             "media": "Images and video",
-            "agents": "Always-on agents"
+            "agents": "Always-on agents",
+            "computer": "Computer control"
         },
         "agentsTitle": "Always-on agents",
         "sharedAgents": "Those shared with them",
@@ -7698,5 +7700,99 @@
         "changed": "{count, plural, one {# file changed} other {# files changed}}",
         "review": "Review changes",
         "more": "{count, plural, one {# more file} other {# more files}}"
+    },
+    "computer": {
+        "thisComputer": "your computer",
+        "steps": {
+            "apps": {
+                "running": "Listing apps",
+                "done": "Listed apps"
+            },
+            "look": {
+                "running": "Looking at {target}",
+                "done": "Looked at {target}"
+            },
+            "click": {
+                "running": "Clicking {target}",
+                "done": "Clicked {target}"
+            },
+            "drag": {
+                "running": "Dragging {target}",
+                "done": "Dragged {target}"
+            },
+            "scroll": {
+                "running": "Scrolling {target}",
+                "done": "Scrolled {target}"
+            },
+            "type": {
+                "running": "Typing in {target}",
+                "done": "Typed in {target}"
+            },
+            "keys": {
+                "running": "Pressing {target}",
+                "done": "Pressed {target}"
+            },
+            "wait": {
+                "running": "Waiting",
+                "done": "Waited"
+            },
+            "open": {
+                "running": "Opening {target}",
+                "done": "Opened {target}"
+            },
+            "point": {
+                "running": "Drawing on your screen",
+                "done": "Drew on your screen"
+            }
+        },
+        "bar": {
+            "readsText": "{model} reads the screen as text",
+            "new": "New task",
+            "expand": "Open the chat",
+            "collapse": "Shrink"
+        },
+        "controls": {
+            "pause": "Pause",
+            "resume": "Resume",
+            "takeOver": "Take over",
+            "stop": "Stop",
+            "paused": "Paused",
+            "yours": "You have the computer",
+            "handBack": "Hand it back",
+            "handBackMessage": "Continue the task. Look at the screen first, I may have changed it.",
+            "waiting": "Waiting for your answer",
+            "thinking": "Thinking",
+            "ready": "Ready",
+            "failed": "The computer did not answer"
+        },
+        "settings": {
+            "title": "Polar on your computer",
+            "instructions": "Your own instructions",
+            "instructionsHint": "For example: use the work browser profile",
+            "pointer": "Pointer speed",
+            "speeds": {
+                "instant": "Instant",
+                "smooth": "Smooth",
+                "slow": "Slow"
+            },
+            "remember": "Remember between tasks",
+            "restoreFocus": "Give focus back when done",
+            "failed": "That was not saved. Try again."
+        },
+        "apps": {
+            "failed": "Your computers did not answer.",
+            "retry": "Try again",
+            "noComputer": "No computer is connected with this turned on.",
+            "unreadable": "Update Polaris on this computer to see its apps.",
+            "none": "No app has an answer yet.",
+            "always": "Always allowed",
+            "deny": "Never",
+            "remove": "Remove"
+        },
+        "card": {
+            "open": "See it larger",
+            "title": "What Polar sees",
+            "menu": "Computer"
+        }
     }
 }

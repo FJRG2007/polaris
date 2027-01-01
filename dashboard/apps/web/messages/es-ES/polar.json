@@ -6253,7 +6253,8 @@
             "people": "Personas",
             "recent": "Recientes",
             "group": "En este chat",
-            "knowledge": "Conocimiento"
+            "knowledge": "Conocimiento",
+            "computer": "Equipo"
         },
         "kinds": {
             "drive": "Archivo",
@@ -7250,7 +7251,8 @@
             "code": "Code",
             "voice": "Voz",
             "media": "Imagen y vídeo",
-            "agents": "Agentes fijos"
+            "agents": "Agentes fijos",
+            "computer": "Control del equipo"
         },
         "agentsTitle": "Agentes fijos",
         "sharedAgents": "Los compartidos con ellos",
@@ -7698,5 +7700,99 @@
         "changed": "{count, plural, one {# archivo cambiado} other {# archivos cambiados}}",
         "review": "Revisar cambios",
         "more": "{count, plural, one {# archivo más} other {# archivos más}}"
+    },
+    "computer": {
+        "thisComputer": "tu equipo",
+        "steps": {
+            "apps": {
+                "running": "Buscando apps",
+                "done": "Apps listadas"
+            },
+            "look": {
+                "running": "Mirando {target}",
+                "done": "Ha mirado {target}"
+            },
+            "click": {
+                "running": "Haciendo clic en {target}",
+                "done": "Clic en {target}"
+            },
+            "drag": {
+                "running": "Arrastrando {target}",
+                "done": "Ha arrastrado {target}"
+            },
+            "scroll": {
+                "running": "Desplazando {target}",
+                "done": "Ha desplazado {target}"
+            },
+            "type": {
+                "running": "Escribiendo en {target}",
+                "done": "Ha escrito en {target}"
+            },
+            "keys": {
+                "running": "Pulsando {target}",
+                "done": "Ha pulsado {target}"
+            },
+            "wait": {
+                "running": "Esperando",
+                "done": "Ha esperado"
+            },
+            "open": {
+                "running": "Abriendo {target}",
+                "done": "Ha abierto {target}"
+            },
+            "point": {
+                "running": "Dibujando en tu pantalla",
+                "done": "Ha dibujado en tu pantalla"
+            }
+        },
+        "bar": {
+            "readsText": "{model} lee la pantalla como texto",
+            "new": "Tarea nueva",
+            "expand": "Abrir el chat",
+            "collapse": "Encoger"
+        },
+        "controls": {
+            "pause": "Pausar",
+            "resume": "Seguir",
+            "takeOver": "Tomar control",
+            "stop": "Detener",
+            "paused": "En pausa",
+            "yours": "El equipo es tuyo",
+            "handBack": "Devolvérselo",
+            "handBackMessage": "Sigue con la tarea. Mira antes la pantalla, puede que haya cambiado algo.",
+            "waiting": "Esperando tu respuesta",
+            "thinking": "Pensando",
+            "ready": "Listo",
+            "failed": "El equipo no respondió"
+        },
+        "settings": {
+            "title": "Polar en tu equipo",
+            "instructions": "Tus instrucciones",
+            "instructionsHint": "Por ejemplo: usa el perfil de trabajo del navegador",
+            "pointer": "Velocidad del puntero",
+            "speeds": {
+                "instant": "Al instante",
+                "smooth": "Suave",
+                "slow": "Lento"
+            },
+            "remember": "Recordar entre tareas",
+            "restoreFocus": "Devolver el foco al terminar",
+            "failed": "No se guardó. Inténtalo otra vez."
+        },
+        "apps": {
+            "failed": "Tus equipos no respondieron.",
+            "retry": "Reintentar",
+            "noComputer": "No hay ningún equipo conectado con esto activado.",
+            "unreadable": "Actualiza Polaris en este equipo para ver sus apps.",
+            "none": "Ninguna app tiene respuesta aún.",
+            "always": "Permitida siempre",
+            "deny": "Nunca",
+            "remove": "Quitar"
+        },
+        "card": {
+            "open": "Ver en grande",
+            "title": "Lo que ve Polar",
+            "menu": "Equipo"
+        }
     }
 }

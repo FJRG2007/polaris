@@ -36,6 +36,7 @@ import { createReadStream } from "node:fs";
 import * as workspace from "./workspace";
 import * as transcript from "./transcript";
 import * as snapshots from "./snapshots";
+import * as control from "../computer-control";
 import { copyFile, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import * as native from "./native-agent";
 import { RunnerConnection, type RunnerSocket, type RunnerState, type ServerFrame } from "./connection";
@@ -441,6 +442,7 @@ class RunnerService {
                 if (frame.type === "workspace.read") void this.#readWorkspace(frame);
                 if (frame.type === "transcript.read") void this.#readTranscript(frame);
                 if (frame.type === "snapshot.run") void this.#runSnapshot(frame);
+                if (frame.type === "computer.run") void this.#runComputer(frame);
             },
             onState: (state) => {
                 this.#state = state;
@@ -554,6 +556,17 @@ class RunnerService {
     async prepareNow(): Promise<boolean> {
         const result = await this.#prepare(["claude"], () => undefined);
         return result.ok;
+    }
+
+    /** One step on this computer's screen; refused there unless the person allowed it. */
+    async #runComputer(frame: Extract<ServerFrame, { type: "computer.run"; }>): Promise<void> {
+        const answer = await control.engine.run(frame.taskId, frame.op);
+        this.#connection?.send({ type: "computer.answer", requestId: frame.requestId, answer });
+    }
+
+    /** Announce again: what this computer offers changed. */
+    async announce(): Promise<void> {
+        if (this.#connection && this.#state === "online") this.#connection.send({ ...(await this.#capabilities()), type: "capabilities" });
     }
 
     async #readWorkspace(frame: Extract<ServerFrame, { type: "workspace.read"; }>): Promise<void> {
@@ -680,7 +693,7 @@ class RunnerService {
             shells: [],
             clis: ready.filter((item) => agentSet.has(item.tool)).map((item) => ({ id: item.tool, version: item.version, signedIn: "unknown" as const })),
             maxSessions: MAX_SESSIONS,
-            features: ["toolchain", "claude-chat", "workspace-read", "transcript-read", "local-models", "workspace-snapshot", "local-install", "native-agent", "hf-pull", "local-engine"],
+            features: ["toolchain", "claude-chat", "workspace-read", "transcript-read", "local-models", "workspace-snapshot", "local-install", "native-agent", "hf-pull", "local-engine", ...(control.computerControlOn() ? ["computer-control"] : [])],
             toolchain: ready,
             localModels: this.#listed(await localModels.detectLocalServers(this.#lanHosts, fetch, localModels.readableServers(this.#connection?.localServers))),
             localEngine: await this.#engines.snapshot(),
