@@ -15,6 +15,7 @@ import { ServerSection } from "./server-section";
 import { HardeningCard } from "./hardening-card";
 import { ReleaseStepsCard } from "./release-steps-card";
 import { RestartPolicyCard } from "./restart-policy-card";
+import { BuildLimitsCard } from "./build-limits-card";
 import { BuildOptionsCard } from "./build-options-card";
 import { RestoreHistoryButton } from "@/components/restore-history";
 import Link from "next/link";
@@ -892,6 +893,9 @@ export function SettingsTab({
                 <SourceCards {...sourceProps} part="commands" />
                 {app.sourceType === "dockerfile" && (
                     <BuildOptionsCard applicationId={app.id} canConfigure={configure} />
+                )}
+                {(app.sourceType === "dockerfile" || app.sourceType === "nixpacks") && (
+                    <BuildLimitsCard applicationId={app.id} canConfigure={configure} />
                 )}
                 {configure && <BuildMachineSection applicationId={app.id} />}
             </SettingsSection>

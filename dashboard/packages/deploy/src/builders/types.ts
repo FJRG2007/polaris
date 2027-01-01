@@ -5,6 +5,8 @@
  * build endpoint, or remotely as a bash command). No side effects, no I/O.
  */
 
+import type { BuildLimits } from "../ports.js";
+
 export type BuildMethod = "image" | "dockerfile" | "nixpacks" | "buildpacks" | "static" | "compose";
 
 /** Raw source settings for one application (decoded from Application.sourceConfig). */
@@ -33,6 +35,8 @@ export interface BuildInput {
     readonly buildArgs?: Readonly<Record<string, string>>;
     /** Build every step again instead of reusing what earlier builds left. */
     readonly noCache?: boolean;
+    /** The most its builds may take from the machine they run on. */
+    readonly limits?: BuildLimits;
     /** method "buildpacks": builder image (default paketo jammy base). */
     readonly builder?: string;
     /** method "static": directory of static output to serve. */

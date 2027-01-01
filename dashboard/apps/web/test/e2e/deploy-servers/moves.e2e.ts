@@ -9,6 +9,7 @@
  */
 
 import { join } from "node:path";
+import { Readable } from "node:stream";
 import { request } from "node:http";
 import { prisma } from "@polaris/db";
 import { readFileSync } from "node:fs";
@@ -18,6 +19,7 @@ import * as hosts from "@/lib/host-service";
 import { getPorts } from "@/lib/deploy/runtime";
 import * as deploys from "@/lib/deploy-service";
 import { createHostSchema } from "@polaris/core";
+import { singleFileTar } from "@polaris/deploy";
 import { setEnvVar } from "@/lib/env-var-service";
 import * as databases from "@/lib/database-service";
 import * as servers from "@/lib/service-servers/service";
@@ -561,5 +563,55 @@ describe("an environment that limits where its services connect to", () => {
         expect(open).toBe(true);
         expect(await reaches(shut, "https://registry.npmjs.org/-/ping")).toBe(false);
         expect(await said(target.one, shut, since)).toBe(before);
+    });
+});
+
+describe("a build", () => {
+    /** One step that holds 300 MB at once. */
+    const HEAVY = [
+        "FROM node:22-alpine",
+        "RUN node -e \"const b = Buffer.alloc(300 * 1048576, 1); console.log('held', b.length)\""
+    ].join("\n");
+    const group = (file: string) =>
+        execFileSync("sudo", [
+            ...["incus", "exec", "one", "--", "cat", `/sys/fs/cgroup/polaris-build.slice/${file}`]
+        ])
+            .toString()
+            .trim();
+
+    it("stays within its limits, and behind the services when it has none", async () => {
+        const row = await prisma.deployTarget.findUniqueOrThrow({ where: { id: target.one } });
+        const ports = await getPorts(row, ownerId);
+        let said = "";
+        const build = (memoryMb?: number) =>
+            ports.build(
+                {
+                    tag: "polaris/heavy:1",
+                    contextTar: Readable.from([singleFileTar("Dockerfile", HEAVY)]),
+                    noCache: true,
+                    ...(memoryMb ? { limits: { group: "heavy", cpus: 0.5, memoryMb } } : {})
+                },
+                (chunk) => void (said += chunk.toString())
+            );
+        try {
+            await expect(build(128)).rejects.toThrow("the build exited with code");
+            expect(said).not.toContain("without limits");
+            expect(group("heavy/cpu.max")).toBe("50000 100000");
+            expect(Number(/^oom_kill (\d+)$/m.exec(group("heavy/memory.events"))?.[1])).toBeGreaterThan(0);
+
+            said = "";
+            await build(1024);
+            expect(said).toContain("held 314572800");
+
+            await build();
+            expect(group("cpu.weight")).toBe("20");
+            expect(group("any/memory.max")).toBe("max");
+            expect(Number(/^usage_usec (\d+)$/m.exec(group("any/cpu.stat"))?.[1])).toBeGreaterThan(0);
+        } catch (error) {
+            console.log(said.slice(-3000));
+            throw error;
+        } finally {
+            await ports.dispose();
+        }
     });
 });

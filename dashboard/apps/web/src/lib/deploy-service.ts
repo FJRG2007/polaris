@@ -143,6 +143,7 @@ import { commitEnv } from "./deploy/commit-env";
 import { trackedBranch } from "./deploy/branches";
 import { newestTag, trackedTags } from "./deploy/tags";
 import { startingMark, taggedMessage } from "./deploy/tag-deploys";
+import { storedBuildLimits } from "./deploy/build-limits";
 import { storedBuildOptions } from "./deploy/build-options-schema";
 import { refreshFileAccess, takeDownFileAccess } from "./deploy/file-access";
 import {
@@ -3693,7 +3694,8 @@ async function buildAppPlan(
             composeYaml: typeof source.composeYaml === "string" ? source.composeYaml : undefined,
             // Read whole through the same parser the settings card uses, so a
             // stored value that no longer validates is no option at all.
-            ...storedBuildOptions(build)
+            ...storedBuildOptions(build),
+            ...storedBuildLimits(app.id, build)
         },
         env,
         replicas: app.replicas,

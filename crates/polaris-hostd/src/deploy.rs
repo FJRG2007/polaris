@@ -35,6 +35,7 @@ use std::thread;
 
 use serde::Deserialize;
 
+use crate::build_room;
 use crate::config::Config;
 use crate::networks;
 use crate::security::{self, PathError};
@@ -1574,6 +1575,8 @@ pub struct BuildOptions {
     pub args: Vec<(String, String)>,
     /// Build every step again and fetch the base images anew.
     pub no_cache: bool,
+    /// The most the build may take from this machine.
+    pub limits: Option<build_room::BuildLimits>,
 }
 
 /// The most build arguments one build takes, and the longest value.
@@ -1623,11 +1626,18 @@ pub fn parse_build_options(target: &str, args: &str) -> Result<BuildOptions, Str
         target: (!target.is_empty()).then(|| target.to_string()),
         args: parsed,
         no_cache: false,
+        limits: None,
     })
 }
 
-/// The argv after `docker` for a Dockerfile build read from stdin.
-pub fn build_args(tag: &str, dockerfile: &str, options: &BuildOptions) -> Vec<String> {
+/// The argv after `docker` for a Dockerfile build read from stdin. `room` is what
+/// keeps it within its share of the machine (see `build_room`).
+pub fn build_args(
+    tag: &str,
+    dockerfile: &str,
+    options: &BuildOptions,
+    room: &[String],
+) -> Vec<String> {
     let mut argv = vec![
         "build".to_string(),
         "-t".into(),
@@ -1643,6 +1653,7 @@ pub fn build_args(tag: &str, dockerfile: &str, options: &BuildOptions) -> Vec<St
         argv.push("--no-cache".into());
         argv.push("--pull".into());
     }
+    argv.extend(room.iter().cloned());
     for (key, value) in &options.args {
         argv.push("--build-arg".into());
         argv.push(format!("{key}={value}"));
@@ -1658,10 +1669,23 @@ pub fn build(
     options: &BuildOptions,
     context_tar: std::fs::File,
 ) -> io::Result<Box<dyn Read + Send>> {
+    let room = build_room::prepare(options.limits.as_ref());
     let mut cmd = Command::new("docker");
-    cmd.args(build_args(tag, dockerfile, options))
+    cmd.args(build_args(tag, dockerfile, options, &room.args))
         .stdin(Stdio::from(context_tar));
-    stream_command(cmd)
+    Ok(saying_what_is_missing(&room, stream_command(cmd)?))
+}
+
+/// The build's output, after a line that says so when its limits are not on.
+fn saying_what_is_missing(
+    room: &build_room::Room,
+    output: Box<dyn Read + Send>,
+) -> Box<dyn Read + Send> {
+    if room.missing {
+        Box::new(build_room::NO_ROOM.as_bytes().chain(output))
+    } else {
+        output
+    }
 }
 
 /// Whether a reference names a kept release image, `polaris-release/<name>:<12 hex>`:
@@ -1820,29 +1844,45 @@ fn exposed_ports(value: &serde_json::Value) -> Vec<u16> {
 /// checkout that has to arrive whole, because the shared packages and the lockfile it
 /// builds against are outside it. So what is built and what is cleaned up afterwards
 /// are deliberately two different paths.
+///
+/// Nixpacks calls `docker build` itself and has no word for the group its steps run
+/// under, so a `docker` that adds it is put before the real one for that command.
 pub fn build_nixpacks(
     tag: &str,
     context_dir: &std::path::Path,
     root: &str,
-    no_cache: bool,
+    options: &BuildOptions,
 ) -> io::Result<Box<dyn Read + Send>> {
     let source = if root.is_empty() {
         context_dir.to_path_buf()
     } else {
         context_dir.join(root)
     };
+    let room = build_room::prepare(options.limits.as_ref());
     let mut cmd = Command::new("sh");
     cmd.arg("-c")
-        .arg("nixpacks build \"$1\" --name \"$2\" $4 2>&1; code=$?; rm -rf \"$3\"; exit $code")
+        .arg(NIXPACKS_SCRIPT)
         .arg("sh")
         .arg(&source)
         .arg(tag)
         .arg(context_dir)
         // Unquoted in the script on purpose: empty is no argument at all.
-        .arg(if no_cache { "--no-cache" } else { "" })
+        .arg(if options.no_cache { "--no-cache" } else { "" })
+        .arg(room.group.as_deref().unwrap_or(""))
         .stdin(Stdio::null());
-    stream_command(cmd)
+    Ok(saying_what_is_missing(&room, stream_command(cmd)?))
 }
+
+const NIXPACKS_SCRIPT: &str = r#"if [ -n "$5" ] && mkdir -p "$3.bin"; then
+POLARIS_DOCKER=$(command -v docker); POLARIS_BUILD_ROOM=$5; export POLARIS_DOCKER POLARIS_BUILD_ROOM
+cat > "$3.bin/docker" <<'END'
+#!/bin/sh
+if [ "$1" = build ]; then shift; exec "$POLARIS_DOCKER" build --cgroup-parent "$POLARIS_BUILD_ROOM" "$@"; fi
+exec "$POLARIS_DOCKER" "$@"
+END
+chmod +x "$3.bin/docker"; PATH="$3.bin:$PATH"; export PATH
+fi
+nixpacks build "$1" --name "$2" $4 2>&1; code=$?; rm -rf "$3" "$3.bin"; exit $code"#;
 
 /// `docker login` to a registry, reading the password from stdin so it never
 /// appears in the process arguments or logs. An empty registry logs in to Docker
@@ -2076,7 +2116,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            build_args("app:1", "Dockerfile", &options),
+            build_args("app:1", "Dockerfile", &options, &[]),
             vec![
                 "build",
                 "-t",
@@ -2097,7 +2137,7 @@ mod tests {
             BuildOptions::default()
         );
         assert_eq!(
-            build_args("app:1", "Dockerfile", &BuildOptions::default()),
+            build_args("app:1", "Dockerfile", &BuildOptions::default(), &[]),
             vec!["build", "-t", "app:1", "-f", "Dockerfile", "-"]
         );
         let fresh = BuildOptions {
@@ -2105,7 +2145,7 @@ mod tests {
             ..BuildOptions::default()
         };
         assert_eq!(
-            build_args("app:1", "Dockerfile", &fresh),
+            build_args("app:1", "Dockerfile", &fresh, &[]),
             vec![
                 "build",
                 "-t",

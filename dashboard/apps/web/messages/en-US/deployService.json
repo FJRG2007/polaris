@@ -1211,6 +1211,12 @@
             "never": "Other services are restarted instead of this one."
         }
     },
+    "buildLimits": {
+        "title": "Build limits",
+        "description": "The most a build may take from the server. Running services always come first, with or without a limit.",
+        "cpusRange": "Between 0.05 and 256 cores.",
+        "memoryRange": "A whole number of MB, 16 or more."
+    },
     "buildOptions": {
         "title": "Build arguments",
         "description": "Values the Dockerfile reads with ARG, and the stage the build stops at. They stay in the image's history, so keep secrets in Variables.",

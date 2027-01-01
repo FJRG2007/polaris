@@ -12,6 +12,7 @@
 //! because this process runs effectively as root.
 
 mod addresses;
+mod build_room;
 mod config;
 mod deploy;
 mod deploy_dirs;

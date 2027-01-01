@@ -1211,6 +1211,12 @@
             "never": "Se reinician otros servicios en lugar de este."
         }
     },
+    "buildLimits": {
+        "title": "Topes del build",
+        "description": "Lo máximo que un build puede tomar del servidor. Los servicios en marcha van siempre antes, con o sin límite.",
+        "cpusRange": "Entre 0,05 y 256 núcleos.",
+        "memoryRange": "Un número entero de MB, desde 16."
+    },
     "buildOptions": {
         "title": "Argumentos de build",
         "description": "Valores que el Dockerfile lee con ARG y la etapa en la que se detiene el build. Quedan en el historial de la imagen: los secretos van en Variables.",

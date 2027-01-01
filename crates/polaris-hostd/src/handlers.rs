@@ -13,6 +13,7 @@ use std::sync::Mutex;
 use serde::Deserialize;
 
 use crate::addresses;
+use crate::build_room;
 use crate::config::Config;
 use crate::deploy::{self, DeploySpec};
 use crate::disk_health;
@@ -98,6 +99,10 @@ fn capabilities(config: &Config) -> serde_json::Value {
         // Builds without the cache when asked (`X-Polaris-No-Cache`). An older
         // daemon ignores the header, so a dashboard refuses such a build there.
         "buildNoCache": true,
+        // Holds a build to the CPU and memory it is given (`X-Polaris-Build-Limits`).
+        // An older daemon ignores the header and builds without limits, which the
+        // dashboard says in the build's output.
+        "buildLimits": true,
         // Writes a service's `files` on the host and mounts them read-only. An
         // older daemon refuses a spec that carries any, so a dashboard says so
         // before asking.
@@ -928,6 +933,10 @@ fn deploy_build<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Respo
         Err(message) => return Response::bad_request(&message),
     };
     options.no_cache = req.header("x-polaris-no-cache") == Some("1");
+    options.limits = match build_room::parse(req.header("x-polaris-build-limits").unwrap_or("")) {
+        Ok(limits) => limits,
+        Err(message) => return Response::bad_request(&message),
+    };
 
     // Stream the tar context to a private file under the deploy root, bounded.
     let build_dir = state.config.deploy_root.join("_build");
@@ -968,7 +977,7 @@ fn deploy_build<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Respo
             let _ = std::fs::remove_dir_all(&extract_dir);
             return Response::text(502, "Bad Gateway", "could not unpack the build context");
         }
-        return match deploy::build_nixpacks(tag, &extract_dir, root, options.no_cache) {
+        return match deploy::build_nixpacks(tag, &extract_dir, root, &options) {
             Ok(reader) => stream_response(reader),
             Err(_) => {
                 let _ = std::fs::remove_dir_all(&extract_dir);
@@ -2718,6 +2727,7 @@ mod tests {
         assert_eq!(caps["gpuDevices"], true);
         assert_eq!(caps["buildOptions"], true);
         assert_eq!(caps["buildNoCache"], true);
+        assert_eq!(caps["buildLimits"], true);
         assert_eq!(caps["serviceFiles"], true);
         assert_eq!(caps["hardening"], true);
     }
