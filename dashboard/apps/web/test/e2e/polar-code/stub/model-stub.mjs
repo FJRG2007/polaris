@@ -16,6 +16,9 @@
  *              recorded as an abort.
  *   E2E-TOOLS  calls the agent's bash, read and edit tools in turn (by the
  *              names and schemas the request offers), then says E2E-TOOLS-DONE.
+ *   TOUR-...   the scripts of the screen tour (test/e2e/polar-tour), below
+ *              (`tourPlan`): thinking, a chart tool call, a slow answer, a
+ *              refused request, and a 429 for whichever key asks first.
  *   anything   "E2E-ACK <marker> <sha256 prefix> len=<bytes>" of that text, the
  *              marker being its first E2E-... word, so the test can tell which
  *              prompt an answer on the screen belongs to.
@@ -45,8 +48,8 @@ const aborts = [];
 const streaming = new Map();
 let nextStream = 0;
 
-function record(path, body) {
-    const entry = { at: Date.now(), path, body };
+function record(path, body, key) {
+    const entry = { at: Date.now(), path, key, body };
     requests.push(entry);
     if (LOG) appendFileSync(LOG, `${JSON.stringify(entry)}\n`);
 }
@@ -184,6 +187,7 @@ async function openaiReply(req, res, body, plan) {
     }
     res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
     sse(res, chunk({ role: "assistant", content: "" }));
+    for (const thought of plan.reasoning ?? []) sse(res, chunk({ reasoning_content: thought }));
     if (plan.tool) {
         sse(
             res,
@@ -278,12 +282,49 @@ async function responsesReply(req, res, body, plan) {
     res.end();
 }
 
+/** The screen tour's scripted answers, or null when `text` asks for none. */
+function tourPlan(body, messages, text) {
+    if (text.includes("TOUR-THINK")) {
+        return {
+            tag: "think",
+            reasoning: ["Reading the question. ", "Choosing what to say."],
+            words: ["The tour answer ", "is ready."]
+        };
+    }
+    if (text.includes("TOUR-CHART")) {
+        const chart = pick(toolsOf(body), /^polar_show$/);
+        if (chart && toolResultsSinceUser(messages) === 0) {
+            const view = {
+                kind: "chart",
+                type: "bar",
+                categories: ["Monday", "Tuesday", "Wednesday"],
+                series: [{ label: "Runs", values: [3, 5, 2] }]
+            };
+            return { tag: "chart", tool: { id: "call_tour_chart", name: chart.name, args: { title: "Runs per day", view } } };
+        }
+        return { tag: "chart", words: ["Chart drawn."] };
+    }
+    if (text.includes("TOUR-SLOW")) {
+        const words = Array.from({ length: 20 }, (_, index) => `tour-${index} `);
+        return { tag: "tour-slow", words: [...words, "tour-slow-end"], delayMs: 400 };
+    }
+    const marker = /TOUR-[A-Z0-9]+/.exec(text)?.[0];
+    return marker ? { tag: "tour", words: [`Tour reply for ${marker}.`] } : null;
+}
+
+/** The key that was refused first: it stays refused for the rest of the run. */
+let limitedKey = "";
+
 function planFor(body, messages) {
     const text = lastUserText(messages);
     // Only the agent's own turn offers tools. The side calls an agent makes
     // about the same text (a title, a topic check) are answered at once, so
     // they are never the slow reply a test interrupts.
     const agentTurn = Array.isArray(body.tools) && body.tools.length > 0;
+    const tour = text.includes("TOUR-") ? tourPlan(body, messages, text) : null;
+    // A chat with no tool switched on still gets its script; a side call (a
+    // title, a check) is told apart by not streaming.
+    if (tour && (agentTurn || body.stream)) return tour;
     if (!agentTurn) return { tag: "ack", words: [answerFor(text)] };
     if (text.includes("E2E-SLOW")) {
         return { tag: "slow", words: Array.from({ length: 300 }, (_, index) => `slow-${index} `), delayMs: 400 };
@@ -337,8 +378,23 @@ const server = createServer(async (req, res) => {
         // A Responses request carries `input`; the record and the rules below
         // read it as the chat messages every other request has.
         if (path.endsWith("/responses") && !Array.isArray(body.messages)) body.messages = responsesMessages(body.input);
-        record(path, body);
+        // Fixture keys, so the record may name them: the rotation test reads which asked.
+        const key = String(req.headers.authorization ?? req.headers["x-api-key"] ?? "").replace(/^Bearer /, "");
+        record(path, body, key);
         const messages = Array.isArray(body.messages) ? body.messages : [];
+        const asked = lastUserText(messages);
+        // A streamed request is the conversation itself, not a title or a check that quotes it.
+        if (body.stream && asked.includes("TOUR-429") && (!limitedKey || limitedKey === key)) {
+            limitedKey = key;
+            res.writeHead(429, { "content-type": "application/json", "retry-after": "60" });
+            res.end(JSON.stringify({ error: { message: "Rate limit reached", type: "rate_limit_error", code: "rate_limit_exceeded" } }));
+            return;
+        }
+        if (body.stream && asked.includes("TOUR-ERROR")) {
+            res.writeHead(400, { "content-type": "application/json" });
+            res.end(JSON.stringify({ error: { message: "The scripted model refused this request", type: "invalid_request_error" } }));
+            return;
+        }
         const plan = planFor(body, messages);
         if (plan.tag === "slow") {
             const id = nextStream++;
