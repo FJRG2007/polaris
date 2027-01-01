@@ -113,6 +113,16 @@ describe("an envelope from a real client", () => {
         expect(captureEvent).toHaveBeenCalledOnce();
     });
 
+    it("stores a bounded number of events from one request, however many it carries", async () => {
+        const one = JSON.stringify(crash);
+        const many = Array.from({ length: 100 }, () => `{"type":"event"}\n${one}`).join("\n");
+        await post(`/api/telemetry/api/7/envelope/?sentry_key=${KEY}`, `{}\n${many}`, {
+            projectId: "7",
+            kind: "envelope"
+        });
+        expect(captureEvent).toHaveBeenCalledTimes(20);
+    });
+
     it("stores nothing for the items that are not failures", async () => {
         // A session and a client report ride the same envelope. Both are
         // legitimate and neither is a crash.

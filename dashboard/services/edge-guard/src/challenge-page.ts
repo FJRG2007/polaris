@@ -15,12 +15,14 @@
 import { randomBytes } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import { wafChallengePage } from "@polaris/core";
-import { EDGE_PASS_COOKIE, EDGE_PASS_TTL_SECONDS } from "@polaris/core/waf";
+import { EDGE_PASS_COOKIE } from "@polaris/core/waf";
 import { GUARD_ANSWER_HEADER } from "@polaris/core/instance-fallback";
 
 export interface ChallengeContext {
     readonly challenge: string;
     readonly bits: number;
+    /** Seconds the passed check is good for. */
+    readonly lasts: number;
     readonly host?: string;
     readonly ip?: string | null;
     readonly accept?: string;
@@ -57,7 +59,7 @@ export function sendChallenge(res: ServerResponse, ctx: ChallengeContext): void 
             challenge: ctx.challenge,
             bits: ctx.bits,
             cookieName: EDGE_PASS_COOKIE,
-            maxAge: EDGE_PASS_TTL_SECONDS,
+            maxAge: ctx.lasts,
             secure: ctx.secure,
             nonce,
             host: ctx.host,

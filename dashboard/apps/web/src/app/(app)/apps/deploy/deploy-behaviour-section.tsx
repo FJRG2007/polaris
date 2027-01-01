@@ -23,6 +23,7 @@ import {
     setOverlapVolumesAction,
     setUpdateImageAction
 } from "./deploy-behaviour-actions";
+import { ImageVersionsField } from "./image-versions-field";
 import * as polls from "./deploy-polls";
 
 /** One row of the networks form, as typed: the aliases as one comma-separated line. */
@@ -330,6 +331,15 @@ export function DeployBehaviourCards({
                         />
                     }
                 >
+                    {view.updateImage && view.imageTag !== null && (
+                        <ImageVersionsField
+                            applicationId={applicationId}
+                            tag={view.imageTag}
+                            saved={view.imageVersions}
+                            disabled={!canConfigure}
+                            onSaved={(versions) => setView({ ...view, imageVersions: versions })}
+                        />
+                    )}
                     {error && <p className="text-xs text-danger-ink">{error}</p>}
                 </SettingsCard>
             )}

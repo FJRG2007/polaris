@@ -17,6 +17,8 @@ vi.stubEnv("POLARIS_AUTH_SECRET", "a-long-enough-string-for-the-schema");
 vi.stubEnv("POLARIS_MASTER_KEY", Buffer.alloc(32, 7).toString("base64"));
 
 vi.mock("@polaris/db", () => ({
+    // Some of the services put their SQL together as they load.
+    Prisma: { sql: () => ({}), raw: () => ({}), join: () => ({}), empty: {} },
     prisma: {
         installedApp: { findMany: async () => [] },
         protectedResource: { findMany: async () => [] },
@@ -105,12 +107,16 @@ describe("the work Polaris runs on a schedule", () => {
             "analytics-alerts",
             // Two passes would both claim the same queued audit and run it twice.
             "analytics-lab",
+            "analytics-payments",
             // An announcement fans out to every reader, so two clocks in the same
             // minute would both send it and everybody would be told twice.
             "announcements",
+            // Two passes would send the same message, or delete the same files, twice.
+            "app-mail",
             // Two sweeps would both see the same stopped server off its place and
             // both start moving it, and the second copy fails on the first's lease.
             "app-storage",
+            "app-store",
             // Two runners would race the same app's update and announce the
             // same release twice.
             "app-updates",
@@ -263,6 +269,7 @@ describe("the work Polaris runs on a schedule", () => {
             "mail-categories",
             "mail-send",
             // Two passes would read the same DMARC report mailbox at once.
+            // Two passes would both ask a mail server that is slow to answer.
             "mail-server",
             "mail-sync",
             // Two passes would both walk the same trash and both delete what is
@@ -306,6 +313,8 @@ describe("the work Polaris runs on a schedule", () => {
             // Two passes would each repoint the same records to the new address
             // and each announce that it moved.
             "public-ip-follow",
+            // Two passes would each tell that a sign-in stopped working.
+            "registry-logins",
             // Two dashboards during an update would uninstall the same app twice.
             "retired-apps",
             // Two runners would announce the same drop twice.
@@ -341,11 +350,15 @@ describe("the work Polaris runs on a schedule", () => {
             "service-sleep",
             "task-reminders",
             "task-trackers",
+            // Two passes would work out every limit twice.
+            "telemetry-metrics",
             // Two passes would fold the same hours into their day twice.
             "telemetry-performance",
             // Two passes would count the same traffic twice, and each would rewrite
             // a node's peer list under the other.
-            "vpn-nodes"
+            "vpn-nodes",
+            // Two passes would each send the week's summary.
+            "weekly-summary"
         ]);
     });
 

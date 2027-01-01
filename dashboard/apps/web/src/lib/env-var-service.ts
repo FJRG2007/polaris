@@ -165,7 +165,8 @@ export async function revealEnvVar(id: string, ownerId: string): Promise<string 
 
 /**
  * A variable's value whether or not it is sealed. Only for moving a value from
- * one stored place to another on the server (promoting it to a shared one) -
+ * one stored place to another on the server (promoting it to a shared one), or
+ * for asking its issuer whether it still works -
  * never for an answer that reaches a browser or an API client.
  */
 export async function sealedValue(id: string, ownerId: string): Promise<string | null> {

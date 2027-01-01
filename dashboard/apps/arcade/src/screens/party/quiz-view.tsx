@@ -27,7 +27,7 @@ const TICKING_FROM = 5;
 
 /** The seconds left, counted here from what the last view said was left, with a
  *  bar that drains as they go. */
-function Countdown({ remainingMs, seconds }: { remainingMs: number; seconds: number }) {
+export function Countdown({ remainingMs, seconds }: { remainingMs: number; seconds: number }) {
     const t = useArcadeT();
     const [left, setLeft] = useState(Math.ceil(remainingMs / 1000));
     useEffect(() => {

@@ -26,6 +26,10 @@ import { addAccount } from "@/lib/mailbox/accounts";
 import * as inbound from "@/lib/mail-server/inbound";
 import { scopeOrgIdFor } from "@/lib/workspace-scope";
 import * as dmarc from "@/lib/mail-server/dmarc-report";
+import { visibleProjectPage } from "@/lib/deploy-project-access";
+import { emailApiUrl } from "@/lib/mail-server/app-mail/http";
+import * as senders from "@/lib/mail-server/app-mail/senders";
+import * as records from "@/lib/mail-server/app-mail/records";
 import { installApp } from "@/lib/apps/install-service";
 import * as appInstall from "@/lib/mail-server/app-install";
 import { defaultInstallInput } from "@/lib/apps/install-defaults";
@@ -774,6 +778,143 @@ export async function protectAction(serverId: string): Promise<Result<{ resource
         const { who, row } = await server(serverId);
         const resourceId = await backup.protectMailServer(who.id, row);
         return { resourceId };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Email from applications
+// ---------------------------------------------------------------------------
+
+export async function appMailAction(input: unknown): Promise<
+    Result<{
+        senders: senders.SenderView[];
+        domains: string[];
+        totals: records.SendingTotals;
+        url: string;
+    }>
+> {
+    const parsed = rangeSchema.safeParse(input);
+    if (!parsed.success) return invalid(parsed.error);
+    try {
+        const { row } = await server(parsed.data.serverId);
+        const [allowed, domains, totals, url] = await Promise.all([
+            senders.listSenders(row.id),
+            // The engine being away must not hide what it already sent.
+            ops.listDomains(row).then(
+                (found) => found.map((domain) => domain.name),
+                () => [row.primaryDomain]
+            ),
+            records.sendingTotals(row.id, parsed.data.days),
+            emailApiUrl()
+        ]);
+        return { senders: allowed, domains, totals, url };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+const projectPageSchema = z.object({
+    query: z.string().trim().max(100),
+    cursor: z.string().uuid().nullable()
+});
+
+/** The projects this account can open, a page at a time, to choose one that may send. */
+export async function appMailProjectsAction(
+    input: unknown
+): Promise<{ items: { id: string; name: string }[]; next: string | null }> {
+    const { query, cursor } = projectPageSchema.parse(input);
+    return visibleProjectPage((await actor()).id, query, cursor);
+}
+
+export async function allowSenderAction(input: unknown): Promise<Result> {
+    const parsed = senders.senderSchema.safeParse(input);
+    if (!parsed.success) return invalid(parsed.error);
+    try {
+        const { who, row } = await server(parsed.data.serverId);
+        await senders.allowSender(who, row, parsed.data);
+        return {};
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+const senderIdSchema = z.object({ serverId: z.string().uuid(), senderId: z.string().uuid() });
+
+export async function removeSenderAction(input: unknown): Promise<Result> {
+    const parsed = senderIdSchema.safeParse(input);
+    if (!parsed.success) return invalid(parsed.error);
+    try {
+        const { who, row } = await server(parsed.data.serverId);
+        await senders.removeSender(who, row, parsed.data.senderId);
+        return {};
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+export async function appMessagesAction(
+    input: unknown
+): Promise<{ error: string } | { items: records.SentMessage[]; next: string | null }> {
+    const parsed = records.messagesPageSchema.safeParse(input);
+    if (!parsed.success) return invalid(parsed.error);
+    try {
+        await server(parsed.data.serverId);
+        return await records.listMessages(parsed.data);
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+export async function appReceivedAction(
+    input: unknown
+): Promise<{ error: string } | { items: records.ReceivedEmail[]; next: string | null }> {
+    const parsed = records.receivedPageSchema.safeParse(input);
+    if (!parsed.success) return invalid(parsed.error);
+    try {
+        await server(parsed.data.serverId);
+        return await records.listReceived(parsed.data);
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+export async function suppressedAction(
+    input: unknown
+): Promise<{ error: string } | { items: records.SuppressedAddress[]; next: string | null }> {
+    const parsed = records.suppressedPageSchema.safeParse(input);
+    if (!parsed.success) return invalid(parsed.error);
+    try {
+        await server(parsed.data.serverId);
+        return await records.listSuppressed(parsed.data);
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+const suppressedSchema = z.object({
+    serverId: z.string().uuid(),
+    address: z.string().trim().toLowerCase().email().max(254),
+    suppressed: z.boolean()
+});
+
+/** Stop writing to an address, or write to it again. */
+export async function setSuppressedAction(input: unknown): Promise<Result> {
+    const parsed = suppressedSchema.safeParse(input);
+    if (!parsed.success) return invalid(parsed.error);
+    try {
+        const { who, row } = await server(parsed.data.serverId);
+        const { address, suppressed } = parsed.data;
+        await (suppressed ? records.suppress(row.id, address) : records.unsuppress(row.id, address));
+        await recordAudit({
+            actorId: who.id,
+            action: suppressed ? "mailserver.app.suppress" : "mailserver.app.unsuppress",
+            targetType: "mail-server",
+            targetId: row.id,
+            orgId: row.orgId ?? undefined
+        });
+        return {};
     } catch (error) {
         return failed(error);
     }

@@ -686,7 +686,7 @@
             "conflict": "The name answers with {answers}, not this server. Change the record at your DNS provider.",
             "propagatingHint": "The record is right. Public resolvers catch up within {minutes} min.",
             "waiting": "Create this record at your DNS provider. This card checks it every 30 seconds.",
-            "created": "Polaris created the record in Cloudflare.",
+            "created": "Polaris created the DNS record.",
             "notOverwritten": "A record for this name already points elsewhere, so Polaris left it alone.",
             "reference": "Open the API reference"
         },
@@ -834,7 +834,7 @@
             "run": "Check now",
             "running": "Checking...",
             "works": "This device reaches {host}. If the domain stops answering, it moves there by itself and stays signed in.",
-            "none": "This Polaris has no local name yet. It gets one once a deploy domain with a Cloudflare token is set up.",
+            "none": "This Polaris has no local name yet. It gets one once a deploy domain with a connected DNS account is set up.",
             "blocked": "This device could not reach {host}. If it is on the same network as Polaris, your router is refusing the name. In the router's DNS settings, do one of these, then check again:",
             "rebind": "Add {base} as an exception to DNS rebinding protection (also called rebind protection or private domains).",
             "record": "Or add a local DNS record: name {host}, address {ip}."
@@ -861,11 +861,11 @@
         },
         "records": {
             "title": "DNS records",
-            "description": "The zones this Polaris's Cloudflare token can edit. Check where a change has reached before relying on it.",
+            "description": "The domains in the DNS accounts this Polaris is connected to. Check where a change has reached before relying on it.",
             "zone": "Zone",
             "readFailed": "Could not read the zones",
             "emptyTitle": "No zone to edit",
-            "emptyDescription": "Connect a Cloudflare token that can edit DNS, and its zones appear here.",
+            "emptyDescription": "Connect the account that manages your domains' DNS, and they appear here.",
             "openIntegrations": "Open Integrations",
             "zonePlaceholder": "Pick a zone",
             "zoneSearch": "Search zones",
@@ -885,8 +885,8 @@
             "ok": "The records point at this server.",
             "propagating": "The records were repointed. Public resolvers may show the old address until their cached answer expires.",
             "problem": {
-                "noToken": "There is no Cloudflare token to update the records with. Connect one under <link>Integrations</link>.",
-                "api": "Cloudflare could not be read: {detail}",
+                "noToken": "There is no DNS account to update the records with. Connect one under <link>Integrations</link>.",
+                "api": "The DNS account could not be read: {detail}",
                 "conflict": "These names point at an address Polaris did not write, so they were left alone: {detail}",
                 "failed": "Some records could not be updated: {detail}",
                 "unreached": "Public resolvers still answer another address after the record's TTL. Check the records below.",
@@ -921,13 +921,37 @@
             "description": "One certificate for every address under your deploy domain, so a new or unused one opens without a security warning.",
             "covered": "Every address under {base} has a trusted certificate, valid until {when}.",
             "problem": {
-                "noDnsAccess": "Addresses under {base} with nothing deployed show a security warning. Covering them takes DNS access to the domain: connect a Cloudflare token that can edit its DNS.",
-                "orderFailed": "The certificate for {base} could not be issued. Check that the Cloudflare token can edit this domain's DNS, then try again.",
+                "noDnsAccess": "Addresses under {base} with nothing deployed show a security warning. Covering them takes DNS access to the domain: connect the account that manages its DNS.",
+                "orderFailed": "The certificate for {base} could not be issued. Check that the connected DNS account can edit this domain, then try again.",
                 "pending": "The certificate for {base} has not been issued yet."
             },
-            "connect": "Connect Cloudflare",
+            "connect": "Connect DNS",
             "issue": "Issue now",
             "issuing": "Issuing..."
+        },
+        "certHistory": {
+            "title": "History",
+            "description": "Every time a wildcard certificate was requested. Kept for a year.",
+            "search": "Domain",
+            "certificate": "Certificate",
+            "result": "Result",
+            "when": "Date",
+            "noMatch": "No certificate matches.",
+            "empty": "No wildcard certificate has been requested yet.",
+            "validUntil": "Valid until {when}",
+            "status": {
+                "running": "In progress",
+                "issued": "Issued",
+                "failed": "Failed",
+                "cut": "Interrupted"
+            },
+            "steps": {
+                "asked": "Requested from the certificate authority",
+                "published": "Proof added to DNS at {name}",
+                "removed": "Proof removed from {name}"
+            },
+            "done": "Certificate received",
+            "cutHint": "Polaris restarted before it finished. It is requested again on its own."
         },
         "backup": {
             "title": "Backup access",
@@ -1116,8 +1140,8 @@
                 "published": "IPv6 visitors reach this server directly at {address}.",
                 "checking": "This server has the IPv6 address {address}. It is published once a check from outside gets in.",
                 "blocked": "This server has the IPv6 address {address}, but a check from outside could not get in, so it is not published. The router may block incoming IPv6.",
-                "noCloudflare": "This server has the IPv6 address {address}. Polaris publishes it only for domains managed in Cloudflare; connect Cloudflare under Integrations.",
-                "failed": "Cloudflare refused the IPv6 records for {address}. Polaris tries again on the next check."
+                "noCloudflare": "This server has the IPv6 address {address}. Polaris publishes it once the account that manages your domain's DNS is connected under Integrations.",
+                "failed": "The IPv6 records for {address} were refused. Polaris tries again on the next check."
             }
         },
         "cloud": {
@@ -1692,7 +1716,7 @@
             "noPublicIp": "Polaris could not detect this server's public IP.",
             "yourPublicIp": "your public IP",
             "gameNote": "Covers every {game} server, so each one costs no DNS record.",
-            "createOnCloudflare": "Create them on Cloudflare",
+            "createAt": "Create them at {provider}",
             "createForMe": "Create them for me",
             "conflicts": "These records already exist and point somewhere else. Polaris left them alone - replacing one takes whatever answers on it today offline.",
             "unknownAddress": "unknown address",
@@ -2820,6 +2844,10 @@
                         "help": "MyInstants hands out production keys on request; the API page says how to ask."
                     }
                 }
+            },
+            "dnsAccounts": {
+                "summary": "Create DNS records at DigitalOcean, Hetzner, Porkbun, Route 53 or Vercel.",
+                "description": "Polaris writes the records of the domains in these accounts itself: addresses, certificates, mail and game servers."
             }
         },
         "applePush": {
@@ -3074,6 +3102,10 @@
             "channels": {
                 "title": "Channels",
                 "description": "WhatsApp, Telegram, Slack and other channels alerts go out through."
+            },
+            "outbound": {
+                "title": "Outbound connections",
+                "description": "What Polaris connects to outside your network, and cutting it off."
             }
         },
         "groups": {
@@ -4802,7 +4834,8 @@
             "enforcedHint": "Password sign-in is refused for these domains. Platform administrators keep their password.",
             "cancel": "Cancel",
             "save": "Save",
-            "saving": "Saving..."
+            "saving": "Saving...",
+            "mapGroups": "Groups attribute"
         },
         "card": {
             "verified": "Active",
@@ -4837,6 +4870,26 @@
             "notFound": "This provider no longer exists. Reload the page.",
             "invalid": "Check the highlighted fields.",
             "failed": "That did not go through. Try again in a moment."
+        },
+        "groups": {
+            "title": "Access by group",
+            "hint": "Applied each time somebody signs in: joining a group gives its access, leaving it takes that away. People you added by hand keep what you gave them.",
+            "setAttribute": "Set the attribute",
+            "noAttribute": "Name the attribute your provider lists groups in to use this.",
+            "loadFailed": "The groups could not be read. Reload the page.",
+            "group": "Group at the provider",
+            "place": "Organization",
+            "placeSearch": "Search organizations",
+            "polaris": "Polaris itself",
+            "role": "Role",
+            "team": "Team",
+            "noTeam": "No team",
+            "add": "Add group",
+            "remove": "Remove {group}",
+            "saved": "Groups saved. They apply at each person's next sign-in.",
+            "gone": "That role or team no longer exists. Pick another.",
+            "last": "Groups in the last sign-in, {when}:",
+            "lastNone": "The last sign-in, {when}, carried no groups. Check the attribute's name."
         }
     },
     "images": {
@@ -4965,7 +5018,7 @@
         "some": "Only chosen",
         "none": "Nothing chosen: they reach nothing here.",
         "search": {
-                "places": "Add a place...",
+            "places": "Add a place...",
             "deploy": "Add a project...",
             "analytics": "Add a site...",
             "notes": "Add a notebook..."
@@ -4978,14 +5031,26 @@
         "failed": "That did not work. Try again.",
         "modeLabel": "{app} limit",
         "apps": {
-                "places": "Places",
+            "places": "Places",
             "deploy": "Deploy",
             "analytics": "Analytics",
             "notes": "Notes"
         },
         "features": {
-                "places": { "view": "View", "live": "Live cameras", "recordings": "Events and recordings", "control": "Operate devices", "edit": "Devices, rooms and automations", "manage": "Place settings and sharing" },
-            "deploy": { "view": "View", "export": "Logs and downloads", "edit": "Deploy and configure", "manage": "Settings, members, delete" },
+            "places": {
+                "view": "View",
+                "live": "Live cameras",
+                "recordings": "Events and recordings",
+                "control": "Operate devices",
+                "edit": "Devices, rooms and automations",
+                "manage": "Place settings and sharing"
+            },
+            "deploy": {
+                "view": "View",
+                "export": "Logs and downloads",
+                "edit": "Deploy and configure",
+                "manage": "Settings, members, delete"
+            },
             "analytics": {
                 "view": "View",
                 "export": "Export",
@@ -4998,6 +5063,120 @@
                 "edit": "Write and delete notes",
                 "manage": "Share and administer"
             }
+        }
+    },
+    "dnsAccounts": {
+        "provider": "Provider",
+        "pick": "Choose where your domains are managed",
+        "token": "API token",
+        "key": "Access key",
+        "secret": "Secret key",
+        "create": "Create it at {provider}",
+        "connected": "{count, plural, one {Connected. It manages # domain.} other {Connected. It manages # domains.}}",
+        "hint": {
+            "digitalocean": "A token that can read and write domains.",
+            "hetzner": "An API token with read and write access, from the project that holds your DNS zones.",
+            "porkbun": "Each domain also needs API access turned on in its own settings there.",
+            "route53": "Keys of a user who can list your hosted zones, and list and change their records.",
+            "vercel": "A token for the account or team that has the domains."
+        },
+        "errors": {
+            "incomplete": "Choose a provider and paste its key",
+            "noDomains": "That key works, but it reaches no domain. Check which project, team or permissions it was created with.",
+            "failed": "That did not work. Try again in a moment."
+        }
+    },
+    "outbound": {
+        "title": "Outbound connections",
+        "description": "What Polaris connects to outside your network. Cut one off and what uses it stops working.",
+        "search": "Search addresses",
+        "filter": "Which connections",
+        "all": "All",
+        "cutOff": "Cut off",
+        "empty": "Nothing yet. Connections appear here within a minute.",
+        "noMatch": "No connections match.",
+        "broughtIn": "From something connected, typed or installed here",
+        "isCutOff": "cut off",
+        "allow": "Allow {host}",
+        "more": "Load more",
+        "retry": "Try again",
+        "limits": "Your services and other servers are not included, nor are addresses typed as numbers. An address not used for 90 days leaves the list.",
+        "loadFailed": "Could not read the connections",
+        "saveFailed": "Could not change this connection",
+        "purposes": {
+            "updates": "Updates, the app store and code on GitHub",
+            "images": "Container images",
+            "packages": "Packages for tools and skills",
+            "passwords": "Checking passwords against known leaks",
+            "location": "Where an address is",
+            "weather": "Weather",
+            "maps": "Maps and place search",
+            "domains": "Checking domains",
+            "attackers": "The list of Tor exits",
+            "models": "The catalog of AI models",
+            "speed": "Speed tests",
+            "push": "Notifications to phones and browsers"
+        }
+    },
+    "secondPerson": {
+        "title": "Ask a second administrator",
+        "hint": "Lowering a security setting, adding or removing an administrator and deleting an account wait until another administrator approves.",
+        "on": "On",
+        "off": "Off",
+        "hours": {
+            "label": "Requests expire after",
+            "value": "{days, plural, one {# day} other {# days}}"
+        },
+        "nobody": "No other administrator can approve right now.",
+        "waiting": "Waiting for approval",
+        "nothing": "Nothing is waiting.",
+        "recent": "Recent answers",
+        "by": "Asked by {name}",
+        "byYou": "You asked",
+        "expires": "Expires",
+        "fromTo": "{from} -> {to}",
+        "approve": "Approve",
+        "reject": "Reject",
+        "withdraw": "Withdraw",
+        "asked": "Another administrator has to approve this. They have been told, and it takes effect when one does.",
+        "alreadyAsked": "You already asked for this. It is waiting for another administrator.",
+        "when": {
+            "immediate": "Immediately",
+            "quiet": "At the quietest hour",
+            "daily": "Every day at a set time",
+            "off": "Only tell me"
+        },
+        "status": {
+            "pending": "Waiting",
+            "approved": "Approved by {name}",
+            "rejected": "Rejected by {name}",
+            "withdrawn": "Withdrawn by {name}",
+            "outdated": "Not applied: it had changed since it was asked",
+            "failed": "Approved by {name}, but it could not be applied",
+            "expired": "Expired"
+        },
+        "errors": {
+            "needSecond": "Another administrator has to exist first. One added or whose access was reset in the last day does not count yet.",
+            "nobodyYet": "Nobody can approve this yet: the other administrators were suspended or had their access reset. Try again in {hours, plural, one {# hour} other {# hours}}.",
+            "viewingAs": "Stop viewing as another account first.",
+            "own": "Somebody else has to approve what you asked for.",
+            "tooRecent": "Your administrator access is new or was reset in the last day, so you cannot approve this yet.",
+            "decided": "This was already answered or has expired.",
+            "outdated": "This changed after it was asked, so it was not applied. It has to be asked for again.",
+            "gone": "That account no longer exists.",
+            "tooMany": "You have too many requests waiting. Withdraw one first.",
+            "failed": "It could not be applied. Nothing was changed; ask for it again."
+        },
+        "kinds": {
+            "signIn": "Lower the sign-in rules",
+            "profile": "Lower the security profile",
+            "sessions": "Loosen the session limits",
+            "autoUpdate": "Turn off automatic updates",
+            "fixes": "Make security fixes wait longer",
+            "secondPerson": "Change the second administrator rule",
+            "promote": "Make {account} an administrator",
+            "demote": "Remove {account} as an administrator",
+            "delete": "Delete the account {account}"
         }
     }
 }

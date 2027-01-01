@@ -67,6 +67,7 @@ import { overlapsFootprints } from "../../../engine/shooter/world/arrival-placem
 import { bryantParkLawn } from "./landmarks.js";
 import { BODY_SPECS } from "./cars.js";
 import { GameMenu } from "../../../engine/shooter/ui/game-menu.js";
+import { MatchLobby } from "../../../engine/shooter/ui/match-lobby.js";
 import { bindings, canonical, keyLabel } from "../../../engine/shooter/input/keybindings.js";
 import { installBrowserGuards } from "./browser-defaults.js";
 import { startRenderer } from "./graphics-start.js";
@@ -374,6 +375,7 @@ async function initApp() {
     }
     let gameMenu = null;
     let startScreen = null;
+    let lobby = null;
     soundButton?.addEventListener("click", () => audioSystem.setEnabled(!audioSystem.enabled));
     updateSoundButton();
     // pagehide also covers navigation away on mobile; preserve the context across back-forward cache restores.
@@ -909,6 +911,7 @@ async function initApp() {
         cameraSystem,
         trafficSystem,
         remotePlayers,
+        markers: () => shooter.mapMarkers(),
         allBlocks: cityBlocks.allBlocks,
         onToggle: (open) => {
             controllerManager.resetInput();
@@ -959,6 +962,7 @@ async function initApp() {
         blocked: () =>
             !playing ||
             startScreen?.isOpen ||
+            lobby?.isOpen ||
             mapSystem.isFullMapOpen ||
             (supportsPopover && document.querySelector(".popover:popover-open") !== null),
         onOpenChange: setPaused,
@@ -990,7 +994,7 @@ async function initApp() {
     cameraSystem.onLockLost = () => gameMenu.openFromLockLoss();
     // The mouse is captured for on-foot look only while nothing else on screen needs the pointer
     cameraSystem.lockAllowed = () =>
-        playing && !paused && !startScreen?.isOpen && !mapSystem.isFullMapOpen;
+        playing && !paused && !startScreen?.isOpen && !lobby?.isOpen && !mapSystem.isFullMapOpen;
     // Before anything moves, the reader picks how they play (start-screen.js); it opens once the city is on screen
     // A phone paired from the start screen is one more gamepad (phone-pad.js)
     const phonePad = new PhonePad();
@@ -998,7 +1002,7 @@ async function initApp() {
     gamepadControls.remote = tvRemote;
     tvRemote.name = () => t("start.tvRemote");
     tvRemote.context = () => ({
-        menu: Boolean(startScreen?.isOpen || gameMenu.isOpen),
+        menu: Boolean(startScreen?.isOpen || lobby?.isOpen || gameMenu.isOpen),
         mode: controllerManager.activeMode,
         use: canUse()
     });
@@ -1010,6 +1014,8 @@ async function initApp() {
     }
     // Back: out of the map, one page back in a menu, or the menu itself. False on the first start screen: leave
     tvRemote.onSystemKey = (key) => {
+        // Nothing is behind the match screen: Back stays on it
+        if (lobby?.isOpen) return true;
         if (startScreen?.isOpen) {
             if (startScreen.view === "main") return false;
             startScreen.goBack();
@@ -1043,7 +1049,15 @@ async function initApp() {
         gamepad: () => gamepadControls,
         phone: phonePad,
         rooms: { state: roomsState, open: openRooms, onChange: onRoomsChange },
-        onOpenChange: setPaused,
+        onOpenChange: (open) => {
+            // The first time the way to play is chosen, the match is picked next
+            if (!open && !lobbyShown) {
+                lobbyShown = true;
+                lobby.open();
+                return;
+            }
+            setPaused(open);
+        },
         // On a TV there is no keyboard to pick with: the QR is the first thing shown
         firstView: () => (onTv() ? "phone" : "main"),
         onChoose: (choice) => {
@@ -1051,7 +1065,25 @@ async function initApp() {
             document.body.dataset.input = choice === "phone" ? "gamepad" : choice;
         }
     });
-    gamepadControls.callbacks.startScreen = startScreen;
+    let lobbyShown = false;
+    lobby = new MatchLobby({ onStart: (settings) => shooter.startMatch(settings), onOpenChange: setPaused });
+    gameMenu.lobby = lobby;
+    shooter.onMatchEnd = (result) => {
+        gameMenu.close();
+        lobby.open(result);
+    };
+    // A gamepad drives whichever of the two screens is up
+    const front = () => (lobby.isOpen ? lobby : startScreen);
+    gamepadControls.callbacks.startScreen = {
+        get isOpen() {
+            return lobby.isOpen || startScreen.isOpen;
+        },
+        move: (step) => front().move(step),
+        activate: () => front().activate(),
+        adjust: (step) => front().adjust(step),
+        goBack: () => front().goBack(),
+        close: () => front().close()
+    };
 
     // Text drawn by code follows the reader's language too (the page's own text is translated by i18n.js)
     function renderTexts() {

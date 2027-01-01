@@ -50,6 +50,24 @@ describe("waiting for a release to come up", () => {
         expect(result).toEqual({ ok: false, reason: expect.stringContaining("exit code 1") });
     });
 
+    it("waits as long as the service says it needs", async () => {
+        const starting = container({
+            Status: "running",
+            StartedAt: "2026-09-10T10:00:00Z",
+            Health: { Status: "starting" }
+        });
+        const plan = { healthcheck: { test: ["CMD", "true"], intervalSeconds: 1, retries: 1 } };
+        const usual = await waitUntilServing(context([starting]), "web", plan, fakeClock());
+        const patient = await waitUntilServing(
+            context([starting]),
+            "web",
+            { ...plan, awaitMs: 1_200_000 },
+            fakeClock()
+        );
+        expect(usual).toMatchObject({ ok: false });
+        expect(patient).toEqual({ ok: false, reason: expect.stringContaining("1200 seconds") });
+    });
+
     it("fails one that keeps restarting", async () => {
         const started = "2026-09-10T10:00:00Z";
         const result = await waitUntilServing(

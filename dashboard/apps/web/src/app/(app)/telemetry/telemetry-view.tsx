@@ -9,6 +9,12 @@
  * the heading, the section rail and the search bar never wait on the database.
  */
 
+import { IssueLinks } from "./issue-links";
+import { errorExcerpt } from "@/lib/polar/excerpt";
+import { AskPolarButton } from "@/components/polar/ask-polar-button";
+import { InboundView } from "./inbound-settings";
+import { MergedIssues } from "./merged-issues";
+import { GroupingRulesView } from "./grouping";
 import { issueDepartures } from "./issue-departures";
 import Link from "next/link";
 import * as paths from "./paths";
@@ -20,6 +26,10 @@ import { runAction } from "@/lib/run-action";
 import { IssueStream } from "./issue-stream";
 import { ProjectsGrid } from "./projects-grid";
 import { AlertRules } from "./alert-rules";
+import { otlpEndpointFor } from "@/lib/telemetry/traces";
+import { ReleasesScreen } from "./releases";
+import { TraceList, TraceView } from "./traces";
+import { MetricExplorer, MetricsHome } from "./metrics";
 import { ReporterRules } from "./reporter-rules";
 import { IssueActivity } from "./issue-activity";
 import { useCursorList } from "./use-cursor-list";
@@ -32,7 +42,7 @@ import type { PickedPerson } from "@/components/people-picker";
 import { AssignDialog, CreateTaskDialog } from "./issue-dialogs";
 import { EventStream, EventView, ReleaseList } from "./event-stream";
 import { PerformanceList, RouteView } from "./performance";
-import { useDebounced } from "./use-debounced";
+import { useDebounced } from "@/components/use-debounced";
 import { readSnapshot, writeSnapshot } from "@/lib/snapshot-cache";
 import {
     IGNORE_COUNTS,
@@ -457,9 +467,43 @@ export function TelemetryView({
                                 hrefFor={(routeId) => paths.projectHref(projectId, "performance", routeId)}
                             />
                         ))}
+                    {open === "traces" &&
+                        (itemId ? (
+                            <TraceView
+                                projectId={projectId}
+                                traceId={itemId}
+                                backHref={paths.projectHref(projectId, "traces")}
+                                eventHref={(eventId) => paths.projectHref(projectId, "events", eventId)}
+                            />
+                        ) : (
+                            <TraceList
+                                projectId={projectId}
+                                readOnly={readOnly || !project}
+                                hrefFor={(traceId) => paths.projectHref(projectId, "traces", traceId)}
+                                clientHref={paths.projectHref(projectId, "client")}
+                            />
+                        ))}
+                    {open === "metrics" &&
+                        (itemId ? (
+                            <MetricExplorer
+                                projectId={projectId}
+                                name={itemId}
+                                readOnly={readOnly || !project}
+                                backHref={paths.projectHref(projectId, "metrics")}
+                            />
+                        ) : (
+                            <MetricsHome
+                                projectId={projectId}
+                                readOnly={readOnly || !project}
+                                hrefFor={(metric) => paths.projectHref(projectId, "metrics", metric)}
+                                clientHref={paths.projectHref(projectId, "client")}
+                            />
+                        ))}
                     {open === "releases" && (
-                        <ReleaseList
+                        <ReleasesScreen
                             projectId={projectId}
+                            project={project}
+                            readOnly={readOnly || !project}
                             issuesHref={(release) =>
                                 searchHref(
                                     paths.projectHref(projectId),
@@ -486,6 +530,8 @@ export function TelemetryView({
                         open !== "issues" &&
                         open !== "events" &&
                         open !== "performance" &&
+                        open !== "traces" &&
+                        open !== "metrics" &&
                         open !== "releases" &&
                         open !== "environments" && (
                         <div className="flex flex-col gap-3" aria-busy="true">
@@ -495,6 +541,8 @@ export function TelemetryView({
                     )}
                     {project && !readOnly && open === "client" && <ProjectAddress project={project} onDone={load} />}
                     {project && !readOnly && open === "reporters" && <ReporterRules project={project} onDone={load} />}
+                    {project && !readOnly && open === "grouping" && <GroupingRulesView projectId={project.id} />}
+                    {project && !readOnly && open === "inbound" && <InboundView projectId={project.id} />}
                     {project && !readOnly && open === "alerts" && (
                         <AlertRules projectId={project.id} />
                     )}
@@ -581,12 +629,15 @@ function IssueScreen({
     const locale = useLocale();
     const router = useRouter();
     const [issue, setIssue] = useState<actions.OpenIssue | null>(null);
+    const [repositories, setRepositories] = useState<readonly string[]>([]);
     const [error, setError] = useState("");
     const [removing, setRemoving] = useState(false);
     const [assigning, setAssigning] = useState(false);
     const [tasking, setTasking] = useState(false);
     const [tab, setTab] = useState<"latest" | "events">("latest");
     const [version, setVersion] = useState(0);
+    /** Moved to read the issue again, after its events were split off. */
+    const [round, setRound] = useState(0);
 
     useEffect(() => {
         let live = true;
@@ -595,11 +646,12 @@ function IssueScreen({
             if (!live || !result) return;
             if (result.error) setError(result.error);
             setIssue(result.issue ?? null);
+            setRepositories(result.repositories ?? []);
         });
         return () => {
             live = false;
         };
-    }, [projectId, issueId]);
+    }, [projectId, issueId, round]);
 
     /** Show the change now, and put it back if the server says no. */
     const change = async (
@@ -767,6 +819,24 @@ function IssueScreen({
                         <UserPlus className="size-4" />
                         <span className="max-w-32 truncate">{issue.assignee?.name ?? t("menu.assign")}</span>
                     </Button>
+                    <AskPolarButton
+                        variant="ghost"
+                        label={t(repositories.length > 0 ? "issue.fixWithPolar" : "issue.askPolar")}
+                        question={
+                            repositories.length > 0
+                                ? t("issue.fixQuestion", { repository: repositories.join(", ") })
+                                : t("issue.polarQuestion")
+                        }
+                        quote={() =>
+                            errorExcerpt({
+                                title: issue.title,
+                                culprit: issue.culprit,
+                                release: issue.latest?.release,
+                                environment: issue.latest?.environment,
+                                frames: issue.latest?.frames ?? []
+                            })
+                        }
+                    />
                     {mayTask && (
                         <Button size="sm" variant="ghost" onClick={() => setTasking(true)}>
                             <ListTodo className="size-4" />
@@ -824,7 +894,13 @@ function IssueScreen({
             </div>
             {tab === "latest" ? (
                 issue.latest ? (
-                    <EventPanel event={issue.latest} kept={issue.kept} />
+                    <EventPanel
+                        event={issue.latest}
+                        projectId={projectId}
+                        issueId={issueId}
+                        kept={issue.kept}
+                        releasesHref={paths.projectHref(projectId, "releases")}
+                    />
                 ) : (
                     <p className="rounded-lg border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground">
                         {t("issue.pruned")}
@@ -837,6 +913,37 @@ function IssueScreen({
                     hrefFor={(event) => paths.projectHref(projectId, "events", event.id)}
                 />
             )}
+
+            <IssueLinks
+                projectId={projectId}
+                issueId={issueId}
+                readOnly={readOnly}
+                title={issue.title}
+                body={() =>
+                    [
+                        `${window.location.href}`,
+                        "",
+                        issue.culprit,
+                        "```",
+                        ...(issue.latest?.frames ?? [])
+                            .slice(-10)
+                            .reverse()
+                            .map((frame) => `${frame.function || "<anonymous>"} (${frame.file}:${frame.line ?? "?"})`),
+                        "```"
+                    ].join("\n")
+                }
+            />
+
+            <MergedIssues
+                projectId={projectId}
+                issueId={issueId}
+                readOnly={readOnly}
+                onChanged={() => {
+                    setRound((value) => value + 1);
+                    setVersion((value) => value + 1);
+                    void onChanged();
+                }}
+            />
 
             <IssueActivity projectId={projectId} issueId={issueId} viewer={viewer} version={version} />
 
@@ -1014,6 +1121,7 @@ function ProjectAddress({
     const [removing, setRemoving] = useState(false);
 
     useEffect(() => setDsn(project.dsn), [project.dsn]);
+    const otlp = otlpEndpointFor(dsn);
 
     return (
         <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-3">
@@ -1061,6 +1169,14 @@ function ProjectAddress({
             <p className="text-xs text-muted-foreground">
                 {t("client.hint", { days: project.retentionDays })}
             </p>
+            <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+                <span className="text-xs font-medium text-muted-foreground">{t("client.tracesTo")}</span>
+                <code className="min-w-0 flex-1 basis-64 truncate rounded bg-muted px-2 py-1 font-mono text-xs" title={otlp}>
+                    {otlp}
+                </code>
+                <CopyButton value={otlp} label={t("client.copy")} />
+            </div>
+            <p className="text-xs text-muted-foreground">{t("client.tracesHint")}</p>
             <a
                 href={publicDocHref(locale, "telemetry")}
                 target="_blank"

@@ -171,7 +171,9 @@ describe("a shared telemetry project", () => {
         expect(data?.projects[0]?.rules.allowedCidrs).toEqual([]);
         expect(data?.hasReleases).toBe(false);
         expect(await actions.openIssueAction(PROJECT, "i1")).toEqual({
-            issue: { id: "i1", assignee: null, resolvedInRelease: null }
+            issue: { id: "i1", assignee: null, resolvedInRelease: null },
+            // Not where the code is: that was never shared.
+            repositories: []
         });
     });
 

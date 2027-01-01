@@ -89,6 +89,7 @@ const KNOWN: Record<string, { count: number; why: string }> = {
         count: 1,
         why: "quick-add of sub-work inside one task, the task-app standard"
     },
+    "web/src/app/(app)/apps/deploy/settings/app-flag-dialog.tsx": { count: 3, why: "the conditions, rules and variants of the one flag its dialog edits" },
     "web/src/components/rule-list-input.tsx": { count: 1, why: "a multi-value form field" },
     "web/src/components/rules/chip-list.tsx": { count: 1, why: "a multi-value form field" },
     "web/src/components/polar/menu/mention-fields.tsx": {
