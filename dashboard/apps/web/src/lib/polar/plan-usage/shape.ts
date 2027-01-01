@@ -11,7 +11,9 @@ export const PLAN_PROVIDERS = [
     "opencode-go",
     "copilot",
     "deepseek",
-    "mistral"
+    "mistral",
+    "glm",
+    "kimi"
 ] as const;
 export type PlanProvider = (typeof PLAN_PROVIDERS)[number];
 
@@ -106,7 +108,9 @@ export const PLAN_PROVIDER_NAMES: Readonly<Record<PlanProvider, string>> = {
     "opencode-go": "OpenCode Go", // i18n-ignore: product name
     copilot: "GitHub Copilot", // i18n-ignore: product name
     deepseek: "DeepSeek", // i18n-ignore: product name
-    mistral: "Mistral" // i18n-ignore: product name
+    mistral: "Mistral", // i18n-ignore: product name
+    glm: "GLM Coding Plan", // i18n-ignore: product name
+    kimi: "Kimi Code" // i18n-ignore: product name
 };
 
 /** The logo slug of each provider. */
@@ -116,8 +120,13 @@ export const PLAN_PROVIDER_LOGOS: Readonly<Record<PlanProvider, string>> = {
     "opencode-go": "opencode",
     copilot: "github-copilot",
     deepseek: "deepseek",
-    mistral: "mistral"
+    mistral: "mistral",
+    glm: "zai-coding-plan",
+    kimi: "kimi-code-plan-global"
 };
+
+/** The label of a window that counts tool calls and not the models' own use. */
+export const TOOLS_LABEL = "MCP";
 
 export const windowKey = (window: Pick<PlanWindow, "kind" | "label">): string =>
     window.label ? `${window.kind}:${window.label}` : window.kind;
@@ -166,8 +175,13 @@ export function tightestWindow(windows: readonly PlanWindow[], now: number): Pla
     let found: PlanWindow | null = null;
     for (const raw of windows) {
         const window = liveWindow(raw, now);
-        // A single model's allowance does not stop the others.
-        if (window.kind === "model-weekly" || window.usedPercent === null) continue;
+        // A single model's allowance, or the tools', does not stop the others.
+        if (
+            window.kind === "model-weekly" ||
+            window.label === TOOLS_LABEL ||
+            window.usedPercent === null
+        )
+            continue;
         if (!found || window.usedPercent > (found.usedPercent ?? 0)) found = window;
     }
     return found;

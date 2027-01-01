@@ -80,7 +80,7 @@ export interface UsageCredential {
     readonly secret: string;
     /** OpenCode's workspace. */
     readonly orgId?: string | null;
-    /** A GitHub Enterprise domain for Copilot. */
+    /** A GitHub Enterprise domain for Copilot; the region's host for GLM and Kimi. */
     readonly domain?: string | null;
 }
 
@@ -164,6 +164,18 @@ function callFor(credential: UsageCredential): Call | null {
                 url: MISTRAL_BUDGET_URL,
                 headers: bearer(secret),
                 parse: parse.parseMistralBudget
+            };
+        case "glm":
+            return {
+                url: `https://${credential.domain ?? "api.z.ai"}/api/monitor/usage/quota/limit`,
+                headers: bearer(secret),
+                parse: parse.parseGlmQuota
+            };
+        case "kimi":
+            return {
+                url: `https://${credential.domain ?? "api.kimi.ai"}/coding/v1/usages`,
+                headers: bearer(secret),
+                parse: parse.parseKimiUsage
             };
     }
 }

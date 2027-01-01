@@ -7,7 +7,7 @@
  */
 
 import { z } from "zod";
-import type * as shape from "./shape";
+import * as shape from "./shape";
 
 export type Parsed = Pick<
     shape.PlanReading,
@@ -466,4 +466,105 @@ export function parseMistralBudget(json: unknown): Parsed | null {
             ? window("monthly", null, budget.usage_percentage, budget.reset_at)
             : null;
     return { ...NOTHING, windows: kept([monthly]) };
+}
+
+/** How full a count is, from what was used or what is left. */
+function filled(
+    limit: number | null | undefined,
+    used: number | null | undefined,
+    left: number | null | undefined
+): number | null {
+    if (typeof limit !== "number" || limit <= 0) return null;
+    if (typeof used === "number") return (used / limit) * 100;
+    return typeof left === "number" ? ((limit - left) / limit) * 100 : null;
+}
+
+const glmSchema = z.object({
+    data: z.object({
+        level: text,
+        planName: text,
+        limits: z
+            .array(
+                loose(
+                    z.object({
+                        type: text,
+                        unit: amount,
+                        number: amount,
+                        percentage: amount,
+                        usage: amount,
+                        currentValue: amount,
+                        remaining: amount,
+                        nextResetTime: z.unknown()
+                    })
+                )
+            )
+            .max(20)
+    })
+});
+
+/** Z.AI numbers a window's unit (day, hour, minute, week): the minutes in each. */
+const GLM_UNIT_MINUTES: Readonly<Record<number, number>> = { 1: 1440, 3: 60, 5: 1, 6: 10_080 };
+
+/** The Z.AI and BigModel coding plans: `GET /api/monitor/usage/quota/limit`. */
+export function parseGlmQuota(json: unknown): Parsed | null {
+    const parsed = glmSchema.safeParse(json);
+    if (!parsed.success) return null;
+    const { limits, planName, level } = parsed.data.data;
+    const windows = kept(
+        limits.map((row) => {
+            if (!row) return null;
+            // `usage` is the whole allowance, `currentValue` what is spent of it.
+            const used = filled(row.usage, row.currentValue, row.remaining) ?? row.percentage;
+            if (row.type === "TIME_LIMIT")
+                return window("monthly", shape.TOOLS_LABEL, used, row.nextResetTime);
+            if (row.type !== "TOKENS_LIMIT" && row.type !== "CREDIT_LIMIT") return null;
+            const minutes = (GLM_UNIT_MINUTES[row.unit ?? 0] ?? 0) * (row.number ?? 0);
+            if (minutes <= 0) return null;
+            return window(minutes < 1440 ? "session" : "weekly", null, used, row.nextResetTime);
+        })
+    );
+    return { ...NOTHING, windows, plan: planName ?? level ?? null };
+}
+
+const kimiCount = z.object({
+    limit: amount,
+    used: amount,
+    remaining: amount,
+    resetTime: z.unknown()
+});
+const kimiSchema = z
+    .object({
+        usage: loose(kimiCount),
+        limits: loose(
+            z
+                .array(
+                    loose(
+                        z.object({
+                            window: loose(z.object({ duration: amount, timeUnit: text })),
+                            detail: loose(kimiCount)
+                        })
+                    )
+                )
+                .max(20)
+        )
+    })
+    .refine((value) => value.usage != null || value.limits != null);
+
+/** Kimi Code: `GET /coding/v1/usages`. Its weekly count, on the plans that have
+ *  one, and the 5-hour window. */
+export function parseKimiUsage(json: unknown): Parsed | null {
+    const parsed = kimiSchema.safeParse(json);
+    if (!parsed.success) return null;
+    const { usage, limits } = parsed.data;
+    const session = limits?.find(
+        (row) => row?.window?.timeUnit === "TIME_UNIT_MINUTE" && row.window.duration === 300
+    )?.detail;
+    const read = (
+        kind: shape.PlanWindowKind,
+        count: z.infer<typeof kimiCount> | null | undefined
+    ) =>
+        count
+            ? window(kind, null, filled(count.limit, count.used, count.remaining), count.resetTime)
+            : null;
+    return { ...NOTHING, windows: kept([read("session", session), read("weekly", usage)]) };
 }

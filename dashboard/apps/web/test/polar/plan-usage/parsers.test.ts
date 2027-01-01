@@ -6,6 +6,49 @@ import { promotionsFor } from "@/lib/polar/plan-usage/promotions";
 const RESET = "2027-01-01T12:00:00Z";
 
 describe("provider answers", () => {
+    it("reads the GLM coding plan, and its tool calls never count as the plan's limit", () => {
+        const reset = 1_798_800_000_000;
+        const parsed = parsers.parseGlmQuota({
+            code: 200,
+            success: true,
+            data: {
+                level: "pro",
+                limits: [
+                    { type: "TOKENS_LIMIT", unit: 3, number: 5, percentage: 12, nextResetTime: reset },
+                    { type: "TOKENS_LIMIT", unit: 6, number: 1, percentage: 40 },
+                    { type: "TIME_LIMIT", unit: 5, number: 1, usage: 1000, currentValue: 950, percentage: 95 },
+                    { type: "SOMETHING_NEW", percentage: 99 }
+                ]
+            }
+        })!;
+        expect(parsed.windows.map((each) => [each.kind, each.label, each.usedPercent])).toEqual([
+            ["session", null, 12],
+            ["weekly", null, 40],
+            ["monthly", shape.TOOLS_LABEL, 95]
+        ]);
+        expect(parsed.windows[0]!.resetsAt).toBe(reset);
+        expect(parsed.plan).toBe("pro");
+        expect(shape.tightestWindow(parsed.windows, 0)?.kind).toBe("weekly");
+        // A refusal inside a 200 is not a plan with nothing used.
+        expect(parsers.parseGlmQuota({ code: 1001, success: false, msg: "no" })).toBeNull();
+    });
+
+    it("reads Kimi Code's counts, written as text, with or without the weekly one", () => {
+        const limits = [
+            {
+                window: { duration: 300, timeUnit: "TIME_UNIT_MINUTE" },
+                detail: { limit: "200", remaining: "50", resetTime: RESET }
+            }
+        ];
+        const usage = { limit: "2000", used: "500", resetTime: RESET };
+        expect(parsers.parseKimiUsage({ usage, limits })!.windows).toEqual([
+            { kind: "session", label: null, usedPercent: 75, resetsAt: Date.parse(RESET) },
+            { kind: "weekly", label: null, usedPercent: 25, resetsAt: Date.parse(RESET) }
+        ]);
+        expect(parsers.parseKimiUsage({ limits })!.windows).toHaveLength(1);
+        expect(parsers.parseKimiUsage({ error: "no" })).toBeNull();
+    });
+
     it("reads Claude's windows, model weeklies and extra usage", () => {
         const parsed = parsers.parseClaudeUsage({
             five_hour: { utilization: 42, resets_at: RESET },

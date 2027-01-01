@@ -37,19 +37,28 @@ export interface PlanAccountRef {
     readonly credential: () => Promise<UsageCredential | "signed-out" | "unreachable">;
 }
 
-/** Key slugs read with the key itself, and the reader each takes. */
-const KEYED: ReadonlyArray<readonly [string, PlanProvider]> = [
+/** Key slugs read with the key itself, the reader each takes, and the host that
+ *  issued the key where a provider runs one per region. */
+const KEYED: ReadonlyArray<readonly [string, PlanProvider, string?]> = [
     ["opencode-go", "opencode-go"],
     ["opencode", "opencode-go"],
     ["github-copilot", "copilot"],
     ["deepseek", "deepseek"],
-    ["mistral", "mistral"]
+    ["mistral", "mistral"],
+    ["zai-coding-plan", "glm", "api.z.ai"],
+    ["zhipuai-coding-plan", "glm", "open.bigmodel.cn"],
+    ["kimi-code-plan-global", "kimi", "api.kimi.ai"],
+    ["kimi-code-plan-cn", "kimi", "api.kimi.com"]
 ];
 
 /** More accounts than one person links; past it the rest are not read. */
 const MOST = 50;
 
-function keyed(provider: PlanProvider, held: ChatCredential): PlanAccountRef | null {
+function keyed(
+    provider: PlanProvider,
+    held: ChatCredential,
+    host: string | null
+): PlanAccountRef | null {
     const id = held.keyId;
     if (!id) return null;
     const orgId = held.oauth?.orgID ?? null;
@@ -66,7 +75,7 @@ function keyed(provider: PlanProvider, held: ChatCredential): PlanAccountRef | n
             provider,
             secret: held.secret,
             orgId,
-            domain: held.oauth?.enterpriseUrl ?? null
+            domain: host ?? held.oauth?.enterpriseUrl ?? null
         })
     };
 }
@@ -121,11 +130,11 @@ export async function planAccountsOf(userId: string): Promise<PlanAccountRef[]> 
             });
         }
     }
-    for (const [slug, provider] of KEYED) {
+    for (const [slug, provider, host] of KEYED) {
         if (!slugs.has(slug)) continue;
         for (const held of await chatCredentialsFor(userId, slug, "own")) {
             if (!held.keyId || !ids.has(held.keyId)) continue;
-            const account = keyed(provider, held);
+            const account = keyed(provider, held, host ?? null);
             if (account) accounts.push(account);
         }
     }
