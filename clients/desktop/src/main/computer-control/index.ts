@@ -10,38 +10,38 @@
 
 import { z } from "zod";
 import { join } from "node:path";
-import { eyeScript } from "./eye-source";
+import * as systems from "./support";
 import { CHANNELS } from "@/shared/bridge";
-import { readdir } from "node:fs/promises";
-import { createInterface } from "node:readline";
+import { macSystem } from "./macos";
+import type { ComputerSystem } from "./system";
+import type { Encode, Frame } from "./pixels";
+import { windowsSystem } from "./windows";
 import * as view from "@/shared/computer-screen";
 import * as access from "@/shared/computer-access";
 import { openPolarisWindow } from "@/main/windows";
 import { holdGlobalKey } from "@/main/call-hotkeys";
-import { spawnPowerShell } from "@/main/window-track";
-import { app, BrowserWindow, powerSaveBlocker, screen, shell } from "electron";
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
-import { startInputDriver, STOP_KEYS } from "@/main/remote-control";
+import { hasAccessibilityBus, linuxSystem, waylandSystem } from "./linux";
 import { indicatorHtml, type PixelRect } from "@/shared/remote-control";
-import { ComputerEngine, type ComputerGlance, type Eye, type Hands, type StartApp } from "./engine";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { ComputerEngine, type ComputerGlance, type Hands } from "./engine";
+import { app, BrowserWindow, desktopCapturer, nativeImage, powerSaveBlocker, screen, shell, systemPreferences } from "electron";
 
-/** Where control works today: the helpers are Windows'. */
-export const SUPPORTED = process.platform === "win32";
-
-/** The shortcuts offered for the bar; the first is the default. */
-export const BAR_SHORTCUTS = process.platform === "darwin"
-    ? ["Control+Space", "Control+Alt+Space", "CommandOrControl+Shift+Space"]
-    : ["Control+Alt+Space", "Control+Shift+Space", "Alt+Shift+Space"];
+const STOP = systems.stopKey(process.platform);
+const BAR_SHORTCUTS = systems.barShortcuts(process.platform);
+const { WINDOW_SHORTCUTS } = systems;
+/** The app's own macOS bundle id (forge.config.js). */
+const BUNDLE_ID = "io.github.fjrg2007.polaris";
 
 const storeSchema = z.object({
     enabled: z.boolean().catch(false),
     apps: z.record(z.string(), z.object({ name: z.string().max(200), answer: z.enum(["always", "deny"]) })).catch({}),
-    /** "" turns the shortcut off. */
-    shortcut: z.string().max(60).catch(BAR_SHORTCUTS[0]!)
+    /** "" turns a shortcut off. */
+    shortcut: z.string().max(60).catch(BAR_SHORTCUTS[0]!),
+    windowShortcut: z.string().max(60).catch(WINDOW_SHORTCUTS[0]!)
 });
 type Store = z.infer<typeof storeSchema>;
 
-const EMPTY: Store = { enabled: false, apps: {}, shortcut: BAR_SHORTCUTS[0]! };
+const EMPTY: Store = { enabled: false, apps: {}, shortcut: BAR_SHORTCUTS[0]!, windowShortcut: WINDOW_SHORTCUTS[0]! };
 let cached: Store | null = null;
 
 const storeFile = () => join(app.getPath("userData"), "computer-control.json");
@@ -74,9 +74,17 @@ const SPANISH = {
     title: "Polar usa este equipo",
     on: "Polar puede ver y usar las apps que permitas. Te pregunta antes de cada una.",
     off: "Desactivado. Polar no puede ver la pantalla ni tocar nada.",
+    wayland: "Este escritorio (Wayland) no deja que una app sepa qué ventana está en cada sitio, así que Polar no puede usarlo. Elige la sesión Xorg al iniciar sesión para activarlo.",
+    noDisplay: "No hay una pantalla que Polar pueda ver desde aquí.",
+    noAccessibility: "Este escritorio no describe lo que hay en pantalla, así que Polar no puede usarlo.",
+    noHelper: "A esta copia de Polaris le falta una pieza. Actualiza Polaris.",
     unsupported: "Todavía no está disponible en este sistema.",
+    permissions: "Polar necesita estos dos permisos de macOS antes de poder usar el equipo.",
+    screenPermission: "Grabación de pantalla", accessibilityPermission: "Accesibilidad",
+    granted: "Concedido", missing: "Falta", openSettings: "Abrir ajustes", reopen: "Reabrir Polaris",
+    forBar: "Abre Polar", forWindow: "Envía la ventana a Polar",
     enable: "Activar", disable: "Desactivar", close: "Cerrar", remove: "Quitar", allowed: "Permitida siempre", refused: "Nunca",
-    shortcut: "Atajo para abrir Polar", use: "Usar", current: "En uso", taken: "Otro programa lo usa", none: "Sin atajo",
+    free: "Libre", use: "Usar", current: "En uso", taken: "Otro programa lo usa", none: "Sin atajo",
     using: "Polar está usando {app}", stop: "Detener", keys: "{keys} o Esc dos veces"
 };
 const ENGLISH: typeof SPANISH = {
@@ -87,9 +95,17 @@ const ENGLISH: typeof SPANISH = {
     title: "Polar uses this computer",
     on: "Polar can see and use the apps you allow. It asks before each one.",
     off: "Off. Polar cannot see the screen or touch anything.",
+    wayland: "This desktop (Wayland) does not let an app tell which window is where, so Polar cannot use it. Choose the Xorg session when signing in to turn it on.",
+    noDisplay: "There is no screen Polar can see from here.",
+    noAccessibility: "This desktop does not describe what is on screen, so Polar cannot use it.",
+    noHelper: "This copy of Polaris is missing a part. Update Polaris.",
     unsupported: "Not available on this system yet.",
+    permissions: "Polar needs these two macOS permissions before it can use the computer.",
+    screenPermission: "Screen Recording", accessibilityPermission: "Accessibility",
+    granted: "Allowed", missing: "Missing", openSettings: "Open settings", reopen: "Reopen Polaris",
+    forBar: "Opens Polar", forWindow: "Sends the window to Polar",
     enable: "Turn on", disable: "Turn off", close: "Close", remove: "Remove", allowed: "Always allowed", refused: "Never",
-    shortcut: "Shortcut that opens Polar", use: "Use", current: "In use", taken: "Another program uses it", none: "No shortcut",
+    free: "Available", use: "Use", current: "In use", taken: "Another program uses it", none: "No shortcut",
     using: "Polar is using {app}", stop: "Stop", keys: "{keys} or Esc twice"
 };
 const words = () => (app.getLocale().toLowerCase().startsWith("es") ? SPANISH : ENGLISH);
@@ -149,88 +165,72 @@ function askPerson(name: string, canAlways: boolean): Promise<access.AppChoice |
     });
 }
 
-// --- The helper that looks -----------------------------------------------
+// --- This computer's system ------------------------------------------------
 
-const REQUEST_TIMEOUT_MS = 20_000;
+const helperPath = () => join(app.isPackaged ? process.resourcesPath : join(app.getAppPath(), "computer-helper", "stage"), "computer-helper", "polaris-computer");
 
-/** The looking helper, started on first use and kept warm. */
-function eyeClient(onEscape: () => void): Eye & { close(): void; } {
-    let child: ReturnType<typeof spawnPowerShell> | null = null;
-    let next = 0;
-    const waiting = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: NodeJS.Timeout; }>();
-    const fail = () => {
-        child?.kill();
-        child = null;
-        for (const entry of waiting.values()) {
-            clearTimeout(entry.timer);
-            entry.reject(new Error("the screen helper stopped"));
-        }
-        waiting.clear();
-    };
-    const start = () => {
-        if (child) return child;
-        const started = spawnPowerShell(eyeScript());
-        child = started;
-        createInterface({ input: started.stdout }).on("line", (line) => {
-            let message: { id?: number; value?: unknown; error?: boolean; event?: string; };
-            try {
-                message = JSON.parse(line) as typeof message;
-            } catch {
-                return;
-            }
-            if (message.event === "esc") onEscape();
-            const entry = message.id === undefined ? undefined : waiting.get(message.id);
-            if (!entry) return;
-            waiting.delete(message.id!);
-            clearTimeout(entry.timer);
-            if (message.error) entry.reject(new Error("the screen helper could not answer"));
-            else entry.resolve(message.value);
+const encode: Encode = (picture, width) => {
+    const image = nativeImage.createFromBitmap(picture.data, { width: picture.width, height: picture.height });
+    const sized = picture.width === width ? image : image.resize({ width, quality: "good" });
+    return { data: sized.toJPEG(60).toString("base64"), ...sized.getSize() };
+};
+
+/** macOS: a picture of every display the area touches. */
+async function grabDisplays(area: PixelRect): Promise<Frame[]> {
+    const touched = screen.getAllDisplays().filter(({ bounds }) =>
+        bounds.x < area.x + area.width && area.x < bounds.x + bounds.width && bounds.y < area.y + area.height && area.y < bounds.y + bounds.height);
+    const most = (side: "width" | "height") => Math.max(1, ...touched.map((display) => Math.round(display.bounds[side] * display.scaleFactor)));
+    const sources = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: most("width"), height: most("height") } });
+    return touched.flatMap((display) => {
+        const shot = sources.find((source) => source.display_id === String(display.id))?.thumbnail;
+        if (!shot || shot.isEmpty()) return [];
+        return [{ rect: display.bounds, ...shot.getSize(), data: shot.toBitmap() }];
+    });
+}
+
+let system: ComputerSystem | null = null;
+/** Linux: whether the desktop describes its windows, asked once the app is ready. */
+let describes = false;
+
+function computer(): ComputerSystem {
+    if (system) return system;
+    const onEscape = () => escaped();
+    const onLost = () => engine.stop();
+    if (process.platform === "win32") {
+        system = windowsSystem({
+            onEscape,
+            onLost,
+            menus: () => [process.env["ProgramData"], app.getPath("appData")].filter((root): root is string => Boolean(root)),
+            target: (shortcut) => shell.readShortcutLink(shortcut).target,
+            open: async (shortcut) => void (await shell.openPath(shortcut))
         });
-        started.stderr.on("data", () => undefined);
-        started.stdin.on("error", () => undefined);
-        const gone = () => {
-            if (child === started) fail();
-        };
-        started.once("exit", gone);
-        started.once("error", gone);
-        return started;
-    };
-    const request = (command: string, ...args: (string | number)[]) =>
-        new Promise<unknown>((resolve, reject) => {
-            const id = ++next;
-            const helper = start();
-            const timer = setTimeout(fail, REQUEST_TIMEOUT_MS);
-            waiting.set(id, { resolve, reject, timer });
-            helper.stdin.write(`${[command, id, ...args].join("\t")}\n`);
-        });
-    const rects = (list: readonly PixelRect[]) => list.map((r) => [r.x, r.y, r.width, r.height].map(Math.round).join(",")).join(";") || "-";
-    return {
-        windows: async () => view.parseWindows(await request("windows")),
-        tree: async (handle) => view.parseElements(await request("tree", handle)),
-        capture: async (area, maxWidth, parts, masks) => {
-            const raw = await request("capture", area.x, area.y, area.width, area.height, maxWidth, rects(parts), rects(masks));
-            const shot = z.object({ data: z.string(), width: z.number().int(), height: z.number().int() }).safeParse(raw);
-            return shot.success ? shot.data : null;
-        },
-        state: async () => view.parseState(await request("state")),
-        focus: async (handle) => void (await request("focus", handle)),
-        page: async (handle) => {
-            const urls = z.array(z.string()).safeParse(await request("page", handle));
-            return urls.success ? urls.data : [];
-        },
-        close: () => {
-            child?.stdin.end();
-            fail();
-        }
-    };
+    } else if (process.platform === "darwin") {
+        system = macSystem({ helper: helperPath(), onEscape, onLost, grab: grabDisplays, encode, open: async (path) => void (await shell.openPath(path)) });
+    } else {
+        system = systems.isWayland(process.env) ? waylandSystem() : linuxSystem({ onEscape, onLost, encode, own: [process.execPath] });
+    }
+    return system;
+}
+
+/** Whether Polar can use this computer now, and what is missing if not. */
+export function support(): systems.Support {
+    const mac = process.platform === "darwin";
+    return systems.supportOf({
+        platform: process.platform,
+        env: process.env,
+        helper: !mac || existsSync(helperPath()),
+        accessibilityBus: describes,
+        screenRecording: !mac || systemPreferences.getMediaAccessStatus("screen") === "granted",
+        accessibility: !mac || systemPreferences.isTrustedAccessibilityClient(false)
+    });
 }
 
 // --- The parts the engine drives -------------------------------------------
 
-let eye: ReturnType<typeof eyeClient> | null = null;
 let indicator: { window: BrowserWindow; app: string; } | null = null;
 let overlay: { window: BrowserWindow; timer: NodeJS.Timeout; } | null = null;
 let releaseBarKey: (() => void) | null = null;
+let releaseWindowKey: (() => void) | null = null;
 let settingsWindow: BrowserWindow | null = null;
 let bar: BrowserWindow | null = null;
 let presses: number[] = [];
@@ -248,23 +248,25 @@ function escaped(): void {
     if (result.stop) engine.stop();
 }
 
+/** The system's mouse and keyboard, held together with the key that stops them. */
 function hands(): Hands | null {
-    const driver = startInputDriver(() => engine.stop());
-    if (!driver) return null;
-    const at = (x: number, y: number): PixelRect => ({ x, y, width: 1, height: 1 });
-    let last = at(0, 0);
+    const releaseKey = holdGlobalKey(STOP.accelerator, () => engine.stop());
+    if (!releaseKey) return null;
+    const inner = computer().hands();
+    if (!inner) {
+        releaseKey();
+        return null;
+    }
     return {
-        move(x, y) {
-            last = at(x, y);
-            driver.apply([{ t: "move", x: 0, y: 0 }], last);
-        },
+        ...inner,
         apply(events) {
             if (events.some((event) => event.t === "key" && event.code === "Escape")) typedEscapeAt = Date.now();
-            driver.apply(events, last);
+            inner.apply(events);
         },
-        type: (text) => driver.text(text),
-        release: () => driver.release(last),
-        close: () => driver.close(last)
+        close() {
+            releaseKey();
+            inner.close();
+        }
     };
 }
 
@@ -301,7 +303,7 @@ function showIndicator(appName: string | null): void {
         event.preventDefault();
         if (url === "polaris-control:stop") engine.stop();
     });
-    const html = indicatorHtml({ title: t.using.replace("{app}", appName), stop: t.stop, hotkey: t.keys }, STOP_KEYS);
+    const html = indicatorHtml({ title: t.using.replace("{app}", appName), stop: t.stop, hotkey: t.keys }, STOP.keys);
     void window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
     window.once("ready-to-show", () => window.showInactive());
     indicator = { window, app: appName };
@@ -316,11 +318,19 @@ function clearDrawing(): void {
     overlay = null;
 }
 
+/** Screen pixels as window positions: macOS already counts in them. */
+function toDip(area: PixelRect): PixelRect {
+    if (process.platform === "win32") return screen.screenToDipRect(null, area);
+    if (process.platform !== "linux" || systems.isWayland(process.env)) return area;
+    const scale = screen.getPrimaryDisplay().scaleFactor;
+    return { ...screen.screenToDipPoint({ x: area.x, y: area.y }), width: Math.round(area.width / scale), height: Math.round(area.height / scale) };
+}
+
 /** The click-through drawing over every screen, cleared on its own. */
 function draw(marks: readonly view.DrawnMark[], area: PixelRect): void {
     clearDrawing();
     if (marks.length === 0) return;
-    const bounds = screen.screenToDipRect(null, area);
+    const bounds = toDip(area);
     const window = new BrowserWindow({
         ...bounds, frame: false, transparent: true, backgroundColor: "#00000000", hasShadow: false, resizable: false, movable: false,
         focusable: false, skipTaskbar: true, alwaysOnTop: true, show: false, enableLargerThanScreen: true,
@@ -338,35 +348,12 @@ function draw(marks: readonly view.DrawnMark[], area: PixelRect): void {
     overlay = { window, timer: setTimeout(clearDrawing, DRAWING_MS) };
 }
 
-/** The Start menu's shortcuts, with the program each one starts. */
-async function startApps(): Promise<StartApp[]> {
-    const roots = [process.env["ProgramData"], app.getPath("appData")]
-        .filter((root): root is string => Boolean(root))
-        .map((root) => join(root, "Microsoft", "Windows", "Start Menu", "Programs"));
-    const found: StartApp[] = [];
-    for (const root of roots) {
-        const entries = await readdir(root, { recursive: true }).catch(() => [] as string[]);
-        for (const entry of entries) {
-            if (!entry.toLowerCase().endsWith(".lnk")) continue;
-            const shortcut = join(root, entry);
-            try {
-                const path = shell.readShortcutLink(shortcut).target;
-                if (!path.toLowerCase().endsWith(".exe")) continue;
-                found.push({ name: shortcut.slice(shortcut.lastIndexOf("\\") + 1, -4), path, shortcut });
-            } catch {
-                // A shortcut Windows cannot read is not offered.
-            }
-        }
-    }
-    return found;
-}
-
 export const engine = new ComputerEngine({
     platform: process.platform as access.Platform,
-    own: [process.execPath],
+    own: process.platform === "darwin" ? [process.execPath, BUNDLE_ID] : [process.execPath],
     selfAddresses: () => [serverOf() ?? "", ...addressesOf()],
-    enabled: () => SUPPORTED && store().enabled,
-    eye: () => (eye ??= eyeClient(escaped)),
+    enabled: () => store().enabled && support().kind === "ready",
+    eye: () => computer().eye(),
     hands,
     kept: () => new Map(Object.entries(store().apps).map(([key, entry]) => [key, entry.answer])),
     keep: (key, answer, name) => save({ ...store(), apps: { ...store().apps, [key]: { name: name.slice(0, 200), answer } } }),
@@ -376,8 +363,8 @@ export const engine = new ComputerEngine({
         save({ ...store(), apps });
     },
     ask: askPerson,
-    startApps,
-    launch: async (found) => void (await shell.openPath(found.shortcut)),
+    startApps: () => computer().startApps(),
+    launch: (found) => computer().launch(found),
     draw,
     indicator: showIndicator,
     now: Date.now,
@@ -386,7 +373,7 @@ export const engine = new ComputerEngine({
 
 /** Whether this computer takes steps now, for the capabilities it announces. */
 export function computerControlOn(): boolean {
-    return SUPPORTED && store().enabled;
+    return store().enabled && support().kind === "ready";
 }
 
 // --- The bar and the settings window ---------------------------------------
@@ -419,11 +406,12 @@ export function toggleBar(): void {
     bar.once("closed", () => (bar = null));
 }
 
-/** Sends the window in front to the floating Polar's message box. */
-export const WINDOW_SHORTCUT = "CommandOrControl+Alt+Period";
 let takenWindow: { image: string | null; text: string; app: string; } | null = null;
 
+/** Sends the window in front to the floating Polar's message box. */
 async function sendWindow(): Promise<void> {
+    // macOS gives neither the picture nor the words without its permissions.
+    if (support().kind === "permissions") return openComputerSettings();
     const seen = await engine.glance(true, true).catch(() => null);
     if (!seen?.text || !seen.app) return;
     takenWindow = { image: seen.image, text: seen.text, app: seen.app };
@@ -443,55 +431,100 @@ export function takeWindow(sender: Electron.WebContents): typeof takenWindow {
     return taken;
 }
 
-function holdShortcut(): boolean {
+function holdShortcuts(): void {
     releaseBarKey?.();
-    releaseBarKey = null;
-    const { shortcut } = store();
-    if (!shortcut) return true;
-    releaseBarKey = holdGlobalKey(shortcut, toggleBar);
-    return releaseBarKey !== null;
+    releaseWindowKey?.();
+    const { shortcut, windowShortcut } = store();
+    releaseBarKey = shortcut ? holdGlobalKey(shortcut, toggleBar) : null;
+    releaseWindowKey = windowShortcut ? holdGlobalKey(windowShortcut, () => void sendWindow()) : null;
+}
+
+const UNSUPPORTED_WORDS = { system: "unsupported", wayland: "wayland", "no-display": "noDisplay", "no-accessibility": "noAccessibility", "no-helper": "noHelper" } as const;
+
+function shortcutRows(kind: "bar" | "window", offered: readonly string[], chosen: string, held: boolean): view.PanelRow[] {
+    const t = words();
+    const purpose = kind === "bar" ? t.forBar : t.forWindow;
+    return offered.map((shortcut) => ({
+        label: shortcut,
+        detail: `${purpose} - ${chosen === shortcut ? (held ? t.current : t.taken) : t.free}`,
+        buttons: chosen === shortcut ? [{ action: `${kind}:`, label: t.none }] : [{ action: `${kind}:${shortcut}`, label: t.use }]
+    }));
 }
 
 function settingsHtml(note = ""): string {
     const t = words();
     const current = store();
+    const state = support();
+    const permission = (name: systems.Permission, label: string): view.PanelRow => ({
+        label,
+        detail: state.kind === "permissions" && state.missing.includes(name) ? t.missing : t.granted,
+        buttons: [{ action: `permission:${name}`, label: t.openSettings }]
+    });
     const rows: view.PanelRow[] = [
+        ...(process.platform === "darwin" && state.kind !== "unsupported"
+            ? [permission("screen", t.screenPermission), permission("accessibility", t.accessibilityPermission)]
+            : []),
         ...Object.entries(current.apps).map(([key, entry]) => ({
             label: entry.name,
             detail: entry.answer === "always" ? t.allowed : t.refused,
             buttons: [{ action: `remove:${encodeURIComponent(key)}`, label: t.remove }]
         })),
-        ...BAR_SHORTCUTS.map((shortcut) => ({
-            label: shortcut,
-            detail: current.shortcut === shortcut ? (releaseBarKey ? t.current : t.taken) : t.shortcut,
-            buttons: current.shortcut === shortcut ? [{ action: "shortcut:", label: t.none }] : [{ action: `shortcut:${shortcut}`, label: t.use }]
-        }))
+        ...(state.kind === "unsupported" ? [] : shortcutRows("bar", BAR_SHORTCUTS, current.shortcut, releaseBarKey !== null)),
+        ...shortcutRows("window", WINDOW_SHORTCUTS, current.windowShortcut, releaseWindowKey !== null)
     ];
-    const body = !SUPPORTED ? t.unsupported : current.enabled ? t.on : t.off;
+    const body = state.kind === "unsupported" ? t[UNSUPPORTED_WORDS[state.reason]]
+        : !current.enabled ? t.off
+        : state.kind === "permissions" ? t.permissions : t.on;
     return view.panelHtml(t.title, note || body, rows, [
         { action: "close", label: t.close },
-        ...(SUPPORTED ? [current.enabled ? { action: "disable", label: t.disable } : { action: "enable", label: t.enable, primary: true }] : [])
+        ...(state.kind === "permissions" && state.missing.includes("screen") ? [{ action: "reopen", label: t.reopen }] : []),
+        ...(state.kind !== "unsupported" ? [current.enabled ? { action: "disable", label: t.disable } : { action: "enable", label: t.enable, primary: true }] : [])
     ]);
+}
+
+const PANES: Readonly<Record<systems.Permission, string>> = {
+    screen: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+    accessibility: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+};
+
+/** Ask macOS first, so Polaris is in the list the pane shows, then open the pane. */
+async function openPermission(name: systems.Permission): Promise<void> {
+    if (name === "accessibility") systemPreferences.isTrustedAccessibilityClient(true);
+    else await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 1, height: 1 } }).catch(() => []);
+    await shell.openExternal(PANES[name]);
+}
+
+const SETTINGS_SIZE = { width: 520, height: 600 };
+
+function showSettings(window: BrowserWindow): void {
+    panelWindow(settingsHtml(), SETTINGS_SIZE, pressSettings, window);
 }
 
 function pressSettings(action: string, window: BrowserWindow): void {
     const current = store();
+    const [verb, value = ""] = [action.slice(0, action.indexOf(":")), action.slice(action.indexOf(":") + 1)];
     if (action === "close") return window.close();
+    if (action === "reopen") {
+        app.relaunch();
+        return app.quit();
+    }
     if (action === "enable" || action === "disable") {
         save({ ...current, enabled: action === "enable" });
         if (action === "disable") engine.stop();
         changed();
-    } else if (action.startsWith("remove:")) {
-        const { [decodeURIComponent(action.slice(7))]: _gone, ...apps } = current.apps;
+    } else if (verb === "permission" && (value === "screen" || value === "accessibility")) {
+        void openPermission(value);
+    } else if (verb === "remove") {
+        const { [decodeURIComponent(value)]: _gone, ...apps } = current.apps;
         save({ ...current, apps });
-    } else if (action.startsWith("shortcut:")) {
-        const shortcut = action.slice(9);
-        if (shortcut === "" || BAR_SHORTCUTS.includes(shortcut)) {
-            save({ ...current, shortcut });
-            holdShortcut();
-        }
+    } else if (verb === "bar" && (value === "" || BAR_SHORTCUTS.includes(value))) {
+        save({ ...current, shortcut: value });
+        holdShortcuts();
+    } else if (verb === "window" && (value === "" || WINDOW_SHORTCUTS.includes(value))) {
+        save({ ...current, windowShortcut: value });
+        holdShortcuts();
     } else return;
-    panelWindow(settingsHtml(), { width: 520, height: 520 }, pressSettings, window);
+    showSettings(window);
 }
 
 export function openComputerSettings(): void {
@@ -499,7 +532,23 @@ export function openComputerSettings(): void {
         settingsWindow.focus();
         return;
     }
-    settingsWindow = panelWindow(settingsHtml(), { width: 520, height: 520 }, pressSettings);
+    settingsWindow = panelWindow(settingsHtml(), SETTINGS_SIZE, pressSettings);
+}
+
+const PERMISSION_CHECK_MS = 3_000;
+
+/** macOS tells nobody when a permission is given or taken back: it is read again. */
+function watchPermissions(): void {
+    let known = JSON.stringify(support());
+    setInterval(() => {
+        const open = settingsWindow && !settingsWindow.isDestroyed() ? settingsWindow : null;
+        if (!open && !store().enabled) return;
+        const now = JSON.stringify(support());
+        if (now === known) return;
+        known = now;
+        changed();
+        if (open) showSettings(open);
+    }, PERMISSION_CHECK_MS).unref?.();
 }
 
 const BAR_COMPACT = 150;
@@ -526,11 +575,17 @@ export function startComputerControl(server: () => string | null, onChange: () =
     serverOf = server;
     addressesOf = addresses;
     changed = onChange;
-    holdShortcut();
-    if (SUPPORTED) holdGlobalKey(WINDOW_SHORTCUT, () => void sendWindow());
+    holdShortcuts();
+    if (process.platform === "darwin") watchPermissions();
+    else if (process.platform === "linux") {
+        void hasAccessibilityBus().then((found) => {
+            describes = found;
+            changed();
+        });
+    }
     app.on("will-quit", () => {
         engine.stop();
         clearDrawing();
-        eye?.close();
+        system?.close();
     });
 }
