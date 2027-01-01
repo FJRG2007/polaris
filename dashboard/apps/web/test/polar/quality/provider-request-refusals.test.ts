@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { familiesOf, providerRequestFetch, retryKind, sanitizeChatBody } from "@/lib/polar/quality/provider-request";
+import { familiesOf, providerRequestFetch, retryBody, retryKind, sanitizeChatBody } from "@/lib/polar/quality/provider-request";
 
 const none = new Set<never>();
 
@@ -97,6 +97,16 @@ describe("limits of the accounts that serve many models", () => {
         ]);
         const claude = { ...body, model: "claude-sonnet-4-5" };
         expect(sanitizeChatBody(claude, families)).toBe(claude);
+    });
+
+    it("asks a server without tools again in words, keeping pictures", () => {
+        const picture = [{ type: "image_url", image_url: { url: "data:," } }];
+        const body = { tools: [tool("look")], messages: [{ role: "user", content: picture }] };
+        const said = '"auto" tool choice requires --enable-auto-tool-choice and --tool-call-parser to be set';
+        expect(retryKind(400, said, body, none)).toBe("words-only");
+        const out = retryBody(body, "words-only");
+        expect(out.tools).toBeUndefined();
+        expect(out.messages).toEqual(body.messages);
     });
 
     it("asks LM Studio for a JSON object as a schema", () => {

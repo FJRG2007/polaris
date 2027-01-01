@@ -28,7 +28,8 @@
  *   tools stay and the shape is asked for in words.
  * - Databricks takes 32 functions; Cortex takes tools and pictures only on its
  *   OpenAI and Claude models, so the others read them as words; LM Studio
- *   takes a JSON object only as a schema.
+ *   takes a JSON object only as a schema. A model or server that refuses tools
+ *   outright is asked again without them.
  * - A reasoning effort the model does not take (`xhigh`, or any at all), and a
  *   `temperature` or `top_p` a reasoning model fixes, are dropped (the effort
  *   is first lowered) on the 400 that names them.
@@ -152,10 +153,10 @@ function fewTools(body: Body): Body {
     return { ...body, tools: tools.filter((tool) => kept.has(tool)) };
 }
 
-/** A conversation as a model that takes no tools and no pictures reads it:
- *  calls, results and images become words, so nothing said is lost. The same
- *  object when there is nothing of the kind. */
-function wordsOnly(body: Body): Body {
+/** A conversation as a model that takes no tools reads it: calls and results
+ *  become words, so nothing said is lost, and so do pictures unless the model
+ *  reads them. The same object when there is nothing of the kind. */
+function wordsOnly(body: Body, pictures = false): Body {
     const text = (content: unknown): string =>
         typeof content === "string"
             ? content
@@ -167,12 +168,13 @@ function wordsOnly(body: Body): Body {
     let changed = body.tools !== undefined || body.tool_choice !== undefined;
     const messages = (Array.isArray(body.messages) ? body.messages : []).map((message) => {
         if (!isRecord(message)) return message;
-        if (message.role !== "tool" && !Array.isArray(message.tool_calls) && !Array.isArray(message.content))
-            return message;
+        const parts = !pictures && Array.isArray(message.content);
+        if (message.role !== "tool" && !Array.isArray(message.tool_calls) && !parts) return message;
         changed = true;
         if (message.role === "tool") return { role: "user", content: `[tool result]\n${text(message.content)}` };
         const { tool_calls: calls, ...rest } = message;
         const said = Array.isArray(calls) ? calls.map((call) => `[called ${toolName(call)}]`) : [];
+        if (pictures && !said.length) return message;
         return { ...rest, content: [text(message.content), ...said].filter(Boolean).join("\n") };
     });
     if (!changed) return body;
@@ -290,7 +292,8 @@ export type RetryKind =
     | "drop-temperature"
     | "drop-top-p"
     | "drop-stop"
-    | "object-as-schema";
+    | "object-as-schema"
+    | "words-only";
 
 /** How a refusal of a value, as against a complaint about something else that
  *  names the field, reads. */
@@ -318,6 +321,15 @@ export function retryKind(status: number, text: string, body: Body, tried: Reado
     }
     if (said.includes("stream_options") && body.stream_options !== undefined && !tried.has("drop-stream-options")) {
         return "drop-stream-options";
+    }
+    // A model without tools (Ollama), or a server started without them
+    // (vLLM, llama.cpp), still answers the conversation.
+    if (
+        /does not support tools|--enable-auto-tool-choice|requires --jinja/.test(said) &&
+        body.tools !== undefined &&
+        !tried.has("words-only")
+    ) {
+        return "words-only";
     }
     // LM Studio takes `json_schema` or `text`, never `json_object`.
     if (
@@ -373,6 +385,8 @@ export function retryBody(body: Body, kind: RetryKind): Body {
         case "drop-top-p":
             delete out.top_p;
             break;
+        case "words-only":
+            return wordsOnly(body, true);
         case "object-as-schema":
             out.response_format = { type: "json_schema", json_schema: { name: "answer", schema: { type: "object" } } };
             break;
