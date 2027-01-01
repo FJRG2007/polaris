@@ -166,7 +166,8 @@ function resultsOf(round: Round, match: Match, seats: Seats, now: number): Match
         match.word?.winners ??
         match.reaction?.winners ??
         match.bingo?.winners ??
-        match.dominoes?.winners;
+        match.dominoes?.winners ??
+        match.pool?.winners;
     const drawn = match.draw?.winners;
     // Pool's computer takes its skill from the match's rules
     const hard =

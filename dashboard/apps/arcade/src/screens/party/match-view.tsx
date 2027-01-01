@@ -297,6 +297,7 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
                     isCardKind(view.kind) ||
                     isPuzzleKind(view.kind) ||
                     isTableKind(view.kind) ||
+                    view.seats > 2 ||
                     !view.players.some((player) => player.computer)) && (
                     <AddComputer
                         send={send}
@@ -306,7 +307,8 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
                             isRaceKind(view.kind) ||
                             isCardKind(view.kind) ||
                             isPuzzleKind(view.kind) ||
-                            isTableKind(view.kind)
+                            isTableKind(view.kind) ||
+                            view.seats > 2
                                 ? freeName(t("party.computer"), view)
                                 : t("party.computer")
                         }
