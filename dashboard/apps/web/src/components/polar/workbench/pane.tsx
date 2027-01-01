@@ -137,6 +137,26 @@ export function onSessionPick(sessionId: string, pick: Pick): () => void {
     };
 }
 
+type Files = (files: File[]) => void;
+const attaching = new Map<string, Set<Files>>();
+
+/** Hears files made for a session's next message, such as a marked-up page. */
+export function onSessionFiles(sessionId: string, take: Files): () => void {
+    const list = attaching.get(sessionId) ?? new Set<Files>();
+    attaching.set(sessionId, list.add(take));
+    return () => {
+        list.delete(take);
+        if (list.size === 0) attaching.delete(sessionId);
+    };
+}
+
+/** False when no open thread of the session was there to take them. */
+export function filesForSession(sessionId: string, files: File[]): boolean {
+    const list = attaching.get(sessionId);
+    list?.forEach((take) => take(files));
+    return Boolean(list?.size);
+}
+
 /** False when no open thread of the session was there to take it. */
 export function pickForSession(sessionId: string, picked: Picked): boolean {
     const list = picking.get(sessionId);
