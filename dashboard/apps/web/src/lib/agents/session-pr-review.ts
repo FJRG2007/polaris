@@ -1,7 +1,7 @@
 /**
  * Reviewing a session's pull request by hand: its files and their patches, a
  * review with comments on lines, and who reviews, is assigned and how it is
- * labelled. GitHub decides what the account may do; its refusals are passed on.
+ * labeled. GitHub decides what the account may do; its refusals are passed on.
  *
  * Server-only.
  */

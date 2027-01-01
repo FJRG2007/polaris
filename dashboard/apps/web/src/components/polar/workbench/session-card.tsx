@@ -13,6 +13,7 @@ import { useContext, useRef, useState } from "react";
 import { sendAction } from "@/lib/poll-fetch";
 import { agentCliById } from "@polaris/core";
 import { AgentLogo } from "@/components/logos";
+import { useAppUrl } from "@/components/app-url";
 import type { PolarCodeRow } from "@/lib/polar/code";
 import { copyText } from "@/lib/context-menu/editing";
 import { forkSessionAction } from "@/components/agents/sessions/actions";
@@ -126,6 +127,7 @@ export function SessionCard({
     const renames = useRef(false);
     const drag = useContext(SessionDrag);
     const toast = ui.useToast();
+    const appUrl = useAppUrl();
     const afterMenu = (event: Event) => {
         if (notes.current) {
             event.preventDefault();
@@ -215,7 +217,7 @@ export function SessionCard({
             </Item>
             <Item
                 onSelect={() =>
-                    void copyText(`${window.location.origin}${sessionViewSubject(row.id)}`).then(
+                    void copyText(`${appUrl}${sessionViewSubject(row.id)}`).then(
                         (copied) => {
                             if (copied) toast.show({ title: t("bench.linkCopied") });
                         }

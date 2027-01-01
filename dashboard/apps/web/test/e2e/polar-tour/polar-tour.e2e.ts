@@ -45,7 +45,7 @@ const errors: string[] = [];
 const shots: { stop: string; variant: string; file: string }[] = [];
 
 /**
- * Not the page's fault: a request the next page cancelled, the network changing
+ * Not the page's fault: a request the next page canceled, the network changing
  * because a session's container joined it, and the chat keys' route, which
  * answers 404 until that feature is switched on (`lib/chat/e2ee/handlers.ts`).
  */

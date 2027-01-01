@@ -38,6 +38,10 @@ const VENDORED = "vendored diagram editor, same-origin asset and link checks";
 
 /** Path (from `dashboard/`) -> how many reads it holds and why they stay. */
 const ALLOWED: Record<string, { count: number; reason: string }> = {
+    "apps/web/src/components/polar/session-terminal-links.ts": {
+        count: 1,
+        reason: "opens a session's preview in a tab of this same browser"
+    },
     "apps/extension/src/entrypoints/element-picker.ts": {
         count: 1,
         reason: "the one page a message to that same page is posted to"

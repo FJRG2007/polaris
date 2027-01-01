@@ -8,6 +8,7 @@ import * as ui from "@polaris/ui";
 import { ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import * as graph from "@/lib/polar/workbench/history-graph";
+import { CodeView } from "@/components/json-view";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import * as checkout from "@/components/agents/sessions/checkout-client";
 
@@ -223,25 +224,13 @@ function CommitDialog({
                 ) : !lines ? (
                     <ui.Skeleton className="h-40 w-full" />
                 ) : (
-                    <pre className="max-h-[70vh] min-w-0 overflow-auto overscroll-contain rounded-md bg-muted p-3 font-mono text-xs">
-                        {lines.slice(0, LINES).map((line, index) => (
-                            <div
-                                key={index}
-                                className={
-                                    line.startsWith("+")
-                                        ? "text-success-ink"
-                                        : line.startsWith("-")
-                                          ? "text-danger-ink"
-                                          : line.startsWith("@@")
-                                            ? "text-muted-foreground"
-                                            : undefined
-                                }
-                            >
-                                {line || " "}
-                            </div>
-                        ))}
-                        {lines.length > LINES ? <div>...</div> : null}
-                    </pre>
+                    <CodeView
+                        value={lines.slice(0, LINES).join("\n") + (lines.length > LINES ? "\n..." : "")}
+                        language="diff"
+                        copyable={false}
+                        label={commit?.hash ?? ""}
+                        className="max-h-[70vh]"
+                    />
                 )}
             </ui.DialogContent>
         </ui.Dialog>

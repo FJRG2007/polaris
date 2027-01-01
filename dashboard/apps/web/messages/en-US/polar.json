@@ -2605,7 +2605,7 @@
             "reload": "Reload",
             "address": "Address",
             "addressHint": "Type an address and press Enter",
-            "screenshot": "Save a picture of the page",
+            "screenshot": "Save an image of the page",
             "actualSize": "Show at actual size",
             "history": "Addresses visited",
             "historyEmpty": "Nothing visited yet.",

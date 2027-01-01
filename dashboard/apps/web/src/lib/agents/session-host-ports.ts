@@ -101,7 +101,7 @@ async function run(client: Client, command: string, input?: string) {
 }
 
 /** The ports of a server session, over one borrowed connection that `dispose`
- *  gives back: call it once the last stream has ended or been cancelled. */
+ *  gives back: call it once the last stream has ended or been canceled. */
 export async function hostPorts(hostId: string, roots: HostRoots): Promise<SessionPorts> {
     const lease = await borrow(hostId);
     let held = true;

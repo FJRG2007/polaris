@@ -50,6 +50,9 @@ const PLAIN_PRE: Record<string, string> = {
     "apps/web/src/app/(app)/telemetry/event-detail.tsx":
         "stack frames painted per line by the highlighter, and a non-JSON body",
     "apps/web/src/app/vs/[id]/send-reader.tsx": "a shared plain text",
+    "apps/web/src/components/agents/sessions/diff-views.tsx": "a diff wrapped to the pane, colored per added or removed line",
+    "apps/web/src/components/polar/live/live-pane.tsx": "what a command printed",
+    "apps/web/src/components/polar/workbench/file-view.tsx": "what a notebook's cell printed",
     "apps/web/src/components/code-surface.tsx": "the highlighter itself",
     "apps/web/src/components/json-view.tsx": "the highlighter itself",
     "apps/web/src/components/model-keys/signin-dialog.tsx": "a terminal screen",

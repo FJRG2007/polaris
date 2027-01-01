@@ -16,6 +16,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ChevronLeft, ChevronRight, Copy, Download, FileCode2, RotateCw } from "lucide-react";
 import { usePolarPane } from "./pane";
 import * as polls from "@/components/agents/sessions/sessions-polls";
+import { CodeView } from "@/components/json-view";
 import { SelectionQuote } from "@/components/polar/selection-quote";
 import { sanitizeDocHtml } from "@/app/(app)/drive/viewer/doc-html";
 import { Diagram } from "@/components/rich-text/document-blocks";
@@ -508,7 +509,7 @@ function NotebookView({ text }: { text: string }) {
     return (
         <div className="space-y-3 p-3">
             {book.cells.map((cell, index) => (
-                <NotebookCell key={index} cell={cell} />
+                <NotebookCell key={index} cell={cell} language={book.language || "python"} />
             ))}
             {book.cut ? (
                 <p className="text-xs text-muted-foreground">
@@ -521,7 +522,7 @@ function NotebookView({ text }: { text: string }) {
 
 const PRE = "overflow-x-auto whitespace-pre rounded-md p-3 font-mono text-xs";
 
-function NotebookCell({ cell }: { cell: Cell }) {
+function NotebookCell({ cell, language }: { cell: Cell; language: string }) {
     if (cell.kind === "markdown") return <Markdown text={cell.source} bare />;
     return (
         <div className="flex min-w-0 gap-2">
@@ -532,9 +533,12 @@ function NotebookCell({ cell }: { cell: Cell }) {
                 {cell.kind === "code" ? `[${cell.count ?? " "}]` : ""}
             </span>
             <div className="min-w-0 flex-1 space-y-2">
-                <pre className={ui.cn(PRE, "bg-muted")} dir="ltr">
-                    {cell.source}
-                </pre>
+                <CodeView
+                    value={cell.source}
+                    language={cell.kind === "code" ? language : "txt"}
+                    copyable={false}
+                    label={language}
+                />
                 {cell.outputs.map((output, index) => (
                     <CellOutput key={index} output={output} />
                 ))}
