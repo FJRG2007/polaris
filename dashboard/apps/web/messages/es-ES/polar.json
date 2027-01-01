@@ -3354,7 +3354,7 @@
             "terminated": "Acabada",
             "no_signal": "Sin señal"
         },
-        "viewLabel": "Columnas del tablero",
+        "viewLabel": "Columnas",
         "viewDerived": "Por avance",
         "viewMine": "Mis estados",
         "own": {
@@ -3379,7 +3379,7 @@
                 "clock": "Reloj",
                 "eye": "Ojo",
                 "flag": "Bandera",
-                "star": "Estrella",
+                "star": "Astro",
                 "check": "Marca",
                 "pause": "Pausa"
             }
