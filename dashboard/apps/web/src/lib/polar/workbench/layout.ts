@@ -18,6 +18,8 @@ export const MAX_TABS = 200;
 const MAX_DEPTH = 12;
 /** How far one side of a split can be squeezed. */
 export const MIN_RATIO = 0.15;
+/** Sessions that can be muted at once; the longest muted gives way. */
+const MAX_MUTED = 500;
 /** Closed tabs kept to be reopened. */
 const MAX_CLOSED = 30;
 
@@ -116,7 +118,9 @@ const rawLayoutSchema = z.object({
     recent: z.array(id).max(MAX_TABS),
     closed: z.array(closedSchema).max(MAX_CLOSED),
     /** Saved commands, for every task or one repository's. */
-    commands: z.array(commandSchema).max(QUICK_MAX).optional()
+    commands: z.array(commandSchema).max(QUICK_MAX).optional(),
+    /** Sessions that raise no notifications (`lib/agents/agent-notices`). */
+    muted: z.array(id).max(MAX_MUTED).optional()
 });
 export type WorkbenchLayout = z.infer<typeof rawLayoutSchema>;
 
@@ -204,7 +208,12 @@ function settled(layout: WorkbenchLayout): WorkbenchLayout {
     let root = pruned(layout.root, (group) => full.has(group));
     if (!root) {
         const last = groups.find((group) => group.id === layout.focused) ?? groups[0];
-        if (!last) return { ...emptyLayout(), closed: layout.closed, commands: layout.commands };
+        if (!last) return {
+            ...emptyLayout(),
+            closed: layout.closed,
+            commands: layout.commands,
+            muted: layout.muted
+        };
         root = { type: "group", group: last.id };
     }
     const order = groupsOf(root);
@@ -811,4 +820,16 @@ export function dropZone(
     if (y < 0.2) return "up";
     if (y > 0.8) return "down";
     return "center";
+}
+
+/** Mutes a session's notifications, or lets them through again. */
+export function setMuted(layout: WorkbenchLayout, sessionId: string, on: boolean): WorkbenchLayout {
+    const muted = layout.muted ?? [];
+    if (muted.includes(sessionId) === on) return layout;
+    return {
+        ...layout,
+        muted: on
+            ? [...muted, sessionId].slice(-MAX_MUTED)
+            : muted.filter((each) => each !== sessionId)
+    };
 }

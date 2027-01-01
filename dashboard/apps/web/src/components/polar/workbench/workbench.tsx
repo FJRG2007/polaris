@@ -39,6 +39,7 @@ import { REPLY_PARAM } from "@/lib/notifications/view-subject";
 import { PolarThreads } from "@/components/polar/polar-threads";
 import { type OpenFromList, SessionDrag } from "./side";
 import { ProjectTree } from "./project-tree";
+import { SessionMutes } from "./session-card";
 import { BenchAgents } from "@/components/polar/agents-bench/bench-agents";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { DOCK_VIEWS, WorkbenchDock, type DockView } from "./dock";
@@ -150,6 +151,14 @@ export function PolarWorkbench({
     const keyboard = useKeyboardInset();
     const [layout, setLayout] = useLayout(userId, first, saves);
     const { change, unsaved, leaving, settle } = useUnsavedGuard(layout, setLayout);
+    const mutes = useMemo(
+        () => ({
+            muted: new Set(layout.muted),
+            set: (sessionId: string, on: boolean) =>
+                change((now) => bench.setMuted(now, sessionId, on))
+        }),
+        [layout.muted, change]
+    );
     // Commands saved on this device before they were kept with the layout.
     useEffect(() => {
         if (!saves) return;
@@ -475,7 +484,7 @@ export function PolarWorkbench({
                 title: session,
                 full: row?.repo ? `${session} - ${row.repo}` : session,
                 info: row ? sessionDetails(row, session) : undefined,
-                state: row ? sessionTabState(row.state, unread.has(row.id)) : null
+                state: row ? sessionTabState(row.state, unread.has(row.id), row.asleep) : null
             };
         if (target.kind === "file")
             return {
@@ -813,11 +822,13 @@ export function PolarWorkbench({
                             className="flex min-h-0 shrink-0 flex-col bg-muted"
                         >
                             <SessionDrag.Provider value={wide ? sessionDrag : null}>
-                                {list({
-                                    label: t("history.hide"),
-                                    icon: PanelLeftClose,
-                                    onClick: () => showSide(false)
-                                })}
+                                <SessionMutes.Provider value={mutes}>
+                                    {list({
+                                        label: t("history.hide"),
+                                        icon: PanelLeftClose,
+                                        onClick: () => showSide(false)
+                                    })}
+                                </SessionMutes.Provider>
                             </SessionDrag.Provider>
                         </aside>
                         <ui.ResizeHandle

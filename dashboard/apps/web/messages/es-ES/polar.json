@@ -5708,7 +5708,9 @@
             "failed": "Falló",
             "unread": "Terminada, sin ver",
             "done": "Lista",
-            "off": "Parada"
+            "off": "Parada",
+            "queued": "Esperando un hueco libre",
+            "asleep": "Dormida"
         },
         "colors": {
             "none": "Sin color",
@@ -5991,7 +5993,13 @@
         "drop": {
             "failed": "Los archivos no llegaron a la sesión. Reinténtalo.",
             "tooMany": "Suelta hasta {most} archivos a la vez."
-        }
+        },
+        "sleep": "Dormir ahora",
+        "slept": "La sesión está dormida.",
+        "sleepFailed": "No se pudo dormir la sesión. Reinténtalo.",
+        "mute": "Silenciar avisos",
+        "unmute": "Reactivar avisos",
+        "muted": "Avisos silenciados"
     },
     "planUsage": {
         "title": "Uso del plan",

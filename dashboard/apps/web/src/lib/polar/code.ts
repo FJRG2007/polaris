@@ -144,6 +144,8 @@ export interface PolarCodeRow {
     readonly pinnedAt?: string | null;
     /** The pull request it opened. */
     readonly pull?: { readonly number: number; readonly url: string } | null;
+    /** Its machine is asleep. */
+    readonly asleep?: boolean;
 }
 
 export interface PolarCodeOverview {
@@ -357,7 +359,7 @@ export async function polarCodeOverview(
             shown.map((session) => {
                 const row = rowOf(t, session);
                 return words && asleep.has(session.id)
-                    ? { ...row, stateLabel: words("machine.state.paused") }
+                    ? { ...row, asleep: true, stateLabel: words("machine.state.paused") }
                     : row;
             })
         ),

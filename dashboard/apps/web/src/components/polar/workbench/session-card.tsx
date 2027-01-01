@@ -7,7 +7,8 @@
  */
 
 import * as ui from "@polaris/ui";
-import { useContext, useRef, useState } from "react";
+import { createContext, useContext, useRef, useState } from "react";
+import { sendAction } from "@/lib/poll-fetch";
 import { agentCliById } from "@polaris/core";
 import { AgentLogo } from "@/components/logos";
 import type { PolarCodeRow } from "@/lib/polar/code";
@@ -25,6 +26,8 @@ import { SessionActivityLines } from "@/components/polar/workbench/activity";
 import { SessionDrag, SIDE_ACTION, type OpenFromList } from "@/components/polar/workbench/side";
 import {
     Archive,
+    Bell,
+    BellOff,
     Columns2,
     Copy,
     Ellipsis,
@@ -33,6 +36,7 @@ import {
     GitPullRequest,
     Mail,
     MailOpen,
+    Moon,
     Pencil,
     Pin,
     PinOff,
@@ -40,6 +44,12 @@ import {
     Square,
     Trash2
 } from "lucide-react";
+
+/** The sessions whose notifications are off, and the way to change that. */
+export const SessionMutes = createContext<{
+    readonly muted: ReadonlySet<string>;
+    readonly set: (sessionId: string, on: boolean) => void;
+} | null>(null);
 
 /** What a card's menu does besides opening and renaming. */
 export interface SessionActions {
@@ -87,7 +97,9 @@ export function SessionCard({
     actions: SessionActions;
 }) {
     const t = useTranslations("polar");
-    const state = sessionTabState(row.state, unread);
+    const state = sessionTabState(row.state, unread, row.asleep);
+    const mutes = useContext(SessionMutes);
+    const muted = mutes?.muted.has(row.id) ?? false;
     const busy = state === "working" || state === "asking";
     const target: TabTarget = { kind: "session", sessionId: row.id };
     const agent = row.cli ? (agentCliById(row.cli)?.label ?? row.cli) : null;
@@ -99,6 +111,17 @@ export function SessionCard({
         event.preventDefault();
         renames.current = false;
         onRename();
+    };
+    const sleep = async () => {
+        const answer = await sendAction<{ value?: { error?: string } }>(
+            "/api/polar/code/machine",
+            { action: "pause", sessionId: row.id }
+        ).catch(() => null);
+        toast.show({
+            title: answer?.value
+                ? (answer.value.error ?? t("bench.slept"))
+                : t("bench.sleepFailed")
+        });
     };
     const menu = (
         Item: typeof ui.DropdownMenuItem | typeof ui.ContextMenuItem,
@@ -145,6 +168,18 @@ export function SessionCard({
                 <Link2 />
                 {t("bench.copyLink")}
             </Item>
+            {mutes ? (
+                <Item onSelect={() => mutes.set(row.id, !muted)}>
+                    {muted ? <Bell /> : <BellOff />}
+                    {t(muted ? "bench.unmute" : "bench.mute")}
+                </Item>
+            ) : null}
+            {row.live && canManage && !row.asleep && !busy ? (
+                <Item onSelect={() => void sleep()}>
+                    <Moon />
+                    {t("bench.sleep")}
+                </Item>
+            ) : null}
             {row.pull || row.branch ? <Separator /> : null}
             {row.pull ? (
                 <Item asChild>
@@ -304,6 +339,13 @@ export function SessionCard({
                                 {row.stateLabel}
                             </span>
                         )}
+                        {muted ? (
+                            <BellOff
+                                role="img"
+                                aria-label={t("bench.muted")}
+                                className="size-3 shrink-0"
+                            />
+                        ) : null}
                         {row.pull ? (
                             <a
                                 href={row.pull.url}

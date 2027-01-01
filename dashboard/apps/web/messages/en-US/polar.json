@@ -5708,7 +5708,9 @@
             "failed": "Failed",
             "unread": "Finished, not seen yet",
             "done": "Ready",
-            "off": "Stopped"
+            "off": "Stopped",
+            "queued": "Waiting for a free slot",
+            "asleep": "Asleep"
         },
         "colors": {
             "none": "No color",
@@ -5991,7 +5993,13 @@
         "drop": {
             "failed": "The files didn't reach the session. Try again.",
             "tooMany": "Drop up to {most} files at a time."
-        }
+        },
+        "sleep": "Sleep now",
+        "slept": "The session is asleep.",
+        "sleepFailed": "The session couldn't be put to sleep. Try again.",
+        "mute": "Mute notifications",
+        "unmute": "Unmute notifications",
+        "muted": "Notifications muted"
     },
     "planUsage": {
         "title": "Plan usage",
