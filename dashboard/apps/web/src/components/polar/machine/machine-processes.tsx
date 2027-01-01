@@ -109,6 +109,30 @@ export function MachineProcessList({ sessionId }: { sessionId: string }) {
                             {t("machine.processes.most", { count: list.processes.length })}
                         </p>
                     ) : null}
+                    {list.runs?.length ? (
+                        <>
+                            <h4 className="font-semibold">{t("machine.processes.runs")}</h4>
+                            <ul className="max-h-48 overflow-y-auto overscroll-contain">
+                                {list.runs.map((entry) => (
+                                    <li key={entry.id} className="flex min-w-0 items-center gap-2 py-0.5">
+                                        <span className="min-w-0 flex-1 truncate font-mono">
+                                            {entry.command}
+                                        </span>
+                                        <span
+                                            className={ui.cn(
+                                                "shrink-0 tabular-nums text-muted-foreground",
+                                                entry.exitCode && "text-danger"
+                                            )}
+                                        >
+                                            {entry.exitCode === null
+                                                ? t("machine.processes.noExit")
+                                                : t("machine.processes.exit", { code: entry.exitCode })}
+                                        </span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </>
+                    ) : null}
                 </>
             )}
             <ui.ConfirmDeleteDialog

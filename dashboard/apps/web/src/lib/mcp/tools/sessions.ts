@@ -16,6 +16,7 @@
 import { z } from "zod";
 import * as core from "@polaris/core";
 import { McpRefusal, type McpCaller, type McpTool } from "../protocol";
+import { SESSION_MACHINE_TOOLS } from "./session-machine";
 import * as runtime from "@/lib/agents/session-runtime";
 import * as sessions from "@/lib/agents/session-service";
 import * as queue from "@/lib/agents/session-queue";
@@ -264,5 +265,6 @@ export const SESSION_TOOLS = [
     getSessionTool,
     promptSessionTool,
     stopSessionTool,
-    startSessionTool
+    startSessionTool,
+    ...SESSION_MACHINE_TOOLS
 ] as unknown as McpTool<never>[];

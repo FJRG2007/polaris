@@ -9,6 +9,7 @@ vi.mock("@/lib/agents/session-exec", () => ({ runStaged: async () => ({ output: 
 vi.mock("@/lib/agents/session-ports", () => ({ withContainerPorts: async () => null }));
 
 import { LIST_SCRIPT, readProcesses, stopScript } from "@/lib/agents/machine/processes";
+import { readRuns } from "@/lib/agents/session-runs";
 
 const sh = (script: string) => spawnSync("sh", ["-c", script], { windowsHide: true, encoding: "utf8" }).stdout;
 
@@ -51,5 +52,16 @@ describe("the processes of a machine", () => {
         } finally {
             child.kill("SIGKILL");
         }
+    });
+});
+
+describe("the commands a program ran", () => {
+    it("reads each with its exit code, and one still going without", () => {
+        const b64 = (text: string) => Buffer.from(text).toString("base64");
+        const id = "a".repeat(24);
+        expect(readRuns(`${id} 2 ${b64("npm test")}\n${id} - ${b64("sleep 9")}\nnoise`)).toEqual([
+            { id, exitCode: 2, command: "npm test" },
+            { id, exitCode: null, command: "sleep 9" }
+        ]);
     });
 });

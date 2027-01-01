@@ -12,6 +12,7 @@
 import { machineTarget } from "./pause";
 import { inspectMachine } from "./engine";
 import { runStaged } from "../session-exec";
+import { EXEC_ROOT, readRuns, RUNS_SCRIPT, type SessionRun } from "../session-runs";
 import { withContainerPorts } from "../session-ports";
 
 /** Rows one read carries, which keeps the answer under what an exec returns. */
@@ -30,6 +31,8 @@ export interface MachineProcesses {
     readonly processes: readonly MachineProcess[];
     /** Ended by the kernel for lack of memory; null where it cannot be read. */
     readonly outOfMemory: number | null;
+    /** Commands a program ran here (the API, the MCP tools), newest first. */
+    readonly runs?: readonly SessionRun[];
 }
 
 export const LIST_SCRIPT = [
@@ -96,7 +99,10 @@ async function inMachine(sessionId: string, script: string): Promise<string | nu
 
 export async function listProcesses(sessionId: string): Promise<MachineProcesses | null> {
     const output = await inMachine(sessionId, LIST_SCRIPT);
-    return output === null ? null : readProcesses(output);
+    if (output === null) return null;
+    // Their own read: together they could pass what one exec returns.
+    const runs = await inMachine(sessionId, `set -- '${EXEC_ROOT}'\n${RUNS_SCRIPT}`);
+    return { ...readProcesses(output), runs: readRuns(runs ?? "") };
 }
 
 export type StopRefusal = "gone" | "processRefused";
