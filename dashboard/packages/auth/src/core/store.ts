@@ -19,7 +19,7 @@
  *   `after` sees the stored row.
  */
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { newSessionToken } from "./random.js";
 import { clientAddress } from "./rate-limit.js";
 import type { SessionStore } from "./session.js";
@@ -46,6 +46,8 @@ export interface AuthPrisma {
     readonly account: ModelDelegate;
     readonly verification: ModelDelegate;
     readonly twoFactor?: ModelDelegate;
+    readonly passkey?: ModelDelegate;
+    readonly deviceCode?: ModelDelegate;
     /** Run `work` in one database transaction over a client scoped to it. */
     $transaction?<T>(work: (client: AuthPrisma) => Promise<T>): Promise<T>;
 }
@@ -97,6 +99,32 @@ export const AUTH_COLUMNS = {
         "verified",
         "failedVerificationCount",
         "lockedUntil"
+    ],
+    /** Polaris's own passkey columns are the app's to write, never answered here. */
+    passkey: [
+        "id",
+        "name",
+        "publicKey",
+        "userId",
+        "credentialID",
+        "counter",
+        "deviceType",
+        "backedUp",
+        "transports",
+        "createdAt",
+        "aaguid"
+    ],
+    deviceCode: [
+        "id",
+        "deviceCode",
+        "userCode",
+        "userId",
+        "expiresAt",
+        "status",
+        "lastPolledAt",
+        "pollingInterval",
+        "clientId",
+        "scope"
     ]
 } as const;
 
@@ -127,6 +155,19 @@ export const OUTPUT_ORDER = {
         "userAgent",
         "userId",
         "id"
+    ],
+    passkey: [
+        "name",
+        "publicKey",
+        "userId",
+        "credentialID",
+        "counter",
+        "deviceType",
+        "backedUp",
+        "transports",
+        "createdAt",
+        "aaguid",
+        "id"
     ]
 } as const;
 
@@ -138,6 +179,9 @@ export function ordered(model: keyof typeof OUTPUT_ORDER, row: Row): Row {
 }
 
 type Model = keyof typeof AUTH_COLUMNS;
+
+/** The tables whose creation a deployment can hook. */
+type HookedModel = "user" | "session" | "account" | "verification";
 
 /** Values a create fills in when the caller left them out. */
 const CREATE_DEFAULTS: Record<Model, Record<string, () => unknown>> = {
@@ -151,7 +195,9 @@ const CREATE_DEFAULTS: Record<Model, Record<string, () => unknown>> = {
     session: { createdAt: () => new Date() },
     account: { createdAt: () => new Date() },
     verification: { createdAt: () => new Date(), updatedAt: () => new Date() },
-    twoFactor: {}
+    twoFactor: {},
+    passkey: { createdAt: () => new Date() },
+    deviceCode: {}
 };
 
 const VERIFICATION_SWEEP_MS = 60_000;
@@ -220,7 +266,7 @@ function buildStore(prisma: AuthPrisma, options: AuthStoreOptions) {
     const generateId = options.generateId ?? randomUUID;
     let nextSweepAt = 0;
 
-    async function create(model: Exclude<Model, "twoFactor">, data: Row, context?: HookContext): Promise<Row | null> {
+    async function create(model: HookedModel, data: Row, context?: HookContext): Promise<Row | null> {
         const hooks = options.hooks?.[model]?.create;
         let row = data;
         if (hooks?.before) {
@@ -241,6 +287,18 @@ function buildStore(prisma: AuthPrisma, options: AuthStoreOptions) {
         if (!prisma.twoFactor) throw new Error("This store holds no second-factor table");
         return prisma.twoFactor;
     }
+
+    function passkeyTable(): ModelDelegate {
+        if (!prisma.passkey) throw new Error("This store holds no passkey table");
+        return prisma.passkey;
+    }
+
+    function deviceCodeTable(): ModelDelegate {
+        if (!prisma.deviceCode) throw new Error("This store holds no device code table");
+        return prisma.deviceCode;
+    }
+
+    const passkeyRow = (row: Row) => ordered("passkey", row);
 
     async function findSession(
         token: string
@@ -275,7 +333,7 @@ function buildStore(prisma: AuthPrisma, options: AuthStoreOptions) {
     }
 
     async function updateRow(
-        model: Exclude<Model, "twoFactor">,
+        model: HookedModel,
         where: Row,
         change: Row
     ): Promise<Row | null> {
@@ -534,6 +592,154 @@ function buildStore(prisma: AuthPrisma, options: AuthStoreOptions) {
                 if (isNotFound(error)) return null;
                 throw error;
             }
+        },
+
+        /**
+         * The sessions the given tokens name, in the order the tokens were
+         * given, each once. A token that names nothing is left out.
+         */
+        async findSessions(
+            tokens: readonly string[],
+            options: { readonly onlyActive?: boolean } = {}
+        ): Promise<{ session: StoredSessionRow; user: StoredUser }[]> {
+            const wanted = [...new Set(tokens)];
+            if (!wanted.length) return [];
+            const rows = await prisma.session.findMany({
+                where: {
+                    token: { in: wanted },
+                    ...(options.onlyActive ? { expiresAt: { gt: new Date() } } : {})
+                },
+                take: wanted.length,
+                select: { ...select("session"), user: { select: select("user") } }
+            });
+            const byToken = new Map(rows.map((row) => [row.token as string, row]));
+            return wanted.flatMap((token) => {
+                const found = byToken.get(token);
+                if (!found?.user) return [];
+                const { user, ...session } = found;
+                return [
+                    {
+                        session: ordered("session", session) as StoredSessionRow,
+                        user: ordered("user", user as Row) as StoredUser
+                    }
+                ];
+            });
+        },
+
+        /**
+         * Take a short lock named by `identifier`: a row whose id is derived
+         * from it, so only one caller can make it. False when another holds it.
+         * The id is the one an installed Polaris derives, so two versions
+         * running at once exclude each other.
+         */
+        async reserveVerificationValue(value: {
+            identifier: string;
+            value: string;
+            expiresAt: Date;
+        }): Promise<boolean> {
+            const id = createHash("sha256")
+                .update(`reserve:${value.identifier}`)
+                .digest("base64url");
+            const at = new Date();
+            try {
+                await prisma.verification.create({
+                    data: { id, ...value, createdAt: at, updatedAt: at },
+                    select: { id: true }
+                });
+            } catch (error) {
+                if (await prisma.verification.findFirst({ where: { id }, select: { id: true } }))
+                    return false;
+                throw error;
+            }
+            return true;
+        },
+
+        async findPasskeys(userId: string): Promise<Row[]> {
+            const rows = await passkeyTable().findMany({
+                where: { userId },
+                select: select("passkey")
+            });
+            return rows.map(passkeyRow);
+        },
+
+        /**
+         * The passkey a browser named. Anything but text names none: a value of
+         * another shape must never reach the query as a filter.
+         */
+        async findPasskeyByCredentialId(credentialID: unknown): Promise<Row | null> {
+            if (typeof credentialID !== "string") return null;
+            const row = await passkeyTable().findFirst({
+                where: { credentialID },
+                select: select("passkey")
+            });
+            return row ? passkeyRow(row) : null;
+        },
+
+        async findPasskey(id: string): Promise<Row | null> {
+            const row = await passkeyTable().findFirst({
+                where: { id },
+                select: select("passkey")
+            });
+            return row ? passkeyRow(row) : null;
+        },
+
+        async createPasskey(data: Row): Promise<Row> {
+            const row = { ...data, id: generateId() };
+            return passkeyRow(
+                await passkeyTable().create({
+                    data: columns("passkey", row, "create"),
+                    select: select("passkey")
+                })
+            );
+        },
+
+        async updatePasskey(id: string, data: Row): Promise<Row | null> {
+            try {
+                return passkeyRow(
+                    await passkeyTable().update({
+                        where: { id },
+                        data,
+                        select: select("passkey")
+                    })
+                );
+            } catch (error) {
+                if (isNotFound(error)) return null;
+                throw error;
+            }
+        },
+
+        async deletePasskey(id: string): Promise<void> {
+            await passkeyTable().deleteMany({ where: { id } });
+        },
+
+        async createDeviceCode(data: Row): Promise<void> {
+            await deviceCodeTable().create({
+                data: columns("deviceCode", { ...data, id: generateId() }, "create"),
+                select: { id: true }
+            });
+        },
+
+        async findDeviceCode(where: { readonly [column: string]: string }): Promise<Row | null> {
+            return deviceCodeTable().findFirst({ where, select: select("deviceCode") });
+        },
+
+        /**
+         * Change one code only while it still matches `where`; false when it no
+         * longer does, so two requests racing leave one winner.
+         */
+        async claimDeviceCode(where: Row, data: Row): Promise<boolean> {
+            try {
+                await deviceCodeTable().update({ where, data, select: { id: true } });
+                return true;
+            } catch (error) {
+                if (isNotFound(error)) return false;
+                throw error;
+            }
+        },
+
+        /** Remove a code that still matches `where`; false when none did. */
+        async spendDeviceCode(where: Row): Promise<boolean> {
+            return (await deviceCodeTable().deleteMany({ where })).count > 0;
         },
 
         async deleteTwoFactor(userId: string): Promise<void> {

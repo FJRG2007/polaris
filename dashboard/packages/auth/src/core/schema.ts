@@ -24,7 +24,7 @@ interface Issue {
 
 type Result<T> = { readonly value: T } | { readonly issues: readonly Issue[] };
 
-interface Rule<T = unknown> {
+export interface Rule<T = unknown> {
     /** Whether a missing value is accepted (and what it becomes). */
     readonly optional: boolean;
     readonly fill?: () => unknown;
@@ -94,6 +94,7 @@ export const rules = {
     oneOf<T extends string>(values: readonly T[]): Rule<T> {
         const expected = values.map((value) => `"${value}"`).join("|");
         return {
+            optional: false,
             check: (value: unknown) =>
                 values.includes(value as T)
                     ? { value: value as T }
