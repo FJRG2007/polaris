@@ -11,26 +11,16 @@ import { createAuthStore } from "../../src/core/store.js";
 import { viewBackupCodes } from "../../src/core/endpoints/two-factor/index.js";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { differences, run, type Step, type World } from "../helpers/differential.js";
-import {
-    ALICE,
-    APP,
-    CAROL,
-    PASSWORD,
-    SECRET,
-    comparedRow,
-    librarySide,
-    ownSide,
-    tables,
-    totpOf,
-    wrongTotp
-} from "../helpers/two-factor-sides.js";
+import * as sides from "../helpers/two-factor-sides.js";
 
+const { ALICE, APP, CAROL, PASSWORD, SECRET, librarySide, ownSide, tables, totpOf, wrongTotp } =
+    sides;
 let passwordHash = "";
 
 const COMPARED = {
     app: APP,
     kept: (id: string) => [ALICE, CAROL].includes(id) || id.startsWith("55555555"),
-    row: comparedRow
+    row: sides.comparedRow
 };
 
 const post = (path: string, body?: unknown, more: Partial<Step> = {}): Step => ({
