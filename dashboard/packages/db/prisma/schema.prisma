@@ -26302,3 +26302,109 @@ model ArcadeProfile {
 
     user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
+
+// One finished workflow run attempt, kept so the Runners insight screens never
+// crawl GitHub. Keyed by repository ("owner/repo"); readers prove ownership of
+// the repository first. Pruned by age (lib/runners/history.ts). The durations and
+// the day are stored so the aggregates stay portable SQL.
+model RunnerHistoryRun {
+    id         String   @id @default(uuid(7)) @db.Uuid
+    repoKey    String
+    runId      BigInt
+    attempt    Int
+    workflow   String
+    branch     String
+    sha        String
+    event      String
+    actor      String?
+    conclusion String
+    queuedAt   DateTime
+    startedAt  DateTime
+    endedAt    DateTime
+    durationMs Int
+    // YYYY-MM-DD of startedAt, UTC.
+    day        String
+
+    @@unique([repoKey, runId, attempt])
+    @@index([repoKey, startedAt])
+    @@index([repoKey, workflow, branch, startedAt])
+    @@index([endedAt])
+}
+
+model RunnerHistoryJob {
+    id         String   @id @default(uuid(7)) @db.Uuid
+    repoKey    String
+    jobId      BigInt
+    runId      BigInt
+    attempt    Int
+    workflow   String
+    name       String
+    conclusion String
+    // Ran on the operator's own machine rather than one of GitHub's.
+    own        Boolean
+    queuedAt   DateTime
+    startedAt  DateTime
+    endedAt    DateTime
+    durationMs Int
+    waitMs     Int
+
+    @@unique([repoKey, jobId])
+    @@index([repoKey, startedAt])
+    @@index([endedAt])
+}
+
+// Whether a repository's past runs have been read from GitHub.
+model RunnerHistoryState {
+    id        String    @id @default(uuid(7)) @db.Uuid
+    repoKey   String    @unique
+    startedAt DateTime
+    doneAt    DateTime?
+}
+
+// A notification already raised for a run attempt, so a redelivered webhook
+// raises none.
+model RunnerNotice {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    repoKey   String
+    runId     BigInt
+    attempt   Int
+    kind      String
+    createdAt DateTime @default(now())
+
+    @@unique([repoKey, runId, attempt, kind])
+    @@index([createdAt])
+}
+
+// A run attempt whose artifacts were searched for test reports.
+model RunnerTestScan {
+    id      String   @id @default(uuid(7)) @db.Uuid
+    repoKey String
+    runId   BigInt
+    attempt Int
+    // found | none | tooLarge
+    status  String
+    ranAt   DateTime
+
+    @@unique([repoKey, runId, attempt])
+    @@index([ranAt])
+}
+
+model RunnerTestCase {
+    id         String   @id @default(uuid(7)) @db.Uuid
+    repoKey    String
+    runId      BigInt
+    attempt    Int
+    sha        String
+    suite      String
+    name       String
+    // passed | failed | skipped
+    outcome    String
+    durationMs Int
+    message    String?
+    ranAt      DateTime
+
+    @@index([repoKey, runId, attempt])
+    @@index([repoKey, suite, name, ranAt])
+    @@index([repoKey, sha])
+    @@index([ranAt])
+}
