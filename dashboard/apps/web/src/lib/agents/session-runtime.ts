@@ -3131,12 +3131,14 @@ export async function stopSession(sessionId: string): Promise<SaveOutcome | null
         return null;
     }
     if (!placement.containerId) return null;
-    // The shells kept beside the agent end with the session, whether or not the
-    // container is removed.
-    await runInSession(sessionId, endShellsCommand(), { evenIfFinished: true }).catch(
-        () => undefined
-    );
-    return endContainerSession(sessionId);
+    const outcome = await endContainerSession(sessionId);
+    // A container removed took its kept shells with it; one kept for the work in
+    // it has them ended here.
+    if (outcome.kind === "kept")
+        await runInSession(sessionId, endShellsCommand(), { evenIfFinished: true }).catch(
+            () => undefined
+        );
+    return outcome;
 }
 
 /**
