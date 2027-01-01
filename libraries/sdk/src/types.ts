@@ -100,7 +100,7 @@ export interface PermissionAnswer {
     feedback?: string;
 }
 
-/** An app of the AI gateway. A field left out of a change keeps what is stored. */
+/** An app of the AI gateway. A field left out of a change keeps what is stored; `rules` is replaced whole. */
 export interface AppChange {
     name?: string;
     systemPrompt?: string;
@@ -108,8 +108,33 @@ export interface AppChange {
     monthlyTokens?: number | null;
     monthlyRequests?: number | null;
     monthlyUsd?: number | null;
-    /** Its connections and models, their order, its model names and limits. */
+    /**
+     * Its connections and models, their order, its model names and limits.
+     * Replaces the stored rules whole: a rule left out returns to its default
+     * (`access` to `all`). Send the current rules with the change applied.
+     */
     rules?: AppRules | null;
+}
+
+export interface App {
+    id: string;
+    name: string;
+    systemPrompt: string;
+    model: string | null;
+    monthlyTokens: number | null;
+    monthlyRequests: number | null;
+    monthlyUsd: number | null;
+    rules: AppRules | null;
+    organizationId: string | null;
+}
+
+/** An account or provider an app may be given. */
+export interface AppConnection {
+    provider: string;
+    /** Null when the provider has no stored key or signed-in account. */
+    keyId: string | null;
+    label: string;
+    models: string[];
 }
 
 export interface AppRules {
@@ -119,6 +144,7 @@ export interface AppRules {
     /** In the order they are tried. */
     connections?: {
         provider: string;
+        /** As `apps.connections()` lists it; required when the connection has one. */
         keyId?: string | null;
         models?: string[] | null;
         share?: number | null;

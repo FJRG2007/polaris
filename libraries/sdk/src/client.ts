@@ -337,12 +337,12 @@ function codeApp({ transport, json, raw }: Api) {
 
 function appsApp({ json }: Api) {
     return {
-        list: () => json<{ apps: types.Entity[]; }>("apps"),
-        create: (app: types.AppChange & { name: string; }) => json<{ app: types.Entity; }>("createApp", { body: app }),
+        list: () => json<{ apps: types.App[]; }>("apps"),
+        create: (app: types.AppChange & { name: string; }) => json<{ app: types.App; }>("createApp", { body: app }),
         update: (id: string, change: types.AppChange) =>
-            json<{ app: types.Entity; }>("updateApp", { params: { id }, body: change }),
+            json<{ app: types.App; }>("updateApp", { params: { id }, body: change }),
         /** The accounts and providers an app may be given, with their ids. */
-        connections: () => json<{ connections: types.Entity[]; }>("appConnections")
+        connections: () => json<{ connections: types.AppConnection[]; }>("appConnections")
     };
 }
 
