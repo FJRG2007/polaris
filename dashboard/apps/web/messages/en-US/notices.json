@@ -588,6 +588,7 @@
             "github": "It finished, but GitHub didn't open the pull request.",
             "protected": "The repository asks for an approval before merging.",
             "refused": "Your GitHub account isn't allowed to merge it.",
+            "behind": "GitHub refused to bring its branch up to date.",
             "late": "It wasn't ready to merge after a day."
         }
     },

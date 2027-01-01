@@ -27,12 +27,15 @@ vi.mock("@polaris/db", () => ({
     prisma: {
         userModelKey: {
             findMany: async ({ where }: { where: Record<string, any> }) =>
-                state.keys.filter((key) => matches(key, { userId: where.userId, provider: where.provider }))
+                state.keys.filter((key) =>
+                    matches(key, { userId: where.userId, provider: where.provider })
+                )
         },
         polarPlanUsage: {
             findMany: async ({ where }: { where: Record<string, any> }) =>
                 [...state.rows.values()].filter((row) => matches(row, where)),
-            findUnique: async ({ where }: { where: { keyId: string } }) => state.rows.get(where.keyId) ?? null,
+            findUnique: async ({ where }: { where: { keyId: string } }) =>
+                state.rows.get(where.keyId) ?? null,
             upsert: async ({ where, create, update }: Record<string, any>) => {
                 const found = state.rows.get(where.keyId);
                 const row = found
@@ -57,17 +60,29 @@ vi.mock("@polaris/db", () => ({
 vi.mock("@/lib/agents/agent-signins", () => ({ signinSlug: (env: string) => `agent-${env}` }));
 vi.mock("@/lib/polar/claude-subscription/accounts", () => ({ claudePlanTypeOf: () => "max" }));
 vi.mock("@/lib/polar/claude-subscription/server-turns", () => ({ SUBSCRIPTION_ENV: "CLAUDE" }));
-const signin = (id: string) => ({ id, name: id, secret: `fake-token-${id}`, config: "{}", expired: false });
+const signin = (id: string) => ({
+    id,
+    name: id,
+    secret: `fake-token-${id}`,
+    config: "{}",
+    expired: false
+});
 vi.mock("@/lib/agents/model-keys", () => ({
     // Another person's sign-in comes back too, as a shared one would.
-    signinRowsFor: async (_user: string, env: string) => (env === "CLAUDE" ? [signin("claude-a"), signin("claude-shared")] : [signin("codex-a")]),
+    signinRowsFor: async (_user: string, env: string) =>
+        env === "CLAUDE" ? [signin("claude-a"), signin("claude-shared")] : [signin("codex-a")],
     signinRowFor: async () => signin("codex-a"),
     chatCredentialsFor: async () => []
 }));
 vi.mock("@/lib/agents/chatgpt-plan-credential", () => ({
     CHATGPT_PLAN_ENV: "CODEX",
     planTypeOf: () => "plus",
-    planAccessForRow: async () => ({ state: "ready", stored: Buffer.from(JSON.stringify({ tokens: { access_token: "fake", account_id: "acct-fake" } })).toString("base64") })
+    planAccessForRow: async () => ({
+        state: "ready",
+        stored: Buffer.from(
+            JSON.stringify({ tokens: { access_token: "fake", account_id: "acct-fake" } })
+        ).toString("base64")
+    })
 }));
 vi.mock("@/lib/safe-fetch", () => ({ configuredRequest: vi.fn(), readCapped: vi.fn() }));
 
@@ -175,7 +190,9 @@ describe("the Codex reset", () => {
     });
 
     it("refuses another person's account and reports an unreadable answer as failed", async () => {
-        expect(await service.redeemCodexReset("intruder", "codex-a", "k", { request })).toBe("not-yours");
+        expect(await service.redeemCodexReset("intruder", "codex-a", "k", { request })).toBe(
+            "not-yours"
+        );
         expect(calls).toHaveLength(0);
         answer = () => ({ status: 500, json: null });
         expect(await service.redeemCodexReset("me", "codex-a", "k", { request })).toBe("failed");

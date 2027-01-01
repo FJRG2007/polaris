@@ -18,7 +18,9 @@ function fakes(answer: () => Response) {
         addTrack: () => undefined,
         addTransceiver: (kind: string, options: unknown) => {
             transceivers.push([kind, options]);
-            return { sender: { replaceTrack: async (track: unknown) => void replaced.push(track) } };
+            return {
+                sender: { replaceTrack: async (track: unknown) => void replaced.push(track) }
+            };
         },
         createDataChannel: () => channel,
         createOffer: async () => ({ type: "offer", sdp: "v=0 offer" }),
@@ -33,7 +35,8 @@ function fakes(answer: () => Response) {
             posted.push(JSON.parse(String(init.body)) as Record<string, unknown>);
             return answer();
         }) as unknown as typeof fetch,
-        microphone: async () => ({ getAudioTracks: () => [track], getTracks: () => [track] }) as unknown as MediaStream,
+        microphone: async () =>
+            ({ getAudioTracks: () => [track], getTracks: () => [track] }) as unknown as MediaStream,
         peer: () => peer as unknown as RTCPeerConnection,
         audio: () => null,
         meter: () => null
@@ -64,7 +67,11 @@ describe("a GPT-Live call", () => {
             f.env
         );
         await vi.waitFor(() => expect(f.peer.setRemoteDescription).toHaveBeenCalled());
-        expect(f.posted[0]).toMatchObject({ threadId: "t", model: "gpt-live-1.2", sdp: "v=0 offer" });
+        expect(f.posted[0]).toMatchObject({
+            threadId: "t",
+            model: "gpt-live-1.2",
+            sdp: "v=0 offer"
+        });
         expect(f.transceivers).toEqual([["video", { direction: "sendonly" }]]);
         f.emit({ type: "session.started" });
         expect(link.snapshot().phase).toBe("live");
@@ -72,12 +79,20 @@ describe("a GPT-Live call", () => {
         const track = { id: "cam" } as unknown as MediaStreamTrack;
         link.see?.({ kind: "camera", track, frame: () => null });
         expect(f.replaced).toEqual([track]);
-        expect(f.sent.at(-1)).toMatchObject({ type: "session.thinking.append", delegation_id: null });
+        expect(f.sent.at(-1)).toMatchObject({
+            type: "session.thinking.append",
+            delegation_id: null
+        });
 
         f.emit({ type: "session.input_transcript.delta", delta: "check my " });
         f.emit({ type: "session.input_transcript.delta", delta: "mail" });
-        f.emit({ type: "session.delegation.created", delegation: { id: "item_1", target: "client" } });
-        await vi.waitFor(() => expect(asked).toEqual(['{"request":"check my mail"}']), { timeout: 2000 });
+        f.emit({
+            type: "session.delegation.created",
+            delegation: { id: "item_1", target: "client" }
+        });
+        await vi.waitFor(() => expect(asked).toEqual(['{"request":"check my mail"}']), {
+            timeout: 2000
+        });
         await vi.waitFor(() =>
             expect(f.sent.at(-1)).toMatchObject({
                 type: "session.commentary.append",
@@ -91,9 +106,14 @@ describe("a GPT-Live call", () => {
     });
 
     it("says why the server refused", async () => {
-        const f = fakes(() => new Response(JSON.stringify({ error: "no_credit" }), { status: 502 }));
+        const f = fakes(
+            () => new Response(JSON.stringify({ error: "no_credit" }), { status: 502 })
+        );
         const link = openGptLiveLink(
-            { picks: { model: "gpt-live-1.1" }, channel: { mint: { url: "/x", body: {} }, runTool: async () => "" } },
+            {
+                picks: { model: "gpt-live-1.1" },
+                channel: { mint: { url: "/x", body: {} }, runTool: async () => "" }
+            },
             f.env
         );
         await vi.waitFor(() => expect(link.snapshot().error).toBe("no_credit"));
@@ -113,16 +133,21 @@ describe("opening the session on the server", () => {
             instructions: "Be brief.",
             fetch: (async (url: string, init: RequestInit) => {
                 seen = { url, init };
-                return new Response(JSON.stringify({ session: { id: "live_1" }, transport: { sdp: "v=0 answer" } }), {
-                    status: 201
-                });
+                return new Response(
+                    JSON.stringify({ session: { id: "live_1" }, transport: { sdp: "v=0 answer" } }),
+                    {
+                        status: 201
+                    }
+                );
             }) as unknown as typeof fetch
         });
         expect(seen!.url).toBe(LIVE_SESSIONS_URL);
         const body = JSON.parse(String(seen!.init.body));
         expect(body.session.delegation).toEqual({ type: "client" });
         expect(body.transport).toEqual({ type: "webrtc", sdp: "v=0 offer" });
-        expect((seen!.init.headers as Record<string, string>)["OpenAI-Safety-Identifier"]).not.toContain("user-1");
+        expect(
+            (seen!.init.headers as Record<string, string>)["OpenAI-Safety-Identifier"]
+        ).not.toContain("user-1");
         expect(grant?.sdp).toBe("v=0 answer");
         expect(JSON.stringify(grant)).not.toContain("sk-fixture");
     });

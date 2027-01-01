@@ -182,8 +182,12 @@ export function PolarGoalBar({
                 <Button
                     variant="ghost"
                     size="icon-sm"
-                    aria-label={t(alone ? "code.finish.handBack" : active ? "goal.clear" : "goal.dismiss")}
-                    title={t(alone ? "code.finish.handBack" : active ? "goal.clear" : "goal.dismiss")}
+                    aria-label={t(
+                        alone ? "code.finish.handBack" : active ? "goal.clear" : "goal.dismiss"
+                    )}
+                    title={t(
+                        alone ? "code.finish.handBack" : active ? "goal.clear" : "goal.dismiss"
+                    )}
                     onClick={onClear}
                 >
                     <X />

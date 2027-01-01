@@ -14,14 +14,26 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { MessageAction } from "@/components/polar/elements/message";
 import { Pie, VisualChart } from "@/components/polar/visuals/visual-chart";
 import { VisualViewBody } from "@/components/polar/visuals/visual-view";
-import { actionMessage, readUiTree, uiTreeMarkdown, type UiAction, type UiNode } from "@/lib/polar/ui-tree";
+import {
+    actionMessage,
+    readUiTree,
+    uiTreeMarkdown,
+    type UiAction,
+    type UiNode
+} from "@/lib/polar/ui-tree";
 import { Badge, Button, CopyIcon, Input, ProgressBar, Select, useCopied } from "@polaris/ui";
 
 type Send = ((text: string) => void) | undefined;
 
 const BADGE_TONES = { ok: "success", warn: "warning", bad: "danger", info: "primary" } as const;
 
-export function UiTreeView({ input, onAction }: { input: unknown; onAction?: (text: string) => void }) {
+export function UiTreeView({
+    input,
+    onAction
+}: {
+    input: unknown;
+    onAction?: (text: string) => void;
+}) {
     const t = useTranslations("polar");
     const tree = useMemo(() => readUiTree(input), [input]);
     const { copied, copy } = useCopied();
@@ -61,7 +73,9 @@ function Node({ node, send }: { node: UiNode; send: Send }) {
             return (
                 <section className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-card p-3">
                     {node.title ? (
-                        <h4 className="min-w-0 break-words text-sm font-medium text-foreground">{node.title}</h4>
+                        <h4 className="min-w-0 break-words text-sm font-medium text-foreground">
+                            {node.title}
+                        </h4>
                     ) : null}
                     <Children nodes={node.c} send={send} />
                 </section>
@@ -79,15 +93,27 @@ function Node({ node, send }: { node: UiNode; send: Send }) {
                 </div>
             );
         case "title":
-            return <h4 className="min-w-0 break-words text-base font-semibold text-foreground">{node.v}</h4>;
+            return (
+                <h4 className="min-w-0 break-words text-base font-semibold text-foreground">
+                    {node.v}
+                </h4>
+            );
         case "text":
-            return <p className="min-w-0 whitespace-pre-wrap break-words text-sm text-foreground">{node.v}</p>;
+            return (
+                <p className="min-w-0 whitespace-pre-wrap break-words text-sm text-foreground">
+                    {node.v}
+                </p>
+            );
         case "caption":
             return <p className="min-w-0 break-words text-xs text-muted-foreground">{node.v}</p>;
         case "badge":
             return (
                 <span className="flex min-w-0">
-                    <Badge variant={node.tone ? BADGE_TONES[node.tone] : "neutral"} className="max-w-full truncate" title={node.v}>
+                    <Badge
+                        variant={node.tone ? BADGE_TONES[node.tone] : "neutral"}
+                        className="max-w-full truncate"
+                        title={node.v}
+                    >
                         {node.v}
                     </Badge>
                 </span>
@@ -113,7 +139,11 @@ function Node({ node, send }: { node: UiNode; send: Send }) {
             return (
                 <VisualViewBody
                     label={node.cols.join(", ")}
-                    view={{ kind: "table", columns: node.cols.map((label) => ({ label })), rows: node.rows }}
+                    view={{
+                        kind: "table",
+                        columns: node.cols.map((label) => ({ label })),
+                        rows: node.rows
+                    }}
                 />
             );
         case "chart":
@@ -170,7 +200,9 @@ function Node({ node, send }: { node: UiNode; send: Send }) {
                         disabled={!send}
                         onClick={() => send?.(actionMessage(node.a))}
                     >
-                        <span className="min-w-0 truncate" title={node.l}>{node.l}</span>
+                        <span className="min-w-0 truncate" title={node.l}>
+                            {node.l}
+                        </span>
                     </Button>
                 </span>
             );
@@ -197,10 +229,19 @@ function List({ items }: { items: readonly Extract<UiNode, { t: "li" }>[] }) {
     return (
         <ul className="flex min-w-0 flex-col divide-y divide-border rounded-lg border border-border">
             {items.map((item, index) => (
-                <li key={index} className="flex min-w-0 flex-wrap items-start gap-x-2 gap-y-1 px-3 py-2">
+                <li
+                    key={index}
+                    className="flex min-w-0 flex-wrap items-start gap-x-2 gap-y-1 px-3 py-2"
+                >
                     <div className="flex min-w-0 flex-1 basis-48 flex-col">
-                        <span className="min-w-0 break-words text-sm text-foreground">{item.v}</span>
-                        {item.d ? <span className="min-w-0 break-words text-xs text-muted-foreground">{item.d}</span> : null}
+                        <span className="min-w-0 break-words text-sm text-foreground">
+                            {item.v}
+                        </span>
+                        {item.d ? (
+                            <span className="min-w-0 break-words text-xs text-muted-foreground">
+                                {item.d}
+                            </span>
+                        ) : null}
                     </div>
                     {item.b ? (
                         <Badge
@@ -229,9 +270,15 @@ function Form({
     send: Send;
 }) {
     const [values, setValues] = useState<Record<string, string>>(() =>
-        Object.fromEntries(fields.map((field) => [field.id, field.v ?? (field.t === "select" ? (field.o[0] ?? "") : "")]))
+        Object.fromEntries(
+            fields.map((field) => [
+                field.id,
+                field.v ?? (field.t === "select" ? (field.o[0] ?? "") : "")
+            ])
+        )
     );
-    const set = (id: string, value: string) => setValues((current) => ({ ...current, [id]: value }));
+    const set = (id: string, value: string) =>
+        setValues((current) => ({ ...current, [id]: value }));
     return (
         <form
             className="flex min-w-0 flex-col gap-2"
@@ -241,7 +288,10 @@ function Form({
             }}
         >
             {fields.map((field) => (
-                <label key={field.id} className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
+                <label
+                    key={field.id}
+                    className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground"
+                >
                     <span className="min-w-0 truncate" title={field.l}>
                         {field.l}
                     </span>
@@ -265,7 +315,9 @@ function Form({
             {submit && action ? (
                 <span className="flex min-w-0">
                     <Button type="submit" size="sm" className="max-w-full" disabled={!send}>
-                        <span className="min-w-0 truncate" title={submit}>{submit}</span>
+                        <span className="min-w-0 truncate" title={submit}>
+                            {submit}
+                        </span>
                     </Button>
                 </span>
             ) : null}

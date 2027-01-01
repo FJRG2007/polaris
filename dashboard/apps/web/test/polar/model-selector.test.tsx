@@ -12,7 +12,10 @@ import type { ModelChoice } from "@/lib/polar/shared";
 import { resetPickerPrefs } from "@/components/polar/elements/use-picker-prefs";
 import { distinctNames } from "@/lib/agents/model-names";
 import { firstModels, MODELS_PAGE } from "@/components/polar/elements/model-picker-menu";
-import { ModelSelector, type ModelSelectorProvider } from "@/components/polar/elements/model-selector";
+import {
+    ModelSelector,
+    type ModelSelectorProvider
+} from "@/components/polar/elements/model-selector";
 
 const PROVIDERS: ModelSelectorProvider[] = [
     {

@@ -15,7 +15,10 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function POST(request: Request, segment: { params: Promise<{ publicId: string }> }): Promise<Response> {
+export async function POST(
+    request: Request,
+    segment: { params: Promise<{ publicId: string }> }
+): Promise<Response> {
     const { publicId } = await segment.params;
     const body = await readCappedBody(request).catch(() => null);
     try {

@@ -86,7 +86,10 @@ export interface ShortcutDefinition {
 type Entry = [id: string, group: string, scope: string, defaults: string[], fixed?: string[]];
 
 /** Every definition of one app, from a compact table. */
-function app(name: (typeof SHORTCUT_APPS)[number], entries: readonly Entry[]): ShortcutDefinition[] {
+function app(
+    name: (typeof SHORTCUT_APPS)[number],
+    entries: readonly Entry[]
+): ShortcutDefinition[] {
     return entries.map(([id, group, scope, defaults, fixed]) => ({
         id: `${name}.${id}`,
         app: name,
@@ -336,14 +339,25 @@ export function registerAppShortcuts(lists: readonly AppShortcutList[]): void {
     const byId = new Map(SHORTCUTS.map((definition) => [definition.id, definition]));
     const names: string[] = [...SHORTCUT_APPS];
     for (const list of lists) {
-        if (!SHORTCUT_LIST.test(list.list) || CORE_LISTS.has(list.list) || names.includes(list.list)) continue;
+        if (
+            !SHORTCUT_LIST.test(list.list) ||
+            CORE_LISTS.has(list.list) ||
+            names.includes(list.list)
+        )
+            continue;
         const own: ShortcutDefinition[] = [];
         for (const definition of list.definitions) {
-            const tail = definition.id.startsWith(`${list.list}.`) ? definition.id.slice(list.list.length + 1) : "";
+            const tail = definition.id.startsWith(`${list.list}.`)
+                ? definition.id.slice(list.list.length + 1)
+                : "";
             if (!SHORTCUT_TAIL.test(tail) || byId.has(definition.id)) continue;
             if (!SHORTCUT_SCOPE.test(definition.scope) || definition.scope === "global") continue;
             const keys = [...definition.defaults, ...(definition.fixed ?? [])];
-            if (keys.length > MAX_BINDINGS_PER_SHORTCUT * 2 || keys.some((binding) => normalizeBinding(binding) === null)) continue;
+            if (
+                keys.length > MAX_BINDINGS_PER_SHORTCUT * 2 ||
+                keys.some((binding) => normalizeBinding(binding) === null)
+            )
+                continue;
             const entry: ShortcutDefinition = {
                 id: definition.id,
                 app: list.list,
@@ -526,7 +540,10 @@ export function cleanShortcutOverrides(
 ): ShortcutOverrides {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return NO_SHORTCUT_OVERRIDES;
     const kept: Record<string, readonly string[]> = {};
-    for (const [id, value] of Object.entries(raw as Record<string, unknown>).slice(0, MOST_SHORTCUT_OVERRIDES)) {
+    for (const [id, value] of Object.entries(raw as Record<string, unknown>).slice(
+        0,
+        MOST_SHORTCUT_OVERRIDES
+    )) {
         const definition = table.byId.get(id);
         // An app that is not here right now - not installed yet, or its bundle
         // not loaded - keeps what somebody moved in it, for when it is.

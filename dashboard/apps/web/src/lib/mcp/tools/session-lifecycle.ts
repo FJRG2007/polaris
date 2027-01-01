@@ -223,7 +223,9 @@ const waitTool: McpTool<z.infer<typeof waitInput>> = {
                         ...(row.answer ? [row.answer] : [])
                     ].join("\n")
                 ),
-                ...(working > 0 ? [`${working} still working. Call this again to keep waiting.`] : [])
+                ...(working > 0
+                    ? [`${working} still working. Call this again to keep waiting.`]
+                    : [])
             ].join("\n\n"),
             structured: { done: working === 0, sessions: rows }
         };

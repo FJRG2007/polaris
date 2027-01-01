@@ -160,7 +160,8 @@ export async function browserAudio(): Promise<LiveAudio> {
             },
             play: (data, rate) => {
                 const samples = voiceChunk(data, context.sampleRate, rate);
-                if (samples.length) player.port.postMessage(samples, [samples.buffer as ArrayBuffer]);
+                if (samples.length)
+                    player.port.postMessage(samples, [samples.buffer as ArrayBuffer]);
             },
             clear: () => player.port.postMessage("clear"),
             setMuted: (next) => {
@@ -195,7 +196,9 @@ function browserEnv(): GeminiEnv {
 }
 
 export function record(value: unknown): Record<string, unknown> | null {
-    return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+    return value && typeof value === "object" && !Array.isArray(value)
+        ? (value as Record<string, unknown>)
+        : null;
 }
 
 export async function frameText(data: unknown): Promise<string | null> {
@@ -221,7 +224,14 @@ export function openGeminiLink(
     start: { grant: Extract<LiveGrant, { provider: "google-ai" }>; channel: RealtimeChannel },
     env: GeminiEnv = browserEnv()
 ): RealtimeLink {
-    let state: RealtimeSnapshot = { phase: "connecting", muted: false, busy: false, caption: null, heard: null, error: null };
+    let state: RealtimeSnapshot = {
+        phase: "connecting",
+        muted: false,
+        busy: false,
+        caption: null,
+        heard: null,
+        error: null
+    };
     const { channel } = start;
     const listeners = new Set<() => void>();
     const pending = new AbortController();
@@ -288,7 +298,11 @@ export function openGeminiLink(
     };
     const endTurn = () => {
         flushHeard();
-        channel.onLive?.({ type: "said", text: saying.trim(), via: afterTool ? "reading" : "direct" });
+        channel.onLive?.({
+            type: "said",
+            text: saying.trim(),
+            via: afterTool ? "reading" : "direct"
+        });
         saying = "";
         afterTool = false;
     };
@@ -302,14 +316,23 @@ export function openGeminiLink(
                 let output: string;
                 try {
                     output = await channel.runTool(
-                        { name: call.name, callId: call.id, arguments: JSON.stringify(call.args ?? {}) },
+                        {
+                            name: call.name,
+                            callId: call.id,
+                            arguments: JSON.stringify(call.args ?? {})
+                        },
                         pending.signal
                     );
                 } catch {
                     output = FAILED_OUTPUT;
                 }
                 if (closed) return;
-                if (!cancelled.has(call.id)) responses.push({ id: call.id, name: call.name, response: toolResponseBody(output) });
+                if (!cancelled.has(call.id))
+                    responses.push({
+                        id: call.id,
+                        name: call.name,
+                        response: toolResponseBody(output)
+                    });
             }
             afterTool = responses.length > 0;
             if (responses.length) send({ toolResponse: { functionResponses: responses } });
@@ -333,7 +356,11 @@ export function openGeminiLink(
             });
         }
         const resumption = record(message.sessionResumptionUpdate);
-        if (resumption?.resumable && typeof resumption.newHandle === "string" && resumption.newHandle) {
+        if (
+            resumption?.resumable &&
+            typeof resumption.newHandle === "string" &&
+            resumption.newHandle
+        ) {
             handle = resumption.newHandle;
         }
         const content = record(message.serverContent);
@@ -353,7 +380,8 @@ export function openGeminiLink(
                 for (const part of parts) {
                     const inline = record(record(part)?.inlineData);
                     const mime = typeof inline?.mimeType === "string" ? inline.mimeType : "";
-                    if (typeof inline?.data === "string" && mime.startsWith("audio/pcm")) audio?.play(inline.data);
+                    if (typeof inline?.data === "string" && mime.startsWith("audio/pcm"))
+                        audio?.play(inline.data);
                 }
             }
             if (content.interrupted === true) {
@@ -429,7 +457,8 @@ export function openGeminiLink(
         if (closed) return teardown();
         audio.setMuted(state.muted);
         audio.onChunk((data) => {
-            if (ready && !state.muted) send({ realtimeInput: { audio: { data, mimeType: LIVE_INPUT_MIME } } });
+            if (ready && !state.muted)
+                send({ realtimeInput: { audio: { data, mimeType: LIVE_INPUT_MIME } } });
         });
         connectSocket();
     };

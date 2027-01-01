@@ -9,7 +9,7 @@
  */
 
 import * as core from "@polaris/core";
-import { machineOf } from "./session-review";
+import { machineOf, sessionPushSetting } from "./session-review";
 import { touchSession } from "./session-live";
 import * as scripts from "./checkout-scripts";
 import { checkoutPath } from "./session-files";
@@ -40,6 +40,8 @@ export const CHECKOUT_PROBLEMS = [
     "dirty",
     "untracked",
     "protected",
+    "readOnly",
+    "viewing",
     "pattern",
     "denied",
     "failed"
@@ -47,8 +49,7 @@ export const CHECKOUT_PROBLEMS = [
 export type CheckoutProblem = (typeof CHECKOUT_PROBLEMS)[number];
 
 export type CheckoutAnswer<T> =
-    | ({ readonly ok: true } & T)
-    | { readonly ok: false; readonly problem: CheckoutProblem };
+    ({ readonly ok: true } & T) | { readonly ok: false; readonly problem: CheckoutProblem };
 
 export type WriteAnswer =
     | CheckoutAnswer<{ version: string }>
@@ -79,7 +80,9 @@ async function run(
     try {
         const machine = await machineOf(session.id);
         if (!machine.hasMachine) return { problem: "nocheckout" };
-        const said = scripts.saidBy((await runInSession(session.id, script(machine.workdir))).output);
+        const said = scripts.saidBy(
+            (await runInSession(session.id, script(machine.workdir))).output
+        );
         if (!said) return { problem: "unreachable" };
         // Everybody looking at the session reads its files and changes again.
         if (writes) touchSession(session.id);
@@ -107,7 +110,11 @@ export function checkedPaths(paths: readonly string[]): string[] | null {
     const checked: string[] = [];
     for (const each of paths) {
         const path = checkoutPath(each)?.replace(/\/+$/, "");
-        if (!path || path.startsWith("-") || path.split("/").some((part) => part.toLowerCase() === ".git"))
+        if (
+            !path ||
+            path.startsWith("-") ||
+            path.split("/").some((part) => part.toLowerCase() === ".git")
+        )
             return null;
         checked.push(path);
     }
@@ -167,7 +174,11 @@ export async function searchSession(
     input: SearchInput
 ): Promise<CheckoutAnswer<{ files: FoundFile[]; cut: boolean }>> {
     const specs = pathspecs(input.where);
-    const ran = await run(session, (workdir) => scripts.searchScript(workdir, { ...input, specs }), false);
+    const ran = await run(
+        session,
+        (workdir) => scripts.searchScript(workdir, { ...input, specs }),
+        false
+    );
     if ("problem" in ran) return no(ran.problem);
     const { word, rest, after } = ran.said;
     if (word !== "found") return no(problemOf(word));
@@ -203,7 +214,9 @@ export async function gitPaths(
     input: { step: scripts.GitStep; paths: readonly string[] }
 ) {
     const paths = checkedPaths(input.paths);
-    return paths ? step(session, (workdir) => scripts.pathsScript(workdir, input.step, paths)) : no("path");
+    return paths
+        ? step(session, (workdir) => scripts.pathsScript(workdir, input.step, paths))
+        : no("path");
 }
 
 export async function commitSession(
@@ -218,6 +231,13 @@ export async function commitSession(
     return no(problemOf(word));
 }
 
-export async function syncSession(session: SessionView, which: scripts.SyncStep) {
-    return step(session, (workdir) => scripts.syncScript(workdir, which));
+/** A push is held to what the repository allows, as opening a pull request is:
+ *  none where pushing is off, and never to its default branch. */
+export async function syncSession(
+    session: SessionView,
+    which: scripts.SyncStep
+): Promise<CheckoutAnswer<object>> {
+    const setting = which === "push" ? await sessionPushSetting(session.id) : null;
+    if (setting === "disabled") return no("readOnly");
+    return step(session, (workdir) => scripts.syncScript(workdir, which, setting !== null));
 }

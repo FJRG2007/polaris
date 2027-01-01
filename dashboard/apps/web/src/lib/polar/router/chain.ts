@@ -55,7 +55,13 @@ import {
 import { isContextOverflow } from "@/lib/polar/native/model-wire";
 import { isPlanProvider } from "@/lib/polar/chatgpt-plan/accounts";
 import { OUT_OF_CREDITS_REASON } from "@/lib/agents/out-of-credits";
-import { coolingOf, limitedUntil, noteAnswered, noteRefusal, retryAfterMs } from "@/lib/polar/router/health";
+import {
+    coolingOf,
+    limitedUntil,
+    noteAnswered,
+    noteRefusal,
+    retryAfterMs
+} from "@/lib/polar/router/health";
 import { reasoningForRoute, type RouteReasoning, type SdkReasoning } from "@/lib/polar/routing";
 import { effortCallOptions, mergeProviderOptions } from "@/lib/polar/effort";
 import { withPairedToolCalls } from "@/lib/polar/tool-pairing";
@@ -169,7 +175,11 @@ const SLOT_WAIT_MS = 61_000;
 
 /** The wait before retry `attempt` (1-based): doubling from `baseMs` with
  *  jitter, never under what the provider asked. Pure apart from the jitter. */
-export function backoffMs(attempt: number, retryAfter: number | null, random = Math.random): number {
+export function backoffMs(
+    attempt: number,
+    retryAfter: number | null,
+    random = Math.random
+): number {
     const doubling = Math.min(RETRY.baseMs * 2 ** (attempt - 1), RETRY.mostMs);
     return Math.max(doubling + random() * 500, retryAfter ?? 0);
 }
@@ -358,7 +368,8 @@ export async function heldStream(
         continued++;
         // The blocks the broken stream left open are closed as they stood.
         for (const id of openText) controller.enqueue({ type: "text-end", id } as StreamPart);
-        for (const id of openReasoning) controller.enqueue({ type: "reasoning-end", id } as StreamPart);
+        for (const id of openReasoning)
+            controller.enqueue({ type: "reasoning-end", id } as StreamPart);
         openText.clear();
         openReasoning.clear();
         reader = withoutOverlap(next.stream, delivered.text).getReader();
@@ -412,14 +423,17 @@ export async function heldStream(
 
 /** The call's tools without the provider-executed ones, and a tool choice
  *  that named one of them back to automatic. Pure. */
-export function withoutProviderTools(params: Pick<CallParams, "tools" | "toolChoice">): Pick<CallParams, "tools" | "toolChoice"> {
+export function withoutProviderTools(
+    params: Pick<CallParams, "tools" | "toolChoice">
+): Pick<CallParams, "tools" | "toolChoice"> {
     if (!sendsProviderTool(params)) return { tools: params.tools, toolChoice: params.toolChoice };
     const tools = (params.tools ?? []).filter((entry) => entry.type !== "provider");
     const choice = params.toolChoice;
     const named = choice?.type === "tool" && !tools.some((entry) => entry.name === choice.toolName);
     return {
         tools: tools.length > 0 ? tools : undefined,
-        toolChoice: named || (choice?.type === "required" && tools.length === 0) ? undefined : choice
+        toolChoice:
+            named || (choice?.type === "required" && tools.length === 0) ? undefined : choice
     };
 }
 
@@ -441,7 +455,10 @@ export function withoutReasoning(prompt: CallParams["prompt"]): CallParams["prom
 }
 
 function hasReasoning(content: unknown): boolean {
-    return Array.isArray(content) && content.some((part: { type?: string }) => part.type === "reasoning");
+    return (
+        Array.isArray(content) &&
+        content.some((part: { type?: string }) => part.type === "reasoning")
+    );
 }
 
 /** The call as one step receives it: its effort, the answer length and
@@ -456,9 +473,7 @@ function adjust(
     handoff: string | null = null
 ): CallParams {
     const current = params.reasoning as SdkReasoning | undefined;
-    const neutral = step.reasoning
-        ? reasoningForRoute(step.routeReasoning, current)
-        : undefined;
+    const neutral = step.reasoning ? reasoningForRoute(step.routeReasoning, current) : undefined;
     // The step's own provider parameter for that level (`effort.ts`), clamped
     // to a level this model offers.
     const effort = effortCallOptions(
@@ -470,7 +485,10 @@ function adjust(
         ...params,
         prompt: handoff ? withHandoff(prompt, handoff) : prompt,
         reasoning: effort.reasoning,
-        providerOptions: mergeProviderOptions(params.providerOptions, effort.providerOptions as never)
+        providerOptions: mergeProviderOptions(
+            params.providerOptions,
+            effort.providerOptions as never
+        )
     };
     if (step.provider !== origin) {
         // A provider's own tool (its web search) runs only there: another
@@ -503,7 +521,10 @@ export function withHandoff(prompt: CallParams["prompt"], note: string): CallPar
  * larger default asks an account low on credit to reserve far more than the
  * turn needs, and OpenRouter refuses that with a 402. Pure.
  */
-export function stepOutputTokens(asked: number | undefined, step: number | undefined): number | undefined {
+export function stepOutputTokens(
+    asked: number | undefined,
+    step: number | undefined
+): number | undefined {
     if (asked === undefined) return step;
     return step === undefined ? asked : Math.min(asked, step);
 }
@@ -565,7 +586,10 @@ function ruledOut(ruled: Ruled, step: RouteStep): boolean {
  * The middleware that routes every call of a turn through `steps`, the first
  * being the model chosen. See the file comment for the order of things.
  */
-export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks = {}): LanguageModelMiddleware {
+export function routeMiddleware(
+    steps: readonly RouteStep[],
+    hooks: RouteHooks = {}
+): LanguageModelMiddleware {
     const wait = hooks.sleep ?? sleep;
     const origin = steps[0]?.provider ?? "";
     let standing: number | null = null;
@@ -623,7 +647,8 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
             async (error, delivered) => {
                 // Bounded across the chain of continuations, not only per stream:
                 // a connection that keeps dropping must end somewhere.
-                if (depth >= MAX_CONTINUATIONS || signal?.aborted || !continuable(error)) return null;
+                if (depth >= MAX_CONTINUATIONS || signal?.aborted || !continuable(error))
+                    return null;
                 // A structured answer is not one a second model can finish.
                 if (params.responseFormat?.type === "json") return null;
                 // A dropped connection leaves the step in, to be asked again.
@@ -633,7 +658,13 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
                 if (wasRefused) refused(index, failure, error);
                 standing = null;
                 const next = delivered.text ? continuationParams(params, delivered.text) : params;
-                const answer = await call(next, run, true, { index, kind: wasRefused ? kind : null }, depth + 1);
+                const answer = await call(
+                    next,
+                    run,
+                    true,
+                    { index, kind: wasRefused ? kind : null },
+                    depth + 1
+                );
                 return answer as unknown as StreamResult;
             };
         const attempt = async (index: number): Promise<T> => {
@@ -651,12 +682,23 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
                 admission.release();
                 if (reported || firstAt === null) return;
                 reported = true;
-                hooks.onOutcome?.(index, { kind: "ok", latencyMs: Date.now() - started, ttftMs: firstAt - started });
+                hooks.onOutcome?.(index, {
+                    kind: "ok",
+                    latencyMs: Date.now() - started,
+                    ttftMs: firstAt - started
+                });
             };
             try {
-                const result = await run(step.model(), adjust(step, params, origin, index === producedBy, noteFor(step)));
+                const result = await run(
+                    step.model(),
+                    adjust(step, params, origin, index === producedBy, noteFor(step))
+                );
                 if (streams) {
-                    const answered = (await heldStream(result as StreamResult, release, resumeFrom(index))) as T;
+                    const answered = (await heldStream(
+                        result as StreamResult,
+                        release,
+                        resumeFrom(index)
+                    )) as T;
                     firstAt = Date.now();
                     return answered;
                 }
@@ -702,7 +744,8 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
         const fits = (index: number, ignoreWindow = false): boolean => {
             const step = steps[index]!;
             if (ruledOut(ruled, step)) return false;
-            if (step.onlyAfter && [...refusedKinds].some((kind) => !step.onlyAfter!.has(kind))) return false;
+            if (step.onlyAfter && [...refusedKinds].some((kind) => !step.onlyAfter!.has(kind)))
+                return false;
             if (!ignoreWindow && !holds(index)) return false;
             if (index === 0) return true;
             return !step.reads || readsSentFiles(params, step.reads);
@@ -853,7 +896,9 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
         // stand-in's failure was then reported as the picked model's
         // (BUG-0309). Its own refusal, asked again, is the reason to show.
         const isPicked = (index: number): boolean =>
-            !hooks.firstYields && steps[index]!.provider === origin && steps[index]!.modelId === steps[0]!.modelId;
+            !hooks.firstYields &&
+            steps[index]!.provider === origin &&
+            steps[index]!.modelId === steps[0]!.modelId;
         for (let index = 0; index < steps.length; index++) {
             if (!isPicked(index)) {
                 for (const held of cooled.filter(isPicked)) {
@@ -882,7 +927,11 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
         // The picked model is the exception: its provider's own answer is the
         // reason the reader is shown, not one made up here.
         for (const index of cooled) {
-            if (!isPicked(index) && coolingOf(subjectOf(steps[index]!), steps[index]!.free)?.kind === "model") continue;
+            if (
+                !isPicked(index) &&
+                coolingOf(subjectOf(steps[index]!), steps[index]!.free)?.kind === "model"
+            )
+                continue;
             const done = await settle(index, true);
             if (done) return done.value;
         }
@@ -897,7 +946,9 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
         }
         // Nothing answered and only limits say why: name the first reset.
         if (limits.length > 0 && (!lastError || usageLimitOf(lastError))) {
-            throw new UsageLimitError(limits.reduce((first, next) => (next.resetAt < first.resetAt ? next : first)));
+            throw new UsageLimitError(
+                limits.reduce((first, next) => (next.resetAt < first.resetAt ? next : first))
+            );
         }
         if (lastError) throw lastError;
         // Every step left was settled out by an earlier call of this turn: its
@@ -915,7 +966,8 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
     return {
         wrapGenerate: ({ params }) =>
             call(paired(params), (model, adjusted) => model.doGenerate(adjusted), false),
-        wrapStream: ({ params }) => call(paired(params), (model, adjusted) => model.doStream(adjusted), true)
+        wrapStream: ({ params }) =>
+            call(paired(params), (model, adjusted) => model.doStream(adjusted), true)
     };
 }
 

@@ -104,7 +104,9 @@ import { closeDeadServerRuns } from "@/lib/agents/agent-run-service";
 import { startWaitingServerRuns } from "@/lib/agents/server-run-slots";
 import { sweepSpares } from "@/lib/agents/session-spares";
 import { pollPullFacts } from "@/lib/agents/session-pr-facts";
+import { sweepFinishes } from "@/lib/agents/session-finish";
 import { sweepReviews } from "@/lib/agents/session-reviewer-service";
+import { sweepStaleGitlabReviews } from "@/lib/code-review/gitlab-review";
 import { readPool } from "@/lib/agents/session-placement";
 import { recheckReach } from "@/lib/agents/pool-reach";
 import { removeLeftoverVolumes } from "@/lib/deploy/leftover-volumes";
@@ -1135,15 +1137,28 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // Leased: two runners would ask GitHub about the same pull requests
         // twice, out of the same installation's quota.
         leaseMs: 10 * MINUTE,
-        run: () => pollPullFacts()
+        // Work left to finish on its own that never reached its pull request
+        // has no facts to poll, so it is looked for first.
+        run: async () => {
+            await sweepFinishes().catch((error: unknown) =>
+                console.error("polaris: unfinished sessions could not be swept:", error)
+            );
+            return pollPullFacts();
+        }
     },
     {
         key: "agent-session-reviews",
         // Collects reviewer passes whose container has exited, and stops one
-        // past its timeout. Leased: two runners would read the same logs.
+        // past its timeout. Leased: two runners would read the same logs. The
+        // GitLab reviews a restart interrupted are closed in the same pass.
         everyMs: Number(process.env.POLARIS_SESSION_REVIEW_SWEEP_MS) || MINUTE,
         leaseMs: 5 * MINUTE,
-        run: () => sweepReviews()
+        run: async () => {
+            await sweepStaleGitlabReviews().catch((error: unknown) =>
+                console.error("polaris: interrupted GitLab reviews could not be closed:", error)
+            );
+            return sweepReviews();
+        }
     },
     {
         key: "task-reminders",

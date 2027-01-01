@@ -12,15 +12,24 @@ import * as core from "@polaris/core";
 import type { Send } from "./agent-page";
 import { AgentSharing } from "./agent-sharing";
 import { ALWAYS_ON_URL, request } from "./api";
-import { useEffect, useState, type ReactNode } from "react";
 import { SIGN_IN_TOOL } from "@/lib/polar/browser-steps";
+import { useEffect, useState, type ReactNode, type RefObject } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { toolDisabled, type PermissionRule } from "@/lib/polar/agents/permissions";
 import type { AgentDetail, AgentPatch } from "@/lib/polar/always-on/shared";
 import { browserTimeZone, CronScheduleField } from "@/components/cron-schedule-field";
 import { PermissionRulesEditor } from "@/app/(app)/polar/settings/permission-rules-editor";
-import { AGENT_DESCRIPTION_MAX, AGENT_INSTRUCTIONS_MAX, AGENT_NAME_MAX } from "@/lib/polar/agents/shared";
-import { CODE_MODES, DELIVERIES, MIN_INTERVAL_FLOOR, RUNS_PER_DAY_MAX } from "@/lib/polar/always-on/shared";
+import {
+    AGENT_DESCRIPTION_MAX,
+    AGENT_INSTRUCTIONS_MAX,
+    AGENT_NAME_MAX
+} from "@/lib/polar/agents/shared";
+import {
+    CODE_MODES,
+    DELIVERIES,
+    MIN_INTERVAL_FLOOR,
+    RUNS_PER_DAY_MAX
+} from "@/lib/polar/always-on/shared";
 
 interface Choices {
     events: { name: string; label: string; appName: string }[];
@@ -55,11 +64,14 @@ function formOf(agent: AgentDetail) {
 export function AgentSettings({
     agent,
     send,
-    save
+    save,
+    typed
 }: {
     agent: AgentDetail;
     send: Send;
     save: (patch: AgentPatch) => Promise<boolean>;
+    /** Told whether something typed here is not saved. */
+    typed: RefObject<boolean>;
 }) {
     const t = useTranslations("polar");
     const appUrl = useAppUrl();
@@ -73,11 +85,20 @@ export function AgentSettings({
     const url = `${ALWAYS_ON_URL}/${encodeURIComponent(agent.id)}`;
     useEffect(() => {
         if (!owner) return;
-        void request<Choices>(url, "POST", { action: "choices" }).then((result) => setChoices(result.data ?? { events: [], repos: [] }));
+        void request<Choices>(url, "POST", { action: "choices" }).then((result) =>
+            setChoices(result.data ?? { events: [], repos: [] })
+        );
     }, [owner, url]);
 
-    const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => setForm((now) => ({ ...now, [key]: value }));
-    const changed = (Object.keys(form) as (keyof typeof form)[]).filter((key) => JSON.stringify(form[key]) !== JSON.stringify(saved[key]));
+    const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) =>
+        setForm((now) => ({ ...now, [key]: value }));
+    const changed = (Object.keys(form) as (keyof typeof form)[]).filter(
+        (key) => JSON.stringify(form[key]) !== JSON.stringify(saved[key])
+    );
+    const unsaved = changed.length > 0;
+    useEffect(() => {
+        typed.current = unsaved;
+    }, [typed, unsaved]);
     const submit = async () => {
         if (changed.length === 0 || saving) return;
         setSaving(true);
@@ -100,16 +121,34 @@ export function AgentSettings({
                 }}
             >
                 {owner ? (
-                    <Toggle label={t("alwaysOn.alwaysOn")} hint={t("alwaysOn.alwaysOnHint")} checked={form.alwaysOn} onChange={(value) => set("alwaysOn", value)} />
+                    <Toggle
+                        label={t("alwaysOn.alwaysOn")}
+                        hint={t("alwaysOn.alwaysOnHint")}
+                        checked={form.alwaysOn}
+                        onChange={(value) => set("alwaysOn", value)}
+                    />
                 ) : null}
                 <Field label={t("alwaysOn.fields.name")}>
-                    <ui.Input value={form.name} maxLength={AGENT_NAME_MAX} onChange={(event) => set("name", event.target.value)} />
+                    <ui.Input
+                        value={form.name}
+                        maxLength={AGENT_NAME_MAX}
+                        onChange={(event) => set("name", event.target.value)}
+                    />
                 </Field>
                 <Field label={t("alwaysOn.fields.description")}>
-                    <ui.Input value={form.description} maxLength={AGENT_DESCRIPTION_MAX} onChange={(event) => set("description", event.target.value)} />
+                    <ui.Input
+                        value={form.description}
+                        maxLength={AGENT_DESCRIPTION_MAX}
+                        onChange={(event) => set("description", event.target.value)}
+                    />
                 </Field>
                 <Field label={t("alwaysOn.fields.instructions")}>
-                    <ui.Textarea rows={7} value={form.instructions} maxLength={AGENT_INSTRUCTIONS_MAX} onChange={(event) => set("instructions", event.target.value)} />
+                    <ui.Textarea
+                        rows={7}
+                        value={form.instructions}
+                        maxLength={AGENT_INSTRUCTIONS_MAX}
+                        onChange={(event) => set("instructions", event.target.value)}
+                    />
                 </Field>
 
                 {owner ? (
@@ -119,7 +158,16 @@ export function AgentSettings({
                                 label={t("alwaysOn.schedule")}
                                 checked={triggers.schedule !== null}
                                 onChange={(on) =>
-                                    set("triggers", { ...triggers, schedule: on ? { cron: "0 9 * * 1-5", timezone: browserTimeZone(), until: null } : null })
+                                    set("triggers", {
+                                        ...triggers,
+                                        schedule: on
+                                            ? {
+                                                  cron: "0 9 * * 1-5",
+                                                  timezone: browserTimeZone(),
+                                                  until: null
+                                              }
+                                            : null
+                                    })
                                 }
                             />
                             {triggers.schedule ? (
@@ -127,8 +175,18 @@ export function AgentSettings({
                                     <CronScheduleField
                                         schedule={triggers.schedule.cron}
                                         timezone={triggers.schedule.timezone}
-                                        onSchedule={(cron) => set("triggers", { ...triggers, schedule: { ...triggers.schedule!, cron } })}
-                                        onTimezone={(timezone) => set("triggers", { ...triggers, schedule: { ...triggers.schedule!, timezone } })}
+                                        onSchedule={(cron) =>
+                                            set("triggers", {
+                                                ...triggers,
+                                                schedule: { ...triggers.schedule!, cron }
+                                            })
+                                        }
+                                        onTimezone={(timezone) =>
+                                            set("triggers", {
+                                                ...triggers,
+                                                schedule: { ...triggers.schedule!, timezone }
+                                            })
+                                        }
                                     />
                                     <Field label={t("alwaysOn.until")}>
                                         <ui.DateInput
@@ -136,7 +194,10 @@ export function AgentSettings({
                                             onValueChange={(day) =>
                                                 set("triggers", {
                                                     ...triggers,
-                                                    schedule: { ...triggers.schedule!, until: day ? `${day}T23:59:59.000Z` : null }
+                                                    schedule: {
+                                                        ...triggers.schedule!,
+                                                        until: day ? `${day}T23:59:59.000Z` : null
+                                                    }
                                                 })
                                             }
                                         />
@@ -144,29 +205,51 @@ export function AgentSettings({
                                 </>
                             ) : null}
                             <Field label={t("alwaysOn.task")}>
-                                <ui.Textarea rows={2} value={triggers.task} placeholder={t("alwaysOn.taskHint")} onChange={(event) => set("triggers", { ...triggers, task: event.target.value })} />
+                                <ui.Textarea
+                                    rows={2}
+                                    value={triggers.task}
+                                    placeholder={t("alwaysOn.taskHint")}
+                                    onChange={(event) =>
+                                        set("triggers", { ...triggers, task: event.target.value })
+                                    }
+                                />
                             </Field>
                             <div className="flex flex-col gap-1">
                                 <p className="text-sm font-medium">{t("alwaysOn.events")}</p>
                                 {!choices ? (
                                     <ui.Skeleton className="h-8 w-full" />
                                 ) : choices.events.length === 0 ? (
-                                    <p className="text-xs text-muted-foreground">{t("alwaysOn.noEvents")}</p>
+                                    <p className="text-xs text-muted-foreground">
+                                        {t("alwaysOn.noEvents")}
+                                    </p>
                                 ) : (
                                     <ul className="max-h-48 overflow-y-auto overscroll-contain rounded-md border border-border p-2">
                                         {choices.events.map((event) => (
                                             <li key={event.name}>
                                                 <label className="flex min-w-0 items-center gap-2 py-1 text-sm">
                                                     <ui.Checkbox
-                                                        checked={triggers.events.includes(event.name)}
+                                                        checked={triggers.events.includes(
+                                                            event.name
+                                                        )}
                                                         onChange={(input) =>
                                                             set("triggers", {
                                                                 ...triggers,
-                                                                events: input.target.checked ? [...triggers.events, event.name] : triggers.events.filter((each) => each !== event.name)
+                                                                events: input.target.checked
+                                                                    ? [
+                                                                          ...triggers.events,
+                                                                          event.name
+                                                                      ]
+                                                                    : triggers.events.filter(
+                                                                          (each) =>
+                                                                              each !== event.name
+                                                                      )
                                                             })
                                                         }
                                                     />
-                                                    <span className="min-w-0 truncate" title={`${event.appName} - ${event.label}`}>
+                                                    <span
+                                                        className="min-w-0 truncate"
+                                                        title={`${event.appName} - ${event.label}`}
+                                                    >
                                                         {event.appName} - {event.label}
                                                     </span>
                                                 </label>
@@ -175,7 +258,12 @@ export function AgentSettings({
                                     </ul>
                                 )}
                             </div>
-                            <Toggle label={t("alwaysOn.webhook")} hint={t("alwaysOn.webhookHint")} checked={triggers.webhook} onChange={(on) => set("triggers", { ...triggers, webhook: on })} />
+                            <Toggle
+                                label={t("alwaysOn.webhook")}
+                                hint={t("alwaysOn.webhookHint")}
+                                checked={triggers.webhook}
+                                onChange={(on) => set("triggers", { ...triggers, webhook: on })}
+                            />
                             {agent.webhookPath && triggers.webhook ? (
                                 <div className="flex flex-col gap-1 rounded-md border border-border p-2 text-xs">
                                     <div className="flex min-w-0 items-center gap-1">
@@ -184,7 +272,9 @@ export function AgentSettings({
                                     </div>
                                     {secret ? (
                                         <div className="flex min-w-0 items-center gap-1">
-                                            <code className="min-w-0 flex-1 break-all">{secret}</code>
+                                            <code className="min-w-0 flex-1 break-all">
+                                                {secret}
+                                            </code>
                                             <ui.CopyButton value={secret} />
                                         </div>
                                     ) : (
@@ -193,7 +283,13 @@ export function AgentSettings({
                                             size="sm"
                                             variant="ghost"
                                             className="self-start"
-                                            onClick={() => void request<{ secret: string }>(url, "POST", { action: "secret" }).then((result) => setSecret(result.data?.secret ?? null))}
+                                            onClick={() =>
+                                                void request<{ secret: string }>(url, "POST", {
+                                                    action: "secret"
+                                                }).then((result) =>
+                                                    setSecret(result.data?.secret ?? null)
+                                                )
+                                            }
                                         >
                                             {t("alwaysOn.showSecret")}
                                         </ui.Button>
@@ -207,7 +303,13 @@ export function AgentSettings({
                                 <ui.Select
                                     value={form.engine}
                                     onValueChange={(value) => set("engine", value)}
-                                    options={[{ value: "polar", label: "Polar" }, ...tools.map((tool) => ({ value: tool.id, label: tool.label }))]}
+                                    options={[
+                                        { value: "polar", label: "Polar" },
+                                        ...tools.map((tool) => ({
+                                            value: tool.id,
+                                            label: tool.label
+                                        }))
+                                    ]}
                                 />
                             </Field>
                             {code ? (
@@ -215,22 +317,40 @@ export function AgentSettings({
                                     <Field label={t("alwaysOn.repo")}>
                                         <ui.Select
                                             value={form.codeRepoId ?? NO_REPO}
-                                            onValueChange={(value) => set("codeRepoId", value === NO_REPO ? null : value)}
-                                            options={[{ value: NO_REPO, label: t("alwaysOn.noRepo") }, ...(choices?.repos ?? []).map((repo) => ({ value: repo.id, label: repo.name }))]}
+                                            onValueChange={(value) =>
+                                                set("codeRepoId", value === NO_REPO ? null : value)
+                                            }
+                                            options={[
+                                                { value: NO_REPO, label: t("alwaysOn.noRepo") },
+                                                ...(choices?.repos ?? []).map((repo) => ({
+                                                    value: repo.id,
+                                                    label: repo.name
+                                                }))
+                                            ]}
                                         />
                                     </Field>
                                     <Field label={t("alwaysOn.codeMode")}>
                                         <ui.Select
                                             value={form.codeMode}
-                                            onValueChange={(value) => set("codeMode", value as typeof form.codeMode)}
-                                            options={CODE_MODES.map((mode) => ({ value: mode, label: t(`alwaysOn.codeModes.${mode}`) }))}
+                                            onValueChange={(value) =>
+                                                set("codeMode", value as typeof form.codeMode)
+                                            }
+                                            options={CODE_MODES.map((mode) => ({
+                                                value: mode,
+                                                label: t(`alwaysOn.codeModes.${mode}`)
+                                            }))}
                                         />
                                     </Field>
                                     <Field label={t("alwaysOn.delivery")}>
                                         <ui.Select
                                             value={form.delivery}
-                                            onValueChange={(value) => set("delivery", value as typeof form.delivery)}
-                                            options={DELIVERIES.map((each) => ({ value: each, label: t(`alwaysOn.deliveries.${each}`) }))}
+                                            onValueChange={(value) =>
+                                                set("delivery", value as typeof form.delivery)
+                                            }
+                                            options={DELIVERIES.map((each) => ({
+                                                value: each,
+                                                label: t(`alwaysOn.deliveries.${each}`)
+                                            }))}
                                         />
                                     </Field>
                                 </>
@@ -250,22 +370,64 @@ export function AgentSettings({
                         </Group>
 
                         <Group>
-                            <p className="text-xs text-muted-foreground">{t("alwaysOn.permissionsHint")}</p>
-                            <PermissionRulesEditor value={form.permission} onChange={(rules) => set("permission", rules)} />
+                            <p className="text-xs text-muted-foreground">
+                                {t("alwaysOn.permissionsHint")}
+                            </p>
+                            <PermissionRulesEditor
+                                value={form.permission}
+                                onChange={(rules) => set("permission", rules)}
+                            />
                         </Group>
 
                         <Group title={t("alwaysOn.sections.limits")}>
                             <div className="grid gap-3 sm:grid-cols-3">
-                                <NumberField label={t("alwaysOn.interval")} min={MIN_INTERVAL_FLOOR} max={1440} value={limits.minIntervalMinutes} onChange={(value) => set("limits", { ...limits, minIntervalMinutes: value })} />
-                                <NumberField label={t("alwaysOn.runsPerDay")} min={1} max={RUNS_PER_DAY_MAX} value={limits.runsPerDay} onChange={(value) => set("limits", { ...limits, runsPerDay: value })} />
-                                <NumberField label={t("alwaysOn.spend")} min={0} max={1000} value={limits.spendPerDay} onChange={(value) => set("limits", { ...limits, spendPerDay: value })} />
+                                <NumberField
+                                    label={t("alwaysOn.interval")}
+                                    min={MIN_INTERVAL_FLOOR}
+                                    max={1440}
+                                    value={limits.minIntervalMinutes}
+                                    onChange={(value) =>
+                                        set("limits", { ...limits, minIntervalMinutes: value })
+                                    }
+                                />
+                                <NumberField
+                                    label={t("alwaysOn.runsPerDay")}
+                                    min={1}
+                                    max={RUNS_PER_DAY_MAX}
+                                    value={limits.runsPerDay}
+                                    onChange={(value) =>
+                                        set("limits", { ...limits, runsPerDay: value })
+                                    }
+                                />
+                                <NumberField
+                                    label={t("alwaysOn.spend")}
+                                    min={0}
+                                    max={1000}
+                                    value={limits.spendPerDay}
+                                    onChange={(value) =>
+                                        set("limits", { ...limits, spendPerDay: value })
+                                    }
+                                />
                             </div>
-                            <Toggle label={t("alwaysOn.parallel")} checked={limits.parallel} onChange={(on) => set("limits", { ...limits, parallel: on })} />
+                            <Toggle
+                                label={t("alwaysOn.parallel")}
+                                checked={limits.parallel}
+                                onChange={(on) => set("limits", { ...limits, parallel: on })}
+                            />
                         </Group>
                     </>
                 ) : null}
 
-                <ui.Button type="submit" className="self-end" disabled={changed.length === 0 || saving || !form.name.trim() || !form.instructions.trim()}>
+                <ui.Button
+                    type="submit"
+                    className="self-end"
+                    disabled={
+                        changed.length === 0 ||
+                        saving ||
+                        !form.name.trim() ||
+                        !form.instructions.trim()
+                    }
+                >
                     {t("alwaysOn.save")}
                 </ui.Button>
             </form>
@@ -297,7 +459,19 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
     );
 }
 
-function NumberField({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (value: number) => void }) {
+function NumberField({
+    label,
+    value,
+    min,
+    max,
+    onChange
+}: {
+    label: string;
+    value: number;
+    min: number;
+    max: number;
+    onChange: (value: number) => void;
+}) {
     const [text, setText] = useState(String(value));
     return (
         <Field label={label}>
@@ -318,7 +492,17 @@ function NumberField({ label, value, min, max, onChange }: { label: string; valu
     );
 }
 
-function Toggle({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (checked: boolean) => void }) {
+function Toggle({
+    label,
+    hint,
+    checked,
+    onChange
+}: {
+    label: string;
+    hint?: string;
+    checked: boolean;
+    onChange: (checked: boolean) => void;
+}) {
     return (
         <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">

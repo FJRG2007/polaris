@@ -296,8 +296,7 @@ export function CodeModelPicker({
                 return at < 0 ? exact.length : at;
             };
             return grouped([...exact, ...fuzzy.filter((row) => !exact.includes(row))]).sort(
-                (left, right) =>
-                    place(left) - place(right) || firstParty(right) - firstParty(left)
+                (left, right) => place(left) - place(right) || firstParty(right) - firstParty(left)
             );
         },
         [exactRows, index, ordered, grouped]

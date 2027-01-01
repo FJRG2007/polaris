@@ -58,7 +58,9 @@ function assistContext(target: AssistTarget): PolarAbout {
     return {
         record: { kind: "automation", id: target.automationId },
         selection: target.edge
-            ? [`insert on connection ${target.edge.from} (${target.edge.port}) -> ${target.edge.to}`]
+            ? [
+                  `insert on connection ${target.edge.from} (${target.edge.port}) -> ${target.edge.to}`
+              ]
             : undefined
     };
 }
@@ -87,7 +89,9 @@ export function PolarAssist({
     if (!polar?.allowed) return null;
 
     const typed = words.trim();
-    const question = t(target.kind === "create" ? "polarAssist.labelCreate" : "polarAssist.labelNodes");
+    const question = t(
+        target.kind === "create" ? "polarAssist.labelCreate" : "polarAssist.labelNodes"
+    );
     // The person's words are what the chat shows. Which automation, which
     // connection, which organization travel as the page's context, which the
     // model reads and the person never sees.

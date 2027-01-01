@@ -15,8 +15,17 @@ import type { UsageCredential } from "./readers";
 import { signinSlug } from "@/lib/agents/agent-signins";
 import { claudePlanTypeOf } from "@/lib/polar/claude-subscription/accounts";
 import { SUBSCRIPTION_ENV } from "@/lib/polar/claude-subscription/server-turns";
-import { CHATGPT_PLAN_ENV, planAccessForRow, planTypeOf } from "@/lib/agents/chatgpt-plan-credential";
-import { chatCredentialsFor, signinRowFor, signinRowsFor, type ChatCredential } from "@/lib/agents/model-keys";
+import {
+    CHATGPT_PLAN_ENV,
+    planAccessForRow,
+    planTypeOf
+} from "@/lib/agents/chatgpt-plan-credential";
+import {
+    chatCredentialsFor,
+    signinRowFor,
+    signinRowsFor,
+    type ChatCredential
+} from "@/lib/agents/model-keys";
 
 export interface PlanAccountRef {
     readonly id: string;
@@ -88,7 +97,8 @@ export async function planAccountsOf(userId: string): Promise<PlanAccountRef[]> 
                 provider: "claude",
                 name: row.name,
                 plan: claudePlanTypeOf(row.config),
-                credential: async () => (row.expired ? "signed-out" : { provider: "claude", secret: row.secret })
+                credential: async () =>
+                    row.expired ? "signed-out" : { provider: "claude", secret: row.secret }
             });
         }
     }
@@ -101,8 +111,11 @@ export async function planAccountsOf(userId: string): Promise<PlanAccountRef[]> 
                 name: row.name,
                 plan: planTypeOf(row.secret),
                 credential: async () => {
-                    const access = await planAccessForRow(row, () => signinRowFor(userId, CHATGPT_PLAN_ENV, row.id));
-                    if (access.state === "ready") return { provider: "codex", secret: access.stored };
+                    const access = await planAccessForRow(row, () =>
+                        signinRowFor(userId, CHATGPT_PLAN_ENV, row.id)
+                    );
+                    if (access.state === "ready")
+                        return { provider: "codex", secret: access.stored };
                     return access.state === "unreachable" ? "unreachable" : "signed-out";
                 }
             });

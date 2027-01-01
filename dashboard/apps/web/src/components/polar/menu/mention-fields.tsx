@@ -109,7 +109,13 @@ export function ArgumentForm({
                 <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
                     {t("menu.cancel")}
                 </Button>
-                <Button type="button" variant="primary" size="sm" disabled={!ready} onClick={submit}>
+                <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    disabled={!ready}
+                    onClick={submit}
+                >
                     {t("menu.add")}
                 </Button>
             </div>

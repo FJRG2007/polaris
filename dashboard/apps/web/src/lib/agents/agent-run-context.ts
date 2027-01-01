@@ -169,7 +169,10 @@ export async function buildRunContext(input: BuildRunContextInput): Promise<RunC
     const secrets = await runSecretsFor(input.ownerId);
     const instructions = input.instructions.trim();
     const join = (...parts: Array<string | undefined>) =>
-        parts.map((part) => part?.trim() ?? "").filter(Boolean).join("\n\n");
+        parts
+            .map((part) => part?.trim() ?? "")
+            .filter(Boolean)
+            .join("\n\n");
     // The automation's words go to the mode it forces, or to every mode when it
     // forces none; standing guidance goes to every mode; the review settings
     // only to Review, which IncrementalReview reads as well.

@@ -47,7 +47,9 @@ export function useVoicePrefs(): VoicePrefs {
     useEffect(() => {
         let gone = false;
         void fetch("/api/polar/voice/settings")
-            .then((response) => (response.ok ? (response.json() as Promise<voice.VoiceSetup>) : null))
+            .then((response) =>
+                response.ok ? (response.json() as Promise<voice.VoiceSetup>) : null
+            )
             .catch(() => null)
             .then((setup) => {
                 if (gone) return;
@@ -140,17 +142,30 @@ function Picker({
             <span className="shrink-0 text-sm text-foreground">{label}</span>
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                    <Button type="button" variant="secondary" aria-label={`${label}: ${current}`} className="min-w-0 max-w-64">
+                    <Button
+                        type="button"
+                        variant="secondary"
+                        aria-label={`${label}: ${current}`}
+                        className="min-w-0 max-w-64"
+                    >
                         <span className="truncate" title={current}>
                             {current}
                         </span>
                         <ChevronDown />
                     </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="max-h-[min(20rem,var(--radix-dropdown-menu-content-available-height))] w-64 overflow-y-auto overscroll-contain">
+                <DropdownMenuContent
+                    align="end"
+                    className="max-h-[min(20rem,var(--radix-dropdown-menu-content-available-height))] w-64 overflow-y-auto overscroll-contain"
+                >
                     {options.map((option) => (
                         <DropdownMenuItem key={option.id} onSelect={() => onPick(option.id)}>
-                            <Check className={cn("size-3.5", option.id === value ? "opacity-100" : "opacity-0")} />
+                            <Check
+                                className={cn(
+                                    "size-3.5",
+                                    option.id === value ? "opacity-100" : "opacity-0"
+                                )}
+                            />
                             <span className="min-w-0 truncate" title={option.label}>
                                 {option.label}
                             </span>
@@ -164,7 +179,13 @@ function Picker({
 
 /** The settings button of a call and its dialog. `model` is the one the call is
  *  on, null for a call by transcription. */
-export function VoiceSettingsButton({ prefs, model }: { prefs: VoicePrefs; model: voice.VoiceModel | null }) {
+export function VoiceSettingsButton({
+    prefs,
+    model
+}: {
+    prefs: VoicePrefs;
+    model: voice.VoiceModel | null;
+}) {
     const t = useTranslations("polar");
     const locale = useLocale();
     const [open, setOpen] = useState(false);
@@ -204,7 +225,9 @@ export function VoiceSettingsButton({ prefs, model }: { prefs: VoicePrefs; model
                         ) : null}
                         {model && model.voices.length > 0 ? (
                             <div className="flex min-w-0 flex-col gap-1.5">
-                                <span className="text-sm text-foreground">{t("voice.settings.voice")}</span>
+                                <span className="text-sm text-foreground">
+                                    {t("voice.settings.voice")}
+                                </span>
                                 <div className="grid max-h-48 grid-cols-2 gap-1 overflow-y-auto overscroll-contain sm:grid-cols-3">
                                     {model.voices.map((id) => (
                                         <span key={id} className="flex min-w-0 items-center">
@@ -214,9 +237,16 @@ export function VoiceSettingsButton({ prefs, model }: { prefs: VoicePrefs; model
                                                 size="sm"
                                                 aria-pressed={id === spoken}
                                                 className="min-w-0 flex-1 justify-start"
-                                                onClick={() => change({ voice: { model: model.id, voice: id } })}
+                                                onClick={() =>
+                                                    change({
+                                                        voice: { model: model.id, voice: id }
+                                                    })
+                                                }
                                             >
-                                                <span className="truncate" title={voice.voiceName(id)}>
+                                                <span
+                                                    className="truncate"
+                                                    title={voice.voiceName(id)}
+                                                >
                                                     {voice.voiceName(id)}
                                                 </span>
                                             </Button>
@@ -225,8 +255,12 @@ export function VoiceSettingsButton({ prefs, model }: { prefs: VoicePrefs; model
                                                     type="button"
                                                     variant="ghost"
                                                     size="icon-sm"
-                                                    aria-label={t("voice.settings.preview", { voice: voice.voiceName(id) })}
-                                                    title={t("voice.settings.preview", { voice: voice.voiceName(id) })}
+                                                    aria-label={t("voice.settings.preview", {
+                                                        voice: voice.voiceName(id)
+                                                    })}
+                                                    title={t("voice.settings.preview", {
+                                                        voice: voice.voiceName(id)
+                                                    })}
                                                     onClick={() => void preview.play(model, id)}
                                                 >
                                                     {preview.playing === id ? (
@@ -248,12 +282,17 @@ export function VoiceSettingsButton({ prefs, model }: { prefs: VoicePrefs; model
                         ) : null}
                         {speeds.length > 0 ? (
                             <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-                                <span className="text-sm text-foreground">{t("voice.settings.speed")}</span>
+                                <span className="text-sm text-foreground">
+                                    {t("voice.settings.speed")}
+                                </span>
                                 <SegmentedControl
                                     aria-label={t("voice.settings.speed")}
                                     value={String(settings.speed)}
                                     onValueChange={(value) => change({ speed: Number(value) })}
-                                    options={speeds.map((speed) => ({ value: String(speed), label: `${speed}x` }))}
+                                    options={speeds.map((speed) => ({
+                                        value: String(speed),
+                                        label: `${speed}x`
+                                    }))}
                                 />
                             </div>
                         ) : null}
@@ -262,17 +301,26 @@ export function VoiceSettingsButton({ prefs, model }: { prefs: VoicePrefs; model
                             value={settings.language}
                             options={[
                                 { id: "", label: t("voice.settings.languageAuto") },
-                                ...voice.VOICE_LANGUAGES.map((tag) => ({ id: tag, label: languageName(locale, tag) }))
+                                ...voice.VOICE_LANGUAGES.map((tag) => ({
+                                    id: tag,
+                                    label: languageName(locale, tag)
+                                }))
                             ]}
-                            onPick={(id) => change({ language: id as voice.VoiceSettings["language"] })}
+                            onPick={(id) =>
+                                change({ language: id as voice.VoiceSettings["language"] })
+                            }
                         />
                         {model?.protocol === "elevenlabs" ? null : (
                             <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-                                <span className="text-sm text-foreground">{t("voice.settings.talking")}</span>
+                                <span className="text-sm text-foreground">
+                                    {t("voice.settings.talking")}
+                                </span>
                                 <SegmentedControl
                                     aria-label={t("voice.settings.talking")}
                                     value={settings.handsFree ? "free" : "push"}
-                                    onValueChange={(value) => change({ handsFree: value === "free" })}
+                                    onValueChange={(value) =>
+                                        change({ handsFree: value === "free" })
+                                    }
                                     options={[
                                         { value: "free", label: t("voice.settings.handsFree") },
                                         { value: "push", label: t("voice.settings.push") }

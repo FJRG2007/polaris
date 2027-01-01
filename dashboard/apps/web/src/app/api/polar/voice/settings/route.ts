@@ -16,7 +16,10 @@ export async function GET(): Promise<Response> {
     const user = await polarCaller();
     if (user instanceof NextResponse) return user;
     const access = await polarAccessFor(user.id);
-    const [settings, sources] = await Promise.all([polarVoiceSettings(user.id), polarKeySources(user.id, access)]);
+    const [settings, sources] = await Promise.all([
+        polarVoiceSettings(user.id),
+        polarKeySources(user.id, access)
+    ]);
     const answer: VoiceSetup = {
         settings,
         providers: LIVE_VOICE_PROVIDERS.filter((slug) => sources.get(slug) === "own")

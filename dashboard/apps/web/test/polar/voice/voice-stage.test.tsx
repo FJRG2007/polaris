@@ -40,11 +40,28 @@ function show(props: Partial<ComponentProps<typeof VoiceStage>>) {
 
 describe("the call screen", () => {
     it("says why a model cannot see, and then opens nothing", () => {
-        show({ vision: { state: vision, refusal: "ElevenLabs Agents can't see images", onSnapshot: () => undefined } });
-        const blocked = screen.getAllByRole("button", { name: "ElevenLabs Agents can't see images" });
+        show({
+            vision: {
+                state: vision,
+                refusal: "ElevenLabs Agents can't see images",
+                onSnapshot: () => undefined
+            }
+        });
+        const blocked = screen.getAllByRole("button", {
+            name: "ElevenLabs Agents can't see images"
+        });
         expect(blocked).toHaveLength(2);
         fireEvent.click(blocked[0]!);
         expect(vision.camera).not.toHaveBeenCalled();
+    });
+
+    it("still stops what is shared once the model can no longer see it", () => {
+        const sharing = { ...vision, source: { kind: "camera" } as never, stop: vi.fn() };
+        show({
+            vision: { state: sharing, refusal: "This model can't see", onSnapshot: () => undefined }
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Turn camera off" }));
+        expect(sharing.stop).toHaveBeenCalledOnce();
     });
 
     it("opens the microphone only while the talk button is held", () => {

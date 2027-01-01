@@ -31,8 +31,7 @@ export function AnalyticsPanel({
         { label: t("codeReview.analytics.reviews"), value: String(data.reviews) },
         {
             label: t("codeReview.analytics.firstReview"),
-            value:
-                data.firstReviewSeconds === null ? "-" : duration(t, data.firstReviewSeconds)
+            value: data.firstReviewSeconds === null ? "-" : duration(t, data.firstReviewSeconds)
         },
         {
             label: t("codeReview.analytics.accepted"),

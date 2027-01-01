@@ -18,7 +18,8 @@ const { rulesScope, RulesAccessError } = await import("@/lib/polar/rules/access"
 const { tryRules } = await import("@/lib/polar/rules/try");
 
 const ORG = "00000000-0000-4000-8000-000000000001";
-const person = (more: Partial<SessionUser> = {}) => ({ id: "me", isAdmin: false, ...more }) as SessionUser;
+const person = (more: Partial<SessionUser> = {}) =>
+    ({ id: "me", isAdmin: false, ...more }) as SessionUser;
 
 beforeEach(() => {
     state.use = true;
@@ -27,22 +28,30 @@ beforeEach(() => {
 
 describe("who may open a list of rules", () => {
     it("gives a person their own, whatever id they send", async () => {
-        await expect(rulesScope(person(), { level: "user", ownerId: "other" }, true)).resolves.toEqual({
+        await expect(
+            rulesScope(person(), { level: "user", ownerId: "other" }, true)
+        ).resolves.toEqual({
             level: "user",
             ownerId: "me"
         });
     });
 
     it("keeps the list for everyone to administrators", async () => {
-        await expect(rulesScope(person(), { level: "instance" }, false)).rejects.toThrow(RulesAccessError);
-        await expect(rulesScope(person({ isAdmin: true }), { level: "instance" }, true)).resolves.toEqual({
+        await expect(rulesScope(person(), { level: "instance" }, false)).rejects.toThrow(
+            RulesAccessError
+        );
+        await expect(
+            rulesScope(person({ isAdmin: true }), { level: "instance" }, true)
+        ).resolves.toEqual({
             level: "instance",
             ownerId: ""
         });
     });
 
     it("keeps an organization's list to whoever manages Polar there", async () => {
-        await expect(rulesScope(person(), { level: "org", ownerId: ORG }, false)).rejects.toThrow(RulesAccessError);
+        await expect(rulesScope(person(), { level: "org", ownerId: ORG }, false)).rejects.toThrow(
+            RulesAccessError
+        );
         state.manages = [ORG];
         await expect(rulesScope(person(), { level: "org", ownerId: ORG }, true)).resolves.toEqual({
             level: "org",
@@ -52,11 +61,17 @@ describe("who may open a list of rules", () => {
 
     it("refuses writes while viewing as somebody, and anybody without Polar", async () => {
         const viewing = person({ viewingAs: { mode: "user" } as SessionUser["viewingAs"] });
-        await expect(rulesScope(viewing, { level: "user" }, true)).rejects.toThrow(RulesAccessError);
+        await expect(rulesScope(viewing, { level: "user" }, true)).rejects.toThrow(
+            RulesAccessError
+        );
         await expect(rulesScope(viewing, { level: "user" }, false)).resolves.toBeTruthy();
         state.use = false;
-        await expect(rulesScope(person(), { level: "user" }, false)).rejects.toThrow(RulesAccessError);
-        await expect(rulesScope(person(), { level: "nope" }, false)).rejects.toThrow(RulesAccessError);
+        await expect(rulesScope(person(), { level: "user" }, false)).rejects.toThrow(
+            RulesAccessError
+        );
+        await expect(rulesScope(person(), { level: "nope" }, false)).rejects.toThrow(
+            RulesAccessError
+        );
     });
 });
 
@@ -65,11 +80,20 @@ describe("try it", () => {
 
     it("says what a rule would do, also while it only watches, with a masked sample", () => {
         const cards = rule(
-            { action: "redact", when: { match: "any", conditions: [{ type: "detector", detector: "card" }] } },
+            {
+                action: "redact",
+                when: { match: "any", conditions: [{ type: "detector", detector: "card" }] }
+            },
             { mode: "monitor", level: "user", ownerId: "me" }
         );
-        const blocked = rule({ action: "block", when: contains("falcon") }, { level: "user", ownerId: "me" });
-        const result = tryRules([cards, blocked], subject, { text: `card ${CARD}`, phase: "prompt" });
+        const blocked = rule(
+            { action: "block", when: contains("falcon") },
+            { level: "user", ownerId: "me" }
+        );
+        const result = tryRules([cards, blocked], subject, {
+            text: `card ${CARD}`,
+            phase: "prompt"
+        });
         expect(result.outcome).toBe("redact");
         expect(result.redacted).toBe("card [CARD_1]");
         expect(result.matched).toMatchObject([{ mode: "monitor", sample: "•••• 1111" }]);

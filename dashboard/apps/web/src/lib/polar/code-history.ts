@@ -94,7 +94,10 @@ export const polarCodeInterruptSchema = z.object({ sessionId: z.string().trim().
 export const polarCodeSubagentSchema = z
     .object({
         sessionId: z.string().trim().uuid(),
-        agentId: z.string().trim().regex(/^[A-Za-z0-9_-]{1,64}$/)
+        agentId: z
+            .string()
+            .trim()
+            .regex(/^[A-Za-z0-9_-]{1,64}$/)
     })
     .strict();
 

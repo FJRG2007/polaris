@@ -57,7 +57,9 @@ export async function agentToolkit(input: {
         chatHooks(user.id, threadId, resolved.model).catch(() => null)
     ]);
     const web =
-        agent.web && !lockdown ? polarWebTools(resolved.credential.provider, resolved.option.model) : {};
+        agent.web && !lockdown
+            ? polarWebTools(resolved.credential.provider, resolved.option.model)
+            : {};
     const mine = agentOwnTools({ agentId: agent.id, userId: user.id, owner, limits: agent.limits });
     const listed = owner ? await agentSkills(user.id, agent.skills) : [];
     const skills = listed.length > 0 ? polarSkillTools(listed) : {};

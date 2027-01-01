@@ -461,7 +461,10 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
     const rules = session.repoFullName ? await repoRules(session.repoFullName) : null;
     // Only the Claude Code hook can refuse a call. A tool that cannot be held
     // to a command or tool rule is not started under one.
-    if (session.cli !== "claude" && rules?.some((rule) => core.SESSION_ONLY_KINDS.includes(rule.kind)))
+    if (
+        session.cli !== "claude" &&
+        rules?.some((rule) => core.SESSION_ONLY_KINDS.includes(rule.kind))
+    )
         throw new SessionRefusal(
             "This repository has rules on commands or tools, and only Claude Code can be held to them. Start the session with Claude Code."
         );
@@ -588,10 +591,14 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
         hookScript: hookScript(
             ingest,
             token,
-            agent.cli.id === "claude" ? `${base}/api/agents/sessions/${session.id}/permission` : undefined,
+            agent.cli.id === "claude"
+                ? `${base}/api/agents/sessions/${session.id}/permission`
+                : undefined,
             {
                 memorySync: memoryDir !== "",
-                guardUrl: guarded ? `${base}/api/agents/sessions/${session.id}/permission?guard=1` : ""
+                guardUrl: guarded
+                    ? `${base}/api/agents/sessions/${session.id}/permission?guard=1`
+                    : ""
             }
         ),
         hookSettings: JSON.stringify(

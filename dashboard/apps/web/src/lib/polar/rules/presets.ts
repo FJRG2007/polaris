@@ -22,7 +22,9 @@ export function emptyDefinition(): Definition {
     };
 }
 
-const detectors = (...ids: Array<Extract<Leaf, { type: "detector" }>["detector"]>): Definition["when"] => ({
+const detectors = (
+    ...ids: Array<Extract<Leaf, { type: "detector" }>["detector"]>
+): Definition["when"] => ({
     match: "any",
     conditions: ids.map((detector) => ({ type: "detector", detector }))
 });
@@ -47,7 +49,10 @@ export function preset(id: PresetId, name: string, message: string): RuleInput {
                       phases: ["tool_call"],
                       action: "ask",
                       message,
-                      when: { match: "any", conditions: [{ type: "regex", pattern: DANGEROUS_COMMANDS }] }
+                      when: {
+                          match: "any",
+                          conditions: [{ type: "regex", pattern: DANGEROUS_COMMANDS }]
+                      }
                   };
     return { name, mode: "monitor", definition };
 }

@@ -148,9 +148,7 @@ async function statusText(run: StatusRun): Promise<string> {
     }
     if (run.state === "failed" || run.state === "cancelled") {
         const ended = run.state === "failed" ? "failed" : "was cancelled";
-        const what = task
-            ? `${task} ${ended}.`
-            : `The ${asked ? "request" : "review"} ${ended}.`;
+        const what = task ? `${task} ${ended}.` : `The ${asked ? "request" : "review"} ${ended}.`;
         const why =
             publicRunReason(run.error, run.failureKind) ??
             (run.state === "failed" ? "The details are on the run in Polaris." : null);
@@ -273,9 +271,7 @@ async function write(fullName: string, number: number): Promise<void> {
         // show, speaks for itself.
         // A review that ended and said nothing says so.
         create:
-            shown?.state !== "succeeded" ||
-            review !== undefined ||
-            shown.trigger.startsWith("pr.")
+            shown?.state !== "succeeded" || review !== undefined || shown.trigger.startsWith("pr.")
     });
 }
 
@@ -321,6 +317,9 @@ export async function reportRunRefused(
         if (refused.size > MAX_REFUSED) refused.delete(refused.keys().next().value!);
         await queueWrite(fullName, number);
     } catch (error) {
-        console.error(`[agent-runs] ${fullName}#${number}: could not write its status comment:`, error);
+        console.error(
+            `[agent-runs] ${fullName}#${number}: could not write its status comment:`,
+            error
+        );
     }
 }

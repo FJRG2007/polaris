@@ -165,7 +165,10 @@ describe("a server run whose container stopped", () => {
 
     it("keeps the reason the run gave, and tries the next model", async () => {
         const row = add(HOUR);
-        Object.assign(row, { error: "Your credit balance is too low.", failureKind: "provider-billing" });
+        Object.assign(row, {
+            error: "Your credit balance is too low.",
+            failureKind: "provider-billing"
+        });
         mocks.log = "::error::run failed: agent execution failed\n";
         expect(await closeDeadServerRuns()).toBe(1);
         expect(row).toMatchObject({

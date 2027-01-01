@@ -231,8 +231,12 @@ export function SessionCard({
                         )}
                         <span className="relative flex shrink-0 items-center justify-end">
                             <span className="flex items-center gap-1.5 text-[0.6875rem] text-muted-foreground group-focus-within/card:opacity-0 group-hover/card:opacity-0 [@media(pointer:coarse)]:pe-10 [@media(pointer:coarse)]:opacity-100">
-                                {busy ? null : <RelativeTime iso={row.lastAt ?? row.createdAt} micro />}
-                                {state === "off" || state === "done" ? null : <StateMark state={state} />}
+                                {busy ? null : (
+                                    <RelativeTime iso={row.lastAt ?? row.createdAt} micro />
+                                )}
+                                {state === "off" || state === "done" ? null : (
+                                    <StateMark state={state} />
+                                )}
                             </span>
                             <ui.DropdownMenu>
                                 <ui.DropdownMenuTrigger asChild>
@@ -267,7 +271,9 @@ export function SessionCard({
                                 </span>
                             </>
                         ) : (
-                            <span className="min-w-0 truncate" title={row.stateLabel}>{row.stateLabel}</span>
+                            <span className="min-w-0 truncate" title={row.stateLabel}>
+                                {row.stateLabel}
+                            </span>
                         )}
                         {row.pull ? (
                             <a

@@ -19,9 +19,14 @@ const world = vi.hoisted(() => ({
     checks: [] as { name: string; status: string; conclusion: string | null }[],
     mergeableState: "clean",
     review: null as { state: string; verdict: string | null } | null,
-    ship: { kind: "opened", pull: { number: 7, url: "u", title: "t", state: "open", draft: false } } as any,
+    ship: {
+        kind: "opened",
+        pull: { number: 7, url: "u", title: "t", state: "open", draft: false }
+    } as any,
     merge: vi.fn(),
-    update: vi.fn(async () => true),
+    update: vi.fn(async () => "updated"),
+    idle: [] as { id: string }[],
+    asked: null as any,
     notice: vi.fn(async () => undefined),
     open: vi.fn(),
     push: vi.fn(async () => ({ kind: "pushed", commits: 1, branch: "polaris/x" })),
@@ -32,11 +37,18 @@ vi.mock("@polaris/db", () => ({
     Prisma: { DbNull: null },
     prisma: {
         agentSession: {
+            findMany: async (args: any) => {
+                world.asked = args;
+                return world.idle;
+            },
             findUnique: async () => (world.row ? structuredClone(world.row) : null),
             updateMany: async ({ where, data }: any) => {
                 const goal = world.row?.goal;
                 for (const clause of where.AND ?? (where.goal ? [{ goal: where.goal }] : [])) {
-                    const at = clause.goal.path.reduce((value: any, key: string) => value?.[key], goal);
+                    const at = clause.goal.path.reduce(
+                        (value: any, key: string) => value?.[key],
+                        goal
+                    );
                     if (at !== clause.goal.equals) return { count: 0 };
                 }
                 world.row!.goal = data.goal;
@@ -57,7 +69,12 @@ vi.mock("@/lib/agents/session-goal", () => ({
     })
 }));
 vi.mock("@/lib/agents/session-service", () => ({
-    sessionViewById: async () => ({ id: SESSION, title: "Login", repoFullName: "acme/app", branch: "polaris/x" })
+    sessionViewById: async () => ({
+        id: SESSION,
+        title: "Login",
+        repoFullName: "acme/app",
+        branch: "polaris/x"
+    })
 }));
 vi.mock("@/lib/agents/session-review", () => ({
     shipDeps: { push: world.push },
@@ -75,7 +92,11 @@ vi.mock("@/lib/notifications/notice-words", () => ({ wordsFor: async () => (key:
 vi.mock("@/lib/domain-service", () => ({ appBaseUrl: async () => "https://polaris.example" }));
 vi.mock("@/lib/github-service", () => ({
     readPullRequest: async () => world.pull,
-    pullRequestChecks: async () => ({ sha: "abc", checks: world.checks, mergeableState: world.mergeableState }),
+    pullRequestChecks: async () => ({
+        sha: "abc",
+        checks: world.checks,
+        mergeableState: world.mergeableState
+    }),
     mergePullRequest: world.merge,
     updatePullRequestBranch: world.update
 }));
@@ -89,7 +110,14 @@ function given(mode: FinishMode, over: Partial<goals.PolarGoal> = {}, state = "i
 const met = { status: "met" as const, verdict: "met" as const, endedAt: 1 };
 const openedAt = (mode: FinishMode, minutesAgo: number) => ({
     ...met,
-    finish: { mode, status: "opened" as const, number: 7, at: Date.now() - minutesAgo * 60_000, reason: null }
+    finish: {
+        mode,
+        status: "opened" as const,
+        number: 7,
+        at: Date.now() - minutesAgo * 60_000,
+        reason: null,
+        head: "abc"
+    }
 });
 const now = () => world.row!.goal.finish;
 
@@ -102,7 +130,12 @@ beforeEach(() => {
     world.mergeableState = "clean";
     world.review = null;
     world.setting = "enabled";
-    world.open.mockResolvedValue({ kind: "opened", pull: { number: 7, url: "u", title: "t", state: "open", draft: false } });
+    world.idle = [{ id: SESSION }];
+    world.update.mockResolvedValue("updated");
+    world.open.mockResolvedValue({
+        kind: "opened",
+        pull: { number: 7, url: "u", title: "t", state: "open", draft: false }
+    });
     world.merge.mockResolvedValue({ ok: true });
 });
 
@@ -136,7 +169,10 @@ describe("settleTurn", () => {
         await finish.settleTurn(SESSION);
         expect(world.open.mock.calls[0]![2].body).toContain("two tests fail");
         expect(now()).toMatchObject({ status: "stopped", reason: "limit", number: 7 });
-        expect(world.notice).toHaveBeenCalledWith(SESSION, "stopped", { reason: "limit", number: 7 });
+        expect(world.notice).toHaveBeenCalledWith(SESSION, "stopped", {
+            reason: "limit",
+            number: 7
+        });
         await finish.followFinish(SESSION, "acme/app");
         expect(world.merge).not.toHaveBeenCalled();
     });
@@ -153,15 +189,18 @@ describe("settleTurn", () => {
     it.each([
         [0, 1],
         [1, 0]
-    ])("with nothing to change and %i always-on runs behind it, gives %i notices", async (runs, notices) => {
-        given("pull", met);
-        world.judged = world.row!.goal;
-        world.agentRuns = runs;
-        world.open.mockResolvedValue({ kind: "refused", reason: "noChanges" });
-        await finish.settleTurn(SESSION);
-        expect(now()).toMatchObject({ status: "stopped", reason: "noChanges" });
-        expect(world.notice).toHaveBeenCalledTimes(notices);
-    });
+    ])(
+        "with nothing to change and %i always-on runs behind it, gives %i notices",
+        async (runs, notices) => {
+            given("pull", met);
+            world.judged = world.row!.goal;
+            world.agentRuns = runs;
+            world.open.mockResolvedValue({ kind: "refused", reason: "noChanges" });
+            await finish.settleTurn(SESSION);
+            expect(now()).toMatchObject({ status: "stopped", reason: "noChanges" });
+            expect(world.notice).toHaveBeenCalledTimes(notices);
+        }
+    );
 
     it("only pushes the branch when that was what was asked", async () => {
         given("branch", met);
@@ -177,7 +216,10 @@ describe("settleTurn", () => {
         world.judged = world.row!.goal;
         world.open.mockResolvedValue({ kind: "refused", reason: "push", pushReason: "rejected" });
         await finish.settleTurn(SESSION);
-        expect(world.notice).toHaveBeenCalledWith(SESSION, "stopped", { reason: "push", number: null });
+        expect(world.notice).toHaveBeenCalledWith(SESSION, "stopped", {
+            reason: "push",
+            number: null
+        });
     });
 });
 
@@ -186,7 +228,13 @@ describe("followFinish", () => {
         given("merge", openedAt("merge", 10));
         await finish.followFinish(SESSION, "acme/app");
         expect(world.merge).toHaveBeenCalledOnce();
-        expect(world.merge).toHaveBeenCalledWith("acme", "app", 7, { method: "squash", sha: "abc" }, `token-of-${OWNER}`);
+        expect(world.merge).toHaveBeenCalledWith(
+            "acme",
+            "app",
+            7,
+            { method: "squash", sha: "abc" },
+            `token-of-${OWNER}`
+        );
         expect(now().status).toBe("merged");
     });
 
@@ -197,9 +245,15 @@ describe("followFinish", () => {
     });
 
     it.each([
-        ["a failing check", () => (world.checks = [{ name: "t", status: "completed", conclusion: "failure" }])],
+        [
+            "a failing check",
+            () => (world.checks = [{ name: "t", status: "completed", conclusion: "failure" }])
+        ],
         ["the agent working", () => (world.row!.state = "working")],
-        ["a review asking for changes", () => (world.review = { state: "complete", verdict: "changes_requested" })],
+        [
+            "a review asking for changes",
+            () => (world.review = { state: "complete", verdict: "changes_requested" })
+        ],
         ["a review still running", () => (world.review = { state: "running", verdict: null })]
     ])("does not merge over %s", async (_, change) => {
         given("merge", openedAt("merge", 10));
@@ -211,7 +265,11 @@ describe("followFinish", () => {
 
     it("tries the ways a repository allows, in order", async () => {
         given("merge", openedAt("merge", 10));
-        world.merge.mockResolvedValueOnce({ ok: false, reason: "notMergeable", message: "Squash merges are not allowed" });
+        world.merge.mockResolvedValueOnce({
+            ok: false,
+            reason: "notMergeable",
+            message: "Squash merges are not allowed"
+        });
         await finish.followFinish(SESSION, "acme/app");
         expect(world.merge.mock.calls.map((call) => call[3].method)).toEqual(["squash", "merge"]);
         expect(now().status).toBe("merged");
@@ -238,15 +296,91 @@ describe("followFinish", () => {
         await finish.followFinish(SESSION, "acme/app");
         expect(world.update).toHaveBeenCalledWith("acme", "app", 7, "abc", `token-of-${OWNER}`);
         expect(world.merge).not.toHaveBeenCalled();
+        expect(now().status).toBe("opened");
+    });
+
+    it("waits for the checks of a commit somebody else pushed before merging it", async () => {
+        const opened = openedAt("merge", 30);
+        given("merge", { ...opened, finish: { ...opened.finish, head: "older" } });
+        world.checks = [];
+        await finish.followFinish(SESSION, "acme/app");
+        await finish.followFinish(SESSION, "acme/app");
+        expect(world.merge).not.toHaveBeenCalled();
+        expect(now()).toMatchObject({ status: "opened", head: "abc" });
+        expect(now().at).toBeGreaterThan(opened.finish.at);
+    });
+
+    it("stops and tells the person when the branch cannot be brought up to date", async () => {
+        given("merge", openedAt("merge", 10));
+        world.mergeableState = "behind";
+        world.update.mockResolvedValue("refused");
+        await finish.followFinish(SESSION, "acme/app");
+        expect(now()).toMatchObject({ status: "stopped", reason: "behind" });
+        expect(world.notice).toHaveBeenCalledWith(SESSION, "stopped", {
+            reason: "behind",
+            number: 7
+        });
+    });
+
+    it("tries again later when the update got no answer", async () => {
+        given("merge", openedAt("merge", 10));
+        world.mergeableState = "behind";
+        world.update.mockResolvedValue("later");
+        await finish.followFinish(SESSION, "acme/app");
+        expect(now().status).toBe("opened");
+        expect(world.notice).not.toHaveBeenCalled();
+    });
+});
+
+describe("sweepFinishes", () => {
+    const ended = (minutesAgo: number) => ({ ...met, endedAt: Date.now() - minutesAgo * 60_000 });
+
+    it("looks only at idle sessions with work still to ship", async () => {
+        world.idle = [];
+        await finish.sweepFinishes();
+        expect(world.asked.where).toMatchObject({
+            state: "idle",
+            goal: { path: ["finish", "status"], equals: "working" }
+        });
+        expect(world.asked.take).toBeGreaterThan(0);
+    });
+
+    it("ships work whose first try failed", async () => {
+        given("pull", ended(10));
+        world.judged = world.row!.goal;
+        await finish.sweepFinishes();
+        expect(world.open).toHaveBeenCalledOnce();
+        expect(now().status).toBe("opened");
+    });
+
+    it("keeps trying for an hour, then stops and tells the person", async () => {
+        world.open.mockRejectedValue(new Error("GitHub is away"));
+        const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+        given("pull", ended(10));
+        world.judged = world.row!.goal;
+        await finish.sweepFinishes();
+        expect(now().status).toBe("working");
+        expect(world.notice).not.toHaveBeenCalled();
+        given("pull", ended(90));
+        world.judged = world.row!.goal;
+        await finish.sweepFinishes();
+        expect(now()).toMatchObject({ status: "stopped", reason: "github" });
+        expect(world.notice).toHaveBeenCalledOnce();
+        quiet.mockRestore();
     });
 });
 
 describe("unattendedAnswer", () => {
     it("answers while nobody is there, and leaves the question to the person otherwise", async () => {
         given("merge");
-        expect((await finish.unattendedAnswer(SESSION, "questions"))?.answer.feedback).toContain("Nobody");
+        expect((await finish.unattendedAnswer(SESSION, "questions"))?.answer.feedback).toContain(
+            "Nobody"
+        );
         expect((await finish.unattendedAnswer(SESSION, "plan"))?.status).toBe("allow");
-        given("merge", { ...met, finish: { mode: "merge", status: "merged", number: 7, at: 1, reason: null } });
+        given("merge", {
+            ...met,
+            finish: { mode: "merge", status: "merged", number: 7, at: 1, reason: null }
+        });
         expect(await finish.unattendedAnswer(SESSION, "questions")).toBeNull();
         world.row!.goal = null;
         expect(await finish.unattendedAnswer(SESSION, "questions")).toBeNull();
@@ -257,7 +391,11 @@ describe("changeFinish", () => {
     it("changes the end of work under way without losing its place", async () => {
         given("pull", { turns: 4 });
         await finish.changeFinish(SESSION, "merge");
-        expect(world.row!.goal).toMatchObject({ id: "g1", turns: 4, finish: { mode: "merge", status: "working" } });
+        expect(world.row!.goal).toMatchObject({
+            id: "g1",
+            turns: 4,
+            finish: { mode: "merge", status: "working" }
+        });
     });
 
     it("hands it back, so nothing is opened or merged", async () => {

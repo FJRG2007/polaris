@@ -10,7 +10,11 @@ import { agentForUser } from "./access";
 
 export type AnswerRefusal = "not_found" | "gone" | "failed";
 
-export async function answerApproval(userId: string, approvalId: string, approve: boolean): Promise<AnswerRefusal | null> {
+export async function answerApproval(
+    userId: string,
+    approvalId: string,
+    approve: boolean
+): Promise<AnswerRefusal | null> {
     if (!z.string().uuid().safeParse(approvalId).success) return "not_found";
     const db = alwaysOnDb();
     const row = await db.polarAgentApproval.findFirst({ where: { id: approvalId, userId } });
@@ -42,14 +46,24 @@ export async function answerApproval(userId: string, approvalId: string, approve
 }
 
 /** What the call said, added to the run's chat. */
-async function note(userId: string, row: import("./db").ApprovalRecord, result: string): Promise<void> {
+async function note(
+    userId: string,
+    row: import("./db").ApprovalRecord,
+    result: string
+): Promise<void> {
     const run = await alwaysOnDb().polarAgentRun.findFirst({ where: { id: row.runId } });
     if (!run?.threadId) return;
     const { savePolarMessages } = await import("@/lib/polar/threads");
     await savePolarMessages(
         userId,
         run.threadId,
-        [{ id: `approval-${row.id}`, role: "assistant", parts: [{ type: "text", text: `${row.title}: ${result.slice(0, 2_000)}` }] }],
+        [
+            {
+                id: `approval-${row.id}`,
+                role: "assistant",
+                parts: [{ type: "text", text: `${row.title}: ${result.slice(0, 2_000)}` }]
+            }
+        ],
         () => `run-${run.id}-answer`
     );
 }
@@ -59,26 +73,42 @@ async function runHeld(
     agent: import("./db").AgentRecord,
     row: import("./db").ApprovalRecord
 ): Promise<{ ok: boolean; result: string }> {
-    const [{ actingUser }, { polarAccessFor }, plan, { agentToolkit }, { PLAIN_TURN }] = await Promise.all([
-        import("@/lib/mcp/acting-user"),
-        import("@/lib/polar/access"),
-        import("@/lib/polar/turn-plan"),
-        import("./toolkit"),
-        import("@/lib/polar/automatic")
-    ]);
+    const [{ actingUser }, { polarAccessFor }, plan, { agentToolkit }, { PLAIN_TURN }] =
+        await Promise.all([
+            import("@/lib/mcp/acting-user"),
+            import("@/lib/polar/access"),
+            import("@/lib/polar/turn-plan"),
+            import("./toolkit"),
+            import("@/lib/polar/automatic")
+        ]);
     const user = await actingUser(userId);
     const access = user ? await polarAccessFor(userId) : null;
     if (!user || !access?.use) return { ok: false, result: "" };
     // A model is only needed to know which web tools exist and for hooks.
-    const planned = await plan.planPolarTurn(userId, await plan.lastPolarChoice(userId), PLAIN_TURN, access);
+    const planned = await plan.planPolarTurn(
+        userId,
+        await plan.lastPolarChoice(userId),
+        PLAIN_TURN,
+        access
+    );
     const resolved = typeof planned === "string" ? planned : planned.resolved;
     if (typeof resolved === "string") return { ok: false, result: "" };
     const run = await alwaysOnDb().polarAgentRun.findFirst({ where: { id: row.runId } });
-    const toolkit = await agentToolkit({ agent, user, access, resolved, threadId: run?.threadId ?? row.runId });
+    const toolkit = await agentToolkit({
+        agent,
+        user,
+        access,
+        resolved,
+        threadId: run?.threadId ?? row.runId
+    });
     const tool = toolkit.tools[row.tool];
     if (!tool?.execute) return { ok: false, result: "" };
-    const output = (await tool.execute(row.input as never, { toolCallId: row.id, messages: [] } as never)) as
-        | { ok?: boolean; text?: string }
-        | undefined;
-    return { ok: output?.ok !== false, result: typeof output?.text === "string" ? output.text : JSON.stringify(output ?? null) };
+    const output = (await tool.execute(
+        row.input as never,
+        { toolCallId: row.id, messages: [] } as never
+    )) as { ok?: boolean; text?: string } | undefined;
+    return {
+        ok: output?.ok !== false,
+        result: typeof output?.text === "string" ? output.text : JSON.stringify(output ?? null)
+    };
 }

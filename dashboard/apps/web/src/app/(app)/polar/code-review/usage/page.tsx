@@ -88,7 +88,10 @@ export default async function Page({
                                     {rows.map((row) => (
                                         <tr key={row.repoId}>
                                             <td className="w-full max-w-0 px-2 py-1">
-                                                <span className="block truncate" title={row.repoFullName}>
+                                                <span
+                                                    className="block truncate"
+                                                    title={row.repoFullName}
+                                                >
                                                     {row.repoFullName}
                                                 </span>
                                             </td>
@@ -97,7 +100,9 @@ export default async function Page({
                                                 {row.posted}
                                             </td>
                                             <td className="px-2 py-1 tabular-nums">{row.failed}</td>
-                                            <td className="px-2 py-1 tabular-nums">{number.format(row.tokens)}</td>
+                                            <td className="px-2 py-1 tabular-nums">
+                                                {number.format(row.tokens)}
+                                            </td>
                                         </tr>
                                     ))}
                                 </tbody>

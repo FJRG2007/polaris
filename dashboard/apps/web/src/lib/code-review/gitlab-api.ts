@@ -422,19 +422,46 @@ export async function resolveGitlabDiscussion(
     );
 }
 
-/** Whether somebody gave a note a thumbs down. */
+/** GitLab's Developer role, the least that can push to a project. */
+const DEVELOPER = 30;
+
+/** Whether an account can write to a project, its groups included. Access that
+ *  cannot be read counts as none. */
+export async function gitlabCanWrite(
+    token: string,
+    projectId: number,
+    accountId: number
+): Promise<boolean> {
+    try {
+        const response = await call(token, `/projects/${projectId}/members/all/${accountId}`);
+        const member = await read(response, z.object({ access_level: z.number() }));
+        return member.access_level >= DEVELOPER;
+    } catch {
+        return false;
+    }
+}
+
+/** Whether somebody `canWrite` accepts gave a note a thumbs down: on a public
+ *  project anybody may leave one. */
 export async function gitlabNoteRejected(
     token: string,
     projectId: number,
     iid: number,
-    noteId: number
+    noteId: number,
+    canWrite: (accountId: number) => Promise<boolean>
 ): Promise<boolean> {
     const response = await call(
         token,
-        `/projects/${projectId}/merge_requests/${iid}/notes/${noteId}/award_emoji`
+        `/projects/${projectId}/merge_requests/${iid}/notes/${noteId}/award_emoji?per_page=100`
     );
-    const awards = await read(response, z.array(z.object({ name: z.string() })));
-    return awards.some((award) => award.name === "thumbsdown");
+    const awards = await read(
+        response,
+        z.array(z.object({ name: z.string(), user: z.object({ id: z.number().int() }).nullish() }))
+    );
+    for (const award of awards)
+        if (award.name === "thumbsdown" && award.user && (await canWrite(award.user.id)))
+            return true;
+    return false;
 }
 
 export type GitlabStatusState = "pending" | "running" | "success" | "failed" | "canceled";
@@ -460,4 +487,3 @@ export async function setGitlabStatus(
         })
     });
 }
-

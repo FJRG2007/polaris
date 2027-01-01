@@ -33,10 +33,7 @@ import { hasIntegrationLogo, IntegrationLogo } from "@/components/logos";
 import { applyOrder, favoriteKey, polarSourceKey } from "@/lib/polar/picker-order";
 import { usePickerPrefs } from "@/components/polar/elements/use-picker-prefs";
 import { SheetMenuItem, SheetMenuLabel } from "@/components/polar/elements/sheet-menu";
-import {
-    isChatgptPlanProvider,
-    isClaudePlanProvider
-} from "@/lib/polar/chatgpt-plan/accounts";
+import { isChatgptPlanProvider, isClaudePlanProvider } from "@/lib/polar/chatgpt-plan/accounts";
 import {
     ModelPickerMenu,
     type PickerGroup,
@@ -233,9 +230,15 @@ export function searchModels(
     const first = exact.map((hit) => {
         const taken = new Set(hit.models.map((model) => model.model));
         const others = ranked.find((entry) => entry.provider === hit.provider)?.models ?? [];
-        return { ...hit, models: [...hit.models, ...others.filter((model) => !taken.has(model.model))] };
+        return {
+            ...hit,
+            models: [...hit.models, ...others.filter((model) => !taken.has(model.model))]
+        };
     });
-    return [...first, ...ranked.filter((entry) => !exact.some((hit) => hit.provider === entry.provider))];
+    return [
+        ...first,
+        ...ranked.filter((entry) => !exact.some((hit) => hit.provider === entry.provider))
+    ];
 }
 
 /** The fuzzy half of `searchModels`: providers ranked, models best first. */
@@ -477,7 +480,8 @@ export function ModelSelector({
             intelligence: choice?.intelligence ?? "balanced",
             payer: null
         });
-    const payers = automatic || provider?.provider === ZEN_FREE_SLUG ? [] : (provider?.payers ?? []);
+    const payers =
+        automatic || provider?.provider === ZEN_FREE_SLUG ? [] : (provider?.payers ?? []);
     const paying = choice?.payer ?? payers[0];
     const panels: PickerPanel[] = [
         ...effortPanel(effort, t),
@@ -501,7 +505,11 @@ export function ModelSelector({
     const typed = (query: string): ReactNode => {
         const id = cleanModelId(query);
         if (!core.SAFE_MODEL_ID.test(id)) return null;
-        if (focused.some((entry) => entry.models.some((row) => isModelId(query, row.provider, row.model))))
+        if (
+            focused.some((entry) =>
+                entry.models.some((row) => isModelId(query, row.provider, row.model))
+            )
+        )
             return null;
         const takers = focused.filter((entry) => entry.typedModels).slice(0, TYPED_PROVIDERS);
         if (takers.length === 0) return null;

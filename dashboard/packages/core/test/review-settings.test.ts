@@ -17,7 +17,10 @@ const pr = (over: Partial<core.ReviewCandidate> = {}): core.ReviewCandidate => (
     ...over
 });
 
-const settings = (over: Partial<core.ResolvedReview> = {}): core.ResolvedReview => ({ ...core.DEFAULT_REVIEW, ...over });
+const settings = (over: Partial<core.ResolvedReview> = {}): core.ResolvedReview => ({
+    ...core.DEFAULT_REVIEW,
+    ...over
+});
 
 describe("resolveReview", () => {
     it("takes the nearest tier with an opinion, field by field", () => {
@@ -33,7 +36,10 @@ describe("resolveReview", () => {
     });
 
     it("treats a list as an answer, not an addition", () => {
-        const resolved = core.resolveReview({ ...core.INHERIT_REVIEW, labels: [] }, { ...core.INHERIT_REVIEW, labels: ["x"] });
+        const resolved = core.resolveReview(
+            { ...core.INHERIT_REVIEW, labels: [] },
+            { ...core.INHERIT_REVIEW, labels: ["x"] }
+        );
         expect(resolved.labels).toEqual([]);
     });
 
@@ -48,14 +54,21 @@ describe("parseReviewSettings", () => {
     it("inherits everything it cannot read", () => {
         expect(core.parseReviewSettings(null)).toEqual(core.INHERIT_REVIEW);
         expect(core.parseReviewSettings("not json")).toEqual(core.INHERIT_REVIEW);
-        expect(core.parseReviewSettings('{"drafts":"yes","pauseAfter":-1,"configSource":"cloud"}')).toEqual(
-            core.INHERIT_REVIEW
-        );
+        expect(
+            core.parseReviewSettings('{"drafts":"yes","pauseAfter":-1,"configSource":"cloud"}')
+        ).toEqual(core.INHERIT_REVIEW);
     });
 
     it("keeps the fields it can", () => {
-        const read = core.parseReviewSettings('{"drafts":true,"labels":["a","!b"],"pauseAfter":3,"configSource":"branch"}');
-        expect(read).toMatchObject({ drafts: true, labels: ["a", "!b"], pauseAfter: 3, configSource: "branch" });
+        const read = core.parseReviewSettings(
+            '{"drafts":true,"labels":["a","!b"],"pauseAfter":3,"configSource":"branch"}'
+        );
+        expect(read).toMatchObject({
+            drafts: true,
+            labels: ["a", "!b"],
+            pauseAfter: 3,
+            configSource: "branch"
+        });
     });
 
     it("calls a block of nulls empty", () => {
@@ -66,8 +79,17 @@ describe("parseReviewSettings", () => {
 
 describe("reviewSettingsFromFile", () => {
     it("reads YAML's names, at the top or under reviews", () => {
-        const flat = core.reviewSettingsFromFile({ drafts: true, base_branches: ["main"], pause_after: 2 });
-        expect(flat).toMatchObject({ drafts: true, baseBranches: ["main"], pauseAfter: 2, configSource: null });
+        const flat = core.reviewSettingsFromFile({
+            drafts: true,
+            base_branches: ["main"],
+            pause_after: 2
+        });
+        expect(flat).toMatchObject({
+            drafts: true,
+            baseBranches: ["main"],
+            pauseAfter: 2,
+            configSource: null
+        });
         const nested = core.reviewSettingsFromFile({ reviews: { ignore_authors: ["bot"] } });
         expect(nested?.ignoreAuthors).toEqual(["bot"]);
     });
@@ -104,10 +126,18 @@ describe("reviewSkip", () => {
     });
 
     it("skips listed authors and title words in any case", () => {
-        expect(core.reviewSkip(settings({ ignoreAuthors: ["Dependabot[bot]"] }), pr({ author: "dependabot[bot]" }))).toBe(
-            "author"
-        );
-        expect(core.reviewSkip(settings({ ignoreTitleKeywords: ["wip"] }), pr({ title: "WIP: export" }))).toBe("title");
+        expect(
+            core.reviewSkip(
+                settings({ ignoreAuthors: ["Dependabot[bot]"] }),
+                pr({ author: "dependabot[bot]" })
+            )
+        ).toBe("author");
+        expect(
+            core.reviewSkip(
+                settings({ ignoreTitleKeywords: ["wip"] }),
+                pr({ title: "WIP: export" })
+            )
+        ).toBe("title");
     });
 
     it("keeps to the listed base branches", () => {
@@ -120,7 +150,9 @@ describe("reviewSkip", () => {
         const labels = settings({ labels: ["needs-review", "!skip-review"] });
         expect(core.reviewSkip(labels, pr({ labels: [] }))).toBe("label");
         expect(core.reviewSkip(labels, pr({ labels: ["Needs-Review"] }))).toBeNull();
-        expect(core.reviewSkip(labels, pr({ labels: ["needs-review", "skip-review"] }))).toBe("label");
+        expect(core.reviewSkip(labels, pr({ labels: ["needs-review", "skip-review"] }))).toBe(
+            "label"
+        );
         expect(core.reviewSkip(settings({ labels: ["!skip-review"] }), pr())).toBeNull();
     });
 });
@@ -129,16 +161,21 @@ describe("mentionRefusal", () => {
     const mention = { actor: "eve", publicRepo: true, canWrite: false, answeredThisHour: 0 };
 
     it("refuses an ignored login before anything else", () => {
-        expect(core.mentionRefusal(settings({ ignoreMentionsFrom: ["Eve"] }), { ...mention, canWrite: true })).toBe(
-            "ignored"
-        );
+        expect(
+            core.mentionRefusal(settings({ ignoreMentionsFrom: ["Eve"] }), {
+                ...mention,
+                canWrite: true
+            })
+        ).toBe("ignored");
     });
 
     it("keeps strangers out of public repositories unless allowed", () => {
         expect(core.mentionRefusal(settings(), mention)).toBe("stranger");
         expect(core.mentionRefusal(settings(), { ...mention, canWrite: true })).toBeNull();
         expect(core.mentionRefusal(settings({ mentionsFromAnyone: true }), mention)).toBeNull();
-        expect(core.mentionRefusal(settings(), { ...mention, publicRepo: false, canWrite: null })).toBeNull();
+        expect(
+            core.mentionRefusal(settings(), { ...mention, publicRepo: false, canWrite: null })
+        ).toBeNull();
     });
 
     it("stops at the hourly limit, and zero is none", () => {
@@ -168,9 +205,17 @@ describe("reviewInstructions", () => {
                 titleCheck: "error",
                 docstringCheck: "warning",
                 docstringThreshold: 60,
-                customChecks: [{ name: "Changelog", instructions: "CHANGELOG.md has an entry.", level: "error" }],
+                customChecks: [
+                    {
+                        name: "Changelog",
+                        instructions: "CHANGELOG.md has an entry.",
+                        level: "error"
+                    }
+                ],
                 pathFilters: ["dist/**"],
-                pathInstructions: [{ path: "src/api/**", instructions: "Check every input is validated." }]
+                pathInstructions: [
+                    { path: "src/api/**", instructions: "Check every input is validated." }
+                ]
             })
         );
         expect(text).toContain("Skip style nitpicks");
@@ -185,14 +230,20 @@ describe("reviewInstructions", () => {
 
     it("leaves a check that is off out", () => {
         const text = core.reviewInstructions(
-            settings({ profile: "default", customChecks: [{ name: "Off one", instructions: "x", level: "off" }], titleCheck: "off" })
+            settings({
+                profile: "default",
+                customChecks: [{ name: "Off one", instructions: "x", level: "off" }],
+                titleCheck: "off"
+            })
         );
         expect(text).toBe("");
     });
 
     it("lists recipes by name", () => {
         const text = core.recipeInstructions(
-            settings({ recipes: [{ name: "add tests", instructions: "Write unit tests for the change." }] })
+            settings({
+                recipes: [{ name: "add tests", instructions: "Write unit tests for the change." }]
+            })
         );
         expect(text).toContain('"add tests": Write unit tests for the change.');
     });
@@ -203,12 +254,18 @@ describe("the repository file, for the output settings", () => {
         const read = core.reviewSettingsFromFile({
             reviews: {
                 profile: "assertive",
-                path_instructions: [{ path: "**/*.sql", instructions: "Look for missing indexes." }],
-                custom_checks: [{ name: "No TODO", instructions: "No TODO left.", level: "warning" }]
+                path_instructions: [
+                    { path: "**/*.sql", instructions: "Look for missing indexes." }
+                ],
+                custom_checks: [
+                    { name: "No TODO", instructions: "No TODO left.", level: "warning" }
+                ]
             }
         });
         expect(read?.profile).toBe("assertive");
-        expect(read?.pathInstructions).toEqual([{ path: "**/*.sql", instructions: "Look for missing indexes." }]);
+        expect(read?.pathInstructions).toEqual([
+            { path: "**/*.sql", instructions: "Look for missing indexes." }
+        ]);
         expect(read?.customChecks?.[0]?.level).toBe("warning");
     });
 });
@@ -233,21 +290,36 @@ describe("rows still being typed", () => {
 describe("scanners", () => {
     it("asks Review mode to run them only when turned on", () => {
         expect(core.reviewInstructions(core.DEFAULT_REVIEW)).not.toContain("run_scanners");
-        expect(core.reviewInstructions({ ...core.DEFAULT_REVIEW, scanners: true })).toContain("`run_scanners`");
+        expect(core.reviewInstructions({ ...core.DEFAULT_REVIEW, scanners: true })).toContain(
+            "`run_scanners`"
+        );
     });
 });
 
 describe("what the agent knows", () => {
     it("names the guideline files and asks for web checks only when set", () => {
         expect(core.recipeInstructions(core.DEFAULT_REVIEW)).toBe("");
-        const text = core.recipeInstructions({ ...core.DEFAULT_REVIEW, guidelineFiles: ["AGENTS.md"], webSearch: true });
+        const text = core.recipeInstructions({
+            ...core.DEFAULT_REVIEW,
+            guidelineFiles: ["AGENTS.md"],
+            webSearch: true
+        });
         expect(text).toContain("`AGENTS.md`");
         expect(text).toContain("web search");
     });
 
     it("grants linked repositories of the same owner as read access", () => {
         expect(core.linkedRepoAccess("acme/app", [])).toBeNull();
-        expect(core.linkedRepoAccess("acme/app", ["shared", "ACME/design", "app", "other/x", "../etc", "Shared"])).toEqual({
+        expect(
+            core.linkedRepoAccess("acme/app", [
+                "shared",
+                "ACME/design",
+                "app",
+                "other/x",
+                "../etc",
+                "Shared"
+            ])
+        ).toEqual({
             mode: "explicit",
             read: ["app", "Shared", "design"],
             write: ["app"],

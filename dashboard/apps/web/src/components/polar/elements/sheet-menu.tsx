@@ -80,11 +80,19 @@ export function SheetMenu({
                 {children}
             </DropdownMenu>
         );
-    return <SheetContext.Provider value={{ open: shown, setOpen }}>{children}</SheetContext.Provider>;
+    return (
+        <SheetContext.Provider value={{ open: shown, setOpen }}>{children}</SheetContext.Provider>
+    );
 }
 
 /** The chip that opens it: always one element, handed through as the Dropdown's. */
-export function SheetMenuTrigger({ disabled, children }: { disabled?: boolean; children: ReactElement }) {
+export function SheetMenuTrigger({
+    disabled,
+    children
+}: {
+    disabled?: boolean;
+    children: ReactElement;
+}) {
     const sheet = useContext(SheetContext);
     if (!sheet)
         return (
@@ -123,7 +131,11 @@ export function SheetMenuContent({
     const words = useUiStrings();
     if (!sheet)
         return (
-            <DropdownMenuContent align={align} className={className} onEscapeKeyDown={onEscapeKeyDown}>
+            <DropdownMenuContent
+                align={align}
+                className={className}
+                onEscapeKeyDown={onEscapeKeyDown}
+            >
                 {children}
             </DropdownMenuContent>
         );
@@ -227,11 +239,19 @@ export function SheetMenuItem({
     );
 }
 
-export function SheetMenuLabel({ className, children }: { className?: string; children: ReactNode }) {
+export function SheetMenuLabel({
+    className,
+    children
+}: {
+    className?: string;
+    children: ReactNode;
+}) {
     const sheet = useContext(SheetContext);
     if (!sheet) return <DropdownMenuLabel className={className}>{children}</DropdownMenuLabel>;
     return (
-        <div className={cn("px-3 pb-1 pt-3 text-xs font-medium text-muted-foreground", className)}>{children}</div>
+        <div className={cn("px-3 pb-1 pt-3 text-xs font-medium text-muted-foreground", className)}>
+            {children}
+        </div>
     );
 }
 

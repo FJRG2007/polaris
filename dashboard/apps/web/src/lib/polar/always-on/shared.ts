@@ -6,7 +6,12 @@
 
 import { z } from "zod";
 import { permissionRulesSchema, type PermissionRule } from "@/lib/polar/agents/permissions";
-import { AGENT_DESCRIPTION_MAX, AGENT_INSTRUCTIONS_MAX, AGENT_NAME_MAX, normalizeAgentName } from "@/lib/polar/agents/shared";
+import {
+    AGENT_DESCRIPTION_MAX,
+    AGENT_INSTRUCTIONS_MAX,
+    AGENT_NAME_MAX,
+    normalizeAgentName
+} from "@/lib/polar/agents/shared";
 
 export const RUN_TRIGGERS = ["schedule", "message", "event", "webhook", "check", "manual"] as const;
 export type RunTrigger = (typeof RUN_TRIGGERS)[number];
@@ -25,7 +30,16 @@ export type CodeMode = (typeof CODE_MODES)[number];
 export const DELIVERIES = ["pr", "merge"] as const;
 export type Delivery = (typeof DELIVERIES)[number];
 
-export const AVATARS = ["bot", "sales", "support", "research", "code", "inbox", "star", "bolt"] as const;
+export const AVATARS = [
+    "bot",
+    "sales",
+    "support",
+    "research",
+    "code",
+    "inbox",
+    "star",
+    "bolt"
+] as const;
 export type Avatar = (typeof AVATARS)[number];
 
 export const MIN_INTERVAL_FLOOR = 5;
@@ -110,7 +124,12 @@ export type AgentPatch = z.infer<typeof patchSchema>;
 
 /** Fields anybody who can edit may change. The rest decide what runs as the
  *  owner, and stay the owner's. */
-export const EDITOR_FIELDS = new Set<keyof AgentPatch>(["name", "description", "instructions", "avatar"]);
+export const EDITOR_FIELDS = new Set<keyof AgentPatch>([
+    "name",
+    "description",
+    "instructions",
+    "avatar"
+]);
 
 export const noteSchema = z.object({
     name: z.string().trim().min(1).max(NOTE_NAME_MAX),
@@ -175,11 +194,13 @@ export function admitWake(input: {
     now: Date;
 }): Admission {
     const { trigger, limits, now } = input;
-    if (byHand(trigger)) return input.paused ? { ok: false, reason: "paused" } : { ok: true, notBefore: null };
+    if (byHand(trigger))
+        return input.paused ? { ok: false, reason: "paused" } : { ok: true, notBefore: null };
     if (!input.alwaysOn) return { ok: false, reason: "off" };
     if (input.paused) return { ok: false, reason: "paused" };
     if (input.runsToday >= limits.runsPerDay) return { ok: false, reason: "runs" };
-    if (limits.spendPerDay > 0 && input.spentToday >= limits.spendPerDay) return { ok: false, reason: "spend" };
+    if (limits.spendPerDay > 0 && input.spentToday >= limits.spendPerDay)
+        return { ok: false, reason: "spend" };
     const earliest = input.lastAutomaticAt
         ? new Date(input.lastAutomaticAt.getTime() + limits.minIntervalMinutes * 60_000)
         : null;
@@ -188,7 +209,10 @@ export function admitWake(input: {
 
 /** The ready-made starting points of the new agent form; their words are in
  *  the catalog under `alwaysOn.starts.<id>`. */
-export const STARTING_POINTS: readonly { id: "sales" | "support" | "research" | "code" | "inbox"; avatar: Avatar }[] = [
+export const STARTING_POINTS: readonly {
+    id: "sales" | "support" | "research" | "code" | "inbox";
+    avatar: Avatar;
+}[] = [
     { id: "sales", avatar: "sales" },
     { id: "support", avatar: "support" },
     { id: "research", avatar: "research" },

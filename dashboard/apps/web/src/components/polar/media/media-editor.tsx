@@ -93,7 +93,8 @@ export function MediaEditor({ mediaId, onClose }: { mediaId: string; onClose: ()
     );
     const videos = held.filter((entry) => entry.kind === "video");
     const marked = strokes.length > 0 || pins.length > 0;
-    const ready = (prompt.trim() !== "" || pins.some((pin) => pin.text.trim())) && !busy;
+    const ready =
+        (prompt.trim() !== "" || pins.some((pin) => pin.text.trim())) && !busy && !comparing;
 
     const repaint = (list: readonly marks.Stroke[]) => {
         const surface = canvas.current;
@@ -113,6 +114,7 @@ export function MediaEditor({ mediaId, onClose }: { mediaId: string; onClose: ()
     const open = (id: string) => {
         setVersionId(id);
         setSize(null);
+        setComparing(false);
         setProblem(null);
         reset();
     };
@@ -244,10 +246,16 @@ export function MediaEditor({ mediaId, onClose }: { mediaId: string; onClose: ()
                                 size="sm"
                                 aria-pressed={comparing}
                                 disabled={at === 0}
-                                onClick={() => setComparing(!comparing)}
+                                onClick={() => {
+                                    // Nothing is sent until its own pixels are drawn again.
+                                    if (comparing) setSize(null);
+                                    setComparing(!comparing);
+                                }}
                             >
                                 <Columns2 />
-                                <span className="sr-only sm:not-sr-only">{t("media.original")}</span>
+                                <span className="sr-only sm:not-sr-only">
+                                    {t("media.original")}
+                                </span>
                             </Button>
                         </div>
                     ) : null}
@@ -351,7 +359,9 @@ export function MediaEditor({ mediaId, onClose }: { mediaId: string; onClose: ()
                                 onClick={() => setTool(id)}
                             >
                                 <Icon />
-                                <span className="sr-only sm:not-sr-only">{t(`media.tools.${id}`)}</span>
+                                <span className="sr-only sm:not-sr-only">
+                                    {t(`media.tools.${id}`)}
+                                </span>
                             </Button>
                         ))}
                         {tool === "brush" || tool === "erase" ? (

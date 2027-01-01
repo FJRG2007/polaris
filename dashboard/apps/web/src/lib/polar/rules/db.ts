@@ -68,7 +68,7 @@ export interface RulesDb {
     polarRuleVersion: Table<VersionRow>;
     polarRuleMatch: Table<MatchRow>;
     polarRuleGrant: Table<{ userId: string; ask: string; expiresAt: Date }>;
-    polarRuleState: Table<{ id: number; revision: number }>;
+    polarRuleRevision: Table<{ scope: string; revision: number }>;
     $transaction<T>(run: (tx: RulesDb) => Promise<T>): Promise<T>;
 }
 

@@ -106,9 +106,7 @@ export function FindingsList({
                     {SEVERITIES.map((severity) => (
                         <Badge
                             key={severity}
-                            variant={
-                                totals.open[severity] ? severityVariant(severity) : "neutral"
-                            }
+                            variant={totals.open[severity] ? severityVariant(severity) : "neutral"}
                         >
                             {t(`codeReview.findings.severity.${severity}`)}: {totals.open[severity]}
                         </Badge>
@@ -190,9 +188,7 @@ export function FindingsList({
                                     t(
                                         `codeReview.findings.reachability.${row.reachability as Reachability}`
                                     ),
-                                    t(
-                                        `codeReview.findings.status.${row.status as FindingStatus}`
-                                    ),
+                                    t(`codeReview.findings.status.${row.status as FindingStatus}`),
                                     ...(row.prNumber ? [`#${row.prNumber}`] : [])
                                 ].join(" - ")}
                             </p>

@@ -34,8 +34,7 @@ export const MAX_FILE_BYTES = 512 * 1024;
 const MAX_LIST_BYTES = 4 * 1024 * 1024;
 
 export type FilesAnswer =
-    | { kind: "files"; paths: string[]; truncated: boolean }
-    | { kind: "unavailable" };
+    { kind: "files"; paths: string[]; truncated: boolean } | { kind: "unavailable" };
 
 export type FileAnswer =
     /** `version` names these very bytes, for a save to be checked against;
@@ -59,7 +58,10 @@ export function checkoutPath(path: string): string | null {
     return trimmed;
 }
 
-export async function readAll(stream: ReadableStream<Uint8Array>, limit: number): Promise<Buffer | null> {
+export async function readAll(
+    stream: ReadableStream<Uint8Array>,
+    limit: number
+): Promise<Buffer | null> {
     const reader = stream.getReader();
     const chunks: Buffer[] = [];
     let size = 0;
@@ -140,7 +142,11 @@ export async function readSessionFile(sessionId: string, rawPath: string): Promi
     const path = checkoutPath(rawPath);
     if (!path) return { kind: "missing", path: rawPath };
     const runnerId = await computerSessionRunner(sessionId);
-    if (runnerId) return computerFile(await readComputerWorkspace({ id: sessionId, runnerId }, { kind: "file", path }), path);
+    if (runnerId)
+        return computerFile(
+            await readComputerWorkspace({ id: sessionId, runnerId }, { kind: "file", path }),
+            path
+        );
     const container = await containerOf(sessionId);
     if (!container) return { kind: "unavailable" };
     try {
@@ -168,7 +174,12 @@ export async function readSessionFile(sessionId: string, rawPath: string): Promi
             const text = body.toString("utf8");
             // Not UTF-8: read as well as it can be, and never written back.
             const whole = Buffer.from(text, "utf8").equals(body);
-            return { kind: "text" as const, path, text, ...(whole ? { version: blobVersion(body) } : {}) };
+            return {
+                kind: "text" as const,
+                path,
+                text,
+                ...(whole ? { version: blobVersion(body) } : {})
+            };
         });
     } catch (error) {
         console.error(`[agent-session] ${sessionId}: could not read ${path}:`, error);
@@ -184,7 +195,10 @@ export function blobVersion(bytes: Uint8Array): string {
 export type CommittedFile = { text: string } | { kind: "unavailable" };
 
 /** A file as the branch's last commit has it; empty for one that is new. */
-export async function readCommittedFile(sessionId: string, rawPath: string): Promise<CommittedFile> {
+export async function readCommittedFile(
+    sessionId: string,
+    rawPath: string
+): Promise<CommittedFile> {
     const path = checkoutPath(rawPath);
     const container = path ? await containerOf(sessionId) : null;
     if (!path || !container) return { kind: "unavailable" };
@@ -201,7 +215,10 @@ export async function readCommittedFile(sessionId: string, rawPath: string): Pro
                 copy
             ]);
             if (written.code !== 0) return { kind: "unavailable" as const };
-            const body = await readAll(await ports.readFile(container.containerId, copy), MAX_FILE_BYTES);
+            const body = await readAll(
+                await ports.readFile(container.containerId, copy),
+                MAX_FILE_BYTES
+            );
             await ports.runIn(container.containerId, ["rm", "-f", copy]);
             return body ? { text: body.toString("utf8") } : { kind: "unavailable" as const };
         });

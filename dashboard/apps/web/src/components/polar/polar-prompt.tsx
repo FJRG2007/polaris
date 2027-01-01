@@ -49,7 +49,8 @@ export function PolarPrompt({
                 className="max-h-40 min-h-8 min-w-0 flex-1 resize-none border-0 bg-transparent px-2 py-1.5 [field-sizing:content] focus-visible:outline-none focus-visible:ring-0"
                 onChange={(event) => onChange(event.target.value)}
                 onKeyDown={(event) => {
-                    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+                    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing)
+                        return;
                     event.preventDefault();
                     if (ready) event.currentTarget.form?.requestSubmit();
                 }}

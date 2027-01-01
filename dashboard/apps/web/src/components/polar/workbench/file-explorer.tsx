@@ -15,7 +15,15 @@ import type { FilesAnswer } from "@/lib/agents/session-files";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import * as polls from "@/components/agents/sessions/sessions-polls";
 import * as checkout from "@/components/agents/sessions/checkout-client";
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    type KeyboardEvent,
+    type ReactNode
+} from "react";
 import {
     ChevronRight,
     ChevronsDownUp,
@@ -118,7 +126,9 @@ export function FileExplorer({
     const root = useMemo(() => tree.treeOf(paths ?? [], made), [paths, made]);
     const rows = useMemo(
         () =>
-            query.trim() ? tree.searchFiles(paths ?? [], query, FOUND_MOST) : tree.treeRows(root, open),
+            query.trim()
+                ? tree.searchFiles(paths ?? [], query, FOUND_MOST)
+                : tree.treeRows(root, open),
         [paths, root, open, query]
     );
     // The field for a new name takes a row of its own, first in its folder.
@@ -133,7 +143,8 @@ export function FileExplorer({
         getScrollElement: () => scroller.current,
         estimateSize: () => ROW_PX,
         overscan: 12,
-        getItemKey: (index) => (index === at ? "" : rows[at >= 0 && index > at ? index - 1 : index]!.path)
+        getItemKey: (index) =>
+            index === at ? "" : rows[at >= 0 && index > at ? index - 1 : index]!.path
     });
 
     const toggle = (path: string) =>
@@ -156,7 +167,10 @@ export function FileExplorer({
         setProblem(null);
         turn.current += 1;
         setList((now) => (now?.kind === "files" ? { ...now, paths: change(now.paths) } : now));
-        const answer = await ask().catch((): checkout.StepAnswer => ({ ok: false, problem: "offline" }));
+        const answer = await ask().catch((): checkout.StepAnswer => ({
+            ok: false,
+            problem: "offline"
+        }));
         if (!answer.ok) {
             // For a file that must be new, "changed" is that there is one.
             const why = answer.problem === "changed" ? "exists" : (answer.problem ?? "failed");
@@ -185,7 +199,10 @@ export function FileExplorer({
         const path = inside(what.folder, clean);
         if (what.kind === "folder") {
             setMade((now) => [...now, path]);
-            const done = await run((now) => [...now], () => checkout.makeFolder(sessionId, path));
+            const done = await run(
+                (now) => [...now],
+                () => checkout.makeFolder(sessionId, path)
+            );
             if (!done) setMade((now) => now.filter((each) => each !== path));
             return;
         }
@@ -200,7 +217,14 @@ export function FileExplorer({
             (paths ?? []).some((each) => each === path || each.startsWith(`${path}/`));
         const to = gitView.copyName(row.path, t("bench.files.copyWord"), taken);
         void run(
-            (now) => [...now, ...gitView.withMoved(now.filter((each) => each === row.path || each.startsWith(`${row.path}/`)), row.path, to)],
+            (now) => [
+                ...now,
+                ...gitView.withMoved(
+                    now.filter((each) => each === row.path || each.startsWith(`${row.path}/`)),
+                    row.path,
+                    to
+                )
+            ],
             () => checkout.movePath(sessionId, { from: row.path, to, copy: true })
         );
     };
@@ -264,7 +288,8 @@ export function FileExplorer({
         else if (event.key === "ArrowUp") go(here - 1);
         else if (event.key === "Home") go(0);
         else if (event.key === "End") go(rows.length - 1);
-        else if (event.key === "ArrowRight" && row?.folder) row.open ? go(here + 1) : toggle(row.path);
+        else if (event.key === "ArrowRight" && row?.folder)
+            row.open ? go(here + 1) : toggle(row.path);
         else if (event.key === "ArrowLeft" && row) {
             if (row.folder && row.open) toggle(row.path);
             else {
@@ -288,7 +313,13 @@ export function FileExplorer({
             />
         );
     const header = (label: string, icon: ReactNode, onClick: () => void) => (
-        <ui.Button variant="ghost" size="icon-sm" onClick={onClick} aria-label={label} title={label}>
+        <ui.Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={onClick}
+            aria-label={label}
+            title={label}
+        >
             {icon}
         </ui.Button>
     );
@@ -306,11 +337,19 @@ export function FileExplorer({
                         className="h-7 ps-7 text-[0.8125rem] [@media(pointer:coarse)]:h-11"
                     />
                 </div>
-                {live ? header(t("bench.files.newFile"), <FilePlus2 className="size-3.5" />, () => add("file", "")) : null}
                 {live
-                    ? header(t("bench.files.newFolder"), <FolderPlus className="size-3.5" />, () => add("folder", ""))
+                    ? header(t("bench.files.newFile"), <FilePlus2 className="size-3.5" />, () =>
+                          add("file", "")
+                      )
                     : null}
-                {header(t("bench.files.collapse"), <ChevronsDownUp className="size-3.5" />, () => setOpen(new Set()))}
+                {live
+                    ? header(t("bench.files.newFolder"), <FolderPlus className="size-3.5" />, () =>
+                          add("folder", "")
+                      )
+                    : null}
+                {header(t("bench.files.collapse"), <ChevronsDownUp className="size-3.5" />, () =>
+                    setOpen(new Set())
+                )}
                 {header(t("code.pane.refresh"), <RefreshCw className="size-3.5" />, () => {
                     void read();
                     void refreshGit(sessionId);
@@ -343,7 +382,11 @@ export function FileExplorer({
                     ) : (
                         <div className="space-y-1.5 p-1" aria-busy>
                             {[70, 50, 85, 60, 40, 75].map((width) => (
-                                <ui.Skeleton key={width} className="h-4" style={{ width: `${width}%` }} />
+                                <ui.Skeleton
+                                    key={width}
+                                    className="h-4"
+                                    style={{ width: `${width}%` }}
+                                />
                             ))}
                         </div>
                     )
@@ -364,15 +407,22 @@ export function FileExplorer({
                                         style={{ ...place, paddingInlineStart: 4 + depth * 12 }}
                                     >
                                         <NameField
-                                            label={t(naming?.kind === "folder" ? "bench.files.newFolder" : "bench.files.newFile")}
+                                            label={t(
+                                                naming?.kind === "folder"
+                                                    ? "bench.files.newFolder"
+                                                    : "bench.files.newFile"
+                                            )}
                                             value=""
                                             onDone={(typed) => void name(typed)}
                                         />
                                     </div>
                                 );
                             }
-                            const row = rows[at >= 0 && item.index > at ? item.index - 1 : item.index]!;
-                            const within = query.trim() ? row.path.slice(0, -row.name.length - 1) : "";
+                            const row =
+                                rows[at >= 0 && item.index > at ? item.index - 1 : item.index]!;
+                            const within = query.trim()
+                                ? row.path.slice(0, -row.name.length - 1)
+                                : "";
                             const mark = marks.files.get(row.path);
                             const tone = row.folder ? marks.folders.get(row.path) : mark?.tone;
                             const parent = row.folder ? row.path : folderOf(row.path);
@@ -394,7 +444,8 @@ export function FileExplorer({
                                     onContextMenu={() => setCursor(row.path)}
                                     onClick={() => (renaming ? undefined : press(row, false))}
                                     onDoubleClick={() => {
-                                        if (!row.folder && !renaming) onOpen(row.path, { keep: true });
+                                        if (!row.folder && !renaming)
+                                            onOpen(row.path, { keep: true });
                                     }}
                                     className={ui.cn(
                                         "absolute inset-x-0 top-0 flex h-6 cursor-pointer select-none items-center gap-1 rounded-md pe-2 text-[0.8125rem] text-foreground hover:bg-foreground/[0.06]",
@@ -477,7 +528,15 @@ export function FileExplorer({
 
 /** The field a file is named in: Enter or leaving it takes the name, Escape
  *  leaves things as they were. */
-function NameField({ label, value, onDone }: { label: string; value: string; onDone: (typed: string) => void }) {
+function NameField({
+    label,
+    value,
+    onDone
+}: {
+    label: string;
+    value: string;
+    onDone: (typed: string) => void;
+}) {
     const done = useRef(false);
     const finish = (typed: string) => {
         if (done.current) return;
@@ -500,7 +559,8 @@ function NameField({ label, value, onDone }: { label: string; value: string; onD
             onBlur={(event) => finish(event.currentTarget.value)}
             onKeyDown={(event) => {
                 event.stopPropagation();
-                if (event.key === "Enter" && !event.nativeEvent.isComposing) finish(event.currentTarget.value);
+                if (event.key === "Enter" && !event.nativeEvent.isComposing)
+                    finish(event.currentTarget.value);
                 if (event.key === "Escape") finish(value);
             }}
             className="h-5 w-full min-w-0 rounded bg-background px-1 text-[0.8125rem] text-foreground outline-none ring-1 ring-inset ring-ring"

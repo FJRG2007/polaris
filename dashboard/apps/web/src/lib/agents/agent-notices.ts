@@ -336,9 +336,12 @@ export async function noticeSessionFinish(
         await notify({
             userId: subject.ownerId,
             event: "agent.ended",
-            title: t(outcome === "saved" ? "agents.finish.savedTitle" : "agents.finish.stoppedTitle", {
-                session: subject.title
-            }),
+            title: t(
+                outcome === "saved" ? "agents.finish.savedTitle" : "agents.finish.stoppedTitle",
+                {
+                    session: subject.title
+                }
+            ),
             body: [why, opened].filter(Boolean).join(" "),
             href: polarSessionHref(subject.id),
             level: outcome === "saved" ? "success" : "warning",
