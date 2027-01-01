@@ -453,7 +453,9 @@
             "draftTitle": "Changes from an agent session",
             "draftAsked": "What the agent was asked:",
             "draftFrom": "Opened from the agent session in Polaris: {url}",
-            "draftUnfinished": "The agent stopped before finishing."
+            "draftUnfinished": "The agent stopped before finishing.",
+            "base": "Merge into",
+            "asDraft": "Open as a draft"
         },
         "history": {
             "loadOlder": "Load earlier messages",

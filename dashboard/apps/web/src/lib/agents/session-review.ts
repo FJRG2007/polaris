@@ -328,7 +328,7 @@ export interface ShipDeps {
     create: (
         owner: string,
         repo: string,
-        input: { head: string; base: string; title: string; body: string },
+        input: { head: string; base: string; title: string; body: string; draft?: boolean },
         token: string
     ) => Promise<github.CreatePullResult>;
     record: (sessionId: string, pull: github.BranchPullRequest) => Promise<void>;
@@ -400,7 +400,7 @@ export type ShipSession = Pick<
 export async function openSessionPullRequest(
     session: ShipSession,
     push: string | null,
-    draft: { title: string; body: string },
+    draft: { title: string; body: string; base?: string; draft?: boolean },
     deps: ShipDeps = shipDeps
 ): Promise<ShipResult> {
     const blocked = shipBlocked(session, push);
@@ -432,13 +432,19 @@ export async function openSessionPullRequest(
     }
     const merged = found ? reusablePull(found) : null;
 
-    const base = session.baseRef || (await deps.defaultBranch(owner, repo, token));
+    const base = draft.base || session.baseRef || (await deps.defaultBranch(owner, repo, token));
     if (!base) return { kind: "refused", reason: "github" };
     if (base === head) return { kind: "refused", reason: "noChanges" };
     const created = await deps.create(
         owner,
         repo,
-        { head, base, title: draft.title, body: draft.body },
+        {
+            head,
+            base,
+            title: draft.title,
+            body: draft.body,
+            ...(draft.draft ? { draft: true } : {})
+        },
         token
     );
     if (created.ok) {

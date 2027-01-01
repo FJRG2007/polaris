@@ -1266,7 +1266,9 @@ const revertInputSchema = z.object({
 const openPullInputSchema = z.object({
     sessionId: sessionIdSchema,
     title: z.string().trim().min(1).max(256),
-    body: z.string().trim().max(60_000)
+    body: z.string().trim().max(60_000),
+    base: z.string().trim().min(1).max(255).optional(),
+    draft: z.boolean().optional()
 });
 
 /** The session, when this account may steer it. */
@@ -1444,6 +1446,40 @@ export async function sessionShipAction(
     };
 }
 
+export interface SessionShipOptions {
+    /** The branches it can be proposed into; empty when GitHub would not say. */
+    branches: string[];
+    base: string;
+    /** The repository's own template, or "". */
+    template: string;
+}
+
+/** What the open dialog offers beyond its words: where to, and the template. */
+export async function sessionShipOptionsAction(
+    input: unknown
+): Promise<{ options?: SessionShipOptions; error?: string }> {
+    const user = await requirePermission("agents.manage");
+    const t = await getTranslations("agents");
+    const parsed = sessionIdSchema.safeParse(input);
+    if (!parsed.success) return { error: t("session.changes.errors.invalid") };
+    const session = await sessions.getSession(parsed.data, user.id);
+    if (!session?.repoFullName) return { error: t("sessions.errors.gone") };
+    const [owner, repo] = session.repoFullName.split("/") as [string, string];
+    const token = await review.pullRequestToken(user.id, owner);
+    if (!token) return { error: t("session.ship.refusals.noAuth") };
+    const [branches, base] = await Promise.all([
+        github.listRepoBranches(owner, repo, token),
+        session.baseRef || github.repoDefaultBranch(owner, repo, token).then((name) => name ?? "")
+    ]);
+    return {
+        options: {
+            branches: (branches ?? []).filter((branch) => branch !== session.branch),
+            base,
+            template: base ? await github.readPullTemplate(owner, repo, base, token) : ""
+        }
+    };
+}
+
 /** Push the branch and open its pull request, or link the one it already has. */
 export async function openSessionPullRequestAction(
     input: unknown
@@ -1456,7 +1492,12 @@ export async function openSessionPullRequestAction(
     const result = await review.openSessionPullRequest(
         session,
         await review.sessionPushSetting(session.id),
-        { title: parsed.data.title, body: parsed.data.body }
+        {
+            title: parsed.data.title,
+            body: parsed.data.body,
+            base: parsed.data.base,
+            draft: parsed.data.draft
+        }
     );
     if (result.kind === "refused") {
         if (result.reason === "push")
