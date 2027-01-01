@@ -17,12 +17,15 @@ import type { FileAnswer } from "@/lib/agents/session-files";
 import type { CodeSelection } from "@/components/code-editor";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { PaneActions, pickForSession, usePolarPane } from "./pane";
+import { DownloadFile, FilePreview } from "./file-view";
+import { previewView } from "@/lib/polar/workbench/file-kind";
 import * as polls from "@/components/agents/sessions/sessions-polls";
 import * as checkout from "@/components/agents/sessions/checkout-client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     ArrowDown,
     ArrowUp,
+    Eye,
     FileCode2,
     GitCompare,
     MessageSquarePlus,
@@ -101,6 +104,8 @@ export function FileEditor({
     const [problem, setProblem] = useState<checkout.StepProblem | null>(null);
     const [selection, setSelection] = useState<CodeSelection | null>(null);
     const [wrap, setWrap] = useState(false);
+    const [previewing, setPreviewing] = useState(false);
+    const preview = previewView(path);
     const [chunk, setChunk] = useState<{ step: 1 | -1; turn: number } | null>(null);
     const step = (to: 1 | -1) => setChunk((now) => ({ step: to, turn: (now?.turn ?? 0) + 1 }));
     const [autoSave, setAutoSave] = useStoredSwitch("polar.autoSave");
@@ -251,14 +256,37 @@ export function FileEditor({
                         <ui.Button size="sm" variant="outline" onClick={() => void read()}>
                             {t("bench.editor.retry")}
                         </ui.Button>
+                    ) : reason === "binary" || reason === "tooLarge" ? (
+                        <DownloadFile sessionId={sessionId} path={path} />
                     ) : undefined
                 }
             />
         );
     }
     return (
-        <div className="relative flex h-full min-h-0 min-w-0 flex-col">
+        <div
+            className="relative flex h-full min-h-0 min-w-0 flex-col"
+            onKeyDown={(event) => {
+                if (!preview || !event.shiftKey || !(event.ctrlKey || event.metaKey)) return;
+                if (event.code !== "KeyV") return;
+                event.preventDefault();
+                setPreviewing(!previewing);
+            }}
+        >
             <PaneActions>
+                {preview ? (
+                    <button
+                        type="button"
+                        className={BUTTON}
+                        aria-pressed={previewing}
+                        aria-label={t("bench.viewer.preview")}
+                        aria-keyshortcuts="Control+Shift+V Meta+Shift+V"
+                        title={t("bench.viewer.preview")}
+                        onClick={() => setPreviewing(!previewing)}
+                    >
+                        <Eye />
+                    </button>
+                ) : null}
                 <button
                     type="button"
                     className={BUTTON}
@@ -368,24 +396,28 @@ export function FileEditor({
                     {t(`bench.problem.${problem}`)}
                 </p>
             ) : null}
-            <CodeEditor
-                key={`${key}:${crlf}`}
-                value={shown}
-                onChange={type}
-                onSave={() => void save()}
-                onSelect={setSelection}
-                original={
-                    original === null ? null : crlf ? original.replaceAll("\r\n", "\n") : original
-                }
-                revertLabel={t("bench.editor.revert")}
-                fileName={name}
-                ariaLabel={path}
-                readOnly={!editable}
-                wrap={wrap}
-                goTo={goTo}
-                chunk={chunk}
-                phrases={phrases}
-            />
+            {preview && previewing ? (
+                <FilePreview view={preview} name={name} text={shown} />
+            ) : (
+                <CodeEditor
+                    key={`${key}:${crlf}`}
+                    value={shown}
+                    onChange={type}
+                    onSave={() => void save()}
+                    onSelect={setSelection}
+                    original={
+                        original === null ? null : crlf ? original.replaceAll("\r\n", "\n") : original
+                    }
+                    revertLabel={t("bench.editor.revert")}
+                    fileName={name}
+                    ariaLabel={path}
+                    readOnly={!editable}
+                    wrap={wrap}
+                    goTo={goTo}
+                    chunk={chunk}
+                    phrases={phrases}
+                />
+            )}
             {selection ? (
                 <ui.Button
                     size="sm"

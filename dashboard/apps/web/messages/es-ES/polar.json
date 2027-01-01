@@ -6060,7 +6060,18 @@
         "moveUp": "Subir",
         "hideAsleep": "Ocultar dormidas",
         "compact": "Tarjetas compactas",
-        "agentsFirst": "Agentes sobre proyectos"
+        "agentsFirst": "Agentes sobre proyectos",
+        "viewer": {
+            "preview": "Vista previa",
+            "reload": "Recargar",
+            "download": "Descargar",
+            "fit": "Ajustar",
+            "copyImage": "Copiar imagen",
+            "copied": "Copiada",
+            "failed": "No se pudo abrir este archivo",
+            "notNotebook": "Este archivo no es un cuaderno legible.",
+            "cellsLeft": "{count, plural, one {# celda más} other {# celdas más}} sin mostrar"
+        }
     },
     "planUsage": {
         "title": "Uso del plan",

@@ -3,7 +3,9 @@
 /** What one tab shows: a conversation, or a session's checkout seen some way. */
 
 import * as ui from "@polaris/ui";
+import { RawFileView } from "./file-view";
 import { FileEditor } from "./file-editor";
+import { byteView } from "@/lib/polar/workbench/file-kind";
 import { useSessionFeed } from "./session-feed";
 import { AgentPage } from "@/components/polar/agents-bench/agent-page";
 import { pickForSession, usePolarPane } from "./pane";
@@ -26,6 +28,7 @@ function SessionTab({ target }: { target: Extract<TabTarget, { kind: "view" | "f
     const visible = pane?.visible ?? true;
     const { sessionId } = target;
     const { thread, failed } = useSessionFeed(sessionId, visible);
+    const bytes = target.kind === "file" ? byteView(target.path) : null;
     if (!thread)
         return failed || thread === null ? (
             <p role="alert" className="p-4 text-sm text-muted-foreground">
@@ -42,7 +45,9 @@ function SessionTab({ target }: { target: Extract<TabTarget, { kind: "view" | "f
         return <p className="p-4 text-sm text-muted-foreground">{t("bench.dock.readOnly")}</p>;
     return (
         <div data-code-theme={theme} className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
-            {target.kind === "file" ? (
+            {target.kind === "file" && bytes ? (
+                <RawFileView sessionId={sessionId} path={target.path} view={bytes} />
+            ) : target.kind === "file" ? (
                 <FileEditor
                     sessionId={sessionId}
                     path={target.path}
