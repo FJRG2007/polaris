@@ -291,6 +291,15 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         defaults: { inapp: true, email: true }
     },
     {
+        id: "deploy.secrets",
+        group: "deploy",
+        label: "A secret manager needs you",
+        description: "A variable group could not get its values from where they are kept.",
+        level: "warning",
+        target: "/apps/deploy",
+        defaults: { inapp: true, email: true }
+    },
+    {
         id: "deploy.automation.failed",
         group: "deploy",
         label: "A project automation failed",

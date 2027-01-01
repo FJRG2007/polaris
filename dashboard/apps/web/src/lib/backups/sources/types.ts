@@ -13,6 +13,7 @@
  * file on disk always has one.
  */
 
+import type { Restored } from "../progress";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Locale } from "@polaris/core";
@@ -131,6 +132,9 @@ export interface BackupSource {
     /**
      * Put a copy back.
      *
+     * Answers what is there now, when it can tell. `metadata.sizeBytes` is how much
+     * `body` holds.
+     *
      * Destructive by definition, so the engine only calls it once somebody has
      * confirmed. A kind that cannot do it safely leaves this undefined and the
      * console offers a download instead.
@@ -141,7 +145,7 @@ export interface BackupSource {
         metadata: Record<string, unknown>,
         /** Who asked for it, for whatever the source records about the change. */
         actorId: string
-    ): Promise<void>;
+    ): Promise<Restored | void>;
 }
 
 /** Something that exists and could be protected. */

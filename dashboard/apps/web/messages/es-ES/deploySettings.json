@@ -299,12 +299,14 @@
         "modes": {
             "shared": "Red compartida",
             "environment": "Red propia",
-            "links": "Solo enlaces"
+            "links": "Solo enlaces",
+            "limited": "Red propia, salida limitada"
         },
         "hints": {
             "shared": "Cada servicio se une a la red que comparten todos los despliegues, así que los servicios de otros proyectos pueden llegar a estos por nombre.",
             "environment": "Los servicios de este entorno se alcanzan entre sí por nombre. Nada de fuera puede.",
-            "links": "Un servicio solo alcanza los servicios con los que está enlazado en el lienzo, y a una base de datos solo se llega por un enlace."
+            "links": "Un servicio solo alcanza los servicios con los que está enlazado en el lienzo, y a una base de datos solo se llega por un enlace.",
+            "limited": "Los servicios de este entorno se ven entre ellos y, fuera, solo las direcciones que pongas."
         },
         "title": "Red privada",
         "description": "Qué servicios pueden alcanzarse por nombre. Los dominios y los puertos publicados no se ven afectados.",
@@ -317,7 +319,19 @@
         "leavesShared": "Lo que llegue a estos servicios por nombre desde otro proyecto dejará de llegar.",
         "cancel": "Cancelar",
         "save": "Guardar",
-        "saveDeploy": "Guardar y desplegar"
+        "saveDeploy": "Guardar y desplegar",
+        "outgoing": {
+            "title": "Direcciones a las que pueden ir",
+            "none": "Ninguna: los servicios solo se ven entre ellos y a este Polaris.",
+            "add": "Añadir",
+            "addTitle": "Añadir dirección",
+            "shapes": "Un sitio, todos sus subdominios con *. delante, o una dirección con su puerto.",
+            "listed": "Ya está en la lista.",
+            "remove": "Quitar {name}",
+            "how": "Los servicios salen por un proxy puesto en sus variables HTTP_PROXY y HTTPS_PROXY. Un programa que no las lea no conecta con nada de fuera.",
+            "saved": "Guardado. Ya se aplica, sin desplegar.",
+            "stale": "Guardado, pero no se pudo aplicar en {names}. Prueba cuando responda."
+        }
     },
     "sharedVariables": {
         "title": "Compartidas",
@@ -616,7 +630,8 @@
         "networkModes": {
             "shared": "Red compartida",
             "environment": "Red propia",
-            "links": "Solo enlazados"
+            "links": "Solo enlazados",
+            "limited": "Red propia, salida limitada"
         },
         "changes": {
             "added": "Añadida",

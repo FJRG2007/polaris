@@ -13,7 +13,7 @@ Security findings are not kept here; they live in
 To file a report, add one file and nothing else:
 
 1. Pick the folder it belongs to: `accounts-and-security`, `calls`, `cameras`, `chat`, `ci-and-releases`, `dashboard`, `desktop-and-clients`, `device-plugins`, `game-servers`, `hospitality`, `infrastructure`, `mail`, `polar`, `terminal-and-remote-desktops`. A report goes where its subject is, not where it was seen; with two areas, the first is the subject.
-2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0532** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
+2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0567** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
 3. Start it with the header the row is written from: `# BUG-NNNN: <title>`, then `- Area:`, `- Status:`, `- Reported:` and `- Where:` lines. A field left out is shown as `-`.
 
 The row is written once, on main. When a report's status changes, change its row by hand too.
@@ -505,6 +505,8 @@ A new folder is for a subject with several reports, never for one. A report left
 | [BUG-0519](dashboard/BUG-0519-dynalite-wall-panels-only-polled.md) | A Dynalite wall panel is only seen at the next poll | dashboard | Automations | Open | dashboard/apps/places/src/lib/drivers/philips-dynalite.ts | 2026-12-30 |
 | [BUG-0520](dashboard/BUG-0520-lg-speaker-only-polled.md) | An LG speaker's own controls are only seen at the next poll | dashboard | Automations | Open | dashboard/apps/places/src/lib/drivers/lg-speaker.ts | 2026-12-30 |
 | [BUG-0531](desktop-and-clients/BUG-0531-desktop-main-stalls-name-no-code.md) | Polaris desktop stops answering and the log never says which code held it | desktop-and-clients | Desktop app | Open (diagnosis shipped, cause not yet proven) | clients/desktop/src/main/current-task.ts, task-labels.ts, hang-watch.ts | 2026-12-31 |
+| [BUG-0566](ci-and-releases/BUG-0566-runs-started-for-drafts-and-shared-folders.md) | Most queued CI runs checked something that had not changed | ci-and-releases | CI | Fixed, watching | - | 2027-01-01 |
+| [BUG-0567](dashboard/BUG-0567-update-list-only-after-a-reload.md) | What an update carries only appeared after reloading the page | dashboard | Updates | Fixed, not verified on a deployment | dashboard/apps/web/src/app/(app)/admin/updates/update-changelog.tsx | 2027-01-01 |
 | ID | Title | Category | Area | Status | Location | Reported |
 | -- | ----- | -------- | ---- | ------ | -------- | -------- |
 | [BUG-0433](desktop-and-clients/BUG-0433-comet-opens-off-center-on-a-wide-display.md) | Comet sometimes opened far to the right of the screen, over another app | desktop-and-clients | Desktop app | Fixed, watching (reopened 2026-12-25) | clients/desktop/src/main/launcher.ts, clients/desktop/src/main/launcher-placement.ts | 2026-12-20 |
@@ -524,3 +526,4 @@ A new folder is for a subject with several reports, never for one. A report left
 | [BUG-0525](terminal-and-remote-desktops/BUG-0525-terminal-update-pill-overlaps-title-bar.md) | The terminal's update pill was drawn over the title bar icons | terminal-and-remote-desktops | Terminal | Fixed, watching | clients/terminal/app/src/workspace/view.rs | 2026-12-31 |
 | [BUG-0526](terminal-and-remote-desktops/BUG-0526-terminal-update-needed-a-click.md) | The terminal downloaded an update and waited for a click | terminal-and-remote-desktops | Terminal | Fixed, watching | clients/terminal/app/src/autoupdate/mod.rs | 2026-12-31 |
 | [BUG-0531](desktop-and-clients/BUG-0531-desktop-main-stalls-name-no-code.md) | Polaris desktop stops answering and the log never says which code held it | desktop-and-clients | Desktop app | Open (diagnosis shipped) | clients/desktop/src/main/current-task.ts | 2026-12-31 |
+| [BUG-0568](accounts-and-security/BUG-0568-sign-in-click-lost-as-the-qr-arrives.md) | A click on Sign in did nothing when the QR code arrived at that moment | accounts-and-security | Sign-in | Fixed, watching | dashboard/apps/web/src/app/oauth/login/qr-panel.tsx | 2027-01-01 |

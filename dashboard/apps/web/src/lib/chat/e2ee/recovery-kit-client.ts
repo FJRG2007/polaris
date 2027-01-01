@@ -83,6 +83,8 @@ export async function kitStatus({ setUp = false }: { setUp?: boolean } = {}): Pr
         if (state && !state.accountKey && setUp && (await setUpAccountKey())) state = await keyState();
         if (!state?.accountKey) return { kind: "none" };
         const saved = (state.accountKey as { hasRecoveryCode?: boolean }).hasRecoveryCode === true;
+        // A store that does not answer (iOS drops it in the background) is not "no key here": say nothing.
+        await deviceStore().read(state.userId);
         const held = await deviceLock.openDeviceLock(deviceStore(), state.userId).catch(() => null);
         // Held means the key the account published, as the sealed device decides it (`fromDevice`): a copy at
         // the current version that is not the published key opens nothing, and calling it held hid the

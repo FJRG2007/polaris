@@ -16,3 +16,19 @@ export const updateStatus = (force: boolean, signal?: AbortSignal) =>
         { force: String(force) },
         signal
     );
+
+/** What the update on offer carries, up to the build the card shows. */
+export const availableChangelog = (offered: string, signal?: AbortSignal) =>
+    readPoll<Answer<typeof actions.updateChangelogAction>>(
+        "/api/admin/settings/update-changelog",
+        { kind: "available", offered },
+        signal
+    );
+
+/** What the update already installed changed. */
+export const installedChangelog = (signal?: AbortSignal) =>
+    readPoll<Answer<typeof actions.installedChangelogAction>>(
+        "/api/admin/settings/update-changelog",
+        { kind: "installed" },
+        signal
+    );

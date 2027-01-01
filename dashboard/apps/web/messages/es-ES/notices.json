@@ -655,7 +655,8 @@
         "title": "{service} ahora está en {to}",
         "body": "{from} dejó de responder y Polaris lo arrancó en su servidor de relevo.",
         "failedTitle": "{service} no funciona",
-        "failedBody": "{from} dejó de responder y no arrancó en {to}. Polaris lo sigue intentando."
+        "failedBody": "{from} dejó de responder y no arrancó en {to}. Polaris lo sigue intentando.",
+        "alreadyThere": "{from} dejó de responder. Ya estaba en marcha en sus otros servidores, así que siguió."
     },
     "overload": {
         "thisServer": "Este servidor",
@@ -847,5 +848,9 @@
         "githubBody": "Los repositorios que pueden cambiar usan ya tus runners. Si GitHub Actions se para del todo, nada se ejecuta hasta que vuelva.",
         "stranded": "Una ejecución de {repo} está parada: tus runners no responden",
         "strandedBody": "Polaris no pudo pasarla a GitHub sin arriesgarse a repetir un paso. Ábrela para cancelarla o repetirla."
+    },
+    "secretSources": {
+        "title": "{name} ya no recibe sus valores",
+        "body": "El gestor de secretos se negó o los valores ya no están. Los servicios conservan los últimos; abre el grupo de variables para arreglarlo."
     }
 }

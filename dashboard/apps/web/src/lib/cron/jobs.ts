@@ -75,6 +75,7 @@ import { accountsToSync, syncAccount } from "@/lib/mailbox/sync";
 import { sweepDueScheduledMessages } from "@/lib/chat/scheduled";
 import { sweepDueReminders } from "@/lib/chat/reminders";
 import { sweepExpiredMessages } from "@/lib/chat/vanish";
+import { sweepStaleMatchRooms } from "@/lib/chat/match-room";
 import { sweepConnectionHealth } from "@/lib/connections/health";
 import { pollSpotify } from "@/lib/presence-activity/spotify-poll";
 import { pollLastfm } from "@/lib/presence-activity/lastfm-poll";
@@ -83,6 +84,7 @@ import { pruneMoveHistory, sweepLeftCopies, sweepStorageMoves } from "@/lib/stor
 import { sweepAppStorage } from "@/lib/storage-moves/app-storage";
 import { sweepServerMoves } from "@/lib/server-moves/service";
 import { sweepStandbys } from "@/lib/server-moves/standby";
+import { sweepServiceServers } from "@/lib/service-servers/service";
 import { sweepEmptying } from "@/lib/server-moves/empty";
 import { sweepPrivatePaths } from "@/lib/private-paths/service";
 import { liftExpiredSuspensions } from "@/lib/user-admin-service";
@@ -575,6 +577,15 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: sweepStandbys
     },
     {
+        key: "service-servers",
+        // Whether each server of the services that run on several answers for them, so
+        // nobody is led to one that stopped.
+        everyMs: 15_000,
+        // Leased, so a silence is counted once. Releases are started outside a pass.
+        leaseMs: 2 * MINUTE,
+        run: sweepServiceServers
+    },
+    {
         key: "server-emptying",
         // Every minute: the next service leaves soon after the one before arrived.
         everyMs: MINUTE,
@@ -997,6 +1008,23 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: async () => (await import("@/lib/analytics-revenue/service")).syncAllPayments()
     },
     {
+        key: "page-previews",
+        // A few each pass, soon after a release is up.
+        everyMs: 2 * MINUTE,
+        // Leased, so a server never runs two browsers for the same page. As long as
+        // the first pass on a server can take, which fetches the browser.
+        leaseMs: 20 * MINUTE,
+        run: async () => (await import("@/lib/deploy/page-previews")).sweepPagePreviews()
+    },
+    {
+        key: "secret-sources",
+        // Ticks every minute; each source is read every five.
+        everyMs: MINUTE,
+        // Leased, so a change restarts the services that use it once.
+        leaseMs: 10 * MINUTE,
+        run: async () => (await import("@/lib/deploy/secret-sources/service")).sweepSecretSources()
+    },
+    {
         key: "registry-logins",
         // Hourly, for logins last tried over a day ago and tokens about to expire, and
         // for servers that do not have the Docker Hub mirror yet.
@@ -1099,6 +1127,13 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         everyMs: MINUTE,
         leaseMs: 5 * MINUTE,
         run: async () => ({ removed: await sweepExpiredMessages() })
+    },
+    {
+        key: "chat-match-rooms",
+        // Conversations of matches a restart forgot; the limit is a day, so hourly is plenty.
+        everyMs: HOUR,
+        leaseMs: 2 * HOUR,
+        run: async () => ({ removed: await sweepStaleMatchRooms() })
     },
     {
         key: "task-trackers",

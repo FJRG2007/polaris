@@ -764,6 +764,10 @@
             "label": "A run waits for approval",
             "description": "A workflow run is held until somebody approves it."
         },
+        "deploySecrets": {
+            "label": "A secret manager needs you",
+            "description": "A variable group could not get its values from where they are kept."
+        },
         "deployWeekly": {
             "label": "Your services' week",
             "description": "On Mondays, last week's deploys and what went wrong. Not sent for a quiet week."

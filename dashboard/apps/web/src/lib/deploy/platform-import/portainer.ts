@@ -41,7 +41,11 @@ export const inspected = z.object({
             PortBindings: z.record(http.rows(z.object({ HostIp: http.text, HostPort: http.text }))).nullish().catch(null),
             RestartPolicy: z.object({ Name: http.text, MaximumRetryCount: http.count }).nullish().catch(null),
             Memory: http.count,
-            NanoCpus: http.count
+            NanoCpus: http.count,
+            NetworkMode: http.text,
+            Privileged: z.boolean().nullish().catch(null),
+            CapAdd: z.array(z.string()).nullish().catch(null),
+            Devices: z.array(z.object({ PathOnHost: http.text })).nullish().catch(null)
         })
         .nullish(),
     Mounts: http.rows(z.object({ Type: http.text, Name: http.text, Source: http.text, Destination: http.text })),
@@ -67,6 +71,9 @@ export function labelHosts(labels: Readonly<Record<string, string>> | null | und
             .flatMap(([, rule]) => [...rule.matchAll(/Host\(([^)]*)\)/g)].map((match) => (match[1] ?? "").replace(/[`"']/g, "")))
     );
 }
+
+/** A volume nobody named is called after where it is mounted. */
+const volumeLabel = (name: string | null | undefined): string => (/^[0-9a-f]{64}$/.test(name ?? "") ? "" : (name ?? ""));
 
 /** One container as a service: what was given to it, without what its image
  *  already says. */
@@ -97,7 +104,7 @@ export function partOfContainer(
             volumes: found.Mounts.flatMap((mount) =>
                 !mount.Destination || mount.Type === "tmpfs"
                     ? []
-                    : [`${mount.Type === "volume" ? (mount.Name ?? "") : (mount.Source ?? "")}:${mount.Destination}`]
+                    : [`${mount.Type === "volume" ? volumeLabel(mount.Name) : (mount.Source ?? "")}:${mount.Destination}`]
             ),
             ...(entrypoint ? { entrypoint } : {}),
             // A command left to the image, unless the entrypoint in front of it changed.
@@ -106,6 +113,11 @@ export function partOfContainer(
                 settings?.RestartPolicy?.Name === "on-failure"
                     ? `on-failure:${settings.RestartPolicy.MaximumRetryCount || 10}`
                     : settings?.RestartPolicy?.Name || "no",
+            // Read so that what is not carried over is said.
+            ...(settings?.Privileged ? { privileged: true } : {}),
+            ...(settings?.CapAdd?.length ? { cap_add: settings.CapAdd } : {}),
+            ...(settings?.Devices?.length ? { devices: settings.Devices.map((entry) => entry.PathOnHost ?? "") } : {}),
+            ...(settings?.NetworkMode === "host" ? { network_mode: "host" } : {}),
             ...(settings?.Memory ? { mem_limit: String(settings.Memory) } : {}),
             ...(settings?.NanoCpus ? { cpus: String(settings.NanoCpus / 1e9) } : {}),
             ...(health && health.length > 1 ? { healthcheck: { test: health } } : {})

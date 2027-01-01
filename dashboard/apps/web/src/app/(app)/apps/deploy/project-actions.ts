@@ -12,6 +12,8 @@
  * role gates the project.
  */
 
+import { applyOutgoingHosts, outgoingBlockers } from "@/lib/deploy/outgoing";
+import { outgoingHostsSchema } from "@/lib/deploy/outgoing-schema";
 import * as recycleBin from "@/lib/deploy/recycle-bin";
 import { firstIssue, reply } from "./reply";
 import { z } from "zod";
@@ -233,12 +235,16 @@ export async function setDefaultEnvironmentAction(environmentId: string): Promis
 export async function setEnvironmentNetworkModeAction(input: {
     environmentId: string;
     networkMode: EnvironmentNetworkMode;
+    /** The addresses a "limited" environment may connect to. */
+    outgoingHosts?: string[];
     apply?: boolean;
-}): Promise<Result<{ started: number; failed: string[] }>> {
+}): Promise<Result<{ started: number; failed: string[]; stale: string[] }>> {
     return attempt("environment.networkFailed", async () => {
         const user = await requirePermission("deploy.manage");
         const parsed = environmentNetworkModeSchema.safeParse(input);
         if (!parsed.success) return { error: await reply("common.pickOption") };
+        const hosts = outgoingHostsSchema.optional().safeParse(input.outgoingHosts);
+        if (!hosts.success) return { error: await reply("environment.outgoingInvalid") };
         const access = await requireEnvironmentAccess(
             parsed.data.environmentId,
             user.id,
@@ -247,23 +253,45 @@ export async function setEnvironmentNetworkModeAction(input: {
         if (parsed.data.apply && !accessCan(access, "deploy.run")) {
             return { error: await reply("environment.networkCannotDeploy") };
         }
+        if (parsed.data.networkMode === "limited") {
+            const blockers = await outgoingBlockers(parsed.data.environmentId);
+            if (blockers.length > 0) {
+                const reasons = await Promise.all(
+                    blockers
+                        .slice(0, 5)
+                        .map((one) => reply(`environment.outgoing.${one.obstacle}`, { name: one.name }))
+                );
+                return { error: [await reply("environment.outgoing.blocked"), ...reasons].join(" ") };
+            }
+        }
         const { previous } = await deployService.setEnvironmentNetworkMode(
             parsed.data.environmentId,
             access.ownerId,
-            parsed.data.networkMode
+            parsed.data.networkMode,
+            hosts.data
         );
+        // A list alone reaches what runs at once: only the proxy starts again.
+        const stale =
+            hosts.data && previous === "limited" && parsed.data.networkMode === "limited"
+                ? await applyOutgoingHosts(parsed.data.environmentId)
+                : [];
         await recordDeployAudit({
             actorId: user.id,
             action: "deploy.env.network",
             targetType: "environment",
             targetId: parsed.data.environmentId,
-            metadata: { from: previous, to: parsed.data.networkMode, applied: parsed.data.apply }
+            metadata: {
+                from: previous,
+                to: parsed.data.networkMode,
+                applied: parsed.data.apply,
+                ...(hosts.data ? { addresses: hosts.data.length } : {})
+            }
         });
         refresh(access.projectId);
-        if (!parsed.data.apply) return {};
+        if (!parsed.data.apply) return { stale };
         const { deployEnvironment } = await import("@/lib/deploy/environments");
         const result = await deployEnvironment(parsed.data.environmentId, access.ownerId, user.id);
-        return { started: result.started, failed: result.failed };
+        return { started: result.started, failed: result.failed, stale };
     });
 }
 

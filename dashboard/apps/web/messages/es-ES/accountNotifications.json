@@ -764,6 +764,10 @@
             "label": "Una ejecución espera",
             "description": "Una ejecución de workflow está retenida hasta que alguien la apruebe."
         },
+        "deploySecrets": {
+            "label": "Un gestor de secretos te necesita",
+            "description": "Un grupo de variables no pudo obtener sus valores de donde se guardan."
+        },
         "deployWeekly": {
             "label": "Semana de tus servicios",
             "description": "Los lunes, los despliegues de la semana y lo que falló. No se envía si no pasó nada."

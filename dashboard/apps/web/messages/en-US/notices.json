@@ -655,7 +655,8 @@
         "title": "{service} now runs on {to}",
         "body": "{from} stopped answering, so Polaris started it on its standby server.",
         "failedTitle": "{service} is down",
-        "failedBody": "{from} stopped answering, and it did not start on {to}. Polaris keeps trying."
+        "failedBody": "{from} stopped answering, and it did not start on {to}. Polaris keeps trying.",
+        "alreadyThere": "{from} stopped answering. It was already running on its other servers, so it went on."
     },
     "overload": {
         "thisServer": "This server",
@@ -847,5 +848,9 @@
         "githubBody": "Repositories set to switch now use your runners. If GitHub Actions stops completely, nothing runs until it is back.",
         "stranded": "A run in {repo} is stuck: your runners are offline",
         "strandedBody": "Polaris could not move it to GitHub without risking a step running twice. Open it to cancel or run it again."
+    },
+    "secretSources": {
+        "title": "{name} no longer gets its values",
+        "body": "The secret manager refused, or the values are gone. Services keep the last ones; open the variable group to fix it."
     }
 }

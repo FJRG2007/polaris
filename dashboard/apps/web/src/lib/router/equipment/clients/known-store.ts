@@ -231,6 +231,14 @@ export async function renameKnown(
     });
 }
 
+/** Removes what is kept of these devices: their names and when they were seen. */
+export async function forgetDevices(routerId: string, macs: readonly string[]): Promise<void> {
+    for (let at = 0; at < macs.length; at += WRITE_CHUNK)
+        await prisma.routerKnownClient.deleteMany({
+            where: { routerId, mac: { in: macs.slice(at, at + WRITE_CHUNK) } }
+        });
+}
+
 /** Removes everything kept for a router. */
 export async function forgetKnown(routerId: string): Promise<void> {
     await prisma.routerKnownClient.deleteMany({ where: { routerId } });

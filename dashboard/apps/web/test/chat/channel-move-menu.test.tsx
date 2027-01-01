@@ -17,6 +17,7 @@ const called: string[] = [];
 let refuse = "";
 let refreshes = 0;
 
+vi.mock("@/app/(app)/chat/direct-bulk-actions", () => ({}));
 vi.mock("next/navigation", () => ({
     useParams: () => ({}),
     usePathname: () => "/chat",

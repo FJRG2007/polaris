@@ -17,6 +17,7 @@ import { slugify } from "@polaris/deploy";
 import { getDriver } from "./storage-service";
 import { currentReleaseRef } from "./deploy/releases";
 import { getPorts, type TargetRow } from "./deploy/runtime";
+import { holdFolderToServiceRules } from "./deploy/service-rules";
 import {
     canHostMount,
     withTimeout,
@@ -292,6 +293,8 @@ export async function createVolume(ownerId: string, input: DeployVolumeInput): P
         throw new Error(
             "That server folder belongs to Polaris or to another project. Choose a different path."
         );
+    if (parsed.kind === "bind")
+        await holdFolderToServiceRules(app.environment.project.slug, parsed.name, source);
     if (parsed.kind === "bind" && (await bindSourceClaimed(ownerId, app.target.hostId, source))) {
         // Another account's project shares this slug. A generated path steps
         // aside into a folder of its own; a typed one is that account's data.
@@ -361,6 +364,7 @@ export async function updateVolume(
         where: { id: patch.id, target: { ownerId } },
         select: {
             id: true,
+            name: true,
             kind: true,
             applicationId: true,
             source: true,
@@ -410,6 +414,8 @@ export async function updateVolume(
             throw new Error(
                 "That server folder belongs to Polaris or to another project. Choose a different path."
             );
+        if (kind === "bind" && source !== existing.source)
+            await holdFolderToServiceRules(projectSlug, patch.name ?? existing.name, source);
         if (
             kind === "bind" &&
             (await bindSourceClaimed(ownerId, existing.target.hostId, source, existing.id))

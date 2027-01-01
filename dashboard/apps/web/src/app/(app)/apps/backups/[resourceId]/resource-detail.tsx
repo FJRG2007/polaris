@@ -74,7 +74,15 @@ export function ResourceDetailView({ resourceId }: { resourceId: string }) {
         void load();
     }, [load]);
 
-    const latest = detail?.jobs.find((job) => job.type === "backup") ?? null;
+    // The one still going, else the last to end: a restore keeps a copy of what was there
+    // first, which starts later and ends sooner than the restore itself.
+    const shown = detail?.jobs.filter((job) => job.type === "backup" || job.type === "restore");
+    const latest =
+        shown?.find((job) => job.status === "running") ??
+        [...(shown ?? [])].sort((a, b) =>
+            (b.finishedAt ?? "").localeCompare(a.finishedAt ?? "")
+        )[0] ??
+        null;
     const running = latest?.status === "running";
 
     // While a backup runs - started here, in another tab or by the schedule - the

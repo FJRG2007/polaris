@@ -24,6 +24,7 @@ import { loadEnv } from "@polaris/config";
 import { topologyMemberPlans } from "./database-topology";
 import { getPorts, type TargetRow } from "./deploy/runtime";
 import { networksForService } from "./deploy/service-networks";
+import * as outgoingRules from "./deploy/outgoing";
 import { prepareDeployNames, recordLiveNames } from "./deploy/private-names";
 import { decryptCredentials, encryptCredentials } from "@polaris/storage";
 import { CloudError } from "./data-cloud/errors";
@@ -847,6 +848,7 @@ export async function deployDatabase(
         projectSlug: db.environment.project.slug,
         target: db.target
     });
+    await outgoingRules.holdToOutgoing(db, db.environment, db.target);
     const plan: DbDeployPlan = {
         ref: { name, project },
         image: db.image,
@@ -930,7 +932,10 @@ export async function deployDatabase(
             deployment.id,
             db.target,
             ownerId,
-            (ctx, driver) => driver.deployDatabase(plan, ctx),
+            async (ctx, driver) => {
+                await outgoingRules.startOutgoing("database", db.id, db.target, ownerId);
+                return driver.deployDatabase(plan, ctx);
+            },
             undefined,
             dbPlanImages(plan)
         );
