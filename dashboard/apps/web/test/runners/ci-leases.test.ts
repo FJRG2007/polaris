@@ -120,6 +120,16 @@ describe("where the deciding job runs", () => {
         expect(world.rows.get("acme/site")?.decideLabel).toBeNull();
     });
 
+    it("stays on GitHub's machines while a workflow chose otherwise", async () => {
+        const { renewCiLeases } = await load();
+        world.variables.set(
+            "POLARIS_CI",
+            JSON.stringify({ label: "polaris", mode: "primary", workflows: { "release.yml": "github" } })
+        );
+        await renewCiLeases(NOW);
+        expect(world.variables.has("POLARIS_QUICK")).toBe(false);
+    });
+
     it("is released once no pool serves the repository, even after a restart", async () => {
         world.serving = false;
         world.variables.set("POLARIS_QUICK", "polaris");
