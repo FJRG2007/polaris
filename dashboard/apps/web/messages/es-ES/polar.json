@@ -5805,6 +5805,14 @@
             "deleteFolder": "Se borra todo su contenido. Lo que nunca se confirmó no se puede recuperar."
         },
         "git": {
+            "write": {
+                "button": "Redactar mensaje",
+                "writing": "Redactando...",
+                "busy": "Demasiados en un minuto. Espera un poco.",
+                "limit": "Has llegado al límite de uso de Polar.",
+                "no_model": "No hay ningún modelo para redactarlo.",
+                "off": "Tu cuenta no tiene acceso a Polar."
+            },
             "stage": "Preparar",
             "unstage": "Retirar",
             "discard": "Descartar",

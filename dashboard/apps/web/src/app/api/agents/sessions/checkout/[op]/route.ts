@@ -10,6 +10,7 @@
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import { actionRoute } from "@/lib/poll-route";
+import { writeCommitMessage } from "@/lib/polar/commit-message";
 import { requirePermission } from "@/lib/session";
 import * as checkout from "@/lib/agents/session-checkout";
 import { readCommittedFile } from "@/lib/agents/session-files";
@@ -27,7 +28,11 @@ const PATHS_BODY = MAX_PATHS * 1100;
 
 function step<S extends z.ZodRawShape>(
     shape: S,
-    run: (session: SessionView, input: z.infer<z.ZodObject<S>>) => Promise<unknown>,
+    run: (
+        session: SessionView,
+        input: z.infer<z.ZodObject<S>>,
+        userId: string
+    ) => Promise<unknown>,
     options: { maxBody?: number; read?: boolean } = {}
 ) {
     return actionRoute(
@@ -37,7 +42,7 @@ function step<S extends z.ZodRawShape>(
             if (user.viewingAs && !options.read) return { ok: false, problem: "viewing" };
             const session = await getSession(sessionId, user.id);
             return session
-                ? run(session, input as z.infer<z.ZodObject<S>>)
+                ? run(session, input as z.infer<z.ZodObject<S>>, user.id)
                 : { ok: false, problem: "missing" };
         },
         { maxBody: options.maxBody }
@@ -81,6 +86,9 @@ const STEPS: Record<string, (request: Request) => Promise<Response>> = {
     ),
     status: step({}, (session) => checkout.sessionGitStatus(session), { read: true }),
     paths: step({ step: z.enum(GIT_STEPS), paths }, checkout.gitPaths, { maxBody: PATHS_BODY }),
+    message: step({ all: z.boolean(), amend: z.boolean() }, (session, input, userId) =>
+        writeCommitMessage(userId, session, input)
+    ),
     commit: step(
         { message: z.string().trim().min(1).max(10_000), all: z.boolean(), amend: z.boolean() },
         checkout.commitSession

@@ -23,6 +23,8 @@ export const MAX_PATHS = 500;
 const STATUS_PACKED_BYTES = 11_000;
 const STATUS_BYTES = 400_000;
 const SEARCH_BYTES = 300_000;
+/** How much of a diff is read to word a commit message from. */
+const DIFF_BYTES = 60_000;
 
 const q = shellQuote;
 
@@ -207,6 +209,36 @@ export function pathsScript(workdir: string, step: GitStep, paths: readonly stri
                     "say done"
                 ];
     return [...start(workdir), ...each].join("\n");
+}
+
+/**
+ * What a commit would take, as a diff: what is staged, or everything when `all`
+ * (new files included, staged on a copy of the index so nothing changes). Files
+ * that usually hold secrets, and lockfiles, are left out of the text.
+ */
+export function diffScript(workdir: string, input: { all: boolean; amend: boolean }): string {
+    const diff = "g diff --cached --no-color --no-ext-diff --no-textconv";
+    const left = [".env*", "*.pem", "*.key", "*.lock", "package-lock.json", "pnpm-lock.yaml"]
+        .map((name) => q(`:(exclude,glob)**/${name}`))
+        .join(" ");
+    return [
+        ...start(workdir),
+        "unset GIT_LITERAL_PATHSPECS",
+        "dir=$(g rev-parse --git-dir 2>/dev/null) || { say nocheckout; exit 0; }",
+        "tmp=$(mktemp -d 2>/dev/null) || { say failed; exit 0; }",
+        "trap 'rm -rf -- \"$tmp\"' EXIT",
+        input.amend ? "base=HEAD^" : "base=HEAD",
+        // A repository with no commit yet, or none before the last one.
+        'g rev-parse --verify --quiet "$base" >/dev/null || base=$(g hash-object -t tree /dev/null)',
+        input.all
+            ? '[ -f "$dir/index" ] && cp -- "$dir/index" "$tmp/index"; export GIT_INDEX_FILE="$tmp/index"; g add -A >/dev/null 2>&1'
+            : ":",
+        `{ ${diff} --stat "$base"; ${diff} "$base" -- . ${left}; } 2>/dev/null | head -c ${DIFF_BYTES} > "$tmp/diff"`,
+        '[ -s "$tmp/diff" ] || { say nothing; exit 0; }',
+        "say diff",
+        `gzip -c < "$tmp/diff" | head -c ${STATUS_PACKED_BYTES} | base64 | tr -d '\\n'`,
+        "echo"
+    ].join("\n");
 }
 
 /** Commits what is staged, or everything when `all`. Signed as the checkout is

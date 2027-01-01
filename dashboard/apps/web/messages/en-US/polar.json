@@ -5805,6 +5805,14 @@
             "deleteFolder": "Everything in it goes too. What was never committed cannot be brought back."
         },
         "git": {
+            "write": {
+                "button": "Write message",
+                "writing": "Writing...",
+                "busy": "Too many in a minute. Try again shortly.",
+                "limit": "Your Polar usage limit is reached.",
+                "no_model": "No model is set up to write it.",
+                "off": "Polar is not available to your account."
+            },
             "stage": "Stage",
             "unstage": "Unstage",
             "discard": "Discard",

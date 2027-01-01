@@ -335,3 +335,21 @@ describe("git's status", () => {
         expect(parseStatus(output, { ...about, total: 9 }).truncated).toBe(true);
     });
 });
+
+describe("the diff a commit message is written from", () => {
+    it(
+        "holds new and changed files, leaves secrets out, and stages nothing",
+        async () => {
+            fs.writeFileSync(at("fresh.ts"), "brand new\n");
+            fs.writeFileSync(at(".env"), "TOKEN=example-secret\n");
+            const before = git("status", "--porcelain");
+            const all = await checkout.sessionDiff(session, { all: true, amend: false });
+            expect(all.ok && all.diff).toContain("brand new");
+            expect(all.ok && all.diff).not.toContain("example-secret");
+            expect(git("status", "--porcelain")).toBe(before);
+            fs.rmSync(at("fresh.ts"));
+            fs.rmSync(at(".env"));
+        },
+        SLOW
+    );
+});

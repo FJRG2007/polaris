@@ -219,6 +219,22 @@ export async function gitPaths(
         : no("path");
 }
 
+/** What a commit would take, for a message to be written from. */
+export async function sessionDiff(
+    session: SessionView,
+    input: { all: boolean; amend: boolean }
+): Promise<CheckoutAnswer<{ diff: string }>> {
+    const ran = await run(session, (workdir) => scripts.diffScript(workdir, input), false);
+    if ("problem" in ran) return no(ran.problem);
+    const { word, after } = ran.said;
+    if (word !== "diff") return no(problemOf(word));
+    try {
+        return { ok: true, diff: unpacked(after).toString("utf8") };
+    } catch {
+        return no("unreachable");
+    }
+}
+
 export async function commitSession(
     session: SessionView,
     input: { message: string; all: boolean; amend: boolean }

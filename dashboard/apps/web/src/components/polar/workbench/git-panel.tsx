@@ -29,6 +29,7 @@ import {
     Minus,
     Plus,
     RefreshCw,
+    Sparkles,
     Undo2
 } from "lucide-react";
 
@@ -171,6 +172,25 @@ export function GitPanel({
         writeCommitDraft(sessionId, { message: "", amend: false });
         setSaid({ error: false, text: t("bench.git.committed") });
     };
+    /** Written into the box, to be read and changed before it is committed. */
+    const write = async () => {
+        if (busy || (!count && !amend)) return;
+        setBusy("write");
+        setSaid(null);
+        const answer = await checkout
+            .writeMessage(sessionId, { all: everything, amend })
+            .catch(() => ({ ok: false as const, problem: "offline" as const }));
+        setBusy(null);
+        if (answer.ok) writeCommitDraft(sessionId, { message: answer.message });
+        else if (
+            answer.problem === "busy" ||
+            answer.problem === "limit" ||
+            answer.problem === "no_model" ||
+            answer.problem === "off"
+        )
+            setSaid({ error: true, text: t(`bench.git.write.${answer.problem}`) });
+        else setSaid({ error: true, text: t(`bench.problem.${answer.problem}`) });
+    };
     const sync = (step: SyncStep) => void run(step, () => checkout.sync(sessionId, step));
     const askAgent = () =>
         void runAction(
@@ -271,6 +291,16 @@ export function GitPanel({
                         />
                         {t("bench.git.amend")}
                     </label>
+                    <ui.Button
+                        size="sm"
+                        variant="ghost"
+                        className="ms-auto max-sm:h-11"
+                        disabled={busy !== null || (!count && !amend)}
+                        onClick={() => void write()}
+                    >
+                        <Sparkles className="size-3.5" />
+                        {t(busy === "write" ? "bench.git.write.writing" : "bench.git.write.button")}
+                    </ui.Button>
                     <ui.Button
                         size="sm"
                         aria-disabled={blocked !== null || busy !== null}

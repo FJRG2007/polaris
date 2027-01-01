@@ -3,6 +3,7 @@
 
 import { sendAction } from "@/lib/poll-fetch";
 import type * as checkout from "@/lib/agents/session-checkout";
+import type { CommitMessageAnswer } from "@/lib/polar/commit-message";
 import type { SearchInput } from "@/lib/agents/checkout-search";
 import type { CommittedFile } from "@/lib/agents/session-files";
 import type { GitStep, SyncStep } from "@/lib/agents/checkout-scripts";
@@ -62,6 +63,9 @@ export const commit = (
     sessionId: string,
     input: { message: string; all: boolean; amend: boolean }
 ) => ask<checkout.CommitAnswer>("commit", sessionId, input);
+
+export const writeMessage = (sessionId: string, input: { all: boolean; amend: boolean }) =>
+    ask<CommitMessageAnswer>("message", sessionId, input);
 
 export const sync = (sessionId: string, step: SyncStep): Promise<Done> =>
     ask("sync", sessionId, { step });
