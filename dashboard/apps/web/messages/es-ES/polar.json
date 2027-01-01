@@ -8179,6 +8179,17 @@
             "unreachable": "El servidor de código no respondió",
             "notConnected": "Conecta antes tu cuenta de ese servidor",
             "offline": "No se pudo contactar con Polaris"
+        },
+        "projects": {
+            "title": "Proyectos",
+            "project": "Proyecto",
+            "none": "Sin proyectos abiertos",
+            "noStatus": "Sin estado",
+            "noColumns": "Este proyecto no tiene campo Status para mover tarjetas.",
+            "partial": "Se muestran las primeras {count} tarjetas.",
+            "move": "Mover",
+            "moveTitle": "¿Mover a {column}?",
+            "actsAs": "Mueve {card} en GitHub como {login}, en {project}."
         }
     }
 }
