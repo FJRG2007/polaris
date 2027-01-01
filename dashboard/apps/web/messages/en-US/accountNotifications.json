@@ -748,6 +748,22 @@
             "label": "A registry login needs you",
             "description": "A container registry refused a saved login, or its token is about to expire."
         },
+        "runnersFailed": {
+            "label": "A workflow failed",
+            "description": "A workflow failed on the default branch of a repository your runners serve."
+        },
+        "runnersRecovered": {
+            "label": "A workflow recovered",
+            "description": "A workflow that was failing on the default branch passes again."
+        },
+        "runnersYourRunFailed": {
+            "label": "Your run failed",
+            "description": "A workflow run you started did not succeed."
+        },
+        "runnersApproval": {
+            "label": "A run waits for approval",
+            "description": "A workflow run is held until somebody approves it."
+        },
         "deployWeekly": {
             "label": "Your services' week",
             "description": "On Mondays, last week's deploys and what went wrong. Not sent for a quiet week."

@@ -574,7 +574,7 @@
         "waitP95": "Espera P95",
         "ownMinutes": "Minutos propios",
         "githubMinutes": "Minutos GitHub",
-        "perDay": "Ejecuciones por día",
+        "perDay": "Por día",
         "series": {
             "success": "Correctas",
             "failure": "Fallidas",
@@ -595,7 +595,7 @@
         "failures": "Fallos",
         "noFailures": "Ningún test falló.",
         "slowest": "Tests más lentos",
-        "flaky": "Tests inestables",
+        "flaky": "Inestables",
         "flakyTimes": "{count, plural, one {# commit} other {# commits}}",
         "historyOf": "Historial de {name}",
         "outcomes": {

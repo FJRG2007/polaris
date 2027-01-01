@@ -748,6 +748,22 @@
             "label": "Un registro pide tu atención",
             "description": "Un registro de imágenes rechazó un acceso guardado o su token está a punto de caducar."
         },
+        "runnersFailed": {
+            "label": "Un workflow ha fallado",
+            "description": "Un workflow falló en la rama principal de un repositorio que sirven tus runners."
+        },
+        "runnersRecovered": {
+            "label": "Workflow recuperado",
+            "description": "Un workflow que fallaba en la rama principal vuelve a pasar."
+        },
+        "runnersYourRunFailed": {
+            "label": "Tu ejecución falló",
+            "description": "Una ejecución de workflow que lanzaste no terminó bien."
+        },
+        "runnersApproval": {
+            "label": "Una ejecución espera",
+            "description": "Una ejecución de workflow está retenida hasta que alguien la apruebe."
+        },
         "deployWeekly": {
             "label": "Semana de tus servicios",
             "description": "Los lunes, los despliegues de la semana y lo que falló. No se envía si no pasó nada."

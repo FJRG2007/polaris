@@ -30,6 +30,7 @@ vi.mock("@polaris/db", () => ({
         runnerTestCase: { deleteMany: async () => ({}) }
     }
 }));
+vi.mock("@/lib/runners/notices", () => ({ onRunFinished: vi.fn(), onRunWaiting: vi.fn() }));
 vi.mock("@/lib/runners/ci-repos", () => ({ github: vi.fn() }));
 
 const webhook = await import("@/lib/runners/history-webhook");

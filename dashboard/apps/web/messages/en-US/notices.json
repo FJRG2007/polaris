@@ -837,5 +837,11 @@
             "demote": "Remove {account} as an administrator",
             "delete": "Delete the account {account}"
         }
+    },
+    "runners": {
+        "failed": "A workflow failed in {repo}",
+        "recovered": "A workflow recovered in {repo}",
+        "yourRunFailed": "Your run failed in {repo}",
+        "approval": "A run in {repo} waits for approval"
     }
 }
