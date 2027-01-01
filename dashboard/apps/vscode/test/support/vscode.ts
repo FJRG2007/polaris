@@ -20,6 +20,18 @@ export const l10n = {
 
 export const env = { language: "en" };
 
+/** The folders a test opens. */
+export const workspace = {
+    workspaceFolders: [] as { name: string; uri: Uri }[],
+    getWorkspaceFolder(uri: Uri) {
+        return this.workspaceFolders.find((folder) => uri.path.startsWith(`${folder.uri.path}/`));
+    },
+    asRelativePath(uri: Uri) {
+        const folder = this.getWorkspaceFolder(uri);
+        return folder ? uri.path.slice(folder.uri.path.length + 1) : uri.path;
+    }
+};
+
 export class Position {
     constructor(
         readonly line: number,

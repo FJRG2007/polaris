@@ -2,6 +2,8 @@
 
 import * as vscode from "vscode";
 import { Chat } from "./chat/chat";
+import { Chips } from "./context/chips";
+import { registerContext } from "./context/sources";
 import { Sidebar } from "./view/provider";
 import { Accounts } from "./auth/accounts";
 import { registerAuth } from "./auth/commands";
@@ -14,6 +16,9 @@ export function activate(context: vscode.ExtensionContext): void {
     const sidebar = new Sidebar(context.extensionUri);
     const chat = new Chat(context, accounts, sidebar);
     const sessions = new CodeSessions(accounts, sidebar);
+    const chips = new Chips(sidebar, vscode.l10n.t("Cut to fit the size limit"));
+    chat.hooks = { ...chat.hooks, attach: async () => chips.take() };
+    registerContext(context, sidebar, chips, chat);
 
     /** Draw for whoever is signed in now, dropping what belonged to another. */
     const refresh = async (): Promise<void> => {
