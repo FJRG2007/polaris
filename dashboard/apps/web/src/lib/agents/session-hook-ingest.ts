@@ -24,6 +24,7 @@ import {
     recordSessionConversation,
     recordSessionEvents,
     recordSessionTodos,
+    recordSessionBackground,
     recordTaskTool,
     recordReportedMode,
     sessionPlacement
@@ -94,6 +95,9 @@ export async function ingestHookPayload(
     const todos = readTodos(payload);
     if (todos) await recordSessionTodos(id, todos).catch(() => undefined);
     else if (isTaskTool(payload)) await recordTaskTool(id, payload).catch(() => undefined);
+    await recordSessionBackground(id, payload).catch((error) =>
+        console.error(`[agent-session] ${id}: could not keep its background work`, error)
+    );
     const mode = reportedPermissionMode(payload);
     if (mode) await recordReportedMode(id, mode).catch(() => undefined);
 

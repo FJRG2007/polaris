@@ -103,6 +103,26 @@ export function listChangesScript(input: {
     ].join("\n");
 }
 
+/** The script that only adds up the lines the checkout adds and removes
+ *  against its base, untracked text files counted whole. */
+export function totalsScript(input: { workdir: string; baseRef: string }): string {
+    return [
+        ...preamble(input.workdir, input.baseRef),
+        "{",
+        '  g diff --numstat --no-renames "$base" -- 2>/dev/null',
+        "  g ls-files --others --exclude-standard 2>/dev/null | while IFS= read -r f; do",
+        '    if grep -Iq "" "$f" 2>/dev/null; then printf "%s\\t0\\t%s\\n" "$(wc -l < "$f" | tr -d " ")" "$f"; fi',
+        "  done",
+        `} | awk -F'\\t' '{ added += $1; removed += $2 } END { printf "${MARK} totals %d %d\\n", added, removed }'`
+    ].join("\n");
+}
+
+export function parseTotals(output: string): { added: number; removed: number } | null {
+    const line = output.split("\n").find((each) => each.startsWith(`${MARK} totals `));
+    const match = line ? /(\d+) (\d+)\s*$/.exec(line) : null;
+    return match ? { added: Number(match[1]), removed: Number(match[2]) } : null;
+}
+
 /** A file's line in the list. Counts are null for a binary file. */
 export interface ChangedFile {
     readonly path: string;

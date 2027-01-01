@@ -27,6 +27,7 @@ vi.mock("@/lib/agents/session-service", () => ({
     recordSessionTodos: async () => undefined,
     recordTaskTool: async () => undefined,
     recordReportedMode: async () => undefined,
+    recordSessionBackground: async () => undefined,
     recordSessionEvents: async (_id: string, events: { kind: string; detail: string; subject: string }[]) => {
         seen.recorded.push(...events);
         return "idle";

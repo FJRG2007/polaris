@@ -11147,6 +11147,12 @@ model AgentSession {
     // when the next turn starts or ends cleanly. What sets "Failed" apart from
     // "Done" on a session that is still up.
     turnFailedAt  DateTime?
+    // The background commands and monitors its agent reported, and what its
+    // subagents spent (lib/agents/session-background).
+    liveState     Json?
+    // Lines its checkout adds and removes, counted at the end of each turn.
+    linesAdded    Int?
+    linesRemoved  Int?
     // The session that asked for this one (an agent calling agent_session_start),
     // by id rather than as a relation, like `parentId`: its child sessions.
     spawnedById   String?   @db.Uuid
