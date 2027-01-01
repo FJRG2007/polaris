@@ -593,6 +593,7 @@
                 "problems": {
                     "noPull": "No hay pull request.",
                     "noAuth": "GitHub no está conectado.",
+                    "notYours": "Vincula tu cuenta de GitHub en Cuenta > Conexiones para aprobar o pedir cambios.",
                     "notAllowed": "GitHub no lo permite a tu cuenta.",
                     "refused": "GitHub lo rechazó.",
                     "failed": "No ha funcionado. Reintenta."

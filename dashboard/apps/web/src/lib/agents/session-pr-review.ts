@@ -7,11 +7,12 @@
  */
 
 import { z } from "zod";
+import { githubTokenForUser } from "@/lib/github-access";
 import { pullRequestToken } from "./session-review";
 import { forgetTimeline } from "./session-pr-timeline";
 import type { SessionView } from "./session-service";
 
-export type PullProblem = "noPull" | "noAuth" | "notAllowed" | "refused" | "failed";
+export type PullProblem = "noPull" | "noAuth" | "notYours" | "notAllowed" | "refused" | "failed";
 export type PullAnswer<T> =
     | ({ readonly ok: true } & T)
     | { readonly ok: false; readonly problem: PullProblem; readonly said?: string };
@@ -105,12 +106,16 @@ async function call(target: Target, path: string, init: RequestInit = {}): Promi
 async function onPull<T>(
     session: SessionView,
     userId: string,
-    work: (target: Target) => Promise<T>
+    work: (target: Target) => Promise<T>,
+    /** Only as the person, never as the App: a verdict needs somebody behind it. */
+    asPerson = false
 ): Promise<PullAnswer<T>> {
     if (!session.pullRequest || !session.repoFullName) return { ok: false, problem: "noPull" };
     const [owner, repo] = session.repoFullName.split("/") as [string, string];
-    const token = await pullRequestToken(userId, owner);
-    if (!token) return { ok: false, problem: "noAuth" };
+    const token = asPerson
+        ? await githubTokenForUser(userId, owner).catch(() => null)
+        : await pullRequestToken(userId, owner);
+    if (!token) return { ok: false, problem: asPerson ? "notYours" : "noAuth" };
     const base = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
     try {
         const done = await work({ base, number: session.pullRequest.number, token, id: session.id });
@@ -156,14 +161,19 @@ export function submitPullReview(
         comments: readonly LineComment[];
     }
 ) {
-    return onPull(session, userId, async (target) => {
-        await call(target, `/pulls/${target.number}/reviews`, {
-            method: "POST",
-            body: JSON.stringify(input)
-        });
-        forgetTimeline(target.id);
-        return {};
-    });
+    return onPull(
+        session,
+        userId,
+        async (target) => {
+            await call(target, `/pulls/${target.number}/reviews`, {
+                method: "POST",
+                body: JSON.stringify(input)
+            });
+            forgetTimeline(target.id);
+            return {};
+        },
+        input.event !== "COMMENT"
+    );
 }
 
 export function pullChoices(session: SessionView, userId: string) {
