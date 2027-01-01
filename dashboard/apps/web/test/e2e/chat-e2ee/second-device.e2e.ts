@@ -49,17 +49,30 @@ describe("the devices of an account", () => {
         await session.send(desk, `${tag} before the second device`);
 
         const phoneContext = await keep(session.phoneContext(browser));
+        // What the sealed chat code warns of, in the job's log: the join or the addition that failed.
+        for (const [name, context] of [["desk", desk.context()], ["phone", phoneContext]] as const)
+            context.on("console", (message) => {
+                const line = message.text();
+                if (line.startsWith("polaris:") && !line.startsWith("polaris: csp")) console.log(`[${name}] ${line}`);
+            });
         const phone = await session.signInWithoutChatKey(phoneContext, "gus");
         await session.refuseHandover(phoneContext);
-        const before = await server.keyPackagesOf(seed.users.gus);
+        const before = new Set(await server.keyPackageDevicesOf(seed.users.gus));
         // A chat screen, not the conversation: the device registers and joins nothing.
         await phone.goto("/chat");
-        await expect.poll(() => server.keyPackagesOf(seed.users.gus), { timeout: 60_000 }).toBeGreaterThan(before);
+        // The phone's own device, not a top-up by another of gus's browsers.
+        let device: string | undefined;
+        await expect
+            .poll(async () => (device = (await server.keyPackageDevicesOf(seed.users.gus)).find((id) => !before.has(id))), { timeout: 60_000 })
+            .toBeDefined();
 
         await session.send(desk, `${tag} a moment ago`);
         await session.seen(desk, `${tag} a moment ago`, 30_000);
         await session.openChat(phone, channel);
-        await session.seen(phone, `${tag} a moment ago`, 45_000);
+        await session.seen(phone, `${tag} a moment ago`, 45_000).catch(async (caught: unknown) => {
+            console.log(await server.deviceInGroup(channel, seed.users.gus, device!));
+            throw caught;
+        });
     });
 
     it("a single device opens its history again after a reload", async () => {

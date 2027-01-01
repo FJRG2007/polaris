@@ -673,6 +673,25 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         expect(await opened(tablet, next)).toBe("and the next one");
     });
 
+    it("a device the sender added answers that opening the conversation joined it, so what it read before opens again", async () => {
+        const alice = await open(ALICE, "alice-laptop");
+        const phone = await open(BOB, "bob-phone-1");
+        await Promise.all([alice.register(), phone.register()]);
+        await alice.ensureGroup(CHANNEL);
+        await alice.addAccounts(CHANNEL, [BOB]);
+        const tablet = await open(BOB, "bob-tablet-1");
+        await tablet.register();
+        const id = await alice.sendSealed(CHANNEL, new TextEncoder().encode("a moment ago"));
+        const epoch = await epochNow();
+
+        // The screen reads the row while the device is still outside the group.
+        expect((await tablet.readSealed(CHANNEL, [id]))[0]!.waiting).toBe(true);
+        expect(await tablet.joinOnOpen(CHANNEL)).toBe(true);
+        expect(new TextDecoder().decode((await tablet.readSealed(CHANNEL, [id]))[0]!.opened!)).toBe("a moment ago");
+        // By the Welcome: no commit of its own.
+        expect(await epochNow()).toBe(epoch);
+    });
+
     it("a send right after another device joined never waits for that device's history key (BUG-0232)", async () => {
         const alice = await open(ALICE, "alice-laptop");
         const phone = await open(BOB, "bob-phone-1");
@@ -2026,6 +2045,23 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         expect(measured.seen.some((entry) => entry.op === "roster")).toBe(true);
         await carol.sync(CHANNEL);
         expect(new TextDecoder().decode((await carol.readSealed(CHANNEL, [id]))[0]!.opened!)).toBe("carol is new");
+    });
+
+    it("a warm-up leaves a group with a device of an account to add for the send's long way", async () => {
+        const measured = rounds(through(ALICE));
+        const alice = await open(ALICE, "alice-laptop", new MemoryStore(), new Map(), measured.transport);
+        const bob = await open(BOB, "bob-phone-1");
+        for (const device of [alice, bob]) await device.register();
+        await alice.ensureGroup(CHANNEL);
+        await alice.addAccounts(CHANNEL, [BOB]);
+        const tablet = await open(BOB, "bob-tablet-1");
+        await tablet.register();
+        await alice.warm(CHANNEL);
+        await measured.reset();
+        await alice.sendSealed(CHANNEL, new TextEncoder().encode("for both"));
+        // No quick send first: the server would only have refused it.
+        expect(measured.seen.filter((entry) => entry.op === "send-sealed")).toHaveLength(1);
+        expect(measured.seen[0]!.op).not.toBe("send-sealed");
     });
 
     it("asks the roster again when the catch-up moved the group, so a newcomer reads what is sealed next", async () => {

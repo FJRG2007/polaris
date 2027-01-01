@@ -36,6 +36,14 @@
 7. **One copy of a key.** An account's password lock is sealed only when the
    password is typed where the key is. A password typed on a browser without
    the key was thrown away, so the lock was asked for again once it arrived.
+8. **A device added by a sender could keep its rows locked after joining.**
+   `joinOnOpen` answered "did not join" when the Welcome put the device in, so
+   rows the screen had read before the join were never opened again. Found by
+   reading the code after `second-device.e2e.ts` failed twice in CI; the logs do
+   not show the browser's side, so its link to that failure is not proven.
+   Also: a warm-up ignored `unjoined` (one refused send), a device at an epoch
+   waited for the message carrying that epoch's key although it can derive it,
+   and one refused key package kept every other newcomer out of the commit.
 
 Not established: why the second account's PC had no copy of the key, and why
 its phone did not answer before a chat was opened on it. A request that never
@@ -50,6 +58,8 @@ returns holding the hand-over's one look is one possibility, now bounded.
   time out after 30 seconds.
 - Nothing is said for 15 seconds. After that the line offers Unlock and promises
   no device.
+- A join by Welcome counts as a join, the key of the current epoch comes from
+  the group's exporter, and additions fall back to one at a time.
 - A stale answer is dropped when the device asks again.
 - A password typed anywhere on the dashboard seals the missing password lock,
   at once or when the key arrives (memory only, 10 minutes).
