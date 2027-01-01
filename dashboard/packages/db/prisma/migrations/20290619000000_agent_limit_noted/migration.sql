@@ -1,2 +1,2 @@
 -- AlterTable
-ALTER TABLE "PolarAgent" ADD COLUMN "limitedAt" TIMESTAMP(3);
+ALTER TABLE "PolarAgent" ADD COLUMN IF NOT EXISTS "limitedAt" TIMESTAMP(3);

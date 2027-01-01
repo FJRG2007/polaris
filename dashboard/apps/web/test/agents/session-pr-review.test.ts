@@ -10,7 +10,7 @@ vi.mock("@/lib/agents/session-review", () => ({
 }));
 vi.mock("@/lib/agents/session-pr-timeline", () => ({ forgetTimeline: vi.fn() }));
 
-import { submitPullReview } from "@/lib/agents/session-pr-review";
+import { pullFiles, submitPullReview } from "@/lib/agents/session-pr-review";
 import type { SessionView } from "@/lib/agents/session-service";
 
 const session = {
@@ -54,6 +54,32 @@ describe("reviewing a session's pull request", () => {
         });
         expect(answer).toMatchObject({ ok: false, problem: "moved" });
         expect(JSON.parse(fetched.mock.calls[0]![1]!.body as string).commit_id).toBe(read);
+    });
+
+    it.each([
+        [300, false],
+        [301, true]
+    ])("of %i files, says whether any were left out: %s", async (total, more) => {
+        own.token = "own-token";
+        const rows = Array.from({ length: 100 }, (_, at) => ({
+            filename: `src/${at}.ts`,
+            status: "modified",
+            additions: 1,
+            deletions: 0
+        }));
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async (url: string) =>
+                url.includes("/files")
+                    ? Response.json(rows)
+                    : Response.json({ head: { sha: "a".repeat(40) }, changed_files: total })
+            )
+        );
+        expect(await pullFiles(session, "user-1")).toMatchObject({
+            ok: true,
+            more,
+            commit: "a".repeat(40)
+        });
     });
 
     it("approves with the person's own account", async () => {

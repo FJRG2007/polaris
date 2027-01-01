@@ -56,7 +56,10 @@ const fileRows = z.array(
         patch: z.string().optional()
     })
 );
-const headRow = z.object({ head: z.object({ sha: z.string() }) });
+const headRow = z.object({
+    head: z.object({ sha: z.string() }),
+    changed_files: z.number().optional()
+});
 const pullRow = z.object({
     requested_reviewers: z.array(login).nullish(),
     assignees: z.array(login).nullish(),
@@ -132,7 +135,7 @@ async function onPull<T>(
 export function pullFiles(session: SessionView, userId: string) {
     return onPull(session, userId, async (target) => {
         // The commit these patches are of: a review is sent on it.
-        const commit = headRow.safeParse(await call(target, `/pulls/${target.number}`)).data?.head.sha;
+        const pull = headRow.safeParse(await call(target, `/pulls/${target.number}`)).data;
         const files: PullFile[] = [];
         let more = false;
         for (let page = 1; page <= FILE_PAGES; page += 1) {
@@ -151,7 +154,9 @@ export function pullFiles(session: SessionView, userId: string) {
             more = rows.length === 100;
             if (!more) break;
         }
-        return { files, more, commit };
+        // A last page that is exactly full is not more files: the count says.
+        if (pull?.changed_files !== undefined) more = files.length < pull.changed_files;
+        return { files, more, commit: pull?.head.sha };
     });
 }
 
