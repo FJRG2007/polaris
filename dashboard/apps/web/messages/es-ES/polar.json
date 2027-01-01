@@ -3349,7 +3349,7 @@
         "stars": "{count} de {max} estrellas"
     },
     "speed": {
-        "title": "Velocidad",
+        "title": "Ritmo",
         "intro": "Rápido contesta antes y cuesta más por token. Con suscripción de Claude se cobra de los créditos de uso.",
         "standard": "Normal",
         "fast": "Rápido",
