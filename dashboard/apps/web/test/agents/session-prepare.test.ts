@@ -28,7 +28,7 @@ vi.mock("@/lib/agents/session-spares", () => ({
     }
 }));
 vi.mock("@/lib/agents/repository-token", () => ({
-    repositoryToken: async (name: string) => {
+    sessionRepositoryToken: async (_userId: string, name: string) => {
         tokens.push(name);
         return "fixture-token";
     }

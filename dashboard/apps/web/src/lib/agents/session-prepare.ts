@@ -14,7 +14,7 @@ import * as core from "@polaris/core";
 import * as memory from "./session-memory";
 import * as commands from "./session-commands";
 import { CLAUDE_ACP_WARM } from "./acp/providers";
-import { repositoryToken } from "./repository-token";
+import { sessionRepositoryToken } from "./repository-token";
 import { cloneAuthHeader } from "@/lib/github-service";
 import * as scoping from "@/lib/github-installation-scope";
 import { handToSpare, waitingSpare } from "./session-spares";
@@ -84,7 +84,7 @@ async function repositoryOf(
         select: { repoFullName: true }
     });
     if (!repo || (await githubInstallGapForRepo(userId, repo.repoFullName))) return null;
-    const token = await repositoryToken(repo.repoFullName, scoping.CLONE_PERMISSIONS);
+    const token = await sessionRepositoryToken(userId, repo.repoFullName, scoping.CLONE_PERMISSIONS);
     return { repoFullName: repo.repoFullName, header: cloneAuthHeader(token) ?? "" };
 }
 

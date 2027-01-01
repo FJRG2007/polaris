@@ -73,7 +73,7 @@ import { nativeLaunchEnv, nativeModelId } from "@/lib/agents/native-launch";
 import { readerWords } from "@/lib/i18n/reader-words";
 import * as attachments from "@/lib/agents/session-attachments";
 import { cloneAuthHeader } from "@/lib/github-service";
-import { repositoryToken, RepositoryTokenRefusal } from "@/lib/agents/repository-token";
+import { RepositoryTokenRefusal, sessionRepositoryToken } from "@/lib/agents/repository-token";
 import * as scoping from "@/lib/github-installation-scope";
 import {
     claudeHookSettings,
@@ -470,7 +470,7 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
     // A workspace checks nothing out, so it needs no installation and asks for
     // no token. Refusing to start one because an organization has not connected
     // GitHub would be refusing over a repository nobody named.
-    const githubToken = session.repoFullName ? await cloneToken(session.repoFullName) : "";
+    const githubToken = session.repoFullName ? await cloneToken(session.startedById, session.repoFullName) : "";
     const setup = session.repoId ? await repoSetupFor(session.repoId) : null;
     // Whether the repository has rules to hold this session to. A list that
     // does not read stops the start rather than running without them.
@@ -1066,7 +1066,8 @@ async function streamAttachments(
 
 /**
  * The token the boot script clones with: one repository, read only, minted from
- * the installation on that repository's own owner.
+ * the installation on that repository's own owner, or the starter's own App
+ * sign-in when that installation does not cover it.
  *
  * Refused rather than guessed. An owner the App is not installed on used to get
  * the FIRST installation's token - somebody else's account. A repository the
@@ -1074,9 +1075,9 @@ async function streamAttachments(
  * administrator can change; anything else GitHub or the network answers is
  * worth trying again rather than reconfiguring.
  */
-async function cloneToken(repoFullName: string): Promise<string> {
+async function cloneToken(userId: string | null, repoFullName: string): Promise<string> {
     try {
-        return await repositoryToken(repoFullName, scoping.CLONE_PERMISSIONS);
+        return await sessionRepositoryToken(userId, repoFullName, scoping.CLONE_PERMISSIONS);
     } catch (error) {
         if (error instanceof RepositoryTokenRefusal) throw new SessionRefusal(error.sentence);
         throw error;
