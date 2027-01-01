@@ -6186,7 +6186,8 @@
         },
         "tabs": {
             "rules": "Rules",
-            "log": "Log"
+            "log": "Log",
+            "checks": "External checks"
         },
         "new": "New rule",
         "startFrom": "Start from",
@@ -6392,7 +6393,99 @@
             "ask": "A rule asks you to confirm: {name}",
             "unavailable": "The rules could not be read, so nothing was sent.",
             "send": "Send anyway",
-            "live": "Live voice is off while AI rules apply to you."
+            "live": "Live voice is off while AI rules apply to you.",
+            "checkDown": "{name} did not answer, so nothing went on."
+        },
+        "checks": {
+            "intro": "Your company's own service approves each message, tool call or answer before it goes on.",
+            "scope": "Code sessions that sign in straight to an AI plan do not pass through here.",
+            "new": "New check",
+            "newTitle": "New external check",
+            "editTitle": "Edit external check",
+            "description": "Polaris sends a signed request to the address and waits for it to allow or deny.",
+            "empty": {
+                "title": "No external checks",
+                "body": "Connect a data protection or security service of yours."
+            },
+            "address": "Address",
+            "addressKept": "Leave empty to keep {host}",
+            "addressHint": "An https address that answers allow or deny",
+            "headers": "Headers",
+            "headersHint": "For a key your service asks for",
+            "headersKept": "Stored: {names}. Adding one replaces them all.",
+            "headerName": "Header name",
+            "headerValue": "Value",
+            "addHeader": "Add header",
+            "removeHeader": "Remove header {number}",
+            "phases": "Ask before",
+            "phase": {
+                "prompt": "Sending a message",
+                "tool_call": "Running a tool",
+                "answer": "Showing an answer"
+            },
+            "answerHint": "Answers then appear all at once, when they are complete.",
+            "timeout": "Wait up to",
+            "seconds": "{count} s",
+            "onFailure": "If it does not answer",
+            "failure": {
+                "block": "Stop the message",
+                "allow": "Let it through"
+            },
+            "person": "Say who is asking",
+            "personHint": "Sends their name, email and teams",
+            "everyone": "Everyone, unless you name a team",
+            "save": "Save",
+            "cancel": "Cancel",
+            "secret": {
+                "title": "Signing secret",
+                "body": "Your service uses it to confirm a request comes from Polaris. It is shown only now.",
+                "copy": "Copy",
+                "copied": "Copied",
+                "done": "Done",
+                "rotate": "New signing secret",
+                "confirmTitle": "Replace the signing secret?",
+                "confirmBody": "The current one stops working at once. Until your service has the new one, it will refuse Polaris."
+            },
+            "test": {
+                "run": "Test",
+                "allowed": "It answered allow in {ms} ms",
+                "denied": "It answered deny in {ms} ms",
+                "failed": "Not working: {reason}"
+            },
+            "failures": {
+                "refused": "that address cannot be reached from here",
+                "timeout": "no answer in time",
+                "network": "the connection failed",
+                "http": "it answered with code {status}",
+                "unreadable": "the answer is not an allow or a deny",
+                "too_large": "the message was too large to send",
+                "paused": "it stopped answering"
+            },
+            "problems": {
+                "name": "Give it a name",
+                "address": "Use an https address",
+                "phases": "Choose at least one",
+                "headers": "One of the headers is not valid",
+                "teams": "Those teams no longer exist"
+            },
+            "row": {
+                "menu": "Options for {name}",
+                "mode": "State of {name}",
+                "edit": "Edit",
+                "delete": "Delete"
+            },
+            "delete": {
+                "title": "Delete {name}?",
+                "body": "Messages stop being checked by it at once.",
+                "kind": "check"
+            },
+            "log": {
+                "title": "Recent refusals and failures",
+                "empty": "Nothing refused yet.",
+                "denied": "Denied",
+                "failed": "No answer",
+                "reference": "Reference {id}"
+            }
         }
     },
     "alwaysOn": {

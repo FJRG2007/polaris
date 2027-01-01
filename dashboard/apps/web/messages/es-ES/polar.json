@@ -6186,7 +6186,8 @@
         },
         "tabs": {
             "rules": "Reglas",
-            "log": "Log"
+            "log": "Log",
+            "checks": "Controles externos"
         },
         "new": "Nueva regla",
         "startFrom": "Partir de",
@@ -6392,7 +6393,99 @@
             "ask": "Una regla pide tu confirmación: {name}",
             "unavailable": "No se han podido leer las reglas, así que no se ha enviado nada.",
             "send": "Enviar ya",
-            "live": "La voz en directo está desactivada mientras se te apliquen reglas de IA."
+            "live": "La voz en directo está desactivada mientras se te apliquen reglas de IA.",
+            "checkDown": "{name} no respondió, así que no se envió nada."
+        },
+        "checks": {
+            "intro": "Un servicio de tu empresa aprueba cada mensaje, herramienta o respuesta antes de seguir.",
+            "scope": "Las sesiones de Code que entran directas a un plan de IA no pasan por aquí.",
+            "new": "Nuevo",
+            "newTitle": "Nuevo control externo",
+            "editTitle": "Editar control externo",
+            "description": "Polaris envía una petición firmada a la dirección y espera a que permita o deniegue.",
+            "empty": {
+                "title": "Sin controles externos",
+                "body": "Conecta tu servicio de seguridad o protección de datos."
+            },
+            "address": "Dirección",
+            "addressKept": "Vacío para conservar {host}",
+            "addressHint": "Una dirección https que permita o deniegue",
+            "headers": "Cabeceras",
+            "headersHint": "Para la clave que pida tu servicio",
+            "headersKept": "Guardadas: {names}. Añadir una las reemplaza todas.",
+            "headerName": "Cabecera",
+            "headerValue": "Valor",
+            "addHeader": "Añadir",
+            "removeHeader": "Quitar cabecera {number}",
+            "phases": "Preguntar",
+            "phase": {
+                "prompt": "Enviar un mensaje",
+                "tool_call": "Usar herramienta",
+                "answer": "Mostrar respuesta"
+            },
+            "answerHint": "Las respuestas aparecen de golpe, cuando están completas.",
+            "timeout": "Esperar hasta",
+            "seconds": "{count} s",
+            "onFailure": "Si no responde",
+            "failure": {
+                "block": "Parar el mensaje",
+                "allow": "Dejarlo pasar"
+            },
+            "person": "Decir quién pregunta",
+            "personHint": "Envía su nombre, correo y equipos",
+            "everyone": "Todos, salvo que elijas un equipo",
+            "save": "Guardar",
+            "cancel": "Cancelar",
+            "secret": {
+                "title": "Secreto de firma",
+                "body": "Con él, tu servicio confirma que la petición viene de Polaris. Solo se muestra ahora.",
+                "copy": "Copiar",
+                "copied": "Copiado",
+                "done": "Hecho",
+                "rotate": "Nuevo secreto de firma",
+                "confirmTitle": "¿Cambiar el secreto de firma?",
+                "confirmBody": "El actual deja de valer al momento. Hasta que tu servicio tenga el nuevo, rechazará a Polaris."
+            },
+            "test": {
+                "run": "Probar",
+                "allowed": "Ha permitido en {ms} ms",
+                "denied": "Ha denegado en {ms} ms",
+                "failed": "No funciona: {reason}"
+            },
+            "failures": {
+                "refused": "no se puede llegar a esa dirección",
+                "timeout": "no respondió a tiempo",
+                "network": "falló la conexión",
+                "http": "respondió con el código {status}",
+                "unreadable": "la respuesta no permite ni deniega",
+                "too_large": "el mensaje era demasiado grande",
+                "paused": "dejó de responder"
+            },
+            "problems": {
+                "name": "Ponle un nombre",
+                "address": "Usa una dirección https",
+                "phases": "Elige al menos una",
+                "headers": "Una cabecera no es válida",
+                "teams": "Esos equipos ya no existen"
+            },
+            "row": {
+                "menu": "Opciones de {name}",
+                "mode": "Estado de {name}",
+                "edit": "Editar",
+                "delete": "Borrar"
+            },
+            "delete": {
+                "title": "¿Borrar {name}?",
+                "body": "Deja de revisar los mensajes al momento.",
+                "kind": "control"
+            },
+            "log": {
+                "title": "Últimas denegaciones y fallos",
+                "empty": "Nada denegado todavía.",
+                "denied": "Denegado",
+                "failed": "No responde",
+                "reference": "Referencia {id}"
+            }
         }
     },
     "alwaysOn": {

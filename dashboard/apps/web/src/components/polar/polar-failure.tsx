@@ -124,7 +124,9 @@ export function PolarFailureNotice({
                   ? t("errors.tooManyRuns", { max: stored.max })
                   : stored?.code === "rule"
                     ? stored.reason === "unavailable"
-                        ? t("rules.notice.unavailable")
+                        ? stored.rule
+                            ? t("rules.notice.checkDown", { name: stored.rule })
+                            : t("rules.notice.unavailable")
                         : [t(`rules.notice.${stored.reason}`, { name: stored.rule }), stored.message]
                               .filter(Boolean)
                               .join(". ")

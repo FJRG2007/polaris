@@ -8,12 +8,14 @@
 import { RuleLog } from "./rule-log";
 import { RuleTry } from "./rule-try";
 import { RuleEditor } from "./rule-editor";
+import { ChecksPanel } from "./checks-panel";
 import type { VersionView } from "@/lib/polar/rules/store";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { History, Pencil, ShieldCheck, Trash2 } from "lucide-react";
 import * as actions from "@/app/(app)/polar/settings/rules-actions";
 import type { Mode, Rule, RuleInput } from "@/lib/polar/rules/schema";
+import type { RulesResult } from "@/lib/polar/rules/result";
 import type { ScopeChoice, ScopeInput } from "@/lib/polar/rules/access";
 import { emptyDefinition, preset, PRESETS } from "@/lib/polar/rules/presets";
 import {
@@ -53,7 +55,9 @@ export function RulesScreen({ scopes, readOnly }: { scopes: ScopeChoice[]; readO
         () => (choice.level === "org" ? { level: "org", ownerId: choice.ownerId } : { level: choice.level }),
         [choice.level, choice.ownerId]
     );
-    const [tab, setTab] = useState<"rules" | "log">("rules");
+    const [opened, setTab] = useState<"rules" | "log" | "checks">("rules");
+    // A person's own list has no outside service to ask.
+    const tab = choice.level === "user" && opened === "checks" ? "rules" : opened;
     const [page, setPage] = useState<actions.RulesPage | null>(null);
     const [failed, setFailed] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -79,7 +83,7 @@ export function RulesScreen({ scopes, readOnly }: { scopes: ScopeChoice[]; readO
     }, [load]);
 
     /** A change made: its refusal said, and the list read again either way. */
-    const after = async (run: Promise<actions.RulesResult<null>>) => {
+    const after = async (run: Promise<RulesResult<null>>) => {
         const answer = await run.catch(() => null);
         setError(answer?.ok ? null : t(`rules.errors.${answer?.error ?? "failed"}`));
         await load();
@@ -151,14 +155,15 @@ export function RulesScreen({ scopes, readOnly }: { scopes: ScopeChoice[]; readO
                         }))}
                     />
                 ) : null}
-                <SegmentedControl<"rules" | "log">
+                <SegmentedControl<"rules" | "log" | "checks">
                     size="sm"
                     value={tab}
                     aria-label={t("rules.title")}
                     onValueChange={setTab}
                     options={[
                         { value: "rules", label: t("rules.tabs.rules") },
-                        { value: "log", label: t("rules.tabs.log") }
+                        { value: "log", label: t("rules.tabs.log") },
+                        ...(choice.level === "user" ? [] : [{ value: "checks" as const, label: t("rules.tabs.checks") }])
                     ]}
                 />
                 {tab === "rules" ? (
@@ -176,7 +181,7 @@ export function RulesScreen({ scopes, readOnly }: { scopes: ScopeChoice[]; readO
                     {error}
                 </p>
             ) : null}
-            {failed ? (
+            {failed && tab !== "checks" ? (
                 <p className="flex flex-wrap items-center gap-2 text-[0.8125rem] text-danger">
                     {t("rules.loadFailed")}
                     <Button variant="outline" size="sm" onClick={() => void load()}>
@@ -184,7 +189,8 @@ export function RulesScreen({ scopes, readOnly }: { scopes: ScopeChoice[]; readO
                     </Button>
                 </p>
             ) : null}
-            {!page && !failed ? <Skeleton className="h-40 w-full" /> : null}
+            {!page && !failed && tab !== "checks" ? <Skeleton className="h-40 w-full" /> : null}
+            {tab === "checks" ? <ChecksPanel key={`checks-${chosen}`} scope={scope} readOnly={readOnly} /> : null}
             {page && tab === "log" ? (
                 <RuleLog key={chosen} scope={scope} rules={page.rules} retentionDays={page.retentionDays} />
             ) : null}

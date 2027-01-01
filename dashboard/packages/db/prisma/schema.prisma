@@ -559,6 +559,8 @@ model User {
     arcadeProfile      ArcadeProfile?
     polarRuleMatches PolarRuleMatch[]
     polarRuleGrants  PolarRuleGrant[]
+    polarCheckEvents PolarCheckEvent[]
+    polarCheckWithheld PolarCheckWithheld[]
     reviewFindings ReviewFinding[]
     reviewGuidance ReviewGuidance[]
 }
@@ -25643,7 +25645,79 @@ model PolarRuleGrant {
     @@index([expiresAt])
 }
 
-// The one number that moves with every change to the rules.
+// An address of the company's own that is asked before a message, a tool call or
+// an answer goes on.
+model PolarCheck {
+    id            String   @id @default(uuid(7)) @db.Uuid
+    // instance | org
+    level         String
+    // "" for the whole instance, else the organization's id.
+    ownerId       String   @default("")
+    name          String
+    // on | monitor | off
+    mode          String
+    // prompt | tool_call | answer
+    phases        String[]
+    timeoutMs     Int
+    // block | allow
+    onFailure     String
+    includePerson Boolean  @default(false)
+    // Empty is everyone the list covers.
+    teams         String[]
+    host          String
+    headerNames   String[]
+    // The address, the signing secret and the headers, sealed together.
+    encrypted     Bytes
+    nonce         Bytes
+    keyId         String
+    createdAt     DateTime @default(now())
+    updatedAt     DateTime @default(now()) @updatedAt
+
+    @@index([level, ownerId])
+}
+
+// A refusal, or an address that did not answer. Never the text.
+model PolarCheckEvent {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    at        DateTime @default(now())
+    checkId   String   @db.Uuid
+    checkName String
+    level     String
+    ownerId   String
+    userId    String?  @db.Uuid
+    phase     String
+    // denied | failed
+    result    String
+    detail    String
+    reference String
+    surface   String
+    provider  String
+    model     String
+    ms        Int
+    watching  Boolean  @default(false)
+
+    user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@index([level, ownerId, at, id])
+    @@index([checkId, at])
+    @@index([userId])
+    @@index([at])
+}
+
+// A keyed digest of a message a check refused, left out of later history.
+model PolarCheckWithheld {
+    userId String   @db.Uuid
+    digest String
+    at     DateTime @default(now())
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@id([userId, digest])
+    @@index([userId, at])
+    @@index([at])
+}
+
+// The numbers that move with every change: 1 for the rules, 2 for the checks.
 model PolarRuleState {
     id       Int @id
     revision Int @default(0)
