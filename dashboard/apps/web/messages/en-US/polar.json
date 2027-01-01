@@ -4489,7 +4489,6 @@
         "send": {
             "title": "Send to session",
             "open": "Send",
-            "hint": "Send a message to another of your sessions. The agent there is told it came from this session, and it waits behind a running turn.",
             "fromSession": "The receiving agent is told which session sent it. It waits until a running turn ends.",
             "fromYou": "It reaches the agent as a message from you. It waits until a running turn ends.",
             "to": "To",
@@ -4503,7 +4502,6 @@
         },
         "webhooks": {
             "title": "Webhooks",
-            "hint": "A URL another service posts to. Each signed delivery becomes a message in this session and wakes it.",
             "name": "Name of the webhook",
             "namePlaceholder": "Name, such as CI",
             "create": "Create",
@@ -4521,13 +4519,20 @@
         },
         "continue": {
             "title": "Continue on another device",
-            "hint": "Open this same session in the desktop app, or send its link to your phone. When it has ended you can also move it to one of your computers with Continue on.",
             "desktop": "Open in desktop app",
             "share": "Share link",
             "copied": "Link copied."
         },
         "details": {
-            "open": "Session details"
+            "open": "Session details",
+            "changes": "Changes",
+            "commits": "{count, plural, =0 {Nothing committed yet} one {# commit} other {# commits}}",
+            "pullRequest": "Pull request #{number}",
+            "usage": "Usage",
+            "tokens": "{tokens} tokens",
+            "tags": "Tag this session",
+            "send": "Message another session",
+            "webhooks": "Wake it from a service"
         },
         "picker": {
             "label": "Session",

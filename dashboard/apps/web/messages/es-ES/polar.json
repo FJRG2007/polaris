@@ -4489,7 +4489,6 @@
         "send": {
             "title": "Enviar a sesión",
             "open": "Enviar",
-            "hint": "Envía un mensaje a otra de tus sesiones. El agente sabrá que viene de esta sesión, y espera a que termine el turno en curso.",
             "fromSession": "El agente que lo recibe sabrá qué sesión lo envió. Espera a que termine el turno en curso.",
             "fromYou": "Le llega al agente como un mensaje tuyo. Espera a que termine el turno en curso.",
             "to": "Para",
@@ -4503,7 +4502,6 @@
         },
         "webhooks": {
             "title": "Webhooks",
-            "hint": "Una URL a la que otro servicio envía datos. Cada entrega firmada se convierte en un mensaje en esta sesión y la despierta.",
             "name": "Nombre del webhook",
             "namePlaceholder": "Nombre, como CI",
             "create": "Crear",
@@ -4521,13 +4519,20 @@
         },
         "continue": {
             "title": "Seguir en otro dispositivo",
-            "hint": "Abre esta misma sesión en la app de escritorio o envía su enlace a tu móvil. Cuando haya terminado también puedes llevarla a uno de tus ordenadores con Continuar en.",
             "desktop": "Abrir en la app",
             "share": "Compartir",
             "copied": "Enlace copiado."
         },
         "details": {
-            "open": "Detalles de sesión"
+            "open": "Detalles de sesión",
+            "changes": "Cambios",
+            "commits": "{count, plural, =0 {Aún no hay commits} one {# commit} other {# commits}}",
+            "pullRequest": "Pull request #{number}",
+            "usage": "Consumo",
+            "tokens": "{tokens} tokens",
+            "tags": "Etiquetar la sesión",
+            "send": "Escribir a otra sesión",
+            "webhooks": "Despertarla desde un servicio"
         },
         "picker": {
             "label": "Sesión",

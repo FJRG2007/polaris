@@ -3147,7 +3147,9 @@ function CodeThread({
             ) : null}
             {thread?.canManage ? <SessionTools session={thread.view} /> : null}
             {thread?.canManage ? <SessionEnvironmentButton sessionId={sessionId} /> : null}
-            {thread?.canManage ? <SessionDetailsButton session={thread.view} /> : null}
+            {thread?.canManage ? (
+                <SessionDetailsButton session={thread.view} stateLabel={session?.stateLabel} />
+            ) : null}
             {thread ? <CodeSessionMenu sessionId={sessionId} onKeysHelp={onKeysHelp} /> : null}
         </>
     );
