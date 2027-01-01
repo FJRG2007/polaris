@@ -73,7 +73,8 @@ const prisma = {
                     systemPrompt: "S",
                     model: null,
                     monthlyTokens: null,
-                    monthlyRequests: null
+                    monthlyRequests: null,
+                    monthlyUsd: null
                 }
             };
         },
@@ -262,21 +263,24 @@ describe("profiles", () => {
     it("say which ceiling is reached", () => {
         expect(
             store.capReached(
-                { monthlyTokens: 100, monthlyRequests: null },
-                { requests: 1, tokens: 99 }
+                { monthlyTokens: 100, monthlyRequests: null, monthlyUsd: null },
+                { requests: 1, tokens: 99, usd: 0 }
             )
         ).toBeNull();
         expect(
             store.capReached(
-                { monthlyTokens: 100, monthlyRequests: null },
-                { requests: 1, tokens: 100 }
+                { monthlyTokens: 100, monthlyRequests: null, monthlyUsd: null },
+                { requests: 1, tokens: 100, usd: 0 }
             )
         ).toBe("tokens");
         expect(
             store.capReached(
-                { monthlyTokens: null, monthlyRequests: 5 },
-                { requests: 5, tokens: 0 }
+                { monthlyTokens: null, monthlyRequests: 5, monthlyUsd: null },
+                { requests: 5, tokens: 0, usd: 0 }
             )
         ).toBe("requests");
+        const money = { monthlyTokens: null, monthlyRequests: null, monthlyUsd: 5 };
+        expect(store.capReached(money, { requests: 9, tokens: 9, usd: 4.99 })).toBeNull();
+        expect(store.capReached(money, { requests: 9, tokens: 9, usd: 5 })).toBe("money");
     });
 });

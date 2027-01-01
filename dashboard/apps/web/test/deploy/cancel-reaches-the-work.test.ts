@@ -52,7 +52,8 @@ vi.mock("@polaris/db", () => ({
     }
 }));
 vi.mock("@/lib/notifications/deploy-events", () => ({
-    notifyDeployFinished: vi.fn(async () => undefined)
+    notifyDeployFinished: vi.fn(async () => undefined),
+    notifyDeployStarted: vi.fn(async () => undefined)
 }));
 vi.mock("@/lib/deploy/runtime", () => ({
     getPorts: vi.fn(async (_target: unknown, _ownerId: string, signal?: AbortSignal) => {

@@ -71,6 +71,10 @@ export interface DraftHistory<T> {
     /** Put `value` in place of the present without making it a step: the same
      *  draft as the server stored it after a save. */
     readonly replace: (value: T) => void;
+    /** Run `work`, whose changes are not steps: the present is replaced and both
+     *  what can be undone and what can be redone stay. For settings a field fills
+     *  in by itself, which an undo would only have filled in again. */
+    readonly silently: (work: () => void) => void;
     readonly undo: () => void;
     readonly redo: () => void;
     readonly canUndo: boolean;
@@ -85,9 +89,20 @@ export function useDraftHistory<T>(
         initial === null ? null : historyOf(initial)
     );
     const lastGroupable = useRef(0);
+    const silent = useRef(false);
 
     const change = useCallback(
         (update: (current: T) => T, options?: { group?: boolean }) => {
+            if (silent.current) {
+                setHistory((current) => {
+                    if (!current) return current;
+                    const next = update(current.present);
+                    return Object.is(next, current.present)
+                        ? current
+                        : { ...current, present: next };
+                });
+                return;
+            }
             const group = options?.group ?? true;
             const now = Date.now();
             const folds = group && now - lastGroupable.current < GROUP_MS;
@@ -110,6 +125,14 @@ export function useDraftHistory<T>(
     const replace = useCallback((value: T) => {
         setHistory((current) => (current ? { ...current, present: value } : historyOf(value)));
     }, []);
+    const silently = useCallback((work: () => void) => {
+        silent.current = true;
+        try {
+            work();
+        } finally {
+            silent.current = false;
+        }
+    }, []);
     const undo = useCallback(() => {
         lastGroupable.current = 0;
         setHistory((current) => (current ? undone(current) : current));
@@ -124,6 +147,7 @@ export function useDraftHistory<T>(
         change,
         reset,
         replace,
+        silently,
         undo,
         redo,
         canUndo: (history?.past.length ?? 0) > 0,

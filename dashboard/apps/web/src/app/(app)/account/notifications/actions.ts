@@ -44,7 +44,9 @@ import {
     deleteDestination,
     ownsDestinations,
     setDestinationEnabled,
+    alertProjects,
     setDestinationMinLevel,
+    setDestinationProjects,
     type DestinationView
 } from "@/lib/notifications/destinations";
 import {
@@ -307,6 +309,34 @@ export async function setDestinationMinLevelAction(input: unknown): Promise<{ er
     await setDestinationMinLevel(user.id, parsed.data.id, parsed.data.minLevel);
     revalidatePath("/account/notifications");
     return {};
+}
+
+/** The projects one of this account's destinations is sent alerts about. */
+export async function setDestinationProjectsAction(input: unknown): Promise<{ error?: string }> {
+    const user = await requireUser();
+    const parsed = z
+        .object({ id: z.string().uuid(), projectIds: z.array(z.string().uuid()).max(200) })
+        .safeParse(input);
+    if (
+        !parsed.success ||
+        !(await setDestinationProjects(user.id, parsed.data.id, [
+            ...new Set(parsed.data.projectIds)
+        ]))
+    )
+        return { error: (await getTranslations("accountNotifications"))("errors.notSaved") };
+    revalidatePath("/account/notifications");
+    return {};
+}
+
+/** The projects this account can keep a destination to, a page at a time. */
+export async function alertProjectsAction(
+    input: unknown
+): Promise<{ items: { id: string; name: string }[]; next: string | null }> {
+    const user = await requireUser();
+    const { query, cursor } = z
+        .object({ query: z.string().trim().max(100), cursor: z.string().uuid().nullable() })
+        .parse(input);
+    return alertProjects(user.id, query, cursor);
 }
 
 /** When this account's mail, webhooks and texts hold off. */

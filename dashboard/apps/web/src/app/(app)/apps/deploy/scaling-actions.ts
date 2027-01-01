@@ -60,6 +60,8 @@ export async function saveServiceScalingAction(
                 autoscale: parsed.data.autoscale,
                 sticky: parsed.data.balancing.sticky,
                 healthPath: parsed.data.balancing.healthPath,
+                startSeconds: parsed.data.balancing.startSeconds,
+                answerSeconds: parsed.data.balancing.answerSeconds,
                 cpus: parsed.data.limits.cpus,
                 memoryMb: parsed.data.limits.memoryMb,
                 sleepAfterMinutes: parsed.data.sleepAfterMinutes

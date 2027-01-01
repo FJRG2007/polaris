@@ -14,6 +14,7 @@ import type { EnvScope } from "@/lib/env-var-service";
 import { listEnvVarsAction, revealEnvVarAction } from "./actions";
 import * as polls from "./deploy-polls";
 import {
+    checkEnvVarAction,
     promoteEnvVarAction,
     redeployEnvScopeAction,
     saveEnvVarChangesAction,
@@ -35,6 +36,7 @@ export function deployVariableSource(scope: EnvScope, scopeId: string, canWrite:
         // Sharing with every service is a service's own variables' to offer.
         promote: scope === "application" ? (id) => promoteEnvVarAction({ id }) : undefined,
         seal: (id) => sealEnvVarAction({ id }),
+        check: (id) => checkEnvVarAction({ id }),
         setGenerator: (id, generator, regenerate) => setEnvVarGeneratorAction({ id, generator, regenerate }),
         history: (onRestored) => (
             <RestoreHistoryButton target={{ kind: "env", scope, scopeId }} canRestore={canWrite} onRestored={onRestored} />

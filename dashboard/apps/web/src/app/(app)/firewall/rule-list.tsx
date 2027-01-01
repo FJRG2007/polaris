@@ -9,6 +9,7 @@
 import { Skeleton } from "@polaris/ui";
 import { Sparkline } from "./sparkline";
 import { ruleDescription } from "./rule-language";
+import { useValueNames } from "./use-value-names";
 import type { WafCustomRule } from "@polaris/core";
 import { SharedRuleList } from "@/components/rules/rule-list";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -16,8 +17,9 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 export { moved } from "@/components/rules/rule-list";
 
 /** How each action reads in the Action column; its words are `actions.<action>`. */
-const ACTION_BADGE: Record<WafCustomRule["action"], "danger" | "success" | "neutral"> = {
+const ACTION_BADGE: Record<WafCustomRule["action"], "danger" | "warning" | "success" | "neutral"> = {
     block: "danger",
+    challenge: "warning",
     allow: "success",
     skip: "neutral"
 };
@@ -45,6 +47,7 @@ export function RuleList({
     onChange: (next: WafCustomRule[]) => void;
 }) {
     const t = useTranslations("firewall");
+    const nameOf = useValueNames();
     return (
         <SharedRuleList<WafCustomRule>
             rules={rules}
@@ -57,7 +60,7 @@ export function RuleList({
                 orderHint: t("list.orderHint"),
                 deleteBody: t("list.deleteBody")
             }}
-            describe={(rule) => ruleDescription(rule, t)}
+            describe={(rule) => ruleDescription(rule, t, nameOf)}
             actionBadge={(rule) => ({ variant: ACTION_BADGE[rule.action], label: t(`actions.${rule.action}`) })}
             matchesColumn={(rule, index) => <MatchesCell name={rule.name} activity={matches?.[`custom:${index}`]} />}
             onEdit={onEdit}

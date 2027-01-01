@@ -7,5 +7,5 @@ export default defineConfig({
     entry: ["src/index.ts"],
     format: ["esm"],
     clean: true,
-    noExternal: [/@polaris\//, "ipaddr.js", "zod"]
+    noExternal: [/@polaris\//, "ipaddr.js", "mmdb-lib", "zod"]
 });

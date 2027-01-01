@@ -6,7 +6,7 @@ import { ORG, ago, id } from "./people";
 import type { SceneContext } from "../runtime/scene";
 
 /** The note the picture has open. */
-const OPEN_NOTE_ID = id("note", 1);
+export const OPEN_NOTE_ID = id("note", 1);
 
 const NOTEBOOK_ID = id("notebook", 1);
 

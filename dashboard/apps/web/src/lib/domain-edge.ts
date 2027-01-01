@@ -17,7 +17,7 @@ import { getSetting } from "./setting-store";
 import { polarisZoneHost } from "./domain-zones";
 import { activeCloudHostname } from "./polaris-cloud/state";
 import { resolvePolarisWaf } from "./waf-service";
-import { NO_ROUTES_FILE } from "@polaris/core";
+import { NO_ROUTES_FILE, wafProtectionsNeedGuard, type WafProtections } from "@polaris/core";
 import type { WafCustomRule } from "@polaris/core";
 import { encodeGuardRule } from "@polaris/core/waf";
 import { writeDynamicFile } from "@/lib/traefik-dynamic";
@@ -113,6 +113,7 @@ export function renderDashboardConfig(
     const browserIntegrity = waf?.browserIntegrity === true;
     const sqlInjectionProtection = waf?.sqlInjectionProtection === true;
     const xssProtection = waf?.xssProtection === true;
+    const protections = waf?.protections;
 
     const middlewares: string[] = [];
     const definitions: string[] = [
@@ -136,14 +137,15 @@ export function renderDashboardConfig(
         rules.length > 0 ||
         browserIntegrity ||
         sqlInjectionProtection ||
-        xssProtection
+        xssProtection ||
+        wafProtectionsNeedGuard(protections)
     ) {
         middlewares.push(WAF_CTX, WAF_GUARD);
         definitions.push(
             `    ${WAF_CTX}:`,
             "      headers:",
             "        customRequestHeaders:",
-            `          X-Polaris-Waf: "${encodeGuardRule({ deny, presets, rules, requireLogin: false, browserIntegrity, sqlInjectionProtection, xssProtection, dashboard: true })}"`,
+            `          X-Polaris-Waf: "${encodeGuardRule({ deny, presets, rules, requireLogin: false, browserIntegrity, sqlInjectionProtection, xssProtection, protections, dashboard: true })}"`,
             `    ${WAF_GUARD}:`,
             "      forwardAuth:",
             `        address: "${guardUrl()}/authz"`
@@ -231,6 +233,7 @@ export interface DashboardWaf {
     readonly sqlInjectionProtection?: boolean;
     /** Refuse requests whose URL carries a cross-site scripting payload. */
     readonly xssProtection?: boolean;
+    readonly protections?: WafProtections;
 }
 
 /**
@@ -308,7 +311,8 @@ export async function syncDashboardRoute(): Promise<boolean> {
             rules: waf.rules,
             browserIntegrity: waf.browserIntegrity,
             sqlInjectionProtection: waf.sqlInjectionProtection,
-            xssProtection: waf.xssProtection
+            xssProtection: waf.xssProtection,
+            protections: waf.protections
         };
         await writeDynamicFile(FILE, renderDashboardConfig(hosts, rule, { keepPublicIp }));
         // The public address's own routes (the apps' header, an open or rules
