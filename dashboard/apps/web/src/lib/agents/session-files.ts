@@ -96,6 +96,20 @@ export async function containerOf(sessionId: string) {
     };
 }
 
+/**
+ * Writes the listing to the second argument: what git sees in a checkout, or,
+ * in a workspace opened with no repository, the files that are there without
+ * the folders a tool filled.
+ */
+export const LIST_FILES_SCRIPT = [
+    'cd "$1" || exit 1',
+    "if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then",
+    '  git ls-files -co --exclude-standard > "$2"',
+    "else",
+    "  find . \\( -name node_modules -o -name .git -o -name .venv -o -name __pycache__ \\) -prune -o -type f -print | sed 's|^\\./||' > \"$2\"",
+    "fi"
+].join("\n");
+
 /** Every tracked and new file, ignored ones left out, as git sees them. */
 export async function listSessionFiles(sessionId: string): Promise<FilesAnswer> {
     const runnerId = await computerSessionRunner(sessionId);
@@ -113,7 +127,7 @@ export async function listSessionFiles(sessionId: string): Promise<FilesAnswer> 
             const listed = await ports.runIn(container.containerId, [
                 "sh",
                 "-c",
-                'cd "$1" && git ls-files -co --exclude-standard > "$2"',
+                LIST_FILES_SCRIPT,
                 "sh",
                 container.workdir,
                 listing

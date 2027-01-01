@@ -409,9 +409,12 @@ export function ModelSelector({
     effort = null,
     focus = null,
     onFocusClear,
-    problems = null
+    problems = null,
+    loading = false
 }: {
     providers: ModelSelectorProvider[];
+    /** The list is still on its way: the choice is named, never "no model". */
+    loading?: boolean;
     /** Sources that are connected but listed nothing, with why. */
     problems?: readonly SourceProblem[] | null;
     /** The routing aliases offered under Automatic (`auto:fast`, a profile). */
@@ -459,7 +462,10 @@ export function ModelSelector({
         ? route
             ? routeAliasLabel(route, t)
             : t("picker.automatic")
-        : (model?.name ?? (provider && choice?.model ? choice.model : t("picker.none")));
+        : (model?.name ??
+          (choice?.model && (provider || loading)
+              ? choice.model
+              : t(loading ? "picker.automatic" : "picker.none")));
     const focusedEntry = focus ? providers.find((entry) => entry.provider === focus) : undefined;
     const focused = useMemo(
         () => (focusedEntry ? [focusedEntry] : providers),
