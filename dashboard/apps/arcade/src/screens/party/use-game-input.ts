@@ -40,6 +40,12 @@ function run(root: HTMLElement, action: input.InputAction) {
     const dialog = document.querySelector<HTMLElement>('[role="dialog"], [role="alertdialog"]');
     const scope = dialog ?? root;
     const focused = document.activeElement as HTMLElement | null;
+    // A control that steers with the directions, such as a cue, takes them all;
+    // a press it leaves alone goes on as usual
+    if (focused?.hasAttribute("data-steer") && scope.contains(focused)) {
+        const steer = new CustomEvent("arcade:steer", { detail: action, cancelable: true });
+        if (!focused.dispatchEvent(steer)) return;
+    }
     if (action === "confirm") {
         if (focused && scope.contains(focused)) focused.click();
         return;

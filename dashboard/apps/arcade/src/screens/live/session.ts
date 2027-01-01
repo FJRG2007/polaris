@@ -18,6 +18,9 @@ export interface Session {
     /** What the player at this screen (`player`, from 0) wants now. */
     input(player: number, input: LiveInput): void;
     again(): void;
+    /** Holds the game still while its menu is open, where it runs on this
+     *  device; a room on the server goes on for everyone else in it. */
+    pause?(paused: boolean): void;
     /** Leaves for good: the seat is given up. */
     leave(): void;
 }
@@ -34,6 +37,7 @@ export function localSession(
     const seats: (Seat | null)[] = names.map((name, index) =>
         game.join(name, hunter && index % 2 === 1)
     );
+    let paused = false;
     return {
         players: seats.filter(Boolean).length,
         subscribe(frame, link) {
@@ -41,7 +45,7 @@ export function localSession(
             const view = game.viewer(seats[0] ?? null);
             frame(view());
             const timer = setInterval(() => {
-                if (document.hidden) return;
+                if (document.hidden || paused) return;
                 game.step();
                 frame(view());
             }, TICK_MS);
@@ -52,6 +56,7 @@ export function localSession(
             if (seat) game.input(seat, input);
         },
         again: () => game.again(),
+        pause: (held) => void (paused = held),
         leave: () => undefined
     };
 }

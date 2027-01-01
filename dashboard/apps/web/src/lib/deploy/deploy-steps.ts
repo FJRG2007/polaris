@@ -12,7 +12,7 @@
 
 import { UNSUCCESSFUL_DEPLOY_STATUSES } from "./failure-reason";
 
-export type DeployStepId = "queued" | "source" | "build" | "keep" | "start" | "live";
+export type DeployStepId = "queued" | "source" | "build" | "keep" | "start" | "check" | "live";
 export type DeployStepState = "done" | "current" | "failed" | "pending" | "skipped" | "warning";
 
 export interface DeployStep {
@@ -29,13 +29,16 @@ interface Marker {
     seconds?: number;
 }
 
+/** What a step's closing line carries when it gave up rather than finished. */
+const GAVE_UP = "it did not, ";
+
 function marker(log: string, label: RegExp): Marker {
     const start = new RegExp(`^==> ${label.source}\\.\\.\\.`, "m");
     const end = new RegExp(`^==> ${label.source}: (?:[^\\n]*, )?([0-9.]+)s`, "m");
     const finished = end.exec(log);
     return {
         started: start.test(log) || finished !== null,
-        ended: finished !== null,
+        ended: finished !== null && !finished[0].includes(GAVE_UP),
         ...(finished ? { seconds: Number(finished[1]) } : {})
     };
 }
@@ -49,6 +52,7 @@ export function deploySteps(status: string, log: string): DeployStep[] {
     const fetch = marker(log, /Fetching the source/);
     const build = marker(log, /Building the image/);
     const start = marker(log, /Starting the containers/);
+    const check = marker(log, /Waiting for it to come up/);
     const kept = /Kept this release as /.test(log);
     const notKept = /could not be kept for an instant rollback/.test(log);
 
@@ -93,6 +97,8 @@ export function deploySteps(status: string, log: string): DeployStep[] {
         { id: "keep", label: "Keep", mark: keep, skip: false, warn: notKept && !rollback },
         // i18n-ignore said in the reader's words by the deploy stepper (stepLabel)
         { id: "start", label: "Start", mark: start, skip: false },
+        // i18n-ignore said in the reader's words by the deploy stepper (stepLabel)
+        { id: "check", label: "Check", mark: check, skip: false },
         {
             id: "live",
             label: "Live", // i18n-ignore said in the reader's words by the deploy stepper (stepLabel)
@@ -146,4 +152,44 @@ export function deploySteps(status: string, log: string): DeployStep[] {
         if (next >= 0) steps[next] = { ...steps[next]!, state: "failed" };
     }
     return steps;
+}
+
+/** How long the timed steps took together, or null when none was timed. */
+export function deploySeconds(steps: readonly DeployStep[]): number | null {
+    const timed = steps.filter((step) => step.seconds !== undefined);
+    return timed.length > 0
+        ? timed.reduce((total, step) => total + (step.seconds ?? 0), 0)
+        : null;
+}
+
+/** The line each step opens with. Everything after it is that step's, up to the next. */
+const OPENING: ReadonlyArray<readonly [DeployStepId, RegExp]> = [
+    ["source", /^==> (?:Fetching the source|Pulling \S+?)\.\.\.$/],
+    ["source", /^Rolling back to the kept image/],
+    ["build", /^==> Building the image\.\.\.$/],
+    ["keep", /^Kept this release as |could not be kept for an instant rollback/],
+    ["start", /^==> Starting the containers\.\.\.$/],
+    ["check", /^==> Waiting for it to come up\.\.\.$/]
+];
+
+/** What the check closes with once it passed; what follows is the change-over. */
+const CHECKED = /^==> Waiting for it to come up: (?!it did not, )/;
+
+/** The part of a log each step wrote. A step that wrote nothing is not in it. */
+export function deployStepLogs(log: string): ReadonlyMap<DeployStepId, string> {
+    const parts = new Map<DeployStepId, string[]>();
+    let current: DeployStepId = "queued";
+    for (const line of log.split("\n")) {
+        const text = line.trimEnd();
+        current = OPENING.find(([, opening]) => opening.test(text))?.[0] ?? current;
+        const lines = parts.get(current) ?? [];
+        lines.push(line);
+        parts.set(current, lines);
+        if (CHECKED.test(text)) current = "live";
+    }
+    return new Map(
+        [...parts]
+            .map(([id, lines]) => [id, lines.join("\n")] as const)
+            .filter(([, text]) => text.trim() !== "")
+    );
 }

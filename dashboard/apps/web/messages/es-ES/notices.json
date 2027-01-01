@@ -311,7 +311,7 @@
         "conflict": "Este servidor responde ahora en {current}, pero {names} apunta a {contents}. Polaris no redirige un registro que no escribió: cámbialo tú si debe apuntar a este servidor.",
         "movedTitle": "La dirección pública es {to}",
         "movedBody": "La dirección pública de este servidor cambió de {from} a {to}. Sus registros DNS ya apuntan ahí, así que no hubo que cambiar nada.",
-        "noToken": "Este servidor responde ahora en {current}, pero Polaris no tiene token de Cloudflare para actualizar {domain}. Conecta uno en Integraciones y pulsa Comprobar en Admin -> Dominios.",
+        "noToken": "Este servidor responde ahora en {current}, pero Polaris no tiene cuenta de DNS para actualizar {domain}. Conecta una en Integraciones y pulsa Comprobar en Admin -> Dominios.",
         "unreachedTitle": "{domain} sigue con la dirección antigua",
         "unreachedBody": "Polaris apuntó los registros a {current}, pero los resolvedores públicos siguen respondiendo {seen} pasado el TTL. Admin -> Dominios muestra lo que tienen ahora los registros.",
         "cgnatTitle": "{domain} no puede recibir visitas por esta conexión",
@@ -639,7 +639,7 @@
         "offManualBody": "Se volvió a mano a la ruta directa y los registros DNS originales están de vuelta.",
         "offUnconfiguredBody": "Se apagó la ruta de respaldo, así que los registros DNS originales están de vuelta.",
         "namesLeftTitle": "Nombres DNS sin mover",
-        "namesLeftBody": "Cloudflare rechazó cambios en {names} durante un día, así que Polaris dejó de moverlos. Apúntalos a {address} en tu proveedor de DNS."
+        "namesLeftBody": "Se rechazaron los cambios en {names} durante un día, así que Polaris dejó de moverlos. Apúntalos a {address} en tu proveedor de DNS."
     },
     "lanAddress": {
         "movedTitle": "Polaris está ahora en {to}",
@@ -818,6 +818,44 @@
             "seconds": "{value, plural, one {# segundo} other {# segundos}}",
             "minutes": "{value, plural, one {# minuto} other {# minutos}}",
             "hours": "{value, plural, one {# hora} other {# horas}}"
+        }
+    },
+    "pageLoad": {
+        "title": "Las páginas de {service} cargan algo nuevo",
+        "body": "{count, plural, one {Antes no estaba {url}.} other {Antes no estaban {url} y otros.}}"
+    },
+    "registries": {
+        "refusedTitle": "{name} rechazó el acceso guardado",
+        "refusedBody": "Los despliegues que usen sus imágenes privadas fallarán. Pon un token nuevo.",
+        "expiringTitle": "{days, plural, =0 {El token de {name} caduca hoy} one {El token de {name} caduca en # día} other {El token de {name} caduca en # días}}",
+        "expiringBody": "Cámbialo antes o fallarán los despliegues que lo usan."
+    },
+    "weekly": {
+        "title": "La semana de tus servicios",
+        "deploys": "{count, plural, one {# despliegue} other {# despliegues}}, {before, plural, =0 {ninguno} other {#}} la semana anterior.",
+        "noDeploys": "No se desplegó nada.",
+        "failed": "{count, plural, one {Falló #} other {Fallaron #}}.",
+        "crashes": "{count, plural, one {Un servicio se paró una vez} other {Hubo # paradas de servicios}}.",
+        "jobs": "{count, plural, one {Falló # tarea programada} other {Fallaron # tareas programadas}}.",
+        "worst": "Revisa: {names}.",
+        "clean": "Todo fue bien."
+    },
+    "secondPerson": {
+        "askedTitle": "{name} necesita tu aprobación",
+        "approvedTitle": "Tu cambio se ha aprobado",
+        "rejectedTitle": "Tu cambio se ha rechazado",
+        "outdatedTitle": "Tu cambio no se aplicó: había cambiado desde entonces",
+        "failedTitle": "Tu cambio aprobado no se pudo aplicar",
+        "kinds": {
+            "signIn": "Rebajar las reglas de acceso",
+            "profile": "Rebajar el perfil de seguridad",
+            "sessions": "Aflojar los límites de sesiones",
+            "autoUpdate": "No actualizar automáticamente",
+            "fixes": "Retrasar las correcciones de seguridad",
+            "secondPerson": "Cambiar la regla del segundo administrador",
+            "promote": "Hacer administrador a {account}",
+            "demote": "Quitar a {account} como administrador",
+            "delete": "Eliminar la cuenta {account}"
         }
     }
 }

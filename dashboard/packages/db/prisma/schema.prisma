@@ -37,6 +37,7 @@ model User {
     placeFavorites    PlaceFavorite[]
     placeDeviceOrders PlaceDeviceOrder[]
     protectedSites    ProtectedSite[]
+    wafIpLists        WafIpList[]
     modelMarketPicks  ModelMarketPick[]
     remoteNetworkPaths RemoteNetworkPath[]
     remoteComputerRoutes RemoteComputerRoute[]
@@ -51,6 +52,7 @@ model User {
     polarGatewayProfiles PolarGatewayProfile[]
     polarGatewayKeys     PolarGatewayKey[]
     polarGatewayTokens   PolarGatewayToken[]
+    heldChanges       HeldChange[]
     polarToolUses     PolarToolUse[]
     agentLimitHits    AgentLimitHit[]
     translateHistory  TranslateHistory[]
@@ -357,6 +359,7 @@ model User {
     vpnProfiles         VpnProfile[]
     vpnProxyUsage       VpnProxyUsage[]
     apiKeys             ApiKey[]
+    ciRules DeployCiRule[]
     blockedDevices      BlockedDevice[]
     oauthGrants         OAuthGrant[]
     twoFactors          TwoFactor[]
@@ -514,6 +517,7 @@ model User {
     calendarProposals    CalendarProposal[]
     calendarPreference   CalendarPreference?
     drivePreference      DrivePreference?
+    logSearches          LogSearch[]
     chatPreference       ChatPreference?
     crmCompanies            CrmCompany[]     @relation("CrmCompanyShelf")
     crmAccountsOwned        CrmCompany[]     @relation("CrmCompanyAccountOwner")
@@ -1512,6 +1516,7 @@ model Role {
     isSystem    Boolean    @default(false)
     createdAt   DateTime   @default(now())
     users       UserRole[]
+    ssoRules    SsoGroupRule[]
 }
 
 model UserRole {
@@ -1519,6 +1524,8 @@ model UserRole {
     roleId String @db.Uuid
     user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
     role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+    ssoGrant SsoGrant?
 
     @@id([userId, roleId])
     @@index([roleId])
@@ -1999,8 +2006,12 @@ model ApiKey {
     clientHost        String?
     signedInIp        String?
     pinToAddress      Boolean?
+    // Set on the short-lived key a pipeline was given for its signed identity.
+    // Listed nowhere: the rule is what is shown, and removing it ends them.
+    ciRuleId          String?   @db.Uuid
     createdAt         DateTime  @default(now())
 
+    ciRule  DeployCiRule?       @relation(fields: [ciRuleId], references: [id], onDelete: Cascade)
     user    User                @relation(fields: [userId], references: [id], onDelete: Cascade)
     project Project?            @relation(fields: [projectId], references: [id], onDelete: Cascade)
     groups  ApiKeyAccessGroup[]
@@ -2012,9 +2023,68 @@ model ApiKey {
     tvPreference TvPreference?
     polarGateway PolarGatewayKey?
 
+    repeatables ApiKeyRequest[]
+
     @@index([userId])
     @@index([userId, kind])
     @@index([projectId])
+    @@index([ciRuleId, expiresAt])
+}
+
+/// A repository whose pipelines may deploy a project without a stored key: the job
+/// shows the identity its CI signed for it and gets a key that lasts minutes
+/// (lib/deploy/ci). The key acts as whoever made the rule, in this project only.
+model DeployCiRule {
+    id           String    @id @default(uuid(7)) @db.Uuid
+    projectId    String    @db.Uuid
+    userId       String    @db.Uuid
+    /// github | gitlab
+    provider     String
+    /// Who signs the identities, as they name themselves.
+    issuer       String
+    /// The server's address, `https://github.com`.
+    base         String
+    /// `owner/name`, lower-cased.
+    repository   String
+    /// The repository's own id, learned the first time it is used: a deleted
+    /// repository's name can be taken by somebody else, its id cannot.
+    repositoryId String?
+    /// Empty: any branch or tag.
+    branch       String    @default("")
+    /// The CI's own environment the job has to run in. Empty: any or none.
+    environment  String    @default("")
+    lastUsedAt   DateTime?
+    lastRef      String?
+    createdAt    DateTime  @default(now())
+
+    project Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+    user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+    keys    ApiKey[]
+
+    @@unique([projectId, base, repository, branch, environment])
+    @@index([userId])
+}
+
+/// A change asked for with an `Idempotency-Key`, and what it was answered, so the
+/// same request sent again is answered again rather than carried out twice. Kept a
+/// day (lib/deploy/api/once.ts).
+model ApiKeyRequest {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    keyId     String   @db.Uuid
+    /// SHA-256 of the header.
+    name      String
+    /// The method and address it was sent to.
+    target    String
+    /// Null while the first one is still being carried out.
+    status    Int?
+    /// Encrypted, as { c, n, k }.
+    answer    String?
+    createdAt DateTime @default(now())
+
+    key ApiKey @relation(fields: [keyId], references: [id], onDelete: Cascade)
+
+    @@unique([keyId, name])
+    @@index([createdAt])
 }
 
 // The one update a connected Polaris TV was last asked to install, from
@@ -4702,6 +4772,35 @@ model AuditLog {
     @@index([at])
 }
 
+// A change one administrator asked for that waits for a second one to approve it
+// (lib/second-person). `input` is what runs, exactly as asked; `before` is what
+// it started from, compared again at approval. Both are JSON and hold settings
+// or an account's id, never a secret.
+model HeldChange {
+    id            String    @id @default(uuid(7)) @db.Uuid
+    kind          String
+    input         String
+    before        String
+    // pending | approved | rejected | withdrawn | outdated | failed
+    status        String    @default("pending")
+    requestedById String    @db.Uuid
+    requestedBy   User      @relation(fields: [requestedById], references: [id], onDelete: Cascade)
+    // The account it is about, and its address as it was asked: deleting that
+    // account must not leave the request reading as being about nobody.
+    targetUserId  String?   @db.Uuid
+    targetLabel   String?
+    decidedById   String?   @db.Uuid
+    decidedAt     DateTime?
+    // Why an approved change did not go through.
+    error         String?
+    expiresAt     DateTime
+    createdAt     DateTime  @default(now())
+
+    @@index([status, createdAt])
+    @@index([requestedById, status])
+    @@index([createdAt])
+}
+
 // Where the audit chain was cut by retention.
 //
 // Retention deletes the oldest entries, and a chain whose first link points at a
@@ -4886,6 +4985,9 @@ model NotificationDestination {
     // The lowest severity this destination is sent: info | warning | danger.
     // A critical event goes whatever this says.
     minLevel        String    @default("info")
+    // The Deploy projects whose alerts it is sent, or none for all of them. An
+    // alert that is not about a project is sent whatever this says.
+    projectIds      String[]  @default([]) @db.Uuid
     enabled         Boolean   @default(true)
     // ok | error | untested - the result of the last send or test.
     status          String    @default("untested")
@@ -4926,6 +5028,26 @@ model NotificationDelivery {
     @@index([userId, createdAt])
 }
 
+// One name outside this network the dashboard has looked up in order to connect,
+// and whether an administrator cut it off. Who or what asked is not kept. A row
+// not seen for 90 days goes, unless it is cut off.
+model OutboundHost {
+    host      String    @id
+    firstAt   DateTime  @default(now())
+    lastAt    DateTime  @default(now())
+    blockedAt DateTime?
+
+    @@index([lastAt])
+}
+
+// When somebody was last sent the weekly summary of their services, so a restart or
+// a second runner never sends the same week twice. No relation: a row about an
+// account that is gone is dropped by the next pass.
+model WeeklySummary {
+    userId String   @id @db.Uuid
+    sentAt DateTime
+}
+
 // An endpoint of the account's own that is told, as signed JSON, whenever one of
 // the events it picked happens to that account. Unlike a NotificationDestination
 // this is for a program, not a person: the body is the raw event, signed with a
@@ -4936,7 +5058,10 @@ model NotificationDelivery {
 // switches the endpoint off and says why in disabledReason.
 model OutboundWebhook {
     id                  String    @id @default(uuid(7)) @db.Uuid
-    userId              String    @db.Uuid
+    // Null for a hook that belongs to a thing rather than a person (`subject`).
+    userId              String?   @db.Uuid
+    // "deploy.project:<id>": a project's own hook. Null for a person's.
+    subject             String?
     name                String
     urlHint             String
     encryptedUrl        Bytes
@@ -4963,10 +5088,11 @@ model OutboundWebhook {
     createdAt           DateTime  @default(now())
     updatedAt           DateTime  @updatedAt
 
-    user       User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+    user       User?                     @relation(fields: [userId], references: [id], onDelete: Cascade)
     deliveries OutboundWebhookDelivery[]
 
     @@index([userId])
+    @@index([subject])
     @@index([events], type: Gin)
 }
 
@@ -5464,6 +5590,32 @@ model GameServerPref {
     @@index([installedAppId])
 }
 
+// An account at a DNS host other than Cloudflare that Polaris writes records with,
+// connected by an administrator. `secret` is its key, sealed with the master key;
+// `error` is what the host said the last time it refused it.
+model DnsAccount {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    provider  String
+    label     String
+    secret    String
+    error     String?
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+}
+
+// The id a DNS record keeps after its value changed, at hosts that give records none
+// (Hetzner, Route 53): there a record is known by its value, so `currentId` is what
+// it would be called today and `recordId` what the rest of Polaris already calls it.
+model DnsRecordAlias {
+    zoneId    String
+    currentId String
+    recordId  String
+    updatedAt DateTime @updatedAt
+
+    @@id([zoneId, currentId])
+    @@index([zoneId, recordId])
+}
+
 // A DNS record Polaris wrote at the operator's provider for one game server - its
 // name's A record when no wildcard already covered it, and the SRV record that
 // carries a Java server's port.
@@ -5869,10 +6021,15 @@ model Project {
     members      ProjectMember[]
     webhooks     ProjectWebhook[]
     tokens       ApiKey[]
+    ciRules DeployCiRule[]
     telemetry    TelemetryProject[]
     promotions   EnvironmentPromotion[]
     automations  DeployAutomation[]
     logDrains    LogDrain[]
+    appFlags      AppFlag[]
+    // Whether its apps are handed a place to keep values and files.
+    appStore      Boolean   @default(false)
+    mailSender MailAppSender?
 
     @@unique([ownerId, slug])
     @@index([ownerId])
@@ -6008,9 +6165,13 @@ model RegistryCredential {
     encryptedPassword Bytes
     passwordNonce     Bytes
     passwordKeyId     String
-    // The last connection test and whether it signed in.
+    // The last connection test and whether it signed in. Polaris repeats it daily.
     lastTestedAt      DateTime?
     lastTestOk        Boolean?
+    // The day the token stops working, as its owner gave it, and when they were
+    // told it is near.
+    expiresAt         DateTime?
+    expiryWarnedAt    DateTime?
     createdAt         DateTime @default(now())
     updatedAt         DateTime @updatedAt
 
@@ -6019,6 +6180,8 @@ model RegistryCredential {
     @@index([ownerId, registry])
     @@index([ownerId])
     @@index([orgId])
+    @@index([lastTestedAt])
+    @@index([expiresAt])
 }
 
 model Environment {
@@ -6049,6 +6212,13 @@ model Environment {
     // as production on the default environment and as nothing elsewhere, so an
     // environment made before this keeps meaning what it meant.
     stage         String?
+    // Which key its apps read their feature flags with, and when it was last
+    // replaced: the one before still answers for a day.
+    flagKeyVersion   Int       @default(0)
+    flagKeyRotatedAt DateTime?
+    // The same, for the key they read and write their stored data with.
+    storeKeyVersion   Int       @default(0)
+    storeKeyRotatedAt DateTime?
     createdAt DateTime @default(now())
 
     project       Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -6056,6 +6226,8 @@ model Environment {
     external      ExternalService[]
     databases     ManagedDatabase[]
     stagedChanges StagedChange[]
+    storeEntries  AppStoreEntry[]
+    storeFiles    AppStoreFile[]
 
     @@unique([projectId, slug])
     @@index([projectId])
@@ -6216,9 +6388,16 @@ model Application {
     restartMaxRetries   Int       @default(10)
     // A shell command run once in the new release before it starts. Null runs none.
     preDeployCommand    String?
+    // JSON {sha, at, path, settings[]}: the `polaris.yaml` its last deploy read and
+    // which settings it decided (see lib/deploy/repo-config.ts). Null without one.
+    repoFile            String?
     // How long the replaced release goes on answering once the new one has the
     // traffic. Null is `CUTOVER_DRAIN_MS`.
     drainSeconds        Int?
+    // How closed its container is, as JSON (see lib/deploy/hardening-schema.ts):
+    // whether it may write outside its volumes, and whether an image that runs as
+    // root is refused. Null leaves both open.
+    hardening           String?
     // Whether it may be restarted to keep its server from going down when memory
     // runs out: "normal" | "first" (before any other) | "never".
     overloadPriority    String    @default("normal")
@@ -6243,6 +6422,7 @@ model Application {
     environment Environment  @relation(fields: [environmentId], references: [id], onDelete: Cascade)
     target      DeployTarget @relation(fields: [targetId], references: [id], onDelete: Cascade)
     domains     Domain[]
+    pageLoads   PageLoad[]
     volumes     Volume[]
     standby     ServerStandby?
     crons       ServiceCron[]
@@ -6318,6 +6498,8 @@ model ServiceCron {
     lastRunAt         DateTime?
     // succeeded | failed | timed_out, of the last finished run.
     lastStatus        String?
+    // Declared in the repository's `polaris.yaml`: changed there, not on the screen.
+    fromFile          Boolean   @default(false)
     createdById       String?   @db.Uuid
     createdAt         DateTime  @default(now())
     updatedAt         DateTime  @updatedAt
@@ -6408,6 +6590,70 @@ model RuntimeLogLine {
 
 // Where a project's log lines are also sent as they are kept: a log service, or
 // any address that takes them (see lib/deploy/log-drains.ts).
+// A feature flag of a project's apps, read by them while they run. The whole of
+// it is one JSON definition, every environment included (`app-flags.ts` in
+// @polaris/core), so a change is one write.
+model AppFlag {
+    id            String    @id @default(uuid(7)) @db.Uuid
+    projectId     String    @db.Uuid
+    key           String
+    description   String    @default("")
+    // Whether code in a browser may read it.
+    clientVisible Boolean   @default(false)
+    definition    String
+    // Decides who falls where in a percentage.
+    salt          String
+    // One more on every change, so two people changing it do not undo each other.
+    revision      Int       @default(0)
+    lastReadAt    DateTime?
+    createdAt     DateTime  @default(now())
+    updatedAt     DateTime  @updatedAt
+
+    project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+    @@unique([projectId, key])
+}
+
+// A value an app of an environment keeps by name (`lib/deploy/app-store`). The key
+// is compared byte by byte in the database, so a prefix is read off the index.
+model AppStoreEntry {
+    environmentId String    @db.Uuid
+    key           String
+    // JSON, as the app sent it.
+    value         String
+    size          Int
+    expiresAt     DateTime?
+    updatedAt     DateTime  @default(now())
+
+    environment Environment @relation(fields: [environmentId], references: [id], onDelete: Cascade)
+
+    @@id([environmentId, key])
+    @@index([expiresAt])
+}
+
+// A file an app of an environment keeps by name. One replaced or removed stays
+// without its environment until its bytes are gone too, and so does every file of
+// an environment that was deleted.
+model AppStoreFile {
+    id            String    @id @default(uuid(7)) @db.Uuid
+    environmentId String?   @db.Uuid
+    name          String
+    size          BigInt
+    contentType   String
+    // Anybody with its address may read it.
+    public        Boolean   @default(false)
+    // Null when the bytes are on this server rather than on a connected storage.
+    connectionId  String?   @db.Uuid
+    path          String
+    createdAt     DateTime  @default(now())
+    releasedAt    DateTime?
+
+    environment Environment? @relation(fields: [environmentId], references: [id], onDelete: SetNull)
+
+    @@unique([environmentId, name])
+    @@index([connectionId, path])
+}
+
 model LogDrain {
     id             String    @id @default(uuid(7)) @db.Uuid
     projectId      String    @db.Uuid
@@ -6786,6 +7032,9 @@ model Deployment {
     // releases, and when - recorded, never implied.
     securityOverrideById String?   @db.Uuid
     securityOverrideAt   DateTime?
+    // JSON list of the scheduled jobs this release's `polaris.yaml` declares, which
+    // become the service's once it serves. Null leaves the service's jobs alone.
+    fileJobs             String?
     commitSha      String?
     // Head commit message when known (auto-deploy webhook / resolved on deploy).
     commitMessage  String?
@@ -7027,6 +7276,26 @@ model VariableGroup {
     @@index([orgId])
 }
 
+// A set of services somebody saved to create again. `source` is sealed JSON: the
+// Compose file, or where one is in a repository. On a person's shelf, or an
+// organization's when `orgId` says so.
+model DeployTemplate {
+    id          String   @id @default(uuid(7)) @db.Uuid
+    ownerId     String   @db.Uuid
+    orgId       String?  @db.Uuid
+    name        String
+    description String   @default("")
+    source      Bytes
+    sourceNonce Bytes
+    sourceKeyId String
+    createdById String?  @db.Uuid
+    createdAt   DateTime @default(now())
+    updatedAt   DateTime @updatedAt
+
+    @@index([ownerId, name])
+    @@index([orgId, name])
+}
+
 // One service reading one group. `position` is the order the groups are
 // layered in: a higher position wins a key two linked groups share.
 model VariableGroupLink {
@@ -7099,6 +7368,9 @@ model WafRule {
     // not their contents: the pack's rules are expanded at the edge, so improving a
     // list ships as a release rather than a migration over everyone's saved rules.
     presets      String   @default("[]")
+    // Rate limits, sign-in limit, crawler policies, image protection and the rest, as one
+    // JSON object (see waf-protections.ts). Merged across scopes, only ever stricter.
+    protections  String   @default("{}")
     // Ordered custom rules as a JSON array (conditions -> block | allow), evaluated
     // first-match-wins after the IP lists.
     rules        String   @default("[]")
@@ -7300,6 +7572,63 @@ model DataConnection {
     @@index([sshHostId])
     @@index([sshJumpHostId])
 }
+/// Addresses kept under a name, so a firewall rule can point at the list instead of
+/// repeating it. Read by the edge from the same file its bans travel in.
+model WafIpList {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    ownerId   String   @db.Uuid
+    owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+    name      String
+    /// Addresses and ranges, as a JSON string array.
+    entries   String   @default("[]")
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    @@unique([ownerId, name])
+}
+
+/// A client certificate issued on a firewall scope, and what lets the edge tell it is
+/// still good. Its private key is handed over once and never kept.
+model WafClientCert {
+    id          String    @id @default(uuid(7)) @db.Uuid
+    /// The scope it opens (see `WafRule`). The global one has an empty id.
+    scopeType   String
+    scopeId     String    @default("")
+    name        String
+    /// SHA-256 of the certificate, lowercase hex.
+    fingerprint String    @unique
+    expiresAt   DateTime
+    revokedAt   DateTime?
+    createdAt   DateTime  @default(now())
+
+    @@index([scopeType, scopeId, createdAt])
+}
+
+/// A script or a host that a service's pages load from another site, as visitors'
+/// browsers report it to the edge.
+model PageLoad {
+    id            String      @id @default(uuid(7)) @db.Uuid
+    applicationId String      @db.Uuid
+    application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+    host          String
+    /// script | connection
+    kind          String
+    url           String
+    /// A page it was on.
+    page          String
+    /// How many different addresses it came from, up to three.
+    visitors      Int         @default(1)
+    firstSeenAt   DateTime
+    lastSeenAt    DateTime
+    /// When it was taken as belonging there. Null is new.
+    knownAt       DateTime?
+    /// When the owner was told about it.
+    toldAt        DateTime?
+
+    @@unique([applicationId, host, kind, url])
+    @@index([lastSeenAt])
+}
+
 model WafIpFeed {
     /// Feed id ("tor").
     id        String   @id
@@ -7849,6 +8178,7 @@ model Organization {
     storages  StorageConnection[]
     // Files somebody offered the organization, waiting to be accepted.
     transfers DriveTransfer[]
+    ssoRules SsoGroupRule[]
 
     @@index([ownerId])
     @@index([createdAt, id])
@@ -8115,6 +8445,26 @@ model ManagedCertificate {
     @@index([ownerDomainId])
 }
 
+/// One time a wildcard certificate was asked for: what was done, step by step, and
+/// how it ended. Kept a year (lib/tls/certificate-orders.ts).
+model CertificateOrder {
+    id         String    @id @default(uuid(7)) @db.Uuid
+    /// Without the "*.".
+    domain     String
+    /// running | issued | failed
+    status     String    @default("running")
+    /// JSON array of { step, name, at }.
+    steps      String    @default("[]")
+    /// Why it failed, as the certificate authority or the DNS host said it.
+    detail     String?
+    /// Until when the certificate it gave is valid.
+    expiresAt  DateTime?
+    startedAt  DateTime  @default(now())
+    finishedAt DateTime?
+
+    @@index([startedAt])
+}
+
 // Somebody other than the owner on an organization's roster.
 //
 // Membership on its own reaches no work, exactly as being in a GitHub
@@ -8151,6 +8501,7 @@ model OrganizationMember {
     org         Organization          @relation(fields: [orgId], references: [id], onDelete: Cascade)
     user        User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
     permissions OrgMemberPermission[]
+    ssoGrant    SsoGrant?
 
     @@unique([orgId, userId])
     @@index([userId])
@@ -8235,6 +8586,7 @@ model Team {
     folderGrants  TaskFolderTeam[]
     projectGrants ProjectMember[]
     calendarShares CalendarShare[]
+    ssoRules      SsoGroupRule[]
 
     @@unique([orgId, slug])
     @@index([orgId])
@@ -8251,6 +8603,8 @@ model TeamMember {
 
     team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
     user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    ssoGrant SsoGrant?
 
     @@id([teamId, userId])
     @@index([userId])
@@ -9535,11 +9889,13 @@ model AnalyticsSite {
     events   AnalyticsEvent[]
     days     AnalyticsDay[]
     reports  AnalyticsReport[]
+    surveys  AnalyticsSurvey[]
     vitals   AnalyticsVital[]
     alerts   AnalyticsAlert[]
     shareLinks AnalyticsShareLink[]
     labRuns  AnalyticsLabRun[]
     annotations AnalyticsAnnotation[]
+    crawlerDays AnalyticsCrawlerDay[]
     rejections  AnalyticsRejection[]
     visitors    AnalyticsVisitor[]
     visitorMerges AnalyticsVisitorMerge[]
@@ -9547,6 +9903,9 @@ model AnalyticsSite {
     heatmapTargets AnalyticsHeatmapTarget[]
     heatmapPages   AnalyticsHeatmapPage[]
     replays        AnalyticsReplay[]
+    paymentSource  AnalyticsPaymentSource?
+    payments       AnalyticsPayment[]
+    recurringDays  AnalyticsRecurringDay[]
 
     /// How often Polaris audits the site's home page with Lighthouse: off | daily | weekly | monthly.
     labFrequency String    @default("off")
@@ -9567,6 +9926,62 @@ model AnalyticsSite {
 /// Everything that does not change mid-visit lives here rather than on every event,
 /// which is most of the interesting dimensions and the reason the event rows stay
 /// narrow.
+/// The Stripe account a site's payments are copied from, read with a restricted key.
+model AnalyticsPaymentSource {
+    siteId        String    @id @db.Uuid
+    encryptedKey  Bytes
+    keyNonce      Bytes
+    keyKeyId      String
+    /// The key's last characters, to tell one from another.
+    keyTail       String
+    live          Boolean
+    /// Also what tells a pass started on an earlier connection that it is over.
+    connectedAt   DateTime  @default(now())
+    lastSyncAt    DateTime?
+    /// The daily pass: late payments and subscriptions.
+    lastDeepAt    DateTime?
+    /// Why the last pass stopped, as one word; null when it went well.
+    problem       String?
+    /// The oldest payment read so far, until all of them are.
+    historyCursor String?
+    historyDone   Boolean   @default(false)
+
+    site AnalyticsSite @relation(fields: [siteId], references: [id], onDelete: Cascade)
+}
+
+/// One payment as Stripe has it now. `payerHash` is the payer's email hashed like
+/// TelemetryIssueUser.userHash; the address itself is not kept.
+model AnalyticsPayment {
+    siteId    String   @db.Uuid
+    id        String
+    at        DateTime
+    currency  String
+    amount    Decimal  @db.Decimal(24, 3)
+    refunded  Decimal  @default(0) @db.Decimal(24, 3)
+    payerHash String?
+
+    site AnalyticsSite @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+    @@id([siteId, id])
+    @@index([siteId, at])
+    @@index([siteId, payerHash])
+    @@index([at])
+}
+
+/// What a site's running subscriptions brought in a month, as counted that day.
+model AnalyticsRecurringDay {
+    siteId      String   @db.Uuid
+    day         DateTime @db.Date
+    currency    String
+    amount      Decimal  @db.Decimal(24, 3)
+    subscribers Int
+
+    site AnalyticsSite @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+    @@id([siteId, day, currency])
+    @@index([day])
+}
+
 model AnalyticsSession {
     id         String   @id
     siteId     String   @db.Uuid
@@ -9627,6 +10042,7 @@ model AnalyticsSession {
     site   AnalyticsSite    @relation(fields: [siteId], references: [id], onDelete: Cascade)
     visitor AnalyticsVisitor? @relation(fields: [visitorId], references: [id], onDelete: SetNull)
     events AnalyticsEvent[]
+    surveyAnswers AnalyticsSurveyAnswer[]
     vitals AnalyticsVital[]
 
     @@index([siteId, visitorId])
@@ -9936,6 +10352,29 @@ model AnalyticsDay {
     @@index([day, dimension])
 }
 
+/// What the crawlers of language models read on a site in one day. Sums from the edge's
+/// log: nothing about a request is kept but the page and which crawler it was.
+model AnalyticsCrawlerDay {
+    id      String   @id @default(uuid(7)) @db.Uuid
+    siteId  String   @db.Uuid
+    /// UTC midnight.
+    day     DateTime
+    /// The crawler, by the name it is recognized by.
+    agent   String
+    /// training | search | assistant | agent
+    kind    String
+    /// Without its query. Empty for the reads past the pages a day keeps apart.
+    path    String
+    reads   Int      @default(0)
+    /// Turned away: 401, 403 or 429.
+    blocked Int      @default(0)
+
+    site AnalyticsSite @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+    @@unique([siteId, day, agent, path])
+    @@index([day])
+}
+
 /// A question about one site, saved to be asked again: a funnel, a goal, a
 /// journey or a segment (a named set of filters). The definition is validated
 /// against its kind's schema in `@polaris/core` on every write and every read.
@@ -10063,10 +10502,51 @@ model AnalyticsShareLink {
     @@index([siteId])
 }
 
+/// A few questions a site asks its visitors in a corner of the page.
+model AnalyticsSurvey {
+    id          String   @id @default(uuid(7)) @db.Uuid
+    siteId      String   @db.Uuid
+    name        String
+    /// draft | live | closed
+    state       String   @default("draft")
+    /// JSON string: `surveyDefinitionSchema`.
+    definition  String
+    /// Times it was put in front of somebody, and closed without an answer.
+    shown       Int      @default(0)
+    dismissed   Int      @default(0)
+    createdById String?
+    createdAt   DateTime @default(now())
+    updatedAt   DateTime @updatedAt
+
+    site    AnalyticsSite           @relation(fields: [siteId], references: [id], onDelete: Cascade)
+    answers AnalyticsSurveyAnswer[]
+
+    @@index([siteId, state])
+}
+
+model AnalyticsSurveyAnswer {
+    /// Made up by the page, so the answers to later questions join the first.
+    id        String  @id @db.Uuid
+    surveyId  String  @db.Uuid
+    /// The visit it came in, while that is kept.
+    sessionId String?
+    at        DateTime
+    path      String
+    done      Boolean @default(false)
+    /// JSON string: question id to answer.
+    answers   String
+
+    survey  AnalyticsSurvey   @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+    session AnalyticsSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+    @@index([surveyId, at, id])
+    @@index([sessionId])
+}
+
 model AnalyticsReport {
     id          String   @id @default(uuid(7)) @db.Uuid
     siteId      String   @db.Uuid
-    /// funnel | goal | journey | segment
+    /// funnel | goal | journey | segment | experiment
     kind        String
     name        String
     /// JSON string, shaped by the kind.
@@ -15934,6 +16414,24 @@ model TelemetryProject {
     alertRules    TelemetryAlertRule[]
     alertFires    TelemetryAlertFire[]
     perfRoutes    TelemetryPerfRoute[]
+    traces        TelemetryTrace[]
+    metrics       TelemetryMetric[]
+    charts        TelemetryChart[]
+    sourceBundles TelemetrySourceBundle[]
+
+    // JSON arrays: see lib/telemetry/grouping-rules.ts.
+    fingerprintRules String @default("[]")
+    ownershipRules   String @default("[]")
+
+    // What is turned away before it is stored (lib/telemetry/inbound.ts), and
+    // how many events a calendar month takes. Null is no quota.
+    inboundFilters String           @default("{}")
+    monthlyQuota   Int?
+    tallies        TelemetryTally[]
+    sessionDays    TelemetrySessionDay[]
+    sessionUsers   TelemetrySessionUser[]
+    attachments    TelemetryAttachment[]
+    feedback       TelemetryFeedback[]
 
     @@unique([ownerId, slug])
     @@index([orgId])
@@ -15962,6 +16460,9 @@ model TelemetryIssue {
     lastSeen    DateTime  @default(now())
     // Which release it was last seen in, which is how "did the fix work" is
     // answered without reading the events.
+    // The release it was first seen in, which is what "new in this release"
+    // counts.
+    firstRelease String?
     lastRelease String?
     resolvedAt  DateTime?
     resolvedById String?  @db.Uuid
@@ -15988,7 +16489,11 @@ model TelemetryIssue {
     users      TelemetryIssueUser[]
     alertFires TelemetryAlertFire[]
     perfRoutes TelemetryPerfRoute[]
+    aliases    TelemetryIssueAlias[]
+    links      TelemetryIssueLink[]
 
+    @@index([projectId, firstRelease])
+    @@index([projectId, resolvedInRelease])
     @@unique([projectId, fingerprint])
     @@index([projectId, status, lastSeen])
     @@index([projectId, lastSeen])
@@ -16014,6 +16519,8 @@ model TelemetryIssueUser {
     issue TelemetryIssue @relation(fields: [issueId], references: [id], onDelete: Cascade)
 
     @@id([issueId, userHash])
+    // What one person ran into, for their page in Analytics.
+    @@index([userHash])
 }
 
 // An alert rule of a project, Sentry's "issue alert": when something happens to
@@ -16095,6 +16602,11 @@ model TelemetryEvent {
     userLabel   String?
     // The frames, breadcrumbs and tags, as JSON text.
     detail      String   @default("{}")
+    // The fingerprint it arrived with, which is what an unmerge sorts events
+    // back by. Null on events stored before merging existed.
+    fingerprint String?
+    // Who hit it, hashed, so a split-off issue can count its own people.
+    userHash    String?
     at          DateTime @default(now())
 
     project TelemetryProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -16225,6 +16737,124 @@ model TelemetryPerfBucket {
 
     @@unique([routeId, metric, grain, at])
     @@index([grain, at])
+}
+
+// One request across every service that reported a part of it. The row is what a list
+// sorts and searches; what it did is in its parts.
+model TelemetryTrace {
+    id          String   @id @default(uuid(7)) @db.Uuid
+    projectId   String   @db.Uuid
+    // 32 hex digits, minted by whoever started it.
+    traceId     String
+    // Named by where it began, once that part has arrived.
+    name        String
+    service     String   @default("")
+    rooted      Boolean  @default(false)
+    environment String?
+    release     String?
+    startedAt   DateTime
+    endedAt     DateTime
+    durationMs  Float
+    spanCount   Int      @default(0)
+    errorCount  Int      @default(0)
+
+    project TelemetryProject     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+    parts   TelemetryTracePart[]
+
+    @@unique([projectId, traceId])
+    @@index([projectId, startedAt])
+    @@index([projectId, durationMs])
+}
+
+// The spans of one report, as sent. A part per report rather than a row per span: a
+// trace is only ever read whole.
+model TelemetryTracePart {
+    id      String @id @default(uuid(7)) @db.Uuid
+    traceId String @db.Uuid
+    spans   Json
+
+    trace TelemetryTrace @relation(fields: [traceId], references: [id], onDelete: Cascade)
+
+    @@index([traceId])
+}
+
+// One metric an application reports: what it is called and what kind of number it is.
+model TelemetryMetric {
+    id          String   @id @default(uuid(7)) @db.Uuid
+    projectId   String   @db.Uuid
+    name        String
+    // gauge | sum | histogram
+    kind        String
+    unit        String   @default("")
+    description String   @default("")
+    // It had more sets of labels than are kept; the newest ones were turned away.
+    overflowed  Boolean  @default(false)
+    lastSeen    DateTime @default(now())
+
+    project TelemetryProject        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+    series  TelemetryMetricSeries[]
+
+    @@unique([projectId, name])
+    @@index([lastSeen])
+}
+
+// One set of labels of a metric. `streams` is the last total each process that counts
+// towards it sent, which the next one is subtracted from.
+model TelemetryMetricSeries {
+    id       String   @id @default(uuid(7)) @db.Uuid
+    metricId String   @db.Uuid
+    // A hash of the labels.
+    key      String
+    labels   Json     @default("{}")
+    streams  Json     @default("[]")
+    lastSeen DateTime @default(now())
+
+    metric TelemetryMetric        @relation(fields: [metricId], references: [id], onDelete: Cascade)
+    points TelemetryMetricPoint[]
+
+    @@unique([metricId, key])
+    @@index([lastSeen])
+}
+
+// What happened to one series in one minute (grain 1) or one hour (grain 60).
+model TelemetryMetricPoint {
+    seriesId String   @db.Uuid
+    grain    Int
+    at       DateTime
+    count    Float    @default(0)
+    sum      Float    @default(0)
+    min      Float?
+    max      Float?
+    // A histogram's values per bucket (see BUCKETS in lib/telemetry/metrics.ts).
+    hist     BigInt[]
+
+    series TelemetryMetricSeries @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+
+    @@id([seriesId, grain, at])
+    @@index([grain, at])
+}
+
+// A chart somebody kept, and the limit it warns about when it has one.
+model TelemetryChart {
+    id            String    @id @default(uuid(7)) @db.Uuid
+    projectId     String    @db.Uuid
+    name          String
+    // The heading it sits under.
+    board         String    @default("")
+    // ChartQuery (lib/telemetry/metric-charts.ts).
+    query         Json
+    // above | below, null when it warns about nothing.
+    alertWhen     String?
+    alertValue    Float?
+    alertMinutes  Int?
+    alertingSince DateTime?
+    createdById   String?   @db.Uuid
+    createdAt     DateTime  @default(now())
+
+    project TelemetryProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+    @@index([projectId, createdAt])
+    @@index([alertWhen, id])
 }
 
 // One slow transaction kept whole, so the route can show where the time went.
@@ -17339,6 +17969,14 @@ model MailServer {
     reportsError       String?
     // The email channel Polaris sends its own mail through it with.
     channelId     String?  @db.Uuid
+    // Which round of engine settings it has been put right with (see
+    // `lib/mail-server/engine-settings.ts`).
+    settingsRevision Int @default(0)
+    // The password of the mailbox applications' mail is handed over with, sealed.
+    // Null until something is first allowed to send.
+    appSecret      Bytes?
+    appSecretNonce Bytes?
+    appSecretKeyId String?
     // The last port probe and DNS scan, as JSON, so the screen opens on the
     // answer rather than a spinner.
     lastPorts     String   @default("")
@@ -17348,10 +17986,136 @@ model MailServer {
 
     rules   MailInboundRule[]
     reports MailDmarcReport[]
+    appSenders      MailAppSender[]
+    appMessages     MailAppMessage[]
+    appReceived MailAppReceived[]
+    appSuppressions MailAppSuppression[]
 
     @@index([ownerId])
     @@index([orgId])
     @@index([applicationId])
+}
+
+// A Deploy project whose services may send email through a mail server, as one
+// domain. Its services are handed the address and a signed key at each deploy.
+model MailAppSender {
+    id          String    @id @default(uuid(7)) @db.Uuid
+    serverId    String    @db.Uuid
+    projectId   String    @unique @db.Uuid
+    domain      String
+    trackOpens  Boolean   @default(false)
+    trackClicks Boolean   @default(false)
+    lastSentAt  DateTime?
+    // Addresses whose mail is the project's, and the sealed password of the mailbox
+    // on the engine that holds it.
+    receives         String[] @default([])
+    inboxSecret      Bytes?
+    inboxSecretNonce Bytes?
+    inboxSecretKeyId String?
+    createdAt   DateTime  @default(now())
+
+    server   MailServer       @relation(fields: [serverId], references: [id], onDelete: Cascade)
+    project  Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+    messages MailAppMessage[]
+    received MailAppReceived[]
+
+    @@index([serverId])
+}
+
+// One email an application sent. What it said is kept only while it waits for the
+// engine (`payload`, sealed); afterwards the row is the record that it went.
+model MailAppMessage {
+    id             String    @id @default(uuid(7)) @db.Uuid
+    serverId       String    @db.Uuid
+    // The project it came from, or null for one sent with an account's API key.
+    senderId       String?   @db.Uuid
+    // Whose credential it was, and the caller's own key for this message, hashed
+    // together: the same request again is the same email.
+    requestKey     String    @unique
+    fromAddress    String
+    fromName       String    @default("")
+    subject        String    @default("")
+    // sending | waiting | sent | delayed | delivered | bounced | complained | failed
+    status         String    @default("sending")
+    error          String?
+    payload        Bytes?
+    payloadNonce   Bytes?
+    payloadKeyId   String?
+    attempts       Int       @default(0)
+    nextAttemptAt  DateTime?
+    opens          Int       @default(0)
+    openedAt       DateTime?
+    clicks         Int       @default(0)
+    clickedAt      DateTime?
+    createdAt      DateTime  @default(now())
+    updatedAt      DateTime  @updatedAt
+
+    server     MailServer         @relation(fields: [serverId], references: [id], onDelete: Cascade)
+    sender     MailAppSender?     @relation(fields: [senderId], references: [id], onDelete: SetNull)
+    recipients MailAppRecipient[]
+
+    @@index([serverId, id])
+    @@index([senderId, id])
+    @@index([nextAttemptAt])
+}
+
+// An email that arrived for a project. What it says stays in the mailbox on the
+// engine; this is what lists it and gives it an id of its own.
+model MailAppReceived {
+    id          String   @id @default(uuid(7)) @db.Uuid
+    serverId    String   @db.Uuid
+    senderId    String   @db.Uuid
+    // Its id in the mailbox.
+    engineId    String
+    toAddress   String
+    fromAddress String
+    fromName    String   @default("")
+    subject     String   @default("")
+    size        Int      @default(0)
+    attachments Boolean  @default(false)
+    spam        Boolean  @default(false)
+    receivedAt  DateTime
+    createdAt   DateTime @default(now())
+
+    server MailServer    @relation(fields: [serverId], references: [id], onDelete: Cascade)
+    sender MailAppSender @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+    @@unique([senderId, engineId])
+    @@index([serverId, id])
+    @@index([senderId, id])
+    @@index([createdAt])
+}
+
+model MailAppRecipient {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    messageId String   @db.Uuid
+    address   String
+    // to | cc | bcc
+    kind      String   @default("to")
+    // sending | sent | delayed | delivered | bounced | complained | skipped
+    status    String   @default("sending")
+    // What the receiving server answered.
+    detail    String?
+    updatedAt DateTime @updatedAt
+
+    message MailAppMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+    @@unique([messageId, address])
+}
+
+// An address applications' mail is no longer sent to: it does not exist, or the
+// person there reported the mail as spam.
+model MailAppSuppression {
+    serverId  String   @db.Uuid
+    address   String
+    // bounce | complaint | manual
+    reason    String
+    detail    String?
+    createdAt DateTime @default(now())
+
+    server MailServer @relation(fields: [serverId], references: [id], onDelete: Cascade)
+
+    @@id([serverId, address])
 }
 
 // A rule that turns a message arriving at the mail server into a Polaris
@@ -17878,6 +18642,21 @@ model DrivePreference {
     updatedAt DateTime @updatedAt
 
     user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// A log search somebody kept: words, levels and field values, a JSON document read
+// through a schema (`lib/log-explore`). Offered on every log they open.
+model LogSearch {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    userId    String   @db.Uuid
+    name      String
+    search    Json
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@unique([userId, name])
 }
 
 /// An alarm in Calendar's Time area: a wall time that rings in one zone, once
@@ -18829,6 +19608,13 @@ model StatusCheck {
     lastBeatAt      DateTime?
     beatDown        Boolean   @default(false)
     armedAt         DateTime  @default(now())
+    // push: a cron schedule and its time zone; empty expects every intervalSec.
+    cron            String    @default("")
+    timeZone        String    @default("UTC")
+    // push: set between a run's start and its finish.
+    runStartedAt    DateTime?
+    // push: the last expected time written down as missed.
+    missedFor       DateTime?
     // Failed runs in a row before the down notification.
     failAfter       Int       @default(2)
     failStreak      Int       @default(0)
@@ -18848,6 +19634,7 @@ model StatusCheck {
     samples StatusSample[]
     days    StatusDay[]
     outages MonitorOutage[]
+    runs    StatusRun[]
 
     @@index([enabled, nextRunAt])
     @@index([componentId])
@@ -18879,6 +19666,22 @@ model MonitorOutage {
 
     @@index([checkId, startedAt])
     @@index([endedAt])
+}
+
+// One run of a watched job (a push check): running | ok | failed | missed |
+// unfinished. A run that arrived past its time is also marked late.
+model StatusRun {
+    id         String   @id @default(uuid(7)) @db.Uuid
+    checkId    String   @db.Uuid
+    at         DateTime @default(now())
+    outcome    String
+    late       Boolean  @default(false)
+    durationMs Int?
+
+    check StatusCheck @relation(fields: [checkId], references: [id], onDelete: Cascade)
+
+    @@index([checkId, at])
+    @@index([at])
 }
 
 // One result of one check. Kept for a day; StatusDay keeps the history.
@@ -19386,8 +20189,63 @@ model SsoProvider {
     enforced       Boolean  @default(false)
     // The value the DNS TXT record has to carry to verify the domains.
     domainToken    String   @default("")
+    // JSON {at, groups}: the groups the last sign-in through it carried, which is
+    // what an administrator picks rules from.
+    lastGroups     String?
     createdAt      DateTime @default(now())
     updatedAt      DateTime @updatedAt
+
+    groupRules SsoGroupRule[]
+    grants     SsoGrant[]
+}
+
+// What being in one of an identity provider's groups gives. Either the
+// organization columns or `roleId` are set. In order: where two rules give a role
+// in the same organization, the first one decides it.
+model SsoGroupRule {
+    id         String  @id @default(uuid(7)) @db.Uuid
+    providerId String
+    group      String
+    position   Int
+    orgId      String? @db.Uuid
+    // The organization role's slug.
+    orgRole    String?
+    teamId     String? @db.Uuid
+    // A role in Polaris itself.
+    roleId     String? @db.Uuid
+
+    provider SsoProvider   @relation(fields: [providerId], references: [providerId], onDelete: Cascade)
+    org      Organization? @relation(fields: [orgId], references: [id], onDelete: Cascade)
+    team     Team?         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+    role     Role?         @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+    @@index([providerId, position])
+    @@index([orgId])
+    @@index([teamId])
+    @@index([roleId])
+}
+
+// One piece of access a rule gave somebody, which is what may be taken away again
+// when they leave the group. Access somebody was given by hand has no row here and
+// is never touched. Exactly one of `memberId`, `teamId` and `roleId` is set, and
+// the row goes with the access it stands for, whoever removes it.
+model SsoGrant {
+    id         String   @id @default(uuid(7)) @db.Uuid
+    providerId String
+    userId     String   @db.Uuid
+    memberId   String?  @unique @db.Uuid
+    teamId     String?  @db.Uuid
+    roleId     String?  @db.Uuid
+    createdAt  DateTime @default(now())
+
+    provider   SsoProvider         @relation(fields: [providerId], references: [providerId], onDelete: Cascade)
+    member     OrganizationMember? @relation(fields: [memberId], references: [id], onDelete: Cascade)
+    teamMember TeamMember?         @relation(fields: [teamId, userId], references: [teamId, userId], onDelete: Cascade)
+    userRole   UserRole?           @relation(fields: [userId, roleId], references: [userId, roleId], onDelete: Cascade)
+
+    @@unique([teamId, userId])
+    @@unique([userId, roleId])
+    @@index([providerId, userId])
 }
 
 // ---------------------------------------------------------------------------
@@ -24524,6 +25382,8 @@ model PolarGatewayProfile {
     // Monthly ceilings; null is no ceiling.
     monthlyTokens   Int?
     monthlyRequests Int?
+    // In US dollars, at the prices calls are recorded with.
+    monthlyUsd      Float?
     // The organization whose rules this is, set when somebody holding its
     // `polar.manage` made it on its shelf; null is the person's own.
     orgId           String?       @db.Uuid
@@ -25413,6 +26273,160 @@ model ResourceScope {
     updatedAt     DateTime @updatedAt
 
     @@unique([principalType, principalId, app])
+}
+
+// One upload of source maps, as sentry-cli or a bundler plugin sends it: a zip
+// kept on disk under POLARIS_DATA_DIR/telemetry-sources/<projectId>, with one row
+// here per file in it that can be looked up.
+model TelemetrySourceBundle {
+    id         String   @id @default(uuid(7)) @db.Uuid
+    projectId  String   @db.Uuid
+    // SHA-1 of the whole zip, as the client computed it: the same build uploaded
+    // twice is one bundle.
+    checksum   String
+    release    String?
+    dist       String?
+    size       Int
+    createdAt  DateTime @default(now())
+    // Moved forward when an event was read through it, at most once a day, so a
+    // build still in production is not pruned for being old.
+    lastUsedAt DateTime @default(now())
+
+    project TelemetryProject      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+    files   TelemetrySourceFile[]
+
+    @@unique([projectId, checksum])
+    @@index([projectId, release])
+}
+
+model TelemetrySourceFile {
+    id        String  @id @default(uuid(7)) @db.Uuid
+    bundleId  String  @db.Uuid
+    projectId String  @db.Uuid
+    // source_map | minified_source
+    kind      String
+    debugId   String?
+    // The address the build gave it, without scheme and host: "~/static/app.js".
+    url       String
+    // Its last segment, which is what a frame is first looked up by.
+    name      String
+    // For a built file, the address of the map it names.
+    mapUrl    String?
+    // Where it is inside the zip.
+    entry     String
+
+    bundle TelemetrySourceBundle @relation(fields: [bundleId], references: [id], onDelete: Cascade)
+
+    @@index([projectId, debugId])
+    @@index([projectId, name])
+    @@index([bundleId])
+}
+
+// A fingerprint merged into another issue: events carrying it are counted there
+// until somebody takes it apart again.
+model TelemetryIssueAlias {
+    projectId   String   @db.Uuid
+    fingerprint String
+    issueId     String   @db.Uuid
+    type        String   @default("")
+    title       String
+    culprit     String   @default("")
+    level       String   @default("error")
+    timesSeen   Int      @default(0)
+    firstSeen   DateTime
+    createdAt   DateTime @default(now())
+
+    issue TelemetryIssue @relation(fields: [issueId], references: [id], onDelete: Cascade)
+
+    @@id([projectId, fingerprint])
+    @@index([issueId])
+}
+
+// One project, one day, one outcome: accepted, or the reason it was dropped.
+model TelemetryTally {
+    projectId String   @db.Uuid
+    day       DateTime @db.Date
+    kind      String
+    count     Int      @default(0)
+
+    project TelemetryProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+    @@id([projectId, day, kind])
+}
+
+// Sessions of one release on one day: how many, and how many crashed.
+model TelemetrySessionDay {
+    projectId String   @db.Uuid
+    release   String
+    day       DateTime @db.Date
+    total     Int      @default(0)
+    crashed   Int      @default(0)
+
+    project TelemetryProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+    @@id([projectId, release, day])
+}
+
+// One person seen in a release, hashed, and whether it ever crashed on them.
+model TelemetrySessionUser {
+    projectId String   @db.Uuid
+    release   String
+    userHash  String
+    crashed   Boolean  @default(false)
+    at        DateTime @default(now())
+
+    project TelemetryProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+    @@id([projectId, release, userHash])
+    @@index([projectId, at])
+}
+
+// A file a client sent beside an event, on disk under
+// POLARIS_DATA_DIR/telemetry-attachments/<projectId>/<id>.
+model TelemetryAttachment {
+    id          String   @id @default(uuid(7)) @db.Uuid
+    projectId   String   @db.Uuid
+    // The event's own id, 32 hex characters.
+    eventId     String
+    name        String
+    contentType String   @default("")
+    size        Int
+    createdAt   DateTime @default(now())
+
+    project TelemetryProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+    @@index([projectId, eventId])
+    @@index([projectId, createdAt])
+}
+
+// What a person said happened.
+model TelemetryFeedback {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    projectId String   @db.Uuid
+    eventId   String?
+    name      String   @default("")
+    email     String   @default("")
+    message   String
+    createdAt DateTime @default(now())
+
+    project TelemetryProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+    @@index([projectId, eventId])
+    @@index([projectId, createdAt])
+}
+
+// A GitHub, GitLab or Gitea issue an error is tracked in.
+model TelemetryIssueLink {
+    id          String   @id @default(uuid(7)) @db.Uuid
+    projectId   String   @db.Uuid
+    issueId     String   @db.Uuid
+    url         String
+    createdById String?  @db.Uuid
+    createdAt   DateTime @default(now())
+
+    issue TelemetryIssue @relation(fields: [issueId], references: [id], onDelete: Cascade)
+
+    @@unique([issueId, url])
 }
 
 // The operator's Apple Developer account, used to sign the iPhone app for this

@@ -37,6 +37,7 @@ import { pruneTelemetry } from "@/lib/telemetry/store";
 import { pruneRiskDevices } from "@/lib/session-risk/prune";
 import { rescoreStoredSessions } from "@/lib/session-risk/engine";
 import { runPerformanceJob } from "@/lib/telemetry/performance-store";
+import { checkCharts } from "@/lib/telemetry/chart-store";
 import { runAutoscale } from "@/lib/deploy/autoscaler";
 import { appJobs } from "@/lib/app-extensions/registry";
 import { resumePurges } from "@/lib/backups/purge";
@@ -75,7 +76,8 @@ import { tickAppUpdates } from "@/lib/app-bundles/auto-update";
 import { pruneDriveInvites, restoreDriveInviteRemainders } from "@/lib/drive-invites";
 import { expireTransfers } from "@/lib/drive-transfer-service";
 import { sweepDisposableTransfers } from "@/lib/disposable-transfer-service";
-import { runMailServerPass } from "@/lib/mail-server/scheduled";
+import { runAppMailPass, runMailServerPass } from "@/lib/mail-server/scheduled";
+import { runAppStorePass } from "@/lib/deploy/app-store/pass";
 import { runVpnPass } from "@/lib/vpn/wireguard-service";
 import { runDesiredStatePass } from "@/lib/deploy/desired-state";
 import { accountsToSync, syncAccount } from "@/lib/mailbox/sync";
@@ -542,6 +544,14 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         }
     },
     {
+        key: "telemetry-metrics",
+        // A limit is over some minutes, so a minute's wait does not change what it says.
+        everyMs: MINUTE,
+        // Two passes at once would work out every limit twice and tell it once.
+        leaseMs: 5 * MINUTE,
+        run: () => checkCharts()
+    },
+    {
         key: "telemetry-performance",
         // Every ten minutes: a page that turned slow is an issue within the
         // quarter hour, and each pass reads only the routes that reported in
@@ -707,6 +717,25 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: runMailServerPass
     },
     {
+        key: "app-mail",
+        // Every minute, which is the soonest a message that could not leave is
+        // tried again. One indexed read when nothing is waiting.
+        everyMs: MINUTE,
+        // Leased, so a slow server is not asked by two passes at once. Each
+        // message is claimed on its own besides.
+        leaseMs: 10 * MINUTE,
+        run: runAppMailPass
+    },
+    {
+        key: "app-store",
+        // What deployed apps kept that ran out of time, and the bytes of files
+        // they replaced or removed. Neither can be read any more: this only gives
+        // the room back.
+        everyMs: 10 * MINUTE,
+        leaseMs: 15 * MINUTE,
+        run: runAppStorePass
+    },
+    {
         key: "vpn-nodes",
         // What each device used, and whoever ran out of allowance or time leaves
         // the node's peer list. Does nothing until a node exists.
@@ -825,7 +854,8 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // server takes llama.cpp the next time it loads a model, and Ollama
         // only while nothing is loaded.
         everyMs: 24 * HOUR,
-        leaseMs: 10 * MINUTE,
+        // Longer than the gap between passes, as every lease here is.
+        leaseMs: 25 * HOUR,
         run: async () => {
             const llama = await import("@/lib/polar/local-models/engine-service");
             const found = await llama.checkEngineReleases();
@@ -1000,6 +1030,44 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         everyMs: 30 * MINUTE,
         leaseMs: null,
         run: () => scanServiceUpdates()
+    },
+    {
+        key: "outbound-hosts",
+        // Every minute, in every runner and not leased: each process notes its own
+        // connections, and each has to learn which names were cut off.
+        everyMs: MINUTE,
+        leaseMs: null,
+        run: async () => (await import("@/lib/outbound/service")).recordOutbound()
+    },
+    {
+        key: "weekly-summary",
+        // Half-hourly: it only does anything on a Monday, and a large instance is
+        // told a few hundred people at a time.
+        everyMs: 30 * MINUTE,
+        // Leased, although each person's week is claimed on its own.
+        leaseMs: 60 * MINUTE,
+        run: async () => (await import("@/lib/deploy/weekly-summary")).sendWeeklySummaries()
+    },
+    {
+        key: "analytics-payments",
+        // Hourly: a passing look at each connected account, well inside what Stripe
+        // lets an account be read in a month.
+        everyMs: 60 * MINUTE,
+        // Leased, so an account is read once at a time.
+        leaseMs: 90 * MINUTE,
+        run: async () => (await import("@/lib/analytics-revenue/service")).syncAllPayments()
+    },
+    {
+        key: "registry-logins",
+        // Hourly, for logins last tried over a day ago and tokens about to expire, and
+        // for servers that do not have the Docker Hub mirror yet.
+        everyMs: 60 * MINUTE,
+        // Leased, so nobody is told twice about the same login.
+        leaseMs: 90 * MINUTE,
+        run: async () => ({
+            ...(await (await import("@/lib/registries/registry-health")).sweepRegistryLogins()),
+            mirrors: await (await import("@/lib/registries/mirror")).sweepMirror()
+        })
     },
     {
         key: "app-updates",

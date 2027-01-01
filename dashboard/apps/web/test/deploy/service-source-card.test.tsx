@@ -12,6 +12,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { describeServiceSource } from "@/lib/deploy/service-source";
 
+vi.mock("@/app/(app)/apps/deploy/repo-file-actions", () => ({
+    repoFileAction: async () => ({ error: "not here" })
+}));
 vi.mock("@/app/(app)/apps/deploy/source-actions", () => ({
     serviceSourceAction: vi.fn(async () => ({
         source: {

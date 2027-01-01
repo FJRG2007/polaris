@@ -89,6 +89,12 @@ describe("a server of one's own", () => {
         expect(saved.at(-1)?.credential).toHaveProperty("instance", "https://git.example.com");
     });
 
+    it("sends a Bitbucket token to Bitbucket, whatever address comes with it", async () => {
+        await connectTokenAction("bitbucket", "tok", "https://git.example.com");
+        expect(readAccount.mock.calls[0]?.[0]).toMatchObject({ kind: "bitbucket", base: "https://bitbucket.org" });
+        expect(saved[0]).toMatchObject({ credential: { token: "tok", instance: "https://bitbucket.org" } });
+    });
+
     it("says what went wrong, and saves nothing", async () => {
         const says = async (problem: Error) => {
             readAccount.mockRejectedValueOnce(problem);

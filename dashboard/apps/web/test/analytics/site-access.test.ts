@@ -87,7 +87,7 @@ vi.mock("@/lib/analytics-service", () => ({
 vi.mock("@/lib/analytics-recordings", () => ({
     resetSiteRecordings: vi.fn(async () => undefined)
 }));
-vi.mock("@/lib/analytics-annotations", () => ({ annotationsBetween: async () => [] }));
+vi.mock("@/lib/analytics-annotations", () => ({ annotationsBetween: async () => [], deploysBetween: async () => [] }));
 vi.mock("@/lib/analytics-reports", () => ({ ...reports, sessionWhere: () => ({}) }));
 vi.mock("@/lib/domain-edge", () => ({ dashboardHosts: async () => ["polaris.test"] }));
 vi.mock("@/lib/audit-service", () => ({ recordAudit: vi.fn() }));

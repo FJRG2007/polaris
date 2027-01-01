@@ -16,7 +16,7 @@ interface Rule {
     permanent: boolean;
 }
 
-const SECTIONS = ["", "/sites", "/traffic", "/trusted", "/bans", "/jails"] as const;
+const SECTIONS = ["", "/protections", "/lists", "/sites", "/traffic", "/trusted", "/bans", "/jails"] as const;
 
 describe("firewall redirects", () => {
     it("forward the old root and every sub-path, keeping the rest of the address", async () => {
@@ -60,6 +60,8 @@ describe("firewall navigation", () => {
         const rail = APP_SECTIONS.firewall ?? [];
         expect(rail.map(({ href }) => href)).toEqual(SECTIONS.map((section) => `/firewall${section}`));
         expect(rail.map(({ needs }) => needs)).toEqual([
+            undefined,
+            undefined,
             undefined,
             undefined,
             "system.manage",

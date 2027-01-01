@@ -33,7 +33,7 @@ import { useDisplayFormat } from "@/components/display-format";
 import { MeetingDetailsDialog } from "./meeting-details-dialog";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { useDebounced } from "@/app/(app)/telemetry/use-debounced";
+import { useDebounced } from "@/components/use-debounced";
 import { PeoplePicker, type PickedPerson } from "@/components/people-picker";
 import { RowActionsMenu, RowContextMenu, type RowAction } from "@/components/row-menu";
 import { EmailInvitesField, useInvitationText, withDraft } from "./meeting-invitation";

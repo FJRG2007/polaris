@@ -673,6 +673,7 @@ function ScheduleEditor({
                                                                 )
                                                             })
                                                         }
+                                                        placeholder={t("sessionLifecycle.scheduled.repo")}
                                                         searchPlaceholder={t("code.searchRepos")}
                                                         emptyText={t("code.noRepoMatch")}
                                                         aria-label={t("sessionLifecycle.scheduled.repo")}

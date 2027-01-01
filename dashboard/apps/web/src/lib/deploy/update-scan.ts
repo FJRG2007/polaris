@@ -10,14 +10,18 @@
  * it as the tag's digest the first time it sees that release: an image is pulled
  * from the tag at deploy time, so within one pass of a deploy the two agree. What
  * the scan can miss is an image published between a deploy and its first pass,
- * which the next publish corrects. A registry that wants credentials is reported
- * as not checked rather than as current.
+ * which the next publish corrects. A registry that cannot be read, with the login
+ * a deploy would use too, is reported as not checked rather than as current.
+ *
+ * A service may follow versions instead of one tag (`tagPattern`, such as `17.*`).
+ * It is then behind when a later version exists, and is moved to that tag.
  */
 
 import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { deployFreshness } from "./freshness";
-import { imageKey, readTagDigest } from "@/lib/registry";
+import { askRegistry, tagToMoveTo } from "./image-tags";
+import { imageKey, readImageTags, readTagDigest, type RegistryAuth } from "@/lib/registry";
 
 export const updateCheckSchema = z.object({
     deploymentId: z.string(),
@@ -28,6 +32,8 @@ export const updateCheckSchema = z.object({
     latest: z.string().nullable().default(null),
     /** The image reference, as the service names it. */
     image: z.string().nullable().default(null),
+    /** The image to move to, for a service that follows versions and is behind. */
+    next: z.string().nullable().default(null),
     behindBy: z.number().int().nonnegative().nullable().default(null),
     branch: z.string().nullable().default(null),
     compareUrl: z.string().nullable().default(null),
@@ -53,6 +59,7 @@ export function parseUpdateCheck(raw: string | null | undefined): UpdateCheck | 
 /** Whether a check says there is something newer to deploy. */
 export function hasUpdate(check: UpdateCheck | null): boolean {
     if (!check || check.error) return false;
+    if (check.next) return true;
     if (check.kind === "image") return Boolean(check.baseline && check.latest && check.baseline !== check.latest);
     return (check.behindBy ?? 0) > 0;
 }
@@ -83,10 +90,18 @@ export function imageRefOf(app: { sourceType: string; sourceConfig: string }): s
 
 /** The next check for one service, from the one before it. Exported for tests. */
 export async function checkService(
-    app: { id: string; sourceType: string; sourceConfig: string; currentDeploymentId: string },
+    app: {
+        id: string;
+        sourceType: string;
+        sourceConfig: string;
+        currentDeploymentId: string;
+        /** The versions it follows, when it is not just the one tag. */
+        follows?: string | null;
+    },
     previous: UpdateCheck | null,
     now: Date,
-    readDigest: (image: string, tag: string) => Promise<string | null> = readTagDigest
+    readDigest: (image: string, tag: string) => Promise<string | null> = readTagDigest,
+    readTags: (image: string) => Promise<string[]> = readImageTags
 ): Promise<UpdateCheck | null> {
     const base = { deploymentId: app.currentDeploymentId, checkedAt: now.toISOString() };
     const ref = imageRefOf(app);
@@ -95,6 +110,20 @@ export async function checkService(
         if (!split) return null;
         const prior = previous?.kind === "image" && previous.deploymentId === app.currentDeploymentId ? previous : null;
         try {
+            const newer = app.follows
+                ? tagToMoveTo(split.tag, await readTags(split.image), app.follows)
+                : null;
+            if (newer !== null) {
+                return updateCheckSchema.parse({
+                    ...base,
+                    kind: "image",
+                    image: ref,
+                    baseline: prior?.baseline ?? null,
+                    latest: prior?.latest ?? null,
+                    tried: prior?.tried ?? null,
+                    next: `${split.image}:${newer}`
+                });
+            }
             const latest = await readDigest(split.image, split.tag);
             return updateCheckSchema.parse({
                 ...base,
@@ -132,9 +161,16 @@ export async function checkService(
 /** Deploy the newer image for a service that asked for it. Answers the digest that was
  *  tried, or what it was when nothing was started. */
 async function followImage(
-    app: { id: string; updateImage: boolean; environment: { project: { ownerId: string } } },
-    check: UpdateCheck
+    app: {
+        id: string;
+        updateImage: boolean;
+        sourceConfig: string;
+        environment: { project: { ownerId: string } };
+    },
+    check: UpdateCheck,
+    readDigest: (image: string, tag: string) => Promise<string | null>
 ): Promise<string | null> {
+    if (app.updateImage && check.next) return moveToVersion(app, check, check.next, readDigest);
     if (!app.updateImage || check.kind !== "image" || !hasUpdate(check) || check.tried === check.latest)
         return check.tried;
     try {
@@ -149,6 +185,40 @@ async function followImage(
 }
 
 /**
+ * Put a service on a later version of its image and deploy it. The version it is
+ * on stays running if the new one does not start; its digest is then remembered as
+ * tried, so it is not started again and again.
+ */
+async function moveToVersion(
+    app: { id: string; sourceConfig: string; environment: { project: { ownerId: string } } },
+    check: UpdateCheck,
+    next: string,
+    readDigest: (image: string, tag: string) => Promise<string | null>
+): Promise<string | null> {
+    const moved = JSON.stringify({
+        ...(JSON.parse(app.sourceConfig) as Record<string, unknown>),
+        imageRef: next
+    });
+    // Only over what was read: a change somebody made meanwhile is theirs to keep.
+    const set = (from: string, to: string) =>
+        prisma.application.updateMany({
+            where: { id: app.id, sourceConfig: from },
+            data: { sourceConfig: to }
+        });
+    if ((await set(app.sourceConfig, moved)).count === 0) return check.tried;
+    try {
+        const { deployApplication } = await import("@/lib/deploy-service");
+        await deployApplication(app.id, app.environment.project.ownerId, null, { trigger: "image" });
+    } catch (error) {
+        console.warn(`polaris: ${app.id} could not move to ${next} yet:`, error);
+        await set(moved, app.sourceConfig);
+        return check.tried;
+    }
+    const split = splitImageRef(next);
+    return split ? await readDigest(split.image, split.tag).catch(() => check.tried) : check.tried;
+}
+
+/**
  * Check every running service, one after another, and store what was found.
  *
  * A registry is asked once per image and tag in a pass, however many services run
@@ -157,7 +227,8 @@ async function followImage(
  */
 export async function scanServiceUpdates(
     now = new Date(),
-    readDigest: (image: string, tag: string) => Promise<string | null> = readTagDigest
+    readDigest: (image: string, tag: string, login?: RegistryAuth) => Promise<string | null> = readTagDigest,
+    readTags: (image: string, login?: RegistryAuth) => Promise<string[]> = readImageTags
 ): Promise<{ checked: number; updates: number }> {
     const apps = await prisma.application.findMany({
         where: { currentDeploymentId: { not: null }, desiredState: "running" },
@@ -168,33 +239,47 @@ export async function scanServiceUpdates(
             currentDeploymentId: true,
             updateCheck: true,
             updateImage: true,
+            tagPattern: true,
             environment: { select: { project: { select: { ownerId: true } } } }
         }
     });
-    const asked = new Map<string, Promise<string | null>>();
-    const readOnce = (image: string, tag: string): Promise<string | null> => {
-        const key = imageKey(image, tag);
-        let answer = asked.get(key);
-        if (!answer) {
-            answer = readDigest(image, tag);
-            asked.set(key, answer);
-        }
+    const asked = new Map<string, Promise<unknown>>();
+    const once = <T>(key: string, ask: () => Promise<T>): Promise<T> => {
+        const answer = (asked.get(key) as Promise<T> | undefined) ?? ask();
+        asked.set(key, answer);
         return answer;
     };
+    // An answer a login gave is that login's, never another service's.
+    const as = (login?: RegistryAuth): string =>
+        login ? ` ${JSON.stringify([login.username, login.password])}` : "";
     let checked = 0;
     let updates = 0;
     for (const app of apps) {
         if (!app.currentDeploymentId) continue;
+        const reader = { id: app.id, ownerId: app.environment?.project.ownerId ?? "" };
+        const readOnce = (image: string, tag: string): Promise<string | null> =>
+            askRegistry(reader, image, (login) =>
+                once(`${imageKey(image, tag)}${as(login)}`, () => readDigest(image, tag, login))
+            );
+        const tagsOnce = (image: string): Promise<string[]> =>
+            askRegistry(reader, image, (login) =>
+                once(`tags ${imageKey(image, "")}${as(login)}`, () => readTags(image, login))
+            );
         const next = await checkService(
-            { ...app, currentDeploymentId: app.currentDeploymentId },
+            {
+                ...app,
+                currentDeploymentId: app.currentDeploymentId,
+                follows: app.updateImage ? app.tagPattern : null
+            },
             parseUpdateCheck(app.updateCheck),
             now,
-            readOnce
+            readOnce,
+            tagsOnce
         ).catch(() => null);
         if (!next) continue;
         checked += 1;
         if (hasUpdate(next)) updates += 1;
-        next.tried = await followImage(app, next);
+        next.tried = await followImage(app, next, readOnce);
         await prisma.application.update({ where: { id: app.id }, data: { updateCheck: JSON.stringify(next) } });
     }
     return { checked, updates };
@@ -210,5 +295,5 @@ export async function imageUpdateOf(applicationId: string): Promise<{ image: str
     if (!check || check.kind !== "image" || check.deploymentId !== app?.currentDeploymentId || !hasUpdate(check)) {
         return null;
     }
-    return { image: check.image ?? "", checkedAt: check.checkedAt };
+    return { image: check.next ?? check.image ?? "", checkedAt: check.checkedAt };
 }

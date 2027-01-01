@@ -10,6 +10,7 @@
  * reaches the caller.
  */
 
+import { once } from "./once";
 import { ZodError } from "zod";
 import type { DeployCaller } from "./surface";
 import { readCappedBody } from "@/lib/request-body";
@@ -93,12 +94,9 @@ export function deployRoute(operation: string, changes: boolean, handler: Handle
                 via: "api"
             };
             try {
-                return await handler({
-                    caller,
-                    request,
-                    url: new URL(request.url),
-                    params: await segment.params
-                });
+                const params = await segment.params;
+                const work = () => handler({ caller, request, url: new URL(request.url), params });
+                return changes ? await once(principal.keyId, request, work) : await work();
             } catch (caught) {
                 if (caught instanceof ZodError) {
                     const first = caught.issues[0];

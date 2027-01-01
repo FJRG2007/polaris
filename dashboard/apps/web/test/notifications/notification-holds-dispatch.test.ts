@@ -64,6 +64,7 @@ vi.mock("../../src/lib/notifications/destinations", () => ({
         name: "Ops",
         format: "discord",
         minLevel: floor,
+        projectIds: [],
         targetHint: "discord.com/api/...",
         target: "https://discord.com/api/webhooks/1/x"
     })
