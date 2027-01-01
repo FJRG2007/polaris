@@ -6111,6 +6111,8 @@
         "sleep": "Dormir ahora",
         "slept": "La sesión está dormida.",
         "sleepFailed": "No se pudo dormir la sesión. Reinténtalo.",
+        "fork": "Bifurcar sesión",
+        "forkFailed": "No se pudo bifurcar la sesión. Reinténtalo.",
         "mute": "Silenciar avisos",
         "unmute": "Reactivar avisos",
         "muted": "Avisos silenciados",

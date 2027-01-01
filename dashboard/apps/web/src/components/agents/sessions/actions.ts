@@ -504,7 +504,7 @@ async function signInRefusal(
  * new container. See `carryConversation`.
  */
 interface Carry {
-    readonly kind: "switch" | "restore";
+    readonly kind: "switch" | "restore" | "fork";
     readonly parent: handoffs.HandoffSource;
 }
 
@@ -524,7 +524,7 @@ async function carryConversation(
     try {
         await handoffs.copyHistory(carry.parent.id, session.id);
         if (prompted) return;
-        if (carry.kind === "restore" && (await runtime.reopensParentConversation(session))) return;
+        if (carry.kind !== "switch" && (await runtime.reopensParentConversation(session))) return;
         if (queued) {
             // The queue starts it with no prompt; the person tells it where
             // things stand, with the conversation above to read.
@@ -536,7 +536,7 @@ async function carryConversation(
             return;
         }
         const { note, bare, file } = await handoffs.handoffFor(carry.parent, {
-            kind: carry.kind,
+            kind: carry.kind === "fork" ? "switch" : carry.kind,
             targetCli: session.cli
         });
         after(() => runtime.deliverHandoff(session, note, file, bare));

@@ -13,6 +13,7 @@ import { agentCliById } from "@polaris/core";
 import { AgentLogo } from "@/components/logos";
 import type { PolarCodeRow } from "@/lib/polar/code";
 import { copyText } from "@/lib/context-menu/editing";
+import { forkSessionAction } from "@/components/agents/sessions/actions";
 import { sessionViewSubject } from "@/lib/notifications/view-subject";
 import { RelativeTime } from "@/components/relative-time";
 import type { TabTarget } from "@/lib/polar/workbench/layout";
@@ -36,6 +37,7 @@ import {
     Ellipsis,
     Link2,
     GitBranch,
+    GitFork,
     GitPullRequest,
     Mail,
     MailOpen,
@@ -121,6 +123,17 @@ export function SessionCard({
         }).catch(() => ({ error: t("bench.sleepFailed") }));
         toast.show({ title: answer.error ?? t("bench.slept") });
     };
+    const forking = useRef(false);
+    const fork = async () => {
+        if (forking.current) return;
+        forking.current = true;
+        const answer = await forkSessionAction(row.id, undefined, { carry: "fork" }).catch(
+            () => ({ id: undefined, error: t("bench.forkFailed") })
+        );
+        forking.current = false;
+        if (answer.id) onOpen({ kind: "session", sessionId: answer.id }, { title: row.title });
+        else toast.show({ title: answer.error ?? t("bench.forkFailed") });
+    };
     const menu = (
         Item: typeof ui.DropdownMenuItem | typeof ui.ContextMenuItem,
         Separator: typeof ui.DropdownMenuSeparator | typeof ui.ContextMenuSeparator
@@ -166,6 +179,12 @@ export function SessionCard({
                 <Link2 />
                 {t("bench.copyLink")}
             </Item>
+            {canManage && row.repo ? (
+                <Item onSelect={() => void fork()}>
+                    <GitFork />
+                    {t("bench.fork")}
+                </Item>
+            ) : null}
             {actions.move ? (
                 <>
                     <Item onSelect={() => actions.move!(row, -1)}>
