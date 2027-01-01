@@ -5974,6 +5974,15 @@
         }
     },
     "bench": {
+        "inbox": {
+            "title": "Te esperan",
+            "none": "Nada pendiente.",
+            "asks": "Pide",
+            "done": "Listo",
+            "clear": "Marcar lo acabado leído",
+            "undo": "Deshacer",
+            "unread": "{count} sin leer"
+        },
         "history": {
             "title": "Historial",
             "empty": "Aún no hay commits.",

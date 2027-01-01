@@ -48,6 +48,7 @@ import { BenchAgents } from "@/components/polar/agents-bench/bench-agents";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { DOCK_VIEWS, WorkbenchDock, type DockView } from "./dock";
 import { handTo, PolarPaneProvider, type PolarPane } from "./pane";
+import { attentionItems } from "@/lib/polar/workbench/attention";
 import { UnsavedDialog, useUnsavedGuard } from "./unsaved";
 import { WorkbenchPalette, type PaletteTarget } from "./palette";
 import { STRIP_BUTTON, TabStrip, type TabFace } from "./tab-strip";
@@ -1208,8 +1209,11 @@ export function PolarWorkbench({
                 <StatusBar
                     sessionId={session}
                     working={(rows ?? []).filter((row) => row.state === "working").length}
-                    asking={waitingRows.length}
-                    onAsking={openWaiting}
+                    attention={attentionItems(rows ?? [], unread)}
+                    onOpenAttention={(id, title) =>
+                        open({ kind: "session", sessionId: id }, { title })
+                    }
+                    onMark={markUnread}
                     onTerminal={codeOpen && (session || floats.length > 0) ? toggleFloat : null}
                     repo={(session && byRow.get(session)?.repo) || null}
                     onRun={codeOpen && session ? runSaved : null}
