@@ -517,7 +517,7 @@ jobs:
           export E2E_GITHUB_APP_KEY="$RUNNER_TEMP/github-app.pem"
           curl -fsS -o /dev/null http://127.0.0.1:4030/_gh/state
           export NODE_OPTIONS="--import $PWD/test/e2e/polar-code/stub/redirect.mjs"
-          npx vitest run --config test/e2e/polar-code/vitest.config.ts review.e2e
+          npx vitest run --config test/e2e/polar-code/vitest.config.ts review.e2e limits.e2e
 
       - name: Collect the session containers and hostd log
         if: always()
