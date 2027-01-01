@@ -25,6 +25,8 @@ const probing = process.env["POLARIS_NATIVE_PROBE"] === "1" && process.env["CI"]
 const here = path.dirname(url.fileURLToPath(import.meta.url));
 const TYPED = "hello polaris ñ €";
 
+// PowerShell is started hidden, and Windows hides the first window of a hidden
+// program whatever it asks: shown again, it is on screen.
 const FORM = String.raw`
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
 $form=New-Object Windows.Forms.Form
@@ -34,7 +36,7 @@ $button=New-Object Windows.Forms.Button;$button.Location='20,80';$button.Size='1
 $box.add_TextChanged({[Console]::Out.WriteLine('text:'+[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($box.Text)));[Console]::Out.Flush()})
 $button.add_Click({[Console]::Out.WriteLine('pressed');[Console]::Out.Flush()})
 $form.Controls.Add($box);$form.Controls.Add($button)
-$form.add_Shown({[Console]::Out.WriteLine('ready');[Console]::Out.Flush()})
+$form.add_Shown({$form.Hide();$form.Show();$form.Activate();[Console]::Out.WriteLine('ready');[Console]::Out.Flush()})
 [Windows.Forms.Application]::Run($form)
 `;
 
