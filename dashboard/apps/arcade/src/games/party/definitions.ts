@@ -6,6 +6,10 @@ import {
     PieChart,
     Contrast,
     Crown,
+    ArrowUpDown,
+    LoaderPinwheel,
+    PencilLine,
+    Vote,
     Castle,
     Bomb,
     Copy,
@@ -146,5 +150,37 @@ export const PARTY_GAMES: readonly GameDefinition[] = [
         solo: true,
         genres: ["strategy"],
         party: "mines"
+    },
+    {
+        id: "scribble-chain",
+        icon: PencilLine,
+        multiplayer: true,
+        solo: false,
+        genres: ["quiz"],
+        party: "telephone"
+    },
+    {
+        id: "party-wheel",
+        icon: LoaderPinwheel,
+        multiplayer: true,
+        solo: false,
+        genres: ["mini"],
+        party: "wheel"
+    },
+    {
+        id: "most-likely",
+        icon: Vote,
+        multiplayer: true,
+        solo: false,
+        genres: ["mini"],
+        party: "likely"
+    },
+    {
+        id: "higher-lower",
+        icon: ArrowUpDown,
+        multiplayer: true,
+        solo: true,
+        genres: ["mini", "cards"],
+        party: "hilo"
     }
 ];

@@ -9,6 +9,7 @@
  */
 
 import * as engine from "./engine";
+import { isExtraKind } from "./extra";
 import type { ColorWish } from "./colors";
 import { triviaBank } from "./trivia/bank";
 import * as progress from "../progress/round";
@@ -200,7 +201,7 @@ function wind(entry: Entry) {
     if (deadline === null) return;
     entry.clock = setTimeout(
         () => {
-            const next = engine.tick(entry.match, Date.now());
+            const next = engine.tick(entry.match, Date.now(), fair);
             if (next) advance(entry, next);
             wind(entry);
             broadcast(entry);
@@ -510,6 +511,8 @@ export function openMatch(options: {
     color?: ColorWish;
     /** The computer takes every other seat at once: one person's own match. */
     computer?: { level: Level; name: string };
+    /** A level of the Twin cards path, which the opener plays alone. */
+    level?: number;
     record?: MatchRecorder;
 }): { code: string; token: string; screen: string } | null {
     const owned = [...matches.values()].filter((each) => each.ownerId === options.ownerId);
@@ -538,6 +541,7 @@ export function openMatch(options: {
             quiz: options.quiz,
             rules: options.rules,
             drawColors: true,
+            level: options.level,
             turns: Boolean(options.names),
             bank:
                 options.kind === "trivia"
@@ -573,9 +577,13 @@ export function openMatch(options: {
             color: options.color
         });
         if (joined) {
+            const before = entry.match;
             entry.match = joined;
             entry.players.set(entry.hostToken, id);
             entry.people.set(id, options.ownerId);
+            // A table of one starts as its opener sits down, so its round does too
+            const seats = { accounts: entry.people, computers: entry.computers };
+            entry.round = progress.follow(null, before, joined, seats, Date.now()).round;
         }
     }
     matches.set(entry.code, entry);
@@ -660,6 +668,12 @@ export function actInMatch(
     if (!next) return "refused";
     if (action.type === "leave") walkOut(entry, actor.playerId, false);
     if (action.type === "kick") removed(entry, action.playerId);
+    // A save as somebody works changes nothing anybody else sees
+    if ((action.type === "tell" || action.type === "sketch") && !action.done) {
+        advance(entry, next);
+        touch(entry);
+        return "ok";
+    }
     update(entry, next);
     const freed =
         action.type === "kick" ? action.playerId : action.type === "leave" ? actor.playerId : null;
@@ -733,6 +747,8 @@ function seatComputer(
 ): boolean {
     if (!actor.host || engine.isAsking(entry.match.kind) || entry.match.phase !== "lobby")
         return false;
+    // The party games are played by people only
+    if (isExtraKind(entry.match.kind)) return false;
     // A race and a card table have room for several; the other games take one
     const { kind } = entry.match;
     if (entry.computers.size > 0 && !isRaceKind(kind) && kind !== "shed") return false;

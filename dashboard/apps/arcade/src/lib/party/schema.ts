@@ -2,7 +2,11 @@
  *  and every action a player or host can send. */
 
 import { z } from "zod";
+import { EXTRA_KINDS } from "./extra";
 import { BOARD_KINDS } from "./boards/types";
+import { WHEEL_MODES } from "./wheel/options";
+import { segmentsSchema } from "./wheel/segments";
+import { sentenceSchema, sketchSchema } from "./telephone/limits";
 import { RACE_KINDS } from "./race/types";
 import { MEMORY_POWERS } from "./memory/rules";
 import { MAX_SHIPS, SEA_SIZE, WEAPONS } from "./rules/sea";
@@ -18,7 +22,8 @@ export const PARTY_KINDS = [
     ...BOARD_KINDS,
     ...RACE_KINDS,
     "memory",
-    "mines"
+    "mines",
+    ...EXTRA_KINDS
 ] as const;
 export type PartyKind = (typeof PARTY_KINDS)[number];
 
@@ -212,6 +217,52 @@ export const actionSchema = z.discriminatedUnion("type", [
             type: z.literal("dig"),
             cell: z.number().int().min(0).max(719),
             do: z.enum(["open", "mark", "chord"])
+        })
+        .strict(),
+    /** A sentence of Scribble Chain: saved as typed, and handed in once done. */
+    z
+        .object({
+            type: z.literal("tell"),
+            step: z.number().int().min(0).max(15),
+            text: sentenceSchema,
+            done: z.boolean()
+        })
+        .strict(),
+    z
+        .object({
+            type: z.literal("sketch"),
+            step: z.number().int().min(0).max(15),
+            ops: sketchSchema,
+            done: z.boolean()
+        })
+        .strict(),
+    /** The host turns a page, or closes a vote or a round. */
+    z.object({ type: z.literal("advance"), at: z.number().int().min(0).max(999) }).strict(),
+    z
+        .object({
+            type: z.literal("like"),
+            book: z.number().int().min(0).max(15),
+            page: z.number().int().min(0).max(15)
+        })
+        .strict(),
+    z.object({ type: z.literal("favorite"), book: z.number().int().min(0).max(15) }).strict(),
+    z.object({ type: z.literal("open"), book: z.number().int().min(0).max(15) }).strict(),
+    z.object({ type: z.literal("vote"), player: z.string().min(1).max(64) }).strict(),
+    z
+        .object({
+            type: z.literal("guess"),
+            higher: z.boolean(),
+            /** The call being made, so a second press is not a second guess. */
+            at: z.number().int().min(0).max(999)
+        })
+        .strict(),
+    z.object({ type: z.literal("spin") }).strict(),
+    /** The host sets what is on the wheel. */
+    z
+        .object({
+            type: z.literal("wheel"),
+            segments: segmentsSchema,
+            mode: z.enum(WHEEL_MODES)
         })
         .strict(),
     z.object({ type: z.literal("chat"), text: chatTextSchema }).strict(),

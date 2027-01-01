@@ -106,7 +106,27 @@
         "firefly-maze": {
             "name": "Firefly Maze",
             "summary": "Gather the dew of a hedge maze while the toads hunt you. Alone, together or versus.",
-            "aliases": "pacman, pac, maze, chase, comecocos, laberinto, luciérnagas"
+            "aliases": "maze, chase, comecocos, laberinto, luciérnagas"
+        },
+        "scribble-chain": {
+            "name": "Scribble Chain",
+            "summary": "Write, draw and describe, then watch it drift.",
+            "aliases": "telephone, drawing, sketch, write draw describe, teléfono, telefono, dibujo"
+        },
+        "party-wheel": {
+            "name": "Party Wheel",
+            "summary": "Spin for a name, a dare or a question.",
+            "aliases": "wheel, spin, raffle, random picker, ruleta, sorteo"
+        },
+        "most-likely": {
+            "name": "Most Likely",
+            "summary": "Vote for who at the table fits the question.",
+            "aliases": "most likely to, voting, quién es más probable, quien es mas probable"
+        },
+        "higher-lower": {
+            "name": "Higher or Lower",
+            "summary": "Call the next card and keep your streak.",
+            "aliases": "higher lower, cards, mayor o menor, carta alta"
         }
     },
     "invite": "Invite to play",
@@ -292,6 +312,13 @@
         "quizzes": "Your quizzes",
         "newQuiz": "New quiz",
         "noQuizzes": "No quizzes yet. Create one to start playing.",
+        "readyMade": {
+            "title": "Ready-made quizzes",
+            "everything": "A bit of everything",
+            "categories": "Categories",
+            "count": "Questions",
+            "pick": "Pick at least one category."
+        },
         "questions": "Questions: {count}",
         "edit": "Edit",
         "delete": "Delete",
@@ -333,7 +360,8 @@
             "taken": "Somebody already has that name. Pick another.",
             "limited": "Too many tries. Wait a minute.",
             "refused": "That cannot be done right now.",
-            "failed": "It did not work. Try again."
+            "failed": "It did not work. Try again.",
+            "locked": "That level is still locked. Clear the one before it first."
         },
         "addComputer": "Add the computer",
         "howTo": "How to play",
@@ -357,7 +385,11 @@
             "goose": "The dice move your pawn. From a goose you jump to the next one and throw again. Bridges and dice carry you across, the inn, the well and the prison make you wait, the maze and death send you back. First to reach square 63 wins.",
             "shed": "Play a card matching the color or the mark on top, or a wild. Draw if you cannot. Call when you are down to your last card: whoever catches you first makes you draw two. The first with no cards wins the round and scores what the others hold.",
             "memory": "Turn two cards over. If they match, you keep them; if not, remember where they were. Most pairs wins, or in a race, the first to find them all.",
-            "mines": "Each number counts the mines touching its cell. Dig every other cell. Flag with the right button, a long press or F; press a number whose flags are all placed to open the rest around it."
+            "mines": "Each number counts the mines touching its cell. Dig every other cell. Flag with the right button, a long press or F; press a number whose flags are all placed to open the rest around it.",
+            "telephone": "For 3 to 16. Each writes a sentence, then the books go round: draw it, describe the drawing, and so on. Read them all, then vote.",
+            "wheel": "Put names, dares or numbers on the wheel and spin. A raffle removes each winner; elimination removes until one is left.",
+            "likely": "For 3 or more. Vote for who fits the question best. The most voted take a point.",
+            "hilo": "On your turn, say whether the next one is higher or lower. Each right call in a row is worth more."
         },
         "noTouch": "Ships cannot touch, not even at the corners.",
         "shipName": "Ship of {length} cells",
@@ -742,7 +774,7 @@
                 },
                 "shed": {
                     "match": {
-                        "text": "A card goes on top if it shares the color or the number. Play your Ruby 8.",
+                        "text": "Everyone starts with seven cards. A card goes on top if it shares the color or the number. Play your Ruby 8.",
                         "done": "That is it. Empty your hand before everyone else."
                     },
                     "draw": {
@@ -790,6 +822,34 @@
                     "chord": {
                         "text": "This 1 already has its flag. Press it to open around.",
                         "done": "That is a chord: it clears the rest at once."
+                    }
+                },
+                "telephone": {
+                    "write": {
+                        "text": "Write a sentence for the others to draw, then hand it in.",
+                        "done": "Your book now goes to the next player."
+                    },
+                    "like": {
+                        "text": "At the end every book is read. Like a page you enjoyed.",
+                        "done": "Then everyone votes for a favorite book."
+                    }
+                },
+                "wheel": {
+                    "spin": {
+                        "text": "Spin the wheel.",
+                        "done": "Change what is on it with Edit wheel."
+                    }
+                },
+                "likely": {
+                    "vote": {
+                        "text": "Read the question and vote for a player.",
+                        "done": "When all have voted, the most voted take a point."
+                    }
+                },
+                "hilo": {
+                    "guess": {
+                        "text": "Will the next card be higher? Press Higher.",
+                        "done": "Right calls in a row are worth more. A tie costs nothing."
                     }
                 }
             }
@@ -920,6 +980,26 @@
                     "noGuess": "Never needs a guess",
                     "questions": "Question marks",
                     "daily": "Daily field"
+                },
+                "telephone": {
+                    "writeSeconds": "Seconds to write",
+                    "drawSeconds": "Seconds to draw",
+                    "describeSeconds": "Seconds to describe"
+                },
+                "wheel": {
+                    "mode": "Game",
+                    "spinSeconds": "Spin seconds"
+                },
+                "likely": {
+                    "rounds": "Questions",
+                    "voteSeconds": "Seconds to vote",
+                    "selfVote": "Voting for yourself"
+                },
+                "hilo": {
+                    "deck": "Played with",
+                    "rounds": "Turns each",
+                    "players": "Players on this device",
+                    "turnSeconds": "Turn seconds, 0 for none"
                 }
             },
             "values": {
@@ -1093,6 +1173,19 @@
                     "lives": {
                         "one": "1",
                         "three": "3"
+                    }
+                },
+                "wheel": {
+                    "mode": {
+                        "classic": "Classic",
+                        "raffle": "Raffle",
+                        "elimination": "Elimination"
+                    }
+                },
+                "hilo": {
+                    "deck": {
+                        "cards": "Cards",
+                        "numbers": "Numbers"
                     }
                 }
             }
@@ -1283,6 +1376,23 @@
                     "16": "Blue star",
                     "17": "Blue cross"
                 }
+            },
+            "levels": {
+                "title": "Levels",
+                "hint": "Clear a level to open the next one.",
+                "level": "Level {level}",
+                "locked": "Clear level {previous} to open this one.",
+                "stars": "Stars: {count} of 3",
+                "pairs": "Pairs: {count}",
+                "moveLimit": "Move limit: {count}",
+                "timeLimit": "Time limit: {seconds} s",
+                "shuffles": "Cards move",
+                "movesLeft": "Moves left: {count}",
+                "timeLeft": "Time left {time}",
+                "shuffled": "The cards still face down have moved.",
+                "failed": "Level not cleared",
+                "next": "Next level",
+                "map": "All levels"
             }
         },
         "mines": {
@@ -1323,6 +1433,87 @@
                 "lime": "Lime",
                 "coral": "Coral"
             }
+        },
+        "language": "en",
+        "drawing": {
+            "canvas": "Drawing",
+            "tools": {
+                "pen": "Pen",
+                "fill": "Fill",
+                "eraser": "Eraser",
+                "undo": "Undo",
+                "clear": "Clear"
+            },
+            "size": "Pen size {number}",
+            "colors": {
+                "1": "Black",
+                "2": "Gray",
+                "3": "Red",
+                "4": "Orange",
+                "5": "Yellow",
+                "6": "Green",
+                "7": "Sky blue",
+                "8": "Blue",
+                "9": "Violet",
+                "10": "Pink",
+                "11": "Brown"
+            }
+        },
+        "telephone": {
+            "step": "Step {number} of {total}",
+            "write": "Write a sentence to draw",
+            "describe": "What is this drawing?",
+            "idea": "Give me an idea",
+            "done": "Done",
+            "sent": "Handed in",
+            "waiting": "Waiting for {names}",
+            "nothing": "(nothing)",
+            "book": "{name}'s book",
+            "books": "Books",
+            "like": "Like",
+            "favorite": "Which book was the best?",
+            "closeVote": "Close voting",
+            "final": "Most voted book",
+            "save": "Save as image"
+        },
+        "wheel": {
+            "disc": "Wheel",
+            "spin": "Spin",
+            "edit": "Edit wheel",
+            "out": "{name} is out",
+            "empty": "The wheel is empty. Edit it to go on.",
+            "history": "Results",
+            "label": "Slice {number}",
+            "weight": "Weight of slice {number}",
+            "add": "Add slice",
+            "apply": "Use this wheel",
+            "name": "Wheel name",
+            "save": "Save",
+            "saved": "Saved wheels",
+            "saveFailed": "The wheel could not be saved on this device.",
+            "presets": {
+                "names": "Names",
+                "dares": "Dares",
+                "questions": "Questions",
+                "numbers": "Numbers"
+            }
+        },
+        "likely": {
+            "round": "Question {number} of {total}",
+            "question": "Who is most likely to {what}?",
+            "voted": "{count} of {total} voted",
+            "final": "The most likely of all"
+        },
+        "hilo": {
+            "round": "Turn {number} of {total}",
+            "higher": "Higher",
+            "lower": "Lower",
+            "right": "{name} was right: +{points}",
+            "wrong": "{name} missed",
+            "late": "{name} ran out of time",
+            "tie": "A tie: nothing lost",
+            "streak": "Streak {count}",
+            "final": "Best calls"
         }
     },
     "controllers": {
@@ -1393,7 +1584,8 @@
         "quiz": "Quiz",
         "open-world": "Open world",
         "cards": "Cards",
-        "action": "Action"
+        "action": "Action",
+        "mini": "Mini games"
     },
     "progress": {
         "title": "Your progress",
@@ -1521,8 +1713,8 @@
             "eat": "Eat the specks to grow. You can swallow creatures that are clearly smaller than you.",
             "split": "Split to lunge at prey: half of you flies forward and rejoins later. Spit to feed others or push urchins.",
             "hazards": "Urchins burst big creatures into pieces. Whirlpools drain anyone who lingers in them.",
-            "gather": "You are a firefly. Gather every drop of dew to clear the hedge maze.",
-            "toads": "Toads hunt you, each in its own way: one chases, one cuts ahead, one guards, one wanders.",
+            "gather": "You are a firefly and never hover: you fly on until a hedge. Ask for a turn early and it is taken where the way opens. Gather every drop of dew.",
+            "toads": "Toads take turns guarding their corners and hunting: one chases, one cuts ahead, one closes from the other side, one shies away up close.",
             "flare": "A flare frightens the toads for a while, and you can send them back to the pond.",
             "together": "Gather together with others, or take a toad in versus. A star seed is worth extra points."
         },

@@ -14,7 +14,8 @@ export async function POST(
     { params }: { params: Promise<{ code: string }> }
 ): Promise<Response> {
     const code = codeSchema.safeParse((await params).code);
-    const body = await http.readBody(request, bodySchema);
+    // A finished drawing is the largest thing a player sends
+    const body = await http.readBody(request, bodySchema, 150_000);
     if (!code.success || !body) return http.refuse("invalid");
     const done = actInMatch(code.data, body.token, body.action);
     return done === "ok" ? http.answer({ ok: true }) : http.refuse(done);

@@ -90,7 +90,11 @@ export const SEAT_COLORS = {
     parchis: ["#facc15", "#ef4444"],
     goose: ["#facc15", "#3b82f6"],
     memory: SEAT_PALETTE,
-    mines: SEAT_PALETTE
+    mines: SEAT_PALETTE,
+    telephone: ["#f472b6", "#38bdf8"],
+    wheel: ["#facc15", "#f472b6"],
+    likely: ["#fb923c", "#a78bfa"],
+    hilo: ["#4ade80", "#f87171"]
 } as const;
 
 /** One color a ship of the fleet, in the order of `FLEET`. */
@@ -113,7 +117,11 @@ export const ACCENTS = {
     parchis: "#a16207",
     goose: "#166534",
     memory: "#6d28d9",
-    mines: "#0f766e"
+    mines: "#0f766e",
+    telephone: "#be185d",
+    wheel: "#7e22ce",
+    likely: "#c2410c",
+    hilo: "#047857"
 } as const;
 
 const AVATARS = [

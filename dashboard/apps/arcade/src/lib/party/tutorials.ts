@@ -16,6 +16,7 @@ import type { BankQuestion } from "./trivia/play";
 import type { Action, PartyKind, Quiz } from "./schema";
 import type { HouseRules } from "./rules/options";
 import { defaultRules } from "./house-rules";
+import { MINI_TUTORIALS } from "./tutorials-mini";
 
 export const LEARNER = { host: true, playerId: "0" } as const;
 const RIVAL = { host: false, playerId: "1" } as const;
@@ -154,7 +155,9 @@ const place: Action = { type: "place", ships: [...TUTORIAL_FLEET] };
 
 /** The sea after the rival has placed, before the learner does. */
 function placing(text: TutorialText, now: number): engine.Match {
-    return engine.act(seated("sea", text, now), RIVAL, place, now)!;
+    // The steps are set out shot for shot, each side in turn: a hit never shoots again here.
+    const rules = { ...defaultRules("sea"), hitAgain: false };
+    return engine.act(seated("sea", text, now, rules), RIVAL, place, now)!;
 }
 
 const shot = (cell: number, weapon: sea.Weapon = "shot"): Action => ({
@@ -318,6 +321,7 @@ const dig = (cell: number, what: "open" | "mark" | "chord"): Action => ({
 });
 
 export const TUTORIALS: Readonly<Partial<Record<PartyKind, readonly TutorialStep[]>>> = {
+    ...MINI_TUTORIALS,
     shed: CARD_TUTORIAL,
     three: [
         pick("mark", after("three", []), 4),

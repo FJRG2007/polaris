@@ -15,6 +15,7 @@ import { useGameInput } from "../../../../arcade/src/screens/party/use-game-inpu
 vi.mock("@polaris/app-host/client", () => ({
     hostUi: {
         confirmDialog: { useConfirm: () => [async () => true, null] },
+        i18nProvider: { useLocale: () => "en-US" },
         filePicker: { useChooseFiles: () => [async () => [], null] }
     }
 }));

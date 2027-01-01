@@ -3,9 +3,17 @@ import type { LiveKind } from "../lib/live/types";
 import type { PartyKind } from "../lib/party/schema";
 
 /** What kind of game it is, for the library's filters. */
-export type Genre = "board" | "strategy" | "quiz" | "cards" | "open-world" | "action";
+export type Genre = "board" | "strategy" | "quiz" | "cards" | "open-world" | "action" | "mini";
 
-export const GENRES: readonly Genre[] = ["board", "strategy", "quiz", "cards", "action", "open-world"];
+export const GENRES: readonly Genre[] = [
+    "board",
+    "strategy",
+    "quiz",
+    "cards",
+    "mini",
+    "action",
+    "open-world"
+];
 
 export interface GameDefinition {
     /** Its folder, its asset directory and its key in the messages. */
