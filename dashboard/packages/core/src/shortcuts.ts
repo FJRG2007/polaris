@@ -278,6 +278,7 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
         ["previousTab", "codeTabs", "polar.code", ["Alt+["]],
         ["switchTab", "codeTabs", "polar.code", ["Alt+q"]],
         ["goToTab", "codeTabs", "polar.code", [], ["Alt+1", "Alt+2", "Alt+3", "Alt+4", "Alt+5", "Alt+6", "Alt+7", "Alt+8", "Alt+9"]],
+        ["goToSession", "codeSessions", "polar.code", [], [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `Alt+Shift+${n}`)],
         ["splitRight", "codeTabs", "polar.code", ["Alt+\\"]],
         ["splitDown", "codeTabs", "polar.code", ["Alt+Shift+d"]],
         ["nextPane", "codeTabs", "polar.code", ["Alt+Shift+ArrowRight"]],

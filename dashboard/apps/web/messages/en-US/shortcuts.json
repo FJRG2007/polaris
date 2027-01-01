@@ -200,6 +200,7 @@
             "floatingTerminal": "Show or hide the floating terminal",
             "sourceControl": "Open source control",
             "switchTab": "Switch between recent tabs",
+            "goToSession": "Go to a session by its position",
             "goToTab": "Go to a tab by its position"
         },
         "notes": {

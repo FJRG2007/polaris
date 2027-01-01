@@ -615,6 +615,11 @@ export function PolarWorkbench({
             if (count < 2) return false;
             setSwitching((at) => ((at ?? 0) + 1) % count);
         },
+        "code.goToSession": (event) => {
+            const row = (rows ?? [])[Number(event.code.replace("Digit", "")) - 1];
+            if (!row) return false;
+            open({ kind: "session", sessionId: row.id }, { title: row.title });
+        },
         "code.goToTab": (event) => {
             const position = Number(event.code.replace("Digit", ""));
             if (!(position >= 1 && position <= 9)) return false;
