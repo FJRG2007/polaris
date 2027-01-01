@@ -78,8 +78,8 @@ export function ExtensionPreview() {
                 <div className="flex w-1/2 min-w-0 flex-col gap-2">
                     <Line className="w-16 bg-foreground/30" />
                     <span className="flex h-5 items-center justify-end rounded border border-primary/60 bg-field pe-0.5">
-                        {/* i18n-ignore the extension's mark */}
                         <span className="grid size-3.5 place-items-center rounded bg-[hsl(258_82%_62%)] text-[9px] font-semibold text-white">
+                            {/* i18n-ignore the extension's mark */}
                             P
                         </span>
                     </span>
