@@ -497,5 +497,17 @@ self.addEventListener("push", (event) => {
             }))
         }
     };
-    event.waitUntil(self.registration.showNotification(title, options));
+    event.waitUntil(
+        Promise.all([self.registration.showNotification(title, options), badgeIcon(notice.waiting)])
+    );
 });
+
+/** The count on the installed app's icon, kept right with every window closed.
+ *  Nothing where the browser has no badge, or the push carries no count. */
+function badgeIcon(waiting) {
+    const badging = self.navigator;
+    if (!badging || !badging.setAppBadge || !Number.isInteger(waiting) || waiting < 0)
+        return Promise.resolve();
+    const done = waiting > 0 ? badging.setAppBadge(waiting) : badging.clearAppBadge();
+    return done.catch(() => undefined);
+}
