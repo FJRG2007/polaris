@@ -6,7 +6,8 @@ vi.mock("@/lib/deploy/ports-hostd", () => ({ HostdPorts: vi.fn() }));
 vi.mock("@/lib/agents/agent-run-service", () => ({ markRunStarted: vi.fn() }));
 vi.mock("@/lib/github-service", () => ({
     cloneAuthHeader: vi.fn(),
-    githubAppInstallationToken: vi.fn()
+    githubAppInstallationToken: vi.fn(),
+    githubLinkCallbackUrl: vi.fn()
 }));
 
 const executor = await import("@/lib/agents/agent-server-executor");

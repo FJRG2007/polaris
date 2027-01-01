@@ -93,7 +93,7 @@ describe("AcpNormalizer", () => {
         expect(normalizer.draft()).toBeNull();
         say("agent_thought_chunk", "Again.");
         expect(normalizer.draft()).toEqual({ id: "thought:2", text: "Again." });
-        expect(normalizer.finish("end_turn")).toEqual([]);
+        expect(normalizer.finish("end_turn")).toMatchObject([{ kind: "thinking", body: "Again." }]);
         expect(normalizer.draft()).toBeNull();
     });
 

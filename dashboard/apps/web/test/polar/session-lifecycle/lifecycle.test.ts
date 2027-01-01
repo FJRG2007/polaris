@@ -137,7 +137,8 @@ describe("the Sessions screen's query", () => {
     it("is the person's own, active or archived", () => {
         expect(lifecycle.sessionListWhere("me", { view: "active", status: "all" })).toEqual({
             startedById: "me",
-            polarHiddenAt: null
+            polarHiddenAt: null,
+            contentDeletedAt: null
         });
         expect(lifecycle.sessionListWhere("me", { view: "archived", status: "all" })).toMatchObject(
             {

@@ -27,10 +27,17 @@ export interface ShellTabs {
 
 export const NO_SHELL_TABS: ShellTabs = { shells: [], active: "agent", next: 1 };
 
-/** One more shell, brought forward. Unchanged at the ceiling. */
+/** One more shell, brought forward; names and the one beside stay. Unchanged at the ceiling. */
 export function openShellTab(tabs: ShellTabs): ShellTabs {
     if (tabs.shells.length >= SHELL_TABS_MAX) return tabs;
-    return { shells: [...tabs.shells, tabs.next], active: tabs.next, next: tabs.next + 1 };
+    return {
+        ...tabs,
+        shells: [...tabs.shells, tabs.next],
+        active: tabs.next,
+        next: tabs.next + 1,
+        // A new shell is never opened behind an expanded pane.
+        ...(tabs.expanded === undefined ? null : { expanded: null })
+    };
 }
 
 /** A shell closed; the one before it comes forward when it was on screen. */
@@ -50,7 +57,7 @@ export function closeShellTab(tabs: ShellTabs, shell: number): ShellTabs {
 export function splitShellTab(tabs: ShellTabs, below = false): ShellTabs {
     const opened = openShellTab(tabs);
     if (opened === tabs) return tabs;
-    return { ...opened, active: tabs.active, beside: tabs.next, ...(below ? { below } : null) };
+    return { ...opened, active: tabs.active, beside: tabs.next, ...(below || tabs.below ? { below } : null) };
 }
 
 /** The longest name a shell's tab carries. */

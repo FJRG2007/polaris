@@ -59,21 +59,22 @@ beforeEach(() => {
 
 describe("ensurePolarThread", () => {
     it("makes a new temporary chat outside any project", async () => {
-        expect(await threads.ensurePolarThread("u1", ID, "hi", choice, ID, true)).toEqual({
+        expect(await threads.ensurePolarThread("u1", ID, "hi", choice, ID, true)).toMatchObject({
             temporary: true,
-            projectId: null
+            projectId: null,
+            created: true
         });
         expect(state.created[0]).toMatchObject({ data: { temporary: true, projectId: null } });
     });
 
     it("keeps the stored kind whatever the request says", async () => {
         state.existing = { userId: "u1", temporary: false };
-        expect(await threads.ensurePolarThread("u1", ID, "hi", choice, null, true)).toEqual({
+        expect(await threads.ensurePolarThread("u1", ID, "hi", choice, null, true)).toMatchObject({
             temporary: false,
             projectId: null
         });
         state.existing = { userId: "u1", temporary: true };
-        expect(await threads.ensurePolarThread("u1", ID, "hi", choice)).toEqual({
+        expect(await threads.ensurePolarThread("u1", ID, "hi", choice)).toMatchObject({
             temporary: true,
             projectId: null
         });
@@ -81,12 +82,12 @@ describe("ensurePolarThread", () => {
 
     it("returns the project a chat is in, which decides the memory notes it sees", async () => {
         state.existing = { userId: "u1", temporary: false, projectId: ID };
-        expect(await threads.ensurePolarThread("u1", ID, "hi", choice)).toEqual({
+        expect(await threads.ensurePolarThread("u1", ID, "hi", choice)).toMatchObject({
             temporary: false,
             projectId: ID
         });
         state.existing = null;
-        expect(await threads.ensurePolarThread("u1", ID, "hi", choice, ID)).toEqual({
+        expect(await threads.ensurePolarThread("u1", ID, "hi", choice, ID)).toMatchObject({
             temporary: false,
             projectId: ID
         });

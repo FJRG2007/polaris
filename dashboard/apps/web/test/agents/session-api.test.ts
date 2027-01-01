@@ -43,7 +43,7 @@ vi.mock("@/lib/agents/session-queue", () => ({ admitSession: mocks.admit }));
 vi.mock("@/lib/agents/session-finish", () => ({ startFinish: mocks.startFinish }));
 vi.mock("@/lib/agents/session-goal", () => ({ sessionGoal: mocks.goal }));
 vi.mock("@/lib/agents/pick-repo", () => ({ connectPickedRepo: mocks.connect }));
-vi.mock("@/lib/agents/environments/store", () => ({ environmentForStart: async () => null }));
+vi.mock("@/lib/agents/environments/store", () => ({ environmentForStart: async () => ({ id: null }) }));
 vi.mock("@/lib/polar/models", () => ({ polarCatalogue: mocks.polarModels, onComputer: (provider: string) => provider === "chatgpt-plan" || provider === "claude-subscription" }));
 vi.mock("@/lib/polar/access", () => ({ polarCredentialFor: mocks.credential }));
 vi.mock("@/lib/polar/agents/defaults", () => ({ agentDefaultsFor: mocks.defaults }));

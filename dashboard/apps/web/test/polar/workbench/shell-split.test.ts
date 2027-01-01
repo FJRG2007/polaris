@@ -26,6 +26,12 @@ describe("named and expanded panes", () => {
         expect(shells.renameShellTab(split, 9, "x")).toBe(split);
     });
 
+    it("keeps the names and the split when another shell is opened", () => {
+        const more = shells.openShellTab(shells.expandPane(shells.renameShellTab(split, 1, "server"), "agent"));
+        expect(more).toMatchObject({ names: { 1: "server" }, active: 2, beside: 1 });
+        expect(shells.shellPanes(more)).toEqual([2, 1]);
+    });
+
     it("shows one pane while it is expanded", () => {
         expect(shells.shellPanes(split)).toEqual(["agent", 1]);
         const wide = shells.expandPane(split, 1);
