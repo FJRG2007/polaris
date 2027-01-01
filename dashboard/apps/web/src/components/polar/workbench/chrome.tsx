@@ -29,7 +29,6 @@ import {
     KanbanSquare,
     Layers,
     LoaderCircle,
-    MessageCircleQuestion,
     Settings2,
     SquareTerminal,
     ListChecks
