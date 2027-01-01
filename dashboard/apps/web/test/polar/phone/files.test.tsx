@@ -28,7 +28,7 @@ beforeEach(() => {
             const input = JSON.parse(init!.body!).input;
             sent.push({ op: url.split("/").at(-1)!, input });
             if (url.endsWith("search"))
-                return answer({ ok: true, cut: false, files: [{ path: "src/x.ts", lines: [{ line: 3, text: "total" }] }] });
+                return answer({ ok: true, cut: false, files: [{ path: "src/x.ts", lines: [{ line: 3, before: "", match: "total", after: "" }] }] });
             return answer({ ok: true, version: "v2" });
         })
     );

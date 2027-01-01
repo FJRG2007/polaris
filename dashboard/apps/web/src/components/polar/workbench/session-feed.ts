@@ -7,6 +7,7 @@
  * is asking.
  */
 
+import { keptFetch } from "@/lib/polar/phone/kept";
 import { readPoll } from "@/lib/poll-fetch";
 import type { PolarCodeThread } from "@/lib/polar/code";
 import { useCallback, useSyncExternalStore } from "react";
@@ -52,7 +53,7 @@ function follow(sessionId: string, entry: Entry, scope: Parameters<typeof watchS
         entry.listeners.forEach((listener) => listener());
     };
     const read = () => {
-        readPoll<PolarCodeThread | null>("/api/polar/code/thread", { sessionId }, controller.signal)
+        readPoll<PolarCodeThread | null>("/api/polar/code/thread", { sessionId }, controller.signal, keptFetch)
             .then((thread) => tell({ thread, failed: false }))
             .catch(() => {
                 if (!controller.signal.aborted) tell({ ...entry.value, failed: true });

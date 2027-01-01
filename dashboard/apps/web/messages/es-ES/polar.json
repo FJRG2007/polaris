@@ -2751,7 +2751,15 @@
                 "late": "Pull request #{number} sin fusionar: no estaba listo tras un día."
             }
         },
-        "sentBy": "De {title}"
+        "sentBy": "De {title}",
+        "offline": {
+            "waiting": "Esperando red",
+            "failed": "No se ha enviado.",
+            "retry": "Reenviar",
+            "discard": "Descartar",
+            "unreadable": "No se pudo enviar.",
+            "unsure": "Quizá ya se envió. Mira la conversación antes de repetirlo."
+        }
     },
     "compare": {
         "open": "Preguntar a varios",

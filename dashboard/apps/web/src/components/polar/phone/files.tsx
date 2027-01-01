@@ -290,7 +290,7 @@ export function PhoneFiles({ sessionId, live, stamp }: { sessionId: string; live
                                         title={file.path}
                                         onClick={() => {
                                             if (file.lines[0])
-                                                drafts.askLine(drafts.fileKey(sessionId, file.path), file.lines[0].line);
+                                                drafts.goToLine(drafts.fileKey(sessionId, file.path), file.lines[0].line);
                                             setOpen(file.path);
                                         }}
                                         className="block min-h-11 w-full rounded-lg px-2 py-1.5 text-start active:bg-foreground/10"
@@ -298,7 +298,7 @@ export function PhoneFiles({ sessionId, live, stamp }: { sessionId: string; live
                                         <span className="block truncate text-sm" title={file.path}>{file.path}</span>
                                         {file.lines.slice(0, 3).map((line) => (
                                             <span key={line.line} className="block truncate font-mono text-xs text-muted-foreground">
-                                                {line.line}: {line.text}
+                                                {line.line}: {line.before}{line.match}{line.after}
                                             </span>
                                         ))}
                                     </button>

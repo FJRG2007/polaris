@@ -84,6 +84,7 @@ model User {
     polarPreference   PolarPreference?
     polarWorkbench    PolarWorkbench?
     polarItemMarks    PolarItemMark[]
+    polarSentKeys PolarSentKey[]
     polarSharesIn     PolarShareRecipient[]
     polarFeedback     PolarAnswerFeedback[]
     automations       Automation[]       @relation("AutomationShelf")
@@ -20831,6 +20832,17 @@ model PolarWorkbench {
 }
 
 /// Unread, snoozed or set aside: a person's own marks on a chat or session.
+/// One message sent with an id of its own, so sending it again does nothing.
+model PolarSentKey {
+    userId    String   @db.Uuid
+    user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+    key       String   @db.Uuid
+    done      Boolean  @default(false)
+    createdAt DateTime @default(now())
+
+    @@id([userId, key])
+}
+
 model PolarItemMark {
     userId       String    @db.Uuid
     user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)

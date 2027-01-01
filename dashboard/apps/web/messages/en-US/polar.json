@@ -2751,7 +2751,15 @@
                 "late": "Pull request #{number} isn't merged: it wasn't ready after a day."
             }
         },
-        "sentBy": "From {title}"
+        "sentBy": "From {title}",
+        "offline": {
+            "waiting": "Waiting for the network",
+            "failed": "It was not sent.",
+            "retry": "Send again",
+            "discard": "Discard",
+            "unreadable": "It could not be sent.",
+            "unsure": "It may already have been sent. Check the conversation before sending it again."
+        }
     },
     "compare": {
         "open": "Ask several models",
