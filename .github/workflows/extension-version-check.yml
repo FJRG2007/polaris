@@ -29,12 +29,56 @@ name: Extension version check
 
 on:
   pull_request:
+    # A draft waits: its jobs run once it is marked ready (docs/ci.md).
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "dashboard/apps/extension/**"
-      - "dashboard/packages/**"
-      - "crates/**"
+      # What the bundle is built from; the job checks this list against the real build graph.
+      - "dashboard/packages/core/package.json"
+      - "dashboard/packages/core/src/app-icon-season.ts"
+      - "dashboard/packages/core/src/browser-agent.ts"
+      - "dashboard/packages/core/src/client-surface.ts"
+      - "dashboard/packages/core/src/contrast.ts"
+      - "dashboard/packages/core/src/device-pairing.ts"
+      - "dashboard/packages/core/src/faces.ts"
+      - "dashboard/packages/core/src/geo.ts"
+      - "dashboard/packages/core/src/host-list.ts"
+      - "dashboard/packages/core/src/i18n/detect.ts"
+      - "dashboard/packages/core/src/i18n/locales.ts"
+      - "dashboard/packages/core/src/i18n/messages.ts"
+      - "dashboard/packages/core/src/identity-address.ts"
+      - "dashboard/packages/core/src/identity-person.ts"
+      - "dashboard/packages/core/src/instance-fallback.ts"
+      - "dashboard/packages/core/src/integrity-guard.ts"
+      - "dashboard/packages/core/src/integrity-paths.ts"
+      - "dashboard/packages/core/src/integrity.ts"
+      - "dashboard/packages/core/src/key-binding.ts"
+      - "dashboard/packages/core/src/launcher.ts"
+      - "dashboard/packages/core/src/password-generator.ts"
+      - "dashboard/packages/core/src/password-policy.ts"
+      - "dashboard/packages/core/src/password-safety.ts"
+      - "dashboard/packages/core/src/qr.ts"
+      - "dashboard/packages/core/src/search-text.ts"
+      - "dashboard/packages/core/src/seasons.ts"
+      - "dashboard/packages/core/src/site-host.ts"
+      - "dashboard/packages/core/src/vault-items.ts"
+      - "dashboard/packages/core/src/vault-uris.ts"
+      - "dashboard/packages/core/src/vault.ts"
+      - "dashboard/packages/core-rs/**"
+      - "dashboard/packages/vault-crypto/**"
+      - "dashboard/packages/ui/package.json"
+      - "dashboard/packages/ui/src/tailwind-preset.ts"
+      - "dashboard/packages/ui/src/components/dialog-surface.ts"
+      - "dashboard/packages/ui/src/components/input.tsx"
+      - "dashboard/packages/ui/src/lib/**"
+      - "dashboard/packages/ui/src/search/**"
+      - "dashboard/packages/ui/src/shortcuts/**"
+      - "dashboard/packages/ui/src/styles/**"
+      - "!dashboard/packages/*/test/**"
+      - "crates/polaris-core*/**"
       - "Cargo.lock"
       - ".github/scripts/extension-closure*"
+      - ".github/scripts/extension-paths.mjs"
       - ".github/scripts/lock-reaches*"
       - ".github/scripts/tunnel-inputs*"
       - ".github/workflows/extension-version-check.yml"
@@ -43,10 +87,52 @@ on:
     branches: [main]
     paths:
       - "dashboard/apps/extension/**"
-      - "dashboard/packages/**"
-      - "crates/**"
+      # What the bundle is built from; the job checks this list against the real build graph.
+      - "dashboard/packages/core/package.json"
+      - "dashboard/packages/core/src/app-icon-season.ts"
+      - "dashboard/packages/core/src/browser-agent.ts"
+      - "dashboard/packages/core/src/client-surface.ts"
+      - "dashboard/packages/core/src/contrast.ts"
+      - "dashboard/packages/core/src/device-pairing.ts"
+      - "dashboard/packages/core/src/faces.ts"
+      - "dashboard/packages/core/src/geo.ts"
+      - "dashboard/packages/core/src/host-list.ts"
+      - "dashboard/packages/core/src/i18n/detect.ts"
+      - "dashboard/packages/core/src/i18n/locales.ts"
+      - "dashboard/packages/core/src/i18n/messages.ts"
+      - "dashboard/packages/core/src/identity-address.ts"
+      - "dashboard/packages/core/src/identity-person.ts"
+      - "dashboard/packages/core/src/instance-fallback.ts"
+      - "dashboard/packages/core/src/integrity-guard.ts"
+      - "dashboard/packages/core/src/integrity-paths.ts"
+      - "dashboard/packages/core/src/integrity.ts"
+      - "dashboard/packages/core/src/key-binding.ts"
+      - "dashboard/packages/core/src/launcher.ts"
+      - "dashboard/packages/core/src/password-generator.ts"
+      - "dashboard/packages/core/src/password-policy.ts"
+      - "dashboard/packages/core/src/password-safety.ts"
+      - "dashboard/packages/core/src/qr.ts"
+      - "dashboard/packages/core/src/search-text.ts"
+      - "dashboard/packages/core/src/seasons.ts"
+      - "dashboard/packages/core/src/site-host.ts"
+      - "dashboard/packages/core/src/vault-items.ts"
+      - "dashboard/packages/core/src/vault-uris.ts"
+      - "dashboard/packages/core/src/vault.ts"
+      - "dashboard/packages/core-rs/**"
+      - "dashboard/packages/vault-crypto/**"
+      - "dashboard/packages/ui/package.json"
+      - "dashboard/packages/ui/src/tailwind-preset.ts"
+      - "dashboard/packages/ui/src/components/dialog-surface.ts"
+      - "dashboard/packages/ui/src/components/input.tsx"
+      - "dashboard/packages/ui/src/lib/**"
+      - "dashboard/packages/ui/src/search/**"
+      - "dashboard/packages/ui/src/shortcuts/**"
+      - "dashboard/packages/ui/src/styles/**"
+      - "!dashboard/packages/*/test/**"
+      - "crates/polaris-core*/**"
       - "Cargo.lock"
       - ".github/scripts/extension-closure*"
+      - ".github/scripts/extension-paths.mjs"
       - ".github/scripts/lock-reaches*"
       - ".github/scripts/tunnel-inputs*"
       - ".github/workflows/extension-version-check.yml"
@@ -63,6 +149,8 @@ concurrency:
 
 jobs:
   bumped:
+    # Nor after a merge: its pull request ran this already.
+    if: ${{ !github.event.pull_request.draft && !(github.event_name == 'push' && startsWith(github.event.head_commit.message, '🔧 chore(merge)') && contains(github.event.head_commit.message, '(#')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -115,6 +203,10 @@ jobs:
           # The graph before the change as well as after it: a change can take a
           # module out of the bundle as well as bring one in.
           git worktree add --quiet --detach "$RUNNER_TEMP/fork" "$FORK"
+          # A file the bundle started reading has to start this check from now on.
+          if node .github/scripts/extension-closure.mjs > "$RUNNER_TEMP/closure.txt"; then
+            node .github/scripts/extension-paths.mjs < "$RUNNER_TEMP/closure.txt"
+          fi
           if ! shipped="$(node .github/scripts/extension-closure.mjs shipped "$RUNNER_TEMP/fork" . < "$changed")"; then
             # A graph that cannot be read is no reason to let a change through
             # unversioned: count every source the bundle could come from.
