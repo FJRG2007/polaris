@@ -3,6 +3,7 @@
 /** The Pull requests page's actions: a page of open pull requests, review one
  *  now, and pause or resume its automatic reviews. */
 
+import { githubCredentialsForUser } from "@/lib/github-access";
 import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { revalidatePath } from "next/cache";
@@ -52,7 +53,13 @@ export async function listReviewPullsAction(
     const parsed = pullsQuerySchema.safeParse(input);
     if (!parsed.success) return { error: await say("request") };
     try {
-        const page = await listReviewPulls(user.id, await polarShelfOrg(user), parsed.data);
+        const page = await listReviewPulls(
+            user.id,
+            await polarShelfOrg(user),
+            parsed.data,
+            parsed.data.who === "anyone"
+                ? []
+                : (await githubCredentialsForUser(user.id)).map((each) => each.login));
         const t = await getTranslations("agents");
         return {
             ...page,

@@ -5460,7 +5460,19 @@
                 "anyFindings": "Any findings",
                 "openFindings": "With open findings",
                 "author": "Author",
-                "label": "Filters"
+                "label": "Filters",
+                "lifecycle": "Open or finished",
+                "who": "Whose",
+                "lifecycles": {
+                    "open": "Open",
+                    "merged": "Merged",
+                    "closed": "Closed"
+                },
+                "whom": {
+                    "anyone": "Anyone",
+                    "mine": "Mine",
+                    "toReview": "For me to review"
+                }
             },
             "more": "More actions for {title}",
             "moreActions": "More actions"

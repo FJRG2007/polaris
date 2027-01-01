@@ -5460,7 +5460,19 @@
                 "anyFindings": "Todo hallazgo",
                 "openFindings": "Con hallazgos abiertos",
                 "author": "Autor",
-                "label": "Filtros"
+                "label": "Filtros",
+                "lifecycle": "Abiertas o cerradas",
+                "who": "De quién",
+                "lifecycles": {
+                    "open": "Abiertas",
+                    "merged": "Fusionadas",
+                    "closed": "Cerradas"
+                },
+                "whom": {
+                    "anyone": "De cualquiera",
+                    "mine": "Mías",
+                    "toReview": "Me toca revisar"
+                }
             },
             "more": "Más acciones de {title}",
             "moreActions": "Más acciones"
