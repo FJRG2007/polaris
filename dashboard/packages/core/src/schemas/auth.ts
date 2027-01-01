@@ -242,3 +242,9 @@ export type AcceptInviteInput = z.infer<typeof acceptInviteSchema>;
 export type CreateInviteInput = z.infer<typeof createInviteSchema>;
 export type CreateRoleInput = z.infer<typeof createRoleSchema>;
 export type ClaimInviteInput = z.infer<typeof claimInviteSchema>;
+
+/** The address typed to have a sign-in code sent to the account's devices. */
+export const signInCodeEmailField = z.string().trim().toLowerCase().pipe(emailField);
+
+/** The waiting screen's own secret, which only it holds. */
+export const signInDeviceCodeField = z.string().min(1).max(256);

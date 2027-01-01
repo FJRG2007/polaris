@@ -200,7 +200,9 @@ export const qrSignInDecisionSchema = z.object({
     /** Chat end-to-end encryption (internal flag): the account key sealed for
      *  the browser being let in. Opaque to the server and ignored while the
      *  flag is off, and dropped rather than refusing the answer when malformed. */
-    keyTransfer: qrKeyTransferSchema.optional().catch(undefined)
+    keyTransfer: qrKeyTransferSchema.optional().catch(undefined),
+    /** The number picked, for a code that was sent to the account's devices. */
+    picked: z.number().int().min(10).max(99).optional()
 });
 
 export type QrSignInDecision = z.infer<typeof qrSignInDecisionSchema>;

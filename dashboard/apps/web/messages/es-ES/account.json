@@ -1622,7 +1622,9 @@
             "needsPin": "Permitir un inicio de sesión así requiere un PIN de desbloqueo rápido. <link>Configura uno en Seguridad</link> y vuelve a escanear el código.",
             "refuse": "Rechazar",
             "checking": "Comprobando...",
-            "allow": "Permitir"
+            "allow": "Permitir",
+            "place": "Lugar",
+            "number": "Número de la otra pantalla"
         },
         "history": {
             "title": "Códigos que has respondido",

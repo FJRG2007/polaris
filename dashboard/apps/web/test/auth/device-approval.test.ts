@@ -13,6 +13,7 @@ const limits = vi.hoisted(() => ({ spent: new Map<string, number>() }));
 const matches = (row: Row, where: Record<string, unknown>) =>
     Object.entries(where).every(([key, value]) => {
         if (value && typeof value === "object") {
+            if ("not" in value) return row[key] !== (value as { not: unknown }).not;
             if ("gt" in value) return (row[key] as Date) > (value as { gt: Date }).gt;
             if ("in" in value) return (value as { in: unknown[] }).in.includes(row[key]);
         }

@@ -11,7 +11,7 @@ import { getTranslations } from "@/lib/i18n/request";
 import { qrSignInDecisionSchema } from "@polaris/core";
 import { decideSignInCode } from "@/lib/qr-sign-in-service";
 
-export async function decideQrSignInAction(input: unknown): Promise<{ error?: string }> {
+export async function decideQrSignInAction(input: unknown): Promise<{ error?: string; ended?: true }> {
     const user = await requireUser();
     const parsed = qrSignInDecisionSchema.safeParse(input);
     if (!parsed.success) return { error: (await getTranslations("account"))("scan.errors.notACode") };

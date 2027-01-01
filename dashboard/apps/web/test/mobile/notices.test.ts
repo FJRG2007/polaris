@@ -52,6 +52,7 @@ vi.mock("@/lib/chat/meetings", () => ({
 }));
 vi.mock("@/lib/mobile/sign-in-approval", () => ({
     pendingApprovals: async () => [],
+    pendingCodeNotices: () => [],
     subscribeSignInApprovals: () => () => undefined
 }));
 vi.mock("@/lib/chat/toasts", () => ({

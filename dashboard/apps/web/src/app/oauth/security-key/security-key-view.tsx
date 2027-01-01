@@ -267,6 +267,7 @@ export function SecurityKeyView({
                             {other === "device" ? (
                                 <QrSignInPanel
                                     stacked
+                                    signedIn
                                     title={t("securityKey.device.title")}
                                     hint={t("securityKey.device.hint")}
                                 />

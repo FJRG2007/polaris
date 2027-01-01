@@ -56,6 +56,9 @@ import {
 } from "@polaris/auth";
 import { readerWords } from "@/lib/i18n/reader-words";
 import { sealedChatServed } from "@/lib/chat/e2ee/flag";
+import { codeNoticeKey } from "@/lib/device-code-notify";
+import { resolveCondition } from "@/lib/notification-service";
+import { matchChoices, pendingCodeApproval, settleCodeApproval } from "@/lib/mobile/sign-in-approval";
 import { qrKeyOfferSchema, qrKeyTransferSchema, type QrKeyTransfer } from "@polaris/core";
 
 /** How many codes one address may open before it is asked to slow down. Loose
@@ -108,6 +111,10 @@ export interface QrSignInRequest {
      *  ephemeral public key, base64url, for the answering device to seal the
      *  account key to. Absent while the flag is off. */
     readonly keyOffer?: string;
+    /** Sent to this account's devices: the numbers to pick the screen's from. */
+    readonly choices?: readonly number[];
+    /** Roughly where it is asking from, when the request was sent here. */
+    readonly place?: string;
 }
 
 /** What an approved poll hands the waiting browser besides its session, while
@@ -276,7 +283,10 @@ export async function describeSignInCode(
     // Where the sign-in is coming from is most of what this decision rests on, so
     // the address is resolved to a country here rather than shown as digits.
     const country = row.requestIp ? (await locate(row.requestIp)).countryCode : null;
+    const asked = await pendingCodeApproval(userId, userCode);
     return {
+        ...(asked ? { choices: matchChoices(asked.id, asked.matchNumber) } : {}),
+        ...(asked?.place ? { place: asked.place } : {}),
         userCode: row.userCode,
         device: describeDevice(
             row.requestUserAgent,
@@ -394,9 +404,13 @@ export async function decideSignInCode(
      *  the log entry, so both can say which device gave the answer. */
     bySessionId: string,
     decision: QrSignInDecision
-): Promise<{ error?: string }> {
+): Promise<{ error?: string; ended?: true }> {
     const request = await describeSignInCode(decision.userCode, userId);
     if (!request) return { error: (await readerWords("api"))("refusals.qrSignIn.codeInvalid") };
+    // A code sent to this account is only approved with the number its screen shows.
+    const asked = await pendingCodeApproval(userId, decision.userCode);
+    if (decision.approve && asked && decision.picked === undefined)
+        return { error: (await readerWords("api"))("refusals.qrSignIn.pickNumber") };
 
     if (decision.approve) {
         const throttle = await rateLimit(
@@ -435,6 +449,10 @@ export async function decideSignInCode(
         }
     }
 
+    // A wrong number refuses the sign-in outright: there is no second guess.
+    const mismatch = decision.approve && asked !== null && decision.picked !== asked.matchNumber;
+    const approve = decision.approve && !mismatch;
+
     const store = await headers();
     if (!(await claimDeviceCode(auth, decision.userCode, store))) {
         return { error: (await readerWords("api"))("refusals.qrSignIn.codeInvalid") };
@@ -450,19 +468,25 @@ export async function decideSignInCode(
         await clientUserAgentBrands(),
         await clientUserAgentPlatform()
     );
-    if (decision.approve)
+    if (approve)
         await noteSignInAuthorizer(userId, { sessionId: bySessionId, device: scanner });
     // The sealed account key goes on the row before the answer does, for the
     // same reason as the note above: the waiting browser's next poll spends it.
-    if (decision.approve)
+    if (approve)
         await storeKeyTransfer(decision.userCode, bySessionId, decision.keyTransfer, request);
 
-    const result = await decideDeviceCode(auth, decision.userCode, decision.approve, store);
+    const result = await decideDeviceCode(auth, decision.userCode, approve, store);
     if (result.error) return result;
+
+    if (asked) {
+        const outcome = mismatch ? "mismatch" : approve ? "approved" : "denied";
+        await settleCodeApproval(userId, asked.id, outcome, bySessionId);
+        await resolveCondition(codeNoticeKey(userId), { userIds: [userId] });
+    }
 
     await recordAudit({
         actorId: userId,
-        action: decision.approve ? QR_APPROVED : QR_DENIED,
+        action: approve ? QR_APPROVED : QR_DENIED,
         targetType: "device-code",
         targetId: decision.userCode,
         sessionId: bySessionId,
@@ -476,7 +500,15 @@ export async function decideSignInCode(
             scannedOn: scanner
         }
     });
-    return {};
+    if (!mismatch) return {};
+    await recordAudit({
+        actorId: userId,
+        action: "account.signin.code-mismatch",
+        targetType: "device-code",
+        targetId: decision.userCode,
+        sessionId: bySessionId
+    });
+    return { error: (await readerWords("api"))("refusals.qrSignIn.wrongNumber"), ended: true };
 }
 
 /**

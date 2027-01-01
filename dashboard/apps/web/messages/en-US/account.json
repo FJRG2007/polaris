@@ -1622,7 +1622,9 @@
             "needsPin": "Allowing a sign-in this way needs a quick unlock PIN. <link>Set one in Security</link>, then scan the code again.",
             "refuse": "Refuse",
             "checking": "Checking...",
-            "allow": "Allow"
+            "allow": "Allow",
+            "place": "Place",
+            "number": "Number on the sign-in screen"
         },
         "history": {
             "title": "Codes you have answered",

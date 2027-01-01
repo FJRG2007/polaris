@@ -59,6 +59,7 @@ vi.mock("next/headers", () => ({
 
 vi.mock("@polaris/db", () => ({
     prisma: {
+        signInApproval: { findFirst: async () => null },
         deviceCode: {
             findUnique: async ({ where }: { where: { userCode?: string; deviceCode?: string } }) =>
                 rows.find(
