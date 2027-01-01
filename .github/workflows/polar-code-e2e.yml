@@ -474,6 +474,30 @@ jobs:
         working-directory: dashboard/apps/web
         run: npx vitest run --config test/e2e/polar-code/vitest.config.ts sessions-other.e2e
 
+      # A task given once and left alone until it is merged
+      # (docs/polar-use-cases.md, section 1). Last, as it restarts the dashboard
+      # with GitHub and the model hosts moved to stubs; the GitHub stub serves
+      # the session machine's git through the certificate session-overlay.sh made.
+      - name: Run the night scenarios
+        if: ${{ !cancelled() && steps.dashboard.outcome == 'success' }}
+        working-directory: dashboard/apps/web
+        env:
+          E2E_PROVIDER_STUB: http://127.0.0.1:4020
+          E2E_PROVIDER_STUB_HOSTS: api.groq.com
+          E2E_PROVIDER_STUB_MAP: api.github.com=http://127.0.0.1:4030,api.anthropic.com=http://127.0.0.1:4010,api.openai.com=http://127.0.0.1:4010
+          POLARIS_PULL_FACTS_SWEEP_MS: "15000"
+        run: |
+          export E2E_GITHUB_DIR="$RUNNER_TEMP/github-stub"
+          export E2E_GITHUB_TLS_DIR="$RUNNER_TEMP/github-tls"
+          export E2E_GITHUB_APP_KEY="$RUNNER_TEMP/github-app.pem"
+          nohup node test/e2e/polar-code/stub/github-stub.mjs > "$E2E_ARTIFACTS_DIR/github-stub.log" 2>&1 &
+          for attempt in $(seq 1 30); do
+            curl -fsS -o /dev/null http://127.0.0.1:4030/_gh/state && break
+            sleep 1
+          done
+          export NODE_OPTIONS="--import $PWD/test/e2e/polar-code/stub/redirect.mjs"
+          npx vitest run --config test/e2e/polar-code/vitest.config.ts night.e2e
+
       - name: Collect the session containers and hostd log
         if: always()
         working-directory: .
