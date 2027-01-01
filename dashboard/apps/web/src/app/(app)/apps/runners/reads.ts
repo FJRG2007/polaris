@@ -1,0 +1,80 @@
+/**
+ * What the repository screens ask for again and again, answered by the routes
+ * under `/api/runners`. Every one takes a repository by name from the browser,
+ * so every one first finds it among the signed-in person's own pools.
+ */
+
+import { z } from "zod";
+import * as api from "@/lib/runners/actions-api";
+import { requirePermission } from "@/lib/session";
+import { listCiRepos } from "@/lib/runners/ci-repos";
+import { canWriteActions, findServedRepo } from "@/lib/runners/served-repos";
+import { fileGraph, type WorkflowGraph } from "@/lib/runners/workflow-graph";
+
+export const repoKey = z.string().max(140).regex(/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/);
+const id = z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER);
+const optional = <T extends z.ZodTypeAny>(schema: T) => z.preprocess((value) => value || undefined, schema.optional());
+
+export const runsQuery = z.object({
+    repo: repoKey,
+    workflow: optional(id),
+    branch: optional(z.string().max(255)),
+    event: optional(z.string().max(40).regex(/^[a-z_]+$/)),
+    status: optional(z.enum(["queued", "in_progress", "success", "failure", "cancelled", "skipped"])),
+    page: optional(z.coerce.number().int().min(1).max(1000))
+});
+export const runQuery = z.object({ repo: repoKey, run: id });
+export const jobQuery = z.object({ repo: repoKey, job: id });
+export const repoQuery = z.object({ repo: repoKey });
+export const graphQuery = z.object({ repo: repoKey, path: z.string().max(200) });
+
+async function served(key: string) {
+    const user = await requirePermission("system.manage");
+    return { user, repo: await findServedRepo(user.id, key) };
+}
+
+export async function readRuns({ repo: key, ...filter }: z.infer<typeof runsQuery>): Promise<api.Read<api.RunPage>> {
+    const { repo } = await served(key);
+    return repo ? api.listRuns(repo, filter) : { problem: "missing" };
+}
+
+/** Why the buttons of a run are off, or null when they are on. */
+export type Locked = "permission" | "notCi" | null;
+
+export interface RunDetail {
+    run: api.RunView;
+    jobs: api.JobView[];
+    graph: WorkflowGraph;
+    locked: Locked;
+}
+
+export async function readRun(input: z.infer<typeof runQuery>): Promise<api.Read<RunDetail>> {
+    const { user, repo } = await served(input.repo);
+    if (!repo) return { problem: "missing" };
+    const [run, jobs] = await Promise.all([api.getRun(repo, input.run), api.listJobs(repo, input.run)]);
+    if (!run.data) return { problem: run.problem };
+    if (!jobs.data) return { problem: jobs.problem };
+    const [graph, writable, ci] = await Promise.all([
+        api.graphOfRun(repo, run.data, jobs.data),
+        canWriteActions(repo.owner),
+        listCiRepos(user.id)
+    ]);
+    const locked: Locked = !ci.some((entry) => entry.key === input.repo) ? "notCi" : writable ? null : "permission";
+    return { data: { run: run.data, jobs: jobs.data, graph, locked }, problem: run.problem ?? jobs.problem };
+}
+
+export async function readWorkflows({ repo: key }: z.infer<typeof repoQuery>): Promise<api.Read<api.WorkflowView[]>> {
+    const { repo } = await served(key);
+    return repo ? api.listRepoWorkflows(repo) : { problem: "missing" };
+}
+
+export async function readWorkflowGraph(input: z.infer<typeof graphQuery>): Promise<api.Read<WorkflowGraph>> {
+    const { repo } = await served(input.repo);
+    const defs = repo ? await api.workflowJobs(repo, input.path) : null;
+    return defs ? { data: fileGraph(defs) } : { problem: "missing" };
+}
+
+export async function readLog(input: z.infer<typeof jobQuery>, keep?: number): Promise<api.Read<api.JobLog>> {
+    const { repo } = await served(input.repo);
+    return repo ? api.readJobLog(repo, input.job, keep) : { problem: "missing" };
+}
