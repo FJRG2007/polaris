@@ -250,7 +250,7 @@ const nextConfig = {
         // a session's preview and the addresses error reports are sent to: an SDK
         // posts to one ending in a slash, and on a server it follows no redirect.
         {
-            source: "/:path((?!api/agents/preview/|api/telemetry/api/).+)/",
+            source: "/:path((?!api/agents/preview/|api/agents/shared/|api/telemetry/api/).+)/",
             destination: "/:path",
             permanent: false
         },

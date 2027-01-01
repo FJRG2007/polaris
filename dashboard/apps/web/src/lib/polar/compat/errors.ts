@@ -213,8 +213,17 @@ export function refusalError(
         | "unknown_profile"
         | "no_tool_model"
         | "no_vision_model"
+        | "model_not_allowed"
+        | "spend_limit"
 ): CompatError {
     switch (refusal) {
+        case "model_not_allowed":
+            return compatError("permission_error", "Your organization does not allow this model for this account.");
+        case "spend_limit":
+            return compatError(
+                "rate_limit_error",
+                "The spending limit set by your organization is reached. Ask for more from Polar in Polaris."
+            );
         case "unknown_profile":
             return {
                 ...compatError(

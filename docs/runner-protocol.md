@@ -282,6 +282,26 @@ there, outside the fixed catalog above.
   is listed among the person's download targets with reason `update-desktop`
   instead of being offered a pull.
 
+### Loading models (`local-engine`)
+
+A runner that lists `local-engine` also takes, on `local.install`:
+
+- `load {tag, settings, llama?}`: keep `settings` (`engine` `auto`, `ollama`
+  or `llamacpp`, `contextLength?`, `gpuLayers?`, `keepAliveMinutes?` with 0
+  meaning until unloaded) and load the model. `llama` is the llama.cpp release
+  offered: `{build, slowerThan, variants[] {device, files[] {name, sha256}}}`.
+  No address travels: the desktop builds it under the official releases and
+  accepts only the file names it expects for itself (`llamaCandidates`).
+- `unload {tag}` and `stop-engine` (every model, llama.cpp and the Ollama
+  Polaris runs; a load or a turn starts them again).
+
+`capabilities.localEngine` answers: `stopped`, `loaded[]` (tag, engine, why,
+memory, context), `llama {build?, bad[]}`, `loading?`, `settings[]` and
+`speeds[]` (measured on each load). llama.cpp runs the same weights file
+Ollama keeps, on loopback, with a random key. A newer build is kept only when
+it loads the model and is not slower than `slowerThan` of the last one. A
+runner without the feature is never sent any of these.
+
 ## How it runs inside Polaris
 
 - `apps/web/ws-server.mjs` routes upgrades by path: `/api/deploy/ws` for

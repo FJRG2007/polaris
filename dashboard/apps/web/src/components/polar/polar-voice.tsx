@@ -94,8 +94,11 @@ export function DictationButton({
     transcriber = null,
     onTranscriber,
     onText,
-    onNotice
+    onNotice,
+    always = false
 }: {
+    /** Offered on a phone too, beside what its keyboard dictates. */
+    always?: boolean;
     available: boolean;
     disabled?: boolean;
     /** Why it cannot be used right now, said on hover and focus. */
@@ -133,7 +136,7 @@ export function DictationButton({
 
     // The phone's keyboard dictates (`useKeyboardDictates`); a recording already
     // under way is still shown, so it can be finished.
-    if (keyboardDictates && !recorder.recording && !transcribing) return null;
+    if (keyboardDictates && !always && !recorder.recording && !transcribing) return null;
 
     if (recorder.recording) {
         return (

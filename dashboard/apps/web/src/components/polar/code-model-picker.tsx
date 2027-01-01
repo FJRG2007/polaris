@@ -10,6 +10,7 @@
  * `resolveCodeEngine`'s business; no tool is named here.
  */
 
+import { LimitsLeft } from "@/components/polar/access/limits-left";
 import Fuse from "fuse.js";
 import { cn } from "@polaris/ui";
 import * as core from "@polaris/core";
@@ -358,6 +359,7 @@ export function CodeModelPicker({
 
     return (
         <ModelPickerMenu
+            note={<LimitsLeft />}
             title={t("code.model")}
             disabled={disabled || sources === null}
             open={open}

@@ -13,6 +13,7 @@
  * one by one when the turn ends - stopping a turn keeps them.
  */
 
+import { keptFetch } from "@/lib/polar/phone/kept";
 import { readProblems, type SourceProblem } from "@/lib/polar/source-problems";
 import { CHAT_MODEL_PARAM, modelFromAddress } from "@/lib/polar/chat-link";
 import * as serverCommand from "@/lib/polar/server-command";
@@ -205,6 +206,7 @@ import { chatOnOpen } from "@/lib/polar/open-chat";
 import {
     noBrowserIn,
     browserStepOf,
+    SIGN_IN_TOOL,
     isBrowserTool,
     ALWAYS_SITE_REASON,
     ALWAYS_SUBDOMAINS_REASON
@@ -1453,7 +1455,7 @@ export function PolarChat({
         restoring = false
     ): Promise<"gone" | "failed" | undefined> => {
         setCodeTask(null);
-        const response = await fetch(`/api/polar/threads/${id}`).catch(() => null);
+        const response = await keptFetch(`/api/polar/threads/${id}`).catch(() => null);
         // A remembered chat that was deleted, or belongs to another account.
         if (response?.status === 404) {
             forgetThread(threadKey, id);
@@ -3052,14 +3054,16 @@ export function PolarChat({
                                 choice={choice}
                                 question={input}
                                 hasFiles={files.length > 0}
-                                onStart={(choices) => {
+                                onStart={(choices, options) => {
                                     rememberThread(threadKey, "");
                                     setComparison({
                                         question: input.trim(),
-                                        columns: choices.map((one) => ({
+                                        blind: options.blind,
+                                        columns: choices.map((one, at) => ({
                                             threadId: newId(),
                                             choice: one,
-                                            sent: false
+                                            sent: false,
+                                            prompt: options.prompts[at] || undefined
                                         }))
                                     });
                                     setInput("");
@@ -3813,6 +3817,7 @@ function MessageView({
     const from = mine ? "user" : "assistant";
     const meta = (message.metadata ?? {}) as {
         fellBackFrom?: string | null;
+        fellBackWhy?: "not_allowed";
         /** The model Automatic picked that was refused, when another answered. */
         standInFor?: string;
         /** Why the answer came whole instead of streaming (`bedrock-stream.ts`). */
@@ -3863,6 +3868,7 @@ function MessageView({
                 ? t(`${group}.search`, { repo: repo.repo, query: repo.detail })
                 : t(`${group}.${repo.kind}`, { repo: repo.repo, path: repo.detail });
         }
+        if (name === SIGN_IN_TOOL) return t(done ? "web.signedInStep" : "web.signingInStep");
         const browser = browserStepOf(name, input);
         if (browser) {
             // The element it acted on, else the site it was on (`step-words.ts`).
@@ -4057,7 +4063,9 @@ function MessageView({
     return (
         <Message from={from}>
             {meta.fellBackFrom ? (
-                <p className="text-xs text-warning-ink">{t("errors.modelGone")}</p>
+                <p className="text-xs text-warning-ink">
+                    {meta.fellBackWhy ? t("company.modelNotAllowed") : t("errors.modelGone")}
+                </p>
             ) : null}
             {meta.streamless ? (
                 <p className="text-xs text-muted-foreground">

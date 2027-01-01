@@ -83,6 +83,7 @@ type TextareaExtras = Omit<
 >;
 
 export function PolarComposer({
+    dictation,
     kit,
     notice,
     onNotice,
@@ -117,6 +118,8 @@ export function PolarComposer({
     className
 }: {
     kit: PolarVoiceKit;
+    /** Offers Polar's dictation on a phone too. */
+    dictation?: boolean;
     notice: VoiceNotice | null;
     onNotice: (notice: VoiceNotice | null) => void;
     inputId: string;
@@ -295,6 +298,7 @@ export function PolarComposer({
                             registerOpenFiles={registerOpenFiles}
                         />
                         <DictationButton
+                            always={dictation}
                             available={kit.voice.dictation}
                             disabled={disabled}
                             refusal={inCall ? t("voice.dictateInCall") : undefined}

@@ -15,10 +15,12 @@ const answerSchema = z.object({ value: z.unknown() });
 export async function readPoll<T>(
     path: string,
     query: Record<string, string>,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    /** Another way to ask, such as one that answers from the device offline. */
+    ask: (url: string, init?: RequestInit) => Promise<Response> = (url, init) => fetch(url, init)
 ): Promise<T> {
     const search = new URLSearchParams(query).toString();
-    const response = await fetch(search ? `${path}?${search}` : path, {
+    const response = await ask(search ? `${path}?${search}` : path, {
         cache: "no-store",
         signal
     });

@@ -34,7 +34,7 @@
  */
 
 import { z } from "zod";
-import { isPublicHttpsHost } from "@/lib/integrations/custom-provider-schema";
+import { isProviderHost, isPublicHttpsHost } from "@/lib/integrations/custom-provider-schema";
 import { configuredRequest, readCapped, RefusedAddressError } from "@/lib/safe-fetch";
 import {
     parseChallenge,
@@ -103,11 +103,13 @@ export type ProbeRequest = (
     init: { headers: Record<string, string>; signal: AbortSignal }
 ) => Promise<Response>;
 
-const guardedRequest: ProbeRequest = (url, init) =>
+/** The look's own request. The local network is reached only at the address
+ *  typed, never because an answer pointed there. */
+const guardedRequest = (allowPrivate: boolean): ProbeRequest => (url, init) =>
     configuredRequest(
         url,
         { method: "GET", headers: init.headers, signal: init.signal, timeoutMs: PROBE_TIMEOUT_MS },
-        { allowPrivate: false }
+        { allowPrivate }
     );
 
 interface Answer {
@@ -185,10 +187,12 @@ export function rootOf(url: string): string {
 export async function discoverProvider(
     baseUrl: string,
     key?: string,
-    request: ProbeRequest = guardedRequest,
+    request: ProbeRequest | null = null,
     limits: { probeMs: number; totalMs: number } = { probeMs: PROBE_TIMEOUT_MS, totalMs: TOTAL_MS }
 ): Promise<Discovery> {
-    if (!isPublicHttpsHost(baseUrl)) return { state: "refused" };
+    if (!isProviderHost(baseUrl)) return { state: "refused" };
+    const origin = new URL(baseUrl).origin;
+    const own = (url: string) => URL.canParse(url) && new URL(url).origin === origin;
     const signal = AbortSignal.timeout(limits.totalMs);
     let probes = 0;
     let reached = false;
@@ -201,10 +205,11 @@ export async function discoverProvider(
         headers: Record<string, string>,
         maxBytes = SMALL_MAX_BYTES
     ): Promise<Answer | null> => {
-        if (probes >= PROBE_BUDGET || signal.aborted || !isPublicHttpsHost(url)) return null;
+        if (probes >= PROBE_BUDGET || signal.aborted) return null;
+        if (!own(url) && !isPublicHttpsHost(url)) return null;
         probes += 1;
         try {
-            const response = await request(url, {
+            const response = await (request ?? guardedRequest(own(url)))(url, {
                 headers: { accept: "application/json", ...headers },
                 signal: AbortSignal.any([signal, AbortSignal.timeout(limits.probeMs)])
             });
@@ -344,7 +349,6 @@ export async function discoverProvider(
 
     // 3. The Gemini API's own list.
     if (!result) {
-        const origin = new URL(baseUrl).origin;
         const answer = await ask(
             `${origin}/v1beta/models`,
             typed ? { "x-goog-api-key": typed } : {},

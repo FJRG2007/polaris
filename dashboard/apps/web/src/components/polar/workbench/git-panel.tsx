@@ -8,6 +8,7 @@
 
 import * as ui from "@polaris/ui";
 import { sendAction } from "@/lib/poll-fetch";
+import { keepFiles } from "@/lib/polar/phone/undo";
 import { runAction } from "@/lib/run-action";
 import { useState, type ReactNode } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
@@ -36,7 +37,7 @@ const AT_ONCE = 500;
 /** Rows of one section drawn at first, and added by each "show more". */
 const ROWS = 300;
 const ROW_BUTTON =
-    "inline-flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-foreground/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-40 [@media(pointer:coarse)]:size-9 [&_svg]:size-3.5";
+    "inline-flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-foreground/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-40 [@media(pointer:coarse)]:size-9 max-sm:!size-11 [&_svg]:size-3.5";
 
 interface Row {
     readonly path: string;
@@ -49,17 +50,27 @@ export function GitPanel({
     sessionId,
     live,
     stamp,
-    onOpen
+    onOpen,
+    undoable = false,
+    counts,
+    extra
 }: {
     sessionId: string;
     live: boolean;
     stamp: string;
     onOpen: (target: TabTarget, preview: boolean) => void;
+    /** A discard is done at once and can be undone, where the files allow it. */
+    undoable?: boolean;
+    /** Lines added and removed, by path. */
+    counts?: ReadonlyMap<string, { added: number | null; removed: number | null }>;
+    /** More of the list, under git's own sections. */
+    extra?: ReactNode;
 }) {
     const t = useTranslations("polar");
     const { status, problem } = useGitFeed(sessionId, live, stamp);
     const { message, amend } = useCommitDraft(sessionId);
     const [busy, setBusy] = useState<string | null>(null);
+    const [undo, setUndo] = useState<(() => Promise<boolean>) | null>(null);
     const [said, setSaid] = useState<{ error: boolean; text: string; detail?: string } | null>(
         null
     );
@@ -90,6 +101,7 @@ export function GitPanel({
         if (busy) return false;
         setBusy(name);
         setSaid(null);
+        setUndo(null);
         const answer = await work().catch((): checkout.StepAnswer => ({
             ok: false,
             problem: "offline"
@@ -105,7 +117,13 @@ export function GitPanel({
         return answer.ok;
     };
     const files = async (step: GitStep, paths: readonly string[]) => {
-        if (step === "discard") {
+        let back: (() => Promise<boolean>) | null = null;
+        if (step === "discard" && undoable && !busy) {
+            setBusy(step);
+            back = await keepFiles(sessionId, paths);
+            setBusy(null);
+        }
+        if (step === "discard" && !back) {
             const ok = await confirm({
                 title: t("bench.git.discardTitle", { count: paths.length }),
                 description: t("bench.git.discardBody"),
@@ -115,7 +133,7 @@ export function GitPanel({
             if (!ok) return;
         }
         drawGit(sessionId, (now) => after(now, step, new Set(paths)));
-        await run(step, async () => {
+        const done = await run(step, async () => {
             for (let at = 0; at < paths.length; at += AT_ONCE) {
                 const answer = await checkout.gitPaths(
                     sessionId,
@@ -126,6 +144,12 @@ export function GitPanel({
             }
             return { ok: true };
         });
+        if (done && back) setUndo(() => back);
+    };
+    const putBack = async () => {
+        if (!undo) return;
+        const ok = await run("undo", async () => ({ ok: await undo() }));
+        if (ok) setSaid({ error: false, text: t("phone.git.restored") });
     };
     const everything = status.staged.length === 0;
     const count = everything
@@ -176,6 +200,7 @@ export function GitPanel({
             title={title}
             rows={rows}
             actions={actions}
+            counts={counts}
             busy={busy !== null}
             onFiles={(step, paths) => void files(step, paths)}
             onOpen={open}
@@ -184,7 +209,7 @@ export function GitPanel({
     const syncButton = (step: SyncStep, icon: ReactNode, amount: number) => (
         <button
             type="button"
-            className={ui.cn(ROW_BUTTON, "w-auto min-w-6 gap-0.5 px-1 text-[0.6875rem]")}
+            className={ui.cn(ROW_BUTTON, "w-auto min-w-6 gap-0.5 px-1 text-[0.6875rem] max-sm:min-w-11")}
             disabled={busy !== null || !status.hasRemote || !status.branch}
             aria-label={t(`bench.git.${step}`)}
             title={t(`bench.git.${step}`)}
@@ -250,7 +275,7 @@ export function GitPanel({
                         size="sm"
                         aria-disabled={blocked !== null || busy !== null}
                         title={blocked ?? undefined}
-                        className="aria-disabled:opacity-50"
+                        className="aria-disabled:opacity-50 max-sm:h-11"
                         onClick={() =>
                             blocked ? setSaid({ error: true, text: blocked }) : void commit()
                         }
@@ -265,6 +290,15 @@ export function GitPanel({
                         )}
                     </ui.Button>
                 </div>
+                {undo ? (
+                    <div role="status" className="flex items-center gap-2 rounded-lg bg-muted ps-3 text-[0.8125rem]">
+                        <span className="min-w-0 flex-1 truncate">{t("phone.git.discarded")}</span>
+                        <ui.Button variant="ghost" className="h-11" onClick={() => void putBack()}>
+                            <Undo2 className="size-4" />
+                            {t("phone.git.undo")}
+                        </ui.Button>
+                    </div>
+                ) : null}
                 {said ? (
                     <div role={said.error ? "alert" : "status"} className="text-xs">
                         <p className={said.error ? "text-danger-ink" : "text-muted-foreground"}>
@@ -320,6 +354,7 @@ export function GitPanel({
                         {t("bench.git.clean")}
                     </p>
                 ) : null}
+                {extra}
                 {status.truncated ? (
                     <p className="px-2 py-1.5 text-[0.6875rem] text-muted-foreground">
                         {t("bench.git.cut")}
@@ -387,10 +422,12 @@ function Section({
     title,
     rows,
     actions,
+    counts,
     busy,
     onFiles,
     onOpen
 }: {
+    counts?: ReadonlyMap<string, { added: number | null; removed: number | null }>;
     title: string;
     rows: readonly Row[];
     actions: readonly Action[];
@@ -418,12 +455,12 @@ function Section({
         ));
     return (
         <section className="pb-1">
-            <div className="group/section flex h-7 items-center gap-1 pe-1">
+            <div className="group/section flex h-7 items-center gap-1 pe-1 max-sm:h-11">
                 <button
                     type="button"
                     aria-expanded={open}
                     onClick={() => setOpen(!open)}
-                    className="flex min-w-0 flex-1 items-center gap-1 rounded px-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-muted-foreground outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+                    className="flex min-w-0 flex-1 items-center gap-1 rounded px-1 max-sm:h-full text-[0.6875rem] font-semibold uppercase tracking-wide text-muted-foreground outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
                 >
                     <ChevronRight
                         className={ui.cn(
@@ -448,7 +485,7 @@ function Section({
                         return (
                             <li
                                 key={row.path}
-                                className="group/row flex h-6 items-center gap-1 rounded-md pe-1 ps-5 text-[0.8125rem] focus-within:bg-foreground/[0.06] hover:bg-foreground/[0.06] [@media(pointer:coarse)]:h-10"
+                                className="group/row flex h-6 items-center gap-1 rounded-md pe-1 ps-5 text-[0.8125rem] focus-within:bg-foreground/[0.06] hover:bg-foreground/[0.06] [@media(pointer:coarse)]:h-10 max-sm:!h-12"
                             >
                                 <button
                                     type="button"
@@ -474,6 +511,7 @@ function Section({
                                         {row.note ?? row.path.slice(0, Math.max(0, cut))}
                                     </span>
                                 </button>
+                                <Counts of={counts?.get(row.path)} />
                                 <span className="hidden shrink-0 group-focus-within/row:flex group-hover/row:flex [@media(pointer:coarse)]:flex">
                                     {buttons([row.path], row.path)}
                                 </span>
@@ -503,4 +541,14 @@ function Section({
             ) : null}
         </section>
     );
+}
+
+/** A file's lines added and removed, when they are known. */
+export function Counts({ of }: { of?: { added: number | null; removed: number | null } }) {
+    return of && of.added !== null ? (
+        <span className="shrink-0 font-mono text-[0.6875rem] tabular-nums">
+            <span className="text-success-ink">+{of.added}</span>{" "}
+            <span className="text-danger-ink">-{of.removed ?? 0}</span>
+        </span>
+    ) : null;
 }

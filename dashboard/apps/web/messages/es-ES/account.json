@@ -2036,14 +2036,22 @@
                 "entra": "App Entra ID",
                 "service-account": "Cuenta servicio",
                 "pat": "Token acceso",
-                "oauth": "Entrar"
+                "oauth": "Entrar",
+                "service-principal": "App de servicio",
+                "service-key": "Clave servicio"
             },
             "about": {
                 "amazon-bedrock": "Una clave de acceso IAM o una clave de Bedrock, y la región con tus modelos.",
                 "azure": "Tu recurso de Azure OpenAI o AI Foundry, con su clave o una app de Entra ID.",
                 "google-vertex": "El archivo de clave de una cuenta de servicio con Vertex AI, y dónde usarlo.",
                 "snowflake-cortex": "El identificador de tu cuenta y un token de acceso programático.",
-                "digitalocean": "Entra en DigitalOcean o pega una clave de acceso a modelos."
+                "digitalocean": "Entra en DigitalOcean o pega una clave de acceso a modelos.",
+                "databricks": "La dirección de tu espacio, con un token o una app de servicio.",
+                "watsonx": "Una clave API de IBM Cloud, y el proyecto y la región de tus modelos.",
+                "cloudflare-ai-gateway": "Tu cuenta y pasarela, y un token API con permiso de AI Gateway.",
+                "sap-ai-core": "Una clave de servicio de AI Core, con la orquestación desplegada.",
+                "neon": "La dirección y el token de AI Gateway, en Connect de Neon.",
+                "infomaniak": "El ID de tu producto AI Tools y un token API con acceso a él."
             },
             "docs": "Cómo obtenerlos",
             "fields": {
@@ -2061,7 +2069,16 @@
                 "project": "ID proyecto",
                 "location": "Ubicación",
                 "account": "Identificador",
-                "token": "Token"
+                "token": "Token",
+                "host": "Dirección",
+                "ibmRegion": "Región",
+                "projectId": "ID proyecto",
+                "accountId": "ID de cuenta",
+                "gatewayId": "ID pasarela",
+                "serviceKey": "Clave servicio (JSON)",
+                "resourceGroup": "Grupo recursos",
+                "gatewayHost": "Dirección",
+                "productId": "ID producto"
             },
             "fieldInvalid": {
                 "accessKeyId": "Empieza por AKIA o ASIA.",
@@ -2078,7 +2095,16 @@
                 "project": "Un ID como my-project.",
                 "location": "global, us, eu o región.",
                 "account": "Como myorg-myaccount.",
-                "token": "Revisa el token."
+                "token": "Revisa el token.",
+                "host": "Una dirección de Databricks.",
+                "ibmRegion": "us-south, eu-de, eu-gb, jp-tok, au-syd o ca-tor.",
+                "projectId": "Un ID (GUID).",
+                "accountId": "32 letras y cifras.",
+                "gatewayId": "Letras, cifras, guiones.",
+                "serviceKey": "Pega la clave entera.",
+                "resourceGroup": "Letras, cifras, puntos, guiones.",
+                "gatewayHost": "La dirección de Neon, acaba en neon.tech.",
+                "productId": "Solo cifras."
             },
             "optional": "opcional",
             "deploymentsHint": "Separa con comas. Se leen del recurso si lo permite.",
@@ -2099,7 +2125,8 @@
             "denied": "Se canceló el acceso.",
             "gone": "El acceso caducó. Empieza de nuevo.",
             "invalid": "Faltan datos o no son válidos.",
-            "keepStored": "Vacío para conservar"
+            "keepStored": "Vacío para conservar",
+            "noOrchestration": "Ese grupo no tiene ninguna orquestación en marcha."
         }
     },
     "dns": {

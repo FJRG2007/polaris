@@ -11,6 +11,7 @@
  * Every change is optimistic and put back when the server refuses it.
  */
 
+import { KnowledgeAttach } from "@/components/polar/knowledge/attach";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import {
@@ -959,6 +960,7 @@ function AgentEditor({
                             />
                         </label>
                     ) : null}
+                    {saved?.id ? <KnowledgeAttach target={{ agentId: saved.id }} /> : null}
                     {error ? (
                         <p role="alert" className={settingType.error}>
                             {error}

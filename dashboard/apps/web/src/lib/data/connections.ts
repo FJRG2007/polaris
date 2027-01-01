@@ -106,9 +106,10 @@ export interface DataConnectionView {
     readonly id: string;
     readonly name: string;
     readonly engine: DataEngine;
-    /** Where it came from. Only a saved one can be edited or removed - the other
-     *  two are read off what Polaris already knows and have nothing to store. */
-    readonly origin: "saved" | "managed" | "polaris";
+    /** Where it came from. Only a saved one can be edited or removed: a managed one
+     *  and Polaris' own are read off what Polaris already knows and have nothing
+     *  to store, and a shared one is its owner's to change. */
+    readonly origin: "saved" | "managed" | "polaris" | "shared";
     /** Set when this is a shortcut to a database Polaris runs. */
     readonly managedDatabaseId: string | null;
     /** Where it points, for the list to say so. A managed one says which
@@ -180,6 +181,16 @@ export class DataConnectionError extends Error {
     constructor(message: string) {
         super(message);
         this.name = "DataConnectionError";
+    }
+}
+
+/** Refused because this account has no such database: removed, or no longer
+ *  shared with it. Told apart from one that did not answer, since whatever was
+ *  kept of it has to go. */
+export class ConnectionGone extends DataConnectionError {
+    constructor(message: string) {
+        super(message);
+        this.name = "ConnectionGone";
     }
 }
 
@@ -424,10 +435,11 @@ function isRedisCluster(row: {
  * one.
  */
 export async function listOpenable(userId: string): Promise<DataConnectionView[]> {
-    const [saved, managed, own] = await Promise.all([
+    const [saved, managed, own, shared] = await Promise.all([
         listConnections(userId),
         listManagedOptions(userId),
-        polarisDatabase(userId)
+        polarisDatabase(userId),
+        listShared(userId)
     ]);
 
     const pointedAt = new Set(saved.map((row) => row.managedDatabaseId).filter(Boolean));
@@ -457,7 +469,50 @@ export async function listOpenable(userId: string): Promise<DataConnectionView[]
             createdAt: null
         }));
 
-    return [...saved, ...(own ? [own] : []), ...offered];
+    return [...saved, ...(own ? [own] : []), ...offered, ...shared];
+}
+
+/** More shared connections than one list is read for. */
+const SHARED_MAX = 500;
+
+/** The connections other people shared with this account, by who shared each:
+ *  the address is the owner's to tell, so it is not said. */
+async function listShared(userId: string): Promise<DataConnectionView[]> {
+    const { grantedSubjects } = await import("@/lib/access/grants");
+    const held = [...(await grantedSubjects(userId, "data.connection")).keys()];
+    if (held.length === 0) return [];
+    const rows = await prisma.dataConnection.findMany({
+        where: { id: { in: held }, ownerId: { not: userId } },
+        orderBy: { name: "asc" },
+        take: SHARED_MAX,
+        select: {
+            id: true,
+            name: true,
+            engine: true,
+            database: true,
+            owner: { select: { name: true } }
+        }
+    });
+    return rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        engine: row.engine as DataEngine,
+        origin: "shared",
+        managedDatabaseId: null,
+        where: row.owner.name,
+        database: row.database,
+        username: null,
+        readOnly: true,
+        hasPassword: false,
+        tls: NO_TLS_VIEW,
+        host: null,
+        port: null,
+        tunnel: null,
+        note: null,
+        unreachable: false,
+        lastUsedAt: null,
+        createdAt: null
+    }));
 }
 
 const NO_TLS_VIEW: TlsView = {
@@ -603,7 +658,7 @@ export async function saveConnection(userId: string, input: SaveConnectionInput)
         ? await prisma.dataConnection.findFirst({ where: { id: parsed.id, ownerId: userId } })
         : null;
     if (parsed.id && !existing)
-        throw new DataConnectionError("That connection is not there any more.");
+        throw new ConnectionGone("That connection is not there any more.");
 
     const id = existing?.id ?? randomUUID();
     const { fields } = await prepareConnection(userId, parsed, existing);
@@ -1200,6 +1255,8 @@ export async function deleteConnection(userId: string, id: string): Promise<void
     const deleted = await prisma.dataConnection.deleteMany({ where: { id, ownerId: userId } });
     if (deleted.count === 0)
         throw new DataConnectionError("That connection is not there any more.");
+    const { forgetSubject } = await import("@/lib/access/forget");
+    await forgetSubject("data.connection", id);
 }
 
 /* --------------------------------------------------------------------------
@@ -1230,6 +1287,42 @@ export async function addressOf(
     return owned(await resolvedAddress(userId, id, noteUsed));
 }
 
+/**
+ * `addressOf`, and for a connection somebody else shared with this account, its
+ * owner's address held to reading (`borrowed.ts`).
+ *
+ * Only what reads through a driver asks here. Everything that edits, copies,
+ * backs up or measures a database asks `addressOf`, which answers its owner
+ * alone, so a share can never become a place to copy data into.
+ */
+export async function openAddress(userId: string, id: string): Promise<DataAddress> {
+    const ownerId = await lender(userId, id);
+    if (!ownerId) return addressOf(userId, id);
+    const { sharedLogin } = await import("./shared-login");
+    const address = await resolvedAddress(ownerId, id, true);
+    return {
+        ...address,
+        ...(await sharedLogin(ownerId, id)),
+        readOnly: true,
+        confined: true,
+        borrowed: true,
+        session: { userId, connectionId: id }
+    };
+}
+
+/** Whose connection this is, when it is somebody else's and shared with this
+ *  account right now; null otherwise. */
+async function lender(userId: string, id: string): Promise<string | null> {
+    if (id === POLARIS_ID || id.startsWith(MANAGED_PREFIX)) return null;
+    const row = await prisma.dataConnection.findUnique({
+        where: { id },
+        select: { ownerId: true }
+    });
+    if (!row || row.ownerId === userId) return null;
+    const { grantedCapability } = await import("@/lib/access/grants");
+    return (await grantedCapability(userId, "data.connection", id)) ? row.ownerId : null;
+}
+
 async function resolvedAddress(
     userId: string,
     id: string,
@@ -1243,7 +1336,7 @@ async function resolvedAddress(
     if (id === POLARIS_ID) {
         const address = polarisAddress();
         if (!address || !(await userHasPermission(userId, "system.manage"))) {
-            throw new DataConnectionError("That database is not one you can open.");
+            throw new ConnectionGone("That database is not one you can open.");
         }
         return address;
     }
@@ -1569,7 +1662,7 @@ export async function managedAddress(
             target: { select: { kind: true, host: { select: { id: true, address: true } } } }
         }
     });
-    if (!row) throw new DataConnectionError("That database is not there any more.");
+    if (!row) throw new ConnectionGone("That database is not there any more.");
     if (!core.isDbEngine(row.engine)) {
         throw new DataConnectionError(
             "An object store is browsed from its Buckets panel, not as a database."

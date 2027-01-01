@@ -57,6 +57,7 @@ vi.mock("next/navigation", () => ({
 }));
 // The workbench is the other branch of this screen and pulls the whole browser
 // with it; nothing here opens a connection.
+vi.mock("@/components/access/share-dialog", () => ({ ShareDialog: () => null }));
 vi.mock("@/app/(app)/apps/databases/workbench", () => ({ Workbench: () => null }));
 vi.mock("@/app/(app)/apps/databases/connection-dialog", () => ({ ConnectionDialog: () => null }));
 

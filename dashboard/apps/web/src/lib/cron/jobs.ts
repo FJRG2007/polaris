@@ -14,9 +14,14 @@
  * screens that sweep them lazily.
  */
 
+import { sweepShares } from "@/lib/agents/machine/share";
+import { sweepSavedMachines } from "@/lib/agents/machine/saved";
+import { sweepMachineLimits } from "@/lib/agents/machine/limit";
+import { sweepIdleMachines } from "@/lib/agents/machine/pause";
 import { purgeRecycleBin } from "@/lib/deploy/recycle-bin";
 import { pruneOldRestorePoints } from "@/lib/restore-points/service";
 import { withLease } from "./lease";
+import { runKnowledgePass } from "@/lib/polar/knowledge/ingest";
 import { sweepTrash } from "@/lib/mailbox/trash";
 import { sweepDriveTrash } from "@/lib/trash-service";
 import { backfillItemSizes } from "@/lib/drive/limits-service";
@@ -242,6 +247,15 @@ export interface ScheduledJob {
  * choose, and a deletion scheduled for a date does not care about ten.
  */
 export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
+    {
+        key: "polar-knowledge",
+        // Short: somebody who just added a source is watching it wait. Each
+        // source takes its own lease, so no job-wide one is held.
+        everyMs: 15_000,
+        leaseMs: null,
+        heavy: true,
+        run: () => runKnowledgePass()
+    },
     {
         key: "announcements",
         // Every minute: a maintenance window starts at a minute somebody wrote,
@@ -831,6 +845,21 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // Unleased: each job is claimed on its own row.
         leaseMs: null,
         run: async () => (await import("@/lib/polar/media/service")).sweepMediaJobs()
+    },
+    {
+        key: "polar-engine-updates",
+        // Daily: asks llama.cpp's and Ollama's releases for newer builds. A
+        // server takes llama.cpp the next time it loads a model, and Ollama
+        // only while nothing is loaded.
+        everyMs: 24 * HOUR,
+        // Longer than the gap between passes, as every lease here is.
+        leaseMs: 25 * HOUR,
+        run: async () => {
+            const llama = await import("@/lib/polar/local-models/engine-service");
+            const found = await llama.checkEngineReleases();
+            await (await import("@/lib/polar/local-models/ollama-updates")).autoUpdateOllama();
+            return found;
+        }
     },
     {
         key: "polar-unsent-files",
@@ -1730,6 +1759,11 @@ async function sweepAgentLeftovers(): Promise<void> {
     await sweepSilentSessions().catch(() => 0);
     // Sessions that never came up, ended with the reason (BUG-0279).
     await sweepStalledStarts().catch(() => 0);
+    // Machines nobody has used for a while sleep, keeping their memory.
+    await sweepIdleMachines().catch(() => 0);
+    await sweepMachineLimits().catch(() => 0);
+    await sweepSavedMachines().catch(() => undefined);
+    await sweepShares().catch(() => undefined);
     await sweepExpiredSignins().catch(() => 0);
     // Server runs whose container stopped, closed with what their log says,
     // then the waiting ones started into the slots that freed - also when no

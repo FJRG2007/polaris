@@ -10,7 +10,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import * as core from "@polaris/core";
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { homePathForUser, requireUser, sessionCan } from "@/lib/session";
 import { polarShelfOrg, type PolarOrg } from "@/lib/polar/shelf";
 import { mcpTools } from "@/lib/mcp/catalog";
@@ -31,6 +31,7 @@ import { PolarBrowserSites } from "./polar-browser-sites";
 import { PolarPermissionSettings } from "./polar-permission-settings";
 import { PolarSkills } from "./polar-skills";
 import { scopeChoices } from "@/lib/polar/rules/access";
+import { AccessScreen } from "@/components/polar/access/access-screen";
 import { RulesScreen } from "@/components/polar/rules/rules-screen";
 import { EnigmaSettings } from "./enigma-settings";
 import { enigmaPrefsOf } from "@/lib/polar/enigma-prefs";
@@ -79,6 +80,7 @@ export async function sectionMetadata(id: PolarSettingsSection): Promise<Metadat
     const t = await getTranslations("polar");
     const names: Record<PolarSettingsSection, string> = {
         memory: t("settings.memory.title"),
+        knowledge: t("knowledge.title"),
         tools: t("settings.tools.title"),
         connectors: t("settings.nav.connectors"),
         skills: t("settings.nav.skills"),
@@ -86,6 +88,7 @@ export async function sectionMetadata(id: PolarSettingsSection): Promise<Metadat
         hooks: t("settings.nav.hooks"),
         permissions: t("settings.nav.permissions"),
         rules: t("rules.title"),
+        access: t("access.title"),
         browser: t("settings.browserSites.title"),
         display: t("settings.opening.nav"),
         extras: t("settings.helper.title"),
@@ -383,6 +386,12 @@ export async function SettingsSectionPage({
                 </section>
             );
         }
+        case "access":
+            return (
+                <Suspense fallback={<ListSkeleton />}>
+                    <AccessSection user={user} />
+                </Suspense>
+            );
         case "rules":
             return (
                 <Suspense fallback={<ListSkeleton />}>
@@ -568,4 +577,12 @@ async function CustomToolsSection({ userId, readOnly }: { userId: string; readOn
         customTools.listPlugins(userId)
     ]);
     return <PolarCustomTools tools={tools} plugins={plugins} readOnly={readOnly} />;
+}
+
+/** Who may use what, for the whole deployment and each organization the person
+ *  manages. Somebody with neither has no such page. */
+async function AccessSection({ user }: { user: SessionUser }) {
+    const choices = (await scopeChoices(user)).filter((choice) => choice.level !== "user");
+    if (choices.length === 0) notFound();
+    return <AccessScreen choices={choices} />;
 }

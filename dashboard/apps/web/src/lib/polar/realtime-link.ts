@@ -37,7 +37,9 @@ export type RealtimeError =
     | "time_limit"
     | "key_refused"
     | "no_credit"
-    | "rule_blocked";
+    | "rule_blocked"
+    /** A company spending limit is reached (`company/limits.ts`). */
+    | "spend_limit";
 
 /** A camera or a shared screen a call can look at. */
 export interface SightSource {
@@ -150,7 +152,8 @@ export function mintError(error: unknown): RealtimeError {
         "rate_limited",
         "key_refused",
         "no_credit",
-        "rule_blocked"
+        "rule_blocked",
+        "spend_limit"
     ];
     return known.find((code) => code === error) ?? "failed";
 }

@@ -1,3 +1,4 @@
+import { wakeMachine } from "@/lib/agents/machine/pause";
 import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { NextResponse } from "next/server";
@@ -157,6 +158,8 @@ async function mintSessionTicket(sessionId: string, shell = false): Promise<Resp
             { status: 409 }
         );
     }
+    // A paused machine is resumed for the terminal about to open on it.
+    if (!onComputer) await wakeMachine(sessionId);
     const token = await mintTerminalTicket(user.id, {
         targetId: sessionId,
         containerRef: onComputer ? `${RUNNER_REF}${session.runnerId}` : (session.containerId ?? ""),

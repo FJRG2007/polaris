@@ -301,6 +301,8 @@ describe("the work Polaris runs on a schedule", () => {
             "own-data-protection",
             // Two runners would probe the same stored keys twice, and race each
             // other's writes of what the provider said.
+            // Two runners would update the same engine on one server at once.
+            "polar-engine-updates",
             "polar-key-budgets",
             "polar-key-probe",
             // Two dashboards during an update would each send the heartbeat and

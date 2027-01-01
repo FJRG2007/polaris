@@ -152,6 +152,24 @@ describe("a guarded model", () => {
         expect(sent.join()).toContain("[TEXT_1]");
     });
 
+    it("lets the next message through after one that was refused and never answered", async () => {
+        state.rules = [rule({ action: "block", when: contains("falcon") })];
+        const sent: string[] = [];
+        const ask = (last: string) =>
+            generateText({
+                model: guarded(fake(["ok"], sent)),
+                messages: [
+                    { role: "user", content: "about falcon" },
+                    { role: "user", content: last }
+                ],
+                maxRetries: 0
+            });
+        await ask("something else");
+        expect(sent.join()).toContain("something else");
+        expect(sent.join()).not.toContain("falcon");
+        await expect(ask("falcon again")).rejects.toThrow();
+    });
+
     it("stops a tool call before it can run", async () => {
         state.rules = [
             rule({

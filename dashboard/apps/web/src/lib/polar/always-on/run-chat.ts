@@ -5,6 +5,8 @@
  * Server-only.
  */
 
+import { attachedKnowledge, attachedNote } from "@/lib/polar/knowledge/service";
+import { allowsAgentsFeature } from "@/lib/polar/company/rules";
 import * as tell from "./notify";
 import { triggersOf } from "./shared";
 import { PLAIN_TURN } from "@/lib/polar/automatic";
@@ -151,6 +153,7 @@ export async function runChat(
     const user = await actingUser(run.userId);
     const access = user ? await polarAccessFor(run.userId) : null;
     if (!user || !access?.use) return { ok: false, error: "no_access" };
+    if (!allowsAgentsFeature(access.company)) return { ok: false, error: "no_access" };
 
     // The agent's models as this person may use them, then their own.
     const view = await store.agentFor(run.userId, agent.id);
@@ -296,7 +299,17 @@ export async function runChat(
         maxRetries: 0,
         maxOutputTokens: ANSWER_TOKENS,
         abortSignal: signal,
-        system: systemPrompt(agent, user.name, await notesPrompt(agent.id, run.userId)),
+        system: systemPrompt(
+            agent,
+            user.name,
+            [
+                await notesPrompt(agent.id, run.userId),
+                // Only what whoever this run is for may read.
+                attachedNote(await attachedKnowledge(run.userId, [{ agentId: agent.id }]).catch(() => []))
+            ]
+                .filter(Boolean)
+                .join("\n\n")
+        ),
         messages: [...asModelMessages([...history, opener]), ...resumed],
         tools,
         activeTools: activeFor(new Set()),

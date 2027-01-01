@@ -169,8 +169,18 @@ export async function subjectOfCall(
     apiKeyId: string | null,
     agentId: string | null
 ): Promise<Subject> {
+    return subjectWith(true, userId, apiKeyId, agentId);
+}
+
+/** The same, for a caller that knows itself whether the groups matter. */
+export async function subjectWith(
+    needs: boolean,
+    userId: string | null,
+    apiKeyId: string | null,
+    agentId: string | null
+): Promise<Subject> {
     const none: Subject = { userId, apiKeyId, agentId, orgIds: [], teamIds: [] };
-    if (!userId) return none;
+    if (!userId || !needs) return none;
     try {
         const [memberships, owned, teams] = await Promise.all([
             prisma.organizationMember.findMany({ where: { userId }, select: { orgId: true } }),

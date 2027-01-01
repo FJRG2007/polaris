@@ -21,6 +21,7 @@
  * Server-only.
  */
 
+import { countSpend } from "@/lib/polar/company/limits";
 import { noteKeyTokens } from "@/lib/polar/router/limits";
 import { prisma } from "@polaris/db";
 import type { LanguageModelUsage } from "ai";
@@ -145,6 +146,22 @@ export async function recordPolarUsage(input: {
             cached: input.cached === true
         }
     });
+    // What the company pays for moves its limits (`company/limits.ts`).
+    if (input.cached !== true) {
+        await countSpend(input.userId, {
+            payer: input.payer,
+            keyId: input.keyId,
+            provider: input.provider,
+            model: input.model,
+            tokens:
+                input.usage.inputTokens +
+                input.usage.outputTokens +
+                Math.max(0, Math.round(input.audioSeconds ?? 0)) * AUDIO_TOKENS_PER_SECOND,
+            costUsd: input.usage.costUsd
+        }).catch((error: unknown) => {
+            console.error("polar: could not count a call against the company limits", error);
+        });
+    }
     // The key's tokens-a-minute limit counts what it just spent.
     if (input.keyId && input.cached !== true) {
         noteKeyTokens(input.keyId, input.usage.inputTokens + input.usage.outputTokens);

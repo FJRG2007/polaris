@@ -57,17 +57,34 @@ describe("normalizeProviderUrl", () => {
         ["https://ollama.acme.example/api/tags", "https://ollama.acme.example"],
         ["https://gen.acme.example/v1beta/openai/", "https://gen.acme.example/v1beta/openai"],
         ["http://api.acme.example/v1", "http://api.acme.example/v1"],
+        ["192.168.1.20:8000/v1/models", "http://192.168.1.20:8000/v1"],
+        ["https://llm.internal/v1", "https://llm.internal/v1"],
         ["", ""]
     ])("%s -> %s", (typed, stored) => {
         expect(schema.normalizeProviderUrl(typed)).toBe(stored);
     });
 
-    it("still refuses what is not a public https address once normalized", () => {
+    it("takes a model server on the local network, with or without a certificate", () => {
+        for (const baseUrl of [
+            "localhost:11434",
+            "http://10.1.2.3:8000/v1",
+            "https://172.16.0.9/v1",
+            "100.64.0.7:4000",
+            "litellm:4000",
+            "https://router.lan"
+        ])
+            expect(schema.providerDiscoverySchema.safeParse({ baseUrl }).success).toBe(true);
+    });
+
+    it("refuses plain http on the internet, logins in the address and a cloud's own metadata", () => {
         for (const baseUrl of [
             "http://api.acme.example",
-            "localhost:11434",
-            "https://10.1.2.3/v1",
-            "https://router.lan"
+            "http://8.8.8.8/v1",
+            "http://172.32.0.1/v1",
+            "http://169.254.169.254/latest",
+            "http://metadata.google.internal/v1",
+            "http://someone:word@10.1.2.3/v1",
+            "ftp://10.1.2.3/v1"
         ])
             expect(schema.providerDiscoverySchema.safeParse({ baseUrl }).success).toBe(false);
         expect(

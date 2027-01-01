@@ -60,6 +60,16 @@ export async function screenServers(userId: string, admin: boolean): Promise<Scr
     return listed;
 }
 
+/** A server's view with only the models this person may use. */
+async function sharedWith(userId: string, view: ServerRuntimeView): Promise<ServerRuntimeView> {
+    const [{ polarAccessFor }, { modelGate }] = await Promise.all([
+        import("@/lib/polar/access"),
+        import("@/lib/polar/server-models/model-access")
+    ]);
+    const allowed = await modelGate(userId, await polarAccessFor(userId));
+    return { ...view, models: view.models.filter((model) => allowed(view.engineId, model.tag)) };
+}
+
 /** The whole screen for one reader and, when given and theirs to pick, one server. */
 export async function localModelsScreen(userId: string, admin: boolean, requested: string | null): Promise<LocalModelsScreen> {
     const [servers, presets] = await Promise.all([screenServers(userId, admin), listPresets(userId)]);
@@ -68,7 +78,8 @@ export async function localModelsScreen(userId: string, admin: boolean, requeste
         servers.find((server) => server.engine === "running")?.serverId ??
         servers[0]?.serverId ??
         null;
-    const view = serverId ? await runtimeView(serverId, admin).catch(() => null) : null;
+    const read = serverId ? await runtimeView(serverId, admin).catch(() => null) : null;
+    const view = read && !admin ? await sharedWith(userId, read) : read;
     const downloads = admin && view ? await downloadsOn(view.engineId) : [];
     return { admin, servers, serverId, view, downloads, presets };
 }

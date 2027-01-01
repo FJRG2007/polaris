@@ -31,7 +31,8 @@ import {
     ToggleLeft,
     ToggleRight,
     User,
-    Wrench
+    Wrench,
+    BookOpen
 } from "lucide-react";
 import { menuTrigger } from "@/lib/polar/menu/trigger";
 import { connectorServer } from "@/lib/polar/tool-servers";
@@ -73,7 +74,8 @@ const ICONS = {
     project: FolderKanban,
     agent: Bot,
     resource: FileText,
-    person: User
+    person: User,
+    knowledge: BookOpen
 } as const;
 
 const PAGE_STEP = 8;

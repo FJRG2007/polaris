@@ -1,5 +1,5 @@
 /**
- * The short-lived tokens two cloud accounts are spent through:
+ * The short-lived tokens cloud accounts are spent through:
  *
  *   - Azure (Microsoft Entra ID): client credentials exchanged at the tenant's
  *     v2.0 token endpoint for a token on the Cognitive Services scope
@@ -7,6 +7,12 @@
  *   - Google Vertex AI: a service account's own JWT, signed RS256 with its
  *     private key, exchanged at Google's token endpoint
  *     (developers.google.com/identity/protocols/oauth2/service-account#httprest).
+ *   - Databricks: a service principal's client credentials, exchanged at the
+ *     workspace (docs.databricks.com/aws/en/dev-tools/auth/oauth-m2m).
+ *   - IBM watsonx.ai: an API key exchanged at IBM Cloud IAM
+ *     (cloud.ibm.com/apidocs/iam-identity-token-api).
+ *   - SAP AI Core: a service key's client credentials, exchanged at the
+ *     subaccount it names.
  *
  * Tokens are held in memory only, by a hash of the credential, and asked for
  * again five minutes before they end; concurrent turns on one credential share
@@ -81,12 +87,24 @@ async function cached(
     }
 }
 
-async function exchange(request: TokenFetch, url: string, form: URLSearchParams, now: number) {
+async function exchange(
+    request: TokenFetch,
+    url: string,
+    form: URLSearchParams,
+    now: number,
+    basic?: { id: string; secret: string }
+) {
     let response: Response;
     try {
         response = await request(url, {
             method: "POST",
-            headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+            headers: {
+                "content-type": "application/x-www-form-urlencoded",
+                accept: "application/json",
+                ...(basic
+                    ? { authorization: `Basic ${Buffer.from(`${basic.id}:${basic.secret}`).toString("base64")}` }
+                    : {})
+            },
             body: form.toString(),
             signal: AbortSignal.timeout(TIMEOUT_MS)
         });
@@ -120,6 +138,59 @@ export function entraToken(client: EntraClient, request: TokenFetch = plainFetch
                 grant_type: "client_credentials"
             }),
             now
+        )
+    );
+}
+
+/** What a Databricks request is authorized with: the access token as it is, or
+ *  one exchanged for a service principal's credentials. */
+export function databricksToken(
+    credential:
+        | { method: "pat"; token: string }
+        | { method: "service-principal"; host: string; clientId: string; clientSecret: string },
+    request: TokenFetch = plainFetch,
+    now = Date.now()
+): Promise<string> {
+    if (credential.method === "pat") return Promise.resolve(credential.token);
+    const { host, clientId, clientSecret } = credential;
+    return cached(cacheKey(["databricks", host, clientId, clientSecret]), now, () =>
+        exchange(
+            request,
+            `https://${host}/oidc/v1/token`,
+            new URLSearchParams({ grant_type: "client_credentials", scope: "all-apis" }),
+            now,
+            { id: clientId, secret: clientSecret }
+        )
+    );
+}
+
+export const IBM_TOKEN_URL = "https://iam.cloud.ibm.com/identity/token";
+
+/** An IBM Cloud IAM token, from an API key. */
+export function watsonxToken(apiKey: string, request: TokenFetch = plainFetch, now = Date.now()): Promise<string> {
+    return cached(cacheKey(["ibm", apiKey]), now, () =>
+        exchange(
+            request,
+            IBM_TOKEN_URL,
+            new URLSearchParams({ grant_type: "urn:ibm:params:oauth:grant-type:apikey", apikey: apiKey }),
+            now
+        )
+    );
+}
+
+/** An SAP AI Core token, from a service key. */
+export function sapToken(
+    key: { url: string; clientid: string; clientsecret: string },
+    request: TokenFetch = plainFetch,
+    now = Date.now()
+): Promise<string> {
+    return cached(cacheKey(["sap", key.url, key.clientid, key.clientsecret]), now, () =>
+        exchange(
+            request,
+            `${key.url}/oauth/token`,
+            new URLSearchParams({ grant_type: "client_credentials" }),
+            now,
+            { id: key.clientid, secret: key.clientsecret }
         )
     );
 }

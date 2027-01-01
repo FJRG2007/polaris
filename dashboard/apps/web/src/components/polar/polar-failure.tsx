@@ -10,6 +10,7 @@
  * offers to try again.
  */
 
+import { LimitsLeft } from "@/components/polar/access/limits-left";
 import { Button } from "@polaris/ui";
 import Link from "next/link";
 import { sendAction } from "@/lib/poll-fetch";
@@ -127,7 +128,9 @@ export function PolarFailureNotice({
                   ? t("errors.tooManyRuns", { max: stored.max })
                   : stored?.code === "rule"
                     ? stored.reason === "unavailable"
-                        ? t("rules.notice.unavailable")
+                        ? stored.rule
+                            ? t("rules.notice.checkDown", { name: stored.rule })
+                            : t("rules.notice.unavailable")
                         : [
                               t(`rules.notice.${stored.reason}`, { name: stored.rule }),
                               stored.message
@@ -180,6 +183,9 @@ export function PolarFailureNotice({
             className="flex flex-col gap-2 rounded-md border border-danger-edge bg-danger-soft p-2 text-sm text-danger-ink"
         >
             <p className="min-w-0 break-words">{sentence}</p>
+            {stored?.code === "route" && stored.reason === "spend_limit" ? (
+                <LimitsLeft className="border-t-0 px-0" />
+            ) : null}
             {stored?.code === "rule" && stored.ask && onRetry ? (
                 <Button
                     variant="outline"

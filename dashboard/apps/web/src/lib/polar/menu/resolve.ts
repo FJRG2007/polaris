@@ -261,6 +261,12 @@ async function resolveOne(
             return { kind: "conversation", body: await threadText(user, ref.id, most) };
         case "session":
             return { kind: "code_conversation", body: await sessionText(user, ref.id, most) };
+        case "knowledge": {
+            const { attachedNote, knowledgeDetail } = await import("@/lib/polar/knowledge/service");
+            const base = await knowledgeDetail(user.id, ref.id);
+            if (!base) throw new Refused("gone");
+            return { kind: "knowledge", body: attachedNote([base]) };
+        }
         case "project": {
             const scope = polarScope(await polarShelfOrg(user));
             const project = scope

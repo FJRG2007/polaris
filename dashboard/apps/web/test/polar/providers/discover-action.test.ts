@@ -60,10 +60,9 @@ describe("discoverCustomProviderAction", () => {
         expect(discover).toHaveBeenCalledWith("https://api.acme.example/v1", "sk-1");
     });
 
-    it("refuses a private or malformed address before asking anything", async () => {
+    it("refuses a plain-http or malformed address before asking anything", async () => {
         for (const baseUrl of [
-            "localhost:11434",
-            "https://192.168.1.2/v1",
+            "http://169.254.169.254/v1",
             "http://api.acme.example",
             "",
             42

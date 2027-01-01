@@ -6,6 +6,7 @@
  * Server-only.
  */
 
+import { scopeOrgIdFor } from "@/lib/workspace-scope";
 import { prisma } from "@polaris/db";
 import { ranked } from "@/lib/polar/menu/rank";
 import { polarScope, polarShelfOrg } from "@/lib/polar/shelf";
@@ -377,6 +378,20 @@ export async function menuRows(user: SessionUser, query: MenuQuery): Promise<Men
                     detail: agent.description,
                     icon: "agent",
                     ref: { kind: "agent", id: agent.id }
+                })),
+                offset
+            );
+        }
+        case "knowledge": {
+            const { listKnowledge } = await import("@/lib/polar/knowledge/service");
+            const all = await listKnowledge(user.id, await scopeOrgIdFor(user.id));
+            return page(
+                ranked(all, (base) => base.name, q).map((base) => ({
+                    key: `knowledge:${base.id}`,
+                    label: base.name,
+                    detail: base.description,
+                    icon: "knowledge",
+                    ref: { kind: "knowledge", id: base.id }
                 })),
                 offset
             );

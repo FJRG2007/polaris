@@ -187,6 +187,17 @@
                     "bypass": "Sin pedir"
                 }
             }
+        },
+        "machines": {
+            "title": "Máquinas de Code",
+            "hint": "Lo máximo que usa la máquina de una sesión y cuándo se pausa si no se usa. Deja un campo vacío para el valor habitual.",
+            "cpus": "Núcleos",
+            "memoryGb": "Memoria (GB)",
+            "idlePauseMinutes": "Pausar tras (minutos, 0 nunca)",
+            "mostHours": "Cerrar tras (horas, 0 nunca)",
+            "sharedPreviews": "Permitir compartir vistas por enlace",
+            "save": "Guardar",
+            "saved": "Ajustes guardados"
         }
     },
     "billing": {

@@ -29,6 +29,7 @@ mod packages;
 mod security;
 mod server;
 mod service_files;
+mod session_machine;
 mod subnets;
 mod ups;
 

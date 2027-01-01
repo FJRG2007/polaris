@@ -710,6 +710,78 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         }
     },
     {
+        slug: "perplexity-agent",
+        name: "Perplexity",
+        kind: "gateway",
+        envVar: "PERPLEXITY_API_KEY",
+        summary: "Its own search models and other labs', on one key.",
+        docsUrl: "https://docs.perplexity.ai/docs/agent-api/models",
+        defaultModel: { label: "Sonar (Perplexity)", slug: "perplexity-agent/perplexity/sonar" } // i18n-ignore
+    },
+    {
+        slug: "databricks",
+        name: "Databricks",
+        kind: "host",
+        envVar: "DATABRICKS_TOKEN",
+        summary: "The labs' models on your own Databricks workspace.",
+        docsUrl: "https://docs.databricks.com/aws/en/machine-learning/foundation-models/",
+        defaultModel: {
+            label: "Claude Opus 5.6 (Databricks)", // i18n-ignore
+            slug: "databricks/system.ai.claude-opus-5-6"
+        }
+    },
+    {
+        slug: "watsonx",
+        name: "IBM watsonx.ai",
+        kind: "host",
+        envVar: "WATSONX_AI_APIKEY",
+        summary: "Granite and open models on IBM Cloud, billed to your project.",
+        docsUrl: "https://www.ibm.com/docs/en/watsonx/saas?topic=solutions-supported-foundation-models",
+        defaultModel: { label: "GPT OSS 120B (watsonx.ai)", slug: "watsonx/openai/gpt-oss-120b" } // i18n-ignore
+    },
+    {
+        slug: "cloudflare-ai-gateway",
+        name: "Cloudflare AI Gateway",
+        kind: "gateway",
+        envVar: "CLOUDFLARE_API_TOKEN",
+        summary: "Every lab's models on your Cloudflare account, with its logs and limits.",
+        docsUrl: "https://developers.cloudflare.com/ai-gateway/",
+        defaultModel: {
+            label: "Claude Sonnet 5.6 (Cloudflare)", // i18n-ignore
+            slug: "cloudflare-ai-gateway/anthropic/claude-sonnet-5.6"
+        }
+    },
+    {
+        slug: "sap-ai-core",
+        name: "SAP AI Core",
+        kind: "gateway",
+        envVar: "AICORE_SERVICE_KEY",
+        summary: "The labs' models through your company's SAP AI Core.",
+        docsUrl: "https://help.sap.com/docs/sap-ai-core",
+        defaultModel: {
+            label: "Claude 4.8 Opus (SAP AI Core)", // i18n-ignore
+            slug: "sap-ai-core/anthropic--claude-4.8-opus"
+        }
+    },
+    {
+        slug: "neon",
+        name: "Neon AI Gateway",
+        kind: "gateway",
+        envVar: "NEON_AI_GATEWAY_TOKEN",
+        summary: "One credential from your Neon project for several labs' models.",
+        docsUrl: "https://neon.com/docs/ai-gateway/overview",
+        defaultModel: { label: "Claude Sonnet 5.5 (Neon)", slug: "neon/claude-sonnet-5-5" } // i18n-ignore
+    },
+    {
+        slug: "infomaniak",
+        name: "Infomaniak",
+        kind: "host",
+        envVar: "INFOMANIAK_API_KEY",
+        summary: "Open models hosted in Switzerland.",
+        docsUrl: "https://www.infomaniak.com/en/hosting/ai-services/open-source-models",
+        defaultModel: { label: "Kimi K2.6 (Infomaniak)", slug: "infomaniak/moonshotai/Kimi-K2.6" } // i18n-ignore
+    },
+    {
         slug: "helicone",
         name: "Helicone",
         kind: "gateway",

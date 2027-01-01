@@ -26,6 +26,7 @@
  * widgets cannot take apart falls through to the model as usual.
  */
 
+import { UNRESTRICTED, allowsFeature } from "@/lib/polar/company/rules";
 import { withRuleApproval } from "@/lib/polar/rules/approval";
 import { enterRuleScope } from "@/lib/polar/rules/scope";
 import { ruleStopOf } from "@/lib/polar/rules/errors";
@@ -136,6 +137,8 @@ import { polarWeatherTools } from "@/lib/polar/weather";
 import { polarRepoTools } from "@/lib/polar/code-host-tools";
 import { BROWSER_TOOL, isBrowserTool } from "@/lib/polar/browser-steps";
 import { browserApprovalFor, polarBrowserTools } from "@/lib/polar/browser-tools";
+import { signInOffered } from "@/lib/polar/sign-in-switch";
+import { CHAT_ASKER, polarSignInTools, SIGN_IN_TOOL } from "@/lib/polar/sign-in-tool";
 import { aboutRepository } from "@/lib/polar/code-host";
 import { codeTaskPrompt, polarCodeTaskSchema } from "@/lib/polar/code-task";
 import {
@@ -185,6 +188,7 @@ import {
     recordPolarToolUse,
     routeRecord
 } from "@/lib/polar/usage";
+import { attachedKnowledge, attachedNote } from "@/lib/polar/knowledge/service";
 import { ensurePolarThread, polarThreadInstructions, savePolarMessages } from "@/lib/polar/threads";
 import {
     answeredBy,
@@ -275,6 +279,8 @@ const bodySchema = z.object({
     serversOff: z.array(z.string().max(300)).max(100).default([]),
     /** An answer asked again from its row with more detail or fewer words. */
     refine: z.enum(POLAR_REFINES).nullable().default(null),
+    /** The person's own instructions for one column of a comparison. */
+    columnPrompt: z.string().trim().max(4000).nullable().default(null),
     /** Whether the person left their connectors on for this turn. */
     connectors: z.boolean().default(true),
     /** A skill being tried before it is added: honored in a temporary chat only. */
@@ -368,6 +374,8 @@ export async function POST(request: Request): Promise<Response> {
     if (!body.success) return refuse("invalid", 400);
 
     const access = await polarAccessFor(user.id);
+    const policy = access.company ?? UNRESTRICTED;
+    if (!allowsFeature(policy, body.data.code ? "code" : "chat")) return refuse("feature_off", 403);
     // The person's plugins hear the message; they never hold the turn up.
     void dispatchPluginEvent(user.id, "message.sent", { threadId: body.data.threadId }).catch(
         () => undefined
@@ -488,6 +496,7 @@ export async function POST(request: Request): Promise<Response> {
             ...weatherTools,
             ...repoTools,
             ...browserTools,
+            ...polarSignInTools(user.id, { asker: CHAT_ASKER, blocked: [] }),
             ...askTools,
             ...serverTools,
             ...NATIVE_SEARCH_STAND_INS,
@@ -564,7 +573,7 @@ export async function POST(request: Request): Promise<Response> {
     let { resolved } = planned;
     // This chat can show a rule's question and send again.
     if (resolved.routed) resolved.routed.context.canAsk = true;
-    const { choice, fellBackFrom, keptToPick } = planned;
+    const { choice, fellBackFrom, fellBackWhy, keptToPick } = planned;
     turnModel.current = { provider: resolved.option.provider, model: resolved.option.model };
 
     const owned = await ensurePolarThread(
@@ -778,6 +787,17 @@ export async function POST(request: Request): Promise<Response> {
     const permissions = await permissionState(user.id);
     const gateRules: DomainRule[] = [...permissions.rules];
     const gate = { ...permissions, rules: gateRules };
+    // Signing in with the vault, unless switched off for this mode. The
+    // extension asks the person in its own window whatever the mode says.
+    const signInOn = browserOffered && (await signInOffered(user.id, permissions.mode));
+    const signInTools = signInOn
+        ? polarSignInTools(user.id, {
+              asker: agent ? { kind: "agent", id: agent.id, name: agent.name } : CHAT_ASKER,
+              blocked: gateRules
+                  .filter((rule) => rule.effect === "deny")
+                  .map((rule) => rule.pattern)
+          })
+        : {};
     const tools = withAgentRules(
         {
             ...screenTools,
@@ -798,6 +818,7 @@ export async function POST(request: Request): Promise<Response> {
                           agentAllows(BROWSER_TOOL, input, agentRules)
                   )
                 : {}),
+            ...signInTools,
             ...Object.fromEntries(
                 offeredConnectors.map((name) => [name, connectorSet.tools[name]!])
             ),
@@ -869,7 +890,8 @@ export async function POST(request: Request): Promise<Response> {
             ...Object.keys(webTools),
             ...Object.keys(weatherTools),
             ...Object.keys(repoTools),
-            ...Object.keys(browserTools)
+            ...Object.keys(browserTools),
+            SIGN_IN_TOOL
         ]),
         active: (found) => activeFor(found),
         resolve: async (type) => {
@@ -930,6 +952,7 @@ export async function POST(request: Request): Promise<Response> {
         ...Object.keys(web && !automationChat ? weatherTools : {}),
         ...(repoOffered ? Object.keys(repoTools) : []),
         ...(browserOffered ? [BROWSER_TOOL] : []),
+        ...(SIGN_IN_TOOL in tools ? [SIGN_IN_TOOL] : []),
         // Skills are listed in the system prompt, so the tool that reads them goes with it.
         ...(USE_SKILL in skillTools ? [USE_SKILL] : []),
         ...(TASK_TOOL in taskTools ? [TASK_TOOL] : []),
@@ -1118,12 +1141,18 @@ export async function POST(request: Request): Promise<Response> {
     // One breakpoint after the tools and the system prompt: Anthropic caches
     // that prefix (docs.anthropic.com prompt caching); OpenAI and Gemini
     // cache a byte-identical prefix on their own.
+    const agentKnowledge = agent
+        ? await attachedKnowledge(user.id, [{ agentId: agent.id }])
+              .then(attachedNote)
+              .catch(() => "")
+        : "";
     const system: SystemModelMessage = {
         role: "system",
         content: [
             polarSystemPrompt(user.name, instructions, memories, web),
             timeZoneLine(await zoneRead),
             agent ? agentPrompt(agent) : "",
+            agentKnowledge,
             connectorsPrompt(connectorSet, offeredConnectors),
             lockedDown ? LOCKDOWN_PROMPT : "",
             codeTaskPrompt(body.data.code),
@@ -1135,6 +1164,9 @@ export async function POST(request: Request): Promise<Response> {
             // Only on a turn asked again from an answer's row: that turn's
             // prefix is not cached, every other one is.
             refineLine(body.data.refine),
+            body.data.columnPrompt
+                ? `The person's instructions for this answer:\n${body.data.columnPrompt}`
+                : "",
             submitted.context.length > 0
                 ? `<user-prompt-submit-hook>\n${submitted.context.join("\n")}\n</user-prompt-submit-hook>`
                 : ""
@@ -1285,7 +1317,8 @@ export async function POST(request: Request): Promise<Response> {
                       provider: resolved.option.providerName,
                       payer: resolved.credential.source,
                       automatic: !!resolved.automatic,
-                      fellBackFrom
+                      fellBackFrom,
+                      fellBackWhy
                   }
                 : part.type === "finish"
                   ? // How long the turn worked, for the line its steps fold

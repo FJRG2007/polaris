@@ -369,7 +369,8 @@ export function ModelPickerMenu<R extends PickerRow>({
     automatic = null,
     panels = [],
     problems = null,
-    only = null
+    only = null,
+    note = null
 }: {
     /** The button it hangs off. */
     trigger: ReactElement;
@@ -391,6 +392,8 @@ export function ModelPickerMenu<R extends PickerRow>({
     problems?: readonly SourceProblem[] | null;
     /** Set when the caller narrowed the list to one provider. */
     only?: { readonly name: string; readonly onClear?: () => void } | null;
+    /** Drawn above the menu's own links: what is left to spend. */
+    note?: ReactNode;
 }) {
     const t = useTranslations("polar");
     const { prefs, setOrder, toggleStar, failed } = usePickerPrefs();
@@ -967,6 +970,7 @@ export function ModelPickerMenu<R extends PickerRow>({
                                         </SheetMenuItem>
                                     ))}
                                 </div>
+                                {note}
                                 {several
                                     ? footer(
                                           <ArrowDownUp className="size-3.5" aria-hidden />,

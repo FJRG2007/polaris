@@ -18,6 +18,8 @@ import type { ResolvedModel } from "@/lib/polar/models";
 import { withRuleApproval } from "@/lib/polar/rules/approval";
 import { polarWebTools, WEB_APPROVAL } from "@/lib/polar/web";
 import { permissionState } from "@/lib/polar/permission-store";
+import { signInOffered } from "@/lib/polar/sign-in-switch";
+import { polarSignInTools } from "@/lib/polar/sign-in-tool";
 import type { SearchEntry } from "@/lib/polar/tool-relevance";
 import { polarConnectorTools } from "@/lib/polar/connectors/tools";
 import { gateApproval, withGate } from "@/lib/polar/permission-gate";
@@ -62,10 +64,22 @@ export async function agentToolkit(input: {
     const listed = owner ? await agentSkills(user.id, agent.skills) : [];
     const skills = listed.length > 0 ? polarSkillTools(listed) : {};
     const described = { ...own.described, ...connectors.described };
+    // Signing in with the vault in the browser of whoever the run is for; with
+    // none connected it says so. The agent's own rules can switch it off.
+    const signIn =
+        agent.web && !lockdown && (await signInOffered(user.id, permissions.mode))
+            ? polarSignInTools(user.id, {
+                  asker: { kind: "agent", id: agent.id, name: agent.name },
+                  blocked: permissions.rules
+                      .filter((rule) => rule.effect === "deny")
+                      .map((rule) => rule.pattern)
+              })
+            : {};
     const tools: ToolSet = {
         ...own.tools,
         ...(lockdown ? {} : connectors.tools),
         ...web,
+        ...signIn,
         ...skills,
         ...mine
     };
@@ -104,9 +118,12 @@ export async function agentToolkit(input: {
         tools: guarded,
         approval: chatApproval,
         catalog: [...own.catalog, ...(lockdown ? [] : connectors.catalog)],
-        always: [...Object.keys(web), ...Object.keys(skills), ...Object.keys(mine)].filter(
-            (name) => name in guarded
-        ),
+        always: [
+            ...Object.keys(web),
+            ...Object.keys(signIn),
+            ...Object.keys(skills),
+            ...Object.keys(mine)
+        ].filter((name) => name in guarded),
         title: (name) => described[name]?.title ?? name
     };
 }

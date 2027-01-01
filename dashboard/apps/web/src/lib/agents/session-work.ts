@@ -14,6 +14,7 @@
  * server when the session ends, so there is nothing to save.
  */
 
+import { wakeMachine } from "./machine/pause";
 import { prisma } from "@polaris/db";
 import { Readable } from "node:stream";
 import { randomUUID } from "node:crypto";
@@ -434,6 +435,10 @@ export async function endContainerSession(sessionId: string): Promise<SaveOutcom
         where: { id: sessionId },
         select: { containerId: true, hostId: true }
     });
+    // Saving the work runs commands on it.
+    await wakeMachine(sessionId).catch((error) =>
+        console.error(`polaris: could not resume the machine of session ${sessionId}:`, error)
+    );
     const saved = await saveSessionWork(sessionId);
     const outcome = (await neverStarted(sessionId, saved)) ? ({ kind: "none" } as const) : saved;
     await recordOutcome(sessionId, outcome).catch((error) => {

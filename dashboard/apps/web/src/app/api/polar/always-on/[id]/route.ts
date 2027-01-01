@@ -33,7 +33,7 @@ export async function GET(_request: Request, segment: Segment): Promise<Response
 }
 
 export async function PATCH(request: Request, segment: Segment): Promise<Response> {
-    const user = await polarWriter();
+    const user = await polarWriter("agents");
     if (user instanceof NextResponse) return user;
     const error = await updateAlwaysOn(
         user.id,
@@ -44,14 +44,14 @@ export async function PATCH(request: Request, segment: Segment): Promise<Respons
 }
 
 export async function DELETE(_request: Request, segment: Segment): Promise<Response> {
-    const user = await polarWriter();
+    const user = await polarWriter("agents");
     if (user instanceof NextResponse) return user;
     const error = await deleteAlwaysOn(user.id, (await segment.params).id);
     return error ? refused(error) : NextResponse.json({ ok: true });
 }
 
 export async function POST(request: Request, segment: Segment): Promise<Response> {
-    const user = await polarCaller();
+    const user = await polarCaller("agents");
     if (user instanceof NextResponse) return user;
     const result = await runAgentAction(
         user.id,

@@ -21,3 +21,6 @@ vi.mock("@/lib/polar/rules/store", async (actual) => ({
         teamIds: []
     })
 }));
+
+// The external checks are read the same way, and closed the same way.
+vi.mock("@/lib/polar/checkpoints/store", () => ({ activeChecks: async () => [] }));

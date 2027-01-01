@@ -12,6 +12,7 @@
  * Server-only apart from the pure helpers.
  */
 
+import { UNRESTRICTED, allowsModel } from "@/lib/polar/company/rules";
 import type { ImageModel, SpeechModel } from "ai";
 import { createFal } from "@ai-sdk/fal";
 import { createGoogle } from "@ai-sdk/google";
@@ -123,6 +124,7 @@ export async function resolveImageModel(
 ): Promise<ResolvedMedia<ImageModel> | null> {
     const held = await polarKeySources(userId, access);
     for (const entry of catalogMatches(IMAGE_MODELS, asked, held)) {
+        if (!allowsModel(access.company ?? UNRESTRICTED, entry.provider, entry.model)) continue;
         const credential = await polarCredentialFor(userId, entry.provider, null, access);
         if (!credential) continue;
         const model = imageModelFor(entry, credential);
@@ -207,6 +209,7 @@ export async function resolveSpeechModel(
 ): Promise<ResolvedSpeech | null> {
     const held = await polarKeySources(userId, access);
     for (const { provider, model } of speechOrder(asked, held)) {
+        if (!allowsModel(access.company ?? UNRESTRICTED, provider.slug, model ?? "default")) continue;
         const credential = await polarCredentialFor(userId, provider.slug, null, access);
         if (!credential) continue;
         return {

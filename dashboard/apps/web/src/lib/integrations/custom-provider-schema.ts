@@ -27,6 +27,46 @@ export function isPublicHttpsHost(url: string): boolean {
     return !/(^|\.)(localhost|local|internal|lan|home|arpa)$/.test(host);
 }
 
+/** An address of a local network, or of this server: a private or shared
+ *  (100.64/10) IPv4, a bare host name, or a name under a local suffix. The
+ *  link-local range, where clouds answer with a machine's own credentials, is
+ *  never one. Pure. */
+function isLocalHost(hostname: string): boolean {
+    const host = hostname.toLowerCase();
+    if (host === "metadata.google.internal") return false;
+    const ip = /^(\d+)\.(\d+)\.\d+\.\d+$/.exec(host);
+    if (ip) {
+        const first = Number(ip[1]);
+        const second = Number(ip[2]);
+        return (
+            first === 10 ||
+            first === 127 ||
+            (first === 172 && second >= 16 && second <= 31) ||
+            (first === 192 && second === 168) ||
+            (first === 100 && second >= 64 && second <= 127)
+        );
+    }
+    if (/^[a-z0-9]([a-z0-9_-]*[a-z0-9])?$/.test(host)) return true;
+    return /\.(localhost|local|internal|lan|home|arpa)$/.test(host);
+}
+
+/** Whether an administrator may add a provider at this address: a public
+ *  https one, or a model server on the local network (vLLM, LiteLLM), which
+ *  often has no certificate. Only administrators add providers; what a person
+ *  types for their own key stays public. */
+export function isProviderHost(url: string): boolean {
+    if (isPublicHttpsHost(url)) return true;
+    let parsed: URL;
+    try {
+        parsed = new URL(url);
+    } catch {
+        return false;
+    }
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return false;
+    if (parsed.username || parsed.password) return false;
+    return isLocalHost(parsed.hostname);
+}
+
 /** The paths a pasted endpoint often ends in that are a call, not the base
  *  every call is made under: `/v1/chat/completions` is pasted for `/v1`. */
 const CALL_SUFFIXES = [
@@ -43,7 +83,7 @@ const CALL_SUFFIXES = [
 
 /**
  * An endpoint as typed, as the one form it is stored in: trimmed, `https://`
- * when no scheme was typed, no query, fragment or trailing slash, the host
+ * when no scheme was typed (`http://` on the local network), no query, fragment or trailing slash, the host
  * lowercased, and a call path (`/chat/completions`, `/models`) cut back to the
  * base it is made under. Anything that does not read as an address comes back
  * trimmed, for the schema to refuse. Shared by the form and the server. Pure.
@@ -51,10 +91,11 @@ const CALL_SUFFIXES = [
 export function normalizeProviderUrl(raw: string): string {
     const typed = raw.trim();
     if (!typed) return "";
-    const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(typed) ? typed : `https://${typed}`;
+    const schemed = /^[a-z][a-z0-9+.-]*:\/\//i.test(typed);
     let url: URL;
     try {
-        url = new URL(withScheme);
+        url = new URL(schemed ? typed : `https://${typed}`);
+        if (!schemed && isLocalHost(url.hostname)) url = new URL(`http://${typed}`);
     } catch {
         return typed;
     }
@@ -71,11 +112,11 @@ export function normalizeProviderUrl(raw: string): string {
     return `${url.protocol}//${auth}${url.host.toLowerCase()}${path}`;
 }
 
-const publicUrl = z
+const providerUrl = z
     .string()
     .max(500)
     .transform(normalizeProviderUrl)
-    .refine(isPublicHttpsHost, { message: "publicHttps" });
+    .refine(isProviderHost, { message: "address" });
 
 /** A slug typed by hand: lowercase words joined by dashes. */
 export const CUSTOM_SLUG = /^[a-z0-9][a-z0-9-]{1,47}$/;
@@ -86,6 +127,15 @@ const optionalPublicUrl = z
     .trim()
     .max(500)
     .refine((value) => value === "" || isPublicHttpsHost(value), { message: "publicHttps" })
+    .transform((value) => (value === "" ? undefined : value))
+    .optional();
+
+/** The address a key is checked at: empty, or one a provider may have. */
+const optionalProviderUrl = z
+    .string()
+    .trim()
+    .max(500)
+    .refine((value) => value === "" || isProviderHost(value), { message: "address" })
     .transform((value) => (value === "" ? undefined : value))
     .optional();
 
@@ -101,7 +151,7 @@ export const customProviderSchema = z.object({
         .refine((value) => value === "" || CUSTOM_SLUG.test(value), { message: "slug" })
         .transform((value) => (value === "" ? undefined : value))
         .optional(),
-    baseUrl: publicUrl,
+    baseUrl: providerUrl,
     wire: z.enum(["openai", "anthropic"]),
     envVar: z
         .string()
@@ -117,7 +167,7 @@ export const customProviderSchema = z.object({
         .min(1, { message: "model" })
         .max(200, { message: "model" })
         .regex(/^[^\s/][^\s]*$/, { message: "model" }),
-    probe: optionalPublicUrl,
+    probe: optionalProviderUrl,
     docsUrl: optionalPublicUrl
 });
 
@@ -129,7 +179,7 @@ export type CustomProviderRefusal = "taken" | "envTaken" | "invalid";
 /** What Find it sends: the address typed and, optionally, a key to look with.
  *  The key is only sent to that address for the look and never stored. */
 export const providerDiscoverySchema = z.object({
-    baseUrl: publicUrl,
+    baseUrl: providerUrl,
     key: z.string().trim().max(4096).optional()
 });
 
@@ -216,9 +266,9 @@ export const EMPTY_PROVIDER_FORM: CustomProviderForm = {
 
 /** The refusals the form words by name; anything else is "invalid". */
 export type ProviderFormError =
-    "taken" | "invalid" | "name" | "slug" | "publicHttps" | "envVar" | "envVarReserved" | "model";
+    "taken" | "invalid" | "name" | "slug" | "address" | "publicHttps" | "envVar" | "envVarReserved" | "model";
 
-const FORM_CODES = new Set(["name", "slug", "publicHttps", "envVar", "envVarReserved", "model"]);
+const FORM_CODES = new Set(["name", "slug", "address", "publicHttps", "envVar", "envVarReserved", "model"]);
 
 /** Each field's refusal, as the code the form words it by. Pure. */
 export function providerFormErrors(

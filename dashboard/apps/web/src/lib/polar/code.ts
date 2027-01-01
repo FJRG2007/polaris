@@ -12,6 +12,9 @@
  * not have to carry the whole Agents catalog onto every page.
  */
 
+import { ownsSavedMachine, startingFrom } from "@/lib/agents/machine/saved-image";
+import { sendOnce } from "@/lib/polar/sent-once";
+import { pausedSessionIds } from "@/lib/agents/machine/db";
 import * as codeMessages from "@/lib/polar/code-messages";
 import { turnStop, type TurnStop } from "@/lib/polar/turn-stops";
 import * as search from "@/lib/agents/session-search";
@@ -340,9 +343,20 @@ export async function polarCodeOverview(
     ]);
     const page = list.slice(0, POLAR_CODE_PAGE);
     const last = page.at(-1);
+    const shown = [...page, ...kept];
+    // A machine asleep says so, in place of what its session was last doing.
+    const asleep = await pausedSessionIds(shown.map((session) => session.id));
+    const words = asleep.size > 0 ? await getTranslations("polar") : null;
     return {
         access,
-        sessions: dedupeCodeRows([...page, ...kept].map((session) => rowOf(t, session))),
+        sessions: dedupeCodeRows(
+            shown.map((session) => {
+                const row = rowOf(t, session);
+                return words && asleep.has(session.id)
+                    ? { ...row, stateLabel: words("machine.state.paused") }
+                    : row;
+            })
+        ),
         // The last session read, not the last one listed: a repeat dropped from
         // the page must not be read again on the next.
         next: list.length > POLAR_CODE_PAGE && last ? sessionCursor(last) : null
@@ -807,13 +821,26 @@ export function orderBranches(names: readonly string[], defaultBranch: string | 
     return defaultBranch ? [defaultBranch, ...rest] : rest;
 }
 
-/** Start a session: the Agents app's own start, with its own validation. */
+/** Start a session: the Agents app's own start, with its own validation. On a
+ *  saved machine of the person's when one was picked. */
 export async function polarCodeStart(
     user: SessionUser,
     raw: unknown
 ): Promise<{ id?: string; error?: string }> {
     if ((await accessOf(user)) !== "manage")
         return { error: (await getTranslations("polar"))("code.noAccess") };
+    const { savedMachineId, ...body } = (raw ?? {}) as { savedMachineId?: unknown } & Record<string, unknown>;
+    if (savedMachineId === undefined || savedMachineId === null) return startCodeSession(user, body);
+    const picked = z.string().uuid().safeParse(savedMachineId);
+    if (!picked.success || !(await ownsSavedMachine(user.id, picked.data)))
+        return { error: (await getTranslations("polar"))("machine.errors.noSaved") };
+    return startingFrom(picked.data, () => startCodeSession(user, body));
+}
+
+async function startCodeSession(
+    user: SessionUser,
+    raw: unknown
+): Promise<{ id?: string; error?: string }> {
     const pointed = await withCodeMentions(user, raw, "prompt");
     if ("error" in pointed) return { error: pointed.error };
     raw = pointed.body;
@@ -986,15 +1013,46 @@ export async function polarCodeWarm(user: SessionUser, raw?: unknown): Promise<{
 }
 
 /** Say the next thing to a running session, through the Agents app's own reply. */
+const onceSchema = z.object({
+    /** The message's own id: sent again with it, nothing is sent twice. */
+    clientKey: z.string().uuid().optional(),
+    /** It waited on the device for the network. */
+    later: z.boolean().optional()
+});
+
 export async function polarCodePrompt(
     user: SessionUser,
     input: unknown
-): Promise<{ error?: string; queued?: boolean; steered?: boolean; denied?: boolean }> {
-    if ((await accessOf(user)) !== "manage")
-        return { error: (await getTranslations("polar"))("code.noAccess") };
-    const pointed = await withCodeMentions(user, input, "text");
-    if ("error" in pointed) return { error: pointed.error };
-    return promptSessionAction(pointed.body);
+): Promise<{
+    error?: string;
+    queued?: boolean;
+    steered?: boolean;
+    denied?: boolean;
+    held?: boolean;
+}> {
+    const t = await getTranslations("polar");
+    if ((await accessOf(user)) !== "manage") return { error: t("code.noAccess") };
+    const once = onceSchema.safeParse(input);
+    if (!once.success) return { error: t("code.offline.unreadable") };
+    const { clientKey, later } = once.data;
+    const { clientKey: _key, later: _later, ...body } = input as Record<string, unknown>;
+    const send = async () => {
+        const pointed = await withCodeMentions(user, body, "text");
+        if ("error" in pointed) return { error: pointed.error };
+        return promptSessionAction(pointed.body);
+    };
+    if (!clientKey) return send();
+    // A message answers a question the agent has open by refusing it. One that
+    // waited must not refuse a question its writer never saw: it waits longer.
+    if (later) {
+        const id = z.string().uuid().safeParse(body.sessionId);
+        if (id.success && (await getSession(id.data, user.id)) && (await pendingPermission(id.data)))
+            return { held: true };
+    }
+    const outcome = await sendOnce(user.id, clientKey, send);
+    if ("sent" in outcome) return outcome.sent;
+    if (outcome.claimed === "sent") return {};
+    return outcome.claimed === "busy" ? { held: true } : { error: t("code.offline.unsure") };
 }
 
 const polarCodeGoalSchema = z.discriminatedUnion("action", [

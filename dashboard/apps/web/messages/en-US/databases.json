@@ -30,6 +30,8 @@
         "unpublishedShort": "Runs on another server and is not published on a port, so Polaris cannot reach it from here.",
         "redisCluster": "A Redis cluster spreads its keys over several masters, and the browser reads one server at a time, so it cannot open one.",
         "noSuchName": "There is nothing here by that name.",
+        "sharedLogin": "This shared connection signs in with an administrator's login, so only its tables can be opened. Its owner can save it with a login that only reads to allow queries.",
+        "sharedCommand": "A shared connection only runs commands that read its data.",
         "noSuchDatabase": "There is no database by that name on this server.",
         "noStoredKey": "This connection has no SSH key of its own to show.",
         "notEditable": "Values in this kind of database are not edited from the grid.",
@@ -311,7 +313,8 @@
         "homes": {
             "polaris": "Polaris itself",
             "managed": "Run by Polaris",
-            "external": "External"
+            "external": "External",
+            "shared": "Shared by"
         },
         "status": {
             "reachable": "Reachable",
@@ -331,6 +334,7 @@
         "test": "Test the connection",
         "testNamed": "Test {name}",
         "edit": "Edit",
+        "share": "Share...",
         "save": "Save it as a connection",
         "actionsNamed": "Actions for {name}"
     },

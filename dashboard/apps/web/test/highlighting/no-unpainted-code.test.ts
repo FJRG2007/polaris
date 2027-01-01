@@ -20,6 +20,8 @@ const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 
 /** Files that write a `<pre>`, each with what it holds. */
 const PLAIN_PRE: Record<string, string> = {
+    "apps/web/src/components/polar/machine/machine-console.tsx":
+        "what a machine printed while it started, plain log text",
     "apps/extension/src/entrypoints/sidepanel/offline.tsx":
         "offline reply text; the extension ships no highlighter",
     "apps/hospitality/src/screens/ticket-templates-panel.tsx":
@@ -32,6 +34,7 @@ const PLAIN_PRE: Record<string, string> = {
     "apps/web/src/app/(app)/apps/runners/adopt-dialog.tsx":
         "a workflow file's line diff, colored per added or removed line",
     "apps/web/src/app/(app)/apps/deploy/cron-panel.tsx": "a cron run's output",
+    "apps/web/src/components/terminal/phone-terminal-bar.tsx": "a terminal's screen as plain text, to select and copy",
     "apps/web/src/app/(app)/apps/deploy/settings/automations-section.tsx": "a step's output",
     "apps/web/src/components/rich-text/document-blocks.tsx":
         "LaTeX or Mermaid source, shown while its drawing loads or on request; neither has a grammar",

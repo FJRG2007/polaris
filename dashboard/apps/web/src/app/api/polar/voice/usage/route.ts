@@ -7,7 +7,7 @@
 import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { NextResponse } from "next/server";
-import { polarCaller } from "@/lib/polar/access";
+import { polarCaller, polarCredentialFor } from "@/lib/polar/access";
 import { recordPolarUsage } from "@/lib/polar/usage";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { voiceModel } from "@/lib/polar/voice-models";
@@ -46,6 +46,9 @@ export async function POST(request: Request): Promise<Response> {
         where: { id: threadId },
         select: { userId: true }
     });
+    // The key a call opens with (`voice/live`), so an organization's is counted
+    // against its limits.
+    const credential = await polarCredentialFor(user.id, model.provider, "own").catch(() => null);
     await recordPolarUsage({
         userId: user.id,
         threadId: thread?.userId === user.id ? threadId : null,
@@ -53,6 +56,7 @@ export async function POST(request: Request): Promise<Response> {
         provider: model.provider,
         model: model.id,
         payer: "own",
+        keyId: credential?.keyId ?? null,
         usage: { inputTokens, outputTokens, costUsd: null },
         audioSeconds: seconds,
         surface: "voice"

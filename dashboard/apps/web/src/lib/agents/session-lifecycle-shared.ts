@@ -125,6 +125,8 @@ export interface SessionListRow {
     readonly state: string;
     readonly stateLabel: string;
     readonly live: boolean;
+    /** Its machine is paused; it resumes when used. */
+    readonly paused?: boolean;
     /** The latest turn ended in an error, or the session failed. */
     readonly failed: boolean;
     readonly tags: readonly string[];

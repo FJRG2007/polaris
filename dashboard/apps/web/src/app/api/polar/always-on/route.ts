@@ -21,7 +21,7 @@ export async function GET(): Promise<Response> {
 }
 
 export async function POST(request: Request): Promise<Response> {
-    const user = await polarWriter();
+    const user = await polarWriter("agents");
     if (user instanceof NextResponse) return user;
     const org = await polarShelfOrg(user);
     if (!org) return NextResponse.json({ error: "not_found" }, { status: 404 });
