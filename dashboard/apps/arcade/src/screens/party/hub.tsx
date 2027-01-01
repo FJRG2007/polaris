@@ -257,13 +257,16 @@ export function PartyHub({
         // A level already over has nothing to lose
         if (remote && onPath && localOver) return toMap();
         if (remote) {
-            const sure = await confirm({
-                title: t(solo ? "party.leaveTitle" : "party.endTitle"),
-                description: t(solo ? "party.quitBody" : "party.endBody"),
-                confirmLabel: t(solo ? "party.leave" : "party.end"),
-                danger: true
-            });
-            if (!sure) return;
+            // A finished game against the computer or alone has nothing to lose
+            if (!(solo && localOver)) {
+                const sure = await confirm({
+                    title: t(solo ? "party.leaveTitle" : "party.endTitle"),
+                    description: t(solo ? "party.quitBody" : "party.endBody"),
+                    confirmLabel: t(solo ? "party.leave" : "party.end"),
+                    danger: true
+                });
+                if (!sure) return;
+            }
             void call(`party/${remote.code}`, "DELETE", { token: remote.token });
             sessionStorage.removeItem(seatKey(remote.code));
             address(null);
