@@ -196,6 +196,10 @@ export async function pushPermissionRequest(
     try {
         const subject = await sessionSubject(sessionId);
         if (!subject?.ownerId) return;
+        // The same never / in background / always their bell follows.
+        const read = await import("@/lib/polar/notice-choice-read");
+        const choice = await read.polarNoticeChoice(subject.ownerId, buttons ? APPROVAL_EVENT : WAITING_EVENT);
+        if (choice === "never" || (choice === "background" && read.polarInFront(subject.ownerId))) return;
         const t = await wordsFor(subject.ownerId, "notices");
         await pushNotice({
             userId: subject.ownerId,

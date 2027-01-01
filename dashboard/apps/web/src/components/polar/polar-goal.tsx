@@ -11,13 +11,24 @@
  */
 
 import { useDisplayFormat } from "@/components/display-format";
-import { Button, cn } from "@polaris/ui";
+import {
+    Button,
+    cn,
+    Dialog,
+    DialogContent,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+    Textarea
+} from "@polaris/ui";
 import * as goals from "@/lib/polar/goals";
 import { finishLine } from "@/components/polar/code-finish";
 import { finishActive, isFinishCondition } from "@/lib/polar/finish";
-import { Play, Target, X } from "lucide-react";
+import { Pause, Pencil, Play, Target, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+
+export type GoalChange = { action: "pause" } | { action: "resume" } | { action: "edit"; condition: string };
 
 /** The open chat's goal: read when it opens, learned from watched answers. */
 export function usePolarGoal(threadId: string) {
@@ -46,6 +57,19 @@ export function usePolarGoal(threadId: string) {
         /** Shown at once when `/goal` is sent; the first judgment replaces it. */
         begin: (condition: string) =>
             setGoal(goals.newGoal(`pending-${Date.now()}`, condition, Date.now())),
+        /** Pauses, resumes or rewrites it; the goal as saved, or null on failure. */
+        change: async (change: GoalChange): Promise<goals.PolarGoal | null> => {
+            const response = await fetch(`/api/polar/threads/${threadId}/goal`, {
+                method: "PATCH",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify(change)
+            }).catch(() => null);
+            if (!response?.ok) return null;
+            const data = (await response.json().catch(() => null)) as { goal?: unknown } | null;
+            const next = goals.readGoal(data?.goal);
+            if (next) setGoal(next);
+            return next;
+        },
         /** Clears it, at once on screen and put back if the server refuses.
          *  The goal cleared, null when there was none, undefined on failure. */
         clear: async (): Promise<goals.PolarGoal | null | undefined> => {
@@ -99,20 +123,26 @@ export function PolarGoalBar({
     goal,
     busy,
     onContinue,
-    onClear
+    onClear,
+    onChange
 }: {
     goal: goals.PolarGoal;
     busy: boolean;
     onContinue: () => void;
     onClear: () => void;
+    onChange: (change: GoalChange) => void;
 }) {
+    const [editing, setEditing] = useState<string | null>(null);
+    const format = useDisplayFormat();
     const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("polar");
     const active = goal.status === "active";
     const now = useNow(active);
     const minutes = minutesOf(goal, now);
     const state = goalStateKey(goal);
-    const canContinue = active && !busy && goals.goalHasRoom(goal, now);
+    const paused = active && Boolean(goal.pausedAt);
+    const waiting = active && !paused ? goal.waiting : null;
+    const canContinue = active && !busy && !waiting && goals.goalHasRoom(goal, now);
     const finish = goal.finish ?? null;
     const alone = finishActive(finish);
     // The goal Polaris wrote from the task says nothing the task did not.
@@ -135,7 +165,15 @@ export function PolarGoalBar({
             />
             <div className="min-w-0 flex-1">
                 <p className="text-xs font-medium text-muted-foreground">
-                    {alone ? t("code.finish.title") : t(`goal.state.${state}`)}
+                    {paused
+                        ? t("goal.paused")
+                        : waiting
+                          ? waiting.for === "time" && waiting.until
+                              ? t("goal.waiting.time", { when: format.dateTime(new Date(waiting.until).toISOString()) })
+                              : t(`goal.waiting.${waiting.for === "time" ? "answer" : waiting.for}`)
+                          : alone
+                            ? t("code.finish.title")
+                            : t(`goal.state.${state}`)}
                 </p>
                 {finish ? <p className="break-words">{finishLine(t, finish)}</p> : null}
                 {own ? null : (
@@ -157,6 +195,7 @@ export function PolarGoalBar({
                               limit: goals.GOAL_MINUTES_MAX,
                               tokens: goal.tokens.toLocaleString(numberLocale)
                           })}
+                    {goal.costUsd ? ` ${t("goal.cost", { cost: goal.costUsd.toFixed(2) })}` : ""}
                 </p>
                 {goal.reason ? (
                     <p
@@ -168,6 +207,28 @@ export function PolarGoalBar({
                 ) : null}
             </div>
             <div className="flex shrink-0 items-center gap-0.5">
+                {active ? (
+                    <>
+                        <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={t("goal.edit")}
+                            title={t("goal.edit")}
+                            onClick={() => setEditing(goal.condition)}
+                        >
+                            <Pencil />
+                        </Button>
+                        <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={t(paused ? "goal.resume" : "goal.pause")}
+                            title={t(paused ? "goal.resume" : "goal.pause")}
+                            onClick={() => onChange({ action: paused ? "resume" : "pause" })}
+                        >
+                            {paused ? <Play /> : <Pause />}
+                        </Button>
+                    </>
+                ) : null}
                 {canContinue ? (
                     <Button
                         variant="ghost"
@@ -193,6 +254,36 @@ export function PolarGoalBar({
                     <X />
                 </Button>
             </div>
+            {editing !== null ? (
+                <Dialog open onOpenChange={(open) => (open ? undefined : setEditing(null))}>
+                    <DialogContent className="sm:max-w-lg">
+                        <DialogHeader>
+                            <DialogTitle>{t("goal.edit")}</DialogTitle>
+                        </DialogHeader>
+                        <Textarea
+                            rows={4}
+                            maxLength={goals.GOAL_CONDITION_MAX}
+                            value={editing}
+                            aria-label={t("goal.edit")}
+                            onChange={(event) => setEditing(event.target.value)}
+                        />
+                        <DialogFooter>
+                            <Button variant="ghost" onClick={() => setEditing(null)}>
+                                {t("sessionLifecycle.cancel")}
+                            </Button>
+                            <Button
+                                disabled={!editing.trim()}
+                                onClick={() => {
+                                    onChange({ action: "edit", condition: editing.trim() });
+                                    setEditing(null);
+                                }}
+                            >
+                                {t("sessionLifecycle.save")}
+                            </Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+            ) : null}
         </div>
     );
 }

@@ -214,6 +214,41 @@ async function announceToAutomations(
 }
 
 /**
+ * Tell the scheduled tasks waiting for a task that moved to another list or
+ * status, each only if its owner can see that task. A failure stops nothing.
+ */
+async function announceMoved(trigger: core.AutomationTrigger, taskIds: readonly string[]): Promise<void> {
+    if (trigger !== "task.moved" && trigger !== "task.statusChanged") return;
+    try {
+        const events = await import("@/lib/agents/schedule-events");
+        const { TASK_MOVED_EVENT } = await import("@/lib/agents/session-schedule-input");
+        if (!(await events.anyScheduleListening(TASK_MOVED_EVENT))) return;
+        const tasks = await prisma.task.findMany({
+            where: { id: { in: taskIds.slice(0, 100) } },
+            select: { id: true, name: true, list: { select: { name: true } }, status: { select: { name: true } } }
+        });
+        for (const task of tasks) {
+            const list = task.list?.name ?? "";
+            const status = task.status?.name ?? "";
+            await events.wakeSchedulesForEvent(
+                TASK_MOVED_EVENT,
+                { taskId: task.id, name: task.name.slice(0, 200), list, status },
+                {
+                    key: `${task.id}:${list}:${status}:${Math.floor(Date.now() / 60_000)}`,
+                    mayReceive: (runner) =>
+                        requireTask(runner, task.id, "guest").then(
+                            () => true,
+                            () => false
+                        )
+                }
+            );
+        }
+    } catch (error) {
+        console.error("polaris: a moved task could not start scheduled tasks:", error);
+    }
+}
+
+/**
  * Run every rule that applies to what just happened. Safe to call after any task
  * write; it is a no-op when the space has no rules for that trigger.
  */
@@ -238,6 +273,7 @@ export async function runAutomationsFor(event: AutomationBatchInput): Promise<vo
     const taskIds = [...new Set(event.taskIds)];
     if (taskIds.length === 0) return;
     await announceToAutomations(event.trigger, taskIds, event.actorId);
+    await announceMoved(event.trigger, taskIds);
 
     const records = await prisma.task.findMany({
         where: { id: { in: taskIds } },

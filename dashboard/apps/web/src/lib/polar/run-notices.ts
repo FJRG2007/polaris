@@ -114,7 +114,13 @@ export async function noticePolarRunEnd(
             console.error("polar: could not withdraw a failed chat's notice", error)
         );
     }
-    if (end.watched || end.state === "stopped") return;
+    if (end.state === "stopped") return;
+    // Watched says nothing more, unless they asked to be told always.
+    if (end.watched) {
+        const { polarNoticeChoice } = await import("@/lib/polar/notice-choice-read");
+        const choice = await polarNoticeChoice(end.userId, "polar.chatReady", { state: end.state });
+        if (choice !== "always") return;
+    }
     try {
         const thread = await prisma.polarThread.findFirst({
             where: { id: end.threadId, userId: end.userId },

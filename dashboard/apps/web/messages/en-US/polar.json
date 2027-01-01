@@ -2808,7 +2808,17 @@
         "cleared": "Goal cleared",
         "clearFailed": "Couldn't clear the goal. Try again.",
         "none": "No goal set. Type /goal and what done looks like.",
-        "tooLong": "A goal can be up to {max} characters."
+        "tooLong": "A goal can be up to {max} characters.",
+        "paused": "Goal paused",
+        "pause": "Pause goal",
+        "resume": "Resume goal",
+        "edit": "Edit goal",
+        "cost": "About ${cost}.",
+        "waiting": {
+            "time": "Resting until {when}",
+            "checks": "Resting until the checks finish",
+            "answer": "Resting until you answer"
+        }
     },
     "admin": {
         "code": {
@@ -4510,7 +4520,63 @@
             "prompt": "Prompt",
             "promptPlaceholder": "What the agent should do each time",
             "promptMissing": "Write what the agent should do.",
-            "notify": "Tell me when each run finishes"
+            "notify": "Tell me when each run finishes",
+            "onEvent": "On an event",
+            "onEvents": "When: {sources}",
+            "waiting": "Waiting for the event",
+            "addRepo": "Add a repository",
+            "removeRepo": "Remove repository",
+            "archiveEmpty": "Archive runs with nothing to report",
+            "tabs": {
+                "tasks": "Tasks",
+                "runs": "Runs",
+                "runsUnread": "Runs ({count})"
+            },
+            "events": {
+                "startsWhen": "Starts when",
+                "add": "Add another event",
+                "remove": "Remove event",
+                "source": {
+                    "mail": "A mail arrives",
+                    "chat": "A chat message is sent",
+                    "pull": "A pull request changes",
+                    "task": "A task moves"
+                },
+                "from": "From contains",
+                "subject": "Subject contains",
+                "channel": "Conversation",
+                "channelSearch": "Search conversations",
+                "channelNone": "No conversation found",
+                "says": "Message contains",
+                "list": "List name contains",
+                "status": "Status contains",
+                "anyRepo": "Any repository",
+                "pull": {
+                    "opened": "Opened",
+                    "updated": "New commits",
+                    "merged": "Merged",
+                    "review": "Review",
+                    "checks": "Checks failed",
+                    "mentioned": "Mention"
+                },
+                "invalid": "Finish what starts it.",
+                "hint": "Events close together start one run, at most every 5 minutes."
+            },
+            "inbox": {
+                "task": "Task",
+                "allTasks": "All tasks",
+                "allRepos": "All repositories",
+                "unreadOnly": "Unread",
+                "archived": "Archived",
+                "empty": "No runs here",
+                "emptyHint": "What each run finds shows up here.",
+                "unread": "Unread",
+                "markRead": "Mark as read",
+                "markUnread": "Mark as unread",
+                "archive": "Archive",
+                "restore": "Restore",
+                "more": "Show more"
+            }
         },
         "notices": {
             "doneTitle": "Scheduled task finished: {task}",

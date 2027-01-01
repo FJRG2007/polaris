@@ -2817,6 +2817,13 @@ export function PolarChat({
                         if (current) sendGoalTurn("resume", goals.continuationText(current));
                     }}
                     onClear={() => void clearGoal()}
+                    onChange={(change) =>
+                        void goalState.change(change).then((next) => {
+                            // Resumed, it goes on from where it was held.
+                            if (next && change.action === "resume")
+                                sendGoalTurn("resume", goals.continuationText(next));
+                        })
+                    }
                 />
             ) : null}
             {inCall ? (

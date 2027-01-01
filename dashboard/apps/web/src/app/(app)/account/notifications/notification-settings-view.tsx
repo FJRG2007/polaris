@@ -21,6 +21,7 @@ import { DestinationsCard } from "./destinations-card";
 import { QuietHoursCard } from "./quiet-hours-card";
 import { PushCard } from "./push-card";
 import { CallSoundsCard } from "./call-sounds-card";
+import { PolarNoticesCard } from "./polar-notices-card";
 import {
     saveNotificationRuleAction,
     saveSoundVolumeAction,
@@ -251,6 +252,7 @@ export function NotificationSettingsView({
             {phoneApp ? null : <PushCard />}
             <SoundCard />
             <CallSoundsCard />
+            <PolarNoticesCard />
             {phoneApp ? null : <TabIconCard />}
             {badgesClearOnVisit !== null ? <BadgesCard initial={badgesClearOnVisit} /> : null}
 

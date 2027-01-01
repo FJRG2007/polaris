@@ -2,8 +2,8 @@
 
 /**
  * "My scheduled tasks": every prompt the person set to run on its own, from
- * here or from a repository's page. A task runs once at a moment or on a cron
- * schedule, in the time zone it names; each firing starts a fresh session or
+ * here or from a repository's page. A task runs once at a moment, on a cron
+ * schedule in the time zone it names, or when something happens; each firing starts a fresh session or
  * goes into one of their sessions, queued behind a running turn. From a row:
  * switch it on or off, run it now, read its history, change it or remove it.
  */
@@ -20,7 +20,8 @@ import {
     Pencil,
     Play,
     Plus,
-    Trash2
+    Trash2,
+    X
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -32,12 +33,16 @@ import { boardOptionsAction } from "@/app/(app)/polar/board/actions";
 import { CronScheduleField, browserTimeZone } from "@/components/cron-schedule-field";
 import { CodeScreenHeader } from "@/components/polar/session-lifecycle/code-screen-header";
 import { SessionPicker } from "@/components/polar/session-lifecycle/session-picker";
+import { ScheduleInbox } from "@/components/polar/session-lifecycle/schedule-inbox";
+import { blankTrigger, ScheduleEventsField } from "@/components/polar/session-lifecycle/schedule-events-field";
 import {
     postLifecycle,
     readLifecycle
 } from "@/components/polar/session-lifecycle/lifecycle-client";
 import {
+    SCHEDULE_REPOS_MAX,
     SESSION_SCHEDULE_PROMPT_MAX,
+    type EventTrigger,
     personalScheduleInputSchema,
     type PersonalRunView,
     type PersonalScheduleView,
@@ -61,6 +66,9 @@ export interface ScheduleDraft {
     prompt: string;
     enabled: boolean;
     notify: boolean;
+    events: EventTrigger[];
+    extraRepoIds: string[];
+    archiveEmpty: boolean;
 }
 
 /** A `datetime-local` reading of an instant on a zone's clock. Pure. */
@@ -97,7 +105,10 @@ export function draftOf(view: PersonalScheduleView): ScheduleDraft {
         sessionId: view.sessionId,
         prompt: view.prompt,
         enabled: view.enabled,
-        notify: view.notify
+        notify: view.notify,
+        events: [...view.events],
+        extraRepoIds: [...view.extraRepoIds],
+        archiveEmpty: view.archiveEmpty
     };
 }
 
@@ -116,7 +127,10 @@ function blankDraft(cli: string): ScheduleDraft {
         sessionId: null,
         prompt: "",
         enabled: true,
-        notify: true
+        notify: true,
+        events: [],
+        extraRepoIds: [],
+        archiveEmpty: false
     };
 }
 
@@ -141,6 +155,8 @@ export function ScheduledScreen() {
     const [history, setHistory] = useState<PersonalScheduleView | null>(null);
     const [removing, setRemoving] = useState<PersonalScheduleView | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
+    const [tab, setTab] = useState<"tasks" | "runs">("tasks");
+    const [unread, setUnread] = useState(0);
 
     const read = useCallback(async () => {
         try {
@@ -159,6 +175,10 @@ export function ScheduledScreen() {
     }, []);
     useEffect(() => {
         void read();
+        // The unread count for the tab, before the inbox is opened.
+        readLifecycle<{ unread?: number }>("/api/polar/code/schedules/inbox")
+            .then((answer) => setUnread(answer.unread ?? 0))
+            .catch(() => undefined);
     }, [read]);
 
     const act = async (row: PersonalScheduleView, body: Record<string, unknown>, done?: string) => {
@@ -183,7 +203,13 @@ export function ScheduledScreen() {
 
     const agentLabel = (cli: string) => AGENT_CLIS.find((agent) => agent.id === cli)?.label ?? cli;
     const whenText = (row: PersonalScheduleView) =>
-        row.kind === "once"
+        row.kind === "event"
+            ? t("sessionLifecycle.scheduled.onEvents", {
+                  sources: [...new Set(row.events.map((entry) => entry.on))]
+                      .map((source) => t(`sessionLifecycle.scheduled.events.source.${source}`))
+                      .join(", ")
+              })
+            : row.kind === "once"
             ? t("sessionLifecycle.scheduled.onceAt", {
                   when: row.runOnceAt ? format.dateTime(row.runOnceAt) : "",
                   zone: row.timezone
@@ -246,7 +272,28 @@ export function ScheduledScreen() {
                 {t("sessionLifecycle.scheduled.intro")}
             </p>
 
-            {failed && rows === null ? (
+            <ui.SegmentedControl<"tasks" | "runs">
+                value={tab}
+                onValueChange={setTab}
+                options={[
+                    { value: "tasks", label: t("sessionLifecycle.scheduled.tabs.tasks") },
+                    {
+                        value: "runs",
+                        label: unread
+                            ? t("sessionLifecycle.scheduled.tabs.runsUnread", { count: unread })
+                            : t("sessionLifecycle.scheduled.tabs.runs")
+                    }
+                ]}
+                aria-label={t("sessionLifecycle.scheduled.title")}
+                className="self-start"
+            />
+
+            {tab === "runs" ? (
+                <ScheduleInbox
+                    tasks={(rows ?? []).map((row) => ({ id: row.id, name: row.name || row.prompt.slice(0, 60) }))}
+                    onUnread={setUnread}
+                />
+            ) : failed && rows === null ? (
                 <ui.EmptyState
                     title={t("sessionLifecycle.errors.loadFailed")}
                     action={
@@ -352,6 +399,8 @@ export function ScheduledScreen() {
                                     >
                                         {t(`sessionLifecycle.scheduled.ended.${row.endedReason}`)}
                                     </ui.Badge>
+                                ) : row.enabled && row.kind === "event" ? (
+                                    <span>{t("sessionLifecycle.scheduled.waiting")}</span>
                                 ) : row.enabled && row.nextRunAt ? (
                                     <span title={format.dateTime(row.nextRunAt)}>
                                         {t("sessionLifecycle.scheduled.next", {
@@ -496,18 +545,32 @@ function ScheduleEditor({
                         <span className="font-medium">{t("sessionLifecycle.scheduled.when")}</span>
                         <ui.SegmentedControl<ScheduleKind>
                             value={draft.kind}
-                            onValueChange={(kind) => set({ kind })}
+                            onValueChange={(kind) =>
+                                set({
+                                    kind,
+                                    ...(kind === "event" && draft.events.length === 0
+                                        ? { events: [blankTrigger("mail")] }
+                                        : {})
+                                })
+                            }
                             options={[
                                 { value: "once", label: t("sessionLifecycle.scheduled.once") },
                                 {
                                     value: "recurring",
                                     label: t("sessionLifecycle.scheduled.recurring")
-                                }
+                                },
+                                { value: "event", label: t("sessionLifecycle.scheduled.onEvent") }
                             ]}
                             aria-label={t("sessionLifecycle.scheduled.when")}
                             className="self-start"
                         />
-                        {draft.kind === "once" ? (
+                        {draft.kind === "event" ? (
+                            <ScheduleEventsField
+                                value={draft.events}
+                                onChange={(events) => set({ events })}
+                                invalid={Boolean(issue("events"))}
+                            />
+                        ) : draft.kind === "once" ? (
                             <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-[1fr_12rem]">
                                 <ui.Input
                                     type="datetime-local"
@@ -593,6 +656,67 @@ function ScheduleEditor({
                                     emptyText={t("code.noRepoMatch")}
                                     aria-label={t("sessionLifecycle.scheduled.repo")}
                                 />
+                                {draft.repoId ? (
+                                    <div className="flex min-w-0 flex-col gap-2 sm:col-span-2">
+                                        {draft.extraRepoIds.map((extra, index) => (
+                                            <div key={extra} className="flex min-w-0 items-center gap-2">
+                                                <div className="min-w-0 flex-1">
+                                                    <PagedPicker<{ id: string; name: string }>
+                                                        read={boardOptionsAction}
+                                                        scope={{ kind: "repo" }}
+                                                        cache="polar-scheduled-repos"
+                                                        value={extra}
+                                                        onValueChange={(id) =>
+                                                            set({
+                                                                extraRepoIds: draft.extraRepoIds.map((entry, at) =>
+                                                                    at === index ? id : entry
+                                                                )
+                                                            })
+                                                        }
+                                                        placeholder={t("sessionLifecycle.scheduled.repo")}
+                                                        searchPlaceholder={t("code.searchRepos")}
+                                                        emptyText={t("code.noRepoMatch")}
+                                                        aria-label={t("sessionLifecycle.scheduled.repo")}
+                                                    />
+                                                </div>
+                                                <ui.Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="icon-sm"
+                                                    className="[@media(pointer:coarse)]:size-11"
+                                                    aria-label={t("sessionLifecycle.scheduled.removeRepo")}
+                                                    title={t("sessionLifecycle.scheduled.removeRepo")}
+                                                    onClick={() =>
+                                                        set({
+                                                            extraRepoIds: draft.extraRepoIds.filter(
+                                                                (entry) => entry !== extra
+                                                            )
+                                                        })
+                                                    }
+                                                >
+                                                    <X className="size-4" aria-hidden />
+                                                </ui.Button>
+                                            </div>
+                                        ))}
+                                        {draft.extraRepoIds.length < SCHEDULE_REPOS_MAX - 1 ? (
+                                            <PagedPicker<{ id: string; name: string }>
+                                                read={boardOptionsAction}
+                                                scope={{ kind: "repo" }}
+                                                cache="polar-scheduled-repos"
+                                                value={null}
+                                                onValueChange={(id) =>
+                                                    id !== draft.repoId && !draft.extraRepoIds.includes(id)
+                                                        ? set({ extraRepoIds: [...draft.extraRepoIds, id] })
+                                                        : undefined
+                                                }
+                                                placeholder={t("sessionLifecycle.scheduled.addRepo")}
+                                                searchPlaceholder={t("code.searchRepos")}
+                                                emptyText={t("code.noRepoMatch")}
+                                                aria-label={t("sessionLifecycle.scheduled.addRepo")}
+                                            />
+                                        ) : null}
+                                    </div>
+                                ) : null}
                             </div>
                         ) : (
                             <>
@@ -628,6 +752,14 @@ function ScheduleEditor({
                             </span>
                         ) : null}
                     </label>
+                    <div className="flex min-w-0 items-center justify-between gap-2">
+                        <span className="min-w-0">{t("sessionLifecycle.scheduled.archiveEmpty")}</span>
+                        <ui.Switch
+                            checked={draft.archiveEmpty}
+                            onChange={(archiveEmpty) => set({ archiveEmpty })}
+                            aria-label={t("sessionLifecycle.scheduled.archiveEmpty")}
+                        />
+                    </div>
                     <div className="flex min-w-0 items-center justify-between gap-2">
                         <span className="min-w-0">{t("sessionLifecycle.scheduled.notify")}</span>
                         <ui.Switch

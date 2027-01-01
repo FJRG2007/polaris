@@ -11411,9 +11411,22 @@ model AgentSessionSchedule {
     createdAt     DateTime  @default(now())
     updatedAt     DateTime  @updatedAt
 
-    repo      AgentRepo?                @relation(fields: [repoId], references: [id], onDelete: Cascade)
-    createdBy User                      @relation(fields: [createdById], references: [id], onDelete: Cascade)
+    // What starts the task besides a clock (lib/agents/session-schedule-input):
+    // `events` holds the filters, `eventNames` the names it listens for, kept
+    // apart to be queried. Events close together wait until `pendingAt` and
+    // start one run.
+    events        Json?
+    eventNames    String[]  @default([])
+    pendingAt     DateTime?
+    // More repositories each firing also starts a session in.
+    extraRepoIds  String[]  @default([])
+    // A run that reports nothing to tell is archived and not announced.
+    archiveEmpty  Boolean   @default(false)
+
+    repo      AgentRepo?                  @relation(fields: [repoId], references: [id], onDelete: Cascade)
+    createdBy User                        @relation(fields: [createdById], references: [id], onDelete: Cascade)
     runs      AgentSessionScheduleRun[]
+    waiting   AgentSessionScheduleEvent[]
     // The organization whose shelf it was saved on; null is personal, which
     // every schedule made before workspaces scoped them stays.
     orgId     String?                   @db.Uuid
@@ -11425,6 +11438,21 @@ model AgentSessionSchedule {
     @@index([createdById, createdAt])
     @@index([targetSessionId])
     @@index([orgId])
+    @@index([pendingAt])
+    @@index([eventNames], type: Gin)
+}
+
+// An event waiting to start its task, until the events close to it have
+// arrived. `key` makes one event reported twice count once.
+model AgentSessionScheduleEvent {
+    id         String               @id @default(uuid(7)) @db.Uuid
+    scheduleId String               @db.Uuid
+    schedule   AgentSessionSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+    key        String
+    text       String
+    createdAt  DateTime             @default(now())
+
+    @@unique([scheduleId, key])
 }
 
 // One firing of a session schedule: the session it started, or why it did not.
@@ -11443,6 +11471,11 @@ model AgentSessionScheduleRun {
     finishedAt DateTime?
     outcome    String?
     createdAt  DateTime @default(now())
+    // The end of what the run's agent said, when somebody read it in the inbox
+    // and when it was put away.
+    summary    String    @default("")
+    seenAt     DateTime?
+    archivedAt DateTime?
 
     schedule AgentSessionSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
 
@@ -11549,6 +11582,8 @@ model AgentSession {
     // The /goal the agent keeps working toward, judged after each turn: the
     // shape `PolarGoal` in apps/web/src/lib/polar/goals.ts. Null is none.
     goal           Json?
+    // When a goal that rests until a time or a check should be looked at again.
+    goalWakeAt     DateTime?
     // Whether failing checks, review comments and merge conflicts on its pull
     // request are sent to the agent without anybody asking (session-feedback.ts).
     autoFeedback   Boolean @default(true)
@@ -11759,6 +11794,7 @@ model AgentSession {
     @@index([tags], type: Gin)
     // The Archive view: one person's archived sessions.
     @@index([startedById, polarHiddenAt])
+    @@index([goalWakeAt])
     @@index([startedById, polarPinnedAt])
     @@index([spawnedById])
     // Which live sessions run in an environment, asked before one is deleted.
@@ -21733,6 +21769,9 @@ model PolarPreference {
     user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
     // Whether Polar reads and writes memories at all. Off keeps what is saved.
     memory         Boolean  @default(true)
+    // When Polar tells them, per kind (lib/polar/notice-choice.ts). Null keeps
+    // every alert as it was.
+    notices        Json?
     // What a chat shows: tokens and estimated cost under each answer, the
     // context bar above the composer, and whether a turn that would fill the
     // model's window compacts the chat first.

@@ -1490,6 +1490,8 @@ export async function POST(request: Request): Promise<Response> {
                     polarHelperModel(user.id, resolved, settings?.helperModel ?? null, access)
                 )
                 .catch(() => null);
+            // A temporary chat is private: nothing more is sent about it.
+            if (temporary) return;
             // Switched off, the suggestion's model is none and no call is made.
             startPolarSuggestion(
                 user.id,
@@ -1497,7 +1499,6 @@ export async function POST(request: Request): Promise<Response> {
                 finished,
                 preferences.then((settings) => (settings?.suggestions === false ? null : helper))
             );
-            if (temporary) return;
             startPolarTitle(
                 user.id,
                 body.data.threadId,

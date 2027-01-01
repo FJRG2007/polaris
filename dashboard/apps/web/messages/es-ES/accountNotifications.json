@@ -962,5 +962,20 @@
             "incomingRing": "Llamada entrante",
             "outgoingRing": "Llamada saliente"
         }
+    },
+    "polarNotices": {
+        "title": "Cuándo te avisa Polar",
+        "failed": "No se pudo guardar",
+        "kinds": {
+            "finished": "Algo ha terminado",
+            "questions": "Una pregunta para ti",
+            "approvals": "Hace falta tu permiso"
+        },
+        "choices": {
+            "never": "Nunca",
+            "background": "Si Polar no está delante",
+            "always": "Siempre",
+            "unset": "Si esa página no está abierta"
+        }
     }
 }

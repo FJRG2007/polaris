@@ -39,6 +39,8 @@ export async function anyListening(name: string): Promise<boolean> {
     if (found) return true;
     const { anyAgentListening } = await import("@/lib/polar/always-on/triggers");
     if (await anyAgentListening(name)) return true;
+    const { anyScheduleListening } = await import("@/lib/agents/schedule-events");
+    if (await anyScheduleListening(name).catch(() => false)) return true;
     const { anyHookFor } = await import("@/lib/notifications/outbound-hooks");
     return anyHookFor(name);
 }
@@ -118,9 +120,11 @@ export async function emitAppEvent<Name extends core.AppEventName>(
         // Always-on Polar agents listening for it; a failure there stops nothing.
         void import("@/lib/polar/always-on/triggers")
             .then((agents) => agents.wakeAgentsForEvent(name, data, options))
-            .catch((caught: unknown) =>
-                console.error(`polaris: the ${name} event could not wake agents:`, caught)
-            );
+            .catch((caught: unknown) => console.error(`polaris: the ${name} event could not wake agents:`, caught));
+        // The same for the scheduled tasks that wait for it.
+        void import("@/lib/agents/schedule-events")
+            .then((tasks) => tasks.wakeSchedulesForEvent(name, data, options))
+            .catch((caught: unknown) => console.error(`polaris: the ${name} event could not start tasks:`, caught));
         const audience = await audienceFor(name, options.mayReceive);
         if (audience.length === 0) return told;
         const id = await emitAutomationEvent("core.event", {
