@@ -507,7 +507,14 @@
             "search": "Buscar en registro",
             "matches": "{count, plural, one {# línea} other {# líneas}}",
             "download": "Descargar",
-            "truncated": "El registro es largo; esto es el final."
+            "truncated": "El registro es largo; esto es el final.",
+            "starting": "Esperando la primera línea de salida.",
+            "remote": "La salida en directo solo se muestra para los runners del servidor de Polaris. El registro aparece cuando termina el trabajo.",
+            "finishing": "El trabajo ha terminado. Obteniendo el registro completo de GitHub.",
+            "latest": "Ir al final",
+            "timestamps": "Horas",
+            "error": "Error",
+            "warning": "Aviso"
         },
         "actions": {
             "rerun": "Repetir",

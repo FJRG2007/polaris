@@ -6,6 +6,8 @@
 
 import { z } from "zod";
 import * as api from "@/lib/runners/actions-api";
+import { liveTarget } from "@/lib/runners/live-log-target";
+import { readLiveChunk, type Chunk } from "@/lib/runners/live-log";
 import { runningFacts, type RunningFacts } from "@/lib/runners/running-facts";
 import { requirePermission } from "@/lib/session";
 import { listCiRepos } from "@/lib/runners/ci-repos";
@@ -27,6 +29,15 @@ export const runsQuery = z.object({
 export const runQuery = z.object({ repo: repoKey, run: id });
 export const jobQuery = z.object({ repo: repoKey, job: id });
 export const repoQuery = z.object({ repo: repoKey });
+/** A place in a live log: which file, and how many bytes into it. Never a name. */
+export const liveQuery = z
+    .object({
+        repo: repoKey,
+        job: id,
+        file: z.coerce.number().int().min(0).max(9999).optional(),
+        offset: z.coerce.number().int().min(0).max(2 ** 31).optional()
+    })
+    .refine((query) => (query.file === undefined) === (query.offset === undefined));
 export const graphQuery = z.object({ repo: repoKey, path: z.string().max(200) });
 
 async function served(key: string) {
@@ -78,6 +89,26 @@ export async function readWorkflowGraph(input: z.infer<typeof graphQuery>): Prom
 export async function readLog(input: z.infer<typeof jobQuery>, keep?: number): Promise<api.Read<api.JobLog>> {
     const { repo } = await served(input.repo);
     return repo ? api.readJobLog(repo, input.job, keep) : { problem: "missing" };
+}
+
+/** `github`: nothing of the owner's to read. `remote`: on a registered server. */
+export type LiveLog = ({ state: "live" } & Chunk) | { state: "github" | "remote" };
+
+export async function readLiveLog({ repo: key, job: jobId, file, offset }: z.infer<typeof liveQuery>): Promise<api.Read<LiveLog>> {
+    const { user, repo } = await served(key);
+    if (!repo) return { problem: "missing" };
+    const job = await api.getJob(repo, jobId);
+    if (!job.data) return { problem: job.problem };
+    if (job.data.status === "completed" || !job.data.runnerName) return { data: { state: "github" } };
+    const target = await liveTarget(user.id, repo.owner, repo.repo, job.data.runnerName);
+    if (target.state !== "local") return { data: { state: target.state } };
+    const cursor = file === undefined || offset === undefined ? null : { file, offset };
+    try {
+        return { data: { state: "live", ...(await readLiveChunk(target.container, cursor)) } };
+    } catch (caught) {
+        console.error("polaris: a runner's live log could not be read:", caught);
+        return { problem: "missing" };
+    }
 }
 
 /** What the busy runners of one repository are on, by runner name. */

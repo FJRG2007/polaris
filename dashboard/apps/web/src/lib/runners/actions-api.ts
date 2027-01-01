@@ -262,6 +262,10 @@ function toJob(job: z.infer<typeof jobSchema>): JobView {
     };
 }
 
+export async function getJob(repo: Repo, jobId: number): Promise<Read<JobView>> {
+    return shaped(await read(repo, `/actions/jobs/${jobId}`, 5_000), jobSchema, toJob);
+}
+
 /** 500 jobs: past that the run is not something a screen can be read from. */
 const MAX_JOB_PAGES = 5;
 

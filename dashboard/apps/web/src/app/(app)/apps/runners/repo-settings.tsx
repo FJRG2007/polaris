@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import { prisma } from "@polaris/db";
 import { Skeleton } from "@polaris/ui";
 import { CiSection } from "./ci-section";
 import { RepoPolicyCard } from "./repos/repos-view";

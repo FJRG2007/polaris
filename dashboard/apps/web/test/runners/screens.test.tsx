@@ -45,6 +45,7 @@ const job = {
     ]
 };
 const ANSWERS: Record<string, unknown> = {
+    "/api/runners/job-log/live": { data: { state: "github" } },
     "/api/runners/runs": { data: { runs: [run], next: null } },
     "/api/runners/workflows": {
         data: [{ id: 9, name: "CI", path: ".github/workflows/ci.yml", active: true }]
