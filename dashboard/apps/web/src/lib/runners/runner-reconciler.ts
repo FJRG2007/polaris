@@ -45,7 +45,7 @@ import { poolUsage, usageFor } from "./runner-usage";
 import { resolveRunnerRelease, runnerPlatform } from "./runner-release";
 import { describeDropped, markServed, refreshDemand } from "./runner-demand";
 import { openRunnerMachine, poolServerId, type RunnerMachine, type RunnerProbe } from "./runner-machine";
-import { policiesForPool, policyFor, refreshRepoSafety, visibilityOf } from "./runner-repo-config";
+import { onOldRules, policiesForPool, policyFor, refreshRepoSafety, visibilityOf } from "./runner-repo-config";
 import {
     createRunnerJitConfig,
     deleteGithubRunner,
@@ -82,6 +82,9 @@ let running = false;
 
 type PoolRow = Awaited<ReturnType<typeof loadPools>>[number];
 type JobRow = PoolRow["jobs"][number];
+
+/** How long a working runner is asked what its job is. */
+const FACTS_WINDOW_MS = 5 * 60_000;
 type StoredTarget = Awaited<ReturnType<typeof syncPoolTargets>>["targets"][number];
 
 function loadPools() {
@@ -169,6 +172,18 @@ async function reconcilePool(pool: PoolRow): Promise<string | null> {
             const key = targetKey(job.targetOwner, job.targetRepo);
             const still = await settleJob(machine, jobTarget(job), job, registered.get(key)?.get(job.name));
             if (still) alive.push(job);
+        }
+
+        // Somebody who just stopped allowing forks must not have one land on a
+        // runner that was started while they were allowed.
+        const decided = await prisma.runnerRepoConfig.findMany({
+            where: { poolId: pool.id },
+            select: { key: true, updatedAt: true }
+        });
+        for (const old of onOldRules(alive, decided)) {
+            if (!(await withdraw(machine, old))) continue;
+            alive.splice(alive.indexOf(old), 1);
+            registered.get(targetKey(old.targetOwner, old.targetRepo))?.delete(old.name);
         }
 
         // Asked before the budgets, because what a repository is decides whether it
@@ -289,18 +304,23 @@ async function settleJob(
             });
             job.state = state;
         }
+        // What it is working on, while it works: the record is printed before the
+        // first step, and a long job's log rotates it away. Only looked for in the
+        // first minutes, so a runner that printed none is not read for ever.
+        if (state === "busy" && !job.workflow && Date.now() - (job.busyAt?.getTime() ?? Date.now()) < FACTS_WINDOW_MS) {
+            const facts = await machine.facts(job.name, handle).catch(() => null);
+            if (facts) await prisma.runnerJob.update({ where: { id: job.id }, data: factsColumns(facts) });
+        }
         return true;
     }
 
     const remains = handle
         ? await machine.reap(job.name, handle).catch(() => ({ log: "", facts: null }))
         : { log: "", facts: null };
-    // "starting" means it never showed up in a GitHub listing, so it never
-    // connected: this one did not run a job, it fell over. A runner the guard
-    // refused is the exception - it was given a job and turned it down, which is
-    // a finished runner with something to say rather than a broken one.
-    const refused = remains.facts?.refused ?? null;
-    const failed = job.state === "starting" && !refused;
+    // "starting" means no pass saw it in a GitHub listing. With no record of a job
+    // either, it never connected: it fell over. With one it was given a job, and
+    // ran it or turned it down between two passes.
+    const failed = job.state === "starting" && !remains.facts;
     await prisma.runnerJob.update({
         where: { id: job.id },
         data: {
