@@ -14,6 +14,8 @@ import { z } from "zod";
 export const APP_STRATEGIES = ["order", "cheap", "fast", "balanced", "share"] as const;
 export type AppStrategy = (typeof APP_STRATEGIES)[number];
 
+/** Longest logo an app carries, as a `data:` URL. */
+export const APP_LOGO_MAX = 100_000;
 export const APP_CONNECTIONS_MOST = 30;
 export const APP_MODELS_MOST = 100;
 export const APP_ALIASES_MOST = 20;

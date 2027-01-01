@@ -9,18 +9,13 @@
  */
 
 import { z } from "zod";
-import { rateLimit } from "@/lib/rate-limit-service";
 import { recordAudit } from "@/lib/audit-service";
-import { newDeviceRefusal } from "@/lib/device-grace";
-import { requireUser } from "@/lib/session";
+import { mayMakeSecret } from "@/lib/polar/gateway/secrets";
 import * as store from "@/lib/polar/gateway/profiles";
 import * as apps from "@/lib/polar/gateway/app-connections";
 import type { AppConnectionChoice } from "@/lib/polar/gateway/app-rules";
 import { actingOrgId, mayManageOrgPolar } from "@/lib/polar/acting-org";
 import { gatewayCaller, type Result } from "@/lib/polar/gateway/caller";
-
-/** Secrets one account may make an hour. */
-const SECRETS_PER_HOUR = 30;
 
 const idSchema = z.string().uuid();
 const nameSchema = z.string().trim().min(1).max(60);
@@ -83,21 +78,6 @@ export async function deleteProfile(id: unknown): Promise<Result<null>> {
 async function profileOrg(user: { id: string; isAdmin: boolean }): Promise<string | null> {
     const orgId = await actingOrgId(user.id);
     return orgId && (await mayManageOrgPolar(user, orgId)) ? orgId : null;
-}
-
-/** The gate every secret passes: a new device waits, and a burst is refused. */
-async function mayMakeSecret(
-    user: Awaited<ReturnType<typeof requireUser>>,
-    t: (key: "gatewayApi.errors.rateLimited") => string
-) {
-    const blocked = await newDeviceRefusal(user);
-    if (blocked) return blocked;
-    const limited = await rateLimit(
-        `polar-gateway-secrets:${user.id}`,
-        SECRETS_PER_HOUR,
-        3_600_000
-    );
-    return limited.ok ? null : t("gatewayApi.errors.rateLimited");
 }
 
 const tokenSchema = z.object({ name: nameSchema, profileId: profileIdSchema });

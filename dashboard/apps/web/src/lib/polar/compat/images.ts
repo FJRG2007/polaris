@@ -11,6 +11,7 @@ import { compatError, errorResponse, isCompatError, providerError } from "@/lib/
 import { readJsonBody } from "@/lib/polar/compat/run";
 import { imageRequestSchema } from "@/lib/polar/compat/gateway-schemas";
 import { answeredHeaders } from "@/lib/polar/gateway/answer-headers";
+import { noteAppError } from "@/lib/polar/gateway/app-errors";
 import { gatewayAdmission, usageClient } from "@/lib/polar/gateway/call";
 import { resolveImageModel } from "@/lib/polar/gateway/media";
 import { polarLimitReached, recordPolarUsage } from "@/lib/polar/usage";
@@ -88,6 +89,8 @@ export async function createImages(request: Request): Promise<Response> {
             { headers: answeredHeaders({ provider: resolved.provider, model: resolved.modelId }, 0) }
         );
     } catch (error) {
-        return errorResponse(providerError(error), "openai");
+        const failed = providerError(error);
+        noteAppError(caller, failed);
+        return errorResponse(failed, "openai");
     }
 }

@@ -17,6 +17,7 @@ import { SPEECH_MEDIA_TYPES, speechRequestSchema } from "@/lib/polar/compat/gate
 import { textTokens } from "@/lib/polar/compat/tokens";
 import { requestTags } from "@/lib/polar/gateway/tags";
 import { answeredHeaders } from "@/lib/polar/gateway/answer-headers";
+import { noteAppError } from "@/lib/polar/gateway/app-errors";
 import { gatewayAdmission, usageClient } from "@/lib/polar/gateway/call";
 import { resolveSpeechModel, transcriptionPick } from "@/lib/polar/gateway/media";
 import { polarTranscriber } from "@/lib/polar/voice";
@@ -90,7 +91,9 @@ export async function createSpeech(request: Request): Promise<Response> {
             }
         });
     } catch (error) {
-        return errorResponse(providerError(error), "openai");
+        const failed = providerError(error);
+        noteAppError(caller, failed);
+        return errorResponse(failed, "openai");
     }
 }
 
@@ -245,6 +248,8 @@ export async function createTranscription(request: Request): Promise<Response> {
             headers: { "content-type": answer.type, ...answeredHeaders(who, 0) }
         });
     } catch (error) {
-        return errorResponse(providerError(error), "openai");
+        const failed = providerError(error);
+        noteAppError(caller, failed);
+        return errorResponse(failed, "openai");
     }
 }

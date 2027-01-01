@@ -29,7 +29,14 @@ import { classifyProviderFailure, PLAN_LIMIT_MESSAGE } from "@/lib/polar/provide
 import type { SdkToolChoice } from "@/lib/polar/compat/anthropic-request";
 import { choiceFor, routeFor, routeReasoning, type CompatRoute } from "@/lib/polar/compat/route-model";
 import { encodeToolNames, toolNameCodec, toolNamesOf, type ToolNameCodec } from "@/lib/polar/compat/tool-names";
-import { answerUsage, polarLimitReached, recordPolarUsage, routeRecord } from "@/lib/polar/usage";
+import { noteAppError } from "@/lib/polar/gateway/app-errors";
+import {
+    answerTiming,
+    answerUsage,
+    polarLimitReached,
+    recordPolarUsage,
+    routeRecord
+} from "@/lib/polar/usage";
 import { isStepCount, streamText, type ModelMessage, type TextStreamPart, type ToolSet } from "ai";
 import {
     compatError,
@@ -198,6 +205,12 @@ export function exactPick(
 
 /** The model a call runs on, or why it cannot run. */
 export async function prepareCall(call: CompatCall): Promise<PreparedCall | CompatError> {
+    const prepared = await preparedCall(call);
+    if (isCompatError(prepared)) noteAppError(call.caller, prepared);
+    return prepared;
+}
+
+async function preparedCall(call: CompatCall): Promise<PreparedCall | CompatError> {
     const { userId, access } = call.caller;
     const limited = await rateLimit(`polar-api:${userId}`, CALLS_PER_MINUTE, 60_000);
     if (!limited.ok) {
@@ -440,6 +453,7 @@ function replayed(call: CompatCall, hit: CachedAnswer): OpenedCall {
 /** The answer for a refusal that came before any output. A run left with no
  *  plan to spend has it written on its row, so its failure says so. */
 async function failedCall(call: CompatCall, resolved: ResolvedModel, error: unknown): Promise<CompatError> {
+    noteAppError(call.caller, providerError(error));
     const runId = call.caller.runId;
     if (runId) {
         const { message } = providerError(error);
@@ -490,6 +504,8 @@ export async function openCall(call: CompatCall, prepared: PreparedCall): Promis
         { messages, tools: call.tools, toolChoice: call.toolChoice },
         codec
     );
+    const startedAt = Date.now();
+    let firstTokenAt: number | undefined;
     const result = streamText({
         model: resolved.model,
         // A client's history with a call and no result is answered as
@@ -538,7 +554,10 @@ export async function openCall(call: CompatCall, prepared: PreparedCall): Promis
             return failedCall(call, resolved, next.value.error);
         }
         held.push(next.value);
-        if (speaks(next.value)) break;
+        if (speaks(next.value)) {
+            firstTokenAt = Date.now();
+            break;
+        }
     }
     // What the answer is remembered as, while it fits a cache entry.
     let kept: Part[] | null = key ? [] : null;
@@ -601,6 +620,7 @@ export async function openCall(call: CompatCall, prepared: PreparedCall): Promis
             usage,
             ...routeRecord(resolved),
             fallbacks: passedOver(resolved).length,
+            timing: answerTiming(startedAt, firstTokenAt, Date.now()),
             surface: "api",
             gateway: usageClient(call.caller)
         }).catch((error: unknown) => {

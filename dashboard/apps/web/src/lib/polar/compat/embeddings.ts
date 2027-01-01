@@ -13,6 +13,7 @@ import { readJsonBody } from "@/lib/polar/compat/run";
 import { embeddingRequestSchema } from "@/lib/polar/compat/gateway-schemas";
 import { textTokens } from "@/lib/polar/compat/tokens";
 import { answeredHeaders } from "@/lib/polar/gateway/answer-headers";
+import { noteAppError } from "@/lib/polar/gateway/app-errors";
 import { gatewayAdmission, usageClient } from "@/lib/polar/gateway/call";
 import { base64Vector, embedWithFailover, embeddingFamilyOf, type EmbeddingAnswer } from "@/lib/polar/gateway/embeddings";
 import { recordPolarUsage } from "@/lib/polar/usage";
@@ -83,6 +84,14 @@ export function embeddingBody(model: string, answer: Pick<EmbeddingAnswer, "embe
 /** What the route does once the caller is known: shared by the OpenAI route
  *  and the Ollama emulation. */
 export async function runEmbeddings(
+    ...input: Parameters<typeof embedded>
+): Promise<EmbeddingAnswer | CompatError> {
+    const answer = await embedded(...input);
+    if (isCompatError(answer)) noteAppError(input[0], answer);
+    return answer;
+}
+
+async function embedded(
     caller: CompatCaller,
     model: string,
     values: string[],
