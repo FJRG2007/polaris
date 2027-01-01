@@ -336,6 +336,16 @@ vi.mock("@/app/(app)/admin/updates/update-polls", () => ({
         () => import("@/app/(app)/admin/updates/actions"),
         "checkUpdatesAction",
         1
+    ),
+    availableChangelog: forward(
+        () => import("@/app/(app)/admin/updates/actions"),
+        "updateChangelogAction",
+        1
+    ),
+    installedChangelog: forward(
+        () => import("@/app/(app)/admin/updates/actions"),
+        "installedChangelogAction",
+        0
     )
 }));
 
