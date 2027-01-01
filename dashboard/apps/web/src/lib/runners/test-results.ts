@@ -9,6 +9,7 @@
 import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { TEST_DAYS } from "./history";
+import { readFlaky, type Flaky } from "./flaky";
 import { github, type CiRepo } from "./ci-repos";
 import { readReports, TooLarge, type TestCase } from "./junit";
 
@@ -95,7 +96,8 @@ export async function scanRun(repo: Repo, runId: number): Promise<void> {
 
     for (const [index, attempt] of attempts.entries()) {
         if (done.has(attempt.attempt)) continue;
-        const from = index === 0 ? 0 : attempt.startedAt.getTime();
+        // A first attempt nobody recorded keeps its uploads to itself.
+        const from = attempt.attempt === 1 ? 0 : attempt.startedAt.getTime();
         const until = attempts[index + 1]?.startedAt.getTime() ?? Number.POSITIVE_INFINITY;
         const own = reports.filter((entry) => {
             const at = Date.parse(entry.created_at);
@@ -164,6 +166,7 @@ export interface TestsView {
     counts: { passed: number; failed: number; skipped: number };
     failures: CaseView[];
     slowest: CaseView[];
+    flaky: Flaky[];
     /** Runs still being read in the background. */
     scanning: number;
 }
@@ -219,7 +222,14 @@ export async function readTests(repo: Repo, asked?: number): Promise<TestsView> 
     const left = scanInBackground(repo, unread);
 
     const selected = runs.find((run) => (asked ? run.runId === asked : run.status === "found")) ?? null;
-    const none = { runs, selected, counts: { passed: 0, failed: 0, skipped: 0 }, failures: [], slowest: [] };
+    const none = {
+        runs,
+        selected,
+        flaky: await readFlaky(repoKey),
+        counts: { passed: 0, failed: 0, skipped: 0 },
+        failures: [],
+        slowest: []
+    };
     if (!selected) return { ...none, scanning: left };
     const where = { repoKey, runId: BigInt(selected.runId), attempt: selected.attempt };
     const [counts, failures, slowest] = await Promise.all([

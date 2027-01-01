@@ -30,6 +30,7 @@ const view = (over: object) => ({
         counts: { passed: 2, failed: 1, skipped: 0 },
         failures: [broke],
         slowest: [],
+        flaky: [],
         scanning: 0,
         ...over
     }
@@ -44,6 +45,14 @@ describe("the tests tab", () => {
         fireEvent.click(await screen.findByRole("button", { name: "divides" }));
         expect(screen.getByText("expected <1>")).toBeTruthy();
         expect(await screen.findByText("History of divides")).toBeTruthy();
+    });
+
+    it("lists flaky tests with how often", async () => {
+        const flaky = [{ suite: "maths", name: "wobbles", commits: 2, lastAt: "2026-01-02T10:00:00Z" }];
+        answers.value = { "/api/runners/tests": view({ flaky }) };
+        show("octo/flaky");
+        expect(await screen.findByText("2 commits")).toBeTruthy();
+        expect(screen.getByRole("button", { name: "wobbles" })).toBeTruthy();
     });
 
     it("says what it takes when a repository publishes no report", async () => {

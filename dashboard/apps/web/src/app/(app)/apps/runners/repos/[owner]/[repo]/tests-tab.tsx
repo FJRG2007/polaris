@@ -66,6 +66,7 @@ export function TestsTab({ repo }: { repo: string }) {
                     ) : looked && !published && !data.scanning ? (
                         <p className="text-sm text-muted-foreground">{t("tests.noFiles")}</p>
                     ) : null}
+                    <FlakyList rows={data.flaky} onPick={setPicked} />
                     {picked ? <History key={`${picked.suite}:${picked.name}`} repo={repo} test={picked} /> : null}
                 </>
             )}
@@ -137,6 +138,35 @@ function Cases({
                     ))}
                 </ul>
             )}
+        </section>
+    );
+}
+
+function FlakyList({ rows, onPick }: { rows: TestsView["flaky"]; onPick: (test: Picked) => void }) {
+    const t = useTranslations("runners");
+    const format = useDisplayFormat();
+    if (!rows.length) return null;
+    return (
+        <section className="flex flex-col gap-1">
+            <h2 className="text-sm font-medium">{t("tests.flaky")}</h2>
+            <ul className="flex max-h-72 flex-col divide-y divide-border overflow-auto rounded-lg border border-border">
+                {rows.map((row) => (
+                    <li key={JSON.stringify([row.suite, row.name])} className="flex items-center gap-3 px-3 py-2 text-xs">
+                        <button
+                            type="button"
+                            className="min-w-0 flex-1 truncate text-left underline-offset-2 hover:underline"
+                            title={`${row.suite} ${row.name}`}
+                            onClick={() => onPick(row)}
+                        >
+                            {row.name}
+                        </button>
+                        <span className="shrink-0 text-muted-foreground">
+                            {t("tests.flakyTimes", { count: row.commits })}
+                        </span>
+                        <span className="shrink-0 tabular-nums text-muted-foreground">{format.dateTime(row.lastAt)}</span>
+                    </li>
+                ))}
+            </ul>
         </section>
     );
 }

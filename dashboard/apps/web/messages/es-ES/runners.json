@@ -595,6 +595,8 @@
         "failures": "Fallos",
         "noFailures": "Ningún test falló.",
         "slowest": "Tests más lentos",
+        "flaky": "Tests inestables",
+        "flakyTimes": "{count, plural, one {# commit} other {# commits}}",
         "historyOf": "Historial de {name}",
         "outcomes": {
             "passed": "Superado",
