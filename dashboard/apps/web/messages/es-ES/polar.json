@@ -3353,6 +3353,36 @@
             "idle": "Lista",
             "terminated": "Acabada",
             "no_signal": "Sin señal"
+        },
+        "viewLabel": "Columnas del tablero",
+        "viewDerived": "Por avance",
+        "viewMine": "Mis estados",
+        "own": {
+            "none": "Sin estado",
+            "add": "Nuevo estado",
+            "edit": "Editar estado",
+            "remove": "Borrar estado",
+            "removeTitle": "¿Borrar {name}?",
+            "removeBody": "Sus tareas vuelven a Sin estado.",
+            "left": "Mover antes",
+            "right": "Mover después",
+            "move": "Mover a",
+            "options": "Opciones de {name}",
+            "name": "Nombre",
+            "color": "Color",
+            "icon": "Icono",
+            "save": "Guardar",
+            "saveFailed": "El cambio no se guardó",
+            "icons": {
+                "dot": "Punto",
+                "circle": "Círculo",
+                "clock": "Reloj",
+                "eye": "Ojo",
+                "flag": "Bandera",
+                "star": "Estrella",
+                "check": "Marca",
+                "pause": "Pausa"
+            }
         }
     },
     "sourceProblems": {

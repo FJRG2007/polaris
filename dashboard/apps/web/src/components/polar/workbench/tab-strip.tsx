@@ -8,6 +8,7 @@
 
 import { popOutUrl } from "@/lib/polar/workbench/pop-out";
 import * as ui from "@polaris/ui";
+import { tabColor } from "./tab-color";
 import type { TabDrag } from "./use-tab-drag";
 import { copyText } from "@/lib/context-menu/editing";
 import { HoverInfo, type HoverDetails } from "./hover-info";
@@ -68,22 +69,6 @@ export interface TabFace {
     /** What the card under the resting pointer says. */
     readonly info?: HoverDetails;
 }
-
-/** Where each color a tab can be given is among the ones Polaris suggests everywhere. */
-const TAB_COLOR: Record<bench.TabColor, number> = {
-    blue: 0,
-    teal: 1,
-    green: 2,
-    yellow: 3,
-    orange: 4,
-    red: 5,
-    pink: 6,
-    purple: 7,
-    gray: 8
-};
-const tabColor = (color: bench.TabColor) => ({
-    backgroundColor: ui.SUGGESTED_COLORS[TAB_COLOR[color]]
-});
 
 /** Icon buttons on the strip; full-size targets on a touch screen. */
 export const STRIP_BUTTON =

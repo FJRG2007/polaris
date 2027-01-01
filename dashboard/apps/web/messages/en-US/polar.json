@@ -3353,6 +3353,36 @@
             "idle": "Ready",
             "terminated": "Ended",
             "no_signal": "No signal"
+        },
+        "viewLabel": "Board columns",
+        "viewDerived": "By progress",
+        "viewMine": "My statuses",
+        "own": {
+            "none": "No status",
+            "add": "New status",
+            "edit": "Edit status",
+            "remove": "Delete status",
+            "removeTitle": "Delete {name}?",
+            "removeBody": "Its tasks go back to No status.",
+            "left": "Move left",
+            "right": "Move right",
+            "move": "Move to",
+            "options": "Options for {name}",
+            "name": "Name",
+            "color": "Color",
+            "icon": "Icon",
+            "save": "Save",
+            "saveFailed": "That change was not saved",
+            "icons": {
+                "dot": "Dot",
+                "circle": "Circle",
+                "clock": "Clock",
+                "eye": "Eye",
+                "flag": "Flag",
+                "star": "Star",
+                "check": "Check",
+                "pause": "Pause"
+            }
         }
     },
     "sourceProblems": {

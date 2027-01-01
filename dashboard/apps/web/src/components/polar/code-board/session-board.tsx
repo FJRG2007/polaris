@@ -34,12 +34,14 @@ import {
     boardColumnLabel,
     boardColumnTone
 } from "@/components/polar/code-board/board-column";
+import { StatusBoard } from "@/components/polar/code-board/status-board";
 import { CodeScreenHeader } from "@/components/polar/session-lifecycle/code-screen-header";
 import { useSessionTags } from "@/components/polar/session-lifecycle/use-session-tags";
 
 const FILTERS_KEY = "polar.board.filters";
 const CACHE_PREFIX = "polar.board.cache:";
 const COLUMN_KEY = "polar.board.column";
+const VIEW_KEY = "polar.board.view";
 /** How often the board reads itself again for sessions started since. */
 const SLOW_POLL_MS = 30_000;
 const ALL = "all";
@@ -83,6 +85,8 @@ export function SessionBoard({
     );
     const [loadingDone, setLoadingDone] = useState(false);
     const [column, setColumn] = useState<board.BoardColumn>("needs_you");
+    // The columns Polaris derives, or the person's own statuses.
+    const [mine, setMine] = useState(false);
     const query = filters ? board.filterQuery(filters) : null;
     const reading = useRef<AbortController | null>(null);
 
@@ -90,6 +94,7 @@ export function SessionBoard({
     // match the one it drew.
     useEffect(() => {
         setFilters(board.storedFilters(readStored(FILTERS_KEY)));
+        setMine(readStored(VIEW_KEY) === "mine");
         const stored = readStored(COLUMN_KEY);
         if (stored && (board.BOARD_COLUMNS as readonly string[]).includes(stored))
             setColumn(stored as board.BoardColumn);
@@ -277,6 +282,27 @@ export function SessionBoard({
                 />
             ) : (
                 <>
+                    <div
+                        role="group"
+                        aria-label={t("board.viewLabel")}
+                        className="flex shrink-0 gap-1"
+                    >
+                        {[false, true].map((own) => (
+                            <ui.Button
+                                key={String(own)}
+                                size="sm"
+                                variant={mine === own ? "outline" : "ghost"}
+                                aria-pressed={mine === own}
+                                className="[@media(pointer:coarse)]:h-11"
+                                onClick={() => {
+                                    setMine(own);
+                                    writeStored(VIEW_KEY, own ? "mine" : "");
+                                }}
+                            >
+                                {t(own ? "board.viewMine" : "board.viewDerived")}
+                            </ui.Button>
+                        ))}
+                    </div>
                     <BoardFilters filters={filters} onChange={change} filtered={filtered} />
                     {failed && answer ? (
                         <p role="status" className="text-[0.75rem] text-warning-ink">
@@ -326,6 +352,13 @@ export function SessionBoard({
                                     </ui.Button>
                                 ) : undefined
                             }
+                        />
+                    ) : mine ? (
+                        <StatusBoard
+                            cards={[...grouped.values()].flat()}
+                            loading={loading}
+                            viewerId={viewerId}
+                            more={doneNext && !loadingDone ? () => void loadMoreDone() : null}
                         />
                     ) : (
                         <>

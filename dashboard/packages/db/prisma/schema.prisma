@@ -86,6 +86,7 @@ model User {
     polarAgentNotes PolarAgentNote[]
     polarAgentApprovals PolarAgentApproval[]
     polarPreference   PolarPreference?
+    polarBoard        PolarBoard?
     polarWorkbench    PolarWorkbench?
     polarItemMarks    PolarItemMark[]
     polarSentKeys PolarSentKey[]
@@ -27218,4 +27219,12 @@ model PolarSiteDay {
     visits Int       @default(0)
 
     @@id([siteId, day])
+}
+
+// A person's own board statuses (lib/polar/board-statuses.ts). No row is none.
+model PolarBoard {
+    userId    String   @id @db.Uuid
+    user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+    data      Json
+    updatedAt DateTime @default(now()) @updatedAt
 }

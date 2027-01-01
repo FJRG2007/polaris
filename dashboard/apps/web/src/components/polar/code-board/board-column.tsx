@@ -116,7 +116,7 @@ export function BoardColumnBody({
     );
 }
 
-function SessionCard({ card, viewerId }: { card: BoardCard; viewerId: string }) {
+export function SessionCard({ card, viewerId }: { card: BoardCard; viewerId: string }) {
     const t = useTranslations("polar");
     const where = [card.repo || t("board.workspace"), card.branch].filter(Boolean);
     return (
