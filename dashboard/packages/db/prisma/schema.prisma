@@ -544,10 +544,10 @@ model User {
     remoteSessionPreferences RemoteSessionPreference[]
 
     yearRecaps YearRecap[]
+    polarSites PolarSite[] @relation("polarSites")
 
     // The people directory reads accounts a page at a time, oldest first, and
     // resumes after the last one it showed - see `pagination/cursor`.
-    polarSites PolarSite[] @relation("polarSites")
     @@index([createdAt, id])
 
     // The @ picker in a large room walks people in name order up to its limit.
