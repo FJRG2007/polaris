@@ -6920,6 +6920,20 @@
         "lookAroundHint": "Propone cosas que hacer. Nada ocurre hasta que aceptes."
     },
     "machine": {
+        "processes": {
+            "open": "Procesos",
+            "refresh": "Actualizar",
+            "none": "No hay procesos que mostrar.",
+            "oom": "Cerrados por falta de memoria: {count}",
+            "most": "Los {count} que usan más memoria.",
+            "stop": "Detener {command}",
+            "stopTitle": "Detener proceso",
+            "stopQuestion": "¿Detener este proceso?",
+            "stopHint": "Se pierde lo que no haya guardado.",
+            "confirm": "Detener proceso",
+            "stopping": "Deteniendo",
+            "kind": "proceso"
+        },
         "title": "Máquina",
         "loading": "Cargando la máquina",
         "state": {
@@ -6963,6 +6977,7 @@
             "applied": "Tamaño cambiado"
         },
         "errors": {
+            "processRefused": "La máquina no ha dejado detener ese proceso.",
             "invalid": "Esa petición no es válida.",
             "notYours": "Solo quien inició la sesión puede hacerlo.",
             "unreadable": "No se pudo leer la máquina. Reintentando.",

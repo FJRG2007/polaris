@@ -6920,6 +6920,20 @@
         "lookAroundHint": "Proposes things to do. Nothing happens until you accept."
     },
     "machine": {
+        "processes": {
+            "open": "Processes",
+            "refresh": "Refresh",
+            "none": "No processes to show.",
+            "oom": "Ended for lack of memory: {count}",
+            "most": "The {count} using the most memory.",
+            "stop": "Stop {command}",
+            "stopTitle": "Stop process",
+            "stopQuestion": "Stop this process?",
+            "stopHint": "Anything it has not saved is lost.",
+            "confirm": "Stop process",
+            "stopping": "Stopping",
+            "kind": "process"
+        },
         "title": "Machine",
         "loading": "Loading the machine",
         "state": {
@@ -6963,6 +6977,7 @@
             "applied": "Size changed"
         },
         "errors": {
+            "processRefused": "The machine did not let that process be stopped.",
             "invalid": "That request is not valid.",
             "notYours": "Only whoever started the session can do that.",
             "unreadable": "The machine could not be read. Trying again.",

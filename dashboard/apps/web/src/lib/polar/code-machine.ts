@@ -16,6 +16,7 @@ import { addSessionMessage } from "@/lib/agents/session-service";
 import { polarCodeStartLike } from "@/lib/polar/code";
 import * as saved from "@/lib/agents/machine/saved";
 import * as share from "@/lib/agents/machine/share";
+import * as processes from "@/lib/agents/machine/processes";
 import { after } from "next/server";
 import { pausedSessionIds } from "@/lib/agents/machine/db";
 import { z } from "zod";
@@ -34,7 +35,7 @@ export const machineQuerySchema = z.union([
     z.object({
         sessionId: z.string().uuid(),
         /** Only whether it is paused, for the line above the workspace. */
-        only: z.enum(["paused", "saved", "console"]).optional()
+        only: z.enum(["paused", "saved", "console", "processes"]).optional()
     }),
     // The saved machines alone, for a task that has no session yet.
     z.object({ sessionId: z.undefined().optional(), only: z.literal("saved") })
@@ -66,7 +67,14 @@ export const machineActionSchema = z.discriminatedUnion("action", [
             .max(share.SHARE_PASSWORD_MAX)
             .refine((value) => value === "" || value.length >= share.SHARE_PASSWORD_MIN)
     }),
-    z.object({ action: z.literal("unshare"), sessionId: id, shareId: id })
+    z.object({ action: z.literal("unshare"), sessionId: id, shareId: id }),
+    z.object({
+        action: z.literal("stopProcess"),
+        sessionId: id,
+        // Never the machine's first process, which is the machine.
+        pid: z.number().int().min(2).max(4_194_304),
+        started: z.string().regex(/^\d{1,20}$/)
+    })
 ]);
 
 export type MachineAction = z.infer<typeof machineActionSchema>;
@@ -83,7 +91,7 @@ async function allowed(user: SessionUser, level: "read" | "manage", sessionId: s
 export async function codeMachineRead(
     user: SessionUser,
     raw: unknown
-): Promise<MachineAnswer | { paused: boolean } | { saved: saved.SavedMachineView[] } | { console: string } | { error: string }> {
+): Promise<MachineAnswer | processes.MachineProcesses | { paused: boolean } | { saved: saved.SavedMachineView[] } | { console: string } | { error: string }> {
     const t = await getTranslations("polar");
     const parsed = machineQuerySchema.safeParse(raw);
     if (!parsed.success) return { error: t("machine.errors.invalid") };
@@ -96,6 +104,12 @@ export async function codeMachineRead(
         if (parsed.data.only === "paused")
             return { paused: (await pausedSessionIds([parsed.data.sessionId])).size > 0 };
         if (parsed.data.only === "console") return { console: await machineConsole(parsed.data.sessionId) };
+        if (parsed.data.only === "processes")
+            return (
+                (await processes.listProcesses(parsed.data.sessionId)) ?? {
+                    error: t("machine.errors.gone")
+                }
+            );
         if (parsed.data.only === "saved") {
             const target = await machineTarget(parsed.data.sessionId);
             return { saved: await saved.listSaved(user.id, target?.hostId ?? null) };
@@ -115,6 +129,9 @@ export async function codeMachineAction(
     const parsed = machineActionSchema.safeParse(raw);
     if (!parsed.success) return { error: t("machine.errors.invalid") };
     const input = parsed.data;
+    // Ending a process in somebody's machine is never done while looking as them.
+    if (input.action === "stopProcess" && user.viewingAs)
+        return { error: t("machine.errors.notYours") };
     if (!(await allowed(user, "manage", input.sessionId))) return { error: t("machine.errors.notYours") };
     let made: string | undefined;
     let path: string | undefined;
@@ -143,7 +160,8 @@ export async function codeMachineAction(
             sessionId: input.sessionId,
             ...(input.action === "share"
                 ? { port: input.port, hours: input.hours, password: input.password !== "" }
-                : {})
+                : {}),
+            ...(input.action === "stopProcess" ? { pid: input.pid } : {})
         }
     });
     return { ...(made ? { id: made } : {}), ...(path ? { path } : {}) };
@@ -177,7 +195,8 @@ type Refusal =
     | "noSaved"
     | "elsewhere"
     | "noRepo"
-    | "noShare";
+    | "noShare"
+    | processes.StopRefusal;
 
 /** Put this session back to a saved machine, which must be on its server. */
 async function restore(user: SessionUser, sessionId: string, savedId: string): Promise<Refusal | null> {
@@ -243,6 +262,8 @@ async function run(
 ): Promise<Refusal | null> {
     if (input.action === "unshare")
         return (await share.revokeShare(user.id, input.sessionId, input.shareId)) ? null : "noShare";
+    if (input.action === "stopProcess")
+        return processes.stopProcess(input.sessionId, input.pid, input.started);
     if (input.action === "restore") return restore(user, input.sessionId, input.savedId);
     if (input.action === "copy") return copy(user, input.sessionId, input.count);
     if (input.action === "forget")
