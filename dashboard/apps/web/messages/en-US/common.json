@@ -255,6 +255,33 @@
             "count": "{current} of {total}",
             "none": "No matches",
             "tooMany": "Over {limit}"
+        },
+        "phone": {
+            "more": "More terminal actions",
+            "history": "Command history",
+            "editKeys": "My keys",
+            "fit": "Fit to screen width",
+            "wide": "Keep 80 columns",
+            "textSize": "Text size",
+            "smaller": "Smaller text",
+            "larger": "Larger text",
+            "searchHistory": "Search commands",
+            "noHistory": "Commands you send show here.",
+            "noMatch": "No command matches.",
+            "clearHistory": "Clear history",
+            "nothing": "Nothing to copy yet.",
+            "keyName": "Name on the key",
+            "keyText": "Text it types",
+            "keyLetter": "One letter",
+            "withCtrl": "Hold Ctrl",
+            "thenEnter": "Press Enter after",
+            "noKeys": "Add a key for what you type most.",
+            "addKey": "Add key",
+            "earlier": "Move {name} earlier",
+            "later": "Move {name} later",
+            "edit": "Edit {name}",
+            "remove": "Remove {name}",
+            "bottom": "Go to the latest line"
         }
     },
     "storage": {
