@@ -258,6 +258,8 @@ interface Bootstrap {
     readonly browserServer: string;
     /** Lines for the other repositories to clone, or empty. */
     readonly extraClones?: string;
+    /** Their folders, space separated. */
+    readonly extraDirs?: string;
     readonly cloneHeader: string;
     /** The credential helper script, or empty for a workspace. */
     readonly gitCredential: string;
@@ -672,6 +674,7 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
         // empty token is a header git would send.
         cloneHeader: githubToken ? (cloneAuthHeader(githubToken) ?? "") : "",
         extraClones: await extraClones(session),
+        extraDirs: (session.extraRepos ?? []).map((each) => each.dir).join(" "),
         // Not a token: a script that asks for one. The agent's environment holds
         // no GitHub credential at all.
         gitCredential: session.repoFullName ? gitCredentialScript(credential, token) : "",
@@ -1137,7 +1140,7 @@ function asFile(contents: string): string {
 }
 
 /** The other repositories, each with the starter's own sign-in and no other:
- *  one whose sign-in is gone by now is left out. *
+ *  one whose sign-in is gone by now says so on the session. *
 async function extraClones(session: SessionView): Promise<string> {
     const userId = session.startedById;
     if (!userId || !session.extraRepos?.length) return "";
@@ -1146,10 +1149,10 @@ async function extraClones(session: SessionView): Promise<string> {
             const owner = each.repo.split("/")[0]!;
             const token = await githubTokenForUser(userId, owner).catch(() => null);
             const header = token ? cloneAuthHeader(token) : null;
-            return header ? [{ ...each, header }] : [];
+            return { ...each, header };
         })
     );
-    return extraCloneLines(found.flat());
+    return extraCloneLines(found);
 }
 
 /**
@@ -1187,6 +1190,7 @@ function bootEnv(boot: Bootstrap): Record<string, string> {
         GITHUB_REPOSITORY: boot.repoFullName,
         GIT_AUTH_HEADER: boot.cloneHeader,
         POLARIS_EXTRA_REPOS: boot.extraClones ? asFile(boot.extraClones) : "",
+        POLARIS_EXTRA_DIRS: boot.extraDirs ?? "",
         POLARIS_WORKDIR: boot.workdir,
         POLARIS_STATE_DIR: boot.stateDir,
         POLARIS_AGENT_CONFIG: boot.agentConfig,

@@ -26,7 +26,7 @@
  * to an enrolled server, so there is one steering path rather than two.
  */
 
-import { CLONE_EXTRA_REPOS } from "./extra-repos";
+import { CLONE_EXTRA_REPOS, CONFIGURE_EXTRA_REPOS } from "./extra-repos";
 import { shellQuote } from "./session-hooks";
 import { POLICY_PATHS } from "@/lib/polar/agents/cli-policies";
 import { STATE_DIR_MARK, TOOLS_NO_NODE_FILE, TOOLS_SERVER_FILE } from "./session-tools-mcp";
@@ -2388,6 +2388,7 @@ export const SESSION_SETUP = [
     ...EGRESS_TRUST,
     ...PREPARE_WORKTREE,
     ...SET_GIT_IDENTITY,
+    ...CONFIGURE_EXTRA_REPOS,
     ...AWAIT_PREINSTALL,
     ...INSTALL_ENIGMA,
     ...INSTALL_NATIVE,

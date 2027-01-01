@@ -8,7 +8,8 @@
  * through its desktop, which takes no writes, and says so.
  */
 
-import { EXTRA_MARK } from "./extra-repos";
+import { EXTRA_MARK, siblingDir } from "./extra-repos";
+import { extraPushSetting } from "./session-extra";
 import * as core from "@polaris/core";
 import { machineOf, sessionPushSetting } from "./session-review";
 import { writeFile } from "./session-machine";
@@ -79,7 +80,7 @@ function problemOf(word: string | undefined): CheckoutProblem {
 type Said = NonNullable<ReturnType<typeof scripts.saidBy>>;
 
 /** Run a script in the checkout, or say why it cannot be. */
-async function run(
+export async function run(
     session: SessionView,
     script: (workdir: string) => string,
     writes = true
@@ -90,7 +91,17 @@ async function run(
         const machine = await machineOf(session.id);
         if (!machine.hasMachine) return { problem: "nocheckout" };
         const said = scripts.saidBy(
-            (await runInSession(session.id, script(machine.workdir))).output
+            (
+                await runInSession(
+                    session.id,
+                    // One of the session's other repositories has a folder of its own.
+                    script(
+                        session.repoDir
+                            ? siblingDir(machine.workdir, session.repoDir)
+                            : machine.workdir
+                    )
+                )
+            ).output
         );
         if (!said) return { problem: "unreachable" };
         // Everybody looking at the session reads its files and changes again.
@@ -439,7 +450,12 @@ export async function syncSession(
     session: SessionView,
     which: scripts.SyncStep
 ): Promise<CheckoutAnswer<object>> {
-    const setting = which === "push" ? await sessionPushSetting(session.id) : null;
+    const setting =
+        which !== "push"
+            ? null
+            : session.repoDir
+              ? await extraPushSetting(session)
+              : await sessionPushSetting(session.id);
     if (setting === "disabled") return no("readOnly");
     return step(session, (workdir) => scripts.syncScript(workdir, which, setting !== null));
 }

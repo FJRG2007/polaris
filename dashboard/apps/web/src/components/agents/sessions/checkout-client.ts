@@ -3,6 +3,7 @@
 
 import { sendAction } from "@/lib/poll-fetch";
 import type * as checkout from "@/lib/agents/session-checkout";
+import type * as extras from "@/lib/agents/session-extra";
 import type { CommitMessageAnswer } from "@/lib/polar/commit-message";
 import type { SearchInput } from "@/lib/agents/checkout-search";
 import type { CommittedFile } from "@/lib/agents/session-files";
@@ -21,8 +22,21 @@ export interface StepAnswer {
     readonly said?: string;
 }
 
-const ask = <T>(op: string, sessionId: string, input: object, signal?: AbortSignal) =>
-    sendAction<T | Missing>(`/api/agents/sessions/checkout/${op}`, { sessionId, input }, signal);
+/**
+ * A checkout is named by its session, or "session/folder" for one of the
+ * session's other repositories, so each has its own status and typed message.
+ */
+export const checkoutKey = (sessionId: string, dir: string): string =>
+    dir ? `${sessionId}/${dir}` : sessionId;
+
+function ask<T>(op: string, key: string, input: object, signal?: AbortSignal) {
+    const [sessionId, repo] = key.split("/");
+    return sendAction<T | Missing>(
+        `/api/agents/sessions/checkout/${op}`,
+        { sessionId, ...(repo ? { repo } : {}), input },
+        signal
+    );
+}
 
 export const writeFile = (
     sessionId: string,
@@ -72,6 +86,12 @@ export const stopPort = (sessionId: string, port: number) =>
 
 export const searchFiles = (sessionId: string, input: SearchInput, signal?: AbortSignal) =>
     ask<Awaited<ReturnType<typeof checkout.searchSession>>>("search", sessionId, input, signal);
+
+export const extraRepos = (sessionId: string, signal?: AbortSignal) =>
+    ask<Awaited<ReturnType<typeof extras.extraRepoStates>>>("repos", sessionId, {}, signal);
+
+export const openExtraPull = (key: string, input: { title: string; body: string }) =>
+    ask<extras.ExtraPullAnswer>("pull", key, input);
 
 export const gitStatus = (sessionId: string, signal?: AbortSignal) =>
     ask<Awaited<ReturnType<typeof checkout.sessionGitStatus>>>("status", sessionId, {}, signal);

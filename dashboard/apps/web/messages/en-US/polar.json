@@ -2909,7 +2909,7 @@
         "extraRepos": {
             "add": "More repositories",
             "some": "{count} more repositories",
-            "hint": "Cloned beside the first. Its agent changes them; you read them in Files and Changes.",
+            "hint": "Cloned beside the first. Commit and push each from the git panel.",
             "none": "Connect another repository to add it."
         }
     },
@@ -6203,6 +6203,30 @@
                 "title": "Rename to {name}?",
                 "description": "Only the branch in this session's checkout changes.",
                 "apply": "Rename"
+            },
+            "repos": {
+                "label": "Repository",
+                "own": "Main",
+                "problem": {
+                    "signIn": "{repo} was not cloned: sign in to GitHub again, then restart the task.",
+                    "denied": "{repo} was not cloned: your GitHub account has no access to it.",
+                    "space": "{repo} was not cloned: the machine is out of disk space.",
+                    "network": "{repo} was not cloned: GitHub could not be reached. Restart the task.",
+                    "failed": "{repo} was not cloned. Restart the task to try again."
+                },
+                "pull": "Open pull request",
+                "pullWill": "Pushes the branch shown here and opens a pull request into the default branch.",
+                "title": "Title",
+                "body": "Description",
+                "cancel": "Cancel",
+                "confirm": "Push and open",
+                "opened": "Opened #{number}",
+                "existing": "Already open: #{number}",
+                "refused": {
+                    "noAuth": "Sign in to GitHub with access to this repository.",
+                    "noChanges": "There are no commits to propose on a branch of their own.",
+                    "github": "GitHub did not open it. Try again."
+                }
             }
         },
         "problem": {
