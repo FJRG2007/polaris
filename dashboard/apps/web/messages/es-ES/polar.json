@@ -5919,7 +5919,9 @@
             "reviews": "Revisiones",
             "artifacts": "Artefactos",
             "live": "En vivo",
-            "show": "Mostrar en la barra"
+            "show": "Mostrar en la barra",
+            "autoHide": "Ocultar solo",
+            "reveal": "Ver la barra"
         },
         "chatGone": "Este chat se eliminó.",
         "chatFailed": "No se pudo leer este chat.",

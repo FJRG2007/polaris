@@ -43,6 +43,7 @@ const LINKS = [
 ] as const;
 
 const RAIL_HIDDEN_KEY = "polar-rail-hidden";
+const RAIL_AWAY_KEY = "polar-rail-autohide";
 
 const RAIL =
     "flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring aria-[current=page]:bg-foreground/10 aria-[current=page]:text-foreground [@media(pointer:coarse)]:size-11 [&_svg]:size-4";
@@ -51,7 +52,8 @@ export function WorkbenchRail({
     code,
     asking,
     onHome,
-    here = null
+    here = null,
+    hides = true
 }: {
     /** Whether Code is open to them. */
     code: boolean;
@@ -60,12 +62,17 @@ export function WorkbenchRail({
     onHome: () => void;
     /** The page of the rail on screen, when it is not the workbench. */
     here?: string | null;
+    /** Whether it may hide itself here: never inside a drawer. */
+    hides?: boolean;
 }) {
     const t = useTranslations("polar");
     // The destinations this person keeps off the rail, on this browser.
     const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
+    // Out of the way until the edge is pointed at or tabbed to.
+    const [away, setAway] = useState(false);
     useEffect(() => {
         setHidden(new Set((readStored(RAIL_HIDDEN_KEY) ?? "").split(",").filter(Boolean)));
+        setAway(readStored(RAIL_AWAY_KEY) === "1");
     }, []);
     const toggle = (label: string) =>
         setHidden((now) => {
@@ -132,9 +139,30 @@ export function WorkbenchRail({
             </Link>
         </nav>
     );
+    const framed =
+        away && hides ? (
+            <div className="group/rail relative w-2 shrink-0 border-e border-border [@media(pointer:coarse)]:w-6">
+                <button
+                    type="button"
+                    aria-label={t("bench.rail.reveal")}
+                    title={t("bench.rail.reveal")}
+                    className="flex h-full w-full items-center justify-center focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
+                >
+                    <span aria-hidden className="h-10 w-1 rounded-full bg-muted-foreground/40" />
+                    {asking > 0 ? (
+                        <span aria-hidden className="absolute top-2 size-2 rounded-full bg-warning" />
+                    ) : null}
+                </button>
+                <div className="absolute inset-y-0 start-0 z-40 hidden bg-muted shadow-lg group-focus-within/rail:flex group-hover/rail:flex">
+                    {rail}
+                </div>
+            </div>
+        ) : (
+            rail
+        );
     return (
         <ui.ContextMenu>
-            <ui.ContextMenuTrigger asChild>{rail}</ui.ContextMenuTrigger>
+            <ui.ContextMenuTrigger asChild>{framed}</ui.ContextMenuTrigger>
             <ui.ContextMenuContent>
                 <ui.ContextMenuLabel>{t("bench.rail.show")}</ui.ContextMenuLabel>
                 {links.map(({ label }) => (
@@ -151,6 +179,17 @@ export function WorkbenchRail({
                         <span className="flex-1">{t(`bench.rail.${label}`)}</span>
                     </ui.ContextMenuItem>
                 ))}
+                <ui.ContextMenuItem
+                    role="menuitemcheckbox"
+                    aria-checked={away}
+                    onSelect={() => {
+                        writeStored(RAIL_AWAY_KEY, away ? "" : "1");
+                        setAway(!away);
+                    }}
+                >
+                    <Check className={ui.cn("size-4", !away && "invisible")} aria-hidden />
+                    <span className="flex-1">{t("bench.rail.autoHide")}</span>
+                </ui.ContextMenuItem>
             </ui.ContextMenuContent>
         </ui.ContextMenu>
     );

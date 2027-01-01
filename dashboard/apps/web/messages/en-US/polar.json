@@ -5919,7 +5919,9 @@
             "reviews": "Review boards",
             "artifacts": "Artifacts",
             "live": "Live",
-            "show": "Show on the rail"
+            "show": "Show on the rail",
+            "autoHide": "Hide until needed",
+            "reveal": "Show the rail"
         },
         "chatGone": "This chat was deleted.",
         "chatFailed": "This chat could not be read.",

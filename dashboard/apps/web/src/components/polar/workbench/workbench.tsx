@@ -759,6 +759,7 @@ export function PolarWorkbench({
             code={code.access !== null && code.access !== "none"}
             asking={waitingRows.length}
             onHome={() => showSide(true)}
+            hides={wide}
         />
     );
     // The phone's feed and the header over an open tab.
