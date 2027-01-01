@@ -15,6 +15,7 @@
  */
 
 import * as core from "@polaris/core";
+import { foundNothing } from "@/lib/agents/session-schedule-input";
 import { prisma } from "@polaris/db";
 import { notify } from "@/lib/notifications/dispatch";
 import { wordsFor } from "@/lib/notifications/notice-words";
@@ -43,6 +44,24 @@ function taskName(schedule: { name: string; prompt: string }): string {
     return name.length > 60 ? `${name.slice(0, 59)}...` : name;
 }
 
+const SUMMARY_MAX = 600;
+
+/** The agent's newest words in a session, or nothing when they cannot be read. */
+async function lastWords(sessionId: string): Promise<string> {
+    try {
+        const { syncSessionHistorySoon } = await import("@/lib/agents/session-history");
+        await syncSessionHistorySoon(sessionId);
+        const line = await prisma.agentSessionMessage.findFirst({
+            where: { sessionId, role: "agent", kind: "text" },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            select: { body: true }
+        });
+        return line?.body.trim() ?? "";
+    } catch {
+        return "";
+    }
+}
+
 /** A session's turn ended: finish the firings waiting on it and tell their owners. */
 export async function noteScheduledTurnsFinished(
     sessionId: string,
@@ -65,7 +84,9 @@ export async function noteScheduledTurnsFinished(
             select: {
                 id: true,
                 createdAt: true,
-                schedule: { select: { id: true, name: true, prompt: true, notify: true, createdById: true } }
+                schedule: {
+                    select: { id: true, name: true, prompt: true, notify: true, createdById: true, archiveEmpty: true }
+                }
             }
         });
         let told = 0;
@@ -82,7 +103,17 @@ export async function noteScheduledTurnsFinished(
                 where: { id: run.id, finishedAt: null },
                 data: { finishedAt: now, outcome }
             });
-            if (claimed.count === 0 || !run.schedule.notify) continue;
+            if (claimed.count === 0) continue;
+            // What the inbox shows of it. A run that found nothing is put away
+            // when its task says so, and nobody is told.
+            const said = await lastWords(sessionId);
+            const empty = run.schedule.archiveEmpty === true && outcome === "done" && foundNothing(said);
+            if (said)
+                await prisma.agentSessionScheduleRun.updateMany({
+                    where: { id: run.id },
+                    data: { summary: said.slice(0, SUMMARY_MAX), ...(empty ? { archivedAt: now, seenAt: now } : {}) }
+                });
+            if (empty || !run.schedule.notify) continue;
             const t = await wordsFor(run.schedule.createdById, "polar");
             await notify({
                 userId: run.schedule.createdById,

@@ -4509,7 +4509,63 @@
             "prompt": "Prompt",
             "promptPlaceholder": "Qué debe hacer el agente cada vez",
             "promptMissing": "Escribe qué debe hacer el agente.",
-            "notify": "Avisarme cuando termine cada ejecución"
+            "notify": "Avisarme cuando termine cada ejecución",
+            "onEvent": "Con un evento",
+            "onEvents": "Cuando: {sources}",
+            "waiting": "Esperando el evento",
+            "addRepo": "Añadir un repositorio",
+            "removeRepo": "Quitar repositorio",
+            "archiveEmpty": "Archivar las ejecuciones sin novedades",
+            "tabs": {
+                "tasks": "Tareas",
+                "runs": "Ejecuciones",
+                "runsUnread": "Ejecuciones ({count})"
+            },
+            "events": {
+                "startsWhen": "Empieza cuando",
+                "add": "Añadir otro evento",
+                "remove": "Quitar evento",
+                "source": {
+                    "mail": "Llega un correo",
+                    "chat": "Se envía un mensaje de chat",
+                    "pull": "Cambia una pull request",
+                    "task": "Se mueve una tarea"
+                },
+                "from": "El remitente contiene",
+                "subject": "El asunto contiene",
+                "channel": "Conversación",
+                "channelSearch": "Buscar conversaciones",
+                "channelNone": "No hay conversaciones",
+                "says": "El mensaje contiene",
+                "list": "La lista contiene",
+                "status": "El estado contiene",
+                "anyRepo": "Cualquier repositorio",
+                "pull": {
+                    "opened": "Abierta",
+                    "updated": "Commits nuevos",
+                    "merged": "Fusionada",
+                    "review": "Revisión",
+                    "checks": "Fallan las comprobaciones",
+                    "mentioned": "Mención"
+                },
+                "invalid": "Completa qué la inicia.",
+                "hint": "Los eventos seguidos inician una sola ejecución, como mucho cada 5 minutos."
+            },
+            "inbox": {
+                "task": "Tarea",
+                "allTasks": "Todas las tareas",
+                "allRepos": "Todos los repositorios",
+                "unreadOnly": "Sin leer",
+                "archived": "Archivadas",
+                "empty": "No hay ejecuciones",
+                "emptyHint": "Aquí aparece lo que encuentra cada ejecución.",
+                "unread": "Sin leer",
+                "markRead": "Marcar como leída",
+                "markUnread": "Marcar como no leída",
+                "archive": "Archivar",
+                "restore": "Recuperar",
+                "more": "Ver más"
+            }
         },
         "notices": {
             "doneTitle": "Tarea programada terminada: {task}",

@@ -40,6 +40,7 @@ vi.mock("@polaris/db", () => ({
         }
     }
 }));
+vi.mock("@/lib/agents/session-history", () => ({ syncSessionHistorySoon: vi.fn() }));
 vi.mock("@/lib/notifications/dispatch", () => ({ notify: mocks.notify }));
 vi.mock("@/lib/notifications/notice-words", () => ({ wordsFor: mocks.wordsFor }));
 vi.mock("@/lib/agents/agent-notices", () => ({

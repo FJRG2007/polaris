@@ -12,6 +12,7 @@
  * Server-only.
  */
 
+import * as inbox from "@/lib/agents/schedule-inbox";
 import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { readSessionCursor, sessionCursor } from "@/lib/agents/session-cursor";
@@ -37,6 +38,8 @@ import {
     PERSONAL_SCHEDULES_MAX,
     personalScheduleActionSchema,
     personalScheduleInputSchema,
+    inboxQuerySchema,
+    inboxActionSchema,
     type PersonalRunStatus,
     type PersonalRunView,
     type PersonalScheduleView
@@ -332,6 +335,25 @@ export async function codeScheduleRuns(
     if (!parsed.success) return { error: t("sessionLifecycle.errors.invalid") };
     const runs = await schedules.personalScheduleRuns(user.id, parsed.data.id);
     return runs ? { runs } : { error: t("sessionLifecycle.errors.schedule.notFound") };
+}
+
+/** One page of the person's inbox of scheduled runs. */
+export async function codeScheduleInbox(user: SessionUser, raw: unknown) {
+    const t = await getTranslations("polar");
+    if (!(await may(user, "manage"))) return { error: t("sessionLifecycle.errors.noAccess") };
+    const parsed = inboxQuerySchema.safeParse(raw);
+    if (!parsed.success) return { error: t("sessionLifecycle.errors.invalid") };
+    return inbox.scheduleInbox(user.id, parsed.data);
+}
+
+/** Mark runs read, unread, put away or back. */
+export async function codeScheduleInboxChange(user: SessionUser, raw: unknown) {
+    const t = await getTranslations("polar");
+    if (!(await may(user, "manage"))) return { error: t("sessionLifecycle.errors.noAccess") };
+    const parsed = inboxActionSchema.safeParse(raw);
+    if (!parsed.success) return { error: t("sessionLifecycle.errors.invalid") };
+    await inbox.changeInbox(user.id, parsed.data.action, parsed.data.ids);
+    return { ok: true };
 }
 
 const optionsQuery = z
