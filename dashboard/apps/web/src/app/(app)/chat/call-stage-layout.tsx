@@ -15,6 +15,7 @@ import type { CallActivity } from "./call-activity-panel";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ChevronDown, ChevronUp, Joystick, Monitor } from "lucide-react";
 import { AppSlotView } from "@/components/app-extensions/installed-client";
+import type { AppSlot } from "@/lib/app-extensions/types";
 import { forwardRef, useCallback, useEffect, useRef, type ComponentPropsWithoutRef } from "react";
 
 /** The size of the big place inside the element the ref is on. */
@@ -61,13 +62,15 @@ type StageThumbProps = ComponentPropsWithoutRef<"button"> & {
     name: string;
     /** The picture shown on it; without one it is the game. */
     stream?: MediaStream | null;
+    /** The game's cover. */
+    cover?: AppSlot;
     onPick: () => void;
 };
 
 /** A picture waiting in the strip: pressing it gives it the big place. Takes
  *  the ref and the props of a menu opened on it. */
 export const StageThumb = forwardRef<HTMLButtonElement, StageThumbProps>(function StageThumb(
-    { name, stream, onPick, className, ...props },
+    { name, stream, cover, onPick, className, ...props },
     forwarded
 ) {
     const t = useTranslations("chat");
@@ -103,7 +106,7 @@ export const StageThumb = forwardRef<HTMLButtonElement, StageThumbProps>(functio
             )}
         >
             {stream === undefined ? (
-                <Joystick aria-hidden className="size-6 text-muted-foreground" />
+                <GameLogo slot={cover} />
             ) : stream ? (
                 <video ref={video} autoPlay playsInline muted className="size-full object-contain" />
             ) : (
@@ -115,6 +118,17 @@ export const StageThumb = forwardRef<HTMLButtonElement, StageThumbProps>(functio
         </button>
     );
 });
+
+/** A game's cover as a small picture, or the controller while there is none. */
+export function GameLogo({ slot }: { slot: AppSlot | undefined }) {
+    return slot ? (
+        <span aria-hidden className="block w-14 shrink-0 overflow-hidden rounded">
+            <AppSlotView slot={slot} />
+        </span>
+    ) : (
+        <Joystick aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+    );
+}
 
 /** A running game as a tile, for whoever is not in it. */
 export function ActivityTile({
@@ -142,13 +156,8 @@ export function ActivityTile({
             title={about}
             className="relative flex size-full min-h-0 min-w-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-md border border-border bg-card p-1"
         >
-            {cover && (
-                <div aria-hidden className="absolute inset-0 overflow-hidden opacity-30">
-                    <AppSlotView slot={cover} />
-                </div>
-            )}
+            <GameLogo slot={cover} />
             <span className="relative flex max-w-full items-center gap-1 text-xs font-medium">
-                <Joystick aria-hidden className="size-3.5 shrink-0" />
                 <span className="min-w-0 truncate" title={name}>
                     {name}
                 </span>

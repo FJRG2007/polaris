@@ -27,6 +27,7 @@ import {
     Shrink,
     UserPlus
 } from "lucide-react";
+import { GameLogo } from "./call-stage-layout";
 import { CallGamesPicker } from "./call-games-picker";
 import { onActivityJoin, takeActivityJoin } from "./activity-join";
 import * as actions from "./call-activity-actions";
@@ -683,7 +684,13 @@ export function CallGameOffer({ activity }: { activity: CallActivity }) {
     const starter = activity.nameOf(session.startedBy) || t("callGames.someone");
     return (
         <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm">
-            <Joystick className="size-4 shrink-0 text-muted-foreground" />
+            <GameLogo
+                slot={
+                    answer?.ok
+                        ? answer.games.find((offered) => offered.id === session.game)?.cover
+                        : undefined
+                }
+            />
             <span
                 className="min-w-0 flex-[1_1_16rem] truncate"
                 title={t("callGames.started", { name: starter, game })}

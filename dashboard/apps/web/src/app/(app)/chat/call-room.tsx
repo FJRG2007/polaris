@@ -1384,6 +1384,13 @@ export function CallRoom({
                                 <StageThumb
                                     key={ACTIVITY_KEY}
                                     name={gameName}
+                                    cover={
+                                        activity.answer?.ok
+                                            ? activity.answer.games.find(
+                                                  (game) => game.id === activity.session?.game
+                                              )?.cover
+                                            : undefined
+                                    }
                                     onPick={() => pick(ACTIVITY_KEY)}
                                 />
                             )}

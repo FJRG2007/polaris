@@ -222,6 +222,7 @@ describe("the call stage", () => {
         const offered = activity("checkers", false);
         held.activity = offered;
         room([]);
+        expect(screen.getByTestId("cover")).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "Join" }));
         expect(offered.play).toHaveBeenCalledWith("checkers");
     });
