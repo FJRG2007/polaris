@@ -2100,6 +2100,7 @@ async function createTrafficSystem(scene, sidewalks, obstacles, signalIntersecti
     cars,
     buses,
     peds: pedestrianSystem.peds,
+    alarm: pedestrianSystem.alarm,
     network
   };
 }

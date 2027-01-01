@@ -1265,6 +1265,8 @@ async function initApp() {
         for (const root of dynamicRoots) root.updateMatrixWorld();
         remotePlayers.update(dt, cameraSystem.camera);
         shooter.update(dt);
+        const threat = shooter.threat();
+        if (threat) for (const at of trafficSystem.alarm(threat)) shooter.scream(at);
     }
 
     if (graphicsLost) return;

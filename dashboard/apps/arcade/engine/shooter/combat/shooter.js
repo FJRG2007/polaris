@@ -22,6 +22,7 @@ import { WEAPON_POINTS, createWeaponModel } from './weapon-models.js';
 import { ShotEffects, surfaceNormal, surfaceStyle } from './shot-effects.js';
 import { CombatFeedback } from './combat-feedback.js';
 import { WeaponAudio } from '../audio/weapon-audio.js';
+import { ramHit } from '../vehicles/ramming.js';
 import { PersonCrowd, PersonRig } from '../characters/pedestrians.js';
 
 // js/shooter.js
@@ -404,6 +405,39 @@ class Shooter {
     return this.input.aim || this.input.padAim || this.input.touchAim;
   }
 
+  /** What the people about have to be afraid of: the player's weapon raised or just fired, or null. */
+  threat() {
+    const shot = this.time - (this.firedAt ?? -Infinity) < 1;
+    const aiming = this.controllerManager.activeMode === 'person' && Boolean(this.isAiming());
+    if (!(shot || aiming) || this.deadUntil > this.time) return null;
+    const forward = this.viewForward();
+    const length = Math.hypot(forward.x, forward.z) || 1;
+    return { x: this.player.x, z: this.player.z, fx: forward.x / length, fz: forward.z / length, aiming, shot };
+  }
+
+  scream(at) {
+    this.sfx.at('scream', at, 1);
+  }
+
+  /** The player's car or bike running into a gunman: thrown, hurt by how fast it came, and down if that was enough. */
+  ram(m) {
+    const mode = this.controllerManager.activeMode;
+    if ((mode !== 'car' && mode !== 'cyclist') || this.time < (m.rammedUntil ?? 0) || (this.match && isFriend(m.team, 0))) return;
+    const body = this.controllerManager.getActiveEntity();
+    const hit = ramHit({ x: body.position.x, z: body.position.z, heading: body.heading, speed: body.speed }, m,
+      mode === 'car' ? { halfWidth: 0.86, halfLength: 2.18 } : { halfWidth: 0.35, halfLength: 0.85 });
+    if (!hit) return;
+    m.rammedUntil = this.time + 1;
+    const grid = this.colliderGrid();
+    const x = m.x + hit.vx * 0.25, z = m.z + hit.vz * 0.25;
+    if (!grid.blocked(x, z)) {
+      m.x = x;
+      m.z = z;
+    }
+    m.rig.hit(Math.atan2(hit.vx, hit.vz));
+    if (damageMember(m, hit.speed * 9)) this.takedown(m);
+  }
+
   // Shots: the one path they all take
 
   /** A weapon going off at `muzzle`: flash, spent case and report. */
@@ -728,6 +762,7 @@ class Shooter {
       this.say(t('shooter.outOfAmmo'), 1.4);
       return;
     }
+    this.firedAt = this.time;
     const weapon = state.weapon;
     camera.getWorldDirection(_forward);
     _right.crossVectors(_forward, camera.up).normalize();
@@ -891,6 +926,8 @@ class Shooter {
     const skill = DIFFICULTIES[this.match?.difficulty ?? 'normal'];
     let engaged = false;
     for (const m of this.crew) {
+      if (!m.alive) continue;
+      this.ram(m);
       if (!m.alive) continue;
       // The player moves between two looks: a foe that is the player is where they are now
       if (m.foe?.isPlayer) m.foe = me;
