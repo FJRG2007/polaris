@@ -103,6 +103,15 @@ panel, which says Polar is not available to this account rather than asking
 anything on its behalf. A dashboard too old to say leaves Polar shown, so an
 entry already there does not vanish because the server has not been updated.
 
+## While Polar uses a tab
+
+The bar on the tab has **Take over** and **Stop**, and Esc stops too. While you
+have the tab Polar reads and does nothing there, and what you typed is kept out
+of every later read. A site can be allowed once, always or never. With a site
+allowed, the side panel can also point at an element of the page and read a
+video's captions. Nothing is read from a private window, from Polaris itself, or
+while a password or payment box is in use.
+
 ## Running it
 
 ```sh

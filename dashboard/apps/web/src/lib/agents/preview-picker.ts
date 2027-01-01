@@ -48,7 +48,8 @@ export const INJECT_MAX_BYTES = 3 * 1024 * 1024;
  * `data-inspector-*` / `data-v-inspector` attributes inspector plugins add.
  */
 export const PICKER_SCRIPT = String.raw`(function () {
-    if (window.parent === window || window.__polarisPicker) return;
+    // A page in no frame picks only where the browser extension asked it to.
+    if ((window.parent === window && !window.__polarisPickerTop) || window.__polarisPicker) return;
     window.__polarisPicker = true;
     var CHANNEL = "polaris-picker", MAX_HTML = 3000, on = false, box = null;
     function send(message) {

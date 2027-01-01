@@ -373,6 +373,9 @@ export function trimPage(raw: {
  * Runs inside the tab, so it is self-contained: the browser serializes it.
  * The page's readable text is the main article's when it marks one, the
  * body's otherwise - what a person reading it sees, not its markup.
+ *
+ * With a password or payment box in use nothing at all is read: the address
+ * comes back empty, which `trimPage` takes as no page.
  */
 export function readPageInTab(): {
     url: string;
@@ -380,6 +383,19 @@ export function readPageInTab(): {
     selection: string;
     text: string;
 } {
+    const active = document.activeElement;
+    const marks = active
+        ? ["type", "autocomplete"].map((name) => active.getAttribute?.(name) ?? "").join(" ")
+        : "";
+    const frame =
+        active?.tagName === "IFRAME"
+            ? ["src", "name", "title"].map((name) => active.getAttribute(name) ?? "").join(" ")
+            : "";
+    if (
+        /password|\bcc-/i.test(marks) ||
+        /card|payment|checkout|cvc|stripe|adyen|braintree/i.test(frame)
+    )
+        return { url: "", title: "", selection: "", text: "" };
     const root = document.querySelector("article, main, [role=main]") ?? document.body;
     return {
         url: location.href,
@@ -387,6 +403,56 @@ export function readPageInTab(): {
         selection: String(window.getSelection?.() ?? ""),
         text: (root as HTMLElement | null)?.innerText?.slice(0, 24_000) ?? ""
     };
+}
+
+/**
+ * Runs inside the tab, self-contained: the transcript of the page's video when
+ * it offers one as captions, and nothing otherwise. A track that is off is
+ * loaded quietly and switched off again.
+ */
+export async function readTranscriptInTab(): Promise<string> {
+    const tracks = Array.from(document.querySelectorAll("video"))
+        .flatMap((video) => Array.from(video.textTracks ?? []))
+        .filter((track) => track.kind === "captions" || track.kind === "subtitles");
+    const language = document.documentElement.lang.slice(0, 2);
+    const track =
+        tracks.find((one) => one.mode === "showing") ??
+        tracks.find((one) => language && one.language.startsWith(language)) ??
+        tracks[0];
+    if (!track) return "";
+    const was = track.mode;
+    if (was === "disabled") track.mode = "hidden";
+    for (let tries = 0; tries < 15 && !track.cues?.length; tries += 1)
+        await new Promise((resolve) => setTimeout(resolve, 100));
+    const lines: string[] = [];
+    let size = 0;
+    for (const cue of Array.from(track.cues ?? [])) {
+        const line = String((cue as unknown as { text?: string }).text ?? "")
+            .replace(/<[^>]*>/g, "")
+            .replace(/\s+/g, " ")
+            .trim();
+        if (!line || line === lines[lines.length - 1]) continue;
+        lines.push(line);
+        size += line.length + 1;
+        if (size > 24_000) break;
+    }
+    track.mode = was;
+    return lines.join("\n");
+}
+
+/** A page with its video's transcript after its text, each given half the room
+ *  when both are long. */
+export function withTranscript(page: SharedPage, transcript: unknown): SharedPage {
+    if (typeof transcript !== "string" || !transcript.trim()) return page;
+    const said = `Video transcript:\n${transcript.trim()}`;
+    const room = Math.max(TEXT_MOST - said.length - 2, TEXT_MOST / 2);
+    const text = [page.text?.slice(0, room), said].filter(Boolean).join("\n\n");
+    return { ...page, text: text.slice(0, TEXT_MOST) };
+}
+
+/** A picked element's HTML without what its boxes hold. */
+export function withoutValues(html: string): string {
+    return html.replace(/\svalue\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "");
 }
 
 /**

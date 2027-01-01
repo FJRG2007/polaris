@@ -236,3 +236,17 @@ describe("which Polar a press reaches", () => {
         expect(polar.readChatScope(undefined)).toBe("shared");
     });
 });
+
+describe("what a page hands over beyond its text", () => {
+    it("adds the video's transcript, within the room the embed takes", () => {
+        const page = { url: "https://v.test/", text: "a".repeat(polar.TEXT_MOST) };
+        const text = polar.withTranscript(page, "hello").text!;
+        expect(text.length).toBeLessThanOrEqual(polar.TEXT_MOST);
+        expect(text).toContain("Video transcript:\nhello");
+        expect(polar.withTranscript(page, "")).toBe(page);
+    });
+
+    it("drops what a picked element's boxes hold", () => {
+        expect(polar.withoutValues('<input value="me@x.test" name="a">')).toBe('<input name="a">');
+    });
+});

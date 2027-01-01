@@ -5414,7 +5414,9 @@ export default defineBackground(() => {
     void rebuildMenus();
     browser.contextMenus?.onClicked.addListener((info, tab) => {
         // Polar's entries decide in the gesture, like the shortcut.
-        if (isPolarEntry(info.menuItemId)) return polarFromMenu(info.menuItemId, info, tab);
+        // Nothing from a private window reaches Polar.
+        if (isPolarEntry(info.menuItemId))
+            return tab?.incognito ? undefined : polarFromMenu(info.menuItemId, info, tab);
         void fromMenu(info.menuItemId, tab, info.frameId, info.frameUrl);
     });
 
