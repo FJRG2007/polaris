@@ -103,7 +103,11 @@ async function embedded(
     dimensions: number | undefined,
     signal: AbortSignal
 ): Promise<EmbeddingAnswer | CompatError> {
-    const admitted = await gatewayAdmission(caller, { perUser: true });
+    // The same switches as the chat wire: a Code session's call is Code, any other Chat.
+    const admitted = await gatewayAdmission(caller, {
+        perUser: true,
+        feature: caller.runId ? "code" : "chat"
+    });
     if (admitted) return admitted;
     const rules = await appRoom(caller.profile, (slug) => EMBEDDING_PROVIDERS.has(slug));
     if (isCompatError(rules)) return rules;
