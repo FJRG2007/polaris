@@ -665,7 +665,8 @@ export function FileExplorer({
                                     download={`${rawUrl(sessionId, row.path)}&download=1`}
                                     onAddToChat={() => {
                                         // Its thread may be closed: opened, it takes the next one.
-                                        if (!pickForSession(sessionId, { lines: `\`${row.path}\`` }))
+                                        const lines = { path: row.path, from: 0, to: 0, text: "" };
+                                        if (!pickForSession(sessionId, { lines }))
                                             pane?.open({ kind: "session", sessionId }, { beside: true });
                                     }}
                                     onDelete={() => void remove(row)}

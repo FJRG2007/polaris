@@ -265,6 +265,7 @@ export interface PickedElement {
 export interface PickedLines {
     readonly lines: {
         readonly path: string;
+        /** Counted from one; zero is the file itself, with no lines of it. */
         readonly from: number;
         readonly to: number;
         readonly text: string;
@@ -338,6 +339,7 @@ export function pickedContext(picks: readonly Picked[]): string {
         .map((pick, index) => {
             if ("lines" in pick) {
                 const { path, from, to, text, at } = pick.lines;
+                if (from === 0) return `File to look at: ${path}`; // i18n-ignore
                 const fence = fenceFor(text);
                 const where = at
                     ? `${path} at ${at}` // i18n-ignore
