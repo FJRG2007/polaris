@@ -10,6 +10,7 @@
  * a notification to see what a session is doing and steer it.
  */
 
+import { KeepGoing } from "./keep-going";
 import { MachineConsole } from "@/components/polar/machine/machine-console";
 import { SavedMachines } from "@/components/polar/machine/saved-machines";
 import { MachineSection } from "@/components/polar/machine/machine-section";
@@ -126,6 +127,8 @@ function SessionDetails({ session, onClose }: { session: SessionView; onClose: (
                 <Section title={t("sessionLifecycle.tags.label")}>
                     <TagEditor sessionId={session.id} tags={tags} onChange={setTags} />
                 </Section>
+
+                {over ? null : <KeepGoing sessionId={session.id} />}
 
                 <ChildSessions parentId={session.id} />
 

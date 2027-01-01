@@ -10,11 +10,18 @@
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import { actionRoute } from "@/lib/poll-route";
+import { writeCommitMessage } from "@/lib/polar/commit-message";
 import { requirePermission } from "@/lib/session";
 import * as checkout from "@/lib/agents/session-checkout";
 import { readCommittedFile } from "@/lib/agents/session-files";
 import { getSession, type SessionView } from "@/lib/agents/session-service";
-import { GIT_STEPS, MAX_PATHS, MAX_WRITE_BYTES, SYNC_STEPS } from "@/lib/agents/checkout-scripts";
+import {
+    GIT_STEPS,
+    MAX_PATHS,
+    SYNC_STEPS,
+    HALFWAY_STEPS,
+    MAX_WRITE_BYTES
+} from "@/lib/agents/checkout-scripts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,7 +34,11 @@ const PATHS_BODY = MAX_PATHS * 1100;
 
 function step<S extends z.ZodRawShape>(
     shape: S,
-    run: (session: SessionView, input: z.infer<z.ZodObject<S>>) => Promise<unknown>,
+    run: (
+        session: SessionView,
+        input: z.infer<z.ZodObject<S>>,
+        userId: string
+    ) => Promise<unknown>,
     options: { maxBody?: number; read?: boolean } = {}
 ) {
     return actionRoute(
@@ -37,7 +48,7 @@ function step<S extends z.ZodRawShape>(
             if (user.viewingAs && !options.read) return { ok: false, problem: "viewing" };
             const session = await getSession(sessionId, user.id);
             return session
-                ? run(session, input as z.infer<z.ZodObject<S>>)
+                ? run(session, input as z.infer<z.ZodObject<S>>, user.id)
                 : { ok: false, problem: "missing" };
         },
         { maxBody: options.maxBody }
@@ -81,9 +92,30 @@ const STEPS: Record<string, (request: Request) => Promise<Response>> = {
     ),
     status: step({}, (session) => checkout.sessionGitStatus(session), { read: true }),
     paths: step({ step: z.enum(GIT_STEPS), paths }, checkout.gitPaths, { maxBody: PATHS_BODY }),
+    message: step({ all: z.boolean(), amend: z.boolean() }, (session, input, userId) =>
+        writeCommitMessage(userId, session, input)
+    ),
     commit: step(
         { message: z.string().trim().min(1).max(10_000), all: z.boolean(), amend: z.boolean() },
         checkout.commitSession
+    ),
+    branches: step({}, (session) => checkout.sessionBranches(session), { read: true }),
+    switch: step(
+        { name: z.string().trim().min(1).max(255), create: z.boolean() },
+        checkout.switchSessionBranch
+    ),
+    history: step(
+        { skip: z.number().int().min(0).max(1_000_000) },
+        (session, input) => checkout.sessionHistory(session, input.skip),
+        { read: true }
+    ),
+    show: step(
+        { commit: z.string().regex(/^[0-9a-f]{4,40}$/) },
+        (session, input) => checkout.sessionCommit(session, input.commit),
+        { read: true }
+    ),
+    halfway: step({ step: z.enum(HALFWAY_STEPS) }, (session, input) =>
+        checkout.halfwaySession(session, input.step)
     ),
     sync: step({ step: z.enum(SYNC_STEPS) }, (session, input) =>
         checkout.syncSession(session, input.step)

@@ -11743,6 +11743,8 @@ model AgentSession {
     // How many times in a row a turn was sent again because the provider was
     // overloaded. Back to 0 when a turn finishes.
     limitRetries   Int       @default(0)
+    // Whether the wait above ends by sending the turn again on its own.
+    autoResume     Boolean   @default(true)
     // When the usage a CLI keeps of its own (OpenCode's database, Qwen's
     // monthly log, Pi's session files...) was last read into the totals above.
     usageReadAt    DateTime?

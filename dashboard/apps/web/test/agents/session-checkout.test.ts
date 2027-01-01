@@ -11,6 +11,12 @@ vi.mock("@/lib/agents/session-review", () => ({
     machineOf: async () => ({ workdir: place.workdir, hasMachine: true }),
     sessionPushSetting: async () => place.push
 }));
+vi.mock("@/lib/agents/session-machine", () => ({
+    writeFile: async (_id: string, file: string, body: ReadableStream | null) => {
+        const bytes = Buffer.from(await new Response(body).arrayBuffer());
+        fs.writeFileSync(path.join(place.workdir, file), bytes);
+    }
+}));
 vi.mock("@/lib/agents/session-live", () => ({ touchSession: vi.fn() }));
 vi.mock("@/lib/agents/session-files", async () => ({
     checkoutPath: (raw: string) => {
@@ -334,4 +340,110 @@ describe("git's status", () => {
         });
         expect(parseStatus(output, { ...about, total: 9 }).truncated).toBe(true);
     });
+});
+
+describe("the diff a commit message is written from", () => {
+    it(
+        "holds new and changed files, leaves secrets out, and stages nothing",
+        async () => {
+            fs.writeFileSync(at("fresh.ts"), "brand new\n");
+            fs.writeFileSync(at(".env"), "TOKEN=example-secret\n");
+            const before = git("status", "--porcelain");
+            const all = await checkout.sessionDiff(session, { all: true, amend: false });
+            expect(all.ok && all.diff).toContain("brand new");
+            expect(all.ok && all.diff).not.toContain("example-secret");
+            expect(git("status", "--porcelain")).toBe(before);
+            fs.rmSync(at("fresh.ts"));
+            fs.rmSync(at(".env"));
+        },
+        SLOW
+    );
+});
+
+describe("a file uploaded from the reader's device", () => {
+    it(
+        "is written as it is, and replaces only when asked",
+        async () => {
+            const send = (text: string, replace: boolean, to = "up.bin") =>
+                checkout.uploadToSession(
+                    session,
+                    { path: to, replace },
+                    new Response(text).body,
+                    text.length
+                );
+            expect(await send("one", false)).toEqual({ ok: true });
+            expect(await send("two", false)).toEqual({ ok: false, problem: "exists" });
+            expect(read("up.bin")).toBe("one");
+            expect(await send("two", true)).toEqual({ ok: true });
+            expect(read("up.bin")).toBe("two");
+            expect(await send("x", true, ".git/config")).toEqual({ ok: false, problem: "path" });
+            fs.rmSync(at("up.bin"));
+        },
+        SLOW
+    );
+});
+
+describe("switching the branch of a session", () => {
+    it(
+        "creates, lists and comes back, and is refused where changes would be lost",
+        async () => {
+            const go = (name: string, create = false) =>
+                checkout.switchSessionBranch(session, { name, create });
+            git("checkout", "-q", "--", ".");
+            expect(await go("side", true)).toEqual({ ok: true });
+            expect(await go("side", true)).toEqual({ ok: false, problem: "exists" });
+            expect(await go("bad..name", true)).toEqual({ ok: false, problem: "badBranch" });
+            fs.writeFileSync(at("a.ts"), "on side\n");
+            git("commit", "-qam", "side");
+            expect(await go("main")).toEqual({ ok: true });
+            fs.writeFileSync(at("a.ts"), "not committed\n");
+            expect(await go("side")).toEqual({ ok: false, problem: "dirty" });
+            expect(read("a.ts")).toBe("not committed\n");
+            const listed = await checkout.sessionBranches(session);
+            expect(listed.ok && listed.current).toBe("main");
+            expect(listed.ok && listed.branches).toContain("side");
+            git("checkout", "-q", "--", ".");
+        },
+        SLOW
+    );
+});
+
+describe("the history of a checkout", () => {
+    it(
+        "lists the branches' commits and shows what one changed",
+        async () => {
+            const page = await checkout.sessionHistory(session, 0);
+            expect(page.ok && page.commits.map((commit) => commit.subject)).toContain("side");
+            const side = page.ok ? page.commits.find((commit) => commit.subject === "side") : null;
+            const shown = await checkout.sessionCommit(session, side!.hash);
+            expect(shown.ok && shown.text).toContain("+on side");
+            expect(await checkout.sessionCommit(session, "0000000")).toEqual({
+                ok: false,
+                problem: "gone"
+            });
+        },
+        SLOW
+    );
+});
+
+describe("a merge left halfway", () => {
+    it(
+        "is not continued with conflicts in it, and is undone by aborting",
+        async () => {
+            git("checkout", "-q", "main");
+            fs.writeFileSync(at("a.ts"), "on main\n");
+            git("commit", "-qam", "main side");
+            expect(() => git("merge", "side")).toThrow();
+            expect(await checkout.halfwaySession(session, "continue")).toEqual({
+                ok: false,
+                problem: "conflicts"
+            });
+            expect(await checkout.halfwaySession(session, "abort")).toEqual({
+                ok: true,
+                paused: false
+            });
+            expect(read("a.ts")).toBe("on main\n");
+        },
+        SLOW
+    );
 });

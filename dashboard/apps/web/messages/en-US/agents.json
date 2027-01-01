@@ -571,6 +571,33 @@
             "noRepo": "A workspace has no branch to fork from."
         },
         "pr": {
+            "handReview": {
+                "files": "Files changed",
+                "noPatch": "No diff to show.",
+                "comment": "Comment on line {line}",
+                "add": "Add comment",
+                "cancel": "Cancel",
+                "remove": "Remove",
+                "body": "Your review",
+                "pending": "{count, plural, one {# line comment} other {# line comments}}",
+                "approve": "Approve",
+                "request": "Request changes",
+                "commentOnly": "Comment",
+                "needsWords": "Write something first.",
+                "sent": "Review sent.",
+                "choices": "Reviewers, assignees, labels",
+                "reviewers": "Reviewers",
+                "assignees": "Assignees",
+                "labels": "Labels",
+                "search": "Search",
+                "problems": {
+                    "noPull": "There is no pull request.",
+                    "noAuth": "GitHub is not connected.",
+                    "notAllowed": "GitHub does not allow that for your account.",
+                    "refused": "GitHub refused.",
+                    "failed": "That did not work. Try again."
+                }
+            },
             "refresh": "Read again",
             "openOnGithub": "Open on GitHub",
             "branches": "{source} into {target}",

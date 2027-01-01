@@ -571,6 +571,33 @@
             "noRepo": "Un espacio de trabajo no tiene rama desde la que bifurcar."
         },
         "pr": {
+            "handReview": {
+                "files": "Archivos cambiados",
+                "noPatch": "No hay diff que mostrar.",
+                "comment": "Comentar la línea {line}",
+                "add": "Añadir comentario",
+                "cancel": "Cancelar",
+                "remove": "Quitar",
+                "body": "Tu revisión",
+                "pending": "{count, plural, one {# comentario de línea} other {# comentarios de línea}}",
+                "approve": "Aprobar",
+                "request": "Pedir cambios",
+                "commentOnly": "Comentar",
+                "needsWords": "Escribe algo antes.",
+                "sent": "Revisión enviada.",
+                "choices": "Revisores, asignados, etiquetas",
+                "reviewers": "Revisores",
+                "assignees": "Asignados",
+                "labels": "Etiquetas",
+                "search": "Buscar",
+                "problems": {
+                    "noPull": "No hay pull request.",
+                    "noAuth": "GitHub no está conectado.",
+                    "notAllowed": "GitHub no lo permite a tu cuenta.",
+                    "refused": "GitHub lo rechazó.",
+                    "failed": "No ha funcionado. Reintenta."
+                }
+            },
             "refresh": "Leer de nuevo",
             "openOnGithub": "Abrir en GitHub",
             "branches": "{source} en {target}",

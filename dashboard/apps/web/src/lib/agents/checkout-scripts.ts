@@ -23,6 +23,8 @@ export const MAX_PATHS = 500;
 const STATUS_PACKED_BYTES = 11_000;
 const STATUS_BYTES = 400_000;
 const SEARCH_BYTES = 300_000;
+/** How much of a diff is read to word a commit message from. */
+const DIFF_BYTES = 60_000;
 
 const q = shellQuote;
 
@@ -85,6 +87,19 @@ export function makeFolderScript(workdir: string, path: string): string {
         '{ [ -L "$f" ] || linked "$f"; } && { say link; exit 0; }',
         '[ -e "$f" ] && { say exists; exit 0; }',
         'mkdir -p -- "$f" 2>/dev/null && say done || say failed'
+    ].join("\n");
+}
+
+/** Whether a file may be put at `path`: nothing on the way is a link, and
+ *  what is there is only replaced when asked. */
+export function uploadCheckScript(workdir: string, path: string, replace: boolean): string {
+    return [
+        ...start(workdir),
+        `f=${q(path)}`,
+        '{ [ -L "$f" ] || linked "$f"; } && { say link; exit 0; }',
+        '[ -d "$f" ] && { say folder; exit 0; }',
+        replace ? ":" : '[ -e "$f" ] && { say exists; exit 0; }',
+        "say done"
     ].join("\n");
 }
 
@@ -207,6 +222,136 @@ export function pathsScript(workdir: string, step: GitStep, paths: readonly stri
                     "say done"
                 ];
     return [...start(workdir), ...each].join("\n");
+}
+
+/**
+ * What a commit would take, as a diff: what is staged, or everything when `all`
+ * (new files included, staged on a copy of the index so nothing changes). Files
+ * that usually hold secrets, and lockfiles, are left out of the text.
+ */
+export function diffScript(workdir: string, input: { all: boolean; amend: boolean }): string {
+    const diff = "g diff --cached --no-color --no-ext-diff --no-textconv";
+    const left = [".env*", "*.pem", "*.key", "*.lock", "package-lock.json", "pnpm-lock.yaml"]
+        .map((name) => q(`:(exclude,glob)**/${name}`))
+        .join(" ");
+    return [
+        ...start(workdir),
+        "unset GIT_LITERAL_PATHSPECS",
+        "dir=$(g rev-parse --git-dir 2>/dev/null) || { say nocheckout; exit 0; }",
+        "tmp=$(mktemp -d 2>/dev/null) || { say failed; exit 0; }",
+        "trap 'rm -rf -- \"$tmp\"' EXIT",
+        input.amend ? "base=HEAD^" : "base=HEAD",
+        // A repository with no commit yet, or none before the last one.
+        'g rev-parse --verify --quiet "$base" >/dev/null || base=$(g hash-object -t tree /dev/null)',
+        input.all
+            ? '[ -f "$dir/index" ] && cp -- "$dir/index" "$tmp/index"; export GIT_INDEX_FILE="$tmp/index"; g add -A >/dev/null 2>&1'
+            : ":",
+        `{ ${diff} --stat "$base"; ${diff} "$base" -- . ${left}; } 2>/dev/null | head -c ${DIFF_BYTES} > "$tmp/diff"`,
+        '[ -s "$tmp/diff" ] || { say nothing; exit 0; }',
+        "say diff",
+        `gzip -c < "$tmp/diff" | head -c ${STATUS_PACKED_BYTES} | base64 | tr -d '\\n'`,
+        "echo"
+    ].join("\n");
+}
+
+/** The branches there are: the checkout's own, then those only the remote has. */
+export function branchesScript(workdir: string): string {
+    return [
+        ...start(workdir),
+        "g rev-parse --git-dir >/dev/null 2>&1 || { say nocheckout; exit 0; }",
+        'say "branches $(g symbolic-ref --quiet --short HEAD)"',
+        `g for-each-ref --sort=-committerdate --format='%(refname)' refs/heads refs/remotes/origin 2>/dev/null | head -n 2000 | gzip -c | head -c ${STATUS_PACKED_BYTES} | base64 | tr -d '\\n'`,
+        "echo"
+    ].join("\n");
+}
+
+/**
+ * Moves the checkout to another branch, or makes one here. Refused where work
+ * would be lost: changes the other branch would overwrite (git's own answer), a
+ * merge or rebase half done, and commits on no branch.
+ */
+export function switchScript(workdir: string, name: string, create: boolean): string {
+    return [
+        ...start(workdir),
+        "dir=$(g rev-parse --git-dir 2>/dev/null) || { say nocheckout; exit 0; }",
+        `b=${q(name)}`,
+        'case $b in -*) say badBranch; exit 0;; esac',
+        'g check-ref-format "refs/heads/$b" 2>/dev/null || { say badBranch; exit 0; }',
+        '{ [ -d "$dir/rebase-merge" ] || [ -d "$dir/rebase-apply" ] || [ -f "$dir/MERGE_HEAD" ] || [ -f "$dir/CHERRY_PICK_HEAD" ]; } && { say halfway; exit 0; }',
+        'if ! g symbolic-ref --quiet HEAD >/dev/null && g rev-parse --verify --quiet HEAD >/dev/null; then',
+        '  [ -n "$(g for-each-ref --contains HEAD --count=1 refs/heads refs/remotes refs/tags)" ] || { say unreferenced; exit 0; }',
+        "fi",
+        ...(create
+            ? [
+                  'g rev-parse --verify --quiet "refs/heads/$b" >/dev/null && { say exists; exit 0; }',
+                  'out=$(g switch -q -c "$b" 2>&1) && { say done; exit 0; }'
+              ]
+            : ['out=$(g switch -q "$b" 2>&1) && { say done; exit 0; }']),
+        "case $out in",
+        "  *'would be overwritten'*) say dirty;;",
+        "  *'already used by worktree'*|*'already checked out'*) say elsewhere;;",
+        "  *) say failed;;",
+        "esac"
+    ].join("\n");
+}
+
+/** How many commits one page of the history holds. */
+export const HISTORY_PAGE = 100;
+
+/** One page of the history of the branches, newest first: a commit a line, its
+ *  fields parted by U+001F. Fetches one more than a page, to say there is more. */
+export function historyScript(workdir: string, skip: number): string {
+    return [
+        ...start(workdir),
+        "g rev-parse --git-dir >/dev/null 2>&1 || { say nocheckout; exit 0; }",
+        "tmp=$(mktemp 2>/dev/null || echo /tmp/polaris-history-$$)",
+        "trap 'rm -f \"$tmp\"' EXIT",
+        "g rev-parse --verify --quiet HEAD >/dev/null || { say history; exit 0; }",
+        `g log --date-order -n ${HISTORY_PAGE + 1} --skip=${Math.max(0, Math.trunc(skip))} --format='%h%x1f%p%x1f%an%x1f%at%x1f%D%x1f%<(100,trunc)%s' HEAD --branches --remotes=origin -- > "$tmp" 2>/dev/null || { say failed; exit 0; }`,
+        "say history",
+        `gzip -c < "$tmp" | head -c ${STATUS_PACKED_BYTES} | base64 | tr -d '\\n'`,
+        "echo"
+    ].join("\n");
+}
+
+/** One commit: who, what it says, which files and the change itself. */
+export function commitShowScript(workdir: string, commit: string): string {
+    return [
+        ...start(workdir),
+        "tmp=$(mktemp 2>/dev/null || echo /tmp/polaris-show-$$)",
+        "trap 'rm -f \"$tmp\"' EXIT",
+        `g rev-parse --verify --quiet ${q(`${commit}^{commit}`)} >/dev/null || { say gone; exit 0; }`,
+        `g show --no-color --no-ext-diff --no-textconv -m --first-parent --stat --patch --format=medium ${q(commit)} -- 2>/dev/null | head -c ${DIFF_BYTES} > "$tmp"`,
+        "say diff",
+        `gzip -c < "$tmp" | head -c ${STATUS_PACKED_BYTES} | base64 | tr -d '\\n'`,
+        "echo"
+    ].join("\n");
+}
+
+export const HALFWAY_STEPS = ["continue", "abort"] as const;
+export type HalfwayStep = (typeof HALFWAY_STEPS)[number];
+
+/** Finishes, or gives up on, the merge, rebase or cherry-pick git is halfway
+ *  through. A rebase that stops at a later conflict says "paused". */
+export function halfwayScript(workdir: string, step: HalfwayStep): string {
+    return [
+        ...start(workdir),
+        "dir=$(g rev-parse --git-dir 2>/dev/null) || { say nocheckout; exit 0; }",
+        "export GIT_EDITOR=true",
+        'if [ -d "$dir/rebase-merge" ] || [ -d "$dir/rebase-apply" ]; then kind=rebase',
+        'elif [ -f "$dir/MERGE_HEAD" ]; then kind=merge',
+        'elif [ -f "$dir/CHERRY_PICK_HEAD" ]; then kind=cherry-pick',
+        "else say nothing; exit 0; fi",
+        ...(step === "abort"
+            ? ['g "$kind" --abort >/dev/null 2>&1 && say done || say failed']
+            : [
+                  '[ -n "$(g ls-files --unmerged | head -c 1)" ] && { say conflicts; exit 0; }',
+                  'out=$(g "$kind" --continue 2>&1) && { say done; exit 0; }',
+                  '[ -n "$(g ls-files --unmerged | head -c 1)" ] && { say paused; exit 0; }',
+                  "say refused",
+                  'printf \'%s\\n\' "$out" | tail -c 2000'
+              ])
+    ].join("\n");
 }
 
 /** Commits what is staged, or everything when `all`. Signed as the checkout is

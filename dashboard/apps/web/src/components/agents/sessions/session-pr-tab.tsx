@@ -53,6 +53,7 @@ import {
 } from "lucide-react";
 import { SessionMergeDialog } from "./session-merge-dialog";
 import { SessionReviewerPanel } from "./session-reviewer-panel";
+import { PullReviewPanel } from "./pull-review-panel";
 import {
     claimSessionPullAction,
     replySessionPullAction,
@@ -311,6 +312,9 @@ export function SessionPullTab({
 
             <ChecksSection checks={timeline.checks} />
             <SessionReviewerPanel session={session} />
+            {timeline.state === "open" ? (
+                <PullReviewPanel sessionId={session.id} onReviewed={() => void load(true)} />
+            ) : null}
 
             <section className="flex min-w-0 flex-col gap-2">
                 <h4 className="text-sm font-semibold">{t("session.pr.activity")}</h4>

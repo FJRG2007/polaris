@@ -347,7 +347,8 @@
             "use": "Usar sugerencia: {text}"
         },
         "agentBudget": "Polar usará como máximo {count} agentes",
-        "agentBudgetNone": "Polar no usará agentes"
+        "agentBudgetNone": "Polar no usará agentes",
+        "pastedText": "Texto pegado {n}"
     },
     "picker": {
         "tryUnavailable": "Este proveedor no tiene ninguna clave que puedas probar aquí.",
@@ -1686,6 +1687,10 @@
                 "context": "Añadido para el modelo: {text}",
                 "failed": "No ha contado: {text}"
             }
+        },
+        "sendKey": {
+            "label": "Enviar con Ctrl+Intro",
+            "hint": "Intro pasa a la línea siguiente. Cmd+Intro en Mac. Solo este navegador."
         }
     },
     "temporary": {
@@ -4330,6 +4335,12 @@
         }
     },
     "sessionLifecycle": {
+        "keepGoing": {
+            "title": "Seguir mientras no estás",
+            "on": "Tras un límite de uso, reenvía el turno en cuanto el plan lo permite.",
+            "off": "Tras un límite de uso, te espera.",
+            "waiting": "Esperando hasta {time}."
+        },
         "backToPolar": "Volver a Polar",
         "cancel": "Cancelar",
         "save": "Guardar",
@@ -5665,6 +5676,17 @@
         }
     },
     "bench": {
+        "history": {
+            "title": "Historial",
+            "empty": "Aún no hay commits.",
+            "older": "Ver commits anteriores"
+        },
+        "branch": {
+            "switch": "Rama {branch}. Cambiar o crear",
+            "title": "Cambiar de rama",
+            "find": "Busca o nombra una rama",
+            "create": "Crear {name}"
+        },
         "tabs": "Pestañas",
         "pane": "Panel",
         "chat": "Chat",
@@ -5777,7 +5799,10 @@
             "takeTheirs": "Descartar lo mío",
             "keepMine": "Guardar lo mío",
             "revert": "Deshacer cambio",
-            "addToChat": "Añadir al chat"
+            "addToChat": "Añadir al chat",
+            "previousChange": "Cambio anterior",
+            "nextChange": "Cambio siguiente",
+            "autoSave": "Autoguardado"
         },
         "unsaved": {
             "title": "{count, plural, one {¿Guardar archivo?} other {¿Guardar # archivos?}}",
@@ -5787,6 +5812,15 @@
             "save": "Guardar"
         },
         "files": {
+            "undo": "Deshacer",
+            "created": "Creado: {name}",
+            "moved": "Movido a {name}",
+            "deleted": "Eliminado: {name}",
+            "upload": "Subir archivos",
+            "uploading": "Subiendo {at} de {of}...",
+            "replaceTitle": "¿Reemplazar {name}?",
+            "replaceBody": "Se sobrescribe el archivo que hay.",
+            "replace": "Reemplazar",
             "open": "Abrir",
             "newFile": "Crear archivo",
             "newFolder": "Crear carpeta",
@@ -5800,6 +5834,19 @@
             "deleteFolder": "Se borra todo su contenido. Lo que nunca se confirmó no se puede recuperar."
         },
         "git": {
+            "continue": "Continuar",
+            "abort": "Abortar",
+            "abortTitle": "¿Abortar y volver atrás?",
+            "abortBody": "La rama vuelve a como estaba y se pierde lo que resolviste.",
+            "paused": "Detenido en el siguiente conflicto.",
+            "write": {
+                "button": "Redactar mensaje",
+                "writing": "Redactando...",
+                "busy": "Demasiados en un minuto. Espera un poco.",
+                "limit": "Has llegado al límite de uso de Polar.",
+                "no_model": "No hay ningún modelo para redactarlo.",
+                "off": "Tu cuenta no tiene acceso a Polar."
+            },
             "stage": "Preparar",
             "unstage": "Retirar",
             "discard": "Descartar",
@@ -5845,6 +5892,10 @@
             }
         },
         "problem": {
+            "badBranch": "Ese nombre de rama no sirve.",
+            "halfway": "Termina antes el merge o el rebase.",
+            "unreferenced": "Estos commits no están en ninguna rama. Crea una antes.",
+            "elsewhere": "Esa rama está abierta en otra carpeta.",
             "over": "Esta sesión está parada. Iníciala para trabajar con sus archivos.",
             "computer": "Los archivos de tu ordenador aquí solo se pueden leer.",
             "unreachable": "La máquina de la sesión no respondió. Reintenta.",
@@ -7509,5 +7560,17 @@
             "tasks": "lista de tareas",
             "background": "comandos en segundo plano"
         }
+    },
+    "find": {
+        "label": "Buscar en la conversación",
+        "none": "Sin resultados",
+        "count": "{at} de {total}",
+        "previous": "Resultado anterior",
+        "next": "Resultado siguiente",
+        "close": "Cerrar búsqueda",
+        "quote": "Citar",
+        "changed": "{count, plural, one {# archivo cambiado} other {# archivos cambiados}}",
+        "review": "Revisar cambios",
+        "more": "{count, plural, one {# archivo más} other {# archivos más}}"
     }
 }
