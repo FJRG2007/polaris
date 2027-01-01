@@ -74,7 +74,7 @@ const END_SLACK = 12;
 const BAND_NAMES = { "2.4": "2.4 GHz", "5": "5 GHz", "6": "6 GHz" } as const; // i18n-ignore
 
 const ROW =
-    "grid w-full min-w-0 grid-cols-1 gap-x-4 gap-y-1 max-sm:gap-y-0.5 max-sm:[&>span:not(:first-child)]:ps-0 px-3 py-2.5 text-start md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.3fr)_7rem] md:items-center";
+    "grid w-full min-w-0 grid-cols-1 gap-x-4 gap-y-1 max-sm:gap-y-0.5 px-3 py-2.5 text-start md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.3fr)_7rem] md:items-center";
 
 function remembered(): string {
     try {
@@ -441,29 +441,29 @@ function Devices({
                     />
                 ) : (
                     <>
-                    <BulkBar
-                        bulk={bulk}
-                        routerId={routerId ?? ""}
-                        matching={state.meta.matching}
-                        confirm={rowRun.confirm}
-                    />
-                    <DeviceList
-                        items={
-                            bulk.overlay?.gone
-                                ? state.items.filter((one) => !bulk.overlay!.macs.has(one.mac))
-                                : state.items
-                        }
-                        selected={bulk.selected}
-                        overlay={bulk.overlay}
-                        onPick={bulk.pick}
-                        hasMore={state.next !== null}
-                        loadingMore={read.more}
-                        failed={read.error !== null}
-                        onMore={read.showMore}
-                        onOpen={openSheet}
-                        run={rowRun}
-                        onCopy={copyValue}
-                    />
+                        <BulkBar
+                            bulk={bulk}
+                            routerId={routerId ?? ""}
+                            matching={state.meta.matching}
+                            confirm={rowRun.confirm}
+                        />
+                        <DeviceList
+                            items={
+                                bulk.overlay?.gone
+                                    ? state.items.filter((one) => !bulk.overlay!.macs.has(one.mac))
+                                    : state.items
+                            }
+                            selected={bulk.selected}
+                            overlay={bulk.overlay}
+                            onPick={bulk.pick}
+                            hasMore={state.next !== null}
+                            loadingMore={read.more}
+                            failed={read.error !== null}
+                            onMore={read.showMore}
+                            onOpen={openSheet}
+                            run={rowRun}
+                            onCopy={copyValue}
+                        />
                     </>
                 )}
             </div>
