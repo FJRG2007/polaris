@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { providerRequestFetch, retryKind } from "@/lib/polar/quality/provider-request";
+import { familiesOf, providerRequestFetch, retryBody, retryKind, sanitizeChatBody } from "@/lib/polar/quality/provider-request";
 
 const none = new Set<never>();
 
@@ -36,5 +36,82 @@ describe("a field the server refuses", () => {
         expect(response.status).toBe(200);
         expect(seen).toHaveLength(2);
         expect("stream_options" in seen[1]!).toBe(false);
+    });
+});
+
+describe("Cerebras gpt-oss, which takes tools or a response format", () => {
+    const families = familiesOf("cerebras", "https://api.cerebras.ai/v1/chat/completions");
+    const body = {
+        model: "gpt-oss-120b",
+        messages: [{ role: "user", content: "hi" }],
+        tools: [{ type: "function", function: { name: "look" } }],
+        response_format: { type: "json_schema", json_schema: { name: "v", schema: { type: "object" } } }
+    };
+
+    it("keeps the tools and asks for the shape in words", () => {
+        const out = sanitizeChatBody(body, families) as typeof body;
+        expect(out.tools).toHaveLength(1);
+        expect(out.response_format).toBeUndefined();
+        expect(out.messages[0]).toMatchObject({ role: "system", content: expect.stringContaining('{"type":"object"}') });
+        expect(out.messages[1]).toEqual(body.messages[0]);
+    });
+
+    it("keeps the format when no tool may be called", () => {
+        const out = sanitizeChatBody({ ...body, tool_choice: "none" }, families);
+        expect(out.tools).toBeUndefined();
+        expect(out.response_format).toEqual(body.response_format);
+    });
+
+    it("leaves other models of theirs alone", () => {
+        const other = { ...body, model: "llama-4" };
+        expect(sanitizeChatBody(other, families)).toBe(other);
+    });
+});
+
+describe("limits of the accounts that serve many models", () => {
+    const tool = (name: string) => ({ type: "function", function: { name } });
+    const many = Array.from({ length: 40 }, (_, index) => tool(`t${index}`));
+
+    it("sends Databricks 32 tools, the called one among them", () => {
+        const body = { model: "llama", tools: many, messages: [{ role: "assistant", tool_calls: [tool("t39")] }] };
+        const out = sanitizeChatBody(body, familiesOf("databricks", "")) as typeof body;
+        expect(out.tools).toHaveLength(32);
+        expect(out.tools.at(-1)).toEqual(tool("t39"));
+    });
+
+    it("gives a Cortex model without tools the conversation in words", () => {
+        const families = familiesOf("snowflake-cortex", "");
+        const body = {
+            model: "llama3.3-70b",
+            tools: [tool("look")],
+            messages: [
+                { role: "assistant", content: null, tool_calls: [tool("look")] },
+                { role: "tool", tool_call_id: "a", content: "seen" }
+            ]
+        };
+        const out = sanitizeChatBody(body, families);
+        expect(out.tools).toBeUndefined();
+        expect(out.messages).toEqual([
+            { role: "assistant", content: "[called look]" },
+            { role: "user", content: "[tool result]\nseen" }
+        ]);
+        const claude = { ...body, model: "claude-sonnet-4-5" };
+        expect(sanitizeChatBody(claude, families)).toBe(claude);
+    });
+
+    it("asks a server without tools again in words, keeping pictures", () => {
+        const picture = [{ type: "image_url", image_url: { url: "data:," } }];
+        const body = { tools: [tool("look")], messages: [{ role: "user", content: picture }] };
+        const said = '"auto" tool choice requires --enable-auto-tool-choice and --tool-call-parser to be set';
+        expect(retryKind(400, said, body, none)).toBe("words-only");
+        const out = retryBody(body, "words-only");
+        expect(out.tools).toBeUndefined();
+        expect(out.messages).toEqual(body.messages);
+    });
+
+    it("asks LM Studio for a JSON object as a schema", () => {
+        const body = { response_format: { type: "json_object" } };
+        const said = "'response_format.type' must be 'json_schema' or 'text'";
+        expect(retryKind(400, said, body, none)).toBe("object-as-schema");
     });
 });

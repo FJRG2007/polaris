@@ -33,8 +33,11 @@ function closeFences(text: string): string {
         .join("");
 }
 
+/** A cut is made once: its own result, note and closed fences included, is
+ *  read back as it is, so every later turn sends the same bytes. */
 function cut(text: string): string {
-    if (text.length <= EARLIER_RESULT_MAX) return text;
+    const done = text.endsWith(NOTE) && text.length <= EARLIER_RESULT_MAX + NOTE.length + 200;
+    if (done || text.length <= EARLIER_RESULT_MAX) return text;
     const kept = text.slice(0, EARLIER_RESULT_MAX).replace(HALF_TAG, "");
     return `${kept}${closeFences(kept)}${NOTE}`;
 }

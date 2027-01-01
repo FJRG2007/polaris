@@ -340,7 +340,7 @@ jobs:
       - name: Run sessions on other providers
         if: ${{ !cancelled() && steps.dashboard.outcome == 'success' }}
         working-directory: dashboard/apps/web
-        run: npx vitest run --config test/e2e/polar-code/vitest.config.ts sessions-providers.e2e
+        run: npx vitest run --config test/e2e/polar-code/vitest.config.ts sessions-other.e2e
 
       - name: Collect the session containers and hostd log
         if: always()

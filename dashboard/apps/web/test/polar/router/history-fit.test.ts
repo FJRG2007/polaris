@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitHistory, fittedCallId } from "@/lib/polar/router/history-fit";
+import { fitHistory, fittedCallId, ORIGIN_KEY, originOf } from "@/lib/polar/router/history-fit";
 
 const history = (id: string) => [
     { role: "user", content: [{ type: "text" }] },
@@ -40,5 +40,18 @@ describe("a history read by another provider", () => {
     it("keeps the item ids of the turn still being written", () => {
         const turn = history("call_1").slice(0, 3);
         expect(fitHistory(turn, "openai", "gpt-5")).toBe(turn);
+    });
+});
+
+describe("a ChatGPT plan's own reasoning", () => {
+    it("goes back on the next turn", () => {
+        const plan = "chatgpt-plan:one";
+        const { from, at } = originOf(plan, "gpt-5.5", undefined);
+        const reasoning = { type: "reasoning", providerOptions: { [ORIGIN_KEY]: { from, at } } };
+        const prompt = [
+            { role: "assistant", content: [reasoning] },
+            { role: "user", content: [{ type: "text" }] }
+        ];
+        expect(fitHistory(prompt, plan, "gpt-5.5", { at })).toBe(prompt);
     });
 });

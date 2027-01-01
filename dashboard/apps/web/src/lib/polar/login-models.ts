@@ -8,13 +8,15 @@ import { wrapLanguageModel, type LanguageModel, type LanguageModelMiddleware } f
 import { createOpenAI } from "@ai-sdk/openai";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import { statelessResponses } from "@/lib/polar/cloud-gateways";
 import { providerRequestFetch } from "@/lib/polar/quality/provider-request";
 import type { ChatCredential } from "@/lib/agents/model-keys";
 import {
     copilotBaseUrl,
     copilotChatHeaders,
     copilotEndpoint,
-    copilotListsModel
+    copilotListsModel,
+    copilotTurnHeaders
 } from "@/lib/agents/signin-copilot";
 import { loginRequest, type LoginRequest } from "@/lib/agents/provider-login-http";
 import {
@@ -46,6 +48,17 @@ const STATELESS_RESPONSES: LanguageModelMiddleware = {
     })
 };
 
+/** Each request says whether the person or the agent started it, and whether
+ *  it carries a picture. */
+export function copilotFetch(request: typeof fetch = (input, init) => fetch(input, init)): typeof fetch {
+    return (async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (typeof init?.body !== "string") return request(input, init);
+        const headers = new Headers(init.headers);
+        for (const [name, value] of Object.entries(copilotTurnHeaders(init.body))) headers.set(name, value);
+        return request(input, { ...init, headers });
+    }) as typeof fetch;
+}
+
 /** A Copilot model on the API that answers it: `/responses` for the models
  *  served only there, `/chat/completions` for the rest (`copilotEndpoint`). */
 /**
@@ -64,7 +77,7 @@ export function copilotModel(credential: ChatCredential, model: string): Languag
     const baseURL = copilotBaseUrl(credential.oauth?.apiEndpoint, credential.oauth?.enterpriseUrl);
     const headers = copilotChatHeaders();
     if (copilotEndpoint(model) === "responses") {
-        const client = createOpenAI({ name: "github-copilot", baseURL, apiKey: credential.secret, headers });
+        const client = createOpenAI({ name: "github-copilot", baseURL, apiKey: credential.secret, headers, fetch: copilotFetch() });
         return wrapLanguageModel({ model: client.responses(model), middleware: STATELESS_RESPONSES });
     }
     return createOpenAICompatible({
@@ -73,7 +86,7 @@ export function copilotModel(credential: ChatCredential, model: string): Languag
         apiKey: credential.secret,
         headers,
         includeUsage: true,
-        fetch: providerRequestFetch("github-copilot")
+        fetch: providerRequestFetch("github-copilot", copilotFetch())
     })(model);
 }
 
@@ -120,5 +133,7 @@ export function gitlabModel(credential: ChatCredential, model: string): Language
         return createAnthropic({ authToken: "gitlab-duo", baseURL: GITLAB_ANTHROPIC_BASE, fetch })(upstream.model);
     }
     const openai = createOpenAI({ apiKey: "gitlab-duo", baseURL: GITLAB_OPENAI_BASE, fetch });
-    return upstream.api === "openai-chat" ? openai.chat(upstream.model) : openai.responses(upstream.model);
+    return upstream.api === "openai-chat"
+        ? openai.chat(upstream.model)
+        : statelessResponses(openai.responses(upstream.model));
 }
