@@ -163,7 +163,9 @@ const BAND_SHARE = { direct: 0.4, channel: 0.6, staged: 0.78 } as const;
 const BAND_CLASS = {
     direct: "max-h-[40%]",
     channel: "max-h-[60%]",
-    staged: "max-h-[78%]"
+    // A set height and not a ceiling: the stage takes the room it is given, and
+    // a game brings no height of its own, so under a ceiling it was drawn at none
+    staged: "h-[78%]"
 } as const;
 
 /**

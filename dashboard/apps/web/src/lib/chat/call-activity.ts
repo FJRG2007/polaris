@@ -141,22 +141,20 @@ export interface ActivitySession {
 }
 
 /**
- * The game this call is playing, from what everybody has claimed and which of
- * those claims the server has vouched for.
+ * The games this call is playing, earliest started first, from what everybody
+ * has claimed and which of those claims the server has vouched for.
  *
- * One game per call. If two people start different games at the same moment,
- * the earlier claim wins in every browser - the order is read from facts all of
- * them see, so there is nothing to agree on - and the other is shown as an
- * offer to join instead. A claim the server has not vouched for counts for
- * nothing: holding a seat in the call is not permission to play in it.
+ * Several at once: each game claimed is a session of its own, and a seat is in
+ * the one it claims. A claim the server has not vouched for counts for nothing:
+ * holding a seat in the call is not permission to play in it.
  */
-export function activitySession(
+export function activitySessions(
     people: readonly ActivityPerson[],
     vouched: ReadonlySet<string>,
     /** Claims whose pass ran out by then count for nothing: a player who lost
      *  the permission cannot renew theirs. */
     now = Date.now()
-): ActivitySession | null {
+): ActivitySession[] {
     const claimed = people
         .filter(
             (person) =>
@@ -166,13 +164,22 @@ export function activitySession(
         .sort(
             (left, right) => left.claim.at - right.claim.at || left.seat.localeCompare(right.seat)
         );
-    const first = claimed[0];
-    if (!first) return null;
-    const players = claimed
-        .filter((entry) => entry.claim.game === first.claim.game)
-        .slice(0, MAX_PLAYERS)
-        .map((entry) => entry.seat);
-    return { game: first.claim.game, startedBy: first.seat, players };
+    const games = new Map<string, string[]>();
+    for (const { seat, claim } of claimed) {
+        const players = games.get(claim.game);
+        if (!players) games.set(claim.game, [seat]);
+        else if (players.length < MAX_PLAYERS) players.push(seat);
+    }
+    return [...games].map(([game, players]) => ({ game, startedBy: players[0]!, players }));
+}
+
+/** The game that was started first, or null with none running. */
+export function activitySession(
+    people: readonly ActivityPerson[],
+    vouched: ReadonlySet<string>,
+    now = Date.now()
+): ActivitySession | null {
+    return activitySessions(people, vouched, now)[0] ?? null;
 }
 
 /** What one player's browser tells the others. Lamps travel in a message of
