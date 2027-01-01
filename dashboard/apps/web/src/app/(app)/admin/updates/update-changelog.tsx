@@ -13,7 +13,7 @@
  * bounded height instead of pushing the Update button off the screen.
  */
 
-import { installedChangelogAction, updateChangelogAction } from "./actions";
+import * as polls from "./update-polls";
 import { AppLogo, Badge, Skeleton, cn, hasAppLogo, settingType } from "@polaris/ui";
 import { scopedAppId } from "@/lib/app-aliases";
 import type { ChangelogEntry } from "@polaris/core";
@@ -140,12 +140,18 @@ function rememberRange(key: string, value: RangeRead): void {
     }
 }
 
-async function loadRange(kind: ChangelogKind): Promise<RangeRead> {
+/** When a list that could not be read is asked for again, while it is on
+ *  screen: soon for a server still restarting, then further apart for GitHub. */
+const RETRY_MS = [3_000, 10_000, 30_000, 60_000] as const;
+
+/** Read through a route: the card stays open across updates, and an action
+ *  asked by a tab from the build before fails until the page is reloaded. */
+async function loadRange(kind: ChangelogKind, head: string): Promise<RangeRead> {
     if (kind === "installed") {
-        const installed = await installedChangelogAction();
+        const installed = await polls.installedChangelog();
         return { from: installed.from, changelog: installed.changelog };
     }
-    const changelog = await updateChangelogAction();
+    const changelog = await polls.availableChangelog(head);
     return { from: changelog?.base ?? null, changelog };
 }
 
@@ -194,21 +200,33 @@ export function UpdateChangelog({
         if (folded) return;
         let live = true;
         // The last answer for this range stays on screen while it is asked again.
-        setRead(rememberedRange(key));
-        void loadRange(kind)
-            .then((answer) => {
-                if (!live) return;
+        const known = rememberedRange(key);
+        setRead(known);
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const ask = async (attempt: number): Promise<void> => {
+            const answer = await loadRange(kind, head).catch(() => null);
+            if (!live) return;
+            if (answer?.changelog) {
                 // Only a real list is remembered. An empty answer - asked while
                 // the build was still being published, or GitHub out of reach -
                 // would otherwise stand in for the list on every visit after.
-                if (answer.changelog) rememberRange(key, answer);
+                rememberRange(key, answer);
                 setRead(answer);
-            })
-            .catch(() => live && setRead((current) => current ?? null));
+                return;
+            }
+            // A list already on screen outlives a read that failed.
+            if (!known?.changelog) setRead((current) => answer ?? current ?? null);
+            // An install with no build recorded before it has no list to wait for.
+            if (kind === "installed" && answer && !answer.from) return;
+            const wait = RETRY_MS[attempt];
+            if (wait !== undefined) timer = setTimeout(() => void ask(attempt + 1), wait);
+        };
+        void ask(0);
         return () => {
             live = false;
+            clearTimeout(timer);
         };
-    }, [key, kind, folded, checkedAt]);
+    }, [key, kind, head, folded, checkedAt]);
 
     // Opened from the "updated" notice: bring this range into view once drawn.
     const drawn = read !== undefined;

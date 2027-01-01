@@ -199,6 +199,18 @@ describe("changes that ship with a device plugin", () => {
         expect(parseCommit("p3", "🐛 fix(plugins): x\n\nPlugin: Not An Id")?.plugin).toBeNull();
     });
 
+    it("takes a commit written under the plugin's own scope, which is how most of them are", () => {
+        expect(of("🐛 fix(hercules): a long spin is sent in batches a TV can take in one command")).toBe("hercules-stream100");
+        expect(of("🐛 fix(stream100): no more line across the screen")).toBe("hercules-stream100");
+        expect(of("✨ feat(hercules-stream100): a page of your own")).toBe("hercules-stream100");
+        // Shared with a part of Polaris: this update does carry it.
+        expect(of("✨ feat(deck,hercules): a knob shows a temperature")).toBeNull();
+        expect(of("🐛 fix(hercules): a file is read past its end\n\nSecurity: high")).toBeNull();
+        // A plain word in an id claims nothing of Polaris's.
+        const plain = [{ id: "mail-lamp", names: ["Acme Lamp"] }];
+        expect(changelogPluginOf(parseCommit("p6", "✨ feat(mail): a reply opens")!, plain)).toBeNull();
+    });
+
     it("keeps the plugin system's own changes, other scopes and security fixes in Polaris's list", () => {
         expect(of("🐛 fix(plugins): the cards get the apps' menu and width, and a new version shows without a restart")).toBeNull();
         expect(of("✨ feat(plugins): custom actions for device buttons - open, run, hotkeys, macros, two states, launcher entries")).toBeNull();
