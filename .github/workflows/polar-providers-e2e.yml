@@ -18,6 +18,7 @@ on:
       - "dashboard/apps/web/src/lib/agents/**"
       - "dashboard/apps/web/src/lib/integrations/**"
       - "dashboard/apps/web/src/app/api/v1/**"
+      - "dashboard/apps/web/src/components/polar/media/**"
       - "dashboard/apps/web/test/e2e/polar-code/**"
       - "dashboard/packages/core/**"
       - "dashboard/package-lock.json"
@@ -29,6 +30,7 @@ on:
       - "dashboard/apps/web/src/lib/agents/**"
       - "dashboard/apps/web/src/lib/integrations/**"
       - "dashboard/apps/web/src/app/api/v1/**"
+      - "dashboard/apps/web/src/components/polar/media/**"
       - "dashboard/apps/web/test/e2e/polar-code/**"
       - "dashboard/packages/core/**"
       - "dashboard/package-lock.json"
@@ -59,7 +61,7 @@ jobs:
     if: ${{ !github.event.pull_request.draft }}
     name: every provider
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     defaults:
       run:
         working-directory: dashboard
@@ -97,6 +99,19 @@ jobs:
       - run: npm ci --prefer-offline || npm ci --prefer-offline || npm ci --prefer-offline
       - run: npm run db:generate
       - uses: ./.github/actions/workspace-packages
+
+      - uses: actions/cache@v6
+        id: browser-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('dashboard/package-lock.json') }}
+      - name: Install the browser
+        run: |
+          if [ "${{ steps.browser-cache.outputs.cache-hit }}" = "true" ]; then
+            npx playwright install-deps chromium
+          else
+            npx playwright install --with-deps chromium
+          fi
 
       - run: npm run build -w @polaris/web
         env:
@@ -158,7 +173,7 @@ jobs:
         working-directory: dashboard/apps/web
         env:
           E2E_PROVIDER_STUB: http://127.0.0.1:4020
-        run: npx vitest run --config test/e2e/polar-code/vitest.config.ts providers.e2e signins.e2e
+        run: npx vitest run --config test/e2e/polar-code/vitest.config.ts providers.e2e signins.e2e media.e2e
 
       - name: Show what the providers refused
         if: failure()

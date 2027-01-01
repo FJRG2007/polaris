@@ -17,6 +17,7 @@
  * Fixture only. Reads E2E_PROVIDER_STUB_PORT (4020) and E2E_STUB_LOG.
  */
 
+import { edits, imageAnswer } from "./images.mjs";
 import { crc32 } from "node:zlib";
 import { createServer } from "node:http";
 import { appendFileSync } from "node:fs";
@@ -375,13 +376,15 @@ createServer(async (req, res) => {
     let wire = "chat";
     try {
         if (url.pathname === "/_e2e/refusals") return json(res, 200, refusals);
+        if (url.pathname === "/_e2e/edits") return json(res, 200, edits);
         // A tool in a session machine calls this address itself, with no `_to`:
         // only Gemini CLI does.
         const [, host = "generativelanguage.googleapis.com", path = url.pathname] =
             /^\/_to\/([^/]+)(\/.*)?$/.exec(url.pathname) ?? [];
         const chunks = [];
         for await (const piece of req) chunks.push(piece);
-        const raw = Buffer.concat(chunks).toString("utf8");
+        const sent = Buffer.concat(chunks);
+        const raw = sent.toString("utf8");
         if (LOG) appendFileSync(LOG, `${JSON.stringify({ at: Date.now(), method: req.method, host, path, key: keyOf(req), body: raw.slice(0, 20_000) })}\n`);
         if (TOKEN_HOSTS[host]) return json(res, 200, { access_token: `e2e-key--${TOKEN_HOSTS[host]}--x`, expires_in: 3600, token_type: "Bearer" });
         // SAP AI Core: the token, then the running orchestration deployment.
@@ -395,6 +398,10 @@ createServer(async (req, res) => {
         // GitLab's gateway token, asked for with the login's access token.
         if (host === "gitlab.com" && path === "/api/v4/ai/third_party_agents/direct_access")
             return json(res, 200, { token: "e2e-key--gitlab--x", headers: { "x-gitlab-instance-id": "e2e" } });
+        if (req.method === "POST" && host === "api.openai.com") {
+            const made = await imageAnswer(path, req.headers["content-type"] ?? "", sent, refuse);
+            if (made) return json(res, 200, made);
+        }
         const orchestration = path.endsWith("/v2/completion") && path.includes("/inference/deployments/");
         wire = req.method === "POST" ? (orchestration ? "chat" : wireOf(decodeURIComponent(path))) : null;
         if (!wire) return json(res, 404, { error: { message: `The stub does not serve ${req.method} ${host}${path}` } });

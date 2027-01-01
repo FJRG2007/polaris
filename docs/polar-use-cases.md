@@ -84,7 +84,7 @@ morning. This is the case everything else is judged by.
 | C2 | Reloads or closes the tab during an answer | The answer goes on and is there when they come back | `polar-tour.e2e` | built |
 | C3 | Stops, edits a message, asks again | The conversation follows the newest version and keeps the old one | `polar-tour.e2e` | built |
 | C4 | Attaches a PDF, an image, a spreadsheet | The model reads it; what it cannot read is said before sending | `polar-tour.e2e` (a spreadsheet) | built |
-| C5 | Asks for an image, selects a part and asks for a change | Only that part changes | none | built |
+| C5 | Asks for an image, selects a part and asks for a change | That part is what the provider is told to change, and the picture before it is kept | `media.e2e` | built |
 | C6 | Talks by voice, interrupts it | It stops talking and listens | none | built |
 | C7 | Asks about the weather, a comparison, some figures | A small clear drawing, not a wall of text | `polar-tour.e2e` (chart) | built |
 | C8 | Has five hundred chats | The list opens at once and search finds an old one | `polar-tour.e2e` | built |
