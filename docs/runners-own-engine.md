@@ -26,6 +26,50 @@ runs the same workflows on both sides before any repository may use it. act is
 the fallback if the protocol proves too costly; its gaps would have to be
 refusals.
 
+## The worker protocol, as read in the source
+
+Read in github.com/actions/runner at tag `v2.339.1`, the release to pin. The
+license is MIT (`LICENSE`), so it may be downloaded and run as is. Nothing here
+has been run yet.
+
+- **Start.** `Runner.Worker spawnclient <pipeIn> <pipeOut>`, two anonymous pipe
+  handles (`src/Runner.Worker/Program.cs`, `src/Runner.Common/ProcessChannel.cs`).
+- **Messages.** Int32 type, Int32 byte length, then the body in UTF-16LE
+  (`src/Runner.Common/StreamString.cs`). Types: 1 new job, 2 cancel, 3 runner
+  shutdown, 4 system shutdown (`ProcessChannel.cs`). The first must be 1
+  (`src/Runner.Worker/Worker.cs`). The exit code is 100 plus the result
+  (`src/Runner.Common/Util/TaskResultUtil.cs`).
+- **Job message.** `AgentJobRequestMessage`
+  (`src/Sdk/DTPipelines/Pipelines/AgentJobRequestMessage.cs`): plan, timeline,
+  job id and name, variables, mask hints, resources with a
+  `SystemVssConnection` endpoint holding the URL and `AccessToken`, context data
+  (`ContextData/PipelineContextDataJsonConverter.cs`), and steps as template
+  tokens (`ActionStep.cs`, `TemplateTokenJsonConverter.cs`). The planner must
+  send the steps as tokens, not as YAML.
+- **Which services.** With `messageType` `RunnerJobRequest` the worker uses the
+  "run service" path (`src/Runner.Worker/JobRunner.cs`,
+  `src/Runner.Common/Util/MessageUtil.cs`), which is much smaller than the older
+  one:
+  - `POST {url}completejob` with result, outputs, step results and annotations
+    (`src/Sdk/RSWebApi/RunServiceHttpClient.cs`). The only call required.
+  - Logs and live step state: the results service named by
+    `system.github.results_endpoint`, twirp calls and blob uploads to signed
+    URLs (`src/Runner.Common/ResultsServer.cs`, `ResultsHttpClient.cs`). Without
+    that variable the upload is skipped, not failed
+    (`src/Runner.Common/JobServerQueue.cs`).
+  - Live lines: a websocket at the endpoint's `FeedStreamUrl` (same file).
+  - Third-party actions: `system.github.launch_endpoint` answers where to
+    download each one (`src/Runner.Worker/ActionManager.cs`).
+- **Settings file.** The job runner reads the runner's stored settings
+  (`src/Runner.Worker/JobRunner.cs`, `IConfigurationStore.GetSettings`), so the
+  sandbox needs a `.runner` file beside the binaries.
+
+Conclusion: workable. What only a machine with the binaries can settle, and the
+spike must: whether the pipe handles can come from a shell (`3<fifo 4>fifo`),
+the smallest `.runner` file accepted, and the exact log upload requests.
+The protocol is not a public contract, so the pin only moves with the
+conformance suite passing.
+
 ## Parts
 
 - **Triggers.** `push` and `pull_request` from the App's webhooks, `schedule`
