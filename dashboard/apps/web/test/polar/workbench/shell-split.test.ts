@@ -15,3 +15,22 @@ describe("a split terminal", () => {
         expect(shells.closeShellTab(split, 1)).toMatchObject({ beside: null });
     });
 });
+
+describe("named and expanded panes", () => {
+    const split = shells.splitShellTab(shells.NO_SHELL_TABS, true);
+
+    it("keeps a name until it is emptied", () => {
+        const named = shells.renameShellTab(split, 1, "  server  ");
+        expect(named.names?.[1]).toBe("server");
+        expect(shells.renameShellTab(named, 1, " ").names?.[1]).toBeUndefined();
+        expect(shells.renameShellTab(split, 9, "x")).toBe(split);
+    });
+
+    it("shows one pane while it is expanded", () => {
+        expect(shells.shellPanes(split)).toEqual(["agent", 1]);
+        const wide = shells.expandPane(split, 1);
+        expect(shells.shellPanes(wide)).toEqual([1]);
+        expect(shells.shellPanes(shells.expandPane(wide, 1))).toEqual(["agent", 1]);
+        expect(shells.shellPanes(shells.closeShellTab(wide, 1))).toEqual(["agent"]);
+    });
+});

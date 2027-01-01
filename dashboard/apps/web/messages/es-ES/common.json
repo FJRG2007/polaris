@@ -244,7 +244,10 @@
             "split": "Dividir terminal",
             "reset": "Reiniciar",
             "larger": "Texto más grande",
-            "smaller": "Texto más pequeño"
+            "smaller": "Texto más pequeño",
+            "commands": "Comandos guardados",
+            "copyId": "Copiar ID de sesión",
+            "settings": "Ajustes del terminal"
         },
         "polar": {
             "aboutSelection": "Esto es de mi terminal en {place}. ¿Qué significa y qué debo hacer?",
@@ -290,6 +293,34 @@
             "edit": "Editar {name}",
             "remove": "Quitar {name}",
             "bottom": "Ir a la última línea"
+        },
+        "programCopied": "Un programa ha copiado {count, plural, one {# carácter} other {# caracteres}}",
+        "programCopyOff": "Un programa quiso copiar. Permítelo en Ajustes del terminal.",
+        "settings": {
+            "title": "Ajustes del terminal",
+            "hint": "Se guardan en este navegador. Ningún programa puede leer tu portapapeles.",
+            "family": "Fuente",
+            "cursor": "Forma del cursor",
+            "lineHeight": "Interlineado",
+            "scrollback": "Historial visible",
+            "lines": "{count} líneas",
+            "blink": "Cursor parpadeante",
+            "copyOnSelect": "Copiar al seleccionar",
+            "trimCopy": "Quitar sangría al copiar",
+            "rightClickPaste": "El clic derecho copia o pega",
+            "optionIsMeta": "Usar Opción como Alt en Mac",
+            "programCopy": "Permitir que los programas copien",
+            "families": {
+                "system": "Del sistema",
+                "menlo": "Menlo",
+                "consolas": "Consolas",
+                "courier": "Courier"
+            },
+            "cursors": {
+                "block": "Bloque",
+                "bar": "Barra",
+                "underline": "Subrayado"
+            }
         }
     },
     "storage": {

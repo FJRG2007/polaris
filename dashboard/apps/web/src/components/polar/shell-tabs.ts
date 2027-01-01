@@ -17,6 +17,12 @@ export interface ShellTabs {
     readonly next: number;
     /** A second shell kept on screen beside the active tab. */
     readonly beside?: number | null;
+    /** The shell beside sits under the active one rather than at its side. */
+    readonly below?: boolean;
+    /** The pane somebody expanded over the other. */
+    readonly expanded?: "agent" | number | null;
+    /** What somebody called a shell. */
+    readonly names?: Readonly<Record<number, string>>;
 }
 
 export const NO_SHELL_TABS: ShellTabs = { shells: [], active: "agent", next: 1 };
@@ -41,9 +47,39 @@ export function closeShellTab(tabs: ShellTabs, shell: number): ShellTabs {
 }
 
 /** A new shell beside the active tab. Unchanged at the ceiling. */
-export function splitShellTab(tabs: ShellTabs): ShellTabs {
+export function splitShellTab(tabs: ShellTabs, below = false): ShellTabs {
     const opened = openShellTab(tabs);
-    return opened === tabs ? tabs : { ...opened, active: tabs.active, beside: tabs.next };
+    if (opened === tabs) return tabs;
+    return { ...opened, active: tabs.active, beside: tabs.next, ...(below ? { below } : null) };
+}
+
+/** The longest name a shell's tab carries. */
+export const SHELL_NAME_MAX = 40;
+
+/** A shell called something; an empty name gives its number back. */
+export function renameShellTab(tabs: ShellTabs, shell: number, name: string): ShellTabs {
+    if (!tabs.shells.includes(shell)) return tabs;
+    const names = { ...tabs.names };
+    const kept = name.trim().slice(0, SHELL_NAME_MAX);
+    if (kept) names[shell] = kept;
+    else delete names[shell];
+    return { ...tabs, names };
+}
+
+/** One pane of a split taken to the whole place, or both shown again. */
+export function expandPane(tabs: ShellTabs, pane: "agent" | number): ShellTabs {
+    return { ...tabs, expanded: tabs.expanded === pane ? null : pane };
+}
+
+/** The panes on screen: the active tab, and the shell beside it. */
+export function shellPanes(tabs: ShellTabs): readonly ("agent" | number)[] {
+    const beside = tabs.beside;
+    const both = typeof beside === "number" && beside !== tabs.active;
+    const panes: ("agent" | number)[] = both ? [tabs.active, beside] : [tabs.active];
+    const expanded = tabs.expanded;
+    return expanded !== undefined && expanded !== null && panes.includes(expanded)
+        ? [expanded]
+        : panes;
 }
 
 /** A tab brought forward; the one beside changes places with it. */

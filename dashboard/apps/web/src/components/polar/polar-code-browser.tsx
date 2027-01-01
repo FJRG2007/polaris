@@ -10,6 +10,9 @@ import * as ui from "@polaris/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import * as protocol from "@/lib/agents/session-browser-protocol";
+import { BrowserTools } from "@/components/polar/browser-tools";
+import * as history from "@/lib/polar/browser-history";
+import { readStored, writeStored } from "@/lib/polar/stored";
 import { ArrowLeft, ArrowRight, Bot, MousePointer2, RotateCw } from "lucide-react";
 
 /** How long to wait before dialing the stream again after it ended. */
@@ -35,6 +38,22 @@ export function BrowserPane({
     const [notice, setNotice] = useState<string | null>(null);
     const [address, setAddress] = useState("");
     const editing = useRef(false);
+    const [actual, setActual] = useState(false);
+    const [visits, setVisits] = useState<readonly history.Visit[]>([]);
+    useEffect(() => {
+        setVisits(history.parseVisits(readStored(history.visitsKey(sessionId))));
+    }, [sessionId]);
+    const seen = state?.status === "ready" ? state.url : "";
+    const seenTitle = state?.title ?? "";
+    useEffect(() => {
+        if (!seen) return;
+        setVisits((list) => {
+            const next = history.visited(list, seen, seenTitle);
+            if (next !== list)
+                writeStored(history.visitsKey(sessionId), JSON.stringify(next));
+            return next;
+        });
+    }, [seen, seenTitle, sessionId]);
     const endpoint = `/api/agents/sessions/${encodeURIComponent(sessionId)}/browser`;
 
     useEffect(() => {
@@ -206,14 +225,14 @@ export function BrowserPane({
                     onChange={(event) => setAddress(event.target.value)}
                 />
             </form>
-            <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+            <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 {driving ? (
                     <ui.Badge variant="primary" className="shrink-0 gap-1">
                         <Bot className="size-3 shrink-0" />
                         {t("code.browser.agentDriving")}
                     </ui.Badge>
                 ) : null}
-                <span className="min-w-0 truncate" title={state.title || state.url}>
+                <span className="min-w-0 flex-1 truncate" title={state.title || state.url}>
                     {state.status === "installing"
                         ? t("code.browser.installing")
                         : state.status === "failed"
@@ -222,6 +241,20 @@ export function BrowserPane({
                             ? t("code.browser.idle")
                             : state.title || state.url}
                 </span>
+                <BrowserTools
+                    canvas={canvas}
+                    sessionId={sessionId}
+                    actual={actual}
+                    onActual={setActual}
+                    visited={visits}
+                    onForget={() => {
+                        setVisits([]);
+                        writeStored(history.visitsKey(sessionId), "[]");
+                    }}
+                    usable={usable}
+                    onOpen={(url) => void send({ kind: "navigate", action: "open", url })}
+                    onType={(text) => void send({ kind: "text", value: text })}
+                />
             </div>
             {notice ? (
                 <p role="alert" className="text-xs text-muted-foreground">
@@ -235,7 +268,7 @@ export function BrowserPane({
                     height={protocol.BROWSER_VIEWPORT.height}
                     tabIndex={0}
                     aria-label={t("code.browser.view")}
-                    className={`block h-auto w-full outline-none focus-visible:ring-2 focus-visible:ring-ring ${usable ? "cursor-default" : "cursor-not-allowed"} ${painted ? "" : "invisible"}`}
+                    className={`block h-auto ${actual ? "w-auto max-w-none" : "w-full"} outline-none focus-visible:ring-2 focus-visible:ring-ring ${usable ? "cursor-default" : "cursor-not-allowed"} ${painted ? "" : "invisible"}`}
                     onContextMenu={(event) => event.preventDefault()}
                     onPointerDown={(event) => {
                         event.currentTarget.focus();
@@ -277,8 +310,19 @@ export function BrowserPane({
                                 ...at
                             });
                     }}
+                    onPaste={(event) => {
+                        const text = event.clipboardData.getData("text").slice(0, 2000);
+                        if (!usable || !text) return;
+                        event.preventDefault();
+                        void send({ kind: "text", value: text });
+                    }}
                     onKeyDown={(event) => {
                         if (!usable) return;
+                        // The paste chord is left to this browser: its paste
+                        // event carries the text into the page.
+                        const paste =
+                            (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "v";
+                        if (paste) return;
                         event.preventDefault();
                         const modifiers = [
                             ...(event.shiftKey ? ["shift" as const] : []),

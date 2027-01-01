@@ -205,7 +205,10 @@
             "switchTab": "Cambiar entre pestañas recientes",
             "goToSession": "Ir a una sesión por su posición",
             "goToTab": "Ir a una pestaña por su posición",
-            "find": "Buscar en la conversación"
+            "find": "Buscar en la conversación",
+            "terminalTab": "Abrir el terminal de la tarea en una pestaña",
+            "browserTab": "Abrir el navegador de la tarea en una pestaña",
+            "focusList": "Ir a la lista de tareas"
         },
         "notes": {
             "switcher": "Ir a una nota",

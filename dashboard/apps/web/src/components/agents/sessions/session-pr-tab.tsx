@@ -52,9 +52,12 @@ import {
     XCircle
 } from "lucide-react";
 import { SessionMergeDialog } from "./session-merge-dialog";
+import { useConfirm } from "@/components/confirm-dialog";
+import type { PullChange } from "@/lib/agents/pull-lifecycle";
 import { SessionReviewerPanel } from "./session-reviewer-panel";
 import { PullReviewPanel } from "./pull-review-panel";
 import {
+    changeSessionPullAction,
     claimSessionPullAction,
     replySessionPullAction,
     sessionPullTabAction,
@@ -117,6 +120,8 @@ export function SessionPullTab({
     const [pending, setPending] = useState<PendingReply[]>([]);
     const [merging, setMerging] = useState(false);
     const [claiming, setClaiming] = useState(false);
+    const [confirm, confirmElement] = useConfirm();
+    const [changing, setChanging] = useState(false);
     const [note, setNote] = useState<string | null>(null);
 
     const load = useCallback(
@@ -177,6 +182,28 @@ export function SessionPullTab({
         await load(true);
         setPending((list) => list.filter((one) => one.key !== key));
         return null;
+    };
+
+    /** Says what will happen, then does it. */
+    const act = async (change: PullChange, number: number) => {
+        const sure = await confirm({
+            title: t(`session.pr.change.${change}`),
+            description: t(`session.pr.change.${change}What`, { number }),
+            confirmLabel: t(`session.pr.change.${change}`),
+            danger: change === "close"
+        });
+        if (!sure) return;
+        setChanging(true);
+        setNote(null);
+        const result = await runAction(
+            () => changeSessionPullAction({ sessionId: session.id, change }),
+            setError
+        );
+        setChanging(false);
+        if (!result) return;
+        if (result.error) return setError(result.error);
+        await load(true);
+        router.refresh();
     };
 
     if (number === null) {
@@ -271,6 +298,26 @@ export function SessionPullTab({
                         <GitMerge className="size-4 shrink-0" />
                         {t("session.merge.open")}
                     </Button>
+                    {([
+                        ["ready", timeline.state === "open" && timeline.draft],
+                        ["draft", timeline.state === "open" && !timeline.draft],
+                        ["close", timeline.state === "open"],
+                        ["reopen", timeline.state === "closed"],
+                        ["rerun", timeline.state === "open" && timeline.checks.failed > 0]
+                    ] as const).map(([change, offered]) =>
+                        offered ? (
+                            <Button
+                                key={change}
+                                size="sm"
+                                className={TOUCH_TARGET}
+                                variant="outline"
+                                disabled={changing}
+                                onClick={() => void act(change, timeline.number)}
+                            >
+                                {t(`session.pr.change.${change}`)}
+                            </Button>
+                        ) : null
+                    )}
                     {timeline.url ? (
                         <Button size="sm" className={TOUCH_TARGET} variant="ghost" asChild>
                             <a href={timeline.url} target="_blank" rel="noreferrer noopener">
@@ -354,6 +401,7 @@ export function SessionPullTab({
                 ) : null}
             </section>
 
+            {confirmElement}
             {merging ? (
                 <SessionMergeDialog
                     sessionId={session.id}

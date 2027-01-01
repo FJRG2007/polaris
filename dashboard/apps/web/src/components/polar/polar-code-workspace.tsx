@@ -17,6 +17,7 @@ import { languageForFile } from "@/lib/code-language";
 import { CodeSurface } from "@/components/code-surface";
 import type { SessionView } from "@/lib/agents/session-service";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useAppUrl } from "@/components/app-url";
 import { PhoneFiles } from "@/components/polar/phone/files";
 import { PhoneChanges } from "@/components/polar/phone/changes";
@@ -437,10 +438,55 @@ function SessionTerminal({ session }: { session: SessionView }) {
     const links = useMemo(
         () =>
             splittable
-                ? { ...plain, split: () => setTabs(shellTabs.splitShellTab) }
+                ? { ...plain, split: () => setTabs((now) => shellTabs.splitShellTab(now)) }
                 : plain,
         [plain, splittable]
     );
+    const [renaming, setRenaming] = useState<number | null>(null);
+    const [focused, setFocused] = useState<"agent" | number>("agent");
+    const panes = shellTabs.shellPanes(tabs);
+    const split = panes.length > 1;
+    const area = useRef<HTMLDivElement>(null);
+    const shellName = (shell: number) =>
+        tabs.names?.[shell] ?? t("code.shells.shell", { number: shell });
+    const focusPane = (pane: "agent" | number) => {
+        setFocused(pane);
+        area.current
+            ?.querySelector<HTMLElement>(`[data-pane="${pane}"] textarea`)
+            ?.focus();
+    };
+    // Taken before the terminal sees them. Chords with Alt and Shift, so a
+    // shell keeps its own Control keys.
+    const paneKeys = (event: ReactKeyboardEvent) => {
+        if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return;
+        const other = panes.find((pane) => pane !== focused) ?? panes[0]!;
+        const run: Record<string, (() => void) | undefined> = {
+            KeyR: () => setTabs((now) => shellTabs.splitShellTab(now)),
+            KeyD: () => setTabs((now) => shellTabs.splitShellTab(now, true)),
+            KeyW: () => {
+                if (typeof focused === "number")
+                    setTabs((now) => shellTabs.closeShellTab(now, focused));
+            },
+            Enter: () => setTabs((now) => shellTabs.expandPane(now, focused)),
+            ArrowLeft: () => focusPane(other),
+            ArrowRight: () => focusPane(other),
+            ArrowUp: () => focusPane(other),
+            ArrowDown: () => focusPane(other)
+        };
+        const step = run[event.code];
+        if (!step || session.place !== "local") return;
+        event.preventDefault();
+        event.stopPropagation();
+        step();
+    };
+    const paneClass = (pane: "agent" | number) =>
+        ui.cn(
+            "min-h-[50px] min-w-[50px] flex-1 flex-col",
+            panes.includes(pane) ? "flex" : "hidden",
+            pane !== tabs.active && "order-last",
+            split && "rounded-md ring-1",
+            split && (focused === pane ? "ring-ring" : "opacity-75 ring-transparent")
+        );
     const canOpen = session.place === "local" && tabs.shells.length < shellTabs.SHELL_TABS_MAX;
     const tabClass = (on: boolean) =>
         ui.cn(
@@ -474,9 +520,37 @@ function SessionTerminal({ session }: { session: SessionView }) {
                                 aria-selected={tabs.active === shell}
                                 className="whitespace-nowrap"
                                 onClick={() => setTabs((now) => shellTabs.showShellTab(now, shell))}
+                                onDoubleClick={() => setRenaming(shell)}
+                                onKeyDown={(event) => {
+                                    if (event.key === "F2") setRenaming(shell);
+                                }}
+                                aria-keyshortcuts="F2"
                             >
-                                {t("code.shells.shell", { number: shell })}
+                                {renaming === shell ? null : shellName(shell)}
                             </button>
+                            {renaming === shell ? (
+                                <input
+                                    autoFocus
+                                    aria-label={t("code.shells.rename", { number: shell })}
+                                    className="w-28 rounded bg-background px-1 text-sm"
+                                    defaultValue={tabs.names?.[shell] ?? ""}
+                                    maxLength={shellTabs.SHELL_NAME_MAX}
+                                    onKeyDown={(event) => {
+                                        if (event.key === "Enter") event.currentTarget.blur();
+                                        if (event.key === "Escape") {
+                                            event.stopPropagation();
+                                            setRenaming(null);
+                                        }
+                                    }}
+                                    onBlur={(event) => {
+                                        const name = event.currentTarget.value;
+                                        setTabs((now) =>
+                                            shellTabs.renameShellTab(now, shell, name)
+                                        );
+                                        setRenaming(null);
+                                    }}
+                                />
+                            ) : null}
                             <button
                                 type="button"
                                 className="rounded hover:text-foreground"
@@ -506,12 +580,18 @@ function SessionTerminal({ session }: { session: SessionView }) {
                     </button>
                 </div>
             ) : null}
-            <div className="flex min-h-0 flex-1 flex-col gap-2 sm:flex-row">
             <div
+                ref={area}
+                onKeyDownCapture={paneKeys}
                 className={ui.cn(
-                    "min-h-0 min-w-0 flex-1",
-                    tabs.active === "agent" ? "flex flex-col" : "hidden"
+                    "flex min-h-0 flex-1 flex-col gap-2",
+                    !tabs.below && "sm:flex-row"
                 )}
+            >
+            <div
+                data-pane="agent"
+                onFocusCapture={() => setFocused("agent")}
+                className={paneClass("agent")}
             >
                 <TerminalPanel
                     links={links}
@@ -523,16 +603,14 @@ function SessionTerminal({ session }: { session: SessionView }) {
             {tabs.shells.map((shell) => (
                 <div
                     key={shell}
-                    className={ui.cn(
-                        "min-h-0 min-w-0 flex-1",
-                        tabs.active === shell || tabs.beside === shell ? "flex flex-col" : "hidden",
-                        tabs.beside === shell && "order-last"
-                    )}
+                    data-pane={shell}
+                    onFocusCapture={() => setFocused(shell)}
+                    className={paneClass(shell)}
                 >
                     <TerminalPanel
                         links={links}
                         target={{ kind: "agent", sessionId: session.id, shell }}
-                        label={t("code.shells.shell", { number: shell })}
+                        label={shellName(shell)}
                         height="h-full min-h-80"
                     />
                 </div>

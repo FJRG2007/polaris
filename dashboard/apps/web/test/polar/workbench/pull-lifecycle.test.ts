@@ -1,0 +1,53 @@
+import { changePull } from "@/lib/agents/pull-lifecycle";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const answer = (status: number, body: unknown) =>
+    new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("pull request changes", () => {
+    it("closes with the person's token", async () => {
+        const fetch = vi.fn().mockResolvedValue(answer(200, {}));
+        vi.stubGlobal("fetch", fetch);
+        expect(await changePull("o", "r", 4, "close", "t")).toEqual({ ok: true });
+        const [url, init] = fetch.mock.calls[0]!;
+        expect(url).toBe("https://api.github.com/repos/o/r/pulls/4");
+        expect(init.method).toBe("PATCH");
+        expect(init.headers.Authorization).toBe("Bearer t");
+        expect(JSON.parse(init.body)).toEqual({ state: "closed" });
+    });
+
+    it("says what the host refused, a GraphQL error included", async () => {
+        const fetch = vi
+            .fn()
+            .mockResolvedValueOnce(answer(200, { node_id: "N" }))
+            .mockResolvedValueOnce(answer(200, { errors: [{ message: "no" }] }));
+        vi.stubGlobal("fetch", fetch);
+        expect(await changePull("o", "r", 4, "ready", "t")).toEqual({
+            ok: false,
+            reason: "failed",
+            message: "no"
+        });
+    });
+
+    it("runs the failed runs of the head commit again", async () => {
+        const fetch = vi
+            .fn()
+            .mockResolvedValueOnce(answer(200, { head: { sha: "abc" } }))
+            .mockResolvedValueOnce(answer(200, { workflow_runs: [{ id: 7 }] }))
+            .mockResolvedValueOnce(answer(201, {}));
+        vi.stubGlobal("fetch", fetch);
+        expect(await changePull("o", "r", 4, "rerun", "t")).toEqual({ ok: true });
+        expect(fetch.mock.calls[2]![0]).toContain("/actions/runs/7/rerun-failed-jobs");
+    });
+
+    it("says when there is nothing to run again", async () => {
+        const fetch = vi
+            .fn()
+            .mockResolvedValueOnce(answer(200, { head: { sha: "abc" } }))
+            .mockResolvedValueOnce(answer(200, { workflow_runs: [] }));
+        vi.stubGlobal("fetch", fetch);
+        expect(await changePull("o", "r", 4, "rerun", "t")).toMatchObject({ reason: "nothing" });
+    });
+});

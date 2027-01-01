@@ -1650,3 +1650,18 @@ html[data-phone-app] .backdrop-blur-\[2px\] {
         overflow-y: hidden;
     }
 }
+
+/* Forced colors drop box shadows, and with them every focus ring and the mark
+   of the selected tab: both are drawn as outlines there. */
+@media (forced-colors: active) {
+    :focus-visible {
+        outline: 2px solid Highlight !important;
+        outline-offset: 1px;
+    }
+
+    [role="tab"][aria-selected="true"],
+    [role="switch"][aria-checked="true"] {
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
+    }
+}

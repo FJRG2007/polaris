@@ -205,7 +205,10 @@
             "switchTab": "Switch between recent tabs",
             "goToSession": "Go to a session by its position",
             "goToTab": "Go to a tab by its position",
-            "find": "Find in the conversation"
+            "find": "Find in the conversation",
+            "terminalTab": "Open the task's terminal in a tab",
+            "browserTab": "Open the task's browser in a tab",
+            "focusList": "Go to the list of tasks"
         },
         "notes": {
             "switcher": "Jump to a note",

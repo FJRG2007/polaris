@@ -2448,6 +2448,22 @@ function CodeThread({
         cli && thread?.session.live && acpProviders.chatAvailable(cli, thread.view.place)
             ? thread.view.surface
             : null;
+    // Alt+J changes between the chat and the terminal, where both can be had.
+    const surfaceKey = useRef<() => void>(() => {});
+    surfaceKey.current = () => {
+        if (liveSurface && thread?.canManage)
+            changeSurface(liveSurface === "chat" ? "terminal" : "chat");
+    };
+    useEffect(() => {
+        const pressed = (event: KeyboardEvent) => {
+            if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+            if (event.code !== "KeyJ" || event.defaultPrevented) return;
+            event.preventDefault();
+            surfaceKey.current();
+        };
+        window.addEventListener("keydown", pressed);
+        return () => window.removeEventListener("keydown", pressed);
+    }, []);
     const changeSurface = (surface: acpProviders.SessionSurface) => {
         if (surface === liveSurface) return;
         setError(null);

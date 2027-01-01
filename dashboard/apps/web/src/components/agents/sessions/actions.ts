@@ -10,6 +10,7 @@
  * itself may have ended.
  */
 
+import { PULL_CHANGES, changePull } from "@/lib/agents/pull-lifecycle";
 import { pausedSessionIds } from "@/lib/agents/machine/db";
 import { findModelGroup } from "@/lib/polar/groups/store";
 import { MODEL_GROUP_PROVIDER } from "@/lib/polar/groups/shared";
@@ -1995,6 +1996,40 @@ export async function mergeSessionPullAction(input: unknown): Promise<{ error?: 
         : "";
     return { error: `${t(`session.merge.errors.${result.reason}`)}${said}` };
 }
+const pullChangeSchema = z
+    .object({ sessionId: sessionIdSchema, change: z.enum(PULL_CHANGES) })
+    .strict();
+
+/** Ready for review, back to draft, closed, reopened, or failed checks run
+ *  again, with the person's own connection and under the same rules as a merge. */
+export async function changeSessionPullAction(input: unknown): Promise<{ error?: string }> {
+    const user = await requirePermission("agents.manage");
+    const t = await getTranslations("agents");
+    const parsed = pullChangeSchema.safeParse(input);
+    if (!parsed.success) return { error: t("session.pr.errors.invalid") };
+    const session = await sessions.getSession(parsed.data.sessionId, user.id);
+    if (!session) return { error: t("sessions.errors.gone") };
+    if (!session.pullRequest || !session.repoFullName) return { error: t("session.checks.noPull") };
+    if ((await review.sessionPushSetting(session.id)) === "disabled")
+        return { error: t("session.ship.refusals.readOnly") };
+    const [owner, repo] = session.repoFullName.split("/") as [string, string];
+    const token = await pullToken(user.id, owner);
+    if (!token) return { error: t("session.ship.refusals.noAuth") };
+    const result = await changePull(
+        owner,
+        repo,
+        session.pullRequest.number,
+        parsed.data.change,
+        token
+    );
+    timelines.forgetTimeline(session.id);
+    if (result.ok) return {};
+    const said = result.message
+        ? ` ${t("session.merge.githubSaid", { message: result.message })}`
+        : "";
+    return { error: `${t(`session.pr.change.errors.${result.reason}`)}${said}` };
+}
+
 // ---------------------------------------------------------------------------
 // The pull request tab
 //

@@ -13,6 +13,7 @@
  * and saying so beats a composer that is missing buttons.
  */
 
+import { useWindowDrop } from "@/components/polar/use-window-drop";
 import Link from "next/link";
 import { Undo2, WandSparkles, X } from "lucide-react";
 import { cn } from "@polaris/ui";
@@ -232,6 +233,11 @@ export function PolarComposer({
           }
         : null;
     const empty = !value.trim() && files.length === 0 && !sendable;
+
+    useWindowDrop(
+        own,
+        "files" in attach && attach.takesDrops && !attach.disabled && !hidden ? attach.onFiles : null
+    );
 
     const setRef = (node: HTMLTextAreaElement | null) => {
         own.current = node;

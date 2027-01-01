@@ -2594,7 +2594,15 @@
             "forward": "Forward",
             "reload": "Reload",
             "address": "Address",
-            "addressHint": "Type an address and press Enter"
+            "addressHint": "Type an address and press Enter",
+            "screenshot": "Save a picture of the page",
+            "actualSize": "Show at actual size",
+            "history": "Addresses visited",
+            "historyEmpty": "Nothing visited yet.",
+            "historyClear": "Clear this list",
+            "type": "Type into the page",
+            "typeText": "Text to type in the page",
+            "typeSend": "Type it"
         },
         "shells": {
             "tabs": "Terminal tabs",
@@ -5973,7 +5981,9 @@
             "copyWord": "copy",
             "deleteTitle": "Delete {name}?",
             "deleteFile": "If the file was never committed, it cannot be brought back.",
-            "deleteFolder": "Everything in it goes too. What was never committed cannot be brought back."
+            "deleteFolder": "Everything in it goes too. What was never committed cannot be brought back.",
+            "hideDots": "Hide dotfiles",
+            "showDots": "Show dotfiles"
         },
         "git": {
             "continue": "Continue",
