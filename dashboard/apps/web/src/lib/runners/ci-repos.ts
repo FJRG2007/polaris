@@ -3,17 +3,17 @@
  * workflows that follow it, the pull request that makes one follow it, and the
  * lease that says the runners are up.
  *
- * Every repository a pool serves is treated alike. Everything here is read from
- * and written to GitHub, so nothing about a particular repository is stored.
+ * Every repository a pool serves is treated alike. The choice is read from and
+ * written to GitHub; Polaris only stores what it set there itself.
  */
 
 import { prisma } from "@polaris/db";
 import { PICK_FILES } from "./pick-files";
 import { parseLabels } from "./runner-labels";
-import { actionsHealth } from "./actions-health";
+import { actionsHealth, restoreActionsHealth } from "./actions-health";
 import { runnerApiToken } from "@/lib/github-runners";
 import { createPullRequest } from "@/lib/github-service";
-import { adoptWorkflow, planWorkflow, type WorkflowPlan } from "./adopt-workflow";
+import { adoptWorkflow, planWorkflow, upgradePickJob, type WorkflowPlan } from "./adopt-workflow";
 import {
     CI_LABEL,
     CI_LEASE_SECONDS,
@@ -172,7 +172,10 @@ export const optedInRepos = (): Set<string> =>
  *  often enough that the lease never runs out. A Polaris that stops doing this
  *  is read as down once it does. */
 export async function renewCiLeases(now = Date.now()): Promise<void> {
-    for (const repo of await listCiRepos()) {
+    await restoreActionsHealth();
+    const repos = await listCiRepos();
+    await releaseDecide(new Set(repos.map((repo) => repo.key)), now);
+    for (const repo of repos) {
         const state = `${repo.up}:${actionsHealth(repo.key).level !== "ok"}`;
         const held = renewals.get(repo.key);
         if (held && held.state === state && now - held.at < RENEW_EVERY_MS) continue;
@@ -180,6 +183,89 @@ export async function renewCiLeases(now = Date.now()): Promise<void> {
         const moves = choice ? movesJobs(choice) : denied && (held?.moves ?? false);
         renewals.set(repo.key, { at: now, state, moves });
         if (choice && moves) await writeCiChoice(repo, leased(choice, repo, now));
+        if (!denied) await syncDecide(repo, choice).catch(decideFailed);
+    }
+}
+
+/** A choice just changed, so the next pass acts on it instead of waiting. */
+export const forgetLease = (key: string): void => void renewals.delete(key);
+
+/** Names the runner a repository's deciding job runs on. */
+export const DECIDE_VARIABLE = "POLARIS_QUICK";
+
+type Slug = Pick<CiRepo, "owner" | "repo">;
+
+const decideFailed = (error: unknown) => console.error("polaris: could not set where a repository decides:", error);
+
+/** The variable's value, null when unset, undefined when GitHub did not say. */
+async function readDecide(repo: Slug): Promise<string | null | undefined> {
+    const res = await github(repo, `/actions/variables/${DECIDE_VARIABLE}`);
+    if (res.status === 404) return null;
+    if (!res.ok) return undefined;
+    const body = (await res.json()) as { value?: unknown };
+    return typeof body.value === "string" ? body.value : undefined;
+}
+
+const recordDecide = (repoKey: string, decideLabel: string | null) =>
+    prisma.runnerCiState.upsert({ where: { repoKey }, create: { repoKey, decideLabel }, update: { decideLabel } });
+
+/**
+ * While a repository prefers its own servers and they are up, its deciding job
+ * runs there too, so no GitHub machine is waited for. Only a value Polaris wrote
+ * itself is ever changed or removed: one somebody set by hand stays.
+ */
+async function syncDecide(repo: CiRepo, choice: CiChoice | null): Promise<void> {
+    const want = choice?.mode === "primary" && repo.up ? repo.label : null;
+    const held = await prisma.runnerCiState.findUnique({ where: { repoKey: repo.key } });
+    const ours = held?.decideLabel ?? null;
+    if (!want && !ours) return;
+    const current = await readDecide(repo);
+    if (current === undefined) return;
+    if (current !== null && current !== ours) {
+        // Somebody else's value: nothing of Polaris's is left there.
+        if (ours) await recordDecide(repo.key, null);
+        return;
+    }
+    if (!want) return removeDecide(repo.key, repo, current);
+    if (current === want) return;
+    // Recorded first: a value written and never recorded could not be removed.
+    await recordDecide(repo.key, want);
+    const res = await github(
+        repo,
+        current === null ? "/actions/variables" : `/actions/variables/${DECIDE_VARIABLE}`,
+        { method: current === null ? "POST" : "PATCH", body: JSON.stringify({ name: DECIDE_VARIABLE, value: want }) }
+    );
+    if (!res.ok) await recordDecide(repo.key, ours);
+}
+
+async function removeDecide(repoKey: string, repo: Slug, current: string | null): Promise<void> {
+    if (current !== null) {
+        const res = await github(repo, `/actions/variables/${DECIDE_VARIABLE}`, { method: "DELETE" });
+        // Kept on record, so a later pass tries again.
+        if (!res.ok && res.status !== 404) return;
+    }
+    await recordDecide(repoKey, null);
+}
+
+let releasedAt = 0;
+
+/** A repository no pool serves any more would leave its deciding job waiting for
+ *  a runner that never comes. */
+async function releaseDecide(served: ReadonlySet<string>, now: number): Promise<void> {
+    if (now - releasedAt < RENEW_EVERY_MS) return;
+    releasedAt = now;
+    const rows = await prisma.runnerCiState.findMany({ where: { decideLabel: { not: null } } });
+    for (const row of rows) {
+        if (served.has(row.repoKey)) continue;
+        const [owner = "", repo = ""] = row.repoKey.split("/");
+        try {
+            const current = await readDecide({ owner, repo });
+            if (current === undefined) continue;
+            if (current !== null && current !== row.decideLabel) await recordDecide(row.repoKey, null);
+            else await removeDecide(row.repoKey, { owner, repo }, current);
+        } catch (error) {
+            decideFailed(error);
+        }
     }
 }
 
@@ -236,7 +322,57 @@ export async function openAdoption(
         return content === workflow.text ? [] : [{ path: `.github/workflows/${workflow.file}`, content }];
     });
     if (changes.length === 0) return { error: "nothing" };
+    return openPull(repo, [...PICK_FILES, ...changes], words);
+}
 
+/** The pick files the default branch lacks or holds differently from what
+ *  Polaris writes now, or null when GitHub would not say. */
+async function stalePickFiles(repo: CiRepo): Promise<Array<(typeof PICK_FILES)[number]> | null> {
+    try {
+        const checked = await Promise.all(
+            PICK_FILES.map(async (file) => {
+                const res = await github(repo, `/contents/${file.path}`);
+                if (res.status === 404) return file;
+                if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+                const body = (await res.json()) as { content?: unknown };
+                const text = Buffer.from(String(body.content ?? ""), "base64").toString("utf8");
+                return text.replaceAll("\r\n", "\n") === file.content ? null : file;
+            })
+        );
+        return checked.filter((file) => file !== null);
+    } catch {
+        return null;
+    }
+}
+
+const upgradedWorkflows = (workflows: readonly RepoWorkflow[]) =>
+    workflows.flatMap((workflow) => {
+        const content = upgradePickJob(workflow.text);
+        return content === workflow.text ? [] : [{ path: `.github/workflows/${workflow.file}`, content }];
+    });
+
+/** Whether a repository that adopted the workflow carries an older copy. */
+export function pickOutdated(repo: CiRepo): Promise<boolean> {
+    return recent(`outdated:${repo.key}`, async () => {
+        const workflows = await listWorkflows(repo);
+        if (!workflows?.some((workflow) => workflow.plan.adopted)) return false;
+        return upgradedWorkflows(workflows).length > 0 || ((await stalePickFiles(repo))?.length ?? 0) > 0;
+    });
+}
+
+/** Open the pull request that brings an adopted repository up to date. */
+export async function openPickUpdate(repo: CiRepo, words: { title: string; body: string }): Promise<AdoptionResult> {
+    const [workflows, stale] = await Promise.all([listWorkflows(repo), stalePickFiles(repo)]);
+    if (!workflows || !stale) return { error: "github" };
+    const files = [...stale, ...upgradedWorkflows(workflows)];
+    return files.length === 0 ? { error: "nothing" } : openPull(repo, files, words);
+}
+
+async function openPull(
+    repo: CiRepo,
+    files: ReadonlyArray<{ path: string; content: string }>,
+    words: { title: string; body: string }
+): Promise<AdoptionResult> {
     const failed = (res: Response) => ({ error: res.status === 403 ? ("permission" as const) : ("github" as const) });
     const info = await github(repo, "");
     if (!info.ok) return failed(info);
@@ -251,7 +387,7 @@ export async function openAdoption(
     });
     if (!ref.ok) return failed(ref);
 
-    for (const file of [...PICK_FILES, ...changes]) {
+    for (const file of files) {
         const path = `/contents/${file.path}`;
         const existing = await github(repo, `${path}?ref=${encodeURIComponent(branch)}`);
         const held = existing.ok ? ((await existing.json()) as { sha?: string }).sha : undefined;

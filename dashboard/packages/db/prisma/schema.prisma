@@ -26375,6 +26375,18 @@ model RunnerNotice {
     @@index([createdAt])
 }
 
+// What Polaris keeps about one repository's CI across a restart: what it saw of
+// GitHub's machines, and the runner label it wrote into the repository.
+model RunnerCiState {
+    repoKey     String    @id
+    level       String    @default("ok")
+    since       DateTime?
+    against     Int       @default(0)
+    toward      String    @default("ok")
+    // The value Polaris put in POLARIS_QUICK, so only its own is ever removed.
+    decideLabel String?
+}
+
 // A run attempt whose artifacts were searched for test reports.
 model RunnerTestScan {
     id      String   @id @default(uuid(7)) @db.Uuid

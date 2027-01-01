@@ -391,7 +391,7 @@
         "modeHints": {
             "github": "Todo se ejecuta en las máquinas de GitHub y espera mientras estén ocupadas.",
             "failover": "Los trabajos pasan a tus servidores si GitHub deja de atenderlos o uno espera 10 minutos.",
-            "primary": "Se ejecutan en tus servidores, y en GitHub mientras los tuyos no respondan.",
+            "primary": "Los trabajos van a tus servidores, o a GitHub si no responden. Si Polaris se para, esperan a que vuelva.",
             "balance": "Van a tus servidores si GitHub acumula más cola, y a GitHub mientras los tuyos no respondan."
         },
         "needsVariables": "Polaris no puede guardarlo. En tu GitHub App, en Permisos, da Permisos de repositorio > Variables: lectura y escritura, y acéptalo en la instalación.",
@@ -424,7 +424,8 @@
             "use": "Usar los míos",
             "wait": "Esperar a GitHub"
         },
-        "limit": "GitHub sigue iniciando cada trabajo en una de sus máquinas. Si GitHub Actions se cae del todo, nada se ejecuta.",
+        "limit": "GitHub sigue iniciando cada trabajo. Si GitHub Actions cae del todo, no se ejecuta nada.",
+        "outdated": "Este repositorio tiene una copia antigua de los archivos de Polaris.",
         "trouble": "GitHub tiene problemas para atender trabajos ahora mismo.",
         "troubleShort": "Fallos en GitHub"
     },

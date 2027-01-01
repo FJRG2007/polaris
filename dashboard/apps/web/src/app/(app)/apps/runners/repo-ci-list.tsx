@@ -6,7 +6,7 @@
 import { Github } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { AdoptDialog } from "./adopt-dialog";
-import { setCiModeAction } from "./ci-actions";
+import { setCiModeAction, updatePickAction } from "./ci-actions";
 import { useState, useTransition } from "react";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import {
@@ -17,7 +17,7 @@ import {
     type CiMode,
     type CiPreference
 } from "@polaris/core";
-import { Badge, Card, CardBody, Select } from "@polaris/ui";
+import { Badge, Button, Card, CardBody, Select } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
 export interface RepoCiView {
@@ -31,6 +31,8 @@ export interface RepoCiView {
     adopted: string[] | null;
     /** The variable cannot be read or written with the permissions held. */
     denied: boolean;
+    /** The repository carries an older copy of what Polaris writes. */
+    outdated: boolean;
 }
 
 export function RepoCiList({ repos }: { repos: RepoCiView[] }) {
@@ -132,6 +134,7 @@ function RepoCi({ repo }: { repo: RepoCiView }) {
                 <p className="text-xs text-muted-foreground">{t("ci.limit")}</p>
                 {repo.trouble ? <p className="text-xs text-warning">{t("ci.trouble")}</p> : null}
                 {repo.denied ? <p className="text-xs text-warning">{t("ci.needsVariables")}</p> : null}
+                {repo.outdated ? <UpdatePick repo={repo.key} /> : null}
                 {repo.adopted === null ? (
                     <p className="text-xs text-muted-foreground">{t("ci.unreadable")}</p>
                 ) : repo.adopted.length === 0 ? (
@@ -156,5 +159,35 @@ function RepoCi({ repo }: { repo: RepoCiView }) {
                 {error ? <p className="text-xs text-danger">{error}</p> : null}
             </CardBody>
         </Card>
+    );
+}
+
+/** An older copy in the repository is replaced only by a pull request, on a click. */
+function UpdatePick({ repo }: { repo: string }) {
+    const t = useTranslations("runners");
+    const [sending, startSending] = useTransition();
+    const [result, setResult] = useState<{ url?: string; error?: string }>({});
+
+    return (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="min-w-0 text-xs text-warning">{t("ci.outdated")}</p>
+            {result.url ? (
+                <Button asChild size="sm" variant="secondary">
+                    <a href={result.url} target="_blank" rel="noreferrer noopener">
+                        {t("ci.openPull")}
+                    </a>
+                </Button>
+            ) : (
+                <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={sending}
+                    onClick={() => startSending(async () => setResult(await updatePickAction(repo)))}
+                >
+                    {sending ? t("ci.opening") : t("ci.createPull")}
+                </Button>
+            )}
+            {result.error ? <p className="w-full text-xs text-danger">{result.error}</p> : null}
+        </div>
     );
 }

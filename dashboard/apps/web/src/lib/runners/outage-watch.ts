@@ -8,7 +8,7 @@ import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { readGithubStatusFeed } from "./github-status";
 import { onGithubTrouble, onRunStranded } from "./notices";
-import { actionsHealth, holdActionsHealth } from "./actions-health";
+import { actionsHealth, holdActionsHealth, restoreActionsHealth } from "./actions-health";
 import { github, listCiRepos, optedInRepos, type CiRepo } from "./ci-repos";
 import {
     CI_LABEL,
@@ -144,7 +144,7 @@ async function watch(repo: CiRepo, feed: Awaited<ReturnType<typeof readGithubSta
     }
     const held = actionsHealth(repo.key);
     const next = observeActions(held, { feed: feed?.level ?? null, unserved }, now);
-    holdActionsHealth(repo.key, next);
+    await holdActionsHealth(repo.key, next);
     if (held.level === "ok" && next.level !== "ok") {
         // One per incident: the status page's own stamp, or the day.
         const incident = feed && feed.level !== "ok" ? feed.changedAt : Math.floor(now / 86_400_000);
@@ -161,6 +161,7 @@ export async function watchOutages(now = Date.now()): Promise<void> {
     watchedAt = now;
     const opted = optedInRepos();
     if (opted.size === 0) return;
+    await restoreActionsHealth();
     const feed = await readGithubStatusFeed();
     for (const repo of await listCiRepos()) {
         if (!opted.has(repo.key)) continue;

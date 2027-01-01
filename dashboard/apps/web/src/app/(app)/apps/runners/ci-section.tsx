@@ -1,15 +1,16 @@
 import { getTranslations } from "@/lib/i18n/request";
 import { RepoCiList } from "./repo-ci-list";
 import { actionsHealth } from "@/lib/runners/actions-health";
-import { listWorkflows, readCiChoice, type CiRepo } from "@/lib/runners/ci-repos";
+import { listWorkflows, pickOutdated, readCiChoice, type CiRepo } from "@/lib/runners/ci-repos";
 
 /** Where one repository's CI runs, asked of GitHub rather than assumed, so it
  *  streams in after the rest of its settings are on screen. */
 export async function CiSection({ repo }: { repo: CiRepo }) {
-    const [t, { choice, denied }, workflows] = await Promise.all([
+    const [t, { choice, denied }, workflows, outdated] = await Promise.all([
         getTranslations("runners"),
         readCiChoice(repo),
-        listWorkflows(repo)
+        listWorkflows(repo),
+        pickOutdated(repo)
     ]);
 
     return (
@@ -24,7 +25,8 @@ export async function CiSection({ repo }: { repo: CiRepo }) {
                         mode: choice?.mode ?? "github",
                         workflowModes: choice?.workflows ?? {},
                         adopted: workflows?.filter((entry) => entry.plan.adopted).map((entry) => entry.file) ?? null,
-                        denied
+                        denied,
+                        outdated
                     }
                 ]}
             />
