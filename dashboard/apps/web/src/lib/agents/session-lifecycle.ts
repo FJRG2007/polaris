@@ -12,6 +12,7 @@
  * Server-only.
  */
 
+import { pausedSessionIds } from "./machine/db";
 import * as core from "@polaris/core";
 import { prisma, type Prisma } from "@polaris/db";
 import * as runtime from "@/lib/agents/session-runtime";
@@ -122,7 +123,7 @@ export async function listSessionRows(
     const page = records.slice(0, SESSION_LIST_PAGE);
     const last = page.at(-1);
     return {
-        rows: page.map((record) => rowOf(record, label)),
+        rows: await withPaused(page.map((record) => rowOf(record, label))),
         next:
             records.length > SESSION_LIST_PAGE && last
                 ? sessionCursor({ id: last.id, createdAt: last.createdAt.toISOString() })
@@ -173,7 +174,13 @@ export async function listChildSessions(
         take: CHILDREN_LISTED,
         select: ROW_SELECT
     });
-    return records.map((record) => rowOf(record, label));
+    return withPaused(records.map((record) => rowOf(record, label)));
+}
+
+/** Marks the rows whose machine is asleep, in one read. */
+async function withPaused(rows: SessionListRow[]): Promise<SessionListRow[]> {
+    const asleep = await pausedSessionIds(rows.map((row) => row.id));
+    return asleep.size === 0 ? rows : rows.map((row) => (asleep.has(row.id) ? { ...row, paused: true } : row));
 }
 
 export type ChildRefusal = "notFound" | "notLive" | "notFinished" | "failed";

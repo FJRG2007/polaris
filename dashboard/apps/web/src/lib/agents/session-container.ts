@@ -8,12 +8,13 @@
  * or the name the rest of the runtime finds the container by.
  */
 
+import { machineStarted } from "./machine/fit";
+import { sessionShape } from "./machine/shape";
 import * as commands from "./session-commands";
 import { sealedNetwork, sessionNetwork, sessionNetworks } from "./session-network";
 import type { EgressPolicy } from "./environments/network";
 import { EGRESS_PROXY_COMMAND, egressProxyEnv, type InjectedHeader } from "./environments/egress-proxy";
 import { upWithSessionImage } from "./session-image";
-import { sessionLimits } from "./session-capacity";
 import { withContainerPorts } from "./session-ports";
 import type { ComposePullPolicy, ComposeSpecService } from "@polaris/deploy";
 
@@ -94,7 +95,7 @@ export async function startContainer(
     injection: readonly InjectedHeader[] = []
 ): Promise<void> {
     const name = commands.sessionContainerName(target.id);
-    const limits = await sessionLimits();
+    const limits = await sessionShape(target.id);
     const hostId = target.hostId;
     const up = (open: string[]) => {
         const layout = containerNetworks(target, policy, open);
@@ -188,4 +189,5 @@ export async function startContainer(
         console.error(`[agent-session] ${target.id}: started without its own network:`, error);
         await up([]);
     }
+    await machineStarted(target.id);
 }

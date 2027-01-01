@@ -6453,5 +6453,63 @@
             "stoppedTitle": "{agent} se ha detenido",
             "stoppedBody": "Falló tres veces seguidas."
         }
+    },
+    "machine": {
+        "title": "Máquina",
+        "loading": "Cargando la máquina",
+        "state": {
+            "running": "En marcha",
+            "paused": "En pausa",
+            "stopped": "Detenida",
+            "gone": "Eliminada"
+        },
+        "none": "Esta sesión no tiene máquina ahora.",
+        "onComputer": "Se ejecuta en tu equipo, que Polaris no gestiona.",
+        "onServer": "Se ejecuta directamente en {server}, que Polaris no gestiona.",
+        "cpu": "CPU",
+        "cpuLimit": "Hasta {cores} núcleos",
+        "cpuUse": "{percent}% de {cores} núcleos",
+        "memory": "Memoria",
+        "memoryLimit": "Hasta {limit} GB",
+        "memoryUse": "{used} de {limit} GB",
+        "server": "Servidor",
+        "thisServer": "Este servidor",
+        "builtFrom": "Creada desde",
+        "standard": "Base estándar",
+        "disk": "Disco",
+        "runningFor": "Lleva activa",
+        "duration": "{hours} h {minutes} min",
+        "ports": "Puertos",
+        "noPorts": "Ninguno abierto",
+        "pause": "Pausar",
+        "resume": "Reanudar",
+        "pausedHint": "Se conserva todo. Se reanuda cuando la usas.",
+        "size": {
+            "label": "Tamaño",
+            "default": "Tamaño por defecto",
+            "small": "Pequeña: {cores} CPU, {memory} GB",
+            "medium": "Mediana: {cores} CPU, {memory} GB",
+            "large": "Grande: {cores} CPU, {memory} GB",
+            "custom": "A medida",
+            "cores": "Núcleos de CPU",
+            "memory": "Memoria (GB)",
+            "over": "El máximo es {cores} CPU y {memory} GB.",
+            "apply": "Cambiar tamaño",
+            "applied": "Tamaño cambiado"
+        },
+        "errors": {
+            "invalid": "Esa petición no es válida.",
+            "notYours": "Solo quien inició la sesión puede hacerlo.",
+            "unreadable": "No se pudo leer la máquina. Reintentando.",
+            "failed": "No ha funcionado. Inténtalo de nuevo.",
+            "running": "El agente está trabajando. Páusala al terminar.",
+            "finishing": "Está terminando una tarea por su cuenta.",
+            "queued": "Hay un mensaje pendiente de enviar.",
+            "background": "Hay un comando ejecutándose en segundo plano.",
+            "terminal": "Alguien tiene su terminal abierta.",
+            "unsupported": "Actualiza Polaris desde Ajustes para hacerlo.",
+            "gone": "Esta sesión no tiene máquina ahora."
+        },
+        "banner": "La máquina está en pausa. Se conserva todo."
     }
 }

@@ -63,9 +63,10 @@ function queryOf(filters: Filters, after: string | null): Record<string, string>
 
 /** The badge a row's state reads as. Pure. */
 export function rowTone(
-    row: Pick<SessionListRow, "failed" | "live" | "state">
+    row: Pick<SessionListRow, "failed" | "live" | "state" | "paused">
 ): "danger" | "primary" | "warning" | "neutral" {
     if (row.failed) return "danger";
+    if (row.paused) return "neutral";
     if (row.state === "waiting" || row.state === "idle") return "warning";
     return row.live ? "primary" : "neutral";
 }
@@ -339,7 +340,9 @@ export function SessionsScreen({
                                     <ui.Badge variant={rowTone(row)}>
                                         {row.failed
                                             ? t("sessionLifecycle.status.failed")
-                                            : row.stateLabel}
+                                            : row.paused
+                                              ? t("machine.state.paused")
+                                              : row.stateLabel}
                                     </ui.Badge>
                                     {row.repo ? (
                                         <span className="max-w-[14rem] truncate" title={row.repo}>

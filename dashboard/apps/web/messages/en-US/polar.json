@@ -6453,5 +6453,63 @@
             "stoppedTitle": "{agent} stopped itself",
             "stoppedBody": "It failed three times in a row."
         }
+    },
+    "machine": {
+        "title": "Machine",
+        "loading": "Loading the machine",
+        "state": {
+            "running": "Running",
+            "paused": "Paused",
+            "stopped": "Stopped",
+            "gone": "Removed"
+        },
+        "none": "This session has no machine right now.",
+        "onComputer": "Runs on your computer, which Polaris does not manage.",
+        "onServer": "Runs directly on {server}, which Polaris does not manage.",
+        "cpu": "CPU",
+        "cpuLimit": "Up to {cores} cores",
+        "cpuUse": "{percent}% of {cores} cores",
+        "memory": "Memory",
+        "memoryLimit": "Up to {limit} GB",
+        "memoryUse": "{used} of {limit} GB",
+        "server": "Server",
+        "thisServer": "This server",
+        "builtFrom": "Built from",
+        "standard": "Standard setup",
+        "disk": "Disk",
+        "runningFor": "Running for",
+        "duration": "{hours} h {minutes} min",
+        "ports": "Ports",
+        "noPorts": "None open",
+        "pause": "Pause",
+        "resume": "Resume",
+        "pausedHint": "Everything is kept. It resumes when you use it.",
+        "size": {
+            "label": "Size",
+            "default": "Default size",
+            "small": "Small: {cores} CPU, {memory} GB",
+            "medium": "Medium: {cores} CPU, {memory} GB",
+            "large": "Large: {cores} CPU, {memory} GB",
+            "custom": "Custom",
+            "cores": "CPU cores",
+            "memory": "Memory (GB)",
+            "over": "The most allowed is {cores} CPU and {memory} GB.",
+            "apply": "Change size",
+            "applied": "Size changed"
+        },
+        "errors": {
+            "invalid": "That request is not valid.",
+            "notYours": "Only whoever started the session can do that.",
+            "unreadable": "The machine could not be read. Trying again.",
+            "failed": "That did not work. Try again.",
+            "running": "The agent is working. Pause it once it finishes.",
+            "finishing": "It is finishing a task on its own.",
+            "queued": "A message is waiting to be sent.",
+            "background": "A command is still running in the background.",
+            "terminal": "Somebody has its terminal open.",
+            "unsupported": "Update Polaris from Settings to do this.",
+            "gone": "This session has no machine right now."
+        },
+        "banner": "This machine is paused. Everything is kept."
     }
 }

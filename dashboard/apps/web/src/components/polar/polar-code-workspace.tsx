@@ -11,6 +11,7 @@
  * or not, and a file is read when it is opened, never all of them up front.
  */
 
+import { PausedBanner } from "@/components/polar/machine/paused-banner";
 import * as ui from "@polaris/ui";
 import { languageForFile } from "@/lib/code-language";
 import { CodeSurface } from "@/components/code-surface";
@@ -284,7 +285,7 @@ export function SessionPane({
     const wake = useCheckoutWake({ sessionId: session.id, active: active && live, lastEdit, lastTool });
     // Bumped after an undo or redo moved the files, so the changes read again.
     const [stepped, setStepped] = useState(0);
-    return (
+    const body = (
         pane === "files" ? (
             <FilesPane sessionId={session.id} live={live} />
         ) : pane === "artifacts" ? (
@@ -337,6 +338,12 @@ export function SessionPane({
                 title={t("code.pane.terminalEnded")}
             />
         )
+    );
+    return (
+        <div className="flex h-full min-h-0 flex-col gap-2">
+            {live && active && session.place === "local" ? <PausedBanner sessionId={session.id} /> : null}
+            <div className="min-h-0 flex-1">{body}</div>
+        </div>
     );
 }
 

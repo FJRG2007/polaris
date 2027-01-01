@@ -18,6 +18,9 @@
  * anything able to list processes can read.
  */
 
+import { pausedSessionIds } from "./machine/db";
+import { wakeMachine } from "./machine/pause";
+import { fitMachine } from "./machine/fit";
 import { repoRules } from "@/lib/rules/enforce";
 import { cliPolicyFile, POLICY_PATHS } from "@/lib/polar/agents/cli-policies";
 import * as toolsMcp from "@/lib/agents/session-tools-mcp";
@@ -1446,7 +1449,11 @@ async function startLocally(session: SessionView, boot: Bootstrap): Promise<void
     }
     // A spare started while the message was typed already runs under this
     // session's name, past the slow part of a boot. See `session-spares`.
-    if (await claimSpare(session, env)) return;
+    if (await claimSpare(session, env)) {
+        // A spare was started before anybody picked a size.
+        await fitMachine(session.id, session.hostId);
+        return;
+    }
     await startContainer(session, env, commands.SESSION_BOOT);
 }
 
@@ -1574,6 +1581,8 @@ export async function runInSession(
     if (!placement.containerId)
         throw new Error("That session never got as far as having a container.");
     const containerId = placement.containerId;
+    // A paused machine takes no commands: resumed first.
+    await wakeMachine(sessionId);
     const result = await withContainerPorts(placement.hostId, (ports) =>
         runStaged(ports, containerId, command)
     );
@@ -1896,6 +1905,8 @@ export async function promptSession(
         confirmPaste?: boolean;
     } = {}
 ): Promise<void> {
+    // A message resumes a paused machine, before anything is read or written.
+    await wakeMachine(sessionId);
     // Before the prompt is queued, so the turn it starts reads the credentials
     // as they are now rather than as they were when the machine booted.
     // The placement is read alongside, rather than after, so a turn waits on one
@@ -1957,6 +1968,7 @@ export async function promptSession(
  * open; the turn then waits for the person.
  */
 export async function queueTurnAgain(sessionId: string, text: string): Promise<boolean> {
+    await wakeMachine(sessionId);
     const [, placement] = await Promise.all([
         refreshCredentials(sessionId),
         sessionPlacement(sessionId)
@@ -2154,6 +2166,7 @@ export async function changeSessionMode(
     from: core.SessionPermissionMode | null,
     to: core.SessionPermissionMode
 ): Promise<void> {
+    await wakeMachine(sessionId);
     const args = core.permissionModeArgs(cliId, to);
     const placement = await reconcileTerminalBack(sessionId, await sessionPlacement(sessionId));
     if (placement?.place === "computer")
@@ -2181,6 +2194,7 @@ export async function changeSessionMode(
  * mid-session: for its next turn, or at once in an open interface.
  */
 export async function changeSessionModel(sessionId: string, model: string): Promise<void> {
+    await wakeMachine(sessionId);
     const placement = await sessionPlacement(sessionId);
     if (!placement) throw new Error("That session no longer exists.");
     // The native agent names a model as the compatible API does, under the
@@ -2213,6 +2227,7 @@ export async function changeSessionEffort(
     const support = core.agentCliById(cliId)?.effort;
     if (!support || !support.levels.includes(level))
         throw new Error("That tool takes no effort level.");
+    await wakeMachine(sessionId);
     const placement = await sessionPlacement(sessionId);
     if (!placement) throw new Error("That session no longer exists.");
     if (placement.place === "computer")
@@ -2557,6 +2572,7 @@ export async function switchSessionSurface(
     sessionId: string,
     surface: acpProviders.SessionSurface
 ): Promise<void> {
+    await wakeMachine(sessionId);
     const placement = await reconcileTerminalBack(sessionId, await sessionPlacement(sessionId));
     if (!placement) throw new Error("That session no longer exists.");
     if (surface === "chat" && !acpProviders.chatAvailable(placement.cli, placement.place))
@@ -2660,16 +2676,27 @@ async function handConversationBack(sessionId: string, stateDir: string): Promis
 }
 
 /** The session's protocol pipe, for `acp/transport`'s `pipeStream`. */
+const RESUME_LOOK_MS = 2_000;
+
+async function untilResumed(sessionId: string): Promise<void> {
+    while ((await pausedSessionIds([sessionId])).size > 0)
+        await new Promise((resolve) => setTimeout(resolve, RESUME_LOOK_MS));
+}
+
 export async function sessionAcpPipe(sessionId: string): Promise<acpTransport.PipeIo> {
     const placement = await sessionPlacement(sessionId);
     if (!placement) throw new Error("That session no longer exists.");
-    return acpTransport.shellPipe(stateDirFor(placement), (command) =>
-        runInSession(sessionId, command)
-    );
+    return acpTransport.shellPipe(stateDirFor(placement), async (command) => {
+        // The chat keeps listening while it is open, which is not use: it waits
+        // out a pause rather than ending it. What is sent resumes it first.
+        await untilResumed(sessionId);
+        return runInSession(sessionId, command);
+    });
 }
 
 /** Bring the agent back on its conversation, typed into the shell it left. */
 export async function resumeAgent(sessionId: string, vendorSessionId: string): Promise<void> {
+    await wakeMachine(sessionId);
     await refreshCredentials(sessionId);
     await steer(
         sessionId,
@@ -2695,6 +2722,7 @@ export type AgentMove = "next-turn" | "resumed" | "relaunched" | "stays";
  * one over it.
  */
 export async function moveAgentToAccount(sessionId: string): Promise<AgentMove> {
+    await wakeMachine(sessionId);
     const [, placement, row] = await Promise.all([
         refreshCredentials(sessionId),
         sessionPlacement(sessionId),
@@ -2793,6 +2821,7 @@ export async function swapSessionAgent(
     sessionId: string,
     target: Omit<SessionAgentChange, "surface">
 ): Promise<SessionView | null> {
+    await wakeMachine(sessionId);
     const placement = await sessionPlacement(sessionId);
     const containerId = placement?.containerId;
     if (!placement || placement.place !== "local" || !containerId) return null;
@@ -3182,6 +3211,8 @@ async function probeSession(
     hostId: string | null
 ): Promise<core.SessionProbe> {
     try {
+        // Asleep on purpose, and asking it anything would wake it.
+        if ((await pausedSessionIds([sessionId])).size > 0) return "alive";
         const result = await runInSession(sessionId, commands.aliveCommand());
         return result.code === 0 ? "alive" : "dead";
     } catch (error) {

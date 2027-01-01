@@ -10,6 +10,7 @@
  * a notification to see what a session is doing and steer it.
  */
 
+import { MachineSection } from "@/components/polar/machine/machine-section";
 import Link from "next/link";
 import * as ui from "@polaris/ui";
 import {
@@ -110,6 +111,8 @@ function SessionDetails({ session, onClose }: { session: SessionView; onClose: (
                 <ui.DialogTitle className="truncate pe-8" title={session.title}>
                     {session.title}
                 </ui.DialogTitle>
+
+                <MachineSection sessionId={session.id} />
 
                 <Section title={t("sessionLifecycle.tags.label")}>
                     <TagEditor sessionId={session.id} tags={tags} onChange={setTags} />

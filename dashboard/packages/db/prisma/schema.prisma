@@ -11232,6 +11232,8 @@ model AgentSession {
     reviews   SessionReview[]
     artifacts AgentSessionArtifact[]
     webhooks  AgentSessionWebhook[]
+    machine   AgentMachine?
+    previewShares AgentPreviewShare[]
     // The Code environment it runs in (`lib/agents/environments`): its network
     // policy, variables, secrets and setup script, read again on every start,
     // so a change reaches the session the next time it starts. Null is none,
@@ -20355,6 +20357,7 @@ model AgentEnvironment {
     updatedAt            DateTime  @updatedAt
     sessions             AgentSession[]
     defaults             AgentEnvironmentDefault[]
+    machine              AgentEnvironmentMachine?
     // The organization an organization-wide environment belongs to; null for a
     // personal one, and for the organization-wide ones made before workspaces,
     // which stay on the personal shelf.
@@ -25639,4 +25642,68 @@ model ReviewGuidance {
 
     @@unique([ownerId, repoKey, sourceId])
     @@index([ownerId, repoKey, state, createdAt])
+}
+
+/// A Code session's machine: its size and whether it is paused.
+model AgentMachine {
+    sessionId     String       @id @db.Uuid
+    session       AgentSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+    size          String       @default("")
+    cpus          Float?
+    memoryMb      Int?
+    pausedAt      DateTime?
+    pausedBy      String?
+    pausedSeconds Int          @default(0)
+    usedAt        DateTime?
+    startedFromId String?      @db.Uuid
+    warnedAt      DateTime?
+    removedAt     DateTime?
+
+    @@index([pausedAt])
+    @@index([startedFromId])
+}
+
+/// The machine an environment's sessions start on, and their limits.
+model AgentEnvironmentMachine {
+    environmentId      String           @id @db.Uuid
+    environment        AgentEnvironment @relation(fields: [environmentId], references: [id], onDelete: Cascade)
+    size               String           @default("")
+    cpus               Float?
+    memoryMb           Int?
+    idlePauseMinutes   Int?
+    maxRunMinutes      Int?
+    deleteArchivedDays Int?
+}
+
+/// A machine a person saved from a session, kept on the server it was made on.
+model AgentSavedMachine {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    ownerId   String   @db.Uuid
+    name      String
+    hostId    String?  @db.Uuid
+    image     String
+    sessionId String?  @db.Uuid
+    state     String   @default("saving")
+    sizeBytes BigInt?
+    copy      Boolean  @default(false)
+    createdAt DateTime @default(now())
+
+    @@index([ownerId, createdAt])
+    @@index([state])
+}
+
+/// A link that shows one port of a session to somebody outside.
+model AgentPreviewShare {
+    id           String       @id @default(uuid(7)) @db.Uuid
+    sessionId    String       @db.Uuid
+    session      AgentSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+    createdById  String       @db.Uuid
+    port         Int
+    tokenHash    String       @unique
+    passwordHash String?
+    expiresAt    DateTime?
+    revokedAt    DateTime?
+    createdAt    DateTime     @default(now())
+
+    @@index([sessionId, createdAt])
 }
