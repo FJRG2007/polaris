@@ -41,3 +41,20 @@ export function notesByPoint(
     }
     return new Map([...byPoint].map(([index, texts]) => [index, texts.join(" / ")]));
 }
+
+/** An amount held as a decimal string, in its own currency. */
+export function money(numberLocale: string, total: string, currency: string): string {
+    const amount = Number(total);
+    if (/^[A-Z]{3}$/.test(currency)) {
+        try {
+            return new Intl.NumberFormat(numberLocale, {
+                style: "currency",
+                currency,
+                maximumFractionDigits: 2
+            }).format(amount);
+        } catch {
+            /* an unknown code: shown as written */
+        }
+    }
+    return `${amount.toFixed(2)}${currency ? ` ${currency}` : ""}`;
+}

@@ -20,6 +20,8 @@ const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 
 /** Files that write a `<pre>`, each with what it holds. */
 const PLAIN_PRE: Record<string, string> = {
+    "apps/web/src/components/polar/machine/machine-console.tsx":
+        "what a machine printed while it started, plain log text",
     "apps/extension/src/entrypoints/sidepanel/offline.tsx":
         "offline reply text; the extension ships no highlighter",
     "apps/hospitality/src/screens/ticket-templates-panel.tsx":

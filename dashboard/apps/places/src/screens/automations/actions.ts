@@ -51,7 +51,7 @@ import {
 import type { FloorView, LabelView, RoomView } from "../../lib/room-kinds";
 
 const { recordAudit } = host.auditService;
-const { sessionCan } = host.session;
+const { sessionCan, sessionCanAny } = host.session;
 
 /** A complaint about one field, already in the reader's words. */
 export interface AutomationFieldIssue {
@@ -143,6 +143,8 @@ export interface EditorContext {
     readonly labels?: LabelView[];
     /** Where the place is, for the sun blocks' times. Null until set. */
     readonly location?: Coordinate | null;
+    /** Whether the reader may set that location. */
+    readonly canSetLocation?: boolean;
     /** The camera privacy targets of the place - its cameras, zones, rooms,
      *  sets and the place itself. Absent reads as none. */
     readonly privacyTargets?: { readonly target: string; readonly label: string }[];
@@ -216,8 +218,9 @@ export async function nodeContextAction(
             z.array(z.string().max(80)).max(10).catch([]).parse(named)
         )
     );
-    if (result.error) return { error: result.error };
-    return { context: result.value };
+    if (result.error || !result.value) return { error: result.error };
+    const canSetLocation = await sessionCanAny(user, "home.manage");
+    return { context: { ...result.value, canSetLocation } };
 }
 
 /** One automation with what its editor needs: its log, the devices its pickers

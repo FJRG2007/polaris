@@ -487,7 +487,7 @@ function Passage({ chunkId, onClose }: { chunkId: string; onClose: () => void })
                 ) : shown === "gone" ? (
                     <p className="text-sm text-muted-foreground">{t("knowledge.passageGone")}</p>
                 ) : (
-                    <p className="max-h-[60vh] overflow-y-auto whitespace-pre-line break-words text-sm">
+                    <p className="max-h-[60vh] overflow-y-auto overscroll-contain whitespace-pre-line break-words text-sm">
                         {shown.around.join("\n\n")}
                     </p>
                 )}

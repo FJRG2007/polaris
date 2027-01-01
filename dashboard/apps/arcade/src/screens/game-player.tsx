@@ -14,6 +14,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useArcadeT } from "./i18n";
 import { GameFrame } from "./game-frame";
+import { useGameKeys } from "./kit/game-keys";
+import { PlayOnTv, useHasTv } from "./play-on-tv";
 import { findGame } from "../games/registry";
 import { hostUi } from "@polaris/app-host/client";
 import { useEffect, useRef, useState } from "react";
@@ -45,6 +47,8 @@ export function GamePlayer({
     const [inviting, setInviting] = useState(false);
     const [roomsOpen, setRoomsOpen] = useState(false);
     const multiplayer = game?.multiplayer ?? false;
+    // The same TV the library offers for this game, without leaving it first.
+    const hasTv = useHasTv();
     const [confirm, confirmNode] = hostUi.confirmDialog.useConfirm();
     const close = async () => {
         const sure = await confirm({
@@ -58,20 +62,22 @@ export function GamePlayer({
 
     useEffect(() => {
         setCanFullscreen(document.fullscreenEnabled);
-        const read = () =>
-            setFullscreen(stage.current !== null && document.fullscreenElement === stage.current);
+        const read = () => {
+            const full = stage.current !== null && document.fullscreenElement === stage.current;
+            setFullscreen(full);
+            // Skyline Roam crouches on Ctrl: only with the keyboard locked do Ctrl+W and
+            // Ctrl+R reach the game instead of the browser. Where there is no lock, nothing changes.
+            const { keyboard } = navigator as Navigator & {
+                keyboard?: { lock?: () => Promise<void>; unlock?: () => void };
+            };
+            if (full && gameId === "new-york") void keyboard?.lock?.().catch(() => undefined);
+            else keyboard?.unlock?.();
+        };
         document.addEventListener("fullscreenchange", read);
         return () => document.removeEventListener("fullscreenchange", read);
-    }, []);
+    }, [gameId]);
 
-    // Ctrl+W and Ctrl+Shift+W belong to the browser and no page can take them, so
-    // a key missed while playing would close the game outright: the browser asks first.
-    // The Close button leaves through the router, which does not ask.
-    useEffect(() => {
-        const leaving = (event: BeforeUnloadEvent) => event.preventDefault();
-        window.addEventListener("beforeunload", leaving);
-        return () => window.removeEventListener("beforeunload", leaving);
-    }, []);
+    useGameKeys();
 
     useEffect(() => {
         if (!multiplayer) return;
@@ -136,6 +142,7 @@ export function GamePlayer({
                             <UserPlus className="h-4 w-4" aria-hidden />
                         </button>
                     )}
+                    {hasTv && <PlayOnTv gameId={gameId} compact className="h-8 w-8 shrink-0 p-0" />}
                     {canFullscreen && (
                         <button
                             type="button"

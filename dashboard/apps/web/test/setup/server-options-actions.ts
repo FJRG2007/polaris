@@ -15,3 +15,11 @@ vi.mock("@/app/(app)/deploy-target-options-actions", () => ({
     templateProjectOptionsAction: async () => ({ items: [], next: null }),
     templateEnvironmentOptionsAction: async () => ({ items: [], next: null })
 }));
+
+// Templates kept by an organization, which every screen that can deploy one lists.
+vi.mock("@/app/(app)/apps/deploy/own-template-actions", () => ({
+    listOwnTemplatesAction: async () => ({ templates: [] }),
+    openOwnTemplateAction: async () => ({ error: "not here" }),
+    saveOwnTemplateAction: async () => ({ error: "not here" }),
+    deleteOwnTemplateAction: async () => ({ error: "not here" })
+}));

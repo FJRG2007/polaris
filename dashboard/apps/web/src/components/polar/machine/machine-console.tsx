@@ -91,7 +91,7 @@ function Output({ sessionId }: { sessionId: string }) {
                         const element = event.currentTarget;
                         following.current = element.scrollHeight - element.scrollTop - element.clientHeight < 24;
                     }}
-                    className="h-[50vh] min-w-0 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border bg-muted p-2 font-mono text-xs"
+                    className="h-[50vh] min-w-0 overflow-auto overscroll-contain whitespace-pre-wrap break-all rounded-md border border-border bg-muted p-2 font-mono text-xs"
                 >
                     {text}
                 </pre>

@@ -27,9 +27,19 @@ import { isBoardKind } from "../../lib/party/boards/rules";
 import { isRaceKind } from "../../lib/party/race/rules";
 import { RaceView } from "./race-view";
 import { ShedView } from "./shed-view";
+import { BriscaView } from "./brisca/view";
+import { ChinchonView } from "./chinchon/view";
+import { isCardKind } from "../../lib/party/engine";
 import { MemoryView } from "./memory/view";
 import { MinesView } from "./mines/view";
-import { isPuzzleKind } from "../../lib/party/engine";
+import { WordView } from "./word/view";
+import { ReactionView } from "./reaction/view";
+import { DrawBoard } from "./draw/view";
+import { OwnWords } from "./draw/own-words";
+import { BingoView } from "./bingo/view";
+import { DominoesView } from "./dominoes/view";
+import { PoolView } from "./pool/view";
+import { fewestToStart, isPuzzleKind, isTableKind } from "../../lib/party/engine";
 import { Bot, GraduationCap, UserMinus, Users } from "lucide-react";
 import type { Level } from "../../lib/party/ai";
 import { hostUi } from "@polaris/app-host/client";
@@ -246,23 +256,32 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
                 />
             ) : (
                 !isAsking(view.kind) &&
-                view.kind !== "shed" &&
+                !isCardKind(view.kind) &&
+                view.kind !== "draw" &&
+                !isTableKind(view.kind) &&
+                view.kind !== "pool" &&
                 !isRaceKind(view.kind) &&
                 !isPuzzleKind(view.kind) && <ClockChoice view={view} send={send} />
             )}
+            {view.draw && <OwnWords view={view} send={send} />}
             {host &&
                 !isAsking(view.kind) &&
+                view.kind !== "draw" &&
                 view.playerCount < view.seats &&
                 (isRaceKind(view.kind) ||
-                    view.kind === "shed" ||
+                    isCardKind(view.kind) ||
                     isPuzzleKind(view.kind) ||
+                    isTableKind(view.kind) ||
                     !view.players.some((player) => player.computer)) && (
                     <AddComputer
                         send={send}
                         // Chess sets its own strength with the rest of the match
-                        levels={view.kind !== "chess"}
+                        levels={view.kind !== "chess" && view.kind !== "pool"}
                         name={
-                            isRaceKind(view.kind) || view.kind === "shed" || isPuzzleKind(view.kind)
+                            isRaceKind(view.kind) ||
+                            isCardKind(view.kind) ||
+                            isPuzzleKind(view.kind) ||
+                            isTableKind(view.kind)
                                 ? freeName(t("party.computer"), view)
                                 : t("party.computer")
                         }
@@ -273,16 +292,20 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
                     {t("party.trivia.needPlayers", { count: playersNeeded(view.rules) })}
                 </p>
             )}
-            {host && (isAsking(view.kind) || view.kind === "shed") && (
+            {view.draw && !view.draw.ready && (
+                <p className="text-sm text-muted-foreground">
+                    {t("party.drawing.needWords", { count: Number(view.rules.choices) })}
+                </p>
+            )}
+            {host && (isAsking(view.kind) || fewestToStart(view.kind) > 0 || view.draw) && (
                 <Button
                     size="lg"
                     disabled={
+                        view.draw?.ready === false ||
                         view.playerCount <
                         (view.kind === "trivia"
                             ? playersNeeded(view.rules)
-                            : view.kind === "shed"
-                              ? 2
-                              : 1)
+                            : fewestToStart(view.kind) || 1)
                     }
                     onClick={() => send({ type: "start" })}
                 >
@@ -322,14 +345,30 @@ function Play({ view, send, shared, code, onTv, coach }: MatchProps & { code?: s
     if (view.phase === "lobby") return <Lobby view={view} send={send} code={code} onTv={onTv} />;
     const Game = isBoardKind(view.kind)
         ? BoardView
+        : view.kind === "draw"
+          ? DrawBoard
         : isRaceKind(view.kind)
           ? RaceView
           : view.kind === "shed"
           ? ShedView
+          : view.kind === "brisca"
+          ? BriscaView
+          : view.kind === "chinchon"
+          ? ChinchonView
           : view.kind === "memory"
           ? MemoryView
           : view.kind === "mines"
           ? MinesView
+          : view.kind === "word"
+          ? WordView
+          : view.kind === "reaction"
+          ? ReactionView
+          : view.kind === "bingo"
+          ? BingoView
+          : view.kind === "dominoes"
+          ? DominoesView
+          : view.kind === "pool"
+          ? PoolView
           : isAsking(view.kind)
           ? QuizView
           : view.kind === "chess"
@@ -342,7 +381,7 @@ function Play({ view, send, shared, code, onTv, coach }: MatchProps & { code?: s
             <Tones.Provider value={view.colors}>
                 <Game view={view} send={send} shared={shared} coach={coach} />
             </Tones.Provider>
-            {!coach && view.kind !== "chess" && changedRules(view.kind, view.rules).length > 0 && (
+            {!coach && view.kind !== "chess" && !view.memory?.level && changedRules(view.kind, view.rules).length > 0 && (
                 <RulesSummary kind={view.kind} rules={view.rules} />
             )}
             {code && view.you.host && !view.turns && <Seats view={view} send={send} />}

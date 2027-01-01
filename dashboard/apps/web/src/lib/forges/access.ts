@@ -25,7 +25,7 @@ import {
     type ForgeKind
 } from "./address";
 
-const KINDS: readonly ForgeKind[] = ["gitlab", "gitea"];
+const KINDS: readonly ForgeKind[] = ["gitlab", "gitea", "bitbucket"];
 
 /** One connected account on one server. */
 export interface ForgeCredential extends Forge {
@@ -128,6 +128,12 @@ export async function forgeRepository(
     return forgeRepositoryFor(credentials, repoUrl);
 }
 
+const PULL_PAGES: Readonly<Record<ForgeKind, string>> = {
+    gitlab: "-/merge_requests",
+    gitea: "pulls",
+    bitbucket: "pull-requests"
+};
+
 /**
  * Where a preview's pull request opens. The repository is known here only by its
  * name, so which server it is comes from the project owner's connections.
@@ -144,17 +150,21 @@ export async function pullUrls(
         const forge = forges.find((one) => name.startsWith(repositoryKey(one, "")));
         if (!forge) return null;
         const path = name.slice(repositoryKey(forge, "").length);
-        const page = forge.kind === "gitlab" ? "-/merge_requests" : "pulls";
-        return `${repositoryUrl(forge, path)}/${page}/${number}`;
+        return `${repositoryUrl(forge, path)}/${PULL_PAGES[forge.kind]}/${number}`;
     };
 }
+
+/** The name a token goes beside. Gitea wants the account's own. */
+const CLONE_NAMES: Partial<Record<ForgeKind, string>> = {
+    gitlab: "oauth2",
+    bitbucket: "x-token-auth"
+};
 
 /** Who a clone goes out as, or null for one that goes out as nobody. */
 export function forgeCloneIdentity(repository: ForgeRepository): CloneIdentity | null {
     const { forge, login } = repository;
     if (!forge.token || !login) return null;
-    // GitLab takes any name beside a personal token; Gitea wants the account's.
-    const user = forge.kind === "gitlab" ? "oauth2" : login;
+    const user = CLONE_NAMES[forge.kind] ?? login;
     const secret = Buffer.from(`${user}:${forge.token}`).toString("base64");
     return { header: `Authorization: Basic ${secret}`, as: login };
 }

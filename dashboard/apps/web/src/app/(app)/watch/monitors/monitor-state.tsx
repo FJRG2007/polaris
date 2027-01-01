@@ -39,6 +39,21 @@ export function monitorTitle(monitor: MonitorView): string {
     return `${monitor.target}${monitor.port ? `:${monitor.port}` : ""}`;
 }
 
+/** A watched job's line: what is running, late, or expected next. */
+export function expectedLine(
+    monitor: MonitorView,
+    t: ReturnType<typeof useTranslations<"watch">>,
+    when: (at: string) => string
+): string | null {
+    if (monitor.kind !== "push" || !monitor.enabled) return null;
+    if (monitor.runStartedAt) return t("monitors.check.running", { at: when(monitor.runStartedAt) });
+    if (!monitor.nextExpectedAt) return null;
+    const at = when(monitor.nextExpectedAt);
+    return monitor.overdue === "late"
+        ? t("monitors.check.late", { at })
+        : t("monitors.check.nextAt", { at });
+}
+
 export function HeartbeatBar({ beats }: { beats: readonly Beat[] }) {
     const t = useTranslations("watch");
     const up = beats.filter((beat) => beat.ok).length;

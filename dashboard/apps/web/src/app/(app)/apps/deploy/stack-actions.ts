@@ -13,6 +13,7 @@ import { setWafLogin } from "@/lib/waf-login";
 import { listHosts } from "@/lib/host-service";
 import { requirePermission } from "@/lib/session";
 import * as stack from "@/lib/deploy/stack-create";
+import { stackSourceSchema, type StackSource } from "@/lib/deploy/stack-source";
 import { failure, firstIssue, reply } from "./reply";
 import { assertScopeOwner } from "@/lib/waf-service";
 import { ensurePublicIp } from "@/lib/domain-service";
@@ -26,7 +27,6 @@ import { requireEnvironmentAccess } from "@/lib/deploy-project-access";
 import { repoChoiceRefusal, repoReaderFor } from "@/lib/deploy/repository-access";
 import { getOrCreateHostTarget, getOrCreateLocalTarget } from "@/lib/deploy-target-service";
 import {
-    MAX_STACK_BYTES,
     MAX_STACK_SERVICES,
     readStack,
     StackFileError,
@@ -35,20 +35,9 @@ import {
     type StackService
 } from "@/lib/deploy/stack-file";
 
-const sourceSchema = z.discriminatedUnion("kind", [
-    z.object({
-        kind: z.literal("repository"),
-        url: z.string().trim().max(500),
-        branch: z.string().trim().min(1).max(255),
-        /** The file in it; absent takes the one closest to the top. */
-        path: z.string().trim().max(1024).optional()
-    }),
-    z.object({ kind: z.literal("text"), text: z.string().max(MAX_STACK_BYTES) })
-]);
-
 const readSchema = z.object({
     environmentId: z.string().uuid(),
-    source: sourceSchema,
+    source: stackSourceSchema,
     values: z
         .record(z.string().max(256), z.string().max(8192))
         .refine((values) => Object.keys(values).length <= 200)
@@ -90,11 +79,9 @@ export interface StackView {
     readonly needs: StackPlan["needs"];
 }
 
-type Source = z.infer<typeof sourceSchema>;
-
 /** The file and what stands beside it, read as the person asking. */
 async function load(
-    source: Source,
+    source: StackSource,
     userId: string
 ): Promise<{ input: StackInput; path: string | null; candidates: string[] } | { error: string }> {
     if (source.kind === "text")

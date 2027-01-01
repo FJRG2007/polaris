@@ -6805,8 +6805,8 @@
             "empty": "Aún no ha escrito nada."
         },
         "share": {
-            "open": "Compartir puerto",
-            "title": "Compartir un puerto",
+            "open": "Compartir",
+            "title": "Compartir",
             "hint": "Quien tenga el enlace usa ese puerto mientras la sesión siga. Nada más de Polaris.",
             "choosePort": "Puerto",
             "port": "Puerto {port}",

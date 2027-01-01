@@ -35,17 +35,21 @@ import { prisma } from "@polaris/db";
 import { loadEnv } from "@polaris/config";
 import { continentOf, geoAllowed, lookupGeofeed, parseGeofeed, type Geofeed } from "@polaris/core";
 import { configuredRequest, readCapped } from "@/lib/safe-fetch";
-import { Reader, type CountryResponse } from "mmdb-lib";
+import { Reader, type AsnResponse, type CountryResponse } from "mmdb-lib";
 import { locateIp } from "@/lib/integrations/dymo";
 import { takeServedLookup } from "@/lib/integrations/provider-pause";
 import { getIntegrationSecret, getIntegrationState } from "@/lib/integration-service";
 import { mkdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
 
-// --- the local country database ---------------------------------------------------
+// --- the local databases ---------------------------------------------------------
+
+/** The two files DB-IP publishes that Polaris keeps: the country of an address, and
+ *  the network it belongs to (fetched only once something asks for it). */
+export type LocationFile = "country" | "asn";
 
 /** Where the copy lives, under the data folder every install already has. */
-function databasePath(): string {
-    return join(loadEnv().POLARIS_DATA_DIR, "geo", "dbip-country-lite.mmdb");
+function databasePath(kind: LocationFile): string {
+    return join(loadEnv().POLARIS_DATA_DIR, "geo", `dbip-${kind}-lite.mmdb`);
 }
 
 /** A month and a few days: DB-IP publishes at the start of each month. */
@@ -57,9 +61,9 @@ const MAX_DOWNLOAD_BYTES = 64 * 1024 * 1024;
 const DOWNLOAD_TIMEOUT_MS = 120_000;
 
 /** The file for a given month, `https://download.db-ip.com/free/dbip-country-lite-YYYY-MM.mmdb.gz`. */
-export function downloadUrl(at: Date): string {
+export function downloadUrl(at: Date, kind: LocationFile = "country"): string {
     const month = String(at.getUTCMonth() + 1).padStart(2, "0");
-    return `https://download.db-ip.com/free/dbip-country-lite-${at.getUTCFullYear()}-${month}.mmdb.gz`;
+    return `https://download.db-ip.com/free/dbip-${kind}-lite-${at.getUTCFullYear()}-${month}.mmdb.gz`;
 }
 
 /** The month before, for the first days of a month when the new file is not out yet. */
@@ -67,27 +71,9 @@ function previousMonth(at: Date): Date {
     return new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() - 1, 1));
 }
 
-let reader: Reader<CountryResponse> | null = null;
-let loadedAt = 0;
-let pending: Promise<void> | null = null;
-let failedAt = 0;
-
-/** Read a copy into memory, if there is one and it opens. */
-async function loadFromDisk(): Promise<number | null> {
-    try {
-        const path = databasePath();
-        const [buffer, info] = await Promise.all([readFile(path), stat(path)]);
-        reader = new Reader<CountryResponse>(buffer);
-        loadedAt = Date.now();
-        return info.mtimeMs;
-    } catch {
-        return null;
-    }
-}
-
-async function download(now: Date): Promise<Buffer> {
+async function download(kind: LocationFile, now: Date): Promise<Buffer> {
     for (const month of [now, previousMonth(now)]) {
-        const response = await fetch(downloadUrl(month), {
+        const response = await fetch(downloadUrl(month, kind), {
             signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
             headers: { "User-Agent": "Polaris" }
         });
@@ -102,74 +88,139 @@ async function download(now: Date): Promise<Buffer> {
     throw new Error("no geo database published for this month or the last");
 }
 
-/**
- * Fetch a fresh copy and swap it in. Written beside the old one and renamed over it,
- * so an interrupted download never leaves a half file that the next start would read.
- */
-async function refresh(): Promise<void> {
-    const raw = await download(new Date());
-    // Opening it is the check that it is a database and not an error page.
-    const fresh = new Reader<CountryResponse>(raw);
-    const path = databasePath();
-    await mkdir(join(path, ".."), { recursive: true });
-    const temp = `${path}.${process.pid}.${Date.now()}.tmp`;
-    try {
-        await writeFile(temp, raw);
-        await rename(temp, path);
-    } catch (error) {
-        await unlink(temp).catch(() => undefined);
-        throw error;
-    }
-    reader = fresh;
-    loadedAt = Date.now();
-}
+/** One of the files, held in memory and kept current. */
+class LocationDatabase<Answer extends CountryResponse | AsnResponse> {
+    public reader: Reader<Answer> | null = null;
+    private loadedAt = 0;
+    private pending: Promise<void> | null = null;
+    private failedAt = 0;
 
-/**
- * Make sure a copy is loaded and current. Never throws and never runs twice at once;
- * a failure waits an hour before the next attempt.
- */
-export function ensureGeoDatabase(): Promise<void> {
-    if (pending) return pending;
-    const now = Date.now();
-    if (reader && now - loadedAt < REFRESH_AFTER_MS) return Promise.resolve();
-    if (failedAt && now - failedAt < RETRY_AFTER_MS) return Promise.resolve();
-    pending = (async () => {
+    public constructor(private readonly kind: LocationFile) {}
+
+    /** Read a copy into memory, if there is one and it opens. */
+    private async loadFromDisk(): Promise<number | null> {
         try {
-            const written = reader ? null : await loadFromDisk();
-            const age = written === null ? (reader ? now - loadedAt : Infinity) : now - written;
-            if (age < REFRESH_AFTER_MS) {
-                // A copy from disk counts from when it was written, not from this start.
-                loadedAt = now - age;
-                return;
-            }
-            await refresh();
-            failedAt = 0;
-        } catch (error) {
-            failedAt = Date.now();
-            // An old copy stays in use, but counts as due so the next try comes after
-            // the retry wait rather than a month from now.
-            if (reader) loadedAt = failedAt - REFRESH_AFTER_MS;
-            console.error("polaris: the analytics geo database could not be fetched:", error instanceof Error ? error.message : error);
-        } finally {
-            pending = null;
+            const path = databasePath(this.kind);
+            const [buffer, info] = await Promise.all([readFile(path), stat(path)]);
+            this.reader = new Reader<Answer>(buffer);
+            this.loadedAt = Date.now();
+            return info.mtimeMs;
+        } catch {
+            return null;
         }
-    })();
-    return pending;
+    }
+
+    /**
+     * Fetch a fresh copy and swap it in. Written beside the old one and renamed over it,
+     * so an interrupted download never leaves a half file that the next start would read.
+     */
+    private async refresh(): Promise<void> {
+        const raw = await download(this.kind, new Date());
+        // Opening it is the check that it is a database and not an error page.
+        const fresh = new Reader<Answer>(raw);
+        const path = databasePath(this.kind);
+        await mkdir(join(path, ".."), { recursive: true });
+        const temp = `${path}.${process.pid}.${Date.now()}.tmp`;
+        try {
+            await writeFile(temp, raw);
+            await rename(temp, path);
+        } catch (error) {
+            await unlink(temp).catch(() => undefined);
+            throw error;
+        }
+        this.reader = fresh;
+        this.loadedAt = Date.now();
+    }
+
+    /**
+     * Make sure a copy is loaded and current. Never throws and never runs twice at once;
+     * a failure waits an hour before the next attempt.
+     */
+    public ensure(): Promise<void> {
+        if (this.pending) return this.pending;
+        const now = Date.now();
+        if (this.reader && now - this.loadedAt < REFRESH_AFTER_MS) return Promise.resolve();
+        if (this.failedAt && now - this.failedAt < RETRY_AFTER_MS) return Promise.resolve();
+        this.pending = (async () => {
+            try {
+                const written = this.reader ? null : await this.loadFromDisk();
+                const age =
+                    written === null ? (this.reader ? now - this.loadedAt : Infinity) : now - written;
+                if (age < REFRESH_AFTER_MS) {
+                    // A copy from disk counts from when it was written, not from this start.
+                    this.loadedAt = now - age;
+                    return;
+                }
+                await this.refresh();
+                this.failedAt = 0;
+            } catch (error) {
+                this.failedAt = Date.now();
+                // An old copy stays in use, but counts as due so the next try comes after
+                // the retry wait rather than a month from now.
+                if (this.reader) this.loadedAt = this.failedAt - REFRESH_AFTER_MS;
+                console.error(
+                    "polaris: the analytics geo database could not be fetched:",
+                    error instanceof Error ? error.message : error
+                );
+            } finally {
+                this.pending = null;
+            }
+        })();
+        return this.pending;
+    }
+
+    /** What the copy says about an address; null when it says nothing, or has not
+     *  arrived yet (in which case fetching it starts now). */
+    public get(ip: string): Answer | null {
+        void this.ensure();
+        try {
+            return this.reader?.get(ip) ?? null;
+        } catch {
+            // Not an address the reader can parse.
+            return null;
+        }
+    }
+
+    public reset(next: Reader<Answer> | null): void {
+        this.reader = next;
+        this.loadedAt = next ? Date.now() : 0;
+        this.pending = null;
+        this.failedAt = 0;
+    }
 }
 
-/**
- * The ISO 3166-1 alpha-2 country of an address, or null when it is private, unknown,
- * or the database has not arrived yet (in which case fetching it starts now).
- */
+const countries = new LocationDatabase<CountryResponse>("country");
+const networks = new LocationDatabase<AsnResponse>("asn");
+
+/** Make sure the country file is loaded and current. Never throws. */
+export function ensureGeoDatabase(): Promise<void> {
+    return countries.ensure();
+}
+
+/** The ISO 3166-1 alpha-2 country of an address, or null when it is private, unknown,
+ *  or the database has not arrived yet. */
 export function countryOf(ip: string | null | undefined): string | null {
     if (!ip) return null;
-    void ensureGeoDatabase();
-    if (!reader) return null;
+    const code = countries.get(ip)?.country?.iso_code;
+    return code && /^[A-Z]{2}$/.test(code) ? code : null;
+}
+
+/** The number of the network (AS) an address belongs to, or null when not known. */
+export function asnOf(ip: string | null | undefined): number | null {
+    return (ip && networks.get(ip)?.autonomous_system_number) || null;
+}
+
+/** The current copy of one of the files on disk, for handing to the edge, which has to
+ *  answer without asking Polaris. Null while there is none. */
+export async function locationFile(
+    kind: LocationFile
+): Promise<{ readonly path: string; readonly size: number; readonly mtimeMs: number } | null> {
+    await (kind === "country" ? countries : networks).ensure();
     try {
-        const code = reader.get(ip)?.country?.iso_code;
-        return code && /^[A-Z]{2}$/.test(code) ? code : null;
+        const path = databasePath(kind);
+        const { size, mtimeMs } = await stat(path);
+        return { path, size, mtimeMs };
     } catch {
-        // Not an address the reader can parse.
         return null;
     }
 }
@@ -182,15 +233,13 @@ export async function countryForAddress(ip: string | null | undefined): Promise<
 
 /** Whether a copy is loaded - the backfill waits for it rather than guessing. */
 export function geoDatabaseReady(): boolean {
-    return reader !== null;
+    return countries.reader !== null;
 }
 
 /** For tests: forget the loaded copy and any failure. */
 export function resetGeoDatabaseForTests(next: Reader<CountryResponse> | null = null): void {
-    reader = next;
-    loadedAt = next ? Date.now() : 0;
-    pending = null;
-    failedAt = 0;
+    countries.reset(next);
+    networks.reset(null);
 }
 
 // --- the full answer ---------------------------------------------------------------

@@ -31,7 +31,7 @@ const EXACT: Readonly<Record<string, Key>> = {
     "That zip file unpacks to more than any real report does.": "refusals.zipTooBig",
     "No DMARC report was found in that file.": "refusals.noReport",
     "This mail server is still being set up.": "refusals.settingUp",
-    "Connect a Cloudflare API token under Integrations to publish records from here.":
+    "Connect a DNS account under Integrations to publish records from here.":
         "refusals.connectCloudflare",
     "That domain is not on this mail server.": "refusals.domainMissing",
     "That rule is not on this mail server.": "refusals.ruleMissing",
@@ -71,7 +71,11 @@ const EXACT: Readonly<Record<string, Key>> = {
     "Polaris does not know this machine's address yet.": "refusals.noAddress",
     "The mail server is not answering on this machine.": "refusals.downHere",
     "Polaris could not reach the server the mail server runs on.": "refusals.hostUnreachable",
-    "The mail server is not answering on its server.": "refusals.downThere"
+    "The mail server is not answering on its server.": "refusals.downThere",
+    "You cannot change that project.":
+        "refusals.projectNotYours",
+    "That project already sends through another mail server. Remove it there first.":
+        "refusals.projectElsewhere"
 };
 
 /** Sentences that carry a value, by their shape. */
@@ -97,7 +101,7 @@ const SHAPED: readonly (readonly [RegExp, Key, readonly string[]])[] = [
         ["domain"]
     ],
     [
-        /^(.+) is not a zone in the Cloudflare account Polaris is connected to\.$/,
+        /^(.+) is not a domain in any DNS account Polaris is connected to\.$/,
         "refusals.notAZone",
         ["domain"]
     ],
@@ -108,6 +112,7 @@ const SHAPED: readonly (readonly [RegExp, Key, readonly string[]])[] = [
         ["domain", "count"]
     ],
     [/^(.+) is Polaris's own\. Choose another name\.$/, "refusals.reservedAddress", ["address"]],
+    [/^(.+) is not a domain of this mail server\.$/, "refusals.notItsDomain", ["domain"]],
     [/^(.+) already has a mail server here\.$/, "refusals.hostnameTaken", ["hostname"]],
     [/^The mail server did not start: (.+)$/s, "refusals.didNotStart", ["reason"]]
 ];

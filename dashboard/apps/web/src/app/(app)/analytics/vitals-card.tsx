@@ -43,7 +43,7 @@ export function VitalsCard(props: PanelProps) {
                     {t("vitals.title")}
                 </CardTitle>
             </CardHeader>
-            <CardBody className="flex flex-col gap-4 pt-0">
+            <CardBody className="flex flex-col gap-4">
                 <Failure message={error} />
                 {!report && loading ? (
                     <Rows count={3} />

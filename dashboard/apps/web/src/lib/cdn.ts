@@ -21,6 +21,7 @@
  * the dashboard's own names.
  */
 
+import { isHostedElsewhere } from "@/lib/dns/providers/zone-id";
 import { prisma } from "@polaris/db";
 import { deployZoneHosts } from "@/lib/domain-zones";
 import type { DomainOwner } from "@/lib/owner-domains";
@@ -60,7 +61,9 @@ async function cloudflareToken(): Promise<string> {
 
 async function zoneFor(token: string, hostname: string): Promise<CfZone> {
     try {
-        return await resolveZoneForHostname(token, hostname);
+        const zone = await resolveZoneForHostname(token, hostname);
+        if (!isHostedElsewhere(zone.id)) return zone;
+        throw new Error("not on Cloudflare");
     } catch {
         throw new CdnError(
             `${hostname} is not on a domain in the connected Cloudflare account. Serving through Cloudflare needs the domain's DNS on Cloudflare.`

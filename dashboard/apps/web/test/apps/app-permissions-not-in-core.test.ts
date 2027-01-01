@@ -33,7 +33,7 @@ const STILL_IN_CORE: Readonly<Record<string, readonly string[]>> = {
     // The VPN is an official app with no package of its own yet to carry a manifest.
     vpn: ["vpn.use"],
     // The mail server is part of the Mail app's package, which has no manifest catalog yet.
-    "mail-server": ["mailserver.manage"],
+    "mail-server": ["mailserver.manage", "mailserver.send"],
     // Calendar, CRM, Translate, Status pages, Games, Game servers and Places have
     // packages but no `polaris.catalog` yet; their permission prefixes are not
     // their ids (`games.`, `home.`, `status.`), which the move has to rename or alias.
