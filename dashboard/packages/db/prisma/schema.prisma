@@ -3332,6 +3332,15 @@ model RunnerPool {
     // pause | warn - whether a repository that has spent its budget stops being
     // served, or keeps being served with the overage reported on the pool.
     onExhausted         String @default("pause")
+    // low | normal - whether a runner yields to everything else on the server.
+    priority              String  @default("low")
+    // What one runner may take. Null is decided from the machine at each start.
+    cpuLimit              Int?
+    memoryLimitMb         Int?
+    // No new job starts while the server is over either threshold.
+    pauseWhenBusy         Boolean @default(true)
+    busyLoadPercent       Int     @default(80)
+    busyFreeMemoryPercent Int     @default(15)
     // When the scope was last turned into targets. A scope that names an account
     // or a group is a question for GitHub and the user directory, and asking it on
     // every pass would spend the connection's rate limit on an answer that changes

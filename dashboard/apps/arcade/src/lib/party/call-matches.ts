@@ -9,7 +9,7 @@
  * and the entry here goes the next time anybody asks for it.
  */
 
-import type { PartyKind } from "./schema";
+import type { PartyKind, Quiz } from "./schema";
 import { holdsSeat, joinByCode, matchInfo, openMatch } from "./match-store";
 
 interface CallRoom {
@@ -35,7 +35,9 @@ export type CallSeat =
 export function callSeat(
     key: string,
     kind: PartyKind,
-    person: { readonly id: string; readonly name: string; readonly locale?: string }
+    person: { readonly id: string; readonly name: string; readonly locale?: string },
+    /** The questions a quiz opens with, made only when a match is opened. */
+    quiz?: () => Quiz
 ): CallSeat {
     let room = rooms.get(key);
     // Its match ended, or is another game's under the same key
@@ -47,7 +49,7 @@ export function callSeat(
         const opened = openMatch({
             kind,
             ownerId: person.id,
-            quiz: null,
+            quiz: quiz?.() ?? null,
             locale: person.locale,
             guests: false,
             playAs: person.name
