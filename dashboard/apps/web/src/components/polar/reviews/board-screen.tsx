@@ -6,6 +6,7 @@
  * is looked at, so a board is read while it is written.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { PAGE_TITLE } from "@/lib/polar/page-column";
 import { writeClipboardText } from "@polaris/ui/clipboard";
 import Link from "next/link";
@@ -43,6 +44,7 @@ const POLL_MS = 3000;
 type Sides = { base: string | null; head: string | null };
 
 export function BoardScreen({ initial, guest = null }: { initial: BoardView; guest?: string | null }) {
+    const display = useDisplayFormat();
     const t = useTranslations("polar");
     const router = useRouter();
     const [confirm, confirmDialog] = useConfirm();
@@ -353,7 +355,7 @@ export function BoardScreen({ initial, guest = null }: { initial: BoardView; gue
                                                 ) : null}
                                             </span>
                                             <time className="text-xs text-muted-foreground" suppressHydrationWarning>
-                                                {new Date(event.createdAt).toLocaleString()}
+                                                {display.dateTime(event.createdAt)}
                                             </time>
                                         </li>
                                     );

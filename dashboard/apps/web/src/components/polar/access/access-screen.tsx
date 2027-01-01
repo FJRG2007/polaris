@@ -5,13 +5,14 @@
  * people asking for more.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { LimitDialog } from "./limit-dialog";
 import { PolicyDialog } from "./policy-dialog";
 import { useCallback, useEffect, useState } from "react";
 import type { ScopeChoice } from "@/lib/polar/rules/access";
 import { Button, Input, Select, Skeleton } from "@polaris/ui";
 import * as actions from "@/app/(app)/polar/settings/access-actions";
-import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
+import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { AccessPage, AccessScope, GroupView, LimitView, RequestView } from "@/lib/polar/company/shared";
 
 export type AccessActions = Pick<
@@ -208,12 +209,12 @@ function summary(group: GroupView, t: Words): string {
 }
 
 export function useAmount() {
+    const display = useDisplayFormat();
     const t = useTranslations("polar");
-    const locale = useLocale();
     return (metric: "usd" | "tokens", value: number) =>
         metric === "usd"
-            ? new Intl.NumberFormat(locale, { style: "currency", currency: "USD" }).format(value)
-            : t("company.tokens", { count: new Intl.NumberFormat(locale).format(Math.round(value)) });
+            ? new Intl.NumberFormat(display.numberLocale, { style: "currency", currency: "USD" }).format(value)
+            : t("company.tokens", { count: display.number(Math.round(value)) });
 }
 
 function LimitRow({
@@ -227,8 +228,8 @@ function LimitRow({
     provider: string;
     onRemove: () => void;
 }) {
+    const display = useDisplayFormat();
     const t = useTranslations("polar");
-    const locale = useLocale();
     const amount = useAmount();
     const what = limit.model || provider || t("company.allModels");
     const line = [
@@ -244,7 +245,7 @@ function LimitRow({
                 </p>
                 <p className="break-words text-xs text-muted-foreground">{line}</p>
                 {limit.metric === "usd" && limit.unpriced > 0 ? (
-                    <p className="text-xs text-warning-ink">{t("company.unpriced", { count: new Intl.NumberFormat(locale).format(limit.unpriced) })}</p>
+                    <p className="text-xs text-warning-ink">{t("company.unpriced", { count: display.number(limit.unpriced) })}</p>
                 ) : null}
             </div>
             <Button variant="ghost" size="sm" className="shrink-0" onClick={onRemove}>

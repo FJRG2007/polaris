@@ -6,6 +6,7 @@
  * answer cited opens over it.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { PAGE_TITLE } from "@/lib/polar/page-column";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -52,6 +53,7 @@ const size = (bytes: number) =>
     bytes < 1024 ? `${bytes} B` : bytes < 1_048_576 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1_048_576).toFixed(1)} MB`;
 
 export function KnowledgePage({ id, passage }: { id: string; passage: string | null }) {
+    const display = useDisplayFormat();
     const t = useTranslations("polar");
     const router = useRouter();
     const [state, setState] = useState<Held | null>(held.get(id) ?? null);
@@ -267,7 +269,7 @@ export function KnowledgePage({ id, passage }: { id: string; passage: string | n
                                         t(`knowledge.kinds.${row.kind}`),
                                         row.bytes ? size(row.bytes) : null,
                                         row.readAt
-                                            ? t("knowledge.readAt", { when: new Date(row.readAt).toLocaleString() })
+                                            ? t("knowledge.readAt", { when: display.dateTime(row.readAt) })
                                             : null
                                     ]
                                         .filter(Boolean)

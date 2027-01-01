@@ -8,6 +8,7 @@
  * kept for the visit and drawn at once, then asked again in the background.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import type { ReactNode } from "react";
 import { runAction } from "@/lib/run-action";
 import { useCallback, useEffect, useState } from "react";
@@ -59,6 +60,7 @@ function Fact({ label, value, title }: { label: string; value: string; title?: s
 }
 
 export function ProviderRows({ entryId }: { entryId: string }) {
+    const display = useDisplayFormat();
     const t = useTranslations("modelMarket");
     const locale = useLocale();
     const [rows, setRows] = useState<ModelProviderRow[] | null>(() => seen.get(entryId) ?? null);
@@ -158,7 +160,7 @@ export function ProviderRows({ entryId }: { entryId: string }) {
                                     title={
                                         row.contextTokens === null
                                             ? unknown
-                                            : row.contextTokens.toLocaleString(locale)
+                                            : display.number(row.contextTokens)
                                     }
                                 />
                                 <Fact
@@ -167,7 +169,7 @@ export function ProviderRows({ entryId }: { entryId: string }) {
                                     title={
                                         row.maxOutputTokens === null
                                             ? unknown
-                                            : row.maxOutputTokens.toLocaleString(locale)
+                                            : display.number(row.maxOutputTokens)
                                     }
                                 />
                             </dl>

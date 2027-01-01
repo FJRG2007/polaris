@@ -6,6 +6,7 @@
  * models' specs side by side.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { z } from "zod";
 import { ArrowUp } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -47,22 +48,22 @@ export function ColumnFigures({
     /** A blind comparison: a price would name the model. */
     hideCost: boolean;
 }) {
+    const display = useDisplayFormat();
     const t = useTranslations("polar");
-    const locale = useLocale();
     const figures = answerFigures(metadata);
     const parts = [
         milliseconds === null
             ? null
             : t("compareMore.seconds", {
-                  seconds: (milliseconds / 1000).toLocaleString(locale, {
+                  seconds: (milliseconds / 1000).toLocaleString(display.numberLocale, {
                       maximumFractionDigits: 1
                   })
               }),
         figures
-            ? t("compareMore.tokens", { count: figures.outputTokens.toLocaleString(locale) })
+            ? t("compareMore.tokens", { count: display.number(figures.outputTokens) })
             : null,
         !hideCost && figures && figures.costUsd !== null
-            ? new Intl.NumberFormat(locale, {
+            ? new Intl.NumberFormat(display.numberLocale, {
                   style: "currency",
                   currency: "USD",
                   maximumSignificantDigits: 2

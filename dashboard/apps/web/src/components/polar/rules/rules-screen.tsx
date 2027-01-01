@@ -5,6 +5,7 @@
  * try text against it, and each rule's history.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { RuleLog } from "./rule-log";
 import { RuleTry } from "./rule-try";
 import { RuleEditor } from "./rule-editor";
@@ -54,6 +55,7 @@ function rewriteOf({ name, definition: { who, providers, models } }: Rule): Rule
 const keyOf = (scope: ScopeChoice) => `${scope.level}:${scope.ownerId}`;
 
 export function RulesScreen({ scopes, readOnly }: { scopes: ScopeChoice[]; readOnly: boolean }) {
+    const display = useDisplayFormat();
     const t = useTranslations("polar");
     const [chosen, setChosen] = useState(keyOf(scopes[0]!));
     const choice = scopes.find((entry) => keyOf(entry) === chosen) ?? scopes[0]!;
@@ -475,7 +477,7 @@ export function RulesScreen({ scopes, readOnly }: { scopes: ScopeChoice[]; readO
                                         </span>
                                         <span className="block truncate text-[0.6875rem] text-foreground-subtle">
                                             {entry.changedBy || t("rules.history.someone")} ·{" "}
-                                            {new Date(entry.changedAt).toLocaleString()}
+                                            {display.dateTime(entry.changedAt)}
                                         </span>
                                     </span>
                                     {entry.version === history.version ? (

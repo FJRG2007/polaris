@@ -2,6 +2,7 @@
 
 /** What matched, newest first, a page at a time. */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ACTIONS, type Rule } from "@/lib/polar/rules/schema";
 import type { MatchView } from "@/lib/polar/rules/matches";
@@ -39,6 +40,7 @@ export function RuleLog({
     rules: Rule[];
     retentionDays: number;
 }) {
+    const display = useDisplayFormat();
     const t = useTranslations("polar");
     const [ruleId, setRuleId] = useState("");
     const [action, setAction] = useState("");
@@ -132,7 +134,7 @@ export function RuleLog({
                             </div>
                             <p className="min-w-0 break-words text-[0.6875rem] text-foreground-subtle">
                                 {[
-                                    new Date(row.at).toLocaleString(),
+                                    display.dateTime(row.at),
                                     row.person,
                                     t(`rules.phases.${row.phase}` as never),
                                     [row.provider, row.model].filter(Boolean).join("/"),

@@ -6,10 +6,11 @@
  * when no limit holds the person.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { z } from "zod";
 import { Button, cn } from "@polaris/ui";
 import { useEffect, useState } from "react";
-import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
+import { useTranslations } from "@/components/i18n/i18n-provider";
 
 const limitsSchema = z.object({
     limits: z.array(
@@ -52,14 +53,14 @@ export function LimitsLeft({ className, initial }: { className?: string; initial
 }
 
 function Line({ limit }: { limit: LimitLine }) {
+    const display = useDisplayFormat();
     const t = useTranslations("polar");
-    const locale = useLocale();
-    const number = new Intl.NumberFormat(locale);
+    const number = new Intl.NumberFormat(display.numberLocale);
     const [asked, setAsked] = useState<"no" | "sending" | "yes" | "failed">("no");
     const left = Math.max(0, limit.amount - limit.used);
     const amount =
         limit.metric === "usd"
-            ? new Intl.NumberFormat(locale, { style: "currency", currency: "USD" }).format(left)
+            ? new Intl.NumberFormat(display.numberLocale, { style: "currency", currency: "USD" }).format(left)
             : t("company.tokens", { count: number.format(Math.round(left)) });
     const what = limit.model || limit.provider || t("company.allModels");
     const ask = async () => {

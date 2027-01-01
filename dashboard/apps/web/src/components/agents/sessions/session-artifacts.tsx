@@ -10,6 +10,7 @@
  * own `sandbox` is the second lock, not the only one.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import * as ui from "@polaris/ui";
 import { formatBytes } from "@polaris/core";
 import { framedUrl } from "@/lib/agents/artifacts/artifact-files";
@@ -241,6 +242,7 @@ export function ArtifactViewer({
     source: ArtifactSource;
     shareable?: boolean;
 }) {
+    const display = useDisplayFormat();
     const t = useTranslations("polar");
     const [version, setVersion] = useState(artifact.version);
     const [sharing, setSharing] = useState(false);
@@ -262,7 +264,7 @@ export function ArtifactViewer({
                             value: String(entry.version),
                             label: t("code.artifacts.versionLabel", {
                                 version: entry.version,
-                                when: new Date(entry.createdAt).toLocaleString()
+                                when: display.dateTime(entry.createdAt)
                             })
                         }))}
                     />

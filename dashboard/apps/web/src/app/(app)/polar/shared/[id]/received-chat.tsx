@@ -6,6 +6,7 @@
  * with you.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { PAGE_COLUMN, PAGE_TITLE } from "@/lib/polar/page-column";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -16,11 +17,12 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { SharedMessages } from "@/components/polar/shared-transcript";
 
 export function ReceivedChat({ id, thread }: { id: string; thread: ReceivedPolarThread }) {
+    const display = useDisplayFormat();
     const t = useTranslations("polar");
     const toast = useToast();
     const router = useRouter();
     const [working, setWorking] = useState(false);
-    const date = new Date(thread.sharedAt).toLocaleDateString(undefined, { dateStyle: "medium" });
+    const date = display.date(thread.sharedAt);
 
     const carryOn = async () => {
         setWorking(true);

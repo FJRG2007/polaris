@@ -5,11 +5,12 @@
  * and carrying the session on in several copies.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import * as ui from "@polaris/ui";
 import * as core from "@polaris/core";
 import { useCallback, useEffect, useState } from "react";
 import { Copy, RotateCcw, Save, Trash2 } from "lucide-react";
-import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
+import { useTranslations } from "@/components/i18n/i18n-provider";
 import { MACHINE_PATH, useMachineAction } from "./machine-section";
 import type { SavedMachineView } from "@/lib/agents/machine/saved";
 import { postLifecycle, readLifecycle } from "@/components/polar/session-lifecycle/lifecycle-client";
@@ -41,8 +42,8 @@ export function SavedMachines({ sessionId }: { sessionId: string }) {
 }
 
 function SavedList({ sessionId }: { sessionId: string }) {
+    const display = useDisplayFormat();
     const t = useTranslations("polar");
-    const locale = useLocale();
     const toast = ui.useToast();
     const [list, setList] = useState<SavedMachineView[] | null>(null);
     const [error, setError] = useState("");
@@ -132,7 +133,7 @@ function SavedList({ sessionId }: { sessionId: string }) {
                                     {entry.ready
                                         ? [
                                               entry.sizeBytes === null ? null : core.formatBytes(entry.sizeBytes),
-                                              new Date(entry.createdAt).toLocaleDateString(locale)
+                                              display.date(entry.createdAt)
                                           ]
                                               .filter(Boolean)
                                               .join(" - ")

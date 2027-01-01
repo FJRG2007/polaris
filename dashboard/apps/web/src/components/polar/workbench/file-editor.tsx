@@ -7,6 +7,7 @@
  * reader chooses.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import * as ui from "@polaris/ui";
 import dynamic from "next/dynamic";
 import { runAction } from "@/lib/run-action";
@@ -15,7 +16,7 @@ import { useStoredSwitch } from "@/components/polar/stored-switch";
 import * as drafts from "@/lib/polar/workbench/file-drafts";
 import type { FileAnswer } from "@/lib/agents/session-files";
 import type { CodeSelection } from "@/components/code-editor";
-import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
+import { useTranslations } from "@/components/i18n/i18n-provider";
 import { PaneActions, pickForSession, usePolarPane } from "./pane";
 import { SymbolResults, TrailButtons, useSymbolJumps, type LookUp } from "./symbol-lookup";
 import { DownloadFile, FilePreview } from "./file-view";
@@ -98,8 +99,8 @@ export function FileEditor({
     /** Changes when the agent wrote something. */
     stamp: string;
 }) {
+    const display = useDisplayFormat();
     const t = useTranslations("polar");
-    const locale = useLocale();
     const pane = usePolarPane();
     const visible = pane?.visible ?? true;
     const toast = ui.useToast();
@@ -495,7 +496,7 @@ export function FileEditor({
                     className="shrink-0 border-b border-border px-3 py-1 text-xs text-muted-foreground"
                 >
                     {who.commit
-                        ? `${who.commit} - ${who.author} - ${new Date(who.at * 1000).toLocaleDateString(locale)} - ${who.summary}`
+                        ? `${who.commit} - ${who.author} - ${display.date(who.at * 1000)} - ${who.summary}`
                         : t("bench.blame.now")}
                 </p>
             ) : null}

@@ -190,6 +190,7 @@ function Report({
     report: PolarUsageReport;
     providers: ModelSelectorProvider[] | null;
 }) {
+    const display = useDisplayFormat();
     const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("polar");
     const locale = useLocale();
@@ -256,11 +257,11 @@ function Report({
             ? [
                   {
                       label: t("gatewayKeys.analytics.failures"),
-                      value: insights.failures.toLocaleString(locale)
+                      value: display.number(insights.failures)
                   },
                   {
                       label: t("gatewayKeys.analytics.cacheHits"),
-                      value: insights.cacheHits.toLocaleString(locale)
+                      value: display.number(insights.cacheHits)
                   },
                   {
                       label: t("gatewayKeys.analytics.avgAnswer"),
@@ -654,6 +655,7 @@ function ProvidersTable({
     report: PolarUsageReport;
     providers: ModelSelectorProvider[] | null;
 }) {
+    const display = useDisplayFormat();
     const t = useTranslations("polar");
     const locale = useLocale();
     const rows = report.insights?.providers ?? [];
@@ -697,7 +699,7 @@ function ProvidersTable({
                                             </span>
                                         </span>
                                     </td>
-                                    <td className={TD}>{row.answers.toLocaleString(locale)}</td>
+                                    <td className={TD}>{display.number(row.answers)}</td>
                                     <td
                                         className={cn(
                                             TD,
@@ -706,7 +708,7 @@ function ProvidersTable({
                                                 : "text-muted-foreground"
                                         )}
                                     >
-                                        {row.failures.toLocaleString(locale)}
+                                        {display.number(row.failures)}
                                     </td>
                                     <td className={TD}>{percent(row.successRate, locale)}</td>
                                     <td className={TD}>{tokens(row.inputTokens)}</td>
@@ -726,6 +728,7 @@ function ProvidersTable({
 
 /** Per key: which of the stored keys answered, and what each spent. */
 function KeysTable({ report }: { report: PolarUsageReport }) {
+    const display = useDisplayFormat();
     const t = useTranslations("polar");
     const locale = useLocale();
     const rows = report.insights?.keys ?? [];
@@ -774,7 +777,7 @@ function KeysTable({ report }: { report: PolarUsageReport }) {
                                         ) : null}
                                     </span>
                                 </td>
-                                <td className={TD}>{row.answers.toLocaleString(locale)}</td>
+                                <td className={TD}>{display.number(row.answers)}</td>
                                 <td className={TD}>{tokens(row.inputTokens)}</td>
                                 <td className={TD}>{tokens(row.outputTokens)}</td>
                                 <td className={TD}>{formatUsd(row.costUsd, locale)}</td>
@@ -792,6 +795,7 @@ function KeysTable({ report }: { report: PolarUsageReport }) {
 
 /** The deployment's report only: who spent the most in the period. */
 function PeopleTable({ report }: { report: PolarUsageReport }) {
+    const display = useDisplayFormat();
     const t = useTranslations("polar");
     const locale = useLocale();
     const rows = report.insights?.people ?? [];
@@ -821,7 +825,7 @@ function PeopleTable({ report }: { report: PolarUsageReport }) {
                                         {row.name ?? t("gatewayKeys.analytics.removedPerson")}
                                     </span>
                                 </td>
-                                <td className={TD}>{row.answers.toLocaleString(locale)}</td>
+                                <td className={TD}>{display.number(row.answers)}</td>
                                 <td className={TD}>{formatTokens(row.tokens, locale)}</td>
                                 <td className={TD}>{formatUsd(row.costUsd, locale)}</td>
                             </tr>

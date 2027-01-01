@@ -479,6 +479,7 @@ export function WeatherCard({ view }: { view: visuals.WeatherView }) {
 const TICK_MS = 15_000;
 
 export function TimeCard({ view }: { view: visuals.TimeView }) {
+    const display = useDisplayFormat();
     const t = useTranslations("polar");
     const locale = useLocale();
     const live = !view.at;
@@ -505,7 +506,8 @@ export function TimeCard({ view }: { view: visuals.TimeView }) {
                 const time = new Intl.DateTimeFormat(locale, {
                     timeZone: place.zone,
                     hour: "numeric",
-                    minute: "2-digit"
+                    minute: "2-digit",
+                    hour12: display.preferences.clock === "12h"
                 }).format(instant);
                 const date = new Intl.DateTimeFormat(locale, {
                     timeZone: place.zone,
