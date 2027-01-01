@@ -94,6 +94,9 @@ export const EVIDENCE_CHANGE_ACTIONS: Readonly<Record<EvidenceArea, readonly str
         "deploy.variable.remove",
         "deploy.variable.delete",
         "runner.secret.set",
+        "runner.backend.save",
+        "runner.backend.remove",
+        "runner.pool.group",
         "runner.secret.delete"
     ],
     tls: [

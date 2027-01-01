@@ -20,6 +20,8 @@
  */
 
 import { z } from "zod";
+import { recordSighting } from "@/lib/runners/backends/sightings";
+import { recordHostedJob } from "@/lib/runners/backends/hosted-jobs";
 import { recordWorkflowJob } from "@/lib/runners/runner-demand";
 import { enforcePullEvent } from "@/lib/rules/enforce";
 import { handleAgentWebhook } from "@/lib/agents/agent-webhook";
@@ -74,7 +76,20 @@ function changedPaths(payload: PushPayload): string[] {
 interface WorkflowJobPayload {
     action?: string;
     repository?: { full_name?: string };
-    workflow_job?: { labels?: string[] };
+    workflow_job?: {
+        labels?: string[];
+        runner_name?: string | null;
+        workflow_name?: string | null;
+        name?: string;
+        run_id?: number;
+        head_branch?: string | null;
+        head_sha?: string | null;
+        id?: number;
+        conclusion?: string | null;
+        created_at?: string;
+        started_at?: string;
+        completed_at?: string;
+    };
 }
 
 /** How long a commit's check events are gathered before its checks are read. */
@@ -210,6 +225,18 @@ export async function POST(request: Request): Promise<Response> {
             repoFullName,
             labels: payload.workflow_job?.labels ?? []
         });
+        const job = payload.workflow_job;
+        if (typeof job?.runner_name === "string" && job.runner_name) {
+            await recordSighting({
+                runnerName: job.runner_name,
+                workflow: job.workflow_name ?? null,
+                jobName: job.name ?? null,
+                runId: String(job.run_id ?? ""),
+                ref: job.head_branch ?? null,
+                sha: job.head_sha ?? null
+            });
+        }
+        if (job) await recordHostedJob(payload.action, repoFullName, job);
         return Response.json({ pools: moved });
     }
 

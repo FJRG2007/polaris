@@ -10,10 +10,11 @@
 import { prisma } from "@polaris/db";
 import { PICK_FILES } from "./pick-files";
 import { parseLabels } from "./runner-labels";
+import { hostedNext } from "./backends/hosted-state";
 import { runnerApiToken } from "@/lib/github-runners";
 import { createPullRequest } from "@/lib/github-service";
 import { adoptWorkflow, planWorkflow, type WorkflowPlan } from "./adopt-workflow";
-import {
+import { CI_BACKEND_CONCURRENT_MOST,
     CI_LABEL,
     CI_LEASE_SECONDS,
     CI_VARIABLE,
@@ -39,6 +40,8 @@ export interface CiRepo {
     readonly up: boolean;
     readonly free: number;
     readonly waiting: number;
+    /** The pool's group puts GitHub's machines next. */
+    readonly hosted: boolean;
 }
 
 export async function listCiRepos(ownerId?: string): Promise<CiRepo[]> {
@@ -54,7 +57,9 @@ export async function listCiRepos(ownerId?: string): Promise<CiRepo[]> {
         const label = parseLabels(pool.labels).find((entry) => CI_LABEL.test(entry));
         if (!label) continue;
         const up = pool.enabled && pool.error === null;
-        const free = up ? Math.max(0, pool.maxConcurrent - pool.jobs.filter((job) => job.state === "busy").length) : 0;
+        // A grouped pool has its members' room as well as its machine's.
+        const room = pool.backendGroupId ? CI_BACKEND_CONCURRENT_MOST : pool.maxConcurrent;
+        const free = up ? Math.max(0, room - pool.jobs.filter((job) => job.state === "busy").length) : 0;
         for (const target of pool.targets) {
             if (!target.repo) continue;
             const held = found.get(target.key);
@@ -74,7 +79,8 @@ export async function listCiRepos(ownerId?: string): Promise<CiRepo[]> {
                 vmLabel,
                 up: serving,
                 free,
-                waiting: target.queued
+                waiting: target.queued,
+                hosted: Boolean(pool.backendGroupId) && hostedNext(target.key)
             });
         }
     }
@@ -145,8 +151,18 @@ export function leased(choice: CiChoice, repo: CiRepo, now: number): CiChoice {
         vm: repo.vmLabel ?? undefined,
         until: repo.up ? Math.floor(now / 1000) + CI_LEASE_SECONDS : 0,
         free: repo.free,
-        waiting: repo.waiting
+        waiting: repo.waiting,
+        hosted: repo.hosted
     };
+}
+
+/** Tell one repository at once that its group's next choice changed, rather than
+ *  at the next renewal. */
+export async function publishHosted(key: string): Promise<void> {
+    const repo = (await listCiRepos()).find((entry) => entry.key === key);
+    if (!repo) return;
+    const { choice } = await readCiChoice(repo);
+    if (choice && choice.mode !== "github") await writeCiChoice(repo, leased(choice, repo, Date.now()));
 }
 
 let renewedAt = 0;

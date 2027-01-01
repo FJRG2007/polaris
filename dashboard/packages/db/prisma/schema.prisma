@@ -550,6 +550,8 @@ model User {
     reviewBoards          ReviewBoard[]
     reviewBoardViews      ReviewBoardView[]
     reviewBoardPreference ReviewBoardPreference?
+    ciBackends      CiBackend[]
+    ciBackendGroups CiBackendGroup[]
 
     arcadeResults      ArcadeMatchResult[]
     arcadeProgress     ArcadeGameProgress[]
@@ -3281,6 +3283,57 @@ model Enrollment {
 // registered just-in-time and de-registers itself after one job: a runner that
 // outlives its job keeps a credential on disk and carries one workflow's leftovers
 // into the next, which is the failure this whole design exists to avoid.
+// One account at a CI provider that Polaris can boot a one-job runner on. The
+// API token stays on the linked account (UserConnection); this holds how to drive
+// the provider and how much of it may be spent.
+model CiBackend {
+    id           String @id @default(uuid(7)) @db.Uuid
+    ownerId      String @db.Uuid
+    connectionId String @unique @db.Uuid
+    provider     String
+    config       Json
+    // The key each runner's start script is encrypted to. The provider holds a
+    // copy as a masked secret, so what travels through its API is ciphertext.
+    // Null on a GitHub entry, which boots nothing and so holds no key.
+    encryptedKey   Bytes?
+    keyNonce       Bytes?
+    keyKeyId       String?
+    monthlyMinutes Int?
+    // Set once setup has succeeded; a backend without it takes no job.
+    readyAt        DateTime?
+    cooldownUntil  DateTime?
+    // credentials | quota | rate | outage | start | setup
+    lastFailure    String?
+    createdAt      DateTime  @default(now())
+    updatedAt      DateTime  @updatedAt
+
+    owner      User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+    connection UserConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+    jobs       RunnerJob[]
+
+    @@index([ownerId])
+}
+
+// An ordered list of places a queued job may run. Members are the pool's own
+// machine and provider accounts.
+model CiBackendGroup {
+    id      String @id @default(uuid(7)) @db.Uuid
+    ownerId String @db.Uuid
+    name    String
+    // fallback | rotation | balance
+    mode    String @default("fallback")
+    members Json
+    // Jobs placed so far, which is what rotation turns on.
+    turn      Int      @default(0)
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    owner User         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+    pools RunnerPool[]
+
+    @@index([ownerId])
+}
+
 model RunnerPool {
     id            String   @id @default(uuid(7)) @db.Uuid
     ownerId       String   @db.Uuid
@@ -3322,6 +3375,9 @@ model RunnerPool {
     // only given an empty directory on the machine itself.
     isolation     String
     enabled       Boolean  @default(true)
+    // Where else a queued job may run besides this pool's machine. Null is this
+    // machine only; with a group the pool starts a runner per queued job.
+    backendGroupId String? @db.Uuid
     // Why the pool last failed to keep its runners up, shown on the pool rather
     // than left in a log the operator has no reason to open.
     error         String?
@@ -3336,6 +3392,7 @@ model RunnerPool {
     repos   RunnerRepoConfig[]
     agentRepos AgentRepo[]
     agentDefaults AgentDefaults[]
+    backendGroup CiBackendGroup? @relation(fields: [backendGroupId], references: [id], onDelete: SetNull)
 
     @@index([ownerId])
     @@index([hostId])
@@ -3526,6 +3583,7 @@ model UserConnection {
     // One outside account cannot be claimed by two Polaris users.
     @@unique([provider, accountId])
     @@index([userId, provider])
+    ciBackend CiBackend?
 }
 
 // One ephemeral runner: registered, started, given a single job, gone.
@@ -3559,6 +3617,11 @@ model RunnerJob {
     // How to find the runner again on the machine: the container name, or the pid
     // of the detached process. Advisory - liveness is probed, never assumed.
     handle         String?
+    // Set when the runner was booted at a CI provider instead of the pool's
+    // machine: which account, the provider's id for the run, and its page.
+    backendId      String?   @db.Uuid
+    externalId     String?
+    externalUrl    String?
     error          String?
     // What the job turned out to be, recorded on the machine by the guard hook and
     // read back when the runner is reaped. It cannot be asked for afterwards: an
@@ -3590,6 +3653,9 @@ model RunnerJob {
     // pool and per target, so the window is part of the index rather than a scan
     // over everything the pool has ever run.
     @@index([poolId, targetOwner, startedAt])
+    backend CiBackend? @relation(fields: [backendId], references: [id], onDelete: SetNull)
+
+    @@index([backendId, startedAt])
 }
 
 model StorageMount {

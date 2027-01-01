@@ -156,3 +156,26 @@ test("no workflow can send a fork's pull request to a self-hosted runner", () =>
         assert.ok(!/["']?(?:runner|os)["']?\s*:\s*["']?(self-hosted|polaris)/.test(text), name);
     }
 });
+
+test("a group that puts GitHub next keeps a run there until GitHub starves it", async () => {
+    const raw = JSON.stringify({ label: "polaris", mode: "primary", hosted: true, until: 2_000_000_000 });
+    const run = (jobs) =>
+        pick({
+            raw,
+            workflow: "ci.yml",
+            context: { event: "workflow_dispatch", ref: "refs/heads/main", repository: "a/b", payload: {} },
+            attempt: 1,
+            runnerName: "gh-1",
+            listJobs: async () => jobs,
+            queuedRuns: async () => 0,
+            now: 1_000_000_000_000
+        });
+    assert.equal(await run([]), "");
+    const starved = {
+        status: "in_progress",
+        runner_name: "gh-1",
+        created_at: "2026-01-01T00:00:00Z",
+        started_at: "2026-01-01T00:11:00Z"
+    };
+    assert.equal(await run([starved]), "polaris");
+});

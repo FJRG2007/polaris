@@ -41,6 +41,7 @@ import { syncPoolTargets } from "./runner-targets";
 import { secretsForTarget } from "./runner-secrets";
 import { poolUsage, usageFor } from "./runner-usage";
 import { resolveRunnerRelease, runnerPlatform } from "./runner-release";
+import { IDLE_DEADLINE_MS, placeGroupedJobs, settleRemoteRunners } from "./backends/dispatcher";
 import { describeDropped, markServed, refreshDemand } from "./runner-demand";
 import { openRunnerMachine, poolServerId, type RunnerMachine } from "./runner-machine";
 import { policiesForPool, policyFor, refreshRepoSafety, visibilityOf } from "./runner-repo-config";
@@ -125,6 +126,11 @@ function storedTarget(target: StoredTarget): RunnerTarget {
  */
 async function reconcilePool(pool: PoolRow): Promise<string | null> {
     const { targets, dropped, note } = await syncPoolTargets(pool);
+    // Runners booted at a CI provider have nothing on this machine, so they are
+    // followed apart and left out of everything below.
+    await settleRemoteRunners(pool.jobs, new Set(targets.map((target) => target.key)));
+    pool = { ...pool, jobs: pool.jobs.filter((job) => !job.backendId) };
+    if (pool.backendGroupId && targets.length > 0) return reconcileGrouped(pool, targets, note);
     if (targets.length === 0) {
         // Nothing to serve. Anything still running belongs to a repository that has
         // left, and is stood down below by the same path as any other departure.
@@ -224,6 +230,58 @@ async function reconcilePool(pool: PoolRow): Promise<string | null> {
         return note ?? describeDropped(dropped) ?? overBudgetNote(blocked);
     } finally {
         machine.close();
+    }
+}
+
+/**
+ * A pool with a group: runners are started per queued job, on whichever member
+ * the group picks. The machine is opened only when it is needed, so its being off
+ * leaves the other members working.
+ */
+async function reconcileGrouped(
+    pool: PoolRow,
+    targets: readonly StoredTarget[],
+    note: string | null
+): Promise<string | null> {
+    await refreshRepoSafety(targets);
+    const blocked = await applyBudgets(pool, targets);
+    let machine: RunnerMachine | null = null;
+    let prepared: PreparedMachine | null = null;
+    const open = async () => (machine ??= await openRunnerMachine(poolServerId(pool.hostId), pool.ownerId));
+    try {
+        const placed = await placeGroupedJobs(pool, targets, blocked, {
+            settle: async () => {
+                if (pool.jobs.length === 0) return 0;
+                const registered = await listRegistrations(pool.jobs);
+                const alive: JobRow[] = [];
+                for (const job of pool.jobs) {
+                    const host = await open();
+                    const over = await overCap(host, job);
+                    if (over) {
+                        await standDown(host, job, over);
+                        continue;
+                    }
+                    const key = targetKey(job.targetOwner, job.targetRepo);
+                    const still = await settleJob(host, jobTarget(job), job, registered.get(key)?.get(job.name));
+                    if (!still) continue;
+                    // Started for a job that another member or GitHub then took.
+                    const stale = Date.now() - job.startedAt.getTime() > IDLE_DEADLINE_MS;
+                    if (job.state === "idle" && !job.busyAt && stale) await standDown(host, job, null);
+                    else alive.push(job);
+                }
+                return alive.length;
+            },
+            start: async (target) => {
+                const host = await open();
+                prepared ??= await prepareMachine(host, pool);
+                await startRunner(host, pool, target, prepared);
+            }
+        });
+        const host = machine as RunnerMachine | null;
+        if (host) await host.sweep(await liveRunnerNames(pool.hostId));
+        return placed ?? note ?? overBudgetNote(blocked);
+    } finally {
+        (machine as RunnerMachine | null)?.close();
     }
 }
 

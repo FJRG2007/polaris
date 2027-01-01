@@ -224,7 +224,7 @@ beforeEach(() => {
 
 describe("how many accounts one person may link", () => {
     it("allows one of each provider when the operator has set nothing", async () => {
-        expect(await connectionLimit("github")).toBe(1);
+        expect(await connectionLimit("github")).toBe(Number.MAX_SAFE_INTEGER);
         expect(await connectionLimit("google")).toBe(1);
     });
 
@@ -236,10 +236,11 @@ describe("how many accounts one person may link", () => {
 
     it("falls back to the default rather than trusting an unreadable setting", async () => {
         settings.set("connections.github.limit", "not a number");
-        expect(await connectionLimit("github")).toBe(1);
+        expect(await connectionLimit("github")).toBe(Number.MAX_SAFE_INTEGER);
     });
 
-    it("refuses a second account at the default limit", async () => {
+    it("refuses a second account at a limit of one", async () => {
+        settings.set("connections.github.limit", "1");
         await saveConnection("ana", account("1", "ana"));
         await expect(saveConnection("ana", account("2", "ana-work"))).rejects.toBeInstanceOf(
             ConnectionLimitError

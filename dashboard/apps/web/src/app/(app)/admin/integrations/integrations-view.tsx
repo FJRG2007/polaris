@@ -11,6 +11,7 @@
  * and nothing to name it. They are a list of keys now, on their own screen.
  */
 
+import { UNLIMITED_ACCOUNTS } from "@polaris/core";
 import { settingType, useOptimisticToggle } from "@polaris/ui";
 import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
@@ -632,7 +633,9 @@ function GoogleApiRow({ api }: { api: GoogleApiHealth }) {
 function AccountLimitField({ slug, current }: { slug: string; current: number }) {
     const t = useTranslations("admin");
 
-    const [value, setValue] = useState(String(current));
+    // Empty is no limit, which is what a provider without one shows.
+    const shown = (limit: number) => (limit >= UNLIMITED_ACCOUNTS ? "" : String(limit));
+    const [value, setValue] = useState(shown(current));
     const [saved, setSaved] = useState(current);
     const [error, setError] = useState<string | null>(null);
     const [pending, startTransition] = useTransition();
@@ -640,7 +643,7 @@ function AccountLimitField({ slug, current }: { slug: string; current: number })
     function commit() {
         const parsed = Number.parseInt(value, 10);
         if (!Number.isFinite(parsed) || parsed < 0) {
-            setValue(String(saved));
+            setValue(shown(saved));
             return;
         }
         if (parsed === saved) return;
@@ -653,7 +656,7 @@ function AccountLimitField({ slug, current }: { slug: string; current: number })
             if (!result) return;
             if (result.error) {
                 setError(result.error);
-                setValue(String(saved));
+                setValue(shown(saved));
                 return;
             }
             setSaved(parsed);

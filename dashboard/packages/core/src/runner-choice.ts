@@ -35,7 +35,10 @@ export const ciChoiceSchema = z.object({
     /** Unix seconds until which the runners count as up. */
     until: z.number().int().min(0).default(0),
     free: z.number().int().min(0).default(0),
-    waiting: z.number().int().min(0).default(0)
+    waiting: z.number().int().min(0).default(0),
+    /** The pool's group puts GitHub's machines next, so the pick step stays on
+     *  them unless GitHub is starving the run. */
+    hosted: z.boolean().default(false)
 });
 
 export type CiChoice = z.infer<typeof ciChoiceSchema>;

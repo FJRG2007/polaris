@@ -3169,6 +3169,13 @@ export const APP_SUBAPPS: AppSubapp[] = [
                 ]
             },
             {
+                label: "CI providers", // i18n-ignore
+                href: "/apps/runners/providers",
+                needs: "system.manage",
+                icon: Cloud,
+                keywords: ["circleci", "buildkite", "groundbox", "fallback", "rotation", "groups", "minutes"]
+            },
+            {
                 label: "Runs", // i18n-ignore
                 href: "/apps/runners/runs",
                 needs: "system.manage",

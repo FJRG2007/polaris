@@ -74,6 +74,9 @@ describe("arranging the list", () => {
             "gitea",
             "bitbucket",
             "railway",
+            "circleci",
+            "buildkite",
+            "groundbox",
             "aws"
         ]);
     });
