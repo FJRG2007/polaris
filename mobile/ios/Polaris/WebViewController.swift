@@ -68,6 +68,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         window.polarisMobile = Object.freeze({
             platform: function () { return "ios"; },
             version: function () { return "\(version)"; },
+            watchName: function () { return "\(WatchLink.shared.name)"; },
+            pairWatch: function (code) { window.webkit.messageHandlers.polarisMobile.postMessage({ pairWatch: String(code) }); },
             changeServer: function () { window.webkit.messageHandlers.polarisMobile.postMessage("changeServer"); },
             appSettings: function () { return window.__polarisMobileSettings || \(Self.jsString(Self.appSettingsJSON())); },
             appSettingsAction: function (action) {
@@ -320,6 +322,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         failure.isHidden = true
         // Signed in by now, or still: the Polaris learns which phone to ring for this account.
         IncomingCalls.shared.register(with: host)
+        Approvals.shared.register(with: host)
     }
 
     private func scheduleRetry() {
@@ -420,6 +423,11 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         if let body = message.body as? [String: Any], let raw = body["openExternal"] as? String,
            let url = Self.externalURL(raw) {
             UIApplication.shared.open(url)
+            return
+        }
+        // A one-use code for the watch beside this phone (Account > Watch).
+        if let body = message.body as? [String: Any], let code = body["pairWatch"] as? String {
+            WatchLink.shared.send(code: code, origin: origin)
             return
         }
         // The season the page decorates with, for the app icon (SeasonIcon).
