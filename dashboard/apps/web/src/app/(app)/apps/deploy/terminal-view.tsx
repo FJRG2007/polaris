@@ -266,6 +266,9 @@ export function TerminalView({
     const looksRef = useRef(looks);
     looksRef.current = looks;
     const [settings, setSettings] = useState(false);
+    // Read as the menu closes, which must not take the keyboard from the dialog.
+    const settingsRef = useRef(false);
+    settingsRef.current = settings;
     /** What the program running here calls its window. */
     const [title, setTitle] = useState("");
     // A program refused the clipboard is told about once, not on every try.
@@ -736,7 +739,7 @@ export function TerminalView({
                             // Back to the terminal, not to the invisible anchor -
                             // unless the menu just opened the find bar.
                             event.preventDefault();
-                            if (!findingRef.current) focus();
+                            if (!findingRef.current && !settingsRef.current) focus();
                         }}
                     >
                         <DropdownMenuItem
@@ -814,7 +817,12 @@ export function TerminalView({
                                 {t("terminal.menu.copyId")}
                             </DropdownMenuItem>
                         ) : null}
-                        <DropdownMenuItem onSelect={() => setSettings(true)}>
+                        <DropdownMenuItem
+                            onSelect={() => {
+                                settingsRef.current = true;
+                                setSettings(true);
+                            }}
+                        >
                             <Settings2 />
                             {t("terminal.menu.settings")}
                         </DropdownMenuItem>

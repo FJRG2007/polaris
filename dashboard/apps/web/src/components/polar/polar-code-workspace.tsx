@@ -17,6 +17,7 @@ import { languageForFile } from "@/lib/code-language";
 import { CodeSurface } from "@/components/code-surface";
 import type { SessionView } from "@/lib/agents/session-service";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useAppUrl } from "@/components/app-url";
 import { PhoneFiles } from "@/components/polar/phone/files";
 import { PhoneChanges } from "@/components/polar/phone/changes";
@@ -456,7 +457,7 @@ function SessionTerminal({ session }: { session: SessionView }) {
     };
     // Taken before the terminal sees them. Chords with Alt and Shift, so a
     // shell keeps its own Control keys.
-    const paneKeys = (event: React.KeyboardEvent) => {
+    const paneKeys = (event: ReactKeyboardEvent) => {
         if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return;
         const other = panes.find((pane) => pane !== focused) ?? panes[0]!;
         const run: Record<string, (() => void) | undefined> = {
