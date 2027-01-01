@@ -2151,7 +2151,7 @@ function CodeThread({
                               ...message,
                               mentions: slash.mentions,
                               ...(onPhone() ? { clientKey } : {})
-                          }).catch(async (error: unknown) => {
+                          }).catch(async (error: unknown): Promise<{ error?: string; queued?: boolean; denied?: boolean; kept?: boolean }> => {
                               // No network: it waits here and goes once it returns.
                               const away =
                                   error instanceof TypeError ||
