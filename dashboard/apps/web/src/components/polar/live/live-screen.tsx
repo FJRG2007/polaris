@@ -27,6 +27,7 @@ const ALL = "all";
 /** Sessions opened side by side at once; each one reads itself again. */
 const PANES_MOST = 6;
 const SLOW_POLL_MS = 30_000;
+const REFRESH_MS = 2_000;
 const ROW_HEIGHT = 84;
 
 type Option = { id: string; name: string };
@@ -83,22 +84,6 @@ export function LiveScreen({ canRead }: { canRead: boolean }) {
     }, [canRead, query, tick]);
 
     const refresh = useCallback(() => setTick((n) => n + 1), []);
-    useEffect(() => {
-        if (!canRead) return;
-        const source =
-            typeof EventSource === "undefined"
-                ? null
-                : new EventSource("/api/polar/code/board/live");
-        source?.addEventListener("change", refresh);
-        // Sessions started since the stream opened, and a dropped stream.
-        const timer = setInterval(() => {
-            if (document.visibilityState === "visible") refresh();
-        }, SLOW_POLL_MS);
-        return () => {
-            source?.close();
-            clearInterval(timer);
-        };
-    }, [canRead, refresh]);
 
     const rows = useMemo(() => {
         const seen = new Set<string>();
@@ -106,6 +91,38 @@ export function LiveScreen({ canRead }: { canRead: boolean }) {
             .flatMap((page) => page?.rows ?? [])
             .filter((row) => !seen.has(row.id) && Boolean(seen.add(row.id)));
     }, [first, later]);
+    // The stream is opened again when the live sessions on screen change, so a
+    // new one is followed too. A burst across many sessions is one read.
+    const followed = rows
+        .filter((row) => row.live)
+        .map((row) => row.id)
+        .sort()
+        .join(",");
+    useEffect(() => {
+        if (!canRead) return;
+        let pending: ReturnType<typeof setTimeout> | null = null;
+        const source =
+            typeof EventSource === "undefined"
+                ? null
+                : new EventSource("/api/polar/code/board/live");
+        source?.addEventListener("change", () => {
+            pending ??= setTimeout(() => {
+                pending = null;
+                refresh();
+            }, REFRESH_MS);
+        });
+        return () => {
+            source?.close();
+            if (pending) clearTimeout(pending);
+        };
+    }, [canRead, followed, refresh]);
+    useEffect(() => {
+        if (!canRead) return;
+        const timer = setInterval(() => {
+            if (document.visibilityState === "visible") refresh();
+        }, SLOW_POLL_MS);
+        return () => clearInterval(timer);
+    }, [canRead, refresh]);
     const next = later.length > 0 ? later.at(-1)!.next : (first?.next ?? null);
     const loadMore = async () => {
         if (!next || loadingMore) return;
