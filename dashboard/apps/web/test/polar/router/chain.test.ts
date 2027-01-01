@@ -382,7 +382,11 @@ describe("across providers", () => {
 
     it("walks on when the step that answered is refused later in the turn", async () => {
         const first = fakeModel("a", async () => "a");
-        first.doGenerate.mockResolvedValueOnce("a").mockRejectedValueOnce(GROQ_RATE);
+        // Refused again after the short wait it is given (`long-turns.test.ts`).
+        first.doGenerate
+            .mockResolvedValueOnce("a")
+            .mockRejectedValueOnce(GROQ_RATE)
+            .mockRejectedValueOnce(GROQ_RATE);
         const second = fakeModel("b", async () => "b");
         const middleware = routeMiddleware(
             [step(first, "groq", { keyId: "k1" }), step(second, "openrouter")],
@@ -391,7 +395,7 @@ describe("across providers", () => {
         expect(await generate(middleware)).toBe("a");
         expect(await generate(middleware)).toBe("b");
         expect(await generate(middleware)).toBe("b");
-        expect(first.doGenerate).toHaveBeenCalledTimes(2);
+        expect(first.doGenerate).toHaveBeenCalledTimes(3);
     });
 
     it("keeps the step that answered for the turn's later steps", async () => {

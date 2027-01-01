@@ -109,6 +109,7 @@
         "description": "Put a coding agent in your repositories. It reviews pull requests, answers issues, fixes failing checks, and opens pull requests when you ask it to."
     },
     "text": {
+        "switchedAgent": "Switched from {from} to {to}.",
         "runFailed": "The last run failed. Open the runs to see why.",
         "setupFailed": "Polaris could not set this repository up. Save its settings to try again.",
         "runUsageLimit": "The model provider's usage limit was reached.",
@@ -542,7 +543,7 @@
         "switch": {
             "button": "Switch agent",
             "title": "Switch agent",
-            "intro": "The session stops and its work is saved to its branch. The agent you pick carries on there with the conversation so far.",
+            "intro": "The agent you pick takes over in this conversation, with everything said so far and the files as they are.",
             "pick": "Agent and model",
             "confirm": "Switch",
             "cancel": "Cancel",

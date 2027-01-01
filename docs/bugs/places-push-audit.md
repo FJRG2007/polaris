@@ -1,0 +1,37 @@
+# Places drivers: how each one learns of a change
+
+Audited 2026-12-30, from the code and `device-accounts.ts`'s driver list.
+"Every change" means the account is then only reconciled every 5 minutes.
+
+Common to all: a push channel is reopened with a backoff (5 s to 5 min,
+`device-push.ts`), WebSockets are pinged and MQTT has its keepalive; commands go
+through one lane per account (`write-batch.ts`); the run-context leak was in the
+shared coordinator and engine, so it affected every driver and is fixed for all.
+A polled driver misses a press that is undone before the next read. Whether a
+polled vendor's device also needs its reads and writes to take turns was not
+checked per protocol.
+
+| Driver | Learns state by | Vendor push (source) | Verdict |
+|---|---|---|---|
+| tuya-app | Held LAN connection and cloud MQTT | tinytuya, LocalTuya, tuya-device-sharing-sdk | Fixed, BUG-0511 |
+| tuya-cloud | Held LAN connection; cloud-only devices polled | Message Service, switched on by hand in Tuya's console | LAN fixed, cloud open |
+| home-assistant | WebSocket `state_changed` | same | OK, every change |
+| dirigera-hub | WebSocket events | same | OK, every change |
+| nuki-local | MQTT | same | OK, every change |
+| nuki-web | MQTT for locks linked locally, else polled | Nuki Web webhooks (not read) | Partial |
+| mqtt-discovery | MQTT state and availability topics, plus poll | same | Partial: other state topics wait for the poll |
+| hue-bridge | Poll | CLIP v2 event stream (aiohue) | Wrong, BUG-0512 |
+| shelly-local | Poll | Gen2 WebSocket (aioshelly) | Wrong, BUG-0513 |
+| matter | Poll | Subscriptions (matter.js) | Wrong, BUG-0514 |
+| philips-coap | Poll | CoAP observe (philips-airpurifier-coap) | Wrong, BUG-0515 |
+| philips-cloud (and its kitchen appliances) | Poll | MQTT (`philips-cloud-link.ts`) | Wrong, BUG-0516 |
+| lg-thinq | Poll | MQTT (pythinqconnect) | Wrong, BUG-0517 |
+| androidtv | Poll | Remote v2 (androidtvremote2) | Wrong, BUG-0518 |
+| roku | Poll | None confirmed | Unverified |
+| philips-dynalite | Poll | Gateway broadcast (python-dynalite-devices) | Wrong, BUG-0519 |
+| lg-speaker | Poll | Socket notifications (python-temescal) | Wrong, BUG-0520 |
+| switchbot-cloud | Poll | Webhook to a public address (SwitchBotAPI) | Open: needs a public address |
+| tapo-local, kasa-local | Poll | None known | Polling is the way |
+| gree-local | Poll | None known | Polling is the way |
+| midea-lan | Poll | None known | Polling is the way |
+| petkit-cloud | Poll | No public API | Polling is the way |

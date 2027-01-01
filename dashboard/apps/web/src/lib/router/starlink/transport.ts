@@ -47,7 +47,7 @@ export function unframe(reply: Uint8Array): { message: Uint8Array | null; status
     return { message, status };
 }
 
-function answer(reply: Uint8Array, trailerStatus: number | null): Uint8Array {
+export function answer(reply: Uint8Array, trailerStatus: number | null): Uint8Array {
     const { message, status } = unframe(reply);
     const code = trailerStatus ?? status;
     if (code !== null && code !== 0) throw new DishCallError(`grpc status ${code}`);

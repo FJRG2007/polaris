@@ -77,6 +77,14 @@ interface Book {
     /** Looks that guessed at a device and did not find it, by id. */
     missedLooks: Map<string, number>;
     shapes: TuyaDeviceShape[];
+    /** When the cloud was last asked for its list. */
+    listedAt: number;
+    /** What each device listened to has said, while its connection is up. */
+    heard: Map<string, Record<string, unknown>>;
+    /** Whether the account's cloud is pushing every device's changes. */
+    cloudPushed: boolean;
+    /** Told when devices are found on this network. */
+    found: Set<() => void>;
     lookedAt: number;
     locating: Promise<void> | null;
 }
@@ -97,6 +105,10 @@ function bookOf(account: string, credentials: Credentials): Book {
             refused: new Set(),
             missedLooks: new Map(),
             shapes: [],
+            listedAt: Number.NEGATIVE_INFINITY,
+            heard: new Map(),
+            cloudPushed: false,
+            found: new Set(),
             lookedAt: Number.NEGATIVE_INFINITY,
             locating: null
         };
@@ -280,6 +292,7 @@ export async function tuyaLocalRead(
     // command can be sent to directly.
     if (!book.locating) {
         book.locating = locate(book, now)
+            .then(() => book.found.forEach((tell) => tell()))
             .catch(() => undefined)
             .finally(() => {
                 book.locating = null;
@@ -296,11 +309,12 @@ export async function tuyaLocalRead(
             const where = book.where.get(device.id);
             if (!entry || !where) continue;
             try {
-                const dps = await lan.readTuyaLocal({
+                // A device listened to has already said where it stands.
+                const dps = book.heard.get(device.id) ?? (await lan.readTuyaLocal({
                     id: device.id,
                     localKey: entry.key,
                     ...where
-                });
+                }));
                 reads[index] = {
                     ...device,
                     online: true,
@@ -320,6 +334,169 @@ export async function tuyaLocalRead(
         out.push(read ?? (devices ? device : { ...device, online: false }));
     });
     return { devices: out, reach };
+}
+
+/** How long a cloud list is trusted while every device pushes its changes. */
+export const RECONCILE_MS = 5 * 60 * 1000;
+/** The first and longest waits before a dropped connection is opened again. */
+export const HOLD_RETRY_MS = 1_000;
+export const HOLD_RETRY_MAX_MS = 60_000;
+/** The same for the cloud's push channel. */
+export const CLOUD_RETRY_MS = 5_000;
+export const CLOUD_RETRY_MAX_MS = 5 * 60_000;
+/** Failures in a row after which a device is looked for again elsewhere. */
+const HOLD_FAILURES = 3;
+/** The least time between two reads asked for by a figure that changed. */
+const FIGURE_MS = 30_000;
+
+/**
+ * Hear the devices found on this network: one connection to each, over which it
+ * pushes every change, a press at its own button included. `changed` is called
+ * when a device says something new or its connection drops; `live` with
+ * whether every device Places draws is heard. Resolves when `signal` aborts.
+ */
+export async function tuyaLocalListen(
+    account: string,
+    credentials: Credentials,
+    changed: () => void,
+    live: () => void,
+    signal: AbortSignal
+): Promise<void> {
+    const book = bookOf(account, credentials);
+    const running = new Map<string, Promise<void>>();
+    let figureAt = 0;
+    const heard = (id: string, points: Readonly<Record<string, unknown>>) => {
+        const before = book.heard.get(id);
+        book.heard.set(id, { ...before, ...points });
+        live();
+        // The first answer on a connection is read too: whatever moved while
+        // there was none is in it.
+        const moved = Object.entries(points).filter(([dp, value]) => before?.[dp] !== value);
+        if (before && moved.length === 0) return;
+        if (before && moved.every(([, value]) => typeof value === "number")) {
+            // A meter's figures change all the time.
+            if (Date.now() - figureAt < FIGURE_MS) return;
+            figureAt = Date.now();
+        }
+        changed();
+    };
+    const hold = async (id: string) => {
+        let failures = 0;
+        while (!signal.aborted) {
+            const entry = book.known.get(id);
+            const where = book.where.get(id);
+            if (!entry || !where) return;
+            try {
+                await lan.holdTuyaLocal(
+                    { id, localKey: entry.key, ...where },
+                    { up: () => (failures = 0), dps: (points) => heard(id, points) },
+                    signal
+                );
+            } catch (caught) {
+                failures += 1;
+                if (caught instanceof lan.TuyaLanError && caught.reason === "key")
+                    forgetPlace(book, id, caught);
+                else if (failures >= HOLD_FAILURES) forgetPlace(book, id, caught);
+            }
+            if (signal.aborted) return;
+            const was = book.heard.delete(id);
+            if (was) {
+                // What it did meanwhile is for the account to say.
+                book.listedAt = Number.NEGATIVE_INFINITY;
+                live();
+                changed();
+            }
+            await pause(Math.min(HOLD_RETRY_MAX_MS, HOLD_RETRY_MS * 2 ** failures), signal);
+        }
+    };
+    const ensure = () => {
+        for (const id of book.where.keys()) {
+            if (signal.aborted || running.has(id)) continue;
+            const task = hold(id).finally(() => running.delete(id));
+            running.set(id, task);
+        }
+    };
+    book.found.add(ensure);
+    try {
+        ensure();
+        await new Promise<void>((resolve) => {
+            if (signal.aborted) return resolve();
+            signal.addEventListener("abort", () => resolve(), { once: true });
+        });
+        await Promise.all(running.values());
+    } finally {
+        book.found.delete(ensure);
+        book.heard.clear();
+    }
+}
+
+export function pause(ms: number, signal: AbortSignal): Promise<void> {
+    return new Promise((resolve) => {
+        const done = () => {
+            clearTimeout(timer);
+            signal.removeEventListener("abort", done);
+            resolve();
+        };
+        const timer = setTimeout(done, ms);
+        timer.unref?.();
+        signal.addEventListener("abort", done);
+    });
+}
+
+/** Whether every device Places draws on this account is heard on this network. */
+export function tuyaLocalCovered(account: string): boolean {
+    const drawn = books.get(account)?.shapes.filter(tuyaDraws) ?? [];
+    return drawn.length > 0 && drawn.every((shape) => books.get(account)!.heard.has(shape.id));
+}
+
+/** The last list the account's cloud gave, while it is recent and every change
+ *  since is being pushed; null where the cloud has to be asked. */
+export function tuyaRecentList<T extends TuyaDeviceShape>(
+    account: string,
+    now: number = Date.now()
+): T[] | null {
+    const book = books.get(account);
+    if (!book || !tuyaPushed(account) || now - book.listedAt >= RECONCILE_MS) return null;
+    return book.shapes as T[];
+}
+
+/** Whether every change on this account reaches Polaris as it happens. */
+export function tuyaPushed(account: string): boolean {
+    return books.get(account)?.cloudPushed === true || tuyaLocalCovered(account);
+}
+
+/** The account's cloud started or stopped pushing. */
+export function tuyaCloudPushed(account: string, credentials: Credentials, pushed: boolean): void {
+    const book = bookOf(account, credentials);
+    book.cloudPushed = pushed;
+    // What moved before it opened, or since it closed, is for a fresh list.
+    book.listedAt = Number.NEGATIVE_INFINITY;
+}
+
+/** The cloud has just been asked for its list. */
+export function tuyaListed(account: string, now: number = Date.now()): void {
+    const book = books.get(account);
+    if (book) book.listedAt = now;
+}
+
+/** What the account's cloud pushed about one device, over its last list. */
+export function tuyaCloudReport(
+    account: string,
+    deviceId: string,
+    report: { readonly online?: boolean; readonly status?: Readonly<Record<string, unknown>> }
+): void {
+    const book = books.get(account);
+    if (!book) return;
+    book.shapes = book.shapes.map((shape) => {
+        if (shape.id !== deviceId) return shape;
+        const status = new Map(shape.status.map((point) => [point.code, point.value]));
+        for (const [code, value] of Object.entries(report.status ?? {})) status.set(code, value);
+        return {
+            ...shape,
+            online: report.online ?? shape.online,
+            status: [...status.entries()].map(([code, value]) => ({ code, value }))
+        };
+    });
 }
 
 /** A device that stopped answering where it was: looked for at the next look,
@@ -342,11 +519,11 @@ export async function tuyaLocalAct(
     const book = bookOf(account, credentials);
     const entry = book.known.get(deviceId);
     const where = book.where.get(deviceId);
-    if (!entry || !where) return false;
+    if (!entry || !where) return cloudCarries(book);
     const dps: Record<string, unknown> = {};
     for (const command of commands) {
         const dp = dpFor(entry, command.code);
-        if (dp === null) return false;
+        if (dp === null) return cloudCarries(book);
         dps[String(dp)] = command.value;
     }
     try {
@@ -356,8 +533,15 @@ export async function tuyaLocalAct(
         return true;
     } catch (caught) {
         forgetPlace(book, deviceId, caught);
-        return false;
+        return cloudCarries(book);
     }
+}
+
+/** A command the cloud carries changes what its last list said, so the next
+ *  read asks again rather than writing the old state back. */
+function cloudCarries(book: Book): false {
+    book.listedAt = Number.NEGATIVE_INFINITY;
+    return false;
 }
 
 /** What a device last reported, as the account listed it, or null before
