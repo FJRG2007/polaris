@@ -2466,7 +2466,8 @@
             "picking": "Click an element in the page. Esc stops.",
             "start": "Start the dev server",
             "starting": "Starting. The preview opens once it listens.",
-            "startFailed": "Couldn't start the dev server. Try again."
+            "startFailed": "Couldn't start the dev server. Try again.",
+            "startSlow": "It isn't answering yet. Ask the agent to check it, or start it again."
         },
         "noSource": "That model isn't available any more. Pick another one.",
         "sources": {

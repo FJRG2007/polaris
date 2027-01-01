@@ -2466,7 +2466,8 @@
             "picking": "Haz clic en un elemento. Esc para salir.",
             "start": "Arrancar el servidor",
             "starting": "Arrancando. Se abre al escuchar.",
-            "startFailed": "No se pudo arrancar el servidor. Reintenta."
+            "startFailed": "No se pudo arrancar el servidor. Reintenta.",
+            "startSlow": "Aún no responde. Pide al agente que lo revise o arráncalo otra vez."
         },
         "noSource": "Ese modelo ya no está disponible. Elige otro.",
         "sources": {

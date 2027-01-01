@@ -95,8 +95,7 @@ export function UsageBreakdown({
                         place.kind === "project"
                             ? "usageReport.noProject"
                             : "usageReport.noRepository"
-                    ),
-                ...(place.kind === "repository" ? {} : {})
+                    )
             }));
         return report.chats.map((chat) => ({
             id: chat.threadId,
@@ -126,7 +125,7 @@ export function UsageBreakdown({
         const header = [
             t(`usageReport.dimensions.${dimension}`),
             t("usageReport.answers"),
-            t("usageReport.input"),
+            split ? t("usageReport.input") : t("usageReport.tokens"),
             t("usageReport.output"),
             t("usageReport.cost")
         ];

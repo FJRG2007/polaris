@@ -383,6 +383,9 @@ export function SessionPane({
     );
 }
 
+/** A server that has not listened by then is said so, and can be started again. */
+const PREVIEW_WAIT_MS = 60_000;
+
 /**
  * The repository's preview command, started in the checkout on a press. The
  * pane's own polling brings the preview up once the server listens.
@@ -393,6 +396,14 @@ function PreviewStart({ sessionId, command }: { sessionId: string; command: stri
     const [state, setState] = useState<
         { kind: "idle" | "started" } | { kind: "error"; text: string }
     >({ kind: "idle" });
+    useEffect(() => {
+        if (state.kind !== "started") return;
+        const timer = setTimeout(
+            () => setState({ kind: "error", text: t("code.preview.startSlow") }),
+            PREVIEW_WAIT_MS
+        );
+        return () => clearTimeout(timer);
+    }, [state, t]);
     const start = () =>
         startTransition(async () => {
             const result = await startSessionPreviewAction(sessionId).catch(() => ({

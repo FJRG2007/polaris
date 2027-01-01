@@ -96,7 +96,12 @@ export function PlanUsagePopover({
     useEffect(() => {
         setSwitchable(null);
         setSwitchError(null);
-        if (!sessionId || !open) return;
+    }, [sessionId]);
+
+    // Asked before the list is opened too: the bar draws the session's own
+    // account, and only this says which one that is.
+    useEffect(() => {
+        if (!sessionId) return;
         let live = true;
         void post<
             { current: string | null; accounts: { id: string }[] } | { error: string } | null
