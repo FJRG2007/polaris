@@ -13,6 +13,9 @@
  * what starts an automation, and the last one is the reading `button-<n>-<how>`
  * a condition can check.
  *
+ * A change is heard over one request held open to the bridge (`listen`), which
+ * reads the Matter server's subscription; commands are sent to the same server.
+ *
  * Paired again (a reconnect), the device is a new node on the fabric; its
  * devices are carried onto the new node's ids so they keep everything.
  *
@@ -86,8 +89,24 @@ async function senderTo(credentials: Credentials, externalId: string) {
 
 export const matterDriver: DeviceDriver = {
     connection: MATTER,
-    polledBecause:
-        "Not built yet: Matter offers attribute subscriptions.",
+    /** The Matter server subscribes to every attribute and event of the node;
+     *  the bridge passes on the ones that change what is shown. */
+    async listen(credentials, changed, signal, live) {
+        const { bridge, api } = await bridgeOf(credentials);
+        await api.watchMatterNode(
+            bridge,
+            nodeIdOf(credentials),
+            {
+                // Anything that moved while nothing was heard is read now.
+                ready: () => {
+                    live(true);
+                    changed([]);
+                },
+                changed: () => changed([])
+            },
+            signal
+        );
+    },
 
     /** Join the device with its code the first time; afterwards prove the bridge
      *  still holds it. What is kept is where it is, never the code. */

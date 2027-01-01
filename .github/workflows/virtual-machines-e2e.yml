@@ -21,6 +21,8 @@ on:
       - "dashboard/apps/web/test/e2e/virtual-machines/**"
       - ".github/workflows/virtual-machines-e2e.yml"
   pull_request:
+    # A draft waits: its jobs run once it is marked ready (docs/ci.md).
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "dashboard/apps/virtual-machines/src/lib/engine/**"
       - "dashboard/apps/virtual-machines/src/lib/install-plan.ts"
@@ -39,6 +41,8 @@ concurrency:
 
 jobs:
   incus:
+    # Nor after a merge: its pull request ran this already.
+    if: ${{ !github.event.pull_request.draft && !(github.event_name == 'push' && startsWith(github.event.head_commit.message, '🔧 chore(merge)') && contains(github.event.head_commit.message, '(#')) }}
     name: two Incus servers
     runs-on: ubuntu-24.04
     timeout-minutes: 45

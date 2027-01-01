@@ -1,7 +1,7 @@
 # BUG-0518: A TV's own remote is only seen at the next poll
 
 - Area: Automations
-- Status: Open
+- Status: Fixed, watching
 - Reported: 2026-12-30 (audit after BUG-0511)
 - Where: `dashboard/apps/places/src/lib/drivers/tv.ts`
 
@@ -17,14 +17,12 @@ The driver only reads. The vendor side offers: State pushed on the Remote v2 con
 
 ## Fix
 
-Not made yet. Implement `DeviceDriver.listen` and call `live(true)` once every
-change of the account arrives.
+The driver listens on the Android TV remote connection the dashboard already holds for keys: the TV says its power, volume and open app unasked, as tronikos/androidtvremote2 (`remote.py`, `_on_is_on_updated`, `_on_current_app_updated`, `_on_volume_info_updated`; Home Assistant's `androidtv_remote`, `local_push`) takes them. While listened to, the connection is not closed for idleness or reopened to switch power. A Roku stays polled: ECP has no notifications and Home Assistant's `roku` integration declares `local_polling`.
 
 ## Guard
 
-`test/home/driver-push-contract.test.ts` makes the driver state why it polls;
-the fix replaces that sentence with a test on a fake push source.
+`test/home/androidtv-push.test.ts`: a fake TV's message starts a trigger, and a key goes over the same connection.
 
 ## Lesson
 
-A new driver starts from how the device reports a change, not how to read it.
+A connection kept warm for commands was already receiving every change; nothing was reading them.

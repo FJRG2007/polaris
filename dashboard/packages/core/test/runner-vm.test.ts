@@ -52,7 +52,7 @@ describe("the fence", () => {
     });
 
     it("starts no machine without it, and every start is capped and throwaway", () => {
-        const script = vmStartScript({ name: "polaris-vm-abc", alias: "polaris-runner-x", limits: { cpus: 2, memoryMb: 4096, diskGb: 80 } });
+        const script = vmStartScript({ name: "polaris-vm-abc", alias: "polaris-runner-x", priority: "low", limits: { cpus: 2, memoryMb: 4096, diskGb: 80 } });
         expect(script.indexOf("nft list table inet polaris_ci")).toBeLessThan(script.indexOf("incus launch"));
         for (const part of ["--vm", "--ephemeral", "limits.cpu=2", "limits.memory=4096MiB", "size=80GiB"]) expect(script).toContain(part);
     });

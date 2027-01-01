@@ -89,11 +89,10 @@ async function createWithCard(
 }
 
 /**
- * The session this call is playing, opened - with its card posted - when there
- * is none. A session of another game is closed first: one game per call, the
- * same rule every browser applies to the claims. Two people starting the call's
- * game at once take turns, so the second finds the first one's session instead
- * of posting a second card.
+ * The call's session of this game, opened - with its card posted - when there
+ * is none. Other games keep theirs: a call plays several at once, and only the
+ * ones that are over are closed. Two people starting a game at once take turns,
+ * so the second finds the first one's session instead of posting a second card.
  */
 export async function openSession(
     meetingId: string,
@@ -115,13 +114,14 @@ export async function openSession(
                     players: { select: { userId: true, seenAt: true, leftAt: true } }
                 },
                 orderBy: { createdAt: "desc" },
-                take: 5
+                take: 20
             });
             let kept: SessionRow | null = null;
             const closed: SessionRow[] = [];
             for (const session of open) {
                 const over = sessionEnded({ ...session, callEnded: false }, now);
-                if (!kept && session.game === game && !over) {
+                if (!over && session.game !== game) continue;
+                if (!kept && !over) {
                     kept = session;
                     continue;
                 }
@@ -176,7 +176,10 @@ async function seat(session: SessionRow, userId: string): Promise<void> {
 export async function recordPlay(meetingId: string, userId: string, game: string): Promise<void> {
     try {
         const session = await openSession(meetingId, game, userId);
-        if (session) await seat(session, userId);
+        if (!session) return;
+        // One game at a time for each person: joining one leaves the other
+        await leaveWhere({ meetingId, game: { not: game } }, userId);
+        await seat(session, userId);
     } catch (caught) {
         console.error("[arcade] could not record a player", caught);
     }
