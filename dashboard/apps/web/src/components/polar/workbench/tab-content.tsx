@@ -3,6 +3,7 @@
 /** What one tab shows: a conversation, or a session's checkout seen some way. */
 
 import * as ui from "@polaris/ui";
+import { FolderTree, GitCompare, Globe, SquareTerminal } from "lucide-react";
 import { RawFileView } from "./file-view";
 import { FileEditor } from "./file-editor";
 import { byteView } from "@/lib/polar/workbench/file-kind";
@@ -18,7 +19,41 @@ import { SessionPane } from "@/components/polar/polar-code-workspace";
 export function TabContent({ target, userName }: { target: TabTarget; userName: string | null }) {
     if (target.kind === "view" || target.kind === "file") return <SessionTab target={target} />;
     if (target.kind === "agent") return <AgentPage agentId={target.agentId} />;
-    return <PolarChat fullPage userName={userName} />;
+    return (
+        <>
+            {target.kind === "new" ? <Borrow /> : null}
+            <PolarChat fullPage userName={userName} />
+        </>
+    );
+}
+
+const BORROWED = [
+    ["terminal", SquareTerminal],
+    ["browser", Globe],
+    ["files", FolderTree],
+    ["changes", GitCompare]
+] as const;
+
+/** An untouched new tab in a split offers the neighboring task's checkout. */
+function Borrow() {
+    const t = useTranslations("polar");
+    const pane = usePolarPane();
+    if (!pane?.borrowed || pane.access !== "manage") return null;
+    return (
+        <div
+            role="group"
+            aria-label={t("bench.borrow")}
+            className="absolute inset-x-0 top-0 z-10 flex flex-wrap items-center justify-center gap-1.5 p-2"
+        >
+            <span className="text-xs text-muted-foreground">{t("bench.borrow")}</span>
+            {BORROWED.map(([view, Icon]) => (
+                <ui.Button key={view} size="sm" variant="outline" onClick={() => pane.borrow(view)}>
+                    <Icon className="size-4" />
+                    {t(`code.pane.${view}`)}
+                </ui.Button>
+            ))}
+        </div>
+    );
 }
 
 function SessionTab({ target }: { target: Extract<TabTarget, { kind: "view" | "file" }> }) {

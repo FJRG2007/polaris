@@ -40,6 +40,10 @@ export interface PolarPane {
     readonly become: (target: TabTarget) => void;
     /** What this tab shows was deleted: the tab goes, for good. */
     readonly gone: () => void;
+    /** The task on screen in a pane beside this one, for an untouched new tab. */
+    readonly borrowed: string | null;
+    /** This new tab becomes a view of it. */
+    readonly borrow: (view: Extract<TabTarget, { kind: "view" }>["view"]) => void;
     readonly toggleSidebar: () => void;
 }
 

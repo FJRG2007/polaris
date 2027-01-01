@@ -1111,6 +1111,11 @@ export function PolarWorkbench({
                                 key={tab.id}
                                 tab={tab}
                                 group={group}
+                                borrowed={
+                                    tab.target.kind === "new" && wide
+                                        ? bench.borrowedSession(layout, group)
+                                        : null
+                                }
                                 rect={shown ? rect : null}
                                 focused={shown && group === layout.focused}
                                 slot={slots[group] ?? null}
@@ -1269,8 +1274,9 @@ function TabFrame({
     change,
     onGone,
     toggleSidebar,
+    borrowed,
     userName
-}: Omit<PolarPane, "visible" | "become" | "gone"> & {
+}: Omit<PolarPane, "visible" | "become" | "gone" | "borrow"> & {
     group: string;
     /** No strip of tabs above it. */
     bare: boolean;
@@ -1285,6 +1291,14 @@ function TabFrame({
         [change, tab.id]
     );
     const gone = useCallback(() => onGone(tab.target), [onGone, tab.target]);
+    const borrow = useCallback<PolarPane["borrow"]>(
+        (view) => {
+            if (!borrowed) return;
+            const target = { kind: "view" as const, sessionId: borrowed, view };
+            change((now) => bench.borrowInto(now, tab.id, target));
+        },
+        [borrowed, change, tab.id]
+    );
     const pane = useMemo<PolarPane>(
         () => ({
             tab,
@@ -1298,6 +1312,8 @@ function TabFrame({
             open,
             become,
             gone,
+            borrowed,
+            borrow,
             toggleSidebar
         }),
         [
@@ -1312,6 +1328,8 @@ function TabFrame({
             open,
             become,
             gone,
+            borrowed,
+            borrow,
             toggleSidebar
         ]
     );
