@@ -8,7 +8,7 @@
 
 import { MessagesWrapper } from "../setup/i18n";
 import * as schema from "@/lib/deploy/app-store/schema";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProjectSettingsView } from "@/lib/deploy-project-service";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AppStoreSection } from "@/app/(app)/apps/deploy/settings/app-store-section";
@@ -42,8 +42,10 @@ const settings = {
     environments: [{ id: HERE, name: "Production" }]
 } as unknown as ProjectSettingsView;
 
+// Unmounted while the page is still there, the last test's screen included.
+afterEach(cleanup);
+
 beforeEach(() => {
-    cleanup();
     vi.resetAllMocks();
     window.sessionStorage.clear();
     window.localStorage.clear();
