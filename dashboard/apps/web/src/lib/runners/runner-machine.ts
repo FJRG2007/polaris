@@ -70,7 +70,32 @@ export interface RunnerRemains {
     readonly facts: JobFacts | null;
 }
 
-export interface RunnerMachine {
+/** One job of Polaris's own engine: a throwaway container that waits for its
+ *  job to be written into it. */
+export interface EngineStart {
+    readonly name: string;
+    readonly image: string;
+    readonly limits: RunnerContainerLimits;
+    readonly priority: RunnerPriority;
+}
+
+/** `unknown` is a machine that did not answer, which says nothing about the job. */
+export type JobContainerState = "running" | "exited" | "gone" | "unknown";
+
+export interface JobBox {
+    startJob(input: EngineStart): Promise<void>;
+    /** Write a file inside the running container. The content travels on the
+     *  call's input only: never an argument, an environment value or a log. */
+    writeJobFile(name: string, path: string, content: Buffer): Promise<void>;
+    jobState(name: string): Promise<JobContainerState>;
+    /** Asks the job to cancel, and ends it after `graceSeconds`. */
+    stopJob(name: string, graceSeconds: number): Promise<void>;
+    /** The end of the container's log, without the engine's own timestamps. */
+    jobLog(name: string): Promise<string>;
+    removeJob(name: string): Promise<void>;
+}
+
+export interface RunnerMachine extends JobBox {
     /** How Polaris drives it, which decides what isolation it can offer. */
     readonly reach: "login" | "engine";
     probe(): Promise<RunnerProbe>;

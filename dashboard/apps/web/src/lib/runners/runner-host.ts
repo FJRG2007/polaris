@@ -54,12 +54,15 @@ import {
 } from "@polaris/core";
 import {
     CONTAINER_RUNNER_ROOT,
+    type EngineStart,
+    type JobContainerState,
     type RunnerHandle,
     type RunnerMachine,
     type RunnerProbe,
     type RunnerRemains,
     type RunnerStart
 } from "./runner-machine";
+import { engineBoot, ENGINE_LOG_CHARS, unstamped } from "./engine/box";
 
 /** Everything Polaris puts on a machine lives under one directory, so removing a
  *  server from Polaris leaves one thing to delete. */
@@ -420,6 +423,63 @@ printf '%s' "$!"`;
 
     /** Whether a runner Polaris started is still there. Probed, because the answer
      *  changes without anybody telling Polaris. */
+    public async startJob(input: EngineStart): Promise<void> {
+        const name = quoteArg(input.name);
+        const caps = [
+            `--cpus ${input.limits.cpus}`,
+            `--memory ${input.limits.memoryMb}m --memory-swap ${input.limits.memoryMb}m`,
+            `--pids-limit ${RUNNER_PIDS_LIMIT}`,
+            "--cap-drop NET_RAW",
+            "--sysctl net.ipv6.conf.all.disable_ipv6=1",
+            ...RUNNER_FENCE_DNS.map((server) => `--dns ${server}`)
+        ];
+        if (input.priority === "low") {
+            caps.push(`--cpu-shares ${RUNNER_LOW_PRIORITY.cpuShares}`, `--oom-score-adj ${RUNNER_LOW_PRIORITY.oomScoreAdj}`);
+        }
+        const result = await this.run(`set -eu
+docker run -d --name ${name} --label ${quoteArg(RUNNER_LABEL)} ${caps.join(" ")} ${quoteArg(input.image)} sh -c ${quoteArg(engineBoot())} >/dev/null
+docker run --rm --network ${quoteArg(`container:${input.name}`)} --cap-drop ALL --cap-add NET_ADMIN \\
+    ${quoteArg(RUNNER_FENCE_IMAGE)} sh -c ${quoteArg(runnerFenceScript([]))} >/dev/null 2>&1 || { docker rm -f ${name} >/dev/null 2>&1; echo "the network fence could not be put up" >&2; exit 1; }`);
+        if (result.code !== 0) throw new Error(result.stderr || "The machine did not start the job");
+    }
+
+    public async writeJobFile(name: string, path: string, content: Buffer): Promise<void> {
+        const result = await this.run(
+            `base64 -d | docker exec -i ${quoteArg(name)} sh -c 'cat > "$1"' polaris ${quoteArg(path)}`,
+            content.toString("base64")
+        );
+        if (result.code !== 0) throw new Error(result.stderr || "The job's files could not be written");
+    }
+
+    public async jobState(name: string): Promise<JobContainerState> {
+        const result = await this.run(
+            `docker inspect -f '{{.State.Running}}' ${quoteArg(name)} 2>&1 || true`
+        ).catch(() => null);
+        if (result?.stdout === "true") return "running";
+        if (result?.stdout === "false") return "exited";
+        return /no such (object|container)/i.test(result?.stdout ?? "") ? "gone" : "unknown";
+    }
+
+    public async stopJob(name: string, graceSeconds: number): Promise<void> {
+        await this.run(`docker stop -t ${Math.trunc(graceSeconds)} ${quoteArg(name)} >/dev/null 2>&1 || true`);
+    }
+
+    public async jobLog(name: string): Promise<string> {
+        let collected = "";
+        const keep = (chunk: Buffer) => {
+            collected = (collected + chunk.toString("utf8")).slice(-ENGINE_LOG_CHARS);
+        };
+        await execCommand(this.client, `docker logs --timestamps --tail 5000 ${quoteArg(name)} 2>&1`, {
+            onStdout: keep,
+            onStderr: keep
+        }).catch(() => undefined);
+        return unstamped(collected);
+    }
+
+    public async removeJob(name: string): Promise<void> {
+        await this.run(`docker rm -f ${quoteArg(name)} >/dev/null 2>&1 || true`);
+    }
+
     public async isAlive(runner: RunnerHandle): Promise<boolean> {
         if (runner.isolation === "container") {
             const result = await this.run(

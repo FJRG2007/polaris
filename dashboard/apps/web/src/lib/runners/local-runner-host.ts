@@ -20,9 +20,12 @@ import { HostdClient } from "@polaris/hostd-client";
 import { HostdPorts } from "@/lib/deploy/ports-hostd";
 import type { RunnerRelease } from "./runner-release";
 import { parseLoad1, parseMemAvailable } from "./host-load";
+import { engineBoot, ENGINE_LOG_CHARS, unstamped } from "./engine/box";
 import { factsFromLog, RUNNER_FENCE_WAIT, RUNNER_LOW_PRIORITY, type MachineResources, type RunnerIsolation } from "@polaris/core";
 import {
     CONTAINER_RUNNER_ROOT,
+    type EngineStart,
+    type JobContainerState,
     type RunnerHandle,
     type RunnerMachine,
     type RunnerProbe,
@@ -253,6 +256,93 @@ export class LocalRunnerHost implements RunnerMachine {
         for (const name of stale) {
             await this.ports.composeDown(name).catch(() => undefined);
         }
+    }
+
+    public async startJob(input: EngineStart): Promise<void> {
+        const output = collect();
+        const start = (weights: Partial<typeof RUNNER_LOW_PRIORITY>) =>
+            this.ports.composeUp(
+                {
+                    project: input.name,
+                    services: [
+                        {
+                            name: input.name,
+                            image: input.image,
+                            env: {},
+                            ports: [],
+                            volumes: [],
+                            labels: { [RUNNER_LABEL_KEY]: "1" },
+                            command: ["sh", "-c", engineBoot()],
+                            networks: [],
+                            cpus: input.limits.cpus,
+                            memoryMb: input.limits.memoryMb,
+                            ...weights,
+                            fenced: true,
+                            fenceAllow: [],
+                            extraHosts: [],
+                            restart: "no"
+                        }
+                    ],
+                    volumes: [],
+                    networks: []
+                },
+                output.write
+            );
+        const low = input.priority === "low";
+        await start(low ? RUNNER_LOW_PRIORITY : {})
+            // The same fallback a runner's start has.
+            .catch((caught: unknown) => {
+                if (!low) throw caught;
+                return start({});
+            })
+            .catch((caught: unknown) => {
+                throw new Error(failure("The machine did not start the job", caught, output.tail()));
+            });
+    }
+
+    public async writeJobFile(name: string, path: string, content: Buffer): Promise<void> {
+        const response = await this.client.fsWrite(name, path, content);
+        for await (const _chunk of response) {
+            // Drained: the daemon answers with whatever the write printed.
+        }
+    }
+
+    public async jobState(name: string): Promise<JobContainerState> {
+        const response = await this.client
+            .dockerRequest("GET", `/containers/${encodeURIComponent(name)}/json`)
+            .catch(() => null);
+        if (response?.status === 404) return "gone";
+        if (!response || response.status !== 200) return "unknown";
+        try {
+            const state = (JSON.parse(response.body) as { State?: { Running?: unknown } }).State;
+            return state?.Running === true ? "running" : "exited";
+        } catch {
+            return "unknown";
+        }
+    }
+
+    public async stopJob(name: string, graceSeconds: number): Promise<void> {
+        const path = `/containers/${encodeURIComponent(name)}/stop?t=${Math.trunc(graceSeconds)}`;
+        await this.client.dockerRequest("POST", path);
+    }
+
+    public async jobLog(name: string): Promise<string> {
+        let collected = "";
+        await this.ports
+            .logs(
+                name,
+                (chunk) => {
+                    // The end is what matters: the result is the last line.
+                    collected = (collected + chunk.toString("utf8")).slice(-ENGINE_LOG_CHARS);
+                },
+                { tail: 5000 }
+            )
+            .catch(() => undefined);
+        return unstamped(collected);
+    }
+
+    public async removeJob(name: string): Promise<void> {
+        await this.ports.composeDown(name).catch(() => undefined);
     }
 
     /** Container names carrying the runner label, whatever state they are in. */

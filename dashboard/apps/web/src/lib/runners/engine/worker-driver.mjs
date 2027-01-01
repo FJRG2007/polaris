@@ -1,9 +1,9 @@
 // Hands one job to the official runner's worker process and reports how it ended.
-// Runs inside the job's container. The job message arrives on standard input and
-// is the only place its secrets are: nothing here puts them in the environment,
-// on a command line, in a file or in the log. The log printed here is the one
-// the worker has already masked, and each of its lines starts with its time, so
-// only the result line starts with the marker.
+// Runs inside the job's container. The job message is written into the container
+// as a file, read once and deleted before the worker starts: it is never in the
+// container's environment, on a command line or in the log. The log printed here
+// is the one the worker has already masked, and each of its lines starts with
+// its time, so only the result line starts with the marker.
 //
 // Stopping this process (SIGTERM or SIGINT) cancels the job.
 
@@ -11,10 +11,23 @@ import { join } from "node:path";
 import { createServer } from "node:http";
 import { pathToFileURL } from "node:url";
 import { spawn } from "node:child_process";
-import { closeSync, existsSync, openSync, readdirSync, readSync, writeFileSync } from "node:fs";
+import {
+    closeSync,
+    existsSync,
+    mkdirSync,
+    openSync,
+    readdirSync,
+    readFileSync,
+    readSync,
+    renameSync,
+    unlinkSync,
+    writeFileSync
+} from "node:fs";
 
 export const RESULT_MARKER = "::polaris-result::";
 export const MESSAGE = { newJob: 1, cancel: 2 };
+/** Beside the runner's binaries, where Polaris writes the job and the actions. */
+export const FILES = { driver: ".polaris-driver.mjs", job: ".polaris-job.json", go: ".polaris-go", actions: ".polaris-actions" };
 
 const RESULTS = ["succeeded", "succeededWithIssues", "failed", "canceled", "skipped", "abandoned"];
 const MAX_BODY = 8 * 1024 * 1024;
@@ -78,6 +91,16 @@ export function followLog(directory, prefix, write, every = 100) {
     };
 }
 
+/** Each delivered archive where the worker's archive cache looks for it. */
+export function placeActions(root, actions) {
+    for (const { name, sha, file } of Object.values(actions)) {
+        if (!file || !existsSync(join(root, file))) continue;
+        const folder = join(root, FILES.actions, name.replaceAll("/", "_"));
+        mkdirSync(folder, { recursive: true });
+        renameSync(join(root, file), join(folder, `${sha}.tar.gz`));
+    }
+}
+
 /** One message for the worker: type, length in bytes, then UTF-16LE. */
 export function frame(type, body) {
     const text = Buffer.from(body, "utf16le");
@@ -95,7 +118,8 @@ export function resultLine(code, completed) {
     let truncated = false;
     for (const [name, value] of Object.entries(completed?.outputs ?? {})) {
         const text = String(value?.value ?? "");
-        size += name.length + text.length;
+        // As the log holds it: the engine splits a line past 16 KiB.
+        size += Buffer.byteLength(JSON.stringify([name, text]));
         if (size > MAX_OUTPUTS) {
             truncated = true;
             break;
@@ -114,8 +138,38 @@ export function resultLine(code, completed) {
 const connection = (job) =>
     job.resources.endpoints.find((endpoint) => endpoint.name === "SystemVssConnection");
 
-/** Answers the one call a job cannot finish without. */
-function services(token, onComplete) {
+/**
+ * The launch service's answer: where each action is. The archive itself is
+ * already in the worker's archive cache, so nothing is downloaded. An action
+ * Polaris did not deliver is refused by name, which the worker does not retry.
+ */
+function resolveActions(request, actions) {
+    const found = {};
+    const errors = {};
+    for (const { action, version } of request?.actions ?? []) {
+        const key = `${action}@${version}`;
+        const held = Object.hasOwn(actions, key) ? actions[key] : null;
+        if (!held) {
+            errors[key] = { message: `Polaris has no copy of ${key}` };
+            continue;
+        }
+        found[key] = {
+            name: action,
+            resolved_name: held.name,
+            resolved_sha: held.sha,
+            version,
+            // Never fetched: the archive cache answers first.
+            tar_url: "http://127.0.0.1:9/",
+            zip_url: "http://127.0.0.1:9/"
+        };
+    }
+    return Object.keys(errors).length > 0 ? { status: 422, body: { errors } } : { status: 200, body: { actions: found } };
+}
+
+const RESOLVE = /^\/actions\/build\/[\w-]+\/jobs\/[\w-]+\/runnerresolve\/actions$/;
+
+/** Answers the calls a job cannot run without. */
+function services(token, actions, onComplete) {
     return createServer((request, response) => {
         const chunks = [];
         let size = 0;
@@ -125,25 +179,34 @@ function services(token, onComplete) {
             else chunks.push(chunk);
         });
         request.on("end", () => {
-            const known = request.method === "POST" && request.url === "/completejob";
-            const allowed = request.headers.authorization === `Bearer ${token}`;
-            if (known && allowed) {
-                try {
-                    onComplete(JSON.parse(Buffer.concat(chunks).toString("utf8")));
-                } catch {
-                    response.writeHead(400).end();
-                    return;
-                }
-                response.writeHead(200, { "content-type": "application/json" }).end("{}");
+            const post = request.method === "POST";
+            const complete = post && request.url === "/completejob";
+            const resolve = post && RESOLVE.test(request.url ?? "");
+            if (!complete && !resolve) {
+                response.writeHead(404).end();
                 return;
             }
-            response.writeHead(known ? 401 : 404).end();
+            if (request.headers.authorization !== `Bearer ${token}`) {
+                response.writeHead(401).end();
+                return;
+            }
+            let answer = { status: 200, body: {} };
+            try {
+                const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+                if (complete) onComplete(body);
+                else answer = resolveActions(body, actions);
+            } catch {
+                response.writeHead(400).end();
+                return;
+            }
+            response.writeHead(answer.status, { "content-type": "application/json" }).end(JSON.stringify(answer.body));
         });
     });
 }
 
 export async function run(text, root, write = () => {}) {
-    const job = JSON.parse(text);
+    // What is Polaris's own in the message stays here; the worker gets the rest.
+    const { polarisEnv = {}, polarisActions = {}, ...job } = JSON.parse(text);
     const endpoint = connection(job);
     const token = endpoint.authorization.parameters.AccessToken;
 
@@ -151,16 +214,25 @@ export async function run(text, root, write = () => {}) {
     const settings = join(root, ".runner");
     if (!existsSync(settings)) writeFileSync(settings, JSON.stringify({ agentName: "polaris", workFolder: "_work" }));
 
+    placeActions(root, polarisActions);
+
     let completed = null;
-    const server = services(token, (body) => (completed = body));
+    const server = services(token, polarisActions, (body) => (completed = body));
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     endpoint.url = `http://127.0.0.1:${server.address().port}/`;
+    job.variables = {
+        ...job.variables,
+        "system.github.launch_endpoint": { value: endpoint.url },
+        // Without it the worker does not read why an action could not be had.
+        actions_display_helpful_actions_download_errors: { value: "true" }
+    };
 
     const stop = followLog(join(root, "_diag", "blocks"), `${job.timeline.id}_${job.jobId}.`, write);
 
     const worker = spawn(join(root, "bin", "Runner.Worker"), ["spawnclient", "3", "4"], {
         windowsHide: true,
         cwd: root,
+        env: { ...process.env, ...polarisEnv, ACTIONS_RUNNER_ACTION_ARCHIVE_CACHE: join(root, FILES.actions) },
         stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"]
     });
     const toWorker = worker.stdio[3];
@@ -189,12 +261,18 @@ export async function run(text, root, write = () => {}) {
     return { code, completed };
 }
 
+/** The job, read once: gone from disk before anything of the job's starts. */
+export function takeJob(root) {
+    const path = join(root, FILES.job);
+    try {
+        return readFileSync(path, "utf8");
+    } finally {
+        if (existsSync(path)) unlinkSync(path);
+    }
+}
+
 async function main(root) {
-    const chunks = [];
-    for await (const chunk of process.stdin) chunks.push(chunk);
-    const { code, completed } = await run(Buffer.concat(chunks).toString("utf8"), root, (text) =>
-        process.stdout.write(text)
-    );
+    const { code, completed } = await run(takeJob(root), root, (text) => process.stdout.write(text));
     process.stdout.write(`${resultLine(code, completed)}\n`);
     process.exitCode = code === 100 || code === 101 ? 0 : 1;
 }

@@ -223,6 +223,8 @@ const nextConfig = {
         // The Code step's engine is loaded by a worker thread from a path, so
         // nothing imports it and tracing would leave it out of the image.
         "/**": [
+            // Written into a job's container by the runner engine: read, not imported.
+            "./src/lib/runners/engine/worker-driver.mjs",
             "../../node_modules/quickjs-emscripten-core/**",
             "../../node_modules/@jitl/quickjs-ffi-types/**",
             "../../node_modules/@jitl/quickjs-singlefile-cjs-release-sync/**",
