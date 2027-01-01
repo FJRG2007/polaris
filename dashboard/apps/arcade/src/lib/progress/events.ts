@@ -5,6 +5,7 @@
 
 import * as sea from "../party/rules/sea";
 import type { Match } from "../party/engine";
+import { solvedByOwnHand } from "../party/sudoku/rules";
 
 /** Takes one event of one player. */
 export type Emit = (playerId: string, name: string) => void;
@@ -29,6 +30,20 @@ export function stepEvents(before: Match, after: Match, emit: Emit) {
             const id = after.players[seat]?.id;
             if (home && id) emit(id, "sent-home");
         });
+    }
+    const table = after.backgammon;
+    if (table && before.backgammon && table.ply > before.backgammon.ply && table.last) {
+        const id = after.players[table.last.side]?.id;
+        // A checker hit leaves the other side one more on its bar
+        const rival = table.last.side === 0 ? 1 : 0;
+        if (id && table.sides[rival][24]! > before.backgammon.sides[rival][24]!)
+            emit(id, "blot-hit");
+    }
+    // Every game of a match, not only the one that ends it
+    const result = table?.result;
+    if (result && before.backgammon?.step !== "between") {
+        const id = after.players[result.winner]?.id;
+        if (id && (result.kind === "gammon" || result.kind === "backgammon")) emit(id, "gammon");
     }
     const mover = before.players[before.turn]?.id;
     const position = after.position;
@@ -108,13 +123,22 @@ export function endEvents(
         }
         return;
     }
+    const grid = match.sudoku;
+    for (const winner of grid?.winners ?? []) {
+        const player = match.players[winner];
+        if (!player || !solvedByOwnHand(grid!, winner)) continue;
+        if (grid!.check && !grid!.mistakes[winner] && !grid!.hints[winner])
+            emit(player.id, "clean-grid");
+        if (grid!.difficulty === "expert") emit(player.id, "expert-grid");
+    }
     const seat = winnerOf(match);
     if (typeof seat !== "number") return;
     const id = match.players[seat]?.id;
     if (!id) return;
     const won = (name: string) => emit(id, name);
     if (match.kind === "three" || match.kind === "four") {
-        const width = match.kind === "three" ? side(match.board.length) : (match.rules.columns ?? 7);
+        const width =
+            match.kind === "three" ? side(match.board.length) : (match.rules.columns ?? 7);
         if (diagonal(match.line, Number(width))) won("diagonal");
         // No disc of the winner's outside the line
         if (match.board.filter((cell) => cell === seat).length === match.line.length)

@@ -26,8 +26,13 @@ vi.mock("@polaris/db", () => ({
                 const value = state.rows.get(where.key);
                 return value === undefined ? null : { value };
             },
-            upsert: async ({ where, create }: { where: { key: string }; create: { value: string } }) =>
-                void state.rows.set(where.key, create.value)
+            upsert: async ({
+                where,
+                create
+            }: {
+                where: { key: string };
+                create: { value: string };
+            }) => void state.rows.set(where.key, create.value)
         }
     }
 }));
@@ -166,11 +171,11 @@ describe("sea battle", () => {
         return act(match, "b", { type: "place", ships: fleet })!;
     }
 
-    it("lets a hit shoot again only where the rule is on", () => {
-        const again = act(atSea({ hitAgain: true }), "a", { type: "shoot", cell: 0 })!;
+    it("lets a hit shoot again, as standard, unless the rule is off", () => {
+        const again = act(atSea({}), "a", { type: "shoot", cell: 0 })!;
         expect(again.turn).toBe(0);
         expect(act(again, "a", { type: "shoot", cell: 99 })!.turn).toBe(1);
-        expect(act(atSea({}), "a", { type: "shoot", cell: 0 })!.turn).toBe(1);
+        expect(act(atSea({ hitAgain: false }), "a", { type: "shoot", cell: 0 })!.turn).toBe(1);
     });
 
     it("plays without the special weapons", () => {
@@ -184,7 +189,9 @@ describe("sea battle", () => {
         const ships = sea.randomFleet(Math.random, paper);
         expect(sea.validFleet(ships, paper)).toBe(true);
         expect(sea.validFleet(ships)).toBe(false);
-        expect(act(seated("sea", { fleet: "paper" }), "a", { type: "place", ships })).not.toBeNull();
+        expect(
+            act(seated("sea", { fleet: "paper" }), "a", { type: "place", ships })
+        ).not.toBeNull();
         expect(act(seated("sea"), "a", { type: "place", ships })).toBeNull();
         const side = fleet.map((ship, row) => ({ ...ship, cell: row * sea.SEA_SIZE }));
         expect(sea.validFleet(side)).toBe(false);
@@ -231,7 +238,13 @@ describe("dots and boxes", () => {
 describe("grid games", () => {
     it("loses with a line in misere three in a row", () => {
         let match = seated("three", { misere: true });
-        for (const [id, move] of [["a", 0], ["b", 3], ["a", 1], ["b", 4], ["a", 2]] as const)
+        for (const [id, move] of [
+            ["a", 0],
+            ["b", 3],
+            ["a", 1],
+            ["b", 4],
+            ["a", 2]
+        ] as const)
             match = act(match, id, { type: "move", move })!;
         expect(match.winner).toBe(1);
     });
@@ -303,9 +316,9 @@ describe("checkers", () => {
     it("captures backward and may decline where the rules say", () => {
         const back = 26 * 64 + 44;
         expect(RULES.checkers.moves(draughts({ 26: 0, 35: 1 }))).not.toContain(back);
-        expect(
-            RULES.checkers.moves(draughts({ 26: 0, 35: 1 }, { backwardCapture: true }))
-        ).toEqual([back]);
+        expect(RULES.checkers.moves(draughts({ 26: 0, 35: 1 }, { backwardCapture: true }))).toEqual(
+            [back]
+        );
         const pieces = { 44: 0, 35: 1 };
         expect(RULES.checkers.moves(draughts(pieces)).every((move) => move === 44 * 64 + 26)).toBe(
             true

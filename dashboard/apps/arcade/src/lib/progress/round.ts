@@ -7,6 +7,7 @@ import type { Level } from "../party/ai";
 import { randomUUID } from "node:crypto";
 import type { Match } from "../party/engine";
 import type { Mode, Outcome } from "./levels";
+import { levelRules, levelStars } from "../party/memory/levels";
 import { endEvents, scoreOf, stepEvents, winnerOf, type Emit } from "./events";
 
 export interface Round {
@@ -29,6 +30,8 @@ export interface MatchResult {
     readonly events: Record<string, number>;
     /** Ended by somebody walking out, so it sets no time record. */
     readonly forfeit?: boolean;
+    /** A level of the Twin cards path cleared, and the stars it was worth. */
+    readonly level?: { readonly number: number; readonly stars: number };
 }
 
 export interface Seats {
@@ -55,6 +58,8 @@ export function hasStarted(match: Match): boolean {
         match.chess?.san.length ||
         match.shed?.ply ||
         puzzled ||
+        match.sudoku?.last ||
+        match.backgammon?.ply ||
         match.mines?.mine
     );
 }
@@ -144,8 +149,14 @@ function resultsOf(round: Round, match: Match, seats: Seats, now: number): Match
     const top = Math.max(...standings);
     const tied = standings.filter((each) => each === top).length > 1;
     // A puzzle may be won by several at once, or by nobody
-    const winners = match.race?.winners ?? match.memory?.winners ?? match.mines?.winners;
+    const winners =
+        match.race?.winners ??
+        match.memory?.winners ??
+        match.mines?.winners ??
+        match.sudoku?.winners;
     const hard = [...seats.computers.values()].includes("hard");
+    const table = match.memory;
+    const path = table?.level ? levelRules(table.level) : null;
     return match.players.flatMap((player, seat) => {
         let outcome: Outcome;
         // Outlasting somebody who walked out is not playing alone
@@ -155,8 +166,16 @@ function resultsOf(round: Round, match: Match, seats: Seats, now: number): Match
             outcome = ranked(own) < top ? "loss" : tied ? "draw" : "win";
         } else if (winners) outcome = winners.includes(seat) ? "win" : "loss";
         else outcome = winner === "draw" ? "draw" : winner === seat ? "win" : "loss";
-        const result = resultOf(round, match, seats, seat, outcome, now);
+        let result = resultOf(round, match, seats, seat, outcome, now);
         if (!result) return [];
+        if (table && path) {
+            const durationMs = (table.endedAt ?? now) - (table.startedAt ?? now);
+            const moves = table.boards[0]!.moves;
+            const stars = table.winners?.length ? levelStars(path, moves, durationMs) : 0;
+            // A level not cleared leaves nothing behind
+            if (!stars) return [];
+            result = { ...result, durationMs, level: { number: path.level, stars } };
+        }
         if (outcome === "win" && hard) result.events["beat-hard"] = 1;
         return [result];
     });

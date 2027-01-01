@@ -2,9 +2,11 @@
  * Fireflies: gather the dew of a hedge maze while toads hunt you. The same
  * simulation runs on the server and on a device, and is deterministic.
  *
- * Each toad hunts its own way: Bramble goes straight for the nearest firefly,
- * Nettle aims ahead of it, Sorrel keeps watch where the most dew is left, and
- * Thistle wanders until a firefly comes close.
+ * A firefly never hovers: it flies on until a hedge, and the way asked for is
+ * taken at the first tile where it is open. Toads take turns between keeping to
+ * their corners and hunting, and each hunts its own way: Bramble goes straight
+ * for the nearest firefly, Nettle aims ahead of it, Sorrel closes in from the
+ * side opposite Bramble, and Thistle charges from afar but shies away up close.
  */
 
 import { next, type Random } from "../rng";
@@ -23,6 +25,10 @@ const EYES_SPEED = 11;
 const FRIGHT_SECONDS = 8;
 const BONUS_SECONDS = 9;
 const READY_TICKS = 2 * TICK_RATE;
+/** How far short of a tile's middle a firefly may already cut into a turn. */
+export const CORNER = 0.35;
+/** Thistle loses its nerve this close to a firefly, in tiles. */
+const SHY = 8;
 /** Seconds of watching the corners, then of hunting, in turn. */
 const WAVES = [7, 20, 6, 20, 5] as const;
 const CATCH = 0.7;
@@ -202,13 +208,15 @@ export function steer(maze: Maze, side: "runner" | "toad", index: number, dir: n
     if (actor && Number.isInteger(dir) && dir >= 0 && dir < 4) actor.want = dir;
 }
 
-/** Moves an actor `length` tiles along the corridors, deciding at each tile. */
+/** Moves an actor `length` tiles along the corridors, deciding at each tile.
+ *  With `cut` it may take a turn that far ahead of the tile's middle. */
 export function travel(
     board: Board,
     actor: Actor,
     length: number,
     choose?: (tile: number) => void,
-    arrive?: (tile: number) => void
+    arrive?: (tile: number) => void,
+    cut = 0
 ): void {
     let left = length;
     for (let guard = 0; left > 1e-6 && guard < 8; guard++) {
@@ -228,6 +236,17 @@ export function travel(
             // Turning back needs no junction
             actor.dir = actor.want;
             continue;
+        } else if (gap <= cut && (actor.want - actor.dir) % 2) {
+            const x = Math.round(actor.x + dx * gap);
+            const y = Math.round(actor.y + dy * gap);
+            const middle = at(board, { x, y });
+            if (stepFrom(board, middle, actor.want) >= 0) {
+                actor.x = x;
+                actor.y = y;
+                actor.dir = actor.want;
+                arrive?.(middle);
+                continue;
+            }
         }
         const moved = Math.min(gap, left);
         const [mx, my] = STEPS[actor.dir]!;
@@ -269,7 +288,12 @@ function nearestRunner(maze: Maze, from: Actor): Runner | null {
     return found;
 }
 
-/** The tile a toad is making for, by its temper; null to wander. */
+/** The tile at a point, pulled inside the maze; it may be a hedge. */
+const within = (board: Board, x: number, y: number): number =>
+    Math.min(board.height - 1, Math.max(0, Math.round(y))) * board.width +
+    Math.min(board.width - 1, Math.max(0, Math.round(x)));
+
+/** The tile a toad is making for, by its temper; null while frightened. */
 export function toadTarget(maze: Maze, index: number): number | null {
     const { board } = maze;
     const toad = maze.toads[index]!;
@@ -279,33 +303,16 @@ export function toadTarget(maze: Maze, index: number): number | null {
     const prey = nearestRunner(maze, toad);
     if (!prey) return corner(board, index);
     const here = at(board, prey);
-    if (toad.temper === "bramble") return here;
-    if (toad.temper === "nettle") {
-        let ahead = here;
-        for (let count = 0; count < 4; count++) {
-            const to = stepFrom(board, ahead, prey.dir);
-            if (to < 0) break;
-            ahead = to;
-        }
-        return ahead;
-    }
-    const gap = Math.abs(prey.x - toad.x) + Math.abs(prey.y - toad.y);
+    const [dx, dy] = STEPS[prey.dir]!;
+    if (toad.temper === "nettle") return within(board, prey.x + dx * 4, prey.y + dy * 4);
     if (toad.temper === "sorrel") {
-        if (gap <= 6) return here;
-        // The quarter of the maze with the most dew left
-        const quarters = [0, 0, 0, 0];
-        for (const tile of board.dew)
-            if (!maze.eaten.has(tile))
-                quarters[
-                    (Math.floor(tile / board.width) * 2 >= board.height ? 2 : 0) +
-                        ((tile % board.width) * 2 >= board.width ? 1 : 0)
-                ]!++;
-        const full = quarters.indexOf(Math.max(...quarters));
-        const x = Math.floor(board.width * (full % 2 ? 0.75 : 0.25));
-        const y = Math.floor(board.height * (full >= 2 ? 0.75 : 0.25));
-        return y * board.width + x;
+        // Bramble's place, mirrored through a point just ahead of the firefly
+        const chaser = maze.toads[0]!;
+        return within(board, 2 * (prey.x + dx * 2) - chaser.x, 2 * (prey.y + dy * 2) - chaser.y);
     }
-    return gap <= 5 ? here : null;
+    if (toad.temper === "thistle" && Math.hypot(prey.x - toad.x, prey.y - toad.y) <= SHY)
+        return corner(board, index);
+    return here;
 }
 
 /** A computer toad's turn at a tile: toward its target without doubling back. */
@@ -315,36 +322,54 @@ function toadTurn(maze: Maze, index: number, tile: number): void {
     const back = (toad.dir + 2) % 4;
     let ways = [0, 1, 2, 3].filter((dir) => dir !== back && stepFrom(board, tile, dir) >= 0);
     if (!ways.length) ways = [back];
-    const target = toadTarget(maze, index);
     if (ways.length === 1) {
         toad.want = ways[0]!;
         return;
     }
-    // Frightened it flees the nearest firefly; with no target it takes any way
+    // Frightened it flees the nearest firefly
     const prey = toad.fright ? nearestRunner(maze, toad) : null;
-    const goal = prey ? at(board, prey) : target;
+    const goal = prey ? at(board, prey) : toadTarget(maze, index);
     if (goal === null) {
         toad.want = ways[Math.floor(next(maze.random) * ways.length)]!;
         return;
     }
-    // A target inside a hedge is judged as the crow flies
-    const map = board.walls[goal] ? null : distances(board, [goal]);
+    // Hunting goes by the crow's flight, so hedges can be used to shake a toad
+    // off; fleeing and the way home go by the corridors
+    const map = prey || toad.eyes ? distances(board, [goal]) : null;
     const score = (dir: number) => {
         const to = stepFrom(board, tile, dir);
         const away = map
             ? map[to]!
-            : Math.abs((to % board.width) - (goal % board.width)) +
-              Math.abs(Math.floor(to / board.width) - Math.floor(goal / board.width));
+            : ((to % board.width) - (goal % board.width)) ** 2 +
+              (Math.floor(to / board.width) - Math.floor(goal / board.width)) ** 2;
         return prey ? -away : away;
     };
     toad.want = ways.reduce((a, b) => (score(b) < score(a) ? b : a));
+}
+
+/** Turns a computer toad round at once: the only time one doubles back. */
+function turnBack(board: Board, toad: Toad): void {
+    if (toad.name !== null || toad.eyes || toad.wait) return;
+    const back = (toad.dir + 2) % 4;
+    const middle = Number.isInteger(toad.x) && Number.isInteger(toad.y);
+    if (middle && stepFrom(board, at(board, toad), back) < 0) return;
+    toad.dir = toad.want = back;
+    // Just off the middle, or the choice made there would undo the turn
+    if (middle) {
+        const [dx, dy] = STEPS[back]!;
+        toad.x += dx * 0.001;
+        toad.y += dy * 0.001;
+    }
 }
 
 /** A computer firefly's turn: the nearest dew by a way no toad is close to. */
 function runnerTurn(maze: Maze, runner: Runner, tile: number): void {
     const { board } = maze;
     const threats = maze.toads.filter((toad) => !toad.eyes && !toad.fright && !toad.wait);
-    const danger = distances(board, threats.map((toad) => at(board, toad)));
+    const danger = distances(
+        board,
+        threats.map((toad) => at(board, toad))
+    );
     const dew = distances(
         board,
         board.dew.filter((each) => !maze.eaten.has(each))
@@ -383,8 +408,7 @@ function gather(maze: Maze, runner: Runner, tile: number): void {
         for (const toad of maze.toads)
             if (!toad.eyes) {
                 toad.fright = ticks;
-                // A computer toad turns tail at once
-                if (toad.name === null) toad.want = (toad.dir + 2) % 4;
+                turnBack(board, toad);
             }
     } else runner.score += 10;
     const half = Math.floor(board.dew.length / 2);
@@ -428,12 +452,13 @@ export function step(maze: Maze): void {
         if (--maze.pause <= 0) maze.phase = "play";
         return;
     }
-    if (maze.waveTicks > 0 && --maze.waveTicks === 0) {
+    // The turns stand still while any toad is frightened
+    const frightened = maze.toads.some((toad) => toad.fright);
+    if (!frightened && maze.waveTicks > 0 && --maze.waveTicks === 0) {
         maze.wave++;
         maze.waveTicks = (WAVES[maze.wave] ?? 0) * TICK_RATE;
         // The turn of the tide: every computer toad turns back
-        for (const toad of maze.toads)
-            if (toad.name === null && !toad.fright) toad.want = (toad.dir + 2) % 4;
+        for (const toad of maze.toads) turnBack(maze.board, toad);
     }
     if (maze.bonus && --maze.bonus.ticks <= 0) maze.bonus = null;
     for (const runner of maze.runners) {
@@ -444,7 +469,8 @@ export function step(maze: Maze): void {
             runner,
             runnerSpeed(maze) * TICK_SECONDS,
             runner.bot ? (tile) => runnerTurn(maze, runner, tile) : undefined,
-            (tile) => gather(maze, runner, tile)
+            (tile) => gather(maze, runner, tile),
+            CORNER
         );
     }
     meet(maze);

@@ -6,7 +6,7 @@
 
 import { MARSH_COLORS } from "./colors";
 import { TICK_MS } from "../../lib/live/types";
-import { travel } from "../../lib/live/maze/sim";
+import { CORNER, travel } from "../../lib/live/maze/sim";
 import type { MazeFrame } from "../../lib/live/maze/view";
 import { mazeBoard, type Board } from "../../lib/live/maze/boards";
 
@@ -45,10 +45,11 @@ function ahead(
     board: Board,
     sight: readonly [number, number, number, ...unknown[]],
     want: number | null,
-    length: number
+    length: number,
+    cut = 0
 ): Place {
     const actor = { x: sight[0], y: sight[1], dir: sight[2], want: want ?? sight[2] };
-    travel(board, actor, length);
+    travel(board, actor, length, undefined, undefined, cut);
     return actor;
 }
 
@@ -118,7 +119,8 @@ export function drawMaze(
     }
 
     const t = Math.min(1, (now - scene.at) / TICK_MS);
-    const lead = frame.phase === "play" ? (frame.speed * Math.min(now - scene.at, TICK_MS * 2)) / 1000 : 0;
+    const lead =
+        frame.phase === "play" ? (frame.speed * Math.min(now - scene.at, TICK_MS * 2)) / 1000 : 0;
     frame.toads.forEach((toad, index) => {
         const mine = frame.me?.side === "toad" && frame.me.index === index;
         const { x, y } = mine
@@ -155,8 +157,12 @@ export function drawMaze(
     frame.runners.forEach((runner, index) => {
         const mine = frame.me?.side === "runner" && frame.me.index === index;
         const { x, y } = mine
-            ? ahead(board, runner, want, lead)
-            : glide(scene.before?.runners[index] as readonly number[] | undefined, runner as never, t);
+            ? ahead(board, runner, want, lead, CORNER)
+            : glide(
+                  scene.before?.runners[index] as readonly number[] | undefined,
+                  runner as never,
+                  t
+              );
         const color = MARSH_COLORS.fireflies[index % 4]!;
         context.globalAlpha = runner[5] && !still && Math.floor(now / 150) % 2 ? 0.4 : 1;
         context.globalAlpha *= 0.3;
@@ -166,7 +172,15 @@ export function drawMaze(
         context.fillStyle = MARSH_COLORS.eye;
         for (const side of [-1, 1]) {
             context.beginPath();
-            context.ellipse(x + side * 0.25, y - 0.18, 0.2, 0.34 * flap, side * 0.8, 0, Math.PI * 2);
+            context.ellipse(
+                x + side * 0.25,
+                y - 0.18,
+                0.2,
+                0.34 * flap,
+                side * 0.8,
+                0,
+                Math.PI * 2
+            );
             context.fill();
         }
         circle(x, y, 0.3, color);

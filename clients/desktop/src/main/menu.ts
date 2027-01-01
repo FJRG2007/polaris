@@ -12,6 +12,11 @@
  * menu up, so none of it is left without a way in.
  * Electron's roles bring the right labels, shortcuts and translations - Edit in
  * particular is what makes Cmd+C and Cmd+V reach a text field on macOS at all.
+ *
+ * While a page is playing a game (`holdGameKeys`) every shortcut but Edit's is
+ * let go: Ctrl+W, Ctrl+R and Ctrl+M are crouch-and-move, crouch-and-reload and
+ * the like in a game, and closed, reloaded or hid the window under the player
+ * while the game went on playing out of sight.
  */
 
 import { app, Menu, type BrowserWindow, type MenuItemConstructorOptions } from "electron";
@@ -115,7 +120,29 @@ export function hideMenuBar(window: BrowserWindow): void {
     window.setMenuBarVisibility(false);
 }
 
+/** The pages playing a game now, by their `WebContents` id. */
+const playing = new Set<number>();
+let installed: Parameters<typeof installMenu> | null = null;
+
+/** A page starts or stops playing a game; the menu's shortcuts follow. */
+export function holdGameKeys(page: number, held: boolean): void {
+    const before = playing.size > 0;
+    if (held) playing.add(page);
+    else playing.delete(page);
+    if (installed && before !== playing.size > 0) installMenu(...installed);
+}
+
+/** The same items with no shortcut taken from the keyboard, still shown. */
+function released(items: MenuItemConstructorOptions[]): MenuItemConstructorOptions[] {
+    return items.map((item) => ({
+        ...item,
+        registerAccelerator: false,
+        ...(Array.isArray(item.submenu) ? { submenu: released(item.submenu) } : {})
+    }));
+}
+
 export function installMenu(actions: MenuActions, update?: MenuUpdate, servers: readonly ServerRow[] = []): void {
+    installed = [actions, update, servers];
     const template: MenuItemConstructorOptions[] = [
         ...(isMac
             ? ([
@@ -198,5 +225,16 @@ export function installMenu(actions: MenuActions, update?: MenuUpdate, servers: 
             ]
         }
     ];
-    Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+    const held = playing.size > 0;
+    Menu.setApplicationMenu(
+        Menu.buildFromTemplate(
+            held
+                ? template.map((menu) =>
+                      menu.label === "Edit" || !Array.isArray(menu.submenu)
+                          ? menu
+                          : { ...menu, submenu: released(menu.submenu) }
+                  )
+                : template
+        )
+    );
 }

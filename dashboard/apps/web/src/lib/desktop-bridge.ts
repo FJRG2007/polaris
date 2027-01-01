@@ -455,6 +455,10 @@ export interface PolarisDesktop {
      *  app hands it back through `relaunched` after a restart it makes, and
      *  never otherwise. */
     holdCall?(note: string | null): Promise<boolean>;
+    /** A game on the page is playing, or no longer is: the window's own shortcuts
+     *  (close, reload, minimize, zoom, back) are left to it meanwhile. Absent from
+     *  an app older than that; the arcade's game screens call it. */
+    holdGameKeys?(playing: boolean): Promise<boolean>;
     /**
      * The settings the app keeps on this computer, drawn by Settings > This app.
      * Every answer is read with `readAppSettings`. Absent from an app older than
@@ -771,7 +775,11 @@ const answered = new WeakMap<object, object>();
 /** Every key a reader of the object can reach, inherited methods included. */
 function ownAndInherited(value: object): string[] {
     const keys = new Set<string>();
-    for (let at: object | null = value; at && at !== Object.prototype; at = Object.getPrototypeOf(at))
+    for (
+        let at: object | null = value;
+        at && at !== Object.prototype;
+        at = Object.getPrototypeOf(at)
+    )
         for (const key of Object.getOwnPropertyNames(at)) if (key !== "constructor") keys.add(key);
     return [...keys];
 }

@@ -24,16 +24,41 @@ vi.mock("../../../arcade/game/new-york/engine/city-config.js", () => ({
 vi.mock("../../../arcade/game/new-york/engine/cars.js", () => ({}));
 vi.mock("../../../arcade/game/new-york/engine/helicopter.js", () => ({}));
 vi.mock("../../../arcade/engine/shooter/characters/pedestrians.js", () => ({}));
-vi.mock("../../../arcade/game/new-york/engine/tsl-materials.js", () => ({ cityUniforms: {}, createContactShadowMaterial: () => ({}) }));
+vi.mock("../../../arcade/game/new-york/engine/tsl-materials.js", () => ({
+    cityUniforms: {},
+    createContactShadowMaterial: () => ({})
+}));
 
-const proto = ThirdPersonControllerManager.prototype as unknown as Record<string, (...args: unknown[]) => unknown>;
+const proto = ThirdPersonControllerManager.prototype as unknown as Record<
+    string,
+    (...args: unknown[]) => unknown
+>;
 
 // The controller's input and movement without its models, which need a GPU
 function controller(mode: string) {
     const c = Object.create(proto) as any;
     c.activeMode = mode;
-    c.keys = { forward: false, backward: false, left: false, right: false, up: false, down: false, turbo: false, handbrake: false };
-    c.entities = { person: { type: "person", position: new THREE.Vector3(), heading: 0, speed: 0, vx: 0, vz: 0, verticalVel: 0 } };
+    c.keys = {
+        forward: false,
+        backward: false,
+        left: false,
+        right: false,
+        up: false,
+        down: false,
+        turbo: false,
+        handbrake: false
+    };
+    c.entities = {
+        person: {
+            type: "person",
+            position: new THREE.Vector3(),
+            heading: 0,
+            speed: 0,
+            vx: 0,
+            vz: 0,
+            verticalVel: 0
+        }
+    };
     c.colliders = [];
     c.getGroundHeight = () => 0;
     c.resolveHorizontalCollision = () => {};
@@ -45,7 +70,7 @@ const key = (type: "keydown" | "keyup", code: string, init: KeyboardEventInit = 
     window.dispatchEvent(new KeyboardEvent(type, { code, ...init }));
 
 describe("on foot", () => {
-    it("crouches on C and on a tap of Ctrl, never on a Ctrl shortcut", () => {
+    it("crouches on C and on Ctrl, and still walks while Ctrl is held", () => {
         const c = controller("person");
         key("keydown", "KeyC");
         key("keyup", "KeyC");
@@ -54,9 +79,14 @@ describe("on foot", () => {
         key("keyup", "ControlLeft");
         expect(c.entities.person.crouching).toBe(false);
         key("keydown", "ControlLeft", { ctrlKey: true });
-        key("keydown", "KeyF", { ctrlKey: true });
+        key("keydown", "KeyW", { ctrlKey: true });
+        expect(c.entities.person.crouching).toBe(true);
+        for (let i = 0; i < 30; i++) c.updatePerson(1 / 60);
+        expect(
+            Math.hypot(c.entities.person.position.x, c.entities.person.position.z)
+        ).toBeGreaterThan(0.2);
+        key("keyup", "KeyW");
         key("keyup", "ControlLeft");
-        expect(c.entities.person.crouching).toBe(false);
     });
 
     it("faces the view while aiming, even walking sideways", () => {
@@ -83,8 +113,19 @@ describe("vehicles", () => {
 
     it("pulls the chase camera in before a wall behind the vehicle", () => {
         const wall = { minX: -40, maxX: 40, minZ: -30, maxZ: -4, minY: 0, maxY: 20 };
-        const entity = { type: "car", heading: 0, speed: 0, position: new THREE.Vector3(), cameraTargetOffset: new THREE.Vector3(0, 1, 0), chaseDistance: 6.9, chaseHeight: 2.1 };
-        const cameras = new CameraSystem(document.createElement("canvas"), { getActiveEntity: () => entity, nearColliders: () => [wall] });
+        const entity = {
+            type: "car",
+            heading: 0,
+            speed: 0,
+            position: new THREE.Vector3(),
+            cameraTargetOffset: new THREE.Vector3(0, 1, 0),
+            chaseDistance: 6.9,
+            chaseHeight: 2.1
+        };
+        const cameras = new CameraSystem(document.createElement("canvas"), {
+            getActiveEntity: () => entity,
+            nearColliders: () => [wall]
+        });
         for (let i = 0; i < 10; i++) cameras.update(1 / 60, 0);
         expect(cameras.camera.position.z).toBeGreaterThan(-4);
         expect(cameras.camera.position.z).toBeLessThan(0);

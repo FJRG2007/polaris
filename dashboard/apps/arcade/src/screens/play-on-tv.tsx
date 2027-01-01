@@ -31,7 +31,9 @@ import {
     Switch
 } from "@polaris/ui";
 
-const devicesSchema = z.object({ devices: z.array(z.object({ transport: z.string().nullable() })) });
+const devicesSchema = z.object({
+    devices: z.array(z.object({ transport: z.string().nullable() }))
+});
 const storedSchema = z.object({
     code: z.string(),
     token: z.string(),
@@ -95,6 +97,8 @@ export function PlayOnTv({
     const name = t(`games.${gameId}.name` as never);
     const [confirm, confirmNode] = hostUi.confirmDialog.useConfirm();
     const [live, setLive] = useState(false);
+    // Playing from here too: the match gets the room a game needs, not a settings dialog's.
+    const [seated, setSeated] = useState(false);
     const change = async (next: boolean) => {
         if (!next && live) {
             const sure = await confirm({
@@ -123,7 +127,13 @@ export function PlayOnTv({
             </Button>
             {open && (
                 <Dialog open onOpenChange={(next) => void change(next)}>
-                    <DialogContent className="flex max-h-[85vh] max-w-lg flex-col gap-4 overflow-y-auto overscroll-contain">
+                    <DialogContent
+                        className={
+                            seated
+                                ? "flex h-[94vh] max-h-[94vh] w-[96vw] max-w-[90rem] flex-col gap-4 overflow-y-auto overscroll-contain"
+                                : "flex max-h-[85vh] max-w-lg flex-col gap-4 overflow-y-auto overscroll-contain"
+                        }
+                    >
                         <DialogHeader>
                             <DialogTitle className="break-words">{name}</DialogTitle>
                             <DialogDescription>{t("tv.intro")}</DialogDescription>
@@ -134,6 +144,7 @@ export function PlayOnTv({
                             rules={rules}
                             name={name}
                             onLive={setLive}
+                            onSeated={setSeated}
                         />
                     </DialogContent>
                 </Dialog>
@@ -150,13 +161,15 @@ function TvPanel({
     party,
     rules,
     name,
-    onLive
+    onLive,
+    onSeated
 }: {
     gameId: string;
     party?: PartyKind;
     rules?: HouseRules;
     name: string;
     onLive: (live: boolean) => void;
+    onSeated: (seated: boolean) => void;
 }) {
     const t = useArcadeT();
     const CastPanel = hostUi.castPanel.CastPanel;
@@ -172,6 +185,8 @@ function TvPanel({
     const [match, setMatch] = useState<Stored | null>(() => readStored(gameId));
     const [live, setLive] = useState(false);
     const [error, setError] = useState<Failure | null>(null);
+    const seated = Boolean(live && party && match);
+    useEffect(() => onSeated(seated), [seated, onSeated]);
     const source = useMemo(() => ({ kind: "game" as const, gameId }), [gameId]);
     const onSession = useCallback(
         (session: Session) => {
@@ -212,14 +227,18 @@ function TvPanel({
             const held = await call(`party/${kept.code}?token=${kept.token}`);
             if (held.ok) return { ...source, match: { code: kept.code, token: kept.screen } };
         }
-        const answer = await call<{ code: string; token: string; screen: string }>("party", "POST", {
-            kind: party,
-            quizId: quizId || undefined,
-            play,
-            guests,
-            rules,
-            locale
-        });
+        const answer = await call<{ code: string; token: string; screen: string }>(
+            "party",
+            "POST",
+            {
+                kind: party,
+                quizId: quizId || undefined,
+                play,
+                guests,
+                rules,
+                locale
+            }
+        );
         if (!answer.ok) {
             setError(answer.error);
             return null;
@@ -275,7 +294,7 @@ function TvPanel({
             <p role="alert" className="text-sm text-danger empty:hidden">
                 {error && t(`party.errors.${error}`)}
             </p>
-            {live && party && match && <RemoteMatch code={match.code} token={match.token} stacked />}
+            {seated && match && <RemoteMatch code={match.code} token={match.token} />}
             {live && !party && <PadInvite onPad={() => setToPad(true)} />}
         </>
     );

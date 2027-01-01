@@ -131,6 +131,11 @@ export function LivePlay({
         paused: menu || Boolean(watching)
     });
     const over = kind === "fireflies" && hud.phase === "over";
+    // A game on this device stands still while its menu is open
+    useEffect(() => {
+        session.pause?.(menu);
+        return () => session.pause?.(false);
+    }, [session, menu]);
     // The menu is walked with a remote or a pad like every other screen
     const idle = useRef<HTMLDivElement>(null);
     useGameInput(menu || over ? root : idle);
@@ -179,7 +184,10 @@ export function LivePlay({
         steer.current.dir = dir;
         steer.current.x = dir === 1 ? -1 : dir === 3 ? 1 : 0;
         steer.current.y = dir === 0 ? -1 : dir === 2 ? 1 : 0;
-        session.input(0, kind === "tidepool" ? { x: steer.current.x, y: steer.current.y } : { dir });
+        session.input(
+            0,
+            kind === "tidepool" ? { x: steer.current.x, y: steer.current.y } : { dir }
+        );
     };
     const teamName = (winner: string) =>
         winner.startsWith("#") ? t(`live.teams.${winner.slice(1) as "0" | "1" | "2"}`) : winner;
@@ -212,7 +220,9 @@ export function LivePlay({
                             </>
                         ) : (
                             <>
-                                <p className="tabular-nums">{t("live.score", { score: hud.score })}</p>
+                                <p className="tabular-nums">
+                                    {t("live.score", { score: hud.score })}
+                                </p>
                                 <p>{t("live.lives", { lives: hud.lives })}</p>
                                 <p>{t("live.level", { level: hud.level })}</p>
                             </>
@@ -220,16 +230,16 @@ export function LivePlay({
                     </div>
                     <div className="flex min-w-0 flex-col items-end gap-2">
                         {!watching && (
-                        <Button
-                            size="sm"
-                            variant="outline"
-                            className="pointer-events-auto"
-                            aria-expanded={menu}
-                            onClick={() => setMenu((open) => !open)}
-                        >
-                            <Menu className="h-4 w-4" aria-hidden />
-                            {t("live.menu")}
-                        </Button>
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                className="pointer-events-auto"
+                                aria-expanded={menu}
+                                onClick={() => setMenu((open) => !open)}
+                            >
+                                <Menu className="h-4 w-4" aria-hidden />
+                                {t("live.menu")}
+                            </Button>
                         )}
                         {!pad && (
                             <ol className={`${PANEL} hidden w-44 min-w-0 empty:hidden sm:block`}>
@@ -278,7 +288,11 @@ export function LivePlay({
                         <>
                             <p className={PANEL}>{t(`live.over.${hud.champion ?? "toads"}`)}</p>
                             {!watching && (
-                                <Button className="pointer-events-auto" data-cursor onClick={session.again}>
+                                <Button
+                                    className="pointer-events-auto"
+                                    data-cursor
+                                    onClick={session.again}
+                                >
                                     {t("live.again")}
                                 </Button>
                             )}
@@ -306,7 +320,11 @@ export function LivePlay({
             </div>
             {!watching && kind === "tidepool" && (
                 <div className="flex shrink-0 flex-wrap justify-end gap-2 pt-2">
-                    <Button variant="outline" className="min-h-12 flex-1 sm:flex-none" onClick={press("eject")}>
+                    <Button
+                        variant="outline"
+                        className="min-h-12 flex-1 sm:flex-none"
+                        onClick={press("eject")}
+                    >
                         {t("live.eject")}
                     </Button>
                     <Button className="min-h-12 flex-1 sm:flex-none" onClick={press("split")}>

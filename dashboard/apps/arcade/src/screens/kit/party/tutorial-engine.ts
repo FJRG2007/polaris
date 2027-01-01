@@ -5,7 +5,12 @@
 
 import * as engine from "../../../lib/party/engine";
 import type { Action } from "../../../lib/party/schema";
-import { LEARNER, loaded, type TutorialStep, type TutorialText } from "../../../lib/party/tutorials";
+import {
+    LEARNER,
+    loaded,
+    type TutorialStep,
+    type TutorialText
+} from "../../../lib/party/tutorials";
 
 /** How long the learner is taken to have thought, for what is scored by time. */
 const THOUGHT_MS = 2000;
@@ -65,6 +70,15 @@ function asked(expected: Action, action: Action): boolean {
                 action.cell === expected.cell &&
                 action.do === expected.do
             );
+        case "fill":
+            return (
+                expected.type === "fill" &&
+                action.cell === expected.cell &&
+                action.digit === expected.digit &&
+                Boolean(action.note) === Boolean(expected.note)
+            );
+        case "cube":
+            return expected.type === "cube" && action.do === expected.do;
         case "answer":
             return expected.type === "answer" && action.choice === expected.choice;
         default:

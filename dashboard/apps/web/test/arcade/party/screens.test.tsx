@@ -4,6 +4,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LocalMatch } from "../../../../arcade/src/screens/party/local-match";
+import { defaultRules } from "../../../../arcade/src/lib/party/house-rules";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("@polaris/app-host/client", () => ({ hostUi: {} }));
@@ -52,7 +53,14 @@ describe("playing on one device", () => {
     });
 
     it("hands the device over between two fleets and tells what each shot did", () => {
-        render(<LocalMatch kind="sea" names={["Ana", "Ben"]} />);
+        // A hit would keep the turn: here every shot hands the device over
+        render(
+            <LocalMatch
+                kind="sea"
+                names={["Ana", "Ben"]}
+                rules={{ ...defaultRules("sea"), hitAgain: false }}
+            />
+        );
         expect(screen.getByText("party.passTo:Ana")).toBeTruthy();
         press("party.ready");
         press("party.fleetReady");

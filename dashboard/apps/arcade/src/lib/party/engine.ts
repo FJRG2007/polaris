@@ -14,6 +14,8 @@ import { isBoardKind, playMove, RULES } from "./boards/rules";
 import * as race from "./race/rules";
 import * as mines from "./mines/rules";
 import * as memory from "./memory/rules";
+import * as sudoku from "./sudoku/rules";
+import * as backgammon from "./backgammon/rules";
 import { freshSeed } from "./puzzle/seeded";
 import type { RaceState } from "./race/types";
 import type { HouseRules } from "./rules/options";
@@ -88,8 +90,13 @@ export interface Match {
     /** The card game, hands and all: only `shedView` of it ever leaves. */
     shed: shed.ShedState | null;
     /** The puzzle games, whose rules live in `memory` and `mines`. */
+    /** The level of the Twin cards path this match is, where it is one. */
+    level?: number;
     memory: memory.MemoryState | null;
     mines: mines.MinesState | null;
+    sudoku: sudoku.SudokuState | null;
+    /** The backgammon match: the board, dice, cube and points. */
+    backgammon: backgammon.BackgammonState | null;
     /** What a puzzle is dealt from; a fresh one each round where left out. */
     seed?: string;
     /** Each seat's color in the round, by its place in the game's list. */
@@ -142,8 +149,8 @@ export interface Actor {
 export const isAsking = (kind: PartyKind): boolean => kind === "quiz" || kind === "trivia";
 
 /** The games one to four may play, every seat on the same footing. */
-export const isPuzzleKind = (kind: PartyKind): kind is "memory" | "mines" =>
-    kind === "memory" || kind === "mines";
+export const isPuzzleKind = (kind: PartyKind): kind is "memory" | "mines" | "sudoku" =>
+    kind === "memory" || kind === "mines" || kind === "sudoku";
 
 export function shapeOf(kind: PartyKind, rules?: HouseRules): grid.GridShape {
     return grid.gridShape(kind === "four", rules);
@@ -155,8 +162,7 @@ export function maxPlayers(
     if (race.isRaceKind(match.kind))
         return race.raceSeats(match.rules ?? race.raceDefaults(match.kind));
     if (match.kind === "shed") return Number(match.rules?.players ?? 4);
-    if (isPuzzleKind(match.kind))
-        return Number((match.rules ?? defaultRules(match.kind)).players);
+    if (isPuzzleKind(match.kind)) return Number((match.rules ?? defaultRules(match.kind)).players);
     if (!isAsking(match.kind)) return 2;
     return match.turns ? MAX_LOCAL_PLAYERS : MAX_QUIZ_PLAYERS;
 }
@@ -171,6 +177,8 @@ export function createMatch(
         bank?: readonly trivia.BankQuestion[];
         seed?: string;
         drawColors?: boolean;
+        /** A level of the Twin cards path. */
+        level?: number;
     } = {}
 ): Match {
     const rules = options.rules ?? defaultRules(kind);
@@ -180,7 +188,10 @@ export function createMatch(
         chess: null,
         memory: null,
         mines: null,
+        sudoku: null,
+        backgammon: null,
         seed: options.seed,
+        level: options.level,
         colors: [],
         drawColors: options.drawColors ?? false,
         turns: options.turns ?? false,
@@ -280,8 +291,7 @@ function pass(match: Match, now: number) {
 /** Settles who plays which color for the round about to start. */
 function colorRound(match: Match, rematch: boolean, random: () => number) {
     // A bigger parchis table has a color for every arm of its board
-    const count =
-        match.kind === "parchis" ? armsFor(match.players.length) : colorCount(match.kind);
+    const count = match.kind === "parchis" ? armsFor(match.players.length) : colorCount(match.kind);
     if (!count) return;
     const seats = match.players.length;
     const standard = match.players.map((_, seat) => {
@@ -309,7 +319,9 @@ function beginRound(
 ) {
     colorRound(match, rematch, random);
     match.board = grid.emptyBoard(shapeOf(match.kind, match.rules));
-    match.position = isBoardKind(match.kind) ? RULES[match.kind].start(match.starter, match.rules) : null;
+    match.position = isBoardKind(match.kind)
+        ? RULES[match.kind].start(match.starter, match.rules)
+        : null;
     match.fleets = [null, null];
     match.shots = [[], []];
     match.turn = match.starter;
@@ -341,10 +353,17 @@ function beginRound(
     const deal = [match.rules, match.players.length, match.starter] as const;
     match.memory =
         match.kind === "memory"
-            ? memory.startMemory(...deal, match.seed ?? freshSeed(), now)
+            ? memory.startMemory(...deal, match.seed ?? freshSeed(), now, match.level ?? null)
             : null;
     match.mines =
         match.kind === "mines" ? mines.startMines(...deal, match.seed ?? freshSeed(), now) : null;
+    match.sudoku =
+        match.kind === "sudoku"
+            ? sudoku.startSudoku(match.rules, match.players.length, match.seed ?? freshSeed(), now)
+            : null;
+    match.backgammon =
+        match.kind === "backgammon" ? backgammon.startBackgammon(match.rules, random) : null;
+    if (match.backgammon) match.turn = match.backgammon.turn;
     startTurn(match, now);
 }
 
@@ -382,8 +401,7 @@ function openAnswers(match: Match, now: number) {
 }
 
 function reveal(match: Match, now: number) {
-    if (match.trivia)
-        trivia.settle(match, match.quiz?.questions[match.index]?.correct ?? []);
+    if (match.trivia) trivia.settle(match, match.quiz?.questions[match.index]?.correct ?? []);
     match.phase = "reveal";
     match.steppedAt = now;
     match.deadline = null;
@@ -442,9 +460,7 @@ function answer(match: Match, playerId: string, choice: number, now: number): Ma
 }
 
 const everyoneAnswered = (match: Match) =>
-    match.trivia
-        ? trivia.allAnswered(match)
-        : match.players.every((each) => each.choice !== null);
+    match.trivia ? trivia.allAnswered(match) : match.players.every((each) => each.choice !== null);
 
 function finish(match: Match, winner: grid.Seat | "draw", line: number[]) {
     match.phase = "over";
@@ -589,6 +605,16 @@ function advanceRace(
     return next;
 }
 
+/** The match after backgammon's rules took an action; null where they refused. */
+function gammoned(match: Match, state: backgammon.BackgammonState | null): Match | null {
+    if (!state) return null;
+    const next = copy(match);
+    next.backgammon = state;
+    next.turn = state.turn;
+    if (state.winner !== null) finish(next, state.winner, []);
+    return next;
+}
+
 /** What a player does at the card table. */
 function playCard(
     match: Match,
@@ -613,13 +639,18 @@ function playCard(
  *  where they refused it. */
 function puzzled(
     match: Match,
-    state: { memory?: memory.MemoryState | null; mines?: mines.MinesState | null }
+    state: {
+        memory?: memory.MemoryState | null;
+        mines?: mines.MinesState | null;
+        sudoku?: sudoku.SudokuState | null;
+    }
 ): Match | null {
-    const played = state.memory ?? state.mines;
+    const played = state.memory ?? state.mines ?? state.sudoku;
     if (!played) return null;
     const next = copy(match);
     if (state.memory) next.memory = state.memory;
-    else next.mines = state.mines!;
+    else if (state.mines) next.mines = state.mines;
+    else next.sudoku = state.sudoku!;
     if (played.winners) {
         next.phase = "over";
         // A win shared around the table counts for each who shares it
@@ -642,6 +673,8 @@ function unseat(match: Match, playerId: string, now: number): Match | null {
         next.shed = null;
         next.memory = null;
         next.mines = null;
+        next.sudoku = null;
+        next.backgammon = null;
         next.winner = null;
         next.deadline = null;
         next.timedOut = false;
@@ -745,8 +778,27 @@ export function act(
         case "card":
             return playCard(match, index, action);
         case "roll":
+            if (match.backgammon)
+                return seat === null || match.phase !== "playing"
+                    ? null
+                    : gammoned(match, backgammon.roll(match.backgammon, seat, random));
             return index < 0 ? null : advanceRace(match, index, null, random);
+        case "cube":
+            if (seat === null || match.phase !== "playing" || !match.backgammon) return null;
+            return gammoned(match, backgammon.playCube(match.backgammon, seat, action.do));
+        case "fill":
+        case "hint":
+        case "undo":
+            if (match.phase !== "playing" || !match.sudoku) return null;
+            return puzzled(match, {
+                sudoku: sudoku.playSudoku(match.sudoku, index, action, now)
+            });
         case "move":
+            if (match.backgammon) {
+                if (seat === null || match.phase !== "playing") return null;
+                const move = backgammon.decodeMove(action.move);
+                return gammoned(match, backgammon.playMove(match.backgammon, seat, move));
+            }
             if (race.isRaceKind(match.kind))
                 return index < 0 ? null : advanceRace(match, index, action.move, random);
             return seat === null ? null : play(match, seat, action, now);
@@ -767,7 +819,7 @@ export function act(
         case "flip":
             if (match.phase !== "playing" || !match.memory) return null;
             return puzzled(match, {
-                memory: memory.flipCard(match.memory, index, action.card, now)
+                memory: memory.flipCard(match.memory, index, action.card, now, random)
             });
         case "power": {
             if (match.phase !== "playing" || !match.memory) return null;
@@ -792,6 +844,7 @@ export function act(
             if (!actor.host || isAsking(match.kind) || match.kind === "chess") return null;
             if (race.isRaceKind(match.kind) || match.kind === "shed" || isPuzzleKind(match.kind))
                 return null;
+            if (match.kind === "backgammon") return null;
             if (match.phase !== "lobby" && match.phase !== "over") return null;
             const next = copy(match);
             next.clockMs = action.minutes * 60_000;
@@ -883,6 +936,9 @@ export interface MatchView {
     readonly shed: shed.ShedView | null;
     readonly memory: memory.MemoryView | null;
     readonly mines: mines.MinesView | null;
+    readonly sudoku: sudoku.SudokuView | null;
+    /** Everything on a backgammon table is on show. */
+    readonly backgammon: backgammon.BackgammonState | null;
     /** How many may play. */
     readonly seats: number;
     readonly sides: readonly [SeaSide, SeaSide] | null;
@@ -1006,6 +1062,8 @@ export function viewFor(match: Match, actor: Actor, now: number): MatchView {
         shed: match.shed && shed.shedView(match.shed, index < 0 ? null : index, match.rules),
         memory: match.memory ? memory.memoryView(match.memory, chair, now) : null,
         mines: match.mines ? mines.minesView(match.mines, chair, now) : null,
+        sudoku: match.sudoku ? sudoku.sudokuView(match.sudoku, chair, now) : null,
+        backgammon: match.backgammon,
         seats: maxPlayers(match),
         sides: match.kind === "sea" ? [seaSide(match, 0, seat), seaSide(match, 1, seat)] : null,
         turn: match.turn,

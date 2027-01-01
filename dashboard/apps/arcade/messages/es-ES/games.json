@@ -106,7 +106,17 @@
         "firefly-maze": {
             "name": "Luciérnagas",
             "summary": "Recoge el rocío de un laberinto mientras los sapos te cazan. Solo, en equipo o versus.",
-            "aliases": "pacman, pac, comecocos, laberinto, persecución, firefly maze"
+            "aliases": "comecocos, laberinto, persecución, firefly maze"
+        },
+        "sudoku": {
+            "name": "Sudoku",
+            "summary": "Rellena la cuadrícula del 1 al 9, a solas, en equipo o a la carrera.",
+            "aliases": "sudoku, sudokus, números"
+        },
+        "backgammon": {
+            "name": "Backgammon",
+            "summary": "Lleva tus fichas a casa y sácalas del tablero.",
+            "aliases": "backgammon, chaquete, tablas reales"
         }
     },
     "invite": "Invitar a jugar",
@@ -292,6 +302,13 @@
         "quizzes": "Tus quizzes",
         "newQuiz": "Crear quiz",
         "noQuizzes": "Aún no hay cuestionarios. Crea uno para empezar a jugar.",
+        "readyMade": {
+            "title": "Cuestionarios listos",
+            "everything": "Un poco de todo",
+            "categories": "Categorías",
+            "count": "Preguntas",
+            "pick": "Elige al menos una categoría."
+        },
         "questions": "Preguntas: {count}",
         "edit": "Editar",
         "delete": "Borrar",
@@ -333,7 +350,8 @@
             "taken": "Alguien ya usa ese apodo. Elige otro.",
             "limited": "Demasiados intentos. Espera un minuto.",
             "refused": "Eso no se puede hacer ahora.",
-            "failed": "No ha funcionado. Inténtalo de nuevo."
+            "failed": "No ha funcionado. Inténtalo de nuevo.",
+            "locked": "Ese nivel sigue bloqueado. Supera antes el anterior."
         },
         "addComputer": "Añadir máquina",
         "howTo": "Cómo se juega",
@@ -357,7 +375,9 @@
             "goose": "Los dados mueven tu ficha. De oca a oca saltas y vuelves a tirar. Puentes y dados te llevan al otro, la posada, el pozo y la cárcel te hacen esperar, el laberinto y la muerte te devuelven atrás. Gana quien llegue antes a la casilla 63.",
             "shed": "Echa una carta del mismo color o marca que la de arriba, o un comodín. Si no puedes, roba. Avisa cuando te quede la última carta: quien te pille antes te hace robar dos. Quien se quede sin cartas gana la ronda y suma lo que tengan los demás.",
             "memory": "Levanta dos cartas. Si son iguales, te las quedas; si no, recuerda dónde estaban. Gana quien más parejas tenga o, en carrera, quien las encuentre antes.",
-            "mines": "Cada número cuenta las minas que tocan su casilla. Destapa las demás. Marca con el botón derecho, pulsación larga o F; pulsa un número con sus banderas puestas para abrir el resto."
+            "mines": "Cada número cuenta las minas que tocan su casilla. Destapa las demás. Marca con el botón derecho, pulsación larga o F; pulsa un número con sus banderas puestas para abrir el resto.",
+            "sudoku": "Completa cada fila, columna y caja de 3x3 con los dígitos del 1 al 9, sin repetir. Elige una celda y después un dígito. Las notas apuntan lo que puede ir en ella.",
+            "backgammon": "Avanza tus fichas hacia casa según los dos dados; los dobles se juegan cuatro veces. Una ficha sola que es golpeada va a la barra y debe volver antes de nada. Con las 15 en casa, sácalas. Un gammon vale doble y un backgammon triple."
         },
         "noTouch": "Los barcos no pueden tocarse, ni en las esquinas.",
         "shipName": "Barco de {length} casillas",
@@ -742,7 +762,7 @@
                 },
                 "shed": {
                     "match": {
-                        "text": "Una carta va encima si coincide el color o el número. Juega tu 8 de Rubí.",
+                        "text": "Todos empiezan con siete cartas. Una carta va encima si coincide el color o el número. Juega tu 8 de Rubí.",
                         "done": "Eso es. Quédate sin cartas antes que nadie."
                     },
                     "draw": {
@@ -790,6 +810,46 @@
                     "chord": {
                         "text": "Este 1 ya tiene su bandera. Púlsalo para abrir alrededor.",
                         "done": "Así se abre de golpe todo lo demás."
+                    }
+                },
+                "sudoku": {
+                    "fill": {
+                        "text": "A esta fila le falta un dígito. Elige la celda vacía y luego el dígito.",
+                        "done": "Cada fila, columna y caja lleva del 1 al 9 una vez."
+                    },
+                    "note": {
+                        "text": "¿Sin certeza? Activa Notas y apunta el dígito.",
+                        "done": "Las notas se borran solas cuando un dígito las descarta."
+                    },
+                    "hint": {
+                        "text": "¿Atascado? Pulsa Pista.",
+                        "done": "Una pista rellena una celda, pero ese tablero ya no cuenta para tu récord."
+                    }
+                },
+                "backgammon": {
+                    "roll": {
+                        "text": "Lanza los dados.",
+                        "done": "Cada dado mueve una ficha esa distancia."
+                    },
+                    "move": {
+                        "text": "Mueve 3: elige la ficha y después su destino.",
+                        "done": "Ahora queda por jugar el otro dado."
+                    },
+                    "hit": {
+                        "text": "Hay una ficha rival sola 3 más adelante. Cae sobre ella.",
+                        "done": "Va a la barra y tiene que empezar de nuevo."
+                    },
+                    "enter": {
+                        "text": "Tienes una ficha en la barra. Vuelve antes que nada.",
+                        "done": "Con el 3 entra por el tercer punto desde el fondo."
+                    },
+                    "bearOff": {
+                        "text": "Todas tus fichas están en casa. Saca una con el 6.",
+                        "done": "Gana quien saque antes las 15."
+                    },
+                    "double": {
+                        "text": "¿Vas delante? Propón doblar antes de tirar.",
+                        "done": "Tu rival lo acepta o entrega la partida."
                     }
                 }
             }
@@ -920,6 +980,17 @@
                     "noGuess": "Nunca exige adivinar",
                     "questions": "Interrogaciones",
                     "daily": "Campo del día"
+                },
+                "sudoku": {
+                    "players": "Jugadores",
+                    "mode": "Modo",
+                    "difficulty": "Dificultad",
+                    "mistakes": "Errores",
+                    "daily": "Sudoku del día"
+                },
+                "backgammon": {
+                    "points": "Puntos a ganar",
+                    "cube": "Dado doblador"
                 }
             },
             "values": {
@@ -1093,6 +1164,31 @@
                     "lives": {
                         "one": "1",
                         "three": "3"
+                    }
+                },
+                "sudoku": {
+                    "mode": {
+                        "coop": "En equipo",
+                        "race": "Carrera"
+                    },
+                    "difficulty": {
+                        "easy": "Fácil",
+                        "medium": "Medio",
+                        "hard": "Difícil",
+                        "expert": "Experto"
+                    },
+                    "mistakes": {
+                        "count": "Contados",
+                        "off": "Ocultos"
+                    }
+                },
+                "backgammon": {
+                    "points": {
+                        "1": "1",
+                        "3": "3",
+                        "5": "5",
+                        "7": "7",
+                        "11": "11"
                     }
                 }
             }
@@ -1283,6 +1379,23 @@
                     "16": "Astro azul",
                     "17": "Cruce azul"
                 }
+            },
+            "levels": {
+                "title": "Niveles",
+                "hint": "Supera un nivel para abrir el siguiente.",
+                "level": "Nivel {level}",
+                "locked": "Supera el nivel {previous} para abrir este.",
+                "stars": "Estrellas: {count} de 3",
+                "pairs": "Parejas: {count}",
+                "moveLimit": "Límite de jugadas: {count}",
+                "timeLimit": "Límite de tiempo: {seconds} s",
+                "shuffles": "Se mueven",
+                "movesLeft": "Jugadas restantes: {count}",
+                "timeLeft": "Tiempo restante {time}",
+                "shuffled": "Las cartas boca abajo han cambiado de sitio.",
+                "failed": "Nivel no superado",
+                "next": "Siguiente",
+                "map": "Niveles"
             }
         },
         "mines": {
@@ -1322,6 +1435,44 @@
                 "gray": "Gris",
                 "lime": "Lima",
                 "coral": "Coral"
+            }
+        },
+        "sudoku": {
+            "find": "Rellena todo",
+            "full": "Todo lleno, pero hay algún error",
+            "together": "Un tablero, un equipo",
+            "teamWon": "¡Resuelto en equipo!",
+            "mistakes": "Errores: {count}",
+            "hints": "Pistas: {count}",
+            "pad": "Dígitos",
+            "digit": "Dígito {digit}, quedan {count}",
+            "notes": "Notas",
+            "erase": "Borrar",
+            "undo": "Anular",
+            "hint": "Pista",
+            "empty": "vacía",
+            "notesOf": "notas {digits}",
+            "wrongDigit": "{digit}, erróneo"
+        },
+        "backgammon": {
+            "point": "Punto {number}: {count, plural, =0 {vacío} one {# ficha de {name}} other {# fichas de {name}}}",
+            "bar": "Barra: {count} de {name}",
+            "offTray": "Fuera: {count} de {name}",
+            "standing": "{score}/{target} - {pips} pips",
+            "left": "Por jugar: {dice}",
+            "double": "Doblar",
+            "take": "Aceptar",
+            "drop": "Rendirse",
+            "next": "Otra más",
+            "offers": "{name} propone doblar a {value}. Rechazarlo es perder esta partida.",
+            "blocked": "{name} no tiene jugada",
+            "crawford": "Partida Crawford: sin doblar",
+            "gameWon": "{name} gana la partida: {points, plural, one {# punto} other {# puntos}} ({kind})",
+            "kinds": {
+                "single": "simple",
+                "gammon": "gammon",
+                "backgammon": "backgammon",
+                "dropped": "abandono"
             }
         }
     },
@@ -1521,8 +1672,8 @@
             "eat": "Come las motas para crecer. Puedes tragar criaturas claramente más pequeñas que tú.",
             "split": "Divídete para saltar sobre una presa: media parte sale disparada y vuelve. Escupe para alimentar o empujar erizos.",
             "hazards": "Los erizos revientan a las criaturas grandes. Los remolinos desgastan a quien se queda dentro.",
-            "gather": "Eres una luciérnaga. Recoge todas las gotas de rocío para completar el laberinto.",
-            "toads": "Los sapos te cazan, cada uno a su manera: uno persigue, uno se adelanta, uno vigila, uno vaga.",
+            "gather": "Eres una luciérnaga y nunca te paras: vuelas hasta topar con un seto. Pide el giro antes y se hará donde haya paso. Recoge todas las gotas de rocío.",
+            "toads": "Los sapos alternan entre vigilar sus esquinas y cazar: uno persigue, uno se adelanta, uno ataca por el otro lado, uno se acobarda de cerca.",
             "flare": "Un destello asusta a los sapos un rato y puedes mandarlos de vuelta al estanque.",
             "together": "Recoge con otros o toma un sapo en versus. Una semilla estrella vale puntos extra."
         },

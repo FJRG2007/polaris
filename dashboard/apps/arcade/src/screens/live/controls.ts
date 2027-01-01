@@ -3,7 +3,9 @@
 /**
  * Steering a real-time game: keys (a TV remote sends the same ones), a mouse or
  * a finger, and gamepads. A way once taken is kept until another is asked for,
- * so a remote with no held keys steers as well as a stick.
+ * so a remote with no held keys steers as well as a stick. A gamepad steers only
+ * once its stick has been seen at rest: a trigger or a worn stick that never
+ * centers would otherwise turn the player away from the mouse on its own.
  */
 
 import { readPads } from "../../lib/controllers/input";
@@ -81,7 +83,10 @@ export function useControls({
             if (target?.closest('input, textarea, select, [role="dialog"]')) return;
             const key = event.key.toLowerCase();
             if (key === "escape" || key === "p") return menu.current();
-            if (arena && (key === " " || key === "e" || (key === "enter" && !target?.closest("button")))) {
+            if (
+                arena &&
+                (key === " " || key === "e" || (key === "enter" && !target?.closest("button")))
+            ) {
                 event.preventDefault();
                 if (!event.repeat) act(0, key === "e" ? "eject" : "split");
                 return;
@@ -95,14 +100,29 @@ export function useControls({
             if (player >= players) return;
             const keys = KEYS[found]!;
             if (!arena) return point(player, ...VECTORS[(keys as readonly string[]).indexOf(key)]!);
+            swim(found);
+        };
+        /** The way the keys of one set held now point, once any are. */
+        const swim = (found: number) => {
+            const player = players > 1 ? found : 0;
+            if (player >= players) return;
+            const keys = KEYS[found]!;
             const x = Number(held.has(keys[3])) - Number(held.has(keys[1]));
             const y = Number(held.has(keys[2])) - Number(held.has(keys[0]));
             const length = Math.hypot(x, y);
             if (length) point(player, x / length, y / length);
         };
-        const onKeyUp = (event: KeyboardEvent) => void held.delete(event.key.toLowerCase());
+        // Letting go of one of two keys leaves the other's way, not the diagonal
+        const onKeyUp = (event: KeyboardEvent) => {
+            const key = event.key.toLowerCase();
+            if (!held.delete(key) || !arena) return;
+            const found = KEYS.findIndex((keys) => (keys as readonly string[]).includes(key));
+            if (found >= 0) swim(found);
+        };
+        const onBlur = () => held.clear();
         window.addEventListener("keydown", onKey);
         window.addEventListener("keyup", onKeyUp);
+        window.addEventListener("blur", onBlur);
 
         const node = surface.current;
         let origin: { x: number; y: number; id: number } | null = null;
@@ -143,6 +163,7 @@ export function useControls({
         let frame = 0;
         const last = new Map<number, string>();
         const pressed = new Set<string>();
+        const rested = new Set<string>();
         const poll = () => {
             readPads().forEach((pad, index) => {
                 const player = players > 1 ? index : 0;
@@ -157,13 +178,15 @@ export function useControls({
                 edge("split", pad.buttons[0]! > 0.5, () => act(player, "split"));
                 edge("eject", pad.buttons[2]! > 0.5, () => act(player, "eject"));
                 let [x = 0, y = 0] = pad.axes;
+                const seen = `${pad.index}:${pad.id}`;
+                if (Math.hypot(x, y) < DEAD) rested.add(seen);
                 if (pad.actions.up || pad.actions.down || pad.actions.left || pad.actions.right) {
                     if (Math.hypot(x, y) < DEAD) {
                         x = Number(pad.actions.right) - Number(pad.actions.left);
                         y = Number(pad.actions.down) - Number(pad.actions.up);
                     }
                 }
-                if (Math.hypot(x, y) < DEAD) return;
+                if (Math.hypot(x, y) < DEAD || !rested.has(seen)) return;
                 const length = Math.max(1, Math.hypot(x, y));
                 const key = `${(x / length).toFixed(1)},${(y / length).toFixed(1)}`;
                 if (last.get(player) === key) return;
@@ -177,6 +200,7 @@ export function useControls({
             cancelAnimationFrame(frame);
             window.removeEventListener("keydown", onKey);
             window.removeEventListener("keyup", onKeyUp);
+            window.removeEventListener("blur", onBlur);
             node?.removeEventListener("pointerdown", onDown);
             node?.removeEventListener("pointermove", onMove);
             window.removeEventListener("pointerup", onUp);

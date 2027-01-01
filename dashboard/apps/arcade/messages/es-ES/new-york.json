@@ -290,7 +290,8 @@
             "map": "Callejero",
             "menu": "Menú",
             "weapon": "Arma {number}"
-        }
+        },
+        "lobby": "Otra partida"
     },
     "start": {
         "title": "¿Cómo quieres jugar?",
@@ -340,6 +341,53 @@
             "leave": "Bajar",
             "fast": "Frena para bajar",
             "airborne": "Aterriza para bajar"
+        },
+        "standing": "{players} vivos · {teams} equipos",
+        "team": "Equipo {alive}/{total}",
+        "victory": "Victoria",
+        "defeat": "Eliminado · #{place}",
+        "eliminated": "Estás fuera",
+        "supplyDrop": "Llegan suministros",
+        "shieldPicked": "Escudo recuperado",
+        "ammo": {
+            "light": "+{rounds} balas ligeras",
+            "medium": "+{rounds} balas medianas",
+            "shells": "+{rounds} cartuchos"
+        },
+        "rarity": {
+            "common": "Común",
+            "uncommon": "Poco común",
+            "rare": "Raro",
+            "epic": "Épico",
+            "legendary": "Legendario"
+        },
+        "loot": {
+            "common": "Abrir cofre",
+            "rare": "Abrir cofre raro",
+            "drop": "Abrir suministros",
+            "light": "Abrir balas ligeras",
+            "medium": "Abrir balas medianas",
+            "shells": "Abrir cartuchos"
         }
+    },
+    "lobby": {
+        "title": "Elige la partida",
+        "modes": {
+            "solo": "Solo",
+            "duos": "Dúos",
+            "trios": "Tríos",
+            "squads": "Grupos de cuatro",
+            "teams": "Equipo contra equipo",
+            "free": "Paseo libre"
+        },
+        "difficulty": "Bots: {level}",
+        "levels": {
+            "easy": "Fácil",
+            "normal": "Normal",
+            "hard": "Difícil"
+        },
+        "start": "Jugar",
+        "won": "Victoria. Tu equipo ha sido el último en pie.",
+        "lost": "Eliminado. Has quedado el #{place}."
     }
 }

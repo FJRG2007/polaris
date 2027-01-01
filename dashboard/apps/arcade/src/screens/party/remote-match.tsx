@@ -27,7 +27,8 @@ export function RemoteMatch({
     onClosed,
     onTv,
     stacked,
-    solo
+    solo,
+    onOver
 }: {
     code: string;
     token: string;
@@ -38,6 +39,8 @@ export function RemoteMatch({
     stacked?: boolean;
     /** Against the computer alone: there is nobody to talk to. */
     solo?: boolean;
+    /** Told whether the match has ended, so leaving it can skip the question. */
+    onOver?: (over: boolean) => void;
 }) {
     const t = useArcadeT();
     const [view, setView] = useState<MatchView | null>(null);
@@ -74,6 +77,8 @@ export function RemoteMatch({
 
     useMatchSounds(view);
     useUnlockToasts(view?.phase === "over");
+    const over = view?.phase === "over";
+    useEffect(() => onOver?.(over), [over, onOver]);
 
     const say = async (action: Extract<Action, { type: "chat" | "react" }>) => {
         const answer = await call(`party/${code}/act`, "POST", { token, action });

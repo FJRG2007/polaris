@@ -10,6 +10,8 @@ import type { PartyKind } from "./schema";
 import { RACES } from "./race/rules";
 import { MINES_OPTIONS } from "./mines/rules";
 import { MEMORY_OPTIONS } from "./memory/rules";
+import { SUDOKU_OPTIONS } from "./sudoku/rules";
+import { BACKGAMMON_OPTIONS } from "./backgammon/rules";
 import { CHESS_OPTIONS } from "./chess/options";
 import { SHED_OPTIONS } from "./shed/options";
 import { DOTS_OPTIONS } from "./boards/dots";
@@ -39,7 +41,9 @@ export function gameOptions(kind: PartyKind): RuleOptions {
         chess: CHESS_OPTIONS,
         shed: SHED_OPTIONS,
         memory: MEMORY_OPTIONS,
-        mines: MINES_OPTIONS
+        mines: MINES_OPTIONS,
+        sudoku: SUDOKU_OPTIONS,
+        backgammon: BACKGAMMON_OPTIONS
     };
     return all[kind];
 }

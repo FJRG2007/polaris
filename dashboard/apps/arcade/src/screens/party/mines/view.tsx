@@ -8,7 +8,7 @@
 
 import { useArcadeT } from "../../i18n";
 import { cn, Button } from "@polaris/ui";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { MatchProps } from "../match-view";
 import { Bomb, Flag, HelpCircle, Pickaxe } from "lucide-react";
 import { PuzzleStatus, timeText, useBest, useElapsed } from "../puzzle/chrome";
@@ -30,6 +30,25 @@ const NUMBERS = [
 /** The height of a hex cell over its width, and how much of it a row takes. */
 const HEX_HEIGHT = 1.1547;
 const HEX_ROW = 0.866;
+/** The largest a cell grows, in pixels: a small field on a big screen fills it
+ *  without turning each cell into a tile the size of a hand. */
+const MAX_CELL = 88;
+
+/** The room the field has, measured; null until it is, or where nothing measures. */
+function useRoom() {
+    const box = useRef<HTMLDivElement>(null);
+    const [room, setRoom] = useState<{ width: number; height: number } | null>(null);
+    useEffect(() => {
+        const node = box.current;
+        if (!node || typeof ResizeObserver === "undefined") return;
+        const measure = () => setRoom({ width: node.clientWidth, height: node.clientHeight });
+        const watch = new ResizeObserver(measure);
+        watch.observe(node);
+        measure();
+        return () => watch.disconnect();
+    }, []);
+    return { box, room };
+}
 
 function Grid({
     table,
@@ -49,19 +68,30 @@ function Grid({
     const across = hex ? width + 0.5 : width;
     const down = hex ? (height - 1) * HEX_ROW + HEX_HEIGHT : height;
     const press = useRef<{ timer: ReturnType<typeof setTimeout>; long: boolean } | null>(null);
+    const { box, room } = useRoom();
+    // The field takes all the room it is given, as wide or as tall as that
+    // allows; before it is measured, a share of the screen as before.
+    const fitted =
+        room && room.width > 0 && room.height > 0
+            ? `${Math.floor(Math.min(room.width - 8, ((room.height - 8) * across) / down, across * MAX_CELL))}px`
+            : `min(100%, ${(70 * across) / down}vh)`;
     const release = () => {
         if (press.current) clearTimeout(press.current.timer);
     };
 
     return (
         // Its own scroll, so a wide field keeps cells a finger can hit
-        <div className="w-full min-w-0 shrink-0 overflow-x-auto overscroll-x-contain p-1">
+        <div
+            ref={box}
+            className="flex min-h-[12rem] w-full min-w-0 flex-1 items-center overflow-x-auto overscroll-x-contain p-1"
+        >
             <div
                 role="group"
                 aria-label={t("party.board")}
                 className="relative mx-auto select-none"
                 style={{
-                    width: `min(100%, ${width * 2.5}rem, ${(70 * across) / down}vh)`,
+                    width: fitted,
+                    flexShrink: 0,
                     minWidth: `${across * 1.6}rem`,
                     aspectRatio: `${across} / ${down}`,
                     containerType: "inline-size",
@@ -162,10 +192,7 @@ function Grid({
                                 ) : value === BOOM || value === MINE ? (
                                     <Bomb className="h-3/5 w-3/5" aria-hidden />
                                 ) : !shown && mark === 1 ? (
-                                    <Flag
-                                        className="kit-pop h-3/5 w-3/5 text-danger"
-                                        aria-hidden
-                                    />
+                                    <Flag className="kit-pop h-3/5 w-3/5 text-danger" aria-hidden />
                                 ) : !shown && mark === 2 ? (
                                     <HelpCircle className="h-3/5 w-3/5" aria-hidden />
                                 ) : null}
@@ -215,7 +242,7 @@ export function MinesView(props: MatchProps) {
     };
 
     return (
-        <div className="flex w-full min-w-0 flex-1 flex-col items-center gap-3">
+        <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col items-center gap-3">
             <PuzzleStatus
                 {...props}
                 turn={mode === "battle" ? table.turn : -1}
@@ -286,13 +313,7 @@ export function MinesView(props: MatchProps) {
                 </div>
             )}
             {table.cells.length ? (
-                <Grid
-                    table={table}
-                    over={over}
-                    mayDig={mayDig}
-                    marking={marking}
-                    act={act}
-                />
+                <Grid table={table} over={over} mayDig={mayDig} marking={marking} act={act} />
             ) : (
                 <p className="max-w-full break-words text-center text-muted-foreground">
                     {t("party.puzzle.watching")}

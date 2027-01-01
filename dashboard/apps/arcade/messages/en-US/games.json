@@ -106,7 +106,17 @@
         "firefly-maze": {
             "name": "Firefly Maze",
             "summary": "Gather the dew of a hedge maze while the toads hunt you. Alone, together or versus.",
-            "aliases": "pacman, pac, maze, chase, comecocos, laberinto, luciérnagas"
+            "aliases": "maze, chase, comecocos, laberinto, luciérnagas"
+        },
+        "sudoku": {
+            "name": "Sudoku",
+            "summary": "Fill the grid with 1 to 9, alone, together or racing.",
+            "aliases": "sudoku, number puzzle, numbers"
+        },
+        "backgammon": {
+            "name": "Backgammon",
+            "summary": "Race your checkers home and bear them off.",
+            "aliases": "backgammon, tables, chaquete"
         }
     },
     "invite": "Invite to play",
@@ -292,6 +302,13 @@
         "quizzes": "Your quizzes",
         "newQuiz": "New quiz",
         "noQuizzes": "No quizzes yet. Create one to start playing.",
+        "readyMade": {
+            "title": "Ready-made quizzes",
+            "everything": "A bit of everything",
+            "categories": "Categories",
+            "count": "Questions",
+            "pick": "Pick at least one category."
+        },
         "questions": "Questions: {count}",
         "edit": "Edit",
         "delete": "Delete",
@@ -333,7 +350,8 @@
             "taken": "Somebody already has that name. Pick another.",
             "limited": "Too many tries. Wait a minute.",
             "refused": "That cannot be done right now.",
-            "failed": "It did not work. Try again."
+            "failed": "It did not work. Try again.",
+            "locked": "That level is still locked. Clear the one before it first."
         },
         "addComputer": "Add the computer",
         "howTo": "How to play",
@@ -357,7 +375,9 @@
             "goose": "The dice move your pawn. From a goose you jump to the next one and throw again. Bridges and dice carry you across, the inn, the well and the prison make you wait, the maze and death send you back. First to reach square 63 wins.",
             "shed": "Play a card matching the color or the mark on top, or a wild. Draw if you cannot. Call when you are down to your last card: whoever catches you first makes you draw two. The first with no cards wins the round and scores what the others hold.",
             "memory": "Turn two cards over. If they match, you keep them; if not, remember where they were. Most pairs wins, or in a race, the first to find them all.",
-            "mines": "Each number counts the mines touching its cell. Dig every other cell. Flag with the right button, a long press or F; press a number whose flags are all placed to open the rest around it."
+            "mines": "Each number counts the mines touching its cell. Dig every other cell. Flag with the right button, a long press or F; press a number whose flags are all placed to open the rest around it.",
+            "sudoku": "Fill every row, column and 3x3 box with the digits 1 to 9, none repeated. Pick a cell, then a digit. Notes pencil in what a cell may hold.",
+            "backgammon": "Move your checkers toward your home board by the two dice; doubles play four times. A lone checker that is hit goes to the bar and must come back first. With all 15 home, bear them off. A gammon counts double, a backgammon triple."
         },
         "noTouch": "Ships cannot touch, not even at the corners.",
         "shipName": "Ship of {length} cells",
@@ -742,7 +762,7 @@
                 },
                 "shed": {
                     "match": {
-                        "text": "A card goes on top if it shares the color or the number. Play your Ruby 8.",
+                        "text": "Everyone starts with seven cards. A card goes on top if it shares the color or the number. Play your Ruby 8.",
                         "done": "That is it. Empty your hand before everyone else."
                     },
                     "draw": {
@@ -790,6 +810,46 @@
                     "chord": {
                         "text": "This 1 already has its flag. Press it to open around.",
                         "done": "That is a chord: it clears the rest at once."
+                    }
+                },
+                "sudoku": {
+                    "fill": {
+                        "text": "This row lacks one digit. Pick the empty cell, then the digit.",
+                        "done": "Each row, column and box holds 1 to 9 once."
+                    },
+                    "note": {
+                        "text": "Not sure yet? Turn on Notes and pencil the digit in.",
+                        "done": "Notes clear themselves as digits rule them out."
+                    },
+                    "hint": {
+                        "text": "Stuck? Press Hint.",
+                        "done": "A hint fills one cell, but that board no longer counts for your best."
+                    }
+                },
+                "backgammon": {
+                    "roll": {
+                        "text": "Throw the dice.",
+                        "done": "Each die moves one checker that far."
+                    },
+                    "move": {
+                        "text": "Move 3: pick the checker, then where it goes.",
+                        "done": "Now the other die is left to play."
+                    },
+                    "hit": {
+                        "text": "A lone rival is 3 ahead. Land on it.",
+                        "done": "It goes to the bar and has to start over."
+                    },
+                    "enter": {
+                        "text": "Your checker is on the bar. It comes back first.",
+                        "done": "With the 3, it enters on the third point from the far end."
+                    },
+                    "bearOff": {
+                        "text": "All your checkers are home. Bear one off with the 6.",
+                        "done": "First to bear off all 15 wins."
+                    },
+                    "double": {
+                        "text": "Ahead? Offer to double before you roll.",
+                        "done": "Your rival takes it or gives up the game."
                     }
                 }
             }
@@ -920,6 +980,17 @@
                     "noGuess": "Never needs a guess",
                     "questions": "Question marks",
                     "daily": "Daily field"
+                },
+                "sudoku": {
+                    "players": "Players",
+                    "mode": "Play",
+                    "difficulty": "Difficulty",
+                    "mistakes": "Mistakes",
+                    "daily": "Daily puzzle"
+                },
+                "backgammon": {
+                    "points": "Points to win",
+                    "cube": "Doubling cube"
                 }
             },
             "values": {
@@ -1093,6 +1164,31 @@
                     "lives": {
                         "one": "1",
                         "three": "3"
+                    }
+                },
+                "sudoku": {
+                    "mode": {
+                        "coop": "Together",
+                        "race": "Race"
+                    },
+                    "difficulty": {
+                        "easy": "Easy",
+                        "medium": "Medium",
+                        "hard": "Hard",
+                        "expert": "Expert"
+                    },
+                    "mistakes": {
+                        "count": "Counted",
+                        "off": "Not shown"
+                    }
+                },
+                "backgammon": {
+                    "points": {
+                        "1": "1",
+                        "3": "3",
+                        "5": "5",
+                        "7": "7",
+                        "11": "11"
                     }
                 }
             }
@@ -1283,6 +1379,23 @@
                     "16": "Blue star",
                     "17": "Blue cross"
                 }
+            },
+            "levels": {
+                "title": "Levels",
+                "hint": "Clear a level to open the next one.",
+                "level": "Level {level}",
+                "locked": "Clear level {previous} to open this one.",
+                "stars": "Stars: {count} of 3",
+                "pairs": "Pairs: {count}",
+                "moveLimit": "Move limit: {count}",
+                "timeLimit": "Time limit: {seconds} s",
+                "shuffles": "Cards move",
+                "movesLeft": "Moves left: {count}",
+                "timeLeft": "Time left {time}",
+                "shuffled": "The cards still face down have moved.",
+                "failed": "Level not cleared",
+                "next": "Next level",
+                "map": "All levels"
             }
         },
         "mines": {
@@ -1322,6 +1435,44 @@
                 "gray": "Gray",
                 "lime": "Lime",
                 "coral": "Coral"
+            }
+        },
+        "sudoku": {
+            "find": "Fill the grid",
+            "full": "Grid full, but a digit is wrong",
+            "together": "One grid, one team",
+            "teamWon": "Solved together!",
+            "mistakes": "Mistakes: {count}",
+            "hints": "Hints: {count}",
+            "pad": "Digits",
+            "digit": "Digit {digit}, {count} left",
+            "notes": "Notes",
+            "erase": "Erase",
+            "undo": "Undo",
+            "hint": "Hint",
+            "empty": "empty",
+            "notesOf": "notes {digits}",
+            "wrongDigit": "{digit}, wrong"
+        },
+        "backgammon": {
+            "point": "Point {number}: {count, plural, =0 {empty} one {# checker of {name}} other {# checkers of {name}}}",
+            "bar": "Bar: {count} of {name}",
+            "offTray": "Borne off: {count} of {name}",
+            "standing": "{score}/{target} - {pips} pips",
+            "left": "To play: {dice}",
+            "double": "Double",
+            "take": "Take",
+            "drop": "Give up",
+            "next": "Next game",
+            "offers": "{name} offers to double to {value}. Refusing loses this game.",
+            "blocked": "{name} has no legal move",
+            "crawford": "Crawford game: no doubling",
+            "gameWon": "{name} wins the game: {points, plural, one {# point} other {# points}} ({kind})",
+            "kinds": {
+                "single": "single",
+                "gammon": "gammon",
+                "backgammon": "backgammon",
+                "dropped": "dropped"
             }
         }
     },
@@ -1521,8 +1672,8 @@
             "eat": "Eat the specks to grow. You can swallow creatures that are clearly smaller than you.",
             "split": "Split to lunge at prey: half of you flies forward and rejoins later. Spit to feed others or push urchins.",
             "hazards": "Urchins burst big creatures into pieces. Whirlpools drain anyone who lingers in them.",
-            "gather": "You are a firefly. Gather every drop of dew to clear the hedge maze.",
-            "toads": "Toads hunt you, each in its own way: one chases, one cuts ahead, one guards, one wanders.",
+            "gather": "You are a firefly and never hover: you fly on until a hedge. Ask for a turn early and it is taken where the way opens. Gather every drop of dew.",
+            "toads": "Toads take turns guarding their corners and hunting: one chases, one cuts ahead, one closes from the other side, one shies away up close.",
             "flare": "A flare frightens the toads for a while, and you can send them back to the pond.",
             "together": "Gather together with others, or take a toad in versus. A star seed is worth extra points."
         },

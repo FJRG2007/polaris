@@ -19,6 +19,7 @@ export function matches(row: Row | null | undefined, where: any): boolean {
         if ("lt" in want) return value < want.lt;
         if ("gt" in want) return value > want.gt;
         if ("gte" in want) return value >= want.gte;
+        if ("startsWith" in want) return String(value).startsWith(want.startsWith);
         // A related row, or else a compound key such as userId_game
         return matches(value ?? row, want);
     });
@@ -52,6 +53,13 @@ function table(rows: Row[], unique: readonly string[] = []) {
                 found.sort((a, b) => b.xp - a.xp || a.userId.localeCompare(b.userId));
             return found.slice(0, take ?? found.length).map((row) => ({ ...row }));
         },
+        groupBy: async ({ by, where, _max }: any) => {
+            const [key, max] = [by[0] as string, Object.keys(_max)[0]!];
+            const best = new Map<string, number>();
+            for (const row of rows.filter((each) => matches(each, where)))
+                best.set(row[key], Math.max(best.get(row[key]) ?? 0, row[max] ?? 0));
+            return [...best].map(([group, value]) => ({ [key]: group, _max: { [max]: value } }));
+        },
         findUnique: async ({ where }: any) => rows.find((row) => matches(row, where)) ?? null,
         upsert: async ({ where, create, update }: any) => {
             const found = rows.find((row) => matches(row, where));
@@ -72,7 +80,10 @@ function table(rows: Row[], unique: readonly string[] = []) {
             return { ...made };
         },
         update: async ({ where, data }: any) =>
-            apply(rows.find((row) => matches(row, where))!, data)
+            apply(
+                rows.find((row) => matches(row, where))!,
+                data
+            )
     };
 }
 

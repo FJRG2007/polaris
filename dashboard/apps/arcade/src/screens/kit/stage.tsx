@@ -8,6 +8,7 @@
 
 import { useArcadeT } from "../i18n";
 import { KitStyles } from "./styles";
+import { useGameKeys } from "./game-keys";
 import { useEffect, useState } from "react";
 import { Expand, Shrink } from "lucide-react";
 import { SoundControls } from "./sound-controls";
@@ -70,10 +71,13 @@ export function GameStage({
     children: React.ReactNode;
 }) {
     useGameAudio(mood);
+    useGameKeys();
     return (
         <div
             onClickCapture={pressSound}
-            className={clearWindowControls("kit-root fixed inset-0 z-50 flex flex-col bg-background")}
+            className={clearWindowControls(
+                "kit-root fixed inset-0 z-50 flex flex-col bg-background"
+            )}
             style={{
                 backgroundImage: `radial-gradient(120% 80% at 50% 0%, ${accent}40, transparent 70%)`,
                 paddingBottom: "env(safe-area-inset-bottom)",

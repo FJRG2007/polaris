@@ -11,6 +11,8 @@ import {
     Copy,
     Dices,
     Grid2x2Check,
+    Grid2x2,
+    Dice5,
     GalleryHorizontalEnd,
     Grid3x3,
     LayoutGrid,
@@ -146,5 +148,21 @@ export const PARTY_GAMES: readonly GameDefinition[] = [
         solo: true,
         genres: ["strategy"],
         party: "mines"
+    },
+    {
+        id: "sudoku",
+        icon: Grid2x2,
+        multiplayer: true,
+        solo: true,
+        genres: ["strategy"],
+        party: "sudoku"
+    },
+    {
+        id: "backgammon",
+        icon: Dice5,
+        multiplayer: true,
+        solo: true,
+        genres: ["board", "strategy"],
+        party: "backgammon"
     }
 ];

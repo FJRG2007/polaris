@@ -12,7 +12,7 @@ import * as boards from "./party-covers-boards";
 import { GooseCover, ParchisCover } from "./party-covers-race";
 import { ChessCover } from "./party/chess/cover";
 import { ShedCover } from "./party/shed/cover";
-import { MemoryCover, MinesCover } from "./party-covers-puzzles";
+import { BackgammonCover, MemoryCover, MinesCover, SudokuCover } from "./party-covers-puzzles";
 
 type PartyId = NonNullable<GameDefinition["party"]>;
 
@@ -77,7 +77,14 @@ function Quiz() {
                 <rect x="181" y="143" width="14" height="14" rx="2" fill="#ffffff" />
                 <rect x="202" y="146" width="68" height="8" rx="4" fill="#ffffff" opacity="0.85" />
                 <circle cx="276" cy="150" r="9" fill="#ffffff" />
-                <path d="M271 150 l4 4 l7 -8" stroke="#16a34a" strokeWidth="2.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+                <path
+                    d="M271 150 l4 4 l7 -8"
+                    stroke="#16a34a"
+                    strokeWidth="2.5"
+                    fill="none"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                />
             </g>
         </Frame>
     );
@@ -91,7 +98,12 @@ function ThreeInARow() {
         const x = left + col * cell + cell / 2;
         const y = top + row * cell + cell / 2;
         return (
-            <g key={`x${col}${row}`} stroke={THREE_COLORS.seats[0]} strokeWidth="5" strokeLinecap="round">
+            <g
+                key={`x${col}${row}`}
+                stroke={THREE_COLORS.seats[0]}
+                strokeWidth="5"
+                strokeLinecap="round"
+            >
                 <line x1={x - 9} y1={y - 9} x2={x + 9} y2={y + 9} />
                 <line x1={x + 9} y1={y - 9} x2={x - 9} y2={y + 9} />
             </g>
@@ -117,12 +129,30 @@ function ThreeInARow() {
                 </linearGradient>
             </defs>
             <rect width="320" height="180" fill="url(#three-bg)" />
-            <rect x={left - 10} y={top - 10} width={cell * 3 + 20} height={cell * 3 + 20} rx="14" fill="#ffffff" opacity="0.06" />
+            <rect
+                x={left - 10}
+                y={top - 10}
+                width={cell * 3 + 20}
+                height={cell * 3 + 20}
+                rx="14"
+                fill="#ffffff"
+                opacity="0.06"
+            />
             <g stroke={THREE_COLORS.grid} strokeWidth="3" strokeLinecap="round" opacity="0.8">
                 <line x1={left + cell} y1={top + 2} x2={left + cell} y2={top + cell * 3 - 2} />
-                <line x1={left + cell * 2} y1={top + 2} x2={left + cell * 2} y2={top + cell * 3 - 2} />
+                <line
+                    x1={left + cell * 2}
+                    y1={top + 2}
+                    x2={left + cell * 2}
+                    y2={top + cell * 3 - 2}
+                />
                 <line x1={left + 2} y1={top + cell} x2={left + cell * 3 - 2} y2={top + cell} />
-                <line x1={left + 2} y1={top + cell * 2} x2={left + cell * 3 - 2} y2={top + cell * 2} />
+                <line
+                    x1={left + 2}
+                    y1={top + cell * 2}
+                    x2={left + cell * 3 - 2}
+                    y2={top + cell * 2}
+                />
             </g>
             {X(0, 0)}
             {O(1, 0)}
@@ -156,14 +186,13 @@ function FourInARow() {
     const gap = 24;
     const left = 160 - ((cols - 1) * gap) / 2;
     const top = 46;
-    const board: string[] = [
-        ".......",
-        ".......",
-        "...y...",
-        "..ryr..",
-        ".ryyrr."
-    ];
-    const color = (cellChar: string) => (cellChar === "r" ? FOUR_COLORS.seats[0] : cellChar === "y" ? FOUR_COLORS.seats[1] : FOUR_COLORS.hole);
+    const board: string[] = [".......", ".......", "...y...", "..ryr..", ".ryyrr."];
+    const color = (cellChar: string) =>
+        cellChar === "r"
+            ? FOUR_COLORS.seats[0]
+            : cellChar === "y"
+              ? FOUR_COLORS.seats[1]
+              : FOUR_COLORS.hole;
     return (
         <Frame>
             <defs>
@@ -177,14 +206,34 @@ function FourInARow() {
                 </linearGradient>
             </defs>
             <rect width="320" height="180" fill="url(#four-bg)" />
-            <rect x={left - 18} y={top - 16} width={(cols - 1) * gap + 36} height={(rows - 1) * gap + 32} rx="10" fill="url(#four-board)" />
+            <rect
+                x={left - 18}
+                y={top - 16}
+                width={(cols - 1) * gap + 36}
+                height={(rows - 1) * gap + 32}
+                rx="10"
+                fill="url(#four-board)"
+            />
             {board.flatMap((line, row) =>
                 [...line].map((cellChar, col) => (
-                    <circle key={`${row}-${col}`} cx={left + col * gap} cy={top + row * gap} r="9.5" fill={color(cellChar)} />
+                    <circle
+                        key={`${row}-${col}`}
+                        cx={left + col * gap}
+                        cy={top + row * gap}
+                        r="9.5"
+                        fill={color(cellChar)}
+                    />
                 ))
             )}
             <circle cx={left + 4 * gap} cy="15" r="9.5" fill={FOUR_COLORS.seats[0]} />
-            <rect x={left - 26} y={top + (rows - 1) * gap + 16} width={(cols - 1) * gap + 52} height="6" rx="3" fill={FOUR_COLORS.foot} />
+            <rect
+                x={left - 26}
+                y={top + (rows - 1) * gap + 16}
+                width={(cols - 1) * gap + 52}
+                height="6"
+                rx="3"
+                fill={FOUR_COLORS.foot}
+            />
         </Frame>
     );
 }
@@ -198,7 +247,13 @@ function SeaBattle() {
                     <stop offset="1" stopColor="#082f49" />
                 </linearGradient>
                 <pattern id="sea-grid" width="20" height="20" patternUnits="userSpaceOnUse">
-                    <path d="M20 0 H0 V20" fill="none" stroke="#7dd3fc" strokeWidth="0.6" opacity="0.35" />
+                    <path
+                        d="M20 0 H0 V20"
+                        fill="none"
+                        stroke="#7dd3fc"
+                        strokeWidth="0.6"
+                        opacity="0.35"
+                    />
                 </pattern>
                 <radialGradient id="sea-blast" cx="0.5" cy="0.5" r="0.5">
                     <stop offset="0" stopColor="#fef08a" />
@@ -287,7 +342,9 @@ const COVERS: Readonly<Record<PartyId, () => ReactElement>> = {
     parchis: ParchisCover,
     goose: GooseCover,
     memory: MemoryCover,
-    mines: MinesCover
+    mines: MinesCover,
+    sudoku: SudokuCover,
+    backgammon: BackgammonCover
 };
 
 /** A party game's cover; decorative, since the card names the game under it. */
