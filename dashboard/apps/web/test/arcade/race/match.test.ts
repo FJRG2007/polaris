@@ -77,6 +77,27 @@ describe("a race match", () => {
         expect(engine.viewFor(match, { host: false, playerId: "3" }, 0).race).not.toBeNull();
     });
 
+    it("is started by its host with two players, on the board for two", () => {
+        for (const kind of RACE_KINDS) {
+            let match = engine.createMatch(kind, { rules: parseRules(kind, { players: "4" })! });
+            for (let seat = 0; seat < 2; seat++)
+                match = engine.joinMatch(match, { id: String(seat), name: `P${seat}` })!;
+            expect(match.phase).toBe("lobby");
+            const start = { type: "start" } as const;
+            expect(engine.act(match, { host: false, playerId: "1" }, start, 0)).toBeNull();
+            const started = engine.act(match, { host: true, playerId: "0" }, start, 0)!;
+            expect(started.phase).toBe("playing");
+            expect(started.race!.pawns).toHaveLength(2);
+            expect(engine.maxPlayers(started)).toBe(2);
+        }
+    });
+
+    it("is not started by its host alone", () => {
+        let match = engine.createMatch("parchis");
+        match = engine.joinMatch(match, { id: "0", name: "P0" })!;
+        expect(engine.act(match, { host: true, playerId: "0" }, { type: "start" }, 0)).toBeNull();
+    });
+
     it("throws and moves only for the seat to play", () => {
         const match = seated("goose", {});
         const roll = { type: "roll" } as const;

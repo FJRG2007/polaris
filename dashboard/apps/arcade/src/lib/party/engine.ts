@@ -183,6 +183,7 @@ export const isTableKind = (kind: PartyKind): kind is "bingo" | "dominoes" =>
  *  for a game that only starts full. */
 export function fewestToStart(kind: PartyKind): number {
     if (kind === "bingo") return 1;
+    if (race.isRaceKind(kind)) return 2;
     return kind === "shed" || kind === "chinchon" || kind === "dominoes" || kind === "draw" ? 2 : 0;
 }
 
@@ -889,6 +890,9 @@ export function act(
             if (fewest) {
                 if (match.players.length < fewest) return null;
                 const dealt = copy(match);
+                // A race short of its seats is played on the board for those here
+                if (race.isRaceKind(dealt.kind) && dealt.players.length < maxPlayers(dealt))
+                    dealt.rules = { ...dealt.rules, players: String(dealt.players.length) };
                 beginRound(dealt, now);
                 return dealt;
             }
