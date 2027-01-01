@@ -552,6 +552,7 @@
             "pickValue": "Qué número mover",
             "movePawn": "Mover la ficha {number}: {count}",
             "choose": "Elige una ficha.",
+            "bonus": "Cuenta {count} con una ficha.",
             "threw": "{name} sacó {dice}.",
             "waiting": "{name} espera {count, plural, one {# turno} other {# turnos}}.",
             "standing": "{name}: {squares}",

@@ -84,12 +84,15 @@ function Race({ view, send, shared, race }: MatchProps & { race: RaceState }) {
         : "";
     const skipped = race.skips[race.turn] ? "" : race.skips.findIndex((left) => left > 0);
     const count = view.phase === "playing" ? RACES[kind].diceCount(race, view.rules) : 1;
+    // A capture or a pawn home earns squares to count, apart from the dice
+    const bonus = race.step === "move" ? race.bonus[0] : undefined;
 
     return (
         <>
             <p role="status" className="max-w-full break-words text-center text-sm font-medium">
                 {thrown}
                 {told && ` ${t(`party.race.events.${told}`)}`}
+                {bonus !== undefined && ` ${t("party.race.bonus", { count: bonus })}`}
                 {moves.length > 0 && ` ${t("party.race.choose")}`}
                 {typeof skipped === "number" && skipped >= 0 && kind === "goose"
                     ? ` ${t("party.race.waiting", { name: name(skipped), count: race.skips[skipped]! })}`
@@ -133,6 +136,15 @@ function Race({ view, send, shared, race }: MatchProps & { race: RaceState }) {
                     faceLabel={(face) => t("party.race.die", { value: face })}
                     onRoll={() => void send({ type: "roll" })}
                 />
+                {bonus !== undefined && (
+                    <span
+                        data-bonus={bonus}
+                        aria-hidden
+                        className="kit-pop rounded-full bg-primary px-3 py-1 text-lg font-black tabular-nums text-primary-foreground"
+                    >
+                        +{bonus}
+                    </span>
+                )}
                 {values.length > 1 && (
                     <div role="group" aria-label={t("party.race.pickValue")} className="flex flex-wrap gap-1">
                         {values.map((each) => (

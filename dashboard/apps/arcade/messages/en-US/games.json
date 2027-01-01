@@ -552,6 +552,7 @@
             "pickValue": "Which number to move",
             "movePawn": "Move pawn {number} by {count}",
             "choose": "Choose a pawn.",
+            "bonus": "Count {count} with any pawn.",
             "threw": "{name} rolled {dice}.",
             "waiting": "{name} waits {count, plural, one {# turn} other {# turns}}.",
             "standing": "{name}: {squares}",
