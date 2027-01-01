@@ -47,7 +47,8 @@ export type DeviceApp =
     | "cli"
     | "streamdeck"
     | "tv"
-    | "terminal";
+    | "terminal"
+    | "watch";
 
 /** One signed-in row, as far as the device it is on is concerned. */
 export interface DeviceRowFacts {

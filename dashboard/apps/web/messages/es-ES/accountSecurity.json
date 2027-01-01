@@ -383,7 +383,8 @@
                 "cli": "Consola",
                 "terminal": "Terminal",
                 "streamdeck": "Stream Deck",
-                "tv": "TV"
+                "tv": "TV",
+                "watch": "Reloj"
             },
             "appVersion": "{app} {version}",
             "reported": "Según sus apps: {facts}",

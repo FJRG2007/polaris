@@ -32,7 +32,7 @@ function agentRow(view: sessions.SessionView, asking: boolean) {
         id: view.id,
         title: clipped(view.title, 120),
         project: projectName(view),
-        state: wristState(view.state, view.turnFailed, asking),
+        state: wristState(view.state, view.turnFailed === true, asking),
         at: view.lastEventAt ?? view.createdAt
     };
 }
