@@ -28,7 +28,8 @@ import {
     LoaderCircle,
     MessageCircleQuestion,
     Settings2,
-    SquareTerminal
+    SquareTerminal,
+    ListChecks
 } from "lucide-react";
 
 const LINKS = [
@@ -36,6 +37,7 @@ const LINKS = [
     { href: "/polar/board", icon: KanbanSquare, label: "board", code: true },
     { href: "/polar/scheduled", icon: CalendarClock, label: "scheduled", code: false },
     { href: "/polar/code-review", icon: GitPullRequest, label: "review", code: true },
+    { href: "/polar/reviews", icon: ListChecks, label: "reviews", code: false },
     { href: "/polar/artifacts", icon: FileBox, label: "artifacts", code: false }
 ] as const;
 

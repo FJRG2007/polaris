@@ -27,7 +27,7 @@ import { usePolarSidebar } from "@/components/polar/use-polar-sidebar";
 import { ProjectTree } from "@/components/polar/workbench/project-tree";
 import { SidebarKept } from "@/components/polar/workbench/sidebar-kept";
 import { currentMarks, saveMarks, useMarks } from "@/components/polar/phone/use-marks";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { SIDEBAR_KEY, readStored, writeStored } from "@/lib/polar/stored";
 
 /** As the workbench keeps and bounds its sidebar. */
@@ -39,8 +39,11 @@ export function PolarSideFrame({
     first,
     saves,
     userId,
+    here,
     children
 }: {
+    /** The page on screen, for the rail to mark. */
+    here: string;
     /** The workbench's layout, which the sidebar keeps its choices with. */
     first: StoredLayout;
     saves: boolean;
@@ -53,7 +56,8 @@ export function PolarSideFrame({
     const [hidden, setHidden] = useState(false);
     const [drawer, setDrawer] = useState(false);
     const [width, setWidth] = useState(SIDE.first);
-    useEffect(() => {
+    // Before the first paint, so a sidebar put away never flashes open.
+    useLayoutEffect(() => {
         setHidden(readStored(SIDEBAR_KEY) === "hidden");
         const kept = Number(readStored(SIDE_WIDTH_KEY));
         if (kept) setWidth(Math.min(SIDE.max, Math.max(SIDE.min, kept)));
@@ -161,7 +165,7 @@ export function PolarSideFrame({
             {wide ? (
                 <WorkbenchRail
                     code={mayCode}
-                    here="/polar/code-review"
+                    here={here}
                     asking={(code.history.rows ?? []).filter((row) => row.state === "waiting").length}
                     onHome={() => go("/polar")}
                 />
@@ -210,7 +214,8 @@ export function PolarSideFrame({
             ) : null}
             <div
                 data-shell-scroll
-                className="relative min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6"
+                // The app's own page padding, so a page that fills the window still does.
+                className="relative min-w-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4 md:px-6 md:py-5"
             >
                 {wide && hidden ? (
                     <ui.Button

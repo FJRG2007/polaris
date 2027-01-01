@@ -5858,6 +5858,7 @@
             "board": "Tablero",
             "scheduled": "Programadas",
             "review": "Code review",
+            "reviews": "Tableros de revisión",
             "artifacts": "Artefactos",
             "live": "En vivo"
         },

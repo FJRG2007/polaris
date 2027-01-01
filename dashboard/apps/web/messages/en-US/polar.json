@@ -5858,6 +5858,7 @@
             "board": "Board",
             "scheduled": "Scheduled",
             "review": "Code review",
+            "reviews": "Review boards",
             "artifacts": "Artifacts",
             "live": "Live"
         },
