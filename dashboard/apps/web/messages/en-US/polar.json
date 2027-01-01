@@ -6599,5 +6599,61 @@
             "stoppedTitle": "{agent} stopped itself",
             "stoppedBody": "It failed three times in a row."
         }
+    },
+    "phone": {
+        "tabs": {
+            "feed": "Feed",
+            "chats": "Chats",
+            "code": "Code",
+            "agents": "Agents",
+            "more": "More"
+        },
+        "bar": "Polar sections",
+        "needsYou": "Needs you",
+        "failed": "Failed",
+        "working": "Working",
+        "done": "Done",
+        "away": "Snoozed and set aside",
+        "quiet": "Nothing needs you right now.",
+        "start": "Start something",
+        "actionsFor": "Actions for {title}",
+        "open": "Open",
+        "undo": "Undo",
+        "archived": "Archived",
+        "setAside": "Set aside",
+        "setAsideDone": "Set aside",
+        "bringBack": "Bring back",
+        "woke": "Woke from snooze",
+        "save": "Save",
+        "snooze": {
+            "title": "Snooze",
+            "done": "Snoozed",
+            "hour": "In one hour",
+            "evening": "This evening",
+            "tomorrow": "Tomorrow morning",
+            "week": "Next week",
+            "day": "Day",
+            "time": "Time",
+            "confirm": "Snooze until then"
+        },
+        "more": {
+            "title": "More options",
+            "sessions": "Sessions",
+            "board": "Board",
+            "scheduled": "Scheduled",
+            "reviews": "Reviews",
+            "artifacts": "Artifacts",
+            "settings": "Polar settings",
+            "home": "Polaris home"
+        },
+        "back": "Back to the list",
+        "switchTabs": "{title}. Switch between {count} tabs",
+        "tabCount": "{count, plural, one {# tab} other {# tabs}}",
+        "moreActions": "More actions",
+        "newTab": "New tab",
+        "closeTab": "Close tab",
+        "closeSwitcher": "Close the list",
+        "closeNamed": "Close {title}",
+        "other": "Everything else"
     }
 }

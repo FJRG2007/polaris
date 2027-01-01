@@ -6599,5 +6599,61 @@
             "stoppedTitle": "{agent} se ha detenido",
             "stoppedBody": "Falló tres veces seguidas."
         }
+    },
+    "phone": {
+        "tabs": {
+            "feed": "Inicio",
+            "chats": "Chats",
+            "code": "Código",
+            "agents": "Agentes",
+            "more": "Más"
+        },
+        "bar": "Secciones de Polar",
+        "needsYou": "Te esperan",
+        "failed": "Con error",
+        "working": "En curso",
+        "done": "Hecho",
+        "away": "Pospuesto y apartado",
+        "quiet": "Ahora nada te espera.",
+        "start": "Empezar algo",
+        "actionsFor": "Acciones de {title}",
+        "open": "Abrir",
+        "undo": "Anular",
+        "archived": "Archivado",
+        "setAside": "Apartar",
+        "setAsideDone": "Apartado",
+        "bringBack": "Recuperar",
+        "woke": "Vuelve de posponer",
+        "save": "Guardar",
+        "snooze": {
+            "title": "Posponer",
+            "done": "Pospuesto",
+            "hour": "En una hora",
+            "evening": "Esta tarde",
+            "tomorrow": "Mañana por la mañana",
+            "week": "El lunes",
+            "day": "Día",
+            "time": "Hora",
+            "confirm": "Posponer hasta ahí"
+        },
+        "more": {
+            "title": "Más opciones",
+            "sessions": "Sesiones",
+            "board": "Tablero",
+            "scheduled": "Programadas",
+            "reviews": "Revisiones",
+            "artifacts": "Artefactos",
+            "settings": "Ajustes de Polar",
+            "home": "Ir a Polaris"
+        },
+        "back": "Volver a la lista",
+        "switchTabs": "{title}. Cambiar entre {count} pestañas",
+        "tabCount": "{count, plural, one {# pestaña} other {# pestañas}}",
+        "moreActions": "Más acciones",
+        "newTab": "Abrir otra",
+        "closeTab": "Cerrar esta",
+        "closeSwitcher": "Cerrar la lista",
+        "closeNamed": "Cerrar {title}",
+        "other": "Lo demás"
     }
 }
