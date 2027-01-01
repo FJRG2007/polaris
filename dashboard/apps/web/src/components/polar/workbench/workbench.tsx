@@ -28,6 +28,7 @@ import { useTabDrag, type TabDrop } from "./use-tab-drag";
 import type { StoredLayout } from "@/lib/polar/workbench/layout-keeper";
 import { chatTabState, sessionTabState } from "./tab-state";
 import { TabSwitcher } from "./tab-switcher";
+import { paletteActions } from "./palette-actions";
 import { sessionDetails } from "./session-info";
 import { usePolarCode } from "@/components/polar/polar-code";
 import { usePolarRuns } from "@/components/polar/polar-runs";
@@ -42,7 +43,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { DOCK_VIEWS, WorkbenchDock, type DockView } from "./dock";
 import { handTo, PolarPaneProvider, type PolarPane } from "./pane";
 import { UnsavedDialog, useUnsavedGuard } from "./unsaved";
-import { WorkbenchPalette, type PaletteEntry } from "./palette";
+import { WorkbenchPalette, type PaletteTarget } from "./palette";
 import { STRIP_BUTTON, TabStrip, type TabFace } from "./tab-strip";
 import { fileKey, moveDrafts } from "@/lib/polar/workbench/file-drafts";
 import { usePolarSidebar } from "@/components/polar/use-polar-sidebar";
@@ -90,6 +91,7 @@ const DOCK = { first: 350, min: 220, max: 720 };
 const KEPT_WARM = 12;
 /** The longest text a page can hand over through the address. */
 const MAX_HANDED_PROMPT = 6_000;
+const NO_ACTIONS: readonly never[] = [];
 
 const VIEW_ICONS = {
     files: FolderTree,
@@ -536,7 +538,7 @@ export function PolarWorkbench({
     );
     const [palette, setPalette] = useState(false);
     const [switching, setSwitching] = useState<number | null>(null);
-    const paletteEntries = useMemo<PaletteEntry[]>(
+    const paletteEntries = useMemo<PaletteTarget[]>(
         () => [
             ...(rows ?? []).map((row) => ({
                 target: { kind: "session" as const, sessionId: row.id },
@@ -594,6 +596,10 @@ export function PolarWorkbench({
         }
     });
     const waitingRows = (rows ?? []).filter((row) => row.state === "waiting");
+    const openWaiting = () => {
+        const row = waitingRows.at(-1);
+        if (row) open({ kind: "session", sessionId: row.id }, { title: row.title });
+    };
     const rail = (
         <WorkbenchRail
             code={code.access !== null && code.access !== "none"}
@@ -707,6 +713,23 @@ export function PolarWorkbench({
                 onOpenChange={setPalette}
                 sessionId={codeOpen ? session : null}
                 entries={paletteEntries}
+                actions={
+                    palette
+                        ? paletteActions({
+                              t,
+                              layout,
+                              change,
+                              wide,
+                              codeOpen,
+                              session,
+                              focused: focusedTab,
+                              waiting: waitingRows.length,
+                              startNew: (mode) => startNew(mode),
+                              findInFiles: () => showDock("find"),
+                              openWaiting
+                          })
+                        : NO_ACTIONS
+                }
                 onChoose={({ target, title }, beside) =>
                     fromList(target, { title: target.kind === "file" ? "" : title, beside })
                 }
@@ -966,10 +989,7 @@ export function PolarWorkbench({
                     sessionId={session}
                     working={(rows ?? []).filter((row) => row.state === "working").length}
                     asking={waitingRows.length}
-                    onAsking={() => {
-                        const row = waitingRows.at(-1);
-                        if (row) open({ kind: "session", sessionId: row.id }, { title: row.title });
-                    }}
+                    onAsking={openWaiting}
                 />
             ) : null}
             {drag ? (

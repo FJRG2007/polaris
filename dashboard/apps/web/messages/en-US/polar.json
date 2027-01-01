@@ -5887,7 +5887,19 @@
             "none": "Nothing with that name.",
             "file": "File",
             "session": "Session",
-            "chat": "Chat"
+            "chat": "Chat",
+            "action": "Action",
+            "waiting": "Go to the task waiting for you",
+            "findInFiles": "Search in files",
+            "why": {
+                "code": "Code is not open to your account",
+                "waiting": "Nothing is waiting",
+                "narrow": "Needs a wider screen",
+                "onePane": "There is only one pane",
+                "nothingClosed": "No tab was closed",
+                "noTab": "No tab is open",
+                "noTask": "Open a task first"
+            }
         },
         "listOptions": "List options",
         "groupBy": "Group by",

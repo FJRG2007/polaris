@@ -5887,7 +5887,19 @@
             "none": "Nada con ese nombre.",
             "file": "Archivo",
             "session": "Sesión",
-            "chat": "Chat"
+            "chat": "Chat",
+            "action": "Acción",
+            "waiting": "Ir a la tarea que te espera",
+            "findInFiles": "Buscar en archivos",
+            "why": {
+                "code": "Tu cuenta no tiene acceso a Code",
+                "waiting": "Nada está esperando",
+                "narrow": "Necesita más pantalla",
+                "onePane": "Solo hay un panel",
+                "nothingClosed": "No has cerrado ninguna",
+                "noTab": "No hay pestañas",
+                "noTask": "Abre antes una tarea"
+            }
         },
         "listOptions": "Opciones",
         "groupBy": "Agrupar por",
