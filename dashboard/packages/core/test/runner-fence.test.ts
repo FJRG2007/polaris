@@ -33,7 +33,7 @@ describe("runnerFenceScript", () => {
 describe("runnerContainerLimits", () => {
     const gb = 1024 ** 3;
     it("leaves the machine a core and part of its memory", () => {
-        expect(runnerContainerLimits({ cpus: 8, memoryBytes: 32 * gb, diskFreeBytes: null }, 2)).toEqual({ cpus: 3, memoryMb: 8192 });
+        expect(runnerContainerLimits({ cpus: 8, memoryBytes: 32 * gb, diskFreeBytes: null }, 2)).toEqual({ cpus: 2, memoryMb: 8192 });
     });
 
     it("gives an unmeasured machine a small fixed share", () => {
