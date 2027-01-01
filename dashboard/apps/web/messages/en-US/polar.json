@@ -4732,7 +4732,8 @@
                 "invalid": "That schedule or time cannot be read.",
                 "busy": "It ran moments ago. Wait a few seconds."
             }
-        }
+        },
+        "rowMenu": "More for this row"
     },
     "gatewayKeys": {
         "limits": {

@@ -4732,7 +4732,8 @@
                 "invalid": "No se puede leer ese calendario o esa hora.",
                 "busy": "Se ejecutó hace un momento. Espera unos segundos."
             }
-        }
+        },
+        "rowMenu": "Más para esta fila"
     },
     "gatewayKeys": {
         "limits": {
