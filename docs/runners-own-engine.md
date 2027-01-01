@@ -1,8 +1,10 @@
 # Running workflows without GitHub Actions
 
 Status: design, partly built (`dashboard/apps/web/src/lib/runners/engine/`).
-Written: planning, event intake and the kept copy of the code. Nothing starts or
-executes a run, no screen offers it, and no repository can turn it on.
+Written: planning, event intake, the kept copy of the code, the job message and
+the in-container driver. The official worker has run a job built this way with
+no GitHub involved. Nothing in Polaris starts a run, no screen offers it, and no
+repository can turn it on.
 
 ## Why
 
@@ -29,8 +31,8 @@ refusals.
 ## The worker protocol, as read in the source
 
 Read in github.com/actions/runner at tag `v2.339.1`, the release to pin. The
-license is MIT (`LICENSE`), so it may be downloaded and run as is. Nothing here
-has been run yet.
+license is MIT (`LICENSE`), so it may be downloaded and run as is. What was run
+is under "What was observed".
 
 - **Start.** `Runner.Worker spawnclient <pipeIn> <pipeOut>`, two anonymous pipe
   handles (`src/Runner.Worker/Program.cs`, `src/Runner.Common/ProcessChannel.cs`).
@@ -64,11 +66,70 @@ has been run yet.
   (`src/Runner.Worker/JobRunner.cs`, `IConfigurationStore.GetSettings`), so the
   sandbox needs a `.runner` file beside the binaries.
 
-Conclusion: workable. What only a machine with the binaries can settle, and the
-spike must: whether the pipe handles can come from a shell (`3<fifo 4>fifo`),
-the smallest `.runner` file accepted, and the exact log upload requests.
-The protocol is not a public contract, so the pin only moves with the
-conformance suite passing.
+## What was observed
+
+Image `ghcr.io/actions/actions-runner:2.339.1` (linux-x64), user `runner`, no
+network, 1 CPU, 1 GB, the message built by `job-message.ts` from workflow text.
+
+- **Pipes.** Node's `stdio: [..., "pipe", "pipe"]` handed to
+  `Runner.Worker spawnclient 3 4` works: 3 is what the worker reads, 4 what it
+  writes. No FIFO or shell redirection is needed.
+- **`.runner`.** `{"workFolder":"_work"}` beside `bin/` is enough. Without
+  `workFolder` the worker stops with
+  `Value cannot be null. (Parameter 'WorkFolder')`. No `.credentials`.
+- **Variables.** `system.github.job` and `system.github.token`, plus the
+  secrets as `isSecret` variables, were all that was sent. No results, launch or
+  feed endpoint.
+- **Services.** `POST completejob` alone, with the `SystemVssConnection` access
+  token as a bearer token. The body has `planId`, `jobId`, `conclusion`,
+  `outputs` (`{name: {value}}`), `stepResults` (number, name, conclusion, times,
+  annotations) and `annotations`.
+- **What ran.** `run` steps with workflow, job and step env (the nearer wins),
+  `shell`, `working-directory`, expressions in `run`, `name` and `env`,
+  `$GITHUB_OUTPUT` into a job output, `continue-on-error`, a failing step, a
+  step skipped after it, `if: always()`, and a step `timeout-minutes: 1`.
+- **Exit codes.** 102 failed, 103 canceled. A cancel message (type 2, empty
+  body) ended the running step about 13 seconds later, the `always()` step still
+  ran and orphaned processes were killed.
+- **Masking.** Secrets and the token print as `***`, each line of a multi-line
+  secret too. No fake secret, job token or access token was found in `_diag`,
+  `_work` or the printed log.
+- **Logs.** Each file is `_diag/blocks/<timelineId>_<recordId>.<n>`; the job's
+  own record (`recordId` = `jobId`) holds every line. With no results endpoint
+  the worker **deletes** each file when it finishes it
+  (`JobServerQueue.QueueResultsUpload`), so `blocks` and `pages` are empty after
+  the job. Writes are buffered: a small step file read 0 lines while its step
+  ran, so the live view can lag. No upload service is needed: the driver opens
+  the job's file while it exists, keeps it open and prints each line, which put
+  the complete log on the container's standard output.
+- **Ids.** The worker names a log file after each step, so a step id equal to
+  the job id fails the job with `The file ... already exists`.
+- **Actions.** A `uses: owner/repo@ref` step does not run: with no launch
+  service the job fails with `Launch client is not initialized` after retries of
+  about 45 seconds.
+
+The protocol is not a public contract, so the pin only moves with a conformance
+suite passing.
+
+## Handing a job over
+
+- `job-message.ts` turns one job of `readWorkflow` into the message. It refuses
+  by name: a run `trustedRun` refuses, `docker://` actions, `with` on a `run`
+  step, `shell` or `working-directory` on a `uses` step, text around `${{ }}` in
+  `if`, and step timeouts that are not whole minutes (the worker cuts the
+  fraction, and zero is no limit). A job's `timeout-minutes` travels as
+  `polarisTimeoutMinutes` and the driver cancels on it.
+- `worker-driver.mjs` runs inside the container with no dependencies: the
+  message on standard input, the worker started, `completejob` answered on
+  localhost, the masked log printed, then one `::polaris-result::` line.
+  SIGTERM cancels. A cancel takes longer than the engine's default 10 seconds of
+  stop grace, so whoever stops the container must allow more.
+- `job-result.ts` reads that line back. It is the job's own account: a job can
+  print a line, but only the driver's last one is read.
+
+Not written: delivering the driver and the message to a container (today's
+runner start passes only environment and command, and the message must be in
+neither), and making the runner image run the driver instead of `run.sh`.
 
 ## Parts
 
@@ -142,9 +203,9 @@ what may run here.
 ## Order of work
 
 1. Planning, event intake and code copy (done).
-2. Spike: one pinned worker running one `run` step from a Polaris message, on a
-   Docker-capable machine.
-3. Job token, logs, checks, secrets copy.
-4. Action cache, artifacts, caches.
+2. Spike, job message and driver (done).
+3. Handing the message to a container, job token, logs, checks, secrets copy.
+4. The launch service and action cache, artifacts, caches. Until then only
+   `run` steps and actions already in the workspace can work.
 5. Conformance suite against GitHub, then the per-repository switch, off by
    default.
