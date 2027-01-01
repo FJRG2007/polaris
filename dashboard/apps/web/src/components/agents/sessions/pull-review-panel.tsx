@@ -60,6 +60,7 @@ export function PullReviewPanel({
     const [filesOpen, setFilesOpen] = useState(false);
     const [files, setFiles] = useState<readonly pulls.PullFile[] | null>(null);
     const [unread, setUnread] = useState(false);
+    const [more, setMore] = useState(false);
     const [commit, setCommit] = useState<string>();
     const [openFile, setOpenFile] = useState<string | null>(null);
     const [comments, setComments] = useState<readonly pulls.LineComment[]>([]);
@@ -86,12 +87,13 @@ export function PullReviewPanel({
         // Comments waiting to be sent name lines of what is on screen, so it
         // stays until they are sent or removed.
         if (files && comments.length > 0) return;
-        const answer = await ask<{ files: pulls.PullFile[]; commit?: string }>(
+        const answer = await ask<{ files: pulls.PullFile[]; more: boolean; commit?: string }>(
             "files",
             sessionId,
             {}
         );
         if (answer.ok) {
+            setMore(answer.more);
             setFiles(answer.files);
             setCommit(answer.commit);
         } else fail(answer);
@@ -290,6 +292,11 @@ export function PullReviewPanel({
                         ))}
                     </ul>
                 )}
+                {files && more ? (
+                    <p className="text-xs text-muted-foreground">
+                        {t("session.pr.handReview.moreFiles", { count: files.length })}
+                    </p>
+                ) : null}
                 <ui.Textarea
                     rows={3}
                     maxLength={60_000}

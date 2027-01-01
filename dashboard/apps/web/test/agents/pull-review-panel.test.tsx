@@ -21,6 +21,14 @@ afterEach(() => {
 });
 
 describe("the pull request review panel", () => {
+    it("says when only part of the files is shown", async () => {
+        const file = { path: "a.ts", status: "modified", additions: 1, deletions: 0, patch: "" };
+        sent.mockResolvedValue({ ok: true, files: [file], more: true });
+        panel();
+        openFiles();
+        expect(await screen.findByText("session.pr.handReview.moreFiles")).toBeTruthy();
+    });
+
     it("takes the skeleton away when the files cannot be read", async () => {
         sent.mockResolvedValue({ ok: false, problem: "failed" });
         const { container } = panel();

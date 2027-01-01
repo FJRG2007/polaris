@@ -597,6 +597,7 @@
         "pr": {
             "handReview": {
                 "files": "Files changed",
+                "moreFiles": "Only the first {count} files are shown. Open on GitHub for the rest.",
                 "noPatch": "No diff to show.",
                 "comment": "Comment on line {line}",
                 "add": "Add comment",
