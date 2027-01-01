@@ -138,7 +138,11 @@ export function PolarSideFrame({
                                 current={null}
                                 openTabs={new Set()}
                                 onOpen={fromList}
-                                onNew={() => go("/polar?session=new")}
+                                onNew={(repo) =>
+                                    go(
+                                        `/polar?session=new${repo ? `&repo=${encodeURIComponent(repo)}` : ""}`
+                                    )
+                                }
                                 onUnread={markUnread}
                             />
                         );

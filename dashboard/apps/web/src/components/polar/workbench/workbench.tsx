@@ -400,7 +400,8 @@ export function PolarWorkbench({
         const target: bench.TabTarget = {
             kind: "new",
             mode: session ? "code" : "chat",
-            projectId: fresh && fresh !== "1" ? fresh : null
+            projectId: fresh && fresh !== "1" ? fresh : null,
+            repo: session ? (params.get("repo")?.slice(0, 200) ?? null) : null
         };
         show();
         let handed = false;
