@@ -1137,7 +1137,7 @@ function asFile(contents: string): string {
 }
 
 /** The other repositories, each with the starter's own sign-in and no other:
- *  one they cannot reach is left out and said so by the boot log. */
+ *  one whose sign-in is gone by now is left out. *
 async function extraClones(session: SessionView): Promise<string> {
     const userId = session.startedById;
     if (!userId || !session.extraRepos?.length) return "";
