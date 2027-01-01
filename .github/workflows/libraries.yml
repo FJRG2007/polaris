@@ -17,6 +17,8 @@ on:
       # The SDK is held to the routes the API reference lists.
       - "dashboard/apps/web/src/lib/api-docs/routes.ts"
   pull_request:
+    # A draft waits: its jobs run once it is marked ready (docs/ci.md).
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "libraries/**"
       - ".github/workflows/libraries.yml"
@@ -33,6 +35,7 @@ concurrency:
 jobs:
   node:
     name: node ${{ matrix.node }}
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -63,6 +66,7 @@ jobs:
 
   pack:
     name: packed install
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -87,6 +91,7 @@ jobs:
 
   python:
     name: python ${{ matrix.python }}
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
