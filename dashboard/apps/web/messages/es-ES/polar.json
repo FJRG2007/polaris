@@ -6255,7 +6255,11 @@
             "previous": "Imagen anterior",
             "next": "Imagen siguiente",
             "notNotebook": "Este archivo no es un cuaderno legible.",
-            "cellsLeft": "{count, plural, one {# celda más} other {# celdas más}} sin mostrar"
+            "cellsLeft": "{count, plural, one {# celda más} other {# celdas más}} sin mostrar",
+            "page": "página {page}",
+            "pageNumber": "Número de página",
+            "note": "Nota para el agente",
+            "noteHere": "Anotar momento"
         },
         "blame": {
             "show": "Quién escribió cada línea",

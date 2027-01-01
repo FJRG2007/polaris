@@ -24,7 +24,9 @@ export function PickedChips({
                 const lines = "lines" in pick ? pick.lines : null;
                 const where =
                     "lines" in pick
-                        ? `${pick.lines.path}:${pick.lines.from}${pick.lines.to > pick.lines.from ? `-${pick.lines.to}` : ""}`
+                        ? pick.lines.at
+                            ? `${pick.lines.path} ${pick.lines.at}`
+                            : `${pick.lines.path}:${pick.lines.from}${pick.lines.to > pick.lines.from ? `-${pick.lines.to}` : ""}`
                         : pick.source
                           ? `${pick.source.file}${pick.source.line ? `:${pick.source.line}` : ""}`
                           : pick.selector;

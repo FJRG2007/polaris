@@ -6255,7 +6255,11 @@
             "previous": "Previous image",
             "next": "Next image",
             "notNotebook": "This file isn't a notebook Polaris can read.",
-            "cellsLeft": "{count, plural, one {# more cell} other {# more cells}} not shown"
+            "cellsLeft": "{count, plural, one {# more cell} other {# more cells}} not shown",
+            "page": "page {page}",
+            "pageNumber": "Page number",
+            "note": "Note for the agent",
+            "noteHere": "Note this moment"
         },
         "blame": {
             "show": "Who wrote each line",

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { byteView, inlineType, previewView, sliceStream, sourceLines } from "@/lib/polar/workbench/file-kind";
+import { clock } from "@/lib/polar/workbench/file-kind";
 
 const chunks = (...parts: number[][]) =>
     new ReadableStream<Uint8Array>({
@@ -69,5 +70,16 @@ describe("a slice of a stream", () => {
 
     it("gives nothing for an empty range", async () => {
         expect(await all(sliceStream(chunks([1]), 0, -1, () => undefined))).toEqual([]);
+    });
+});
+
+describe("a moment of a recording", () => {
+    it("reads as a player shows it", () => {
+        expect([clock(0), clock(65.9), clock(3729), clock(Number.NaN)]).toEqual([
+            "0:00",
+            "1:05",
+            "1:02:09",
+            "0:00"
+        ]);
     });
 });

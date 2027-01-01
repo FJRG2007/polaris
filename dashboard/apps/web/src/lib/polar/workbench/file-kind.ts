@@ -56,6 +56,16 @@ const bare = (text: string) =>
 
 /** The source lines words selected on a rendered page came from; the whole file
  *  when they cannot be told apart from its marks. */
+/** A moment of a recording as a player shows it: 1:05, or 1:02:09. */
+export function clock(seconds: number): string {
+    const whole = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
+    const hours = Math.floor(whole / 3600);
+    const minutes = Math.floor(whole / 60) % 60;
+    const two = (value: number) => String(value).padStart(2, "0");
+    const rest = `${hours ? two(minutes) : minutes}:${two(whole % 60)}`;
+    return hours ? `${hours}:${rest}` : rest;
+}
+
 export function sourceLines(source: string, selected: string): { from: number; to: number } {
     const lines = source.split("\n").map(bare);
     const picked = selected.split("\n").map(bare).filter(Boolean);

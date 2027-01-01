@@ -266,6 +266,8 @@ export interface PickedLines {
         readonly from: number;
         readonly to: number;
         readonly text: string;
+        /** A place that is not a line: a time in a recording, a page. */
+        readonly at?: string;
     };
 }
 
@@ -333,9 +335,12 @@ export function pickedContext(picks: readonly Picked[]): string {
     return picks
         .map((pick, index) => {
             if ("lines" in pick) {
-                const { path, from, to, text } = pick.lines;
+                const { path, from, to, text, at } = pick.lines;
                 const fence = fenceFor(text);
-                return `${path}:${from}${to > from ? `-${to}` : ""}\n${fence}\n${text}\n${fence}`;
+                const where = at
+                    ? `${path} at ${at}` // i18n-ignore
+                    : `${path}:${from}${to > from ? `-${to}` : ""}`;
+                return `${where}\n${fence}\n${text}\n${fence}`;
             }
             const fence = fenceFor(pick.html);
             const lines = [

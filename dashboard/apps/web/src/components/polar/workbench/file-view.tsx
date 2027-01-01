@@ -7,7 +7,10 @@
 
 import * as ui from "@polaris/ui";
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { clock } from "@/lib/polar/workbench/file-kind";
+import { TOUCH_TARGET } from "@/components/use-phone";
+import { pickForSession } from "./pane";
 import { useZoomPan } from "@polaris/ui/use-zoom-pan";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ChevronLeft, ChevronRight, Copy, Download, FileCode2, RotateCw } from "lucide-react";
@@ -82,6 +85,7 @@ export function RawFileView({
     const name = path.split("/").at(-1) ?? path;
     const target = { path, name };
     const pane = usePolarPane();
+    const media = useRef<HTMLDivElement>(null);
     const [images, setImages] = useState<readonly string[]>([]);
     useEffect(() => {
         if (view !== "image") return;
@@ -155,7 +159,22 @@ export function RawFileView({
                     <Download />
                 </a>
             </div>
-            <div className="relative min-h-0 flex-1 overflow-auto overscroll-contain">
+            {view === "video" || view === "audio" || view === "pdf" ? (
+                <PlaceNote
+                    key={path}
+                    paged={view === "pdf"}
+                    time={() => media.current?.querySelector("video, audio")}
+                    send={(at, text) => {
+                        const lines = { path, from: 1, to: 1, at, text };
+                        if (!pickForSession(sessionId, { lines }))
+                            pane?.open({ kind: "session", sessionId }, { beside: true });
+                    }}
+                />
+            ) : null}
+            <div
+                ref={media}
+                className="relative min-h-0 flex-1 overflow-auto overscroll-contain"
+            >
                 <ClientMessages namespaces={["driveViewer"]} fallback={<Waiting />}>
                     {view === "image" ? (
                         <ImagePane key={src} src={src} name={name} />
@@ -174,6 +193,68 @@ export function RawFileView({
                 </ClientMessages>
             </div>
         </div>
+    );
+}
+
+/**
+ * A note on a moment of a recording or a page of a document, put into the
+ * session's message box. Nothing is sent: the person sends the message.
+ */
+function PlaceNote({
+    paged,
+    time,
+    send
+}: {
+    paged: boolean;
+    time: () => HTMLMediaElement | null | undefined;
+    send: (at: string, text: string) => void;
+}) {
+    const t = useTranslations("polar");
+    const [note, setNote] = useState("");
+    const [page, setPage] = useState("1");
+    const ready = note.trim().length > 0 && (!paged || Number(page) >= 1);
+    return (
+        <form
+            className="flex min-w-0 shrink-0 flex-wrap items-center gap-1 border-b border-border px-3 py-1"
+            onSubmit={(event) => {
+                event.preventDefault();
+                if (!ready) return;
+                const at = paged
+                    ? t("bench.viewer.page", { page: Number(page) })
+                    : clock(time()?.currentTime ?? 0);
+                send(at, note.trim());
+                setNote("");
+            }}
+        >
+            {paged ? (
+                <ui.Input
+                    type="number"
+                    min={1}
+                    inputMode="numeric"
+                    className="h-8 w-20"
+                    aria-label={t("bench.viewer.pageNumber")}
+                    value={page}
+                    onChange={(event) => setPage(event.target.value)}
+                />
+            ) : null}
+            <ui.Input
+                className="h-8 min-w-0 flex-[1_1_10rem]"
+                maxLength={2000}
+                aria-label={t("bench.viewer.note")}
+                placeholder={t("bench.viewer.note")}
+                value={note}
+                onChange={(event) => setNote(event.target.value)}
+            />
+            <ui.Button
+                type="submit"
+                size="sm"
+                variant="outline"
+                className={TOUCH_TARGET}
+                disabled={!ready}
+            >
+                {paged ? t("bench.editor.addToChat") : t("bench.viewer.noteHere")}
+            </ui.Button>
+        </form>
     );
 }
 
