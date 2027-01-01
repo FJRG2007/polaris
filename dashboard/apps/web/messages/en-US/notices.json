@@ -665,6 +665,8 @@
         "criticalTitle": "{server} nearly went down",
         "memoryBody": "{service} kept using more memory ({used}), so Polaris holds it to {limit}. If it needs more, it restarts by itself.",
         "cpuBody": "{service} was taking {used}% of the processor, so Polaris holds it to {limit}%.",
+        "revivedTitle": "A service on {server} had stopped answering",
+        "revivedBody": "{service} was running but failed its health check, so Polaris restarted it.",
         "restartedBody": "{service} was using {used} and the server was about to stop answering, so Polaris restarted it.",
         "helplessBody": "Memory ran out and nothing left may be restarted. Stop something, or move a service to another server.",
         "wentDownTitle": "{server} went down and is back",

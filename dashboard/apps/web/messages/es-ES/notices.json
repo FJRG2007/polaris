@@ -665,6 +665,8 @@
         "criticalTitle": "{server} estuvo a punto de caer",
         "memoryBody": "{service} no dejaba de usar más memoria ({used}), así que Polaris lo limita a {limit}. Si necesita más, se reinicia solo.",
         "cpuBody": "{service} usaba el {used}% del procesador, así que Polaris lo limita al {limit}%.",
+        "revivedTitle": "Un servicio de {server} había dejado de responder",
+        "revivedBody": "{service} seguía en marcha pero no pasaba su comprobación, así que Polaris lo reinició.",
         "restartedBody": "{service} usaba {used} y el servidor estaba a punto de no responder, así que Polaris lo reinició.",
         "helplessBody": "Se agotó la memoria y no queda nada que se pueda reiniciar. Para algo o mueve un servicio a otro servidor.",
         "wentDownTitle": "{server} se cayó y ya está de vuelta",
