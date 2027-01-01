@@ -14,6 +14,7 @@ import type { ProjectApp } from "./deploy-view";
 import { GitHubMark } from "@/components/brand-icons";
 import { useEffect, useState, useTransition } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { RepoFileCard } from "./repo-file-card";
 import type { ServiceSourceView } from "@/lib/deploy/service-source";
 import { repositoriesAction, searchRepositoriesAction } from "./repository-actions";
 import { RepoHostMark, RepoPicker, type PickerRepo } from "@/components/repo-picker";
@@ -282,6 +283,13 @@ export function SourceRepositoryCard({
                 canConfigure={canConfigure}
                 controls={controls}
             />
+            {canConfigure && source.kind === "repository" ? (
+                <RepoFileCard
+                    applicationId={app.id}
+                    repoUrl={source.url ?? ""}
+                    branch={source.branch}
+                />
+            ) : null}
             {changing ? (
                 <ChangeRepositoryDialog
                     applicationId={app.id}

@@ -22,6 +22,8 @@ import { WebhooksSection } from "./settings/webhooks-section";
 import { AutomationsSection } from "./settings/automations-section";
 import { EnvironmentsSection, type PromotionReach } from "./settings/environments-section";
 import { IntegrationsSection } from "./settings/integrations-section";
+import { AppStoreSection } from "./settings/app-store-section";
+import { AppFlagsSection } from "./settings/app-flags-section";
 import { FeatureFlagsSection } from "./settings/feature-flags-section";
 import type { ProjectSettingsView } from "@/lib/deploy-project-service";
 import { SharedVariablesSection } from "./settings/shared-variables-section";
@@ -105,6 +107,8 @@ export function ProjectSettings({
                         <AutomationsSection projectId={settings.id} />
                     )}
                     {current.slug === "logs" && <LogDrainsSection settings={settings} />}
+                    {current.slug === "app-flags" && <AppFlagsSection settings={settings} />}
+                    {current.slug === "app-store" && <AppStoreSection settings={settings} />}
                     {current.slug === "flags" && (
                         <FeatureFlagsSection settings={settings} canManage={canManage} />
                     )}

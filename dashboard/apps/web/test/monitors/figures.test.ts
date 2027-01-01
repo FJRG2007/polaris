@@ -10,10 +10,10 @@ import { uptimeWindows } from "../../src/lib/monitors/figures";
 import {
     addressAllowed,
     alertStep,
-    heartbeatOutcome,
     jsonMatches,
     parseHeaders
 } from "../../src/lib/monitors/checks";
+import { checkinOutcome } from "../../src/lib/monitors/checkins";
 import {
     monitorPayload,
     monitorValues
@@ -41,8 +41,11 @@ describe("alerts", () => {
 
 describe("a heartbeat", () => {
     const beat = (lastBeatAgo: number | null, armedAgo: number, beatDown = false) =>
-        heartbeatOutcome(
+        checkinOutcome(
             {
+                cron: "",
+                timeZone: "UTC",
+                runStartedAt: null,
                 lastBeatAt:
                     lastBeatAgo === null ? null : new Date(now.getTime() - lastBeatAgo * 1000),
                 armedAt: new Date(now.getTime() - armedAgo * 1000),

@@ -14,6 +14,9 @@ import type { Link, Session } from "./session";
 import type { Frame } from "../../lib/live/game";
 import { useEffect, useRef, useState } from "react";
 import { MARSH_COLORS, POOL_COLORS } from "./colors";
+import { SnakeHud, SnakeOver } from "./snake-hud";
+import type { SnakeFrame } from "../../lib/live/snake/view";
+import { drawSnakes, newSnakeScene, takeSnakeFrame } from "./snake-draw";
 import type { LiveKind } from "../../lib/live/types";
 import { useGameInput } from "../party/use-game-input";
 import type { MazeFrame } from "../../lib/live/maze/view";
@@ -38,7 +41,12 @@ interface Hud {
     phase: MazeFrame["phase"];
     runners: readonly { name: string; score: number }[];
     champion: MazeFrame["winner"];
+    /** The ribbon game's own figures, or null in the others. */
+    ribbons: Pick<SnakeFrame, "ribbons" | "phase" | "winner" | "me" | "wrap"> | null;
 }
+
+const SCENES = { tidepool: "live.poolScene", fireflies: "live.mazeScene", snake: "live.snakeScene" } as const;
+const KEY_HINTS = { tidepool: "live.poolKeys", fireflies: "live.mazeKeys", snake: "live.snakeKeys" } as const;
 
 const EMPTY: Hud = {
     mass: 0,
@@ -51,13 +59,31 @@ const EMPTY: Hud = {
     level: 1,
     phase: "ready",
     runners: [],
-    champion: null
+    champion: null,
+    ribbons: null
 };
 
 const isMaze = (frame: Frame): frame is MazeFrame => "runners" in frame;
+const isSnake = (frame: Frame): frame is SnakeFrame => "ribbons" in frame;
+
+/** Only what is written over the garden: the bodies are the canvas's. */
+function readRibbons(hud: Hud, frame: SnakeFrame): Hud {
+    const before = hud.ribbons;
+    const ribbons = frame.ribbons.map((each) => ({ ...each, body: [], progress: 0 }));
+    const scored = (list: typeof ribbons) => list.reduce((sum, each) => sum + each.score, 0);
+    const alive = (list: typeof ribbons) => list.filter((each) => each.alive).length;
+    const held = before ? (before.ribbons as typeof ribbons) : null;
+    if (frame.phase === "over" && before && before.phase !== "over")
+        playSound(frame.winner !== null && frame.winner === frame.me ? "win" : "lose");
+    else if (held && alive(ribbons) < alive(held)) playSound("miss");
+    else if (held && scored(ribbons) > scored(held)) playSound("capture");
+    const { phase, winner, me, wrap } = frame;
+    return { ...hud, ribbons: { ribbons, phase, winner, me, wrap } };
+}
 
 /** The next heads-up figures, and the sound their change calls for. */
 function read(hud: Hud, frame: Frame): Hud {
+    if (isSnake(frame)) return readRibbons(hud, frame);
     if (isMaze(frame)) {
         const me = frame.me;
         const score = !me
@@ -130,7 +156,13 @@ export function LivePlay({
         onMenu: () => setMenu((open) => !open),
         paused: menu || Boolean(watching)
     });
-    const over = kind === "fireflies" && hud.phase === "over";
+    const over =
+        kind === "snake" ? hud.ribbons?.phase === "over" : kind === "fireflies" && hud.phase === "over";
+    // A game on this device stands still while its menu is open
+    useEffect(() => {
+        session.pause?.(menu);
+        return () => session.pause?.(false);
+    }, [session, menu]);
     // The menu is walked with a remote or a pad like every other screen
     const idle = useRef<HTMLDivElement>(null);
     useGameInput(menu || over ? root : idle);
@@ -138,9 +170,11 @@ export function LivePlay({
     useEffect(() => {
         const arena = newScene();
         const maze = newMazeScene();
+        const garden = newSnakeScene();
         const stop = session.subscribe((frame) => {
             const now = performance.now();
-            if (isMaze(frame)) takeMazeFrame(maze, frame, now);
+            if (isSnake(frame)) takeSnakeFrame(garden, frame, now);
+            else if (isMaze(frame)) takeMazeFrame(maze, frame, now);
             else takeFrame(arena, frame, now);
             setReady(true);
             setHud((held) => {
@@ -164,6 +198,7 @@ export function LivePlay({
             }
             if (kind === "tidepool")
                 drawArena(context, arena, width, height, now, steer.current, still);
+            else if (kind === "snake") drawSnakes(context, garden, width, height, now, still);
             else drawMaze(context, maze, width, height, now, steer.current.dir, still);
         };
         if (!pad) drawing = requestAnimationFrame(draw);
@@ -191,14 +226,16 @@ export function LivePlay({
                     <canvas
                         ref={canvas}
                         role="img"
-                        aria-label={t(kind === "tidepool" ? "live.poolScene" : "live.mazeScene")}
+                        aria-label={t(SCENES[kind])}
                         className="absolute inset-0 h-full w-full rounded-md"
                     />
                 )}
                 {!ready && <Skeleton className="absolute inset-0 h-full w-full" />}
                 <div className="pointer-events-none absolute inset-x-2 top-2 flex min-w-0 items-start justify-between gap-2">
                     <div className={`${PANEL} min-w-0`} aria-live="polite">
-                        {kind === "tidepool" ? (
+                        {kind === "snake" ? (
+                            <SnakeHud garden={hud.ribbons} />
+                        ) : kind === "tidepool" ? (
                             <>
                                 <p className="tabular-nums">{t("live.mass", { mass: hud.mass })}</p>
                                 {hud.rank > 0 && <p>{t("live.rank", { rank: hud.rank })}</p>}
@@ -274,7 +311,10 @@ export function LivePlay({
                     {kind === "fireflies" && ready && hud.phase === "ready" && (
                         <p className={PANEL}>{t("live.ready")}</p>
                     )}
-                    {over && (
+                    {kind === "snake" && hud.ribbons && (
+                        <SnakeOver garden={hud.ribbons} onAgain={watching ? undefined : session.again} />
+                    )}
+                    {over && kind === "fireflies" && (
                         <>
                             <p className={PANEL}>{t(`live.over.${hud.champion ?? "toads"}`)}</p>
                             {!watching && (
@@ -289,7 +329,7 @@ export function LivePlay({
                     <div className="absolute inset-0 flex items-center justify-center bg-background/80 p-4">
                         <div className="flex max-h-full w-full max-w-sm flex-col items-stretch gap-3 overflow-y-auto rounded-md border border-border bg-card p-4">
                             <p className="text-sm text-muted-foreground">
-                                {t(kind === "tidepool" ? "live.poolKeys" : "live.mazeKeys")}
+                                {t(KEY_HINTS[kind])}
                             </p>
                             {room}
                             <Button data-cursor data-back onClick={() => setMenu(false)}>

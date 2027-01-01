@@ -19,6 +19,7 @@ const state = vi.hoisted(() => ({
     revokeEvery: vi.fn(async () => 0)
 }));
 
+vi.mock("@/lib/second-person/service", () => ({ secondPerson: async () => null }));
 vi.mock("@/lib/session", () => ({
     requireAdmin: async () => ({ id: "admin-1", sessionId: "s1", isAdmin: true })
 }));

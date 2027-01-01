@@ -24,6 +24,7 @@ const same = (row: Row, key: Row) =>
     row.userId === key.userId &&
     (row.periodStart as Date).getTime() === (key.periodStart as Date).getTime();
 
+vi.unmock("@/lib/polar/company/limits");
 vi.mock("@/lib/polar/company/db", () => ({
     companyDb: () => ({
         polarSpendLimit: { findMany: async () => state.limits },

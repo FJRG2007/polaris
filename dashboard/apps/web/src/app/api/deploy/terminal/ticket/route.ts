@@ -1,8 +1,9 @@
 import { wakeMachine } from "@/lib/agents/machine/pause";
 import { z } from "zod";
 import { prisma } from "@polaris/db";
-import { apiPermission, apiUser } from "@/lib/api-session";
 import { NextResponse } from "next/server";
+import { recordAudit } from "@/lib/audit-service";
+import { apiPermission, apiUser } from "@/lib/api-session";
 import { accessFor } from "@/lib/container-service";
 import { currentReleaseRef } from "@/lib/deploy/releases";
 import { resolveDockerTransport } from "@/lib/docker-service";
@@ -83,6 +84,8 @@ export async function POST(request: Request): Promise<Response> {
             containerRef: resume,
             mode: asRoot ? "ssh-root" : "ssh"
         });
+        // Going back to a shell that is already open is not opening another.
+        if (!resume) await opened(user.id, "host", body.hostId, { account: asRoot ? "root" : "login" });
         return NextResponse.json({ token });
     }
 
@@ -105,6 +108,17 @@ export async function POST(request: Request): Promise<Response> {
  * on that machine, and the way to that terminal is the server's own shell -
  * offering a second door to it here would be a second thing to get wrong.
  */
+/** Write down that somebody opened a shell, and on what: it reaches everything the
+ *  machine or the container does, so who had one has to be answerable later. */
+function opened(
+    actorId: string,
+    targetType: "application" | "host" | "docker" | "agentSession",
+    targetId: string,
+    metadata?: Record<string, string>
+): Promise<void> {
+    return recordAudit({ actorId, action: "terminal.open", targetType, targetId, metadata });
+}
+
 /** A session terminal: the agent's own, or with `shell` one more shell beside it. */
 const sessionTicketBody = z.object({ sessionId: z.string().uuid(), shell: z.boolean().optional() }).passthrough();
 
@@ -151,6 +165,7 @@ async function mintSessionTicket(sessionId: string, shell = false): Promise<Resp
         containerRef: onComputer ? `${RUNNER_REF}${session.runnerId}` : (session.containerId ?? ""),
         mode: shell ? "agent-shell" : "agent"
     });
+    if (shell) await opened(user.id, "agentSession", sessionId);
     return NextResponse.json({ token });
 }
 
@@ -205,6 +220,7 @@ async function mintServiceTicket(
         containerRef: serving.name,
         mode
     });
+    if (mode === "terminal") await opened(userId, "application", app.id);
     return NextResponse.json({ token });
 }
 
@@ -247,5 +263,6 @@ async function mintContainersTicket(connectionId: string, containerRef: string):
         containerRef,
         mode: accessFor(connectionId) === "hostd" ? "terminal" : "docker"
     });
+    await opened(user.id, "docker", connectionId, { container: containerRef });
     return NextResponse.json({ token });
 }

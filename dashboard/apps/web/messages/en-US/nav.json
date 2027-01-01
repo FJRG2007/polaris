@@ -356,6 +356,7 @@
         "Trusted": "Trusted",
         "Blocked": "Blocked",
         "Jails": "Jails",
+        "Protections": "Protections",
         "Rules": "Rules",
         "Runners": "Runners",
         "Running it": "Running it",
@@ -550,7 +551,8 @@
         "Import from another POS": "Import from another POS",
         "Profiles": "Profiles",
         "Custom actions": "Custom actions",
-        "Official software": "Official software"
+        "Official software": "Official software",
+        "Outbound connections": "Outbound connections"
     },
     "errors": {
         "favoritesNotSaved": "Those favorites could not be saved.",

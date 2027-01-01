@@ -191,6 +191,9 @@ await prisma.friendship.create({ data: { requesterId: ids.cal, addresseeId: ids.
 
 // The rollout in "Test in chosen chats", and the chats chosen (pilot.ts, flag.ts).
 const settings = {
+    // The season follows the runner's clock, and New Year takes the screen over
+    // what these scenarios press: off, the way the admin screen turns it off.
+    "seasonal.enabled": "off",
     "chat.e2ee.rollout": "pilot",
     "chat.e2ee.pilotChannels": JSON.stringify([
         channels.sealed,

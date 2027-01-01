@@ -23,7 +23,8 @@
 import { prisma } from "@polaris/db";
 import { hashToken } from "@polaris/core/tokens";
 import { isTerminalRunState, type AgentRunState } from "@polaris/core";
-import { createPublicKey, createVerify, type JsonWebKey as NodeJsonWebKey } from "node:crypto";
+import * as identity from "@/lib/identity-token";
+import type { JsonWebKey as NodeJsonWebKey } from "node:crypto";
 
 /** Audience the runtime asks GitHub to mint its assertion for. Must match the
  *  value in the vendored runtime, which is what a mismatch here would break. */
@@ -37,18 +38,6 @@ const JWKS_URL = `${OIDC_ISSUER}/.well-known/jwks`;
 let jwksCache: { keys: NodeJsonWebKey[]; fetchedAt: number } | null = null;
 const JWKS_TTL_MS = 10 * 60 * 1000;
 
-interface OidcClaims {
-    iss?: string;
-    aud?: string | string[];
-    exp?: number;
-    nbf?: number;
-    repository?: string;
-    repository_id?: string;
-    workflow_ref?: string;
-    run_id?: string;
-    event_name?: string;
-}
-
 async function fetchJwks(force = false): Promise<NodeJsonWebKey[]> {
     const fresh = jwksCache && Date.now() - jwksCache.fetchedAt < JWKS_TTL_MS;
     if (fresh && !force) return jwksCache!.keys;
@@ -58,10 +47,6 @@ async function fetchJwks(force = false): Promise<NodeJsonWebKey[]> {
     const keys = Array.isArray(body.keys) ? body.keys : [];
     jwksCache = { keys, fetchedAt: Date.now() };
     return keys;
-}
-
-function decodeSegment(segment: string): unknown {
-    return JSON.parse(Buffer.from(segment, "base64url").toString("utf8"));
 }
 
 /**
@@ -74,53 +59,20 @@ function decodeSegment(segment: string): unknown {
 export async function verifyGithubOidc(
     token: string
 ): Promise<{ repository: string; runId: string | null } | null> {
-    const parts = token.split(".");
-    if (parts.length !== 3) return null;
-    const [headerPart, payloadPart, signaturePart] = parts as [string, string, string];
-
-    let header: { alg?: string; kid?: string };
-    let claims: OidcClaims;
-    try {
-        header = decodeSegment(headerPart) as { alg?: string; kid?: string };
-        claims = decodeSegment(payloadPart) as OidcClaims;
-    } catch {
-        return null;
-    }
-
-    // Only RS256. Accepting whatever the token names is how `alg: none` and
-    // HMAC-with-the-public-key confusions get in.
-    if (header.alg !== "RS256" || !header.kid) return null;
-
-    const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-    if (claims.iss !== OIDC_ISSUER || !audiences.includes(OIDC_AUDIENCE)) return null;
-
-    const now = Math.floor(Date.now() / 1000);
-    if (typeof claims.exp !== "number" || claims.exp <= now) return null;
-    if (typeof claims.nbf === "number" && claims.nbf > now + 60) return null;
-    if (typeof claims.repository !== "string" || !claims.repository.includes("/")) return null;
+    const read = identity.readIdentityToken(token);
+    if (!read || read.claims.iss !== OIDC_ISSUER) return null;
+    if (!identity.isFor(read, OIDC_AUDIENCE) || !identity.isCurrent(read)) return null;
+    const { repository, run_id: runId } = read.claims;
+    if (typeof repository !== "string" || !repository.includes("/")) return null;
 
     // A key that is not in the cached set may be one GitHub has just rotated in,
     // so a miss re-reads the set once before giving up.
-    let jwk = (await fetchJwks()).find((key) => (key as { kid?: string }).kid === header.kid);
-    if (!jwk)
-        jwk = (await fetchJwks(true)).find((key) => (key as { kid?: string }).kid === header.kid);
-    if (!jwk) return null;
+    const key =
+        identity.keyNamed(await fetchJwks(), read.keyId) ??
+        identity.keyNamed(await fetchJwks(true), read.keyId);
+    if (!key || !identity.isSignedBy(read, key)) return null;
 
-    let verified = false;
-    try {
-        const key = createPublicKey({ key: jwk, format: "jwk" });
-        verified = createVerify("RSA-SHA256")
-            .update(`${headerPart}.${payloadPart}`)
-            .verify(key, Buffer.from(signaturePart, "base64url"));
-    } catch {
-        return null;
-    }
-    if (!verified) return null;
-
-    return {
-        repository: claims.repository,
-        runId: typeof claims.run_id === "string" ? claims.run_id : null
-    };
+    return { repository, runId: typeof runId === "string" ? runId : null };
 }
 
 /** The run a caller turned out to be, with everything a route needs about it. */

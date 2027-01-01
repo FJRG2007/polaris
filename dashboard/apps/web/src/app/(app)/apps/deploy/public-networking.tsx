@@ -15,10 +15,16 @@ import * as netActions from "./public-networking-actions";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useEffect, useRef, useState, useTransition } from "react";
-import type { DomainReading, ServicePorts, TcpProxyView } from "@/lib/deploy/public-networking";
+import type {
+    DomainReach,
+    DomainReading,
+    ServicePorts,
+    TcpProxyView
+} from "@/lib/deploy/public-networking";
 import {
     CheckCircle2,
     Cloud,
+    Globe,
     Loader2,
     Lock,
     Network,
@@ -524,6 +530,67 @@ export function DomainReadingView({ reading }: { reading: DomainReading | undefi
                     <CopyButton value={tailnet} label={t("publicNet.tailnetCopy")} />
                 </p>
             )}
+        </div>
+    );
+}
+
+/** Opens a domain from outside on demand, and says what a visitor would find. */
+export function DomainReachCheck({ domainId, hostname }: { domainId: string; hostname: string }) {
+    const t = useTranslations("deployService");
+    const [reach, setReach] = useState<DomainReach | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [pending, startTransition] = useTransition();
+
+    const check = () =>
+        startTransition(async () => {
+            setError(null);
+            const result = await netActions
+                .domainReachAction(domainId)
+                .catch(() => ({ error: t("publicNet.reachFailed") }));
+            if ("error" in result) {
+                setReach(null);
+                setError(result.error);
+            } else setReach(result.reach);
+        });
+
+    const good = reach?.verdict === "reached";
+    const bad = reach?.verdict === "closed" || reach?.verdict === "failing";
+    return (
+        <div className="ms-4 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+            <button
+                type="button"
+                onClick={check}
+                disabled={pending}
+                aria-label={t("publicNet.reachCheckOn", { hostname })}
+                className="inline-flex shrink-0 items-center gap-1.5 text-muted-foreground hover:text-foreground hover:underline disabled:opacity-60"
+            >
+                {pending ? (
+                    <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                ) : (
+                    <Globe className="size-3.5" aria-hidden />
+                )}
+                {pending ? t("publicNet.reachChecking") : t("publicNet.reachCheck")}
+            </button>
+            {reach && !pending ? (
+                <p
+                    role="status"
+                    className={cn(
+                        "min-w-0 basis-64 grow break-words",
+                        good ? "text-success-ink" : bad ? "text-danger" : "text-warning-ink"
+                    )}
+                >
+                    {t(`publicNet.reach.${reach.verdict}`, {
+                        address: reach.address ?? "",
+                        status: reach.status ?? 0,
+                        ms: reach.ms ?? 0
+                    })}
+                </p>
+            ) : null}
+            {error && !pending ? (
+                <p role="alert" className="text-danger">
+                    {error}
+                </p>
+            ) : null}
         </div>
     );
 }

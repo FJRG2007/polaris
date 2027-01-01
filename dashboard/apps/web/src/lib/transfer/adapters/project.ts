@@ -63,12 +63,13 @@ export const projectAdapter: TransferAdapter = {
         const row = await db.project.findUniqueOrThrow({ where: { id: subject.id }, select: { ownerId: true } });
         const ownerChanges = nextOwner(destination, row.ownerId) !== row.ownerId;
         const orgChanges = subject.orgId !== destinationOrgId(destination);
-        const [environments, services, databases, telemetry, tokens, grantedTeams, targets] = await Promise.all([
+        const [environments, services, databases, telemetry, tokens, ciRules, grantedTeams, targets] = await Promise.all([
             db.environment.count({ where: { projectId: subject.id } }),
             db.application.count({ where: { environment: { projectId: subject.id } } }),
             db.managedDatabase.count({ where: { environment: { projectId: subject.id } } }),
             db.telemetryProject.count({ where: { deployProjectId: subject.id } }),
-            ownerChanges ? db.apiKey.count({ where: { projectId: subject.id } }) : Promise.resolve(0),
+            ownerChanges ? db.apiKey.count({ where: { projectId: subject.id, ciRuleId: null } }) : Promise.resolve(0),
+            ownerChanges ? db.deployCiRule.count({ where: { projectId: subject.id } }) : Promise.resolve(0),
             orgChanges ? db.projectMember.count({ where: { projectId: subject.id, OR: [{ teamId: { not: null } }, { orgId: { not: null } }] } }) : Promise.resolve(0),
             db.application.findMany({ where: { environment: { projectId: subject.id } }, select: { targetId: true }, distinct: ["targetId"] })
         ]);
@@ -80,7 +81,7 @@ export const projectAdapter: TransferAdapter = {
                 { key: "telemetry", count: telemetry }
             ]),
             drops: lines([
-                { key: "tokens", count: tokens },
+                { key: "tokens", count: tokens + ciRules },
                 { key: "teams", count: grantedTeams },
                 { key: "servers", count: ownerChanges || orgChanges ? targets.length : 0 }
             ])
@@ -94,6 +95,7 @@ export const projectAdapter: TransferAdapter = {
         const orgId = destinationOrgId(destination);
         if (ownerId !== row.ownerId) {
             await db.apiKey.deleteMany({ where: { projectId: subject.id } });
+            await db.deployCiRule.deleteMany({ where: { projectId: subject.id } });
             await db.projectMember.deleteMany({ where: { projectId: subject.id, userId: ownerId } });
         }
         if (subject.orgId !== orgId) {

@@ -180,7 +180,12 @@ function expiryFor(input: CreateApiKeyInput): Date | null {
 export async function createApiKey(
     userId: string,
     input: CreateApiKeyInput,
-    options: { readonly kind?: ApiKeyKind; readonly client?: ApiKeyClient } = {}
+    options: {
+        readonly kind?: ApiKeyKind;
+        readonly client?: ApiKeyClient;
+        /** For a pipeline that showed its identity: confined to the project, over in minutes. */
+        readonly ci?: { readonly ruleId: string; readonly projectId: string; readonly expiresAt: Date };
+    } = {}
 ): Promise<{ id: string; prefix: string; secret: string }> {
     const prefix = generatePrefix();
     const secret = `${prefix}.${generateToken()}`;
@@ -203,7 +208,8 @@ export async function createApiKey(
             allowedContinents: stringifyList(input.allowedContinents),
             allowedUserAgents: stringifyList(input.allowedUserAgents),
             deniedUserAgents: stringifyList(input.deniedUserAgents),
-            expiresAt: expiryFor(input),
+            expiresAt: options.ci?.expiresAt ?? expiryFor(input),
+            ...(options.ci ? { ciRuleId: options.ci.ruleId, projectId: options.ci.projectId } : {}),
             kind: options.kind ?? "key",
             clientName: options.client?.name ?? null,
             clientOs: options.client?.os ?? null,
@@ -230,7 +236,7 @@ export async function createApiKey(
  */
 export async function listApiKeys(userId: string): Promise<ApiKeyView[]> {
     const rows = await prisma.apiKey.findMany({
-        where: { userId },
+        where: { userId, ciRuleId: null },
         orderBy: { createdAt: "desc" },
         include: {
             groups: { select: { groupId: true } },

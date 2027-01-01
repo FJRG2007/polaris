@@ -127,7 +127,9 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         web.allowsBackForwardNavigationGestures = true
         web.isOpaque = false
         web.backgroundColor = Palette.background
-        web.scrollView.contentInsetAdjustmentBehavior = .automatic
+        // The page draws under the status bar and the home indicator itself, from env(safe-area-inset-*)
+        // (viewport-fit=cover): insets added here as well left a bar of the app color above and below it.
+        web.scrollView.contentInsetAdjustmentBehavior = .never
         web.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(web)
 
@@ -140,7 +142,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
         buildFailure()
         NSLayoutConstraint.activate([
-            web.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            web.topAnchor.constraint(equalTo: view.topAnchor),
             web.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             web.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             web.trailingAnchor.constraint(equalTo: view.trailingAnchor)

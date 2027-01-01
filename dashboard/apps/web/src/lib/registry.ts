@@ -13,6 +13,7 @@
  */
 
 import { z } from "zod";
+import { createHash } from "node:crypto";
 
 /** The published image behind a tag. */
 export interface PublishedImage {
@@ -22,6 +23,30 @@ export interface PublishedImage {
     readonly buildSha: string | null;
     /** When the image was built (ISO 8601), when the config records it. */
     readonly createdAt: string | null;
+}
+
+/** A login for a registry that serves nothing without one. */
+export interface RegistryAuth {
+    readonly username: string;
+    readonly password: string;
+}
+
+/** What a registry call carries: a pull token, or the login itself for a registry
+ *  that takes it as it is. */
+interface Pass {
+    value: string | null;
+    basic?: string;
+}
+
+const basicAuth = (login: RegistryAuth): string =>
+    `Basic ${Buffer.from(`${login.username}:${login.password}`).toString("base64")}`;
+
+/** What a token is good for: one repository, read by one login. */
+function scopeOf(host: string, repository: string, login?: RegistryAuth): string {
+    const scope = `${host}/${repository}`;
+    if (!login) return scope;
+    const who = createHash("sha256").update(JSON.stringify([login.username, login.password]));
+    return `${scope}#${who.digest("hex")}`;
 }
 
 /** Registry calls sit in a page render, so none of them may hang. */
@@ -154,12 +179,18 @@ const tokenSchema = z.object({
     expires_in: z.number().optional()
 });
 
-async function anonymousToken(
+async function pullToken(
     challenge: { realm: string; params: URLSearchParams },
-    scope: string
+    scope: string,
+    login?: RegistryAuth
 ): Promise<string | null> {
+    // A login never leaves here in the clear.
+    if (login && !/^https:/i.test(challenge.realm)) return null;
     const response = await fetch(`${challenge.realm}?${challenge.params.toString()}`, {
-        headers: { accept: "application/json" },
+        headers: {
+            accept: "application/json",
+            ...(login ? { authorization: basicAuth(login) } : {})
+        },
         signal: AbortSignal.timeout(TIMEOUT_MS)
     });
     if (!response.ok) return null;
@@ -175,7 +206,8 @@ async function anonymousToken(
 }
 
 /**
- * GET (or HEAD) a registry path, acquiring an anonymous pull token when challenged.
+ * GET (or HEAD) a registry path, acquiring a pull token when challenged: an
+ * anonymous one, or the login's where there is one.
  *
  * The token is offered up front when one has already been minted for this
  * repository, because the alternative is a guaranteed 401 on the first call of
@@ -187,9 +219,10 @@ async function registryGet(
     host: string,
     path: string,
     accept: string,
-    token: { value: string | null },
+    token: Pass,
     scope: string,
-    method: "GET" | "HEAD" = "GET"
+    method: "GET" | "HEAD" = "GET",
+    login?: RegistryAuth
 ): Promise<Response> {
     const url = `https://${host}${path}`;
     const send = (): Promise<Response> =>
@@ -198,19 +231,28 @@ async function registryGet(
             headers: {
                 accept,
                 "user-agent": "polaris-dashboard",
-                ...(token.value ? { authorization: `Bearer ${token.value}` } : {})
+                ...(token.basic
+                    ? { authorization: token.basic }
+                    : token.value
+                      ? { authorization: `Bearer ${token.value}` }
+                      : {})
             },
             signal: AbortSignal.timeout(TIMEOUT_MS)
         });
 
     let response = await send();
     if (response.status !== 401) return response;
-    const challenge = parseChallenge(response.headers.get("www-authenticate") ?? "");
+    const asked = response.headers.get("www-authenticate") ?? "";
+    if (login && !token.basic && /^basic\b/i.test(asked)) {
+        token.basic = basicAuth(login);
+        return send();
+    }
+    const challenge = parseChallenge(asked);
     if (!challenge) return response;
     // A token that was sent and refused is stale; one that was never sent leaves
     // whatever is cached alone, since this 401 says nothing about it.
     if (token.value) tokens.delete(scope);
-    token.value = await anonymousToken(challenge, scope);
+    token.value = await pullToken(challenge, scope, login);
     if (!token.value) return response;
     response = await send();
     return response;
@@ -226,19 +268,62 @@ async function registryGet(
  * deploy refused. Only a registry that leaves the digest off a HEAD is asked again
  * in full.
  */
-export async function readTagDigest(image: string, tag: string): Promise<string | null> {
+export async function readTagDigest(
+    image: string,
+    tag: string,
+    login?: RegistryAuth
+): Promise<string | null> {
     const { host, repository } = splitImage(image);
-    const scope = `${host}/${repository}`;
-    const token = { value: cachedToken(scope) };
+    const scope = scopeOf(host, repository, login);
+    const token: Pass = { value: cachedToken(scope) };
     const path = `/v2/${repository}/manifests/${encodeURIComponent(tag)}`;
-    const head = await registryGet(host, path, ACCEPT, token, scope, "HEAD");
+    const head = await registryGet(host, path, ACCEPT, token, scope, "HEAD", login);
     if (!head.ok) throw new Error(`the registry answered ${head.status} for ${image}:${tag}`);
     const digest = head.headers.get("docker-content-digest");
     if (digest) return digest;
-    const full = await registryGet(host, path, ACCEPT, token, scope);
+    const full = await registryGet(host, path, ACCEPT, token, scope, "GET", login);
     if (!full.ok) throw new Error(`the registry answered ${full.status} for ${image}:${tag}`);
     await full.body?.cancel();
     return full.headers.get("docker-content-digest");
+}
+
+const tagListSchema = z.object({ tags: z.array(z.string()).nullable() });
+
+/** Tags asked for at a time, and how many times: 20,000 tags is more than any
+ *  image Polaris was seen running, and a registry cannot keep it asking for ever. */
+const TAG_PAGE = 1000;
+const MAX_TAG_PAGES = 20;
+
+/**
+ * Every tag an image has. Throws when the registry cannot be read. None of this
+ * counts as a pull.
+ */
+export async function readImageTags(image: string, login?: RegistryAuth): Promise<string[]> {
+    const { host, repository } = splitImage(image);
+    const scope = scopeOf(host, repository, login);
+    const token: Pass = { value: cachedToken(scope) };
+    const list = `/v2/${repository}/tags/list`;
+    const tags: string[] = [];
+    let path: string | null = `${list}?n=${TAG_PAGE}`;
+    for (let page = 0; path !== null && page < MAX_TAG_PAGES; page += 1) {
+        const answer: Response = await registryGet(host, path, "application/json", token, scope, "GET", login);
+        if (!answer.ok) throw new Error(`the registry answered ${answer.status} for the tags of ${image}`);
+        tags.push(...(tagListSchema.parse(await answer.json()).tags ?? []));
+        path = nextPage(answer.headers.get("link"), list, host);
+    }
+    return tags;
+}
+
+/** The next page a registry names, kept to this same list on this same host. */
+function nextPage(link: string | null, list: string, host: string): string | null {
+    const target = /<([^>]+)>\s*;[^,]*\brel="?next"?/i.exec(link ?? "")?.[1];
+    if (!target) return null;
+    try {
+        const url = new URL(target, `https://${host}${list}`);
+        return url.host === host && url.pathname === list ? `${list}${url.search}` : null;
+    } catch {
+        return null;
+    }
 }
 
 /**

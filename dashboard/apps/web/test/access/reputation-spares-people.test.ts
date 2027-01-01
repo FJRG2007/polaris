@@ -86,6 +86,9 @@ vi.mock("@polaris/db", () => ({
                 return { count: before - bans.length };
             }
         },
+        wafIpList: { findMany: async () => [] },
+        wafClientCert: { findMany: async () => [] },
+        wafRule: { findMany: async () => [] },
         wafIpFeed: { findUnique: async () => null, upsert: async () => undefined },
         user: {
             findMany: async () => [],
