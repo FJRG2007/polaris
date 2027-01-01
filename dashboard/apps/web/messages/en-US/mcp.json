@@ -327,6 +327,8 @@
         "agent_session_tags": "Tag an agent session",
         "agent_session_archive": "Archive or unarchive an agent session",
         "agent_session_send_message": "Send a message to another agent session",
+        "agent_session_ask": "Ask another agent session",
+        "agent_session_inbox": "Read messages from other sessions",
         "agent_session_wait": "Wait for agent sessions",
         "agent_session_children": "List a session's child sessions",
         "agent_session_child_action": "Interrupt, stop or archive a child session",
