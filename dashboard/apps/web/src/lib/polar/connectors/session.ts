@@ -129,6 +129,9 @@ async function refresh(
     try {
         tokens = await oauth.refreshTokens(fetchFor(policy, "auth"), secret.client, spent);
     } catch {
+        // Another process may have spent the token first and stored what came.
+        const theirs = (await store.ownConnector(row.ownerId, row.id))?.secret?.tokens;
+        if (theirs && theirs.refreshToken !== spent) return theirs.accessToken;
         throw new ConnectorError("sign_in");
     }
     // Stored on top of what is there now; a sign-in that finished meanwhile wins.
