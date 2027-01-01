@@ -2915,7 +2915,25 @@ function CodeThread({
                     header={slash.fields}
                     textareaProps={{
                         ...slash.textareaProps,
-                        onKeyDown: suggestion.onKeyDown(slash.textareaProps.onKeyDown),
+                        onKeyDown: (event) => {
+                            // Ctrl or Cmd+Enter in an empty box sends the first
+                            // message still waiting, without reaching for it.
+                            const first = thread.waiting?.[0];
+                            if (
+                                first &&
+                                canStop &&
+                                !busy &&
+                                !reply.trim() &&
+                                event.key === "Enter" &&
+                                (event.ctrlKey || event.metaKey) &&
+                                !event.shiftKey
+                            ) {
+                                event.preventDefault();
+                                void queueAction({ action: "now", sessionId, id: first.id });
+                                return;
+                            }
+                            suggestion.onKeyDown(slash.textareaProps.onKeyDown)(event);
+                        },
                         "aria-describedby": suggestion.describedBy
                     }}
                     beforeInput={suggestion.beforeInput}
