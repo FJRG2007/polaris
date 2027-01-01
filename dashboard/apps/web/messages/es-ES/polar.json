@@ -5965,8 +5965,11 @@
                 "asking": "Te esperan",
                 "working": "Trabajando",
                 "terminal": "Terminal flotante",
-                "commands": "Comandos guardados"
-            }
+                "commands": "Comandos guardados",
+                "resources": "CPU y memoria"
+            },
+            "usedBy": "CPU {cpu}% - {memory}",
+            "machine": "La máquina de esta sesión"
         },
         "float": {
             "title": "Terminal flotante",

@@ -5965,8 +5965,11 @@
                 "asking": "Waiting for you",
                 "working": "Working",
                 "terminal": "Floating terminal",
-                "commands": "Saved commands"
-            }
+                "commands": "Saved commands",
+                "resources": "CPU and memory"
+            },
+            "usedBy": "CPU {cpu}% - {memory}",
+            "machine": "This session's machine"
         },
         "float": {
             "title": "Floating terminal",

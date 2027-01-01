@@ -6,6 +6,7 @@
 import Link from "next/link";
 import * as ui from "@polaris/ui";
 import { StatusPorts } from "./status-ports";
+import { StatusResources } from "./status-resources";
 import { StatusCommands } from "./status-commands";
 import { SIDE_ACTION } from "./side";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
@@ -214,6 +215,9 @@ export function StatusBar({
                     {shown("usage") ? <PlanUsagePopover sessionId={sessionId} bar /> : null}
                     {shown("ports") && sessionId && onPreview ? (
                         <StatusPorts key={sessionId} sessionId={sessionId} onPreview={onPreview} />
+                    ) : null}
+                    {shown("resources") && sessionId && onPreview ? (
+                        <StatusResources key={`resources-${sessionId}`} sessionId={sessionId} />
                     ) : null}
                     {shown("terminal") && onTerminal ? (
                         <button
