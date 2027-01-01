@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
     CheckCheck,
+    Code2,
     Ellipsis,
     ExternalLink,
     GitPullRequest,
@@ -101,6 +102,11 @@ function stateOf(row: ReviewPull): RunState {
 }
 
 const keyOf = (row: Pick<ReviewPull, "repoId" | "number">) => `${row.repoId}#${row.number}`;
+
+/** The workbench with a new task on the repository and its words filled in,
+ *  for the person to read and send. */
+const startHref = (repo: string, prompt: string) =>
+    `/polar?${new URLSearchParams({ session: "new", repo, prompt })}`;
 
 export function PullsList({
     repos,
@@ -558,6 +564,24 @@ function PullRow({
                                                 {t("codeReview.pulls.resolve")}
                                             </DropdownMenuItem>
                                         </>
+                                    ) : null}
+                                    {/* A fork's code is a stranger's, so no agent is started on it from here. */}
+                                    {canManage && !row.fromFork ? (
+                                        <DropdownMenuItem asChild>
+                                            <Link
+                                                href={startHref(
+                                                    row.repoFullName,
+                                                    t("codeReview.pulls.startPrompt", {
+                                                        number: row.number,
+                                                        url
+                                                    })
+                                                )}
+                                                prefetch={false}
+                                            >
+                                                <Code2 />
+                                                {t("codeReview.pulls.startSession")}
+                                            </Link>
+                                        </DropdownMenuItem>
                                     ) : null}
                                     {canManage ? (
                                         <DropdownMenuItem disabled={pausing} onSelect={onPause}>

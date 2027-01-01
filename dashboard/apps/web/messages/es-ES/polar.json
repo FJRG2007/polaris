@@ -5476,7 +5476,9 @@
                 }
             },
             "more": "Más acciones de {title}",
-            "moreActions": "Más acciones"
+            "moreActions": "Más acciones",
+            "startSession": "Abrir una sesión con ella",
+            "startPrompt": "Trabaja en la pull request #{number}: {url}\nPrimero cambia a su rama y después "
         },
         "findings": {
             "title": "Hallazgos",

@@ -5476,7 +5476,9 @@
                 }
             },
             "more": "More actions for {title}",
-            "moreActions": "More actions"
+            "moreActions": "More actions",
+            "startSession": "Start a session on it",
+            "startPrompt": "Work on pull request #{number}: {url}\nCheck out its branch first, then "
         },
         "findings": {
             "title": "Findings",
