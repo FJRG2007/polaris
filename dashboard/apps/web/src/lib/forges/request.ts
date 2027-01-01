@@ -69,7 +69,13 @@ function headersOf(forge: Forge): Record<string, string> {
 }
 
 /** One call, refused by anything but an answer. */
-export async function call(forge: Forge, path: string, sent?: unknown): Promise<Response> {
+export async function call(
+    forge: Forge,
+    path: string,
+    sent?: unknown,
+    /** For a change the host takes by another method than POST. */
+    method: "POST" | "PATCH" | "PUT" = "POST"
+): Promise<Response> {
     let address = `${apiBase(forge)}${path}`;
     // A renamed project answers with a redirect to its new place. Followed on
     // the same server only: the token goes with it.
@@ -79,7 +85,7 @@ export async function call(forge: Forge, path: string, sent?: unknown): Promise<
             response = await configuredRequest(
                 address,
                 {
-                    ...(sent === undefined ? {} : { method: "POST", body: JSON.stringify(sent) }),
+                    ...(sent === undefined ? {} : { method, body: JSON.stringify(sent) }),
                     headers: {
                         Accept: "application/json",
                         ...(sent === undefined ? {} : { "Content-Type": "application/json" }),
@@ -112,9 +118,10 @@ export async function read<S extends z.ZodType>(
     forge: Forge,
     path: string,
     schema: S,
-    sent?: unknown
+    sent?: unknown,
+    method?: "POST" | "PATCH" | "PUT"
 ): Promise<{ data: z.output<S>; headers: Headers }> {
-    const response = await call(forge, path, sent);
+    const response = await call(forge, path, sent, method);
     const bytes = await readCapped(response as never, JSON_MOST);
     let body: unknown;
     try {

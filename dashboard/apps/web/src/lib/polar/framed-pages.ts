@@ -4,6 +4,7 @@ const FRAMED = new Set([
     "artifacts",
     "board",
     "code-review",
+    "issues",
     "live",
     "reviews",
     "scheduled",

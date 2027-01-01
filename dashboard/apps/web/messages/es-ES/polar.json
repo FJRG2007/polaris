@@ -5958,7 +5958,8 @@
             "live": "En vivo",
             "show": "Mostrar en la barra",
             "autoHide": "Ocultar solo",
-            "reveal": "Ver la barra"
+            "reveal": "Ver la barra",
+            "issues": "Incidencias"
         },
         "chatGone": "Este chat se eliminó.",
         "chatFailed": "No se pudo leer este chat.",
@@ -8055,6 +8056,49 @@
             "invalid": "Pon nombre, algún modelo y topes positivos.",
             "gone": "Ese grupo ya no existe.",
             "tooMany": "Ya tienes el máximo de grupos."
+        }
+    },
+    "issues": {
+        "title": "Incidencias",
+        "repository": "Repositorio",
+        "new": "Nueva incidencia",
+        "noRepositories": "Conecta un repositorio para ver sus incidencias",
+        "search": "Buscar",
+        "state": "Estado",
+        "none": "No hay incidencias",
+        "previous": "Anterior",
+        "next": "Siguiente",
+        "pickOne": "Elige una incidencia para leerla",
+        "back": "Volver",
+        "connections": "Conexiones",
+        "closeTitle": "¿Cerrar la incidencia #{number}?",
+        "reopenTitle": "¿Reabrir la incidencia #{number}?",
+        "actsAs": "Como {login} en {host}, en {name}",
+        "close": "Cerrar",
+        "reopen": "Reabrir",
+        "startTask": "Crear tarea",
+        "taskPrompt": "Resuelve la incidencia #{number}: {title}\n{url}",
+        "labels": "Etiquetas, separadas por comas",
+        "saveLabels": "Guardar",
+        "noDescription": "Sin descripción",
+        "comment": "Escribe un comentario",
+        "send": "Comentar",
+        "titleField": "Título",
+        "similar": "Quizá ya está reportada",
+        "description": "Descripción",
+        "create": "Crear",
+        "states": {
+            "open": "Abiertas",
+            "closed": "Cerradas",
+            "all": "Todas"
+        },
+        "problem": {
+            "denied": "Tu cuenta no puede hacer eso aquí",
+            "missing": "Ya no existe",
+            "busy": "El servidor de código pide esperar",
+            "unreachable": "El servidor de código no respondió",
+            "notConnected": "Conecta antes tu cuenta de ese servidor",
+            "offline": "No se pudo contactar con Polaris"
         }
     }
 }

@@ -5958,7 +5958,8 @@
             "live": "Live",
             "show": "Show on the rail",
             "autoHide": "Hide until needed",
-            "reveal": "Show the rail"
+            "reveal": "Show the rail",
+            "issues": "Issues"
         },
         "chatGone": "This chat was deleted.",
         "chatFailed": "This chat could not be read.",
@@ -8055,6 +8056,49 @@
             "invalid": "Add a name, at least one model and positive limits.",
             "gone": "That group no longer exists.",
             "tooMany": "You have the most groups allowed."
+        }
+    },
+    "issues": {
+        "title": "Issues",
+        "repository": "Repository",
+        "new": "New issue",
+        "noRepositories": "Connect a repository to see its issues",
+        "search": "Search issues",
+        "state": "State",
+        "none": "No issues here",
+        "previous": "Previous",
+        "next": "Next",
+        "pickOne": "Choose an issue to read it",
+        "back": "Back",
+        "connections": "Connections",
+        "closeTitle": "Close issue #{number}?",
+        "reopenTitle": "Reopen issue #{number}?",
+        "actsAs": "As {login} on {host}, in {name}",
+        "close": "Close issue",
+        "reopen": "Reopen",
+        "startTask": "Start a task",
+        "taskPrompt": "Resolve issue #{number}: {title}\n{url}",
+        "labels": "Labels, separated by commas",
+        "saveLabels": "Save labels",
+        "noDescription": "No description",
+        "comment": "Write a comment",
+        "send": "Comment",
+        "titleField": "Title",
+        "similar": "Possibly already reported",
+        "description": "Description",
+        "create": "Create issue",
+        "states": {
+            "open": "Open",
+            "closed": "Closed",
+            "all": "All"
+        },
+        "problem": {
+            "denied": "Your account may not do that here",
+            "missing": "It is not there anymore",
+            "busy": "The code host asks to wait a little",
+            "unreachable": "The code host did not answer",
+            "notConnected": "Connect your account on that code host first",
+            "offline": "Polaris could not be reached"
         }
     }
 }

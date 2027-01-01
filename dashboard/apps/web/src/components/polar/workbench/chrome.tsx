@@ -21,6 +21,7 @@ import {
     ArrowLeft,
     ArrowRight,
     CalendarClock,
+    CircleDot,
     Check,
     FileBox,
     GitPullRequest,
@@ -38,6 +39,7 @@ const LINKS = [
     { href: "/polar/board", icon: KanbanSquare, label: "board", code: true },
     { href: "/polar/scheduled", icon: CalendarClock, label: "scheduled", code: false },
     { href: "/polar/code-review", icon: GitPullRequest, label: "review", code: true },
+    { href: "/polar/issues", icon: CircleDot, label: "issues", code: true },
     { href: "/polar/reviews", icon: ListChecks, label: "reviews", code: false },
     { href: "/polar/artifacts", icon: FileBox, label: "artifacts", code: false }
 ] as const;
