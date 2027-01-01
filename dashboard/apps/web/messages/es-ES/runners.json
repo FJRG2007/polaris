@@ -47,6 +47,7 @@
         "repositories": "{count} repositorios"
     },
     "notes": {
+        "hostBusy": "En espera: el servidor está ocupado con sus apps.",
         "tooLong": "El trabajo superó el límite de seis horas y se detuvo.",
         "tooLarge": "El trabajo escribió más de 30 GB y se detuvo.",
         "publicNeedsContainer": "Este repositorio es público, así que sus trabajos solo se ejecutan en contenedores. Crea un grupo con contenedores para él.",
@@ -430,5 +431,21 @@
         "noMemory": "Este servidor no tiene ahora memoria libre para otra máquina virtual.",
         "newPool": "Nuevo grupo de VMs",
         "tooSmall": "Este servidor es demasiado pequeño para una máquina virtual: cada una necesita 4 GB de memoria, 2 procesadores y 30 GB de disco libre."
+    },
+    "resources": {
+        "title": "Recursos",
+        "priority": "Prioridad",
+        "low": "Baja",
+        "normal": "Normal",
+        "lowHint": "Tus apps van primero.",
+        "normalHint": "Reparte por igual.",
+        "cpus": "Núcleos por trabajo",
+        "memoryMb": "Memoria por trabajo (MB)",
+        "auto": "Auto",
+        "autoValue": "Auto: {value}",
+        "pause": "Pausar si el servidor está ocupado",
+        "busyLoadPercent": "CPU ocupada desde (%)",
+        "freeMemoryPercent": "Memoria libre bajo (%)",
+        "save": "Guardar"
     }
 }

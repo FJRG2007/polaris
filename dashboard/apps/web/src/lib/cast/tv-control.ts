@@ -98,6 +98,8 @@ const IDLE_MS = 90_000;
 interface Warm {
     readonly session: Promise<RemoteSession>;
     idle: ReturnType<typeof setTimeout> | null;
+    /** Who is listening to it: while anybody is, it is never idle. */
+    listeners: number;
 }
 
 /** One connection per paired TV. Bounded by the TVs of the install, and each is
@@ -124,17 +126,23 @@ async function session(id: string, target: TvTarget, listenMs: number): Promise<
     // Read again: another press may have opened one while this one waited.
     let entry = warm.get(id);
     if (!entry) {
-        entry = { session: openRemote(target.address, certificate(target), listenMs), idle: null };
+        entry = { session: openRemote(target.address, certificate(target), listenMs), idle: null, listeners: 0 };
         warm.set(id, entry);
     }
     const current = entry;
     if (current.idle) clearTimeout(current.idle);
-    current.idle = setTimeout(() => drop(id, current), IDLE_MS);
-    current.idle.unref?.();
+    idleLater(id, current);
     return current.session.catch((error: unknown) => {
         drop(id, current);
         throw error;
     });
+}
+
+/** Start the wait that closes a connection nothing is using. */
+function idleLater(id: string, entry: Warm): void {
+    if (entry.listeners > 0) return;
+    entry.idle = setTimeout(() => drop(id, entry), IDLE_MS);
+    entry.idle.unref?.();
 }
 
 const warmId = (target: TvTarget): string => `${target.address}\n${target.cert ?? ""}`;
@@ -255,6 +263,54 @@ export async function tvRead(target: TvTarget): Promise<TvRead> {
     return target.protocol === "roku" ? readRoku(target) : readAndroid(target);
 }
 
+// --- listening -----------------------------------------------------------------
+
+/** How often a listened-to connection is checked for silence: a TV unplugged
+ *  says nothing as it goes. */
+const LISTEN_CHECK_MS = 5000;
+
+/**
+ * Hear an Android TV say that its power, volume or open app changed, as its
+ * remote protocol does unasked, over the same connection keys are sent on.
+ * Resolves when that connection is gone or `signal` aborts; rejects when the TV
+ * cannot be reached.
+ */
+export async function tvListen(
+    target: TvTarget,
+    heard: { ready(): void; changed(): void },
+    signal: AbortSignal
+): Promise<void> {
+    guard(target);
+    const id = warmId(target);
+    const link = await visit(target, 1800, (open) => open);
+    const entry = warm.get(id);
+    if (!entry || signal.aborted) return;
+    entry.listeners += 1;
+    if (entry.idle) clearTimeout(entry.idle);
+    let stop = () => {};
+    try {
+        await new Promise<void>((resolve) => {
+            const gone = () => !link.alive() || warm.get(id) !== entry;
+            const off = link.onChange(() => (gone() ? resolve() : heard.changed()));
+            const check = setInterval(() => gone() && resolve(), LISTEN_CHECK_MS);
+            check.unref?.();
+            const abort = () => resolve();
+            signal.addEventListener("abort", abort, { once: true });
+            stop = () => {
+                off();
+                clearInterval(check);
+                signal.removeEventListener("abort", abort);
+            };
+            heard.ready();
+        });
+    } finally {
+        stop();
+        entry.listeners -= 1;
+        if (!link.alive()) drop(id, entry);
+        else idleLater(id, entry);
+    }
+}
+
 // --- doing ---------------------------------------------------------------------
 
 function rokuRefusal(error: unknown, otherwise = "The TV did not answer."): never {
@@ -359,7 +415,9 @@ export async function tvPower(target: TvTarget, on: boolean): Promise<void> {
     // power is always asked over a new one.
     const id = warmId(target);
     const held = warm.get(id);
-    if (held) drop(id, held);
+    // One being listened to is known to be alive, and dropping it would deafen
+    // Polaris to the TV.
+    if (held && held.listeners === 0) drop(id, held);
     await visit(target, 2500, (link) => {
         const now = link.status().on;
         // Power is one key that flips: pressed blind it could do the opposite.
