@@ -1,13 +1,13 @@
 ---
 id: BUG-0002
 title: A conversation scrolls up into older messages on its own
-status: fixed-watching
+status: fixed
 area: chat / message list
 location: dashboard/apps/web/src/app/(app)/chat/channel-view.tsx
 related:
   - dashboard/apps/web/src/app/(app)/chat/reading-position.ts
 reported: 2026-11-21
-fixed: 2026-11-21
+fixed: 2026-12-31
 fix_commit: "fix(chat): the conversation no longer scrolls up into older messages on its own"
 ---
 
@@ -54,6 +54,33 @@ Two separate ways the list moved the reader:
 - Other things that could move the list are not ruled out: a focus without
   `preventScroll` inside a message, `scrollIntoView` from a nested panel, or the
   viewport resizing (phone keyboard, call band).
+
+## Came back: opening a conversation (2026-12-31)
+
+Reported again by the operator: going into a chat still left the view on earlier
+messages. Four causes, each reproduced in
+`test/chat/channel-opens-at-newest.test.tsx` before being changed:
+
+1. **Growth read as the reader scrolling.** A scroll event is delivered before
+   the resize observer. When a picture or a card grew the list between the
+   placement and the event (typically on coming back to the tab), the list
+   looked scrolled away from the end and stopped following it. Following now
+   stops only when the reader moved up, or nothing grew and nothing shrank.
+2. **The window getting shorter.** Only the list's children were watched, so a
+   keyboard, a reply bar or a banner cut the newest lines off. The list itself
+   is watched too, and children added later.
+3. **A list drawn after its messages.** With the messages kept from before and
+   the rail's list still on its way, the list mounted after the placement had
+   already run, and opened at the top. Placement and watching now run when the
+   list appears.
+4. **Older pages asked for by the list's own placement.** Its scroll event sits
+   within the prefetch edge on a short history. Older pages are now asked for
+   only once the reader has scrolled up, and a page added while following goes
+   to the end rather than holding the line that was at the top.
+
+Not watched in a real browser: jsdom has no layout, so sizes are stubbed. A
+message's own address (`/chat/c/<id>/<messageId>`) still opens on that message
+when the page is reloaded, by design.
 
 ## If it happens again
 

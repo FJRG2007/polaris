@@ -327,6 +327,25 @@ function readingOlder(element: HTMLElement): boolean {
     return below > element.clientHeight * AWAY_SCREENS;
 }
 
+/** The list's position and size at one moment. */
+interface ListPlace {
+    readonly top: number;
+    readonly height: number;
+    readonly client: number;
+}
+
+function listPlace(element: HTMLElement): ListPlace {
+    return { top: element.scrollTop, height: element.scrollHeight, client: element.clientHeight };
+}
+
+/** Whether the end got further away without the reader moving up: the content
+ *  grew or the window shrank under them, and a scroll event reported before the
+ *  resize was handled would read as somebody choosing to look further up. */
+function movedAway(was: ListPlace | null, element: HTMLElement): boolean {
+    if (!was || element.scrollTop < was.top) return false;
+    return element.scrollHeight > was.height || element.clientHeight < was.client;
+}
+
 /** How long a freshly opened conversation keeps putting itself at the bottom
  *  while everything late finishes arriving. */
 const SETTLE_MS = 1200;
@@ -576,6 +595,17 @@ export function ChannelView({
      *  rather than guessed at. */
     const bandBox = useRef<HTMLDivElement>(null);
     const scroller = useRef<HTMLDivElement>(null);
+    // The same element as state: it can be drawn after the messages are (the
+    // rail's list still on its way, a gate taken down), and whatever places or
+    // watches the list has to run again when it is.
+    const [listNode, setListNode] = useState<HTMLDivElement | null>(null);
+    /** Where the list was, and how big, when last placed or scrolled. */
+    const lastPlace = useRef<ListPlace | null>(null);
+    const attachList = useCallback((node: HTMLDivElement | null) => {
+        scroller.current = node;
+        lastPlace.current = null;
+        setListNode(node);
+    }, []);
     // Messages with files on their way from this conversation's box, drawn at
     // the bottom of it as they go - the same scope the box keeps them under.
     const outgoing = useOutgoing(channelDraftKey(channelId));
@@ -783,8 +813,13 @@ export function ChannelView({
         marked.current = "";
         heldBack.current = false;
         following.current = true;
+        settling.current = 0;
+        readingAt.current = null;
+        setAway(false);
+        setUnseen(0);
         olderThanRef.current = null;
         newerThanRef.current = null;
+        setOlderThan(null);
         anchor.current = null;
         landed.current = null;
         sent.current.clear();
@@ -1947,6 +1982,7 @@ export function ChannelView({
         const element = scroller.current;
         if (!element) return;
         element.scrollTop = element.scrollHeight;
+        if (element.scrollHeight > 0) lastPlace.current = listPlace(element);
         // Twice, and the second one is the one that works on a phone: the block
         // above is right for a list that has finished laying itself out, and
         // this is right for one that has not.
@@ -1967,16 +2003,19 @@ export function ChannelView({
     useLayoutEffect(() => {
         const element = scroller.current;
         if (!element) return;
-        if (anchor.current !== null) {
-            keepReading(element, anchor.current);
+        if (following.current) {
+            // The end is the end whatever was added above it. A line held from
+            // the top of a list not yet scrolled would keep the reader up there.
             anchor.current = null;
-            readingAt.current = following.current ? null : readingPosition(element);
-        } else if (following.current) {
             stick();
             readingAt.current = null;
+        } else if (anchor.current !== null) {
+            keepReading(element, anchor.current);
+            anchor.current = null;
+            readingAt.current = readingPosition(element);
         } else readingAt.current = keepReading(element, readingAt.current);
         setAway(readingOlder(element));
-    }, [rows, stick]);
+    }, [rows, listNode, stick]);
 
     /**
      * Stay at the bottom while the conversation is still settling.
@@ -1988,7 +2027,7 @@ export function ChannelView({
      * bottom, the bottom is followed as the content grows.
      */
     useEffect(() => {
-        const element = scroller.current;
+        const element = listNode;
         if (!element || typeof ResizeObserver === "undefined") return;
         const watcher = new ResizeObserver(() => {
             if (anchor.current !== null) return;
@@ -2001,9 +2040,21 @@ export function ChannelView({
             else readingAt.current = keepReading(element, readingAt.current);
             setAway(readingOlder(element));
         });
+        // The list itself too: a keyboard, a reply bar or a banner makes the
+        // window shorter without anything in it changing size.
+        watcher.observe(element);
         for (const child of element.children) watcher.observe(child);
-        return () => watcher.disconnect();
-    }, [messages === null, stick]);
+        const added = new MutationObserver((changes) => {
+            for (const change of changes)
+                for (const node of change.addedNodes)
+                    if (node instanceof Element) watcher.observe(node);
+        });
+        added.observe(element, { childList: true });
+        return () => {
+            added.disconnect();
+            watcher.disconnect();
+        };
+    }, [listNode, stick]);
 
     /**
      * Insist, for the first second of a conversation.
@@ -3008,11 +3059,13 @@ export function ChannelView({
                         className="relative flex min-h-0 min-w-0 flex-1 flex-col"
                     >
                         <div
-                            ref={scroller}
+                            ref={attachList}
                             onScroll={(event) => {
                                 const element = event.currentTarget;
                                 const below =
                                     element.scrollHeight - element.scrollTop - element.clientHeight;
+                                const was = lastPlace.current;
+                                lastPlace.current = listPlace(element);
                                 // At the bottom is always "following along". Away from
                                 // it only counts once the list has settled: until then
                                 // the movement is the page growing under itself, not
@@ -3028,7 +3081,11 @@ export function ChannelView({
                                     // and everything on screen has now been seen.
                                     setUnseen(0);
                                     catchUpMark(true);
-                                } else if (Date.now() > settling.current) following.current = false;
+                                } else if (
+                                    Date.now() > settling.current &&
+                                    !movedAway(was, element)
+                                )
+                                    following.current = false;
                                 setAway(readingOlder(element));
                                 // Where the reader is, once a frame, for `keepReading`.
                                 // Height that grew since the last frame is put right
@@ -3052,7 +3109,10 @@ export function ChannelView({
                                     NEAR_EDGE,
                                     element.clientHeight * EDGE_SCREENS
                                 );
-                                if (element.scrollTop < edge) void loadOlder();
+                                // Older pages only for somebody who scrolled up: the
+                                // list's own placement is within the edge too.
+                                if (element.scrollTop < edge && !following.current)
+                                    void loadOlder();
                                 else if (below < edge) void loadNewer();
                             }}
                             className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-2 [overflow-anchor:none]"
