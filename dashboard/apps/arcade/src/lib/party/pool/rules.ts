@@ -2,13 +2,15 @@
  *  the fouls and how a frame is won. */
 
 import * as table from "./table";
-import { choice, type HouseRules, type RuleOptions } from "../rules/options";
+import { choice, toggle, type HouseRules, type RuleOptions } from "../rules/options";
 import { simulate, STEPS_PER_SECOND, type Outcome, type Shot } from "./physics";
 
 export const POOL_OPTIONS: RuleOptions = {
     game: choice("eight", "nine"),
     guide: choice("long", "short", "off"),
-    skill: choice("normal", "easy", "hard")
+    skill: choice("normal", "easy", "hard"),
+    /** Two against two: a side shares its balls, its players take turns. */
+    teams: toggle(false)
 };
 
 export type Group = "solids" | "stripes";
@@ -25,6 +27,8 @@ export interface PoolState {
     readonly shots: number;
     /** What was wrong with the last shot. */
     readonly foul: Foul | null;
+    /** The seats of the side that won. */
+    readonly winners?: readonly number[];
     /** Who potted a ball off the break. */
     readonly broke: Seat | null;
     /** The last shot and the table it was played on, to watch it again. */
@@ -134,7 +138,7 @@ export function legalShot(state: PoolState, shot: Shot): boolean {
 
 export interface Played {
     readonly state: PoolState;
-    /** Who shoots next. */
+    /** The side that shoots next. */
     readonly turn: Seat;
     readonly winner: Seat | null;
 }
@@ -147,7 +151,13 @@ function foulOf(state: PoolState, seat: Seat, rules: HouseRules, outcome: Outcom
     return null;
 }
 
-/** The frame after `seat` plays `shot`, or null where it may not be played. */
+/** Who shoots after `shooter`: the same player while their side keeps the
+ *  table, else the next seat. Seats alternate sides, so with four the two
+ *  teammates take their side's visits in turn. */
+export const nextShooter = (shooter: number, kept: boolean, seats: number): number =>
+    kept ? shooter : (shooter + 1) % seats;
+
+/** The frame after side `seat` plays `shot`, or null where it may not be played. */
 export function playShot(
     state: PoolState,
     seat: Seat,
@@ -199,6 +209,30 @@ export function playShot(
     if (foul === "scratch") balls = [{ n: 0, ...place(balls, table.HEAD) }, ...balls];
 
     const shots = state.shots + 1;
+    const last = {
+        seq: shots,
+        from: state.balls,
+        shot: kept,
+        potted,
+        ms: Math.round((outcome.steps / STEPS_PER_SECOND) * 1000)
+    };
+    // Practice alone: nobody wins, the same player goes on and a cleared table
+    // is racked again
+    if (rules.practice) {
+        const cleared = balls.every((ball) => ball.n === 0);
+        const scratch = foul === "scratch";
+        return {
+            state: {
+                ...state,
+                ...(cleared ? startPool(rules) : { balls, hand: scratch, opening: false }),
+                foul: scratch ? foul : null,
+                shots,
+                last
+            },
+            turn: seat,
+            winner: null
+        };
+    }
     return {
         state: {
             balls,
@@ -208,13 +242,7 @@ export function playShot(
             shots,
             foul,
             broke: state.opening && !foul && objects.length ? seat : state.broke,
-            last: {
-                seq: shots,
-                from: state.balls,
-                shot: kept,
-                potted,
-                ms: Math.round((outcome.steps / STEPS_PER_SECOND) * 1000)
-            }
+            last
         },
         turn: winner !== null || again ? seat : other,
         winner

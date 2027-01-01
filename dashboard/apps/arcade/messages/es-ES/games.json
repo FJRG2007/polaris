@@ -1156,7 +1156,8 @@
                     "game": "Juego",
                     "guide": "Línea guía",
                     "skill": "Nivel del rival",
-                    "turnTimer": "Cronómetro"
+                    "turnTimer": "Cronómetro",
+                    "teams": "Equipos (2 contra 2)"
                 }
             },
             "values": {
@@ -2005,7 +2006,7 @@
             }
         },
         "pool": {
-            "table": "Mesa: arrastra y apunta",
+            "table": "Mesa de billar: arrastra atrás desde la blanca y suelta",
             "power": "Fuerza",
             "shoot": "Tirar",
             "spin": "Efecto",
@@ -2016,13 +2017,20 @@
             "open": "Mesa abierta",
             "break": "Rompe el triángulo",
             "hand": "Bola en mano: mueve la blanca",
-            "keys": "Flechas apuntan, OK carga y tira",
+            "keys": "Flechas apuntan (Shift: fino), OK carga la fuerza y tira",
             "fouls": {
                 "scratch": "Falta: entró la blanca",
                 "miss": "Falta: no tocaste bola",
                 "wrong": "Falta: bola equivocada",
                 "rail": "Falta: nada llegó a banda"
-            }
+            },
+            "fine": "Apuntado fino",
+            "team": "Equipo {team}",
+            "teamWins": "Gana el equipo {team}",
+            "practiceTitle": "Práctica",
+            "practiceBody": "A solas en la mesa, sin rival.",
+            "single": "1 contra 1",
+            "doubles": "2 contra 2"
         },
         "turnLeft": "Quedan {count} s",
         "ranking": {

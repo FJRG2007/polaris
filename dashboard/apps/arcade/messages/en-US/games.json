@@ -1156,7 +1156,8 @@
                     "game": "Game",
                     "guide": "Aim line",
                     "skill": "Computer level",
-                    "turnTimer": "Turn timer"
+                    "turnTimer": "Turn timer",
+                    "teams": "Teams (2 vs 2)"
                 }
             },
             "values": {
@@ -2005,7 +2006,7 @@
             }
         },
         "pool": {
-            "table": "Pool table: drag to aim",
+            "table": "Pool table: drag back from the cue ball to shoot",
             "power": "Power",
             "shoot": "Shoot",
             "spin": "Spin",
@@ -2016,13 +2017,20 @@
             "open": "Table open",
             "break": "Break the rack",
             "hand": "Ball in hand: drag the cue ball",
-            "keys": "Arrows aim, OK starts the power and shoots",
+            "keys": "Arrows aim (Shift: fine), OK starts the power and shoots",
             "fouls": {
                 "scratch": "Foul: the cue ball went in",
                 "miss": "Foul: no ball was hit",
                 "wrong": "Foul: wrong ball first",
                 "rail": "Foul: no ball reached a cushion"
-            }
+            },
+            "fine": "Fine aim",
+            "team": "Team {team}",
+            "teamWins": "Team {team} wins",
+            "practiceTitle": "Practice",
+            "practiceBody": "Alone at the table, no rival.",
+            "single": "1 vs 1",
+            "doubles": "2 vs 2"
         },
         "turnLeft": "{count}s left",
         "ranking": {
