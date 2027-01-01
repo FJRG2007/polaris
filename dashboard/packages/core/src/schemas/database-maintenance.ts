@@ -824,15 +824,42 @@ export function pitrHostFolder(databaseId: string): string {
     return `pitr/${databaseId}`;
 }
 
+/** Left in the archive when a segment was let go to keep the disk from filling: the
+ *  history is broken there, and has to be started again. */
+export const PITR_GAP_FILE = `${PITR_MOUNT}/gap`;
+
+/**
+ * What the server runs for each finished segment.
+ *
+ * It looks after itself, because the daily clean-up is Polaris's and the server may
+ * have to go weeks without it. Segments are compressed - an idle instance closes one a
+ * minute that is nearly all zeros, 16 MB of disk each as it is. And once the disk is
+ * down to its last tenth (5 GB at most) a segment is let go and the gap marked: an
+ * archive that refuses makes the server keep the segment on the same disk instead,
+ * until the database and everything beside it stop.
+ *
+ * A segment already there with the same content is a success, as the manual asks: the
+ * server sends one again when it stopped before noting it down. Records of a backup or
+ * of a timeline keep their own names, which the clean-up goes by.
+ */
+function pitrArchiveCommand(): string {
+    const low = "NR==2{l=$2/10;if(l>5242880)l=5242880;r=($4<l)}END{exit !r}";
+    return [
+        `f=${PITR_MOUNT}/wal/%f`,
+        "if test -f $f.gz; then gzip -dc $f.gz | cmp -s - %p",
+        "elif test -f $f; then cmp -s $f %p",
+        `elif df -Pk ${PITR_MOUNT} | awk '${low}'; then : > ${PITR_GAP_FILE}`,
+        "else case %f in *.*) cp %p $f.part && mv $f.part $f;; *) gzip -1 -c %p > $f.gz.part && mv $f.gz.part $f.gz;; esac",
+        "fi"
+    ].join("; ");
+}
+
 /**
  * The `postgres` command that archives every completed WAL segment.
  *
- * The archive command is the one the PostgreSQL manual gives: it refuses to
- * overwrite a segment already archived, and returns non-zero on any failure so
- * the server keeps the segment and retries. A minute of `archive_timeout` is
- * the manual's own suggestion - it bounds how much can be lost to a disk that
- * dies between segments, at the cost of an archive of mostly-empty segments on
- * an idle instance.
+ * A minute of `archive_timeout` is the manual's own suggestion - it bounds how much can
+ * be lost to a disk that dies between segments, at the cost of an archive of
+ * mostly-empty segments on an idle instance.
  */
 export function pitrServerCommand(): string[] {
     return [
@@ -842,7 +869,7 @@ export function pitrServerCommand(): string[] {
         "-c",
         "archive_mode=on",
         "-c",
-        `archive_command=test ! -f ${PITR_MOUNT}/wal/%f && cp %p ${PITR_MOUNT}/wal/%f`,
+        `archive_command=${pitrArchiveCommand()}`,
         "-c",
         "archive_timeout=60"
     ];
@@ -913,6 +940,13 @@ export function pitrNewestHistoryCommand(): MaintenanceCommand {
     };
 }
 
+/** Whether a segment is in the archive, as it came or compressed. */
+export function pitrHasSegmentCommand(segment: string): string[] {
+    if (!/^[0-9A-F]{24}$/.test(segment)) throw new Error("That is not a log segment");
+    const at = `${PITR_MOUNT}/wal/${segment}`;
+    return ["test", "-f", `${at}.gz`, "-o", "-f", at];
+}
+
 /** Remove the segments older than the oldest base backup still kept, and the
  *  base backups that have fallen out of retention. */
 export function pitrCleanupCommands(
@@ -930,7 +964,7 @@ export function pitrCleanupCommands(
         };
     });
     commands.push({
-        argv: ["pg_archivecleanup", `${PITR_MOUNT}/wal`, oldestHistoryFile],
+        argv: ["pg_archivecleanup", "-x", ".gz", `${PITR_MOUNT}/wal`, oldestHistoryFile],
         describe: "Removing log segments no kept backup needs"
     });
     return commands;
@@ -959,7 +993,7 @@ export function pitrRecoveryCommand(baseLabel: string, target: Date): string[] {
         'if [ ! -s "$PGDATA/PG_VERSION" ]; then mkdir -p "$PGDATA"',
         'tar -xzf "$1" -C "$PGDATA"',
         'touch "$PGDATA/recovery.signal"',
-        'printf "%s\\n" "restore_command = \'cp $3/wal/%f %p\'" "recovery_target_time = \'$2\'" "recovery_target_action = \'promote\'" >> "$PGDATA/postgresql.auto.conf"',
+        'printf "%s\\n" "restore_command = \'if test -f $3/wal/%f.gz; then gzip -dc $3/wal/%f.gz > %p; else cp $3/wal/%f %p; fi\'" "recovery_target_time = \'$2\'" "recovery_target_action = \'promote\'" >> "$PGDATA/postgresql.auto.conf"',
         'chown -R postgres:postgres "$PGDATA"',
         'chmod 700 "$PGDATA"',
         "fi",

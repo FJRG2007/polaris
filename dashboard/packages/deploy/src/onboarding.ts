@@ -97,6 +97,11 @@ export const EDGE_INTEL_DIR = "/var/lib/polaris/edge-intel";
 /** The snapshot's file name, the same one the local guard reads. */
 export const EDGE_INTEL_FILE = "waf-intel.json";
 
+/** How much of its own output each part of the edge keeps: 50 MB, the oldest going
+ *  first. Nobody tidies a server up while Polaris is away, and the driver is named
+ *  because its options are refused under another one. */
+const EDGE_LOGGING = "--log-driver json-file --log-opt max-size=10m --log-opt max-file=5";
+
 const DEFAULT_DEPLOY_ROOT = "/var/lib/polaris/deploy";
 const DEFAULT_VOLUME_ROOT = "/var/lib/polaris/volumes";
 // The release the local edge runs (the dashboard's compose file). A Traefik
@@ -161,6 +166,7 @@ export function onboardingScript(options: OnboardingOptions): string {
               "docker rm -f polaris-edge-guard >/dev/null 2>&1 || true",
               [
                   "docker run -d --name polaris-edge-guard --restart unless-stopped",
+                  EDGE_LOGGING,
                   `--network ${net}`,
                   // Read-only: the guard only ever reads the list; Polaris writes it.
                   `-v ${EDGE_INTEL_DIR}:/edge-intel:ro`,
@@ -204,6 +210,7 @@ export function onboardingScript(options: OnboardingOptions): string {
         "docker rm -f polaris-traefik >/dev/null 2>&1 || true",
         [
             "docker run -d --name polaris-traefik --restart unless-stopped",
+            EDGE_LOGGING,
             `--network ${net}`,
             "-p 80:80 -p 443:443",
             "-v /var/run/docker.sock:/var/run/docker.sock:ro",
