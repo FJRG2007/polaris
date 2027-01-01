@@ -1186,5 +1186,9 @@
     "outbound.allow": "Allowed an outbound connection again",
     "runner.ci.adopt": "Opened a pull request moving workflows to Polaris runners",
     "runner.ci.mode": "Changed where a repository's CI runs",
-    "runner.artifact.delete": "Deleted a run's artifact"
+    "runner.artifact.delete": "Deleted a run's artifact",
+    "runner.run.rerunDebug": "Ran a workflow run again with debug output",
+    "runner.run.rerunFailedDebug": "Re-ran a run's failed jobs with debug output",
+    "runner.run.forceCancel": "Forced a workflow run to stop",
+    "runner.job.rerun": "Re-ran one job"
 }

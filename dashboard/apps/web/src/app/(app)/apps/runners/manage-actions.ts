@@ -8,6 +8,9 @@
 import { z } from "zod";
 import { requirePermission } from "@/lib/session";
 import { setPin } from "@/lib/runners/workflow-pins";
+import { actOnRun } from "@/lib/runners/rerun";
+import { mapLimit } from "@/lib/runners/map-limit";
+import { BULK_ACTIONS, MAX_BULK } from "@/lib/runners/run-actions-list";
 import { listCiRepos } from "@/lib/runners/ci-repos";
 import { getTranslations } from "@/lib/i18n/request";
 import { write, type WriteResult } from "@/lib/runners/run-extras";
@@ -60,4 +63,54 @@ export async function deleteArtifactAction(input: unknown): Promise<Answer> {
     if ("error" in to) return { error: to.error };
     const call = { method: "DELETE" as const, path: `/actions/artifacts/${artifact}` };
     return answered(await write(to.user.id, to.repo, call, { action: "runner.artifact.delete", metadata: { artifact } }), to.t);
+}
+
+const jobSchema = z.object({ repo: repoName, job: id, debug: z.boolean() });
+
+export async function rerunJobAction(input: unknown): Promise<Answer> {
+    const parsed = jobSchema.safeParse(input);
+    if (!parsed.success) return badChoice();
+    const { repo: key, job, debug } = parsed.data;
+    const to = await writable(key);
+    if ("error" in to) return { error: to.error };
+    const call = {
+        method: "POST" as const,
+        path: `/actions/jobs/${job}/rerun`,
+        body: debug ? { enable_debug_logging: true } : undefined
+    };
+    const audit = { action: "runner.job.rerun", metadata: { job } };
+    return answered(await write(to.user.id, to.repo, call, audit), to.t);
+}
+
+const bulkSchema = z.object({
+    action: z.enum(BULK_ACTIONS),
+    runs: z.array(z.object({ repo: repoName, run: id })).min(1).max(MAX_BULK)
+});
+
+export interface BulkResult {
+    repo: string;
+    run: number;
+    /** Why it was not done, or nothing when it was. */
+    error?: string;
+}
+
+/** One action on several runs, each answered for on its own. */
+export async function bulkRunsAction(input: unknown): Promise<{ error?: string; results?: BulkResult[] }> {
+    const user = await requirePermission("system.manage");
+    const t = await getTranslations("runners");
+    const parsed = bulkSchema.safeParse(input);
+    if (!parsed.success) return { error: t("errors.checkChoice") };
+    const mine = new Map((await listCiRepos(user.id)).map((entry) => [entry.key, entry]));
+    const owners = [...new Set(parsed.data.runs.flatMap((item) => mine.get(item.repo)?.owner ?? []))];
+    const allowed = new Map(await Promise.all(owners.map(async (owner) => [owner, await canWriteActions(owner)] as const)));
+    // A few at a time: GitHub limits bursts of writes.
+    const results = await mapLimit(parsed.data.runs, 3, async ({ repo: key, run }): Promise<BulkResult> => {
+        const repo = mine.get(key);
+        if (!repo) return { repo: key, run, error: t("view.locked.notCi") };
+        if (!allowed.get(repo.owner)) return { repo: key, run, error: t("view.locked.permission") };
+        const result = await actOnRun(user.id, repo, run, parsed.data.action);
+        if (result === "done") return { repo: key, run };
+        return { repo: key, run, error: t(result === "refused" ? "view.actions.refused" : "errors.githubRefused") };
+    });
+    return { results };
 }

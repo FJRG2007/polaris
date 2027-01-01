@@ -544,12 +544,18 @@
             "deleteLogs": "Delete run logs",
             "delete": "Delete run",
             "kind": "workflow run",
-            "refused": "GitHub would not do that to this run."
+            "refused": "GitHub would not do that to this run.",
+            "rerunDebug": "Run again with debug",
+            "rerunFailedDebug": "Re-run failed with debug",
+            "forceCancel": "Force cancel",
+            "rerunJob": "Re-run job",
+            "rerunJobDebug": "Re-run with debug"
         },
         "confirm": {
             "cancel": "Stop run #{number}? Its unfinished jobs are lost.",
             "deleteLogs": "Delete the logs of run #{number}? They cannot be recovered.",
-            "delete": "Delete run #{number} from GitHub? It cannot be recovered."
+            "delete": "Delete run #{number} from GitHub? It cannot be recovered.",
+            "forceCancel": "Force run #{number} to stop? Cleanup steps will not run."
         },
         "locked": {
             "permission": "The GitHub App lacks Actions: read and write here, so runs can only be read.",
@@ -568,6 +574,20 @@
             "refused": "GitHub would not do that.",
             "deleteArtifact": "Delete artifact",
             "artifactKind": "artifact"
+        },
+        "bulk": {
+            "label": "Chosen runs",
+            "pick": "Choose run #{number}",
+            "cancel": "Cancel",
+            "rerun": "Run again",
+            "delete": "Delete",
+            "confirmCancel": "Cancel {count, plural, one {# run} other {# runs}}? Their unfinished jobs are lost.",
+            "confirmRerun": "Run {count, plural, one {# run} other {# runs}} again?",
+            "confirmDelete": "Delete {count, plural, one {# run} other {# runs}} from GitHub? They cannot be recovered.",
+            "results": "Results",
+            "done": "Done",
+            "close": "Close",
+            "tooMany": "Choose at most {count} runs."
         }
     }
 }

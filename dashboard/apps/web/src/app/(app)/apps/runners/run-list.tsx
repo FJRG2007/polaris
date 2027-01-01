@@ -10,11 +10,12 @@
 import Link from "next/link";
 import { readPoll } from "@/lib/poll-fetch";
 import { useSearchParams } from "next/navigation";
+import { BulkRuns } from "./bulk-runs";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { useDisplayFormat } from "@/components/display-format";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { Button, DateInput, Input, Select, Skeleton } from "@polaris/ui";
+import { Button, Checkbox, DateInput, Input, Select, Skeleton, useRowSelection } from "@polaris/ui";
 import type { Problem, Read, RunPage, RunView, WorkflowView } from "@/lib/runners/actions-api";
 import { elapsed, ProblemNote, RefLinks, StateIcon, stateOf, useLive } from "@/app/(app)/apps/runners/live";
 
@@ -148,6 +149,7 @@ export function RunList({ repo, repos = [] }: { repo?: string; repos?: readonly 
     // Narrowed here, a short list would keep asking for pages on its own.
     const auto = !words && !named;
 
+    const selection = useRowSelection(runs.map((run) => `${run.repo}:${run.id}`));
     const end = useRef<HTMLDivElement>(null);
     useEffect(() => {
         const marker = end.current;
@@ -230,6 +232,14 @@ export function RunList({ repo, repos = [] }: { repo?: string; repos?: readonly 
                 {day("from", t("view.filters.from"))}
                 {day("to", t("view.filters.to"))}
             </div>
+            <BulkRuns
+                runs={runs.filter((run) => selection.chosen.includes(`${run.repo}:${run.id}`))}
+                onClear={selection.clear}
+                onDone={() => {
+                    setOlder(undefined);
+                    first.refresh();
+                }}
+            />
             <ProblemNote problem={first.problem ?? more?.problem ?? null} />
             {!first.data && !first.problem ? (
                 <Skeleton className="h-40 w-full" />
@@ -238,7 +248,13 @@ export function RunList({ repo, repos = [] }: { repo?: string; repos?: readonly 
             ) : (
                 <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
                     {runs.map((run) => (
-                        <RunRow key={run.id} run={run} showRepo={!repo} />
+                        <RunRow
+                            key={run.id}
+                            run={run}
+                            showRepo={!repo}
+                            chosen={selection.chosen.includes(`${run.repo}:${run.id}`)}
+                            onPick={(event) => selection.pressBox(`${run.repo}:${run.id}`, event)}
+                        />
                     ))}
                 </ul>
             )}
@@ -255,7 +271,18 @@ export function RunList({ repo, repos = [] }: { repo?: string; repos?: readonly 
     );
 }
 
-function RunRow({ run, showRepo }: { run: ListedRun; showRepo: boolean }) {
+function RunRow({
+    run,
+    showRepo,
+    chosen,
+    onPick
+}: {
+    run: ListedRun;
+    showRepo: boolean;
+    chosen: boolean;
+    onPick: (event: React.MouseEvent) => void;
+}) {
+    const t = useTranslations("runners");
     const format = useDisplayFormat();
     const base = `/apps/runners/repos/${run.repo}`;
     const link = "underline-offset-2 hover:underline";
@@ -265,6 +292,7 @@ function RunRow({ run, showRepo }: { run: ListedRun; showRepo: boolean }) {
     const event = `${showRepo ? "/apps/runners/activity?" : `${base}?tab=runs&`}event=${encodeURIComponent(run.event)}`;
     return (
         <li className="flex items-start gap-3 px-3 py-2 text-xs">
+            <Checkbox checked={chosen} onClick={onPick} aria-label={t("view.bulk.pick", { number: run.number })} />
             <StateIcon state={stateOf(run.status, run.conclusion)} />
             <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <Link href={`${base}/runs/${run.id}`} className={`truncate text-sm font-medium ${link}`} title={run.subject}>

@@ -23,7 +23,9 @@ import { Button, ConfirmDeleteDialog, Select, Skeleton, cn } from "@polaris/ui";
 import { elapsed, ProblemNote, RefLinks, StateBadge, StateIcon, stateOf, useLive } from "@/app/(app)/apps/runners/live";
 
 /** The ones that stop or remove something are asked about first. */
-const CONFIRMED: readonly RunAction[] = ["cancel", "deleteLogs", "delete"];
+const CONFIRMED: readonly RunAction[] = ["cancel", "forceCancel", "deleteLogs", "delete"];
+/** How long a cancel is given before forcing it is offered. */
+const FORCE_AFTER_MS = 15_000;
 
 export function RunView({ repo, runId }: { repo: string; runId: number }) {
     const t = useTranslations("runners");
@@ -193,7 +195,16 @@ export function RunView({ repo, runId }: { repo: string; runId: number }) {
                             </li>
                         ))}
                     </ul>
-                    {job ? <JobPanel key={job.id} repo={repo} job={job} /> : null}
+                    {job ? <JobPanel
+                            key={job.id}
+                            repo={repo}
+                            job={job}
+                            rerun={
+                                run.status === "completed" && !replaced
+                                    ? { locked, done: live.refresh }
+                                    : undefined
+                            }
+                        /> : null}
                 </>
             )}
             <Artifacts repo={repo} runId={runId} finished={run.status === "completed"} locked={locked} />
@@ -238,14 +249,17 @@ function RunButtons({
     const [asking, setAsking] = useState<RunAction | null>(null);
     const [error, setError] = useState<string | null>(null);
     const done = detail.run.status === "completed";
+    const [canceledAt, setCanceledAt] = useState<number | null>(null);
+    const stuck = canceledAt !== null && Date.now() - canceledAt >= FORCE_AFTER_MS;
     const offered: RunAction[] = done
         ? [
               "rerun",
-              ...(detail.run.conclusion === "success" ? [] : (["rerunFailed"] as const)),
+              "rerunDebug",
+              ...(detail.run.conclusion === "success" ? [] : (["rerunFailed", "rerunFailedDebug"] as const)),
               "deleteLogs",
               "delete"
           ]
-        : ["cancel"];
+        : ["cancel", ...(stuck ? (["forceCancel"] as const) : [])];
     const label = (action: RunAction) => t(`view.actions.${action}` as NamespaceKey<"runners">);
 
     function act(action: RunAction) {
@@ -257,6 +271,7 @@ function RunButtons({
                 return;
             }
             setAsking(null);
+            if (action === "cancel") setCanceledAt(Date.now());
             if (action === "delete") router.push(`/apps/runners/repos/${repo}`);
             else refresh();
         });

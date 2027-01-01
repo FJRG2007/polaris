@@ -544,12 +544,18 @@
             "deleteLogs": "Borrar registros",
             "delete": "Borrar",
             "kind": "ejecución",
-            "refused": "GitHub no permite hacer eso con esta ejecución."
+            "refused": "GitHub no permite hacer eso con esta ejecución.",
+            "rerunDebug": "Repetir con depuración",
+            "rerunFailedDebug": "Repetir fallidos con depuración",
+            "forceCancel": "Forzar cancelación",
+            "rerunJob": "Repetir trabajo",
+            "rerunJobDebug": "Repetir con depuración"
         },
         "confirm": {
             "cancel": "¿Detener la ejecución #{number}? Los trabajos sin terminar se pierden.",
             "deleteLogs": "¿Borrar los registros de la ejecución #{number}? No se pueden recuperar.",
-            "delete": "¿Borrar la ejecución #{number} de GitHub? No se puede recuperar."
+            "delete": "¿Borrar la ejecución #{number} de GitHub? No se puede recuperar.",
+            "forceCancel": "¿Forzar la parada de la ejecución #{number}? Los pasos de limpieza no se ejecutarán."
         },
         "locked": {
             "permission": "A la GitHub App le falta Actions: lectura y escritura, así que las ejecuciones solo se pueden leer.",
@@ -568,6 +574,20 @@
             "refused": "GitHub no lo permitió.",
             "deleteArtifact": "Eliminar",
             "artifactKind": "artefacto"
+        },
+        "bulk": {
+            "label": "Ejecuciones elegidas",
+            "pick": "Elegir la ejecución #{number}",
+            "cancel": "Cancelar",
+            "rerun": "Repetir",
+            "delete": "Eliminar",
+            "confirmCancel": "¿Cancelar {count, plural, one {# ejecución} other {# ejecuciones}}? Se pierden los trabajos sin terminar.",
+            "confirmRerun": "¿Repetir {count, plural, one {# ejecución} other {# ejecuciones}}?",
+            "confirmDelete": "¿Eliminar {count, plural, one {# ejecución} other {# ejecuciones}} de GitHub? No se pueden recuperar.",
+            "results": "Resultados",
+            "done": "Hecho",
+            "close": "Cerrar",
+            "tooMany": "Elige como máximo {count} ejecuciones."
         }
     }
 }
