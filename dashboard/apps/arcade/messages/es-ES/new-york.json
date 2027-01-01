@@ -297,7 +297,7 @@
             "menu": "Menú",
             "weapon": "Arma {number}"
         },
-        "lobby": "Otra partida"
+        "lobby": "Cambiar modo"
     },
     "start": {
         "title": "¿Cómo quieres jugar?",
@@ -377,6 +377,8 @@
         }
     },
     "lobby": {
+        "hostPick": "El anfitrión elige el modo",
+        "waiting": "Esperando a que el anfitrión elija el modo",
         "title": "Elige la partida",
         "modes": {
             "solo": "Solo",

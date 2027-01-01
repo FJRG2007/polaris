@@ -66,7 +66,13 @@ const fromGame = z.discriminatedUnion("type", [
         reason: z.enum(["graphics", "data", "error"])
     }),
     // Checked by the call before it goes anywhere.
-    z.object({ type: z.literal("polaris-game:state") }).passthrough()
+    z.object({ type: z.literal("polaris-game:state") }).passthrough(),
+    // The match the reader picked, for the others where they lead
+    z.object({
+        type: z.literal("polaris-game:match"),
+        mode: z.string().max(16),
+        difficulty: z.string().max(16)
+    })
 ]);
 
 /** What the game's page may do in a call: run its scripts and hold the mouse
@@ -190,6 +196,8 @@ export function GameFrame({
             else if (data.type === "polaris-game:progress" || data.type === "polaris-game:hello")
                 watch();
             if (data.type === "polaris-game:state") host.current?.onState(data);
+            else if (data.type === "polaris-game:match")
+                host.current?.setMatch?.({ mode: data.mode, difficulty: data.difficulty });
             else if (data.type === "polaris-game:hello") {
                 // A hello is a page that just started, which may not be the first: a change of graphics quality
                 // restarts the game inside this frame. That page knows of no session, so it loads again here and
@@ -252,8 +260,12 @@ export function GameFrame({
         const stop = session.onPlayers((players) =>
             post({ type: "polaris-game:players", players })
         );
+        const stopMatch = session.onMatch?.((match) =>
+            post({ type: "polaris-game:match", ...match })
+        );
         return () => {
             stop();
+            stopMatch?.();
             post({ type: "polaris-game:leave" });
         };
     }, [ready, seat, attempt]);

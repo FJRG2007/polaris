@@ -17,6 +17,8 @@ export class MatchLobby {
     this.settings = readSettings(saved());
     this.result = null;
     this.isOpen = false;
+    // With others: one player picks for everybody (embed.js matchSession)
+    this.session = { lead: true, choice: null };
     this.dialog = document.createElement('dialog');
     this.dialog.className = 'game-menu';
     this.dialog.setAttribute('aria-labelledby', 'lobby-title');
@@ -56,6 +58,18 @@ export class MatchLobby {
     this.onOpenChange(true);
   }
 
+  /**
+   * The session's host or pick changed. A follower sees the host's pick here, and one already playing is moved into it.
+   */
+  follow(session) {
+    const picked = session.choice && readSettings(session.choice);
+    const changed = !session.lead && picked && (picked.mode !== this.settings.mode || picked.difficulty !== this.settings.difficulty || !this.session.choice);
+    this.session = session;
+    if (changed) this.settings = picked;
+    if (this.isOpen) this.draw();
+    else if (changed) this.onStart(this.settings);
+  }
+
   focus(selector) {
     this.panel.querySelector(selector)?.focus();
   }
@@ -76,15 +90,18 @@ export class MatchLobby {
     if (this.result) {
       this.add('p', 'menu-note', t(this.result.won ? 'lobby.won' : 'lobby.lost', { place: this.result.place })).setAttribute('role', 'status');
     }
+    const follows = !this.session.lead;
+    if (follows) this.add('p', 'menu-note', t(this.session.choice ? 'lobby.hostPick' : 'lobby.waiting')).setAttribute('role', 'status');
     for (const mode of [...Object.keys(MATCH_MODES), 'free']) {
       const chosen = mode === this.settings.mode;
       const button = this.add('button', `menu-item menu-option${chosen ? ' active' : ''}`, '', { lobbyMode: mode });
       button.setAttribute('aria-pressed', String(chosen));
+      button.disabled = follows;
       this.add('span', 'menu-name', t(`lobby.modes.${mode}`), {}, button);
       if (chosen) this.add('kbd', '', '✓', {}, button);
     }
     if (this.settings.mode !== 'free') {
-      this.add('button', 'menu-item menu-option', t('lobby.difficulty', { level: t(`lobby.levels.${this.settings.difficulty}`) }), { lobbyDifficulty: 'next' });
+      this.add('button', 'menu-item menu-option', t('lobby.difficulty', { level: t(`lobby.levels.${this.settings.difficulty}`) }), { lobbyDifficulty: 'next' }).disabled = follows;
     }
     this.add('button', 'menu-item', t('lobby.start'), { lobbyStart: 'go' });
   }
@@ -112,7 +129,7 @@ export class MatchLobby {
   }
 
   move(step) {
-    const items = [...this.panel.querySelectorAll('button')];
+    const items = [...this.panel.querySelectorAll('button:not(:disabled)')];
     const at = items.indexOf(document.activeElement);
     items[(at + step + items.length) % items.length]?.focus();
   }

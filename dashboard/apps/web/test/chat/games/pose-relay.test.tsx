@@ -118,4 +118,32 @@ describe("a position travels between two players", () => {
             timeout: 4000
         });
     });
+
+    it("hands the first player's match to the others", async () => {
+        const bus = new Map<string, Listener>();
+        const a = player("me", "arnau", bus);
+        const b = player("arnau", "me", bus);
+        const hookA = renderHook(
+            ({ s }) => useCallActivity(ROOM, { ...a.transport, states: s }, true, a.api),
+            { initialProps: { s: new Map<string, { activity?: string }>() } }
+        );
+        const hookB = renderHook(
+            ({ s }) => useCallActivity(ROOM, { ...b.transport, states: s }, true, b.api),
+            { initialProps: { s: new Map<string, { activity?: string }>() } }
+        );
+        a.setTheirs.current = (claim) => hookB.rerender({ s: new Map([["me", { activity: claim }]]) });
+        b.setTheirs.current = (claim) => hookA.rerender({ s: new Map([["arnau", { activity: claim }]]) });
+
+        await act(async () => hookA.result.current.play("new-york"));
+        await waitFor(() => expect(hookA.result.current.host).not.toBeNull());
+        act(() => hookA.result.current.host!.setMatch!({ mode: "duos", difficulty: "hard" }));
+        await act(async () => hookB.result.current.play("new-york"));
+        await waitFor(() => expect(hookB.result.current.host).not.toBeNull());
+        const heard: unknown[] = [];
+        hookB.result.current.host!.onMatch!((match) => heard.push(match));
+        await waitFor(
+            () => expect(heard.at(-1)).toEqual({ lead: false, mode: "duos", difficulty: "hard" }),
+            { timeout: 4000 }
+        );
+    });
 });

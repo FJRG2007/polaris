@@ -32,7 +32,11 @@ import { CallGamesPicker } from "./call-games-picker";
 import { onActivityJoin, takeActivityJoin } from "./activity-join";
 import * as actions from "./call-activity-actions";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import type { CallActivityControls, CallActivityHost } from "@/lib/app-extensions/types";
+import type {
+    CallActivityControls,
+    CallActivityHost,
+    MatchPick
+} from "@/lib/app-extensions/types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppSlotView } from "@/components/app-extensions/installed-client";
 import { Avatar } from "@/components/avatar";
@@ -466,14 +470,65 @@ function usePoseSync({
         []
     );
 
+    // The match everybody plays: the first player's pick, said again with the
+    // position so whoever joins later hears it.
+    const picked = useRef<{ mode: string; difficulty: string } | null>(null);
+    const matchListeners = useRef(new Set<(match: MatchPick) => void>());
+    const matchNow = useCallback((): MatchPick => {
+        const { session: now, self: me } = live.current;
+        return { lead: now?.startedBy === me, ...picked.current };
+    }, []);
+    const tellMatch = useCallback(() => {
+        for (const listener of matchListeners.current) listener(matchNow());
+    }, [matchNow]);
+    const onMatch = useCallback(
+        (listener: (match: MatchPick) => void) => {
+            matchListeners.current.add(listener);
+            listener(matchNow());
+            return () => {
+                matchListeners.current.delete(listener);
+            };
+        },
+        [matchNow]
+    );
+    const leads = session?.startedBy === self;
+    useEffect(() => tellMatch(), [leads, tellMatch]);
+
     // From the other players.
     const { listenActivity, sendActivity } = call;
+    const sendMatch = useCallback(() => {
+        const { session: now, self: me, playing: inGame } = live.current;
+        if (!now || !inGame || now.startedBy !== me || !picked.current) return;
+        sendActivity(
+            now.players.filter((seat) => seat !== me),
+            { kind: "match", game: now.game, ...picked.current }
+        );
+    }, [sendActivity]);
+    const setMatch = useCallback(
+        (choice: { readonly mode: string; readonly difficulty: string }) => {
+            picked.current = { mode: choice.mode, difficulty: choice.difficulty };
+            sendMatch();
+        },
+        [sendMatch]
+    );
     useEffect(
         () =>
             listenActivity((from, raw) => {
                 const message = callGame.readActivityMessage(raw);
                 if (!message) return;
                 const { session: now, self: me } = live.current;
+                if (message.kind === "match") {
+                    // Only the first player's pick counts
+                    if (now && from === now.startedBy && from !== me && message.game === now.game) {
+                        const { mode, difficulty } = message;
+                        const was = picked.current;
+                        if (was?.mode !== mode || was.difficulty !== difficulty) {
+                            picked.current = { mode, difficulty };
+                            tellMatch();
+                        }
+                    }
+                    return;
+                }
                 const at = Date.now();
                 const heard =
                     message.kind === "pose"
@@ -510,7 +565,7 @@ function usePoseSync({
                 });
                 pushPlayers();
             }),
-        [listenActivity, pushPlayers]
+        [listenActivity, pushPlayers, tellMatch]
     );
 
     // Forget whoever left the game.
@@ -574,17 +629,22 @@ function usePoseSync({
         const timer = window.setInterval(() => {
             const last = lastPose.current;
             if (last && Date.now() - last.at >= POSE_REPEAT_MS) sendPose(last.pose);
+            sendMatch();
         }, POSE_REPEAT_MS);
         return () => {
             window.clearInterval(timer);
             lastPose.current = null;
+            picked.current = null;
         };
-    }, [playing, session?.game, sendPose]);
+    }, [playing, session?.game, sendPose, sendMatch]);
 
     const name = nameOf(self).trim().slice(0, 64) || "?";
     return useMemo(
-        () => (playing && self ? { self: { id: self, name }, onPlayers, onState } : null),
-        [playing, self, name, onPlayers, onState]
+        () =>
+            playing && self
+                ? { self: { id: self, name }, onPlayers, onState, onMatch, setMatch }
+                : null,
+        [playing, self, name, onPlayers, onState, onMatch, setMatch]
     );
 }
 

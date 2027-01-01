@@ -297,7 +297,7 @@
             "menu": "Menu",
             "weapon": "Weapon {number}"
         },
-        "lobby": "Change match"
+        "lobby": "Change mode"
     },
     "start": {
         "title": "How do you want to play?",
@@ -377,6 +377,8 @@
         }
     },
     "lobby": {
+        "hostPick": "The host picks the mode",
+        "waiting": "Waiting for the host to pick the mode",
         "title": "Choose your match",
         "modes": {
             "solo": "Solo",

@@ -58,7 +58,7 @@ import { setBuildBudget, yieldToHost } from "./build-slice.js";
 import { WorldAudioSystem } from "../../../engine/shooter/audio/audio-system.js";
 import { CityAudioSources } from "./audio-sources.js";
 import { createRemotePlayers } from "./remote-players.js";
-import { onRoomsChange, openRooms, reportFailure, reportProgress, reportReady, roomsState, shareState, onTv } from "../../../engine/shooter/embed.js";
+import { matchSession, onMatchSession, onRoomsChange, openRooms, shareMatch, reportFailure, reportProgress, reportReady, roomsState, shareState, onTv } from "../../../engine/shooter/embed.js";
 import { formatNumber, onLocaleChange, t } from "../../../engine/shooter/i18n.js";
 import { hudReadout } from "../../../engine/shooter/player/player-rules.js";
 import { handleInteractKey, interact, interaction } from "../../../engine/shooter/vehicles/interaction.js";
@@ -1077,7 +1077,15 @@ async function initApp() {
         }
     });
     let lobbyShown = false;
-    lobby = new MatchLobby({ onStart: (settings) => shooter.startMatch(settings), onOpenChange: setPaused });
+    lobby = new MatchLobby({
+        onStart: (settings) => {
+            shooter.startMatch(settings);
+            shareMatch(settings);
+        },
+        onOpenChange: setPaused
+    });
+    lobby.follow(matchSession());
+    onMatchSession((session) => lobby.follow(session));
     gameMenu.lobby = lobby;
     shooter.onMatchEnd = (result) => {
         gameMenu.close();
