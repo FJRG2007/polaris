@@ -6212,7 +6212,7 @@
             "connections": "Equipos",
             "noConnections": "Aún no hay equipos ni servidores",
             "online": "En línea",
-            "offline": "Sin conexión"
+            "offline": "Inactivo"
         },
         "float": {
             "title": "Terminal flotante",
