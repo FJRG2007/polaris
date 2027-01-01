@@ -2498,6 +2498,23 @@ function CodeThread({
             });
         });
     };
+    // One step of effort, and Terminal or Chat, from the keyboard.
+    const stepEffort = (by: 1 | -1) => {
+        if (!liveEffort || !cli) return false;
+        const levels = core.agentEffortLevels(cli);
+        const at = view?.effort ? levels.indexOf(view.effort) : -1;
+        // With none picked, the first press lands on the end it came from.
+        const next = levels[at === -1 ? (by === 1 ? levels.length - 1 : 0) : at + by];
+        if (next) changeEffort(next);
+    };
+    useCodeKeys(keysRoot, fullPage && (pane?.focused ?? true), {
+        "code.increaseEffort": () => stepEffort(1),
+        "code.decreaseEffort": () => stepEffort(-1),
+        "code.toggleSurface": () => {
+            if (liveSurface === null) return false;
+            changeSurface(liveSurface === "chat" ? "terminal" : "chat");
+        }
+    });
     const changeModel = (next: CodePick) => {
         if (next.source !== livePick?.source || next.model === livePick.model) return;
         setError(null);
