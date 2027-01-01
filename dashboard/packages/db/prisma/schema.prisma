@@ -25640,3 +25640,76 @@ model ReviewGuidance {
     @@unique([ownerId, repoKey, sourceId])
     @@index([ownerId, repoKey, state, createdAt])
 }
+
+/// What one group may use in Polar. No row for anybody is no restriction.
+model PolarAccessPolicy {
+    id          String   @id @default(uuid(7)) @db.Uuid
+    // everyone | org | team | role
+    scopeType   String
+    // The organization's, team's or role's id; the zero id for everyone.
+    scopeId     String   @db.Uuid
+    // The organization the group belongs to; null for everyone.
+    orgId       String?  @db.Uuid
+    rules       Json
+    updatedById String   @db.Uuid
+    updatedAt   DateTime @updatedAt
+
+    @@unique([scopeType, scopeId])
+    @@index([orgId])
+}
+
+/// A spending limit per period for a group or a person.
+model PolarSpendLimit {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    // everyone | org | team | role | user
+    scopeType String
+    scopeId   String   @db.Uuid
+    orgId     String?  @db.Uuid
+    // "" is every provider or model.
+    provider  String   @default("")
+    model     String   @default("")
+    // usd | tokens
+    metric    String
+    // day | week | month
+    period    String
+    amount    Float
+    createdAt DateTime @default(now())
+
+    counters PolarSpendCounter[]
+    requests PolarLimitRequest[]
+
+    @@unique([scopeType, scopeId, provider, model, metric, period])
+    @@index([orgId])
+}
+
+/// What was spent against a limit in one period, added to as calls end.
+model PolarSpendCounter {
+    limitId     String          @db.Uuid
+    limit       PolarSpendLimit @relation(fields: [limitId], references: [id], onDelete: Cascade)
+    // The person, or the zero id for an organization's one pool.
+    userId      String          @db.Uuid
+    periodStart DateTime
+    used        Float           @default(0)
+    unpriced    Int             @default(0)
+    raised      Float           @default(0)
+
+    @@id([limitId, userId, periodStart])
+}
+
+/// A person asking for more once a limit is reached.
+model PolarLimitRequest {
+    id          String          @id @default(uuid(7)) @db.Uuid
+    limitId     String          @db.Uuid
+    limit       PolarSpendLimit @relation(fields: [limitId], references: [id], onDelete: Cascade)
+    userId      String          @db.Uuid
+    orgId       String?         @db.Uuid
+    periodStart DateTime
+    // pending | approved | declined
+    status      String          @default("pending")
+    granted     Float           @default(0)
+    decidedById String?         @db.Uuid
+    createdAt   DateTime        @default(now())
+
+    @@unique([limitId, userId, periodStart])
+    @@index([status, orgId])
+}
