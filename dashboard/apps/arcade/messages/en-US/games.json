@@ -569,9 +569,16 @@
                 "bridge": "Bridge to bridge, roll again!",
                 "dice": "Dice to dice, roll again!",
                 "leave": "A pawn leaves home.",
-                "stuck": "No move possible."
+                "stuck": "No move possible.",
+                "barrier": "Barrier!"
             },
-            "teamWins": "{first} and {second} win!"
+            "teamWins": "{first} and {second} win!",
+            "shout": {
+                "penalty": "Third six!",
+                "capture": "Captured! +20",
+                "home": "Home! +10",
+                "barrier": "Barrier!"
+            }
         },
         "tutorial": {
             "title": "Tutorial",
@@ -969,42 +976,50 @@
                 },
                 "three": {
                     "board": "Board",
-                    "misere": "Three in a row loses"
+                    "misere": "Three in a row loses",
+                    "turnTimer": "Turn timer"
                 },
                 "four": {
                     "board": "Board",
-                    "popOut": "Pop out your bottom discs"
+                    "popOut": "Pop out your bottom discs",
+                    "turnTimer": "Turn timer"
                 },
                 "sea": {
                     "hitAgain": "A hit shoots again",
                     "weapons": "Special weapons",
                     "fleet": "Fleet",
-                    "touching": "Ships may touch"
+                    "touching": "Ships may touch",
+                    "turnTimer": "Turn timer"
                 },
                 "gomoku": {
                     "size": "Board",
-                    "line": "Winning line"
+                    "line": "Winning line",
+                    "turnTimer": "Turn timer"
                 },
                 "reversi": {
                     "opening": "Opening",
-                    "fewest": "Fewest discs wins"
+                    "fewest": "Fewest discs wins",
+                    "turnTimer": "Turn timer"
                 },
                 "checkers": {
                     "forcedCapture": "Capturing is compulsory",
                     "flyingKings": "Flying kings",
                     "backwardCapture": "Men capture backward",
-                    "giveaway": "Giveaway: lose everything to win"
+                    "giveaway": "Giveaway: lose everything to win",
+                    "turnTimer": "Turn timer"
                 },
                 "dots": {
                     "extraTurn": "Closing a box plays again",
                     "maxExtra": "Extra turns in a row",
                     "size": "Boxes per side",
-                    "border": "Start with the border drawn"
+                    "border": "Start with the border drawn",
+                    "turnTimer": "Turn timer"
                 },
                 "mancala": {
                     "stones": "Stones per pit",
                     "emptyCapture": "Capture from an empty pit across",
-                    "leftovers": "Stones left at the end"
+                    "leftovers": "Stones left at the end",
+                    "turnTimer": "Turn timer"
                 },
                 "parchis": {
                     "players": "Players",
@@ -1019,13 +1034,17 @@
                     "doublesOpen": "A double opens your barrier",
                     "captureAtExit": "Leaving home captures a rival",
                     "allOutSix": "A six with all pawns out",
-                    "teams": "Partners across (4, 6 or 8)"
+                    "teams": "Partners across (4, 6 or 8)",
+                    "turnTimer": "Turn timer",
+                    "finish": "The game ends"
                 },
                 "goose": {
                     "players": "Players",
                     "dice": "Dice",
                     "death": "Death sends you to the start",
-                    "bounce": "Bounce back past the end"
+                    "bounce": "Bounce back past the end",
+                    "turnTimer": "Turn timer",
+                    "finish": "The game ends"
                 },
                 "shed": {
                     "players": "Players",
@@ -1039,7 +1058,9 @@
                     "jumpIn": "Jump in with a twin card",
                     "sevenZero": "7 swaps and 0 rotates hands",
                     "drawUntil": "Draw until you can play",
-                    "forcePlay": "A drawn card must be played"
+                    "forcePlay": "A drawn card must be played",
+                    "turnTimer": "Turn timer",
+                    "finish": "The game ends"
                 },
                 "trivia": {
                     "goal": "Goal",
@@ -1111,13 +1132,15 @@
                     "players": "Players",
                     "teams": "Pairs, two against two",
                     "mode": "When you cannot play",
-                    "target": "Points to win"
+                    "target": "Points to win",
+                    "turnTimer": "Turn timer"
                 },
                 "brisca": {
                     "players": "Players",
                     "deals": "Match length",
                     "exchange": "Swap the trump with a 7 or 2",
-                    "songs": "Sing king and knight"
+                    "songs": "Sing king and knight",
+                    "turnTimer": "Turn timer"
                 },
                 "chinchon": {
                     "players": "Players",
@@ -1125,12 +1148,15 @@
                     "close": "Close with at most",
                     "chinchonWins": "Chinchón wins the game",
                     "jokers": "Jokers",
-                    "eightNine": "Keep the 8 and 9"
+                    "eightNine": "Keep the 8 and 9",
+                    "turnTimer": "Turn timer",
+                    "finish": "The game ends"
                 },
                 "pool": {
                     "game": "Game",
                     "guide": "Aim line",
-                    "skill": "Computer level"
+                    "skill": "Computer level",
+                    "turnTimer": "Turn timer"
                 }
             },
             "values": {
@@ -1139,6 +1165,12 @@
                         "3": "3x3",
                         "4": "4x4, four in a row",
                         "5": "5x5, four in a row"
+                    },
+                    "turnTimer": {
+                        "off": "Off",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
                     }
                 },
                 "four": {
@@ -1147,12 +1179,24 @@
                         "6x5": "6x5",
                         "8x7": "8x7",
                         "9x7": "9x7"
+                    },
+                    "turnTimer": {
+                        "off": "Off",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
                     }
                 },
                 "sea": {
                     "fleet": {
                         "classic": "5 ships",
                         "paper": "10 small ships"
+                    },
+                    "turnTimer": {
+                        "off": "Off",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
                     }
                 },
                 "gomoku": {
@@ -1164,12 +1208,24 @@
                         "free": "Five or more",
                         "exact": "Exactly five",
                         "caro": "Caro: not blocked both ends"
+                    },
+                    "turnTimer": {
+                        "off": "Off",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
                     }
                 },
                 "reversi": {
                     "opening": {
                         "set": "Four discs set",
                         "classic": "Players place them"
+                    },
+                    "turnTimer": {
+                        "off": "Off",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
                     }
                 },
                 "dots": {
@@ -1179,12 +1235,24 @@
                         "5": "5",
                         "6": "6",
                         "8": "8"
+                    },
+                    "turnTimer": {
+                        "off": "Off",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
                     }
                 },
                 "mancala": {
                     "leftovers": {
                         "owner": "To their side",
                         "finisher": "To who emptied"
+                    },
+                    "turnTimer": {
+                        "off": "Off",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
                     }
                 },
                 "parchis": {
@@ -1214,6 +1282,16 @@
                     "allOutSix": {
                         "seven": "Counts 7",
                         "twelve": "Counts 12"
+                    },
+                    "turnTimer": {
+                        "off": "Off",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
+                    },
+                    "finish": {
+                        "first": "At first winner",
+                        "ranking": "When all are ranked"
                     }
                 },
                 "goose": {
@@ -1225,12 +1303,32 @@
                     "dice": {
                         "one": "One die",
                         "two": "Two dice"
+                    },
+                    "turnTimer": {
+                        "off": "Off",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
+                    },
+                    "finish": {
+                        "first": "At first winner",
+                        "ranking": "When all are ranked"
                     }
                 },
                 "shed": {
                     "scoring": {
                         "match": "To 500 points",
                         "round": "One round"
+                    },
+                    "turnTimer": {
+                        "off": "Off",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
+                    },
+                    "finish": {
+                        "first": "At first winner",
+                        "ranking": "When all are ranked"
                     }
                 },
                 "trivia": {
@@ -1377,6 +1475,12 @@
                         "100": "100",
                         "150": "150",
                         "200": "200"
+                    },
+                    "turnTimer": {
+                        "off": "Off",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
                     }
                 },
                 "brisca": {
@@ -1387,6 +1491,12 @@
                     "deals": {
                         "one": "One hand",
                         "three": "Best of 3"
+                    },
+                    "turnTimer": {
+                        "off": "Off",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
                     }
                 },
                 "chinchon": {
@@ -1394,6 +1504,16 @@
                         "50": "50",
                         "100": "100",
                         "150": "150"
+                    },
+                    "turnTimer": {
+                        "off": "Off",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
+                    },
+                    "finish": {
+                        "first": "At first winner",
+                        "ranking": "When all are ranked"
                     }
                 },
                 "pool": {
@@ -1410,9 +1530,24 @@
                         "normal": "Normal",
                         "easy": "Easy",
                         "hard": "Hard"
+                    },
+                    "turnTimer": {
+                        "off": "Off",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
+                    }
+                },
+                "checkers": {
+                    "turnTimer": {
+                        "off": "Off",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
                     }
                 }
-            }
+            },
+            "change": "Change rules"
         },
         "popOut": "Pop out",
         "popColumn": "Pop out of column {column}",
@@ -1888,6 +2023,69 @@
                 "wrong": "Foul: wrong ball first",
                 "rail": "Foul: no ball reached a cushion"
             }
+        },
+        "turnLeft": "{count}s left",
+        "ranking": {
+            "title": "Places",
+            "first": "1st",
+            "second": "2nd",
+            "third": "3rd"
+        },
+        "resign": {
+            "action": "Resign",
+            "title": "Resign this game?",
+            "body": "With two players your rival wins. With more, a computer plays your seat."
+        },
+        "yourTurnNow": "Your turn!",
+        "music": "Music",
+        "history": {
+            "title": "History",
+            "roll": "{name} rolled {dice}.",
+            "leave": "{name}: pawn out.",
+            "moved": "{name} moved.",
+            "capture": "{name} captured a piece.",
+            "captureBonus": "{name} captured: +{count}.",
+            "home": "{name} reached the goal.",
+            "homeBonus": "{name} reached home: +{count}.",
+            "penalty": "{name}: penalty.",
+            "stuck": "{name} could not move.",
+            "goose": "{name}: goose, roll again.",
+            "bridge": "{name} crossed the bridge.",
+            "dice": "{name} landed on the dice.",
+            "inn": "{name} stops at the inn.",
+            "well": "{name} fell in the well.",
+            "maze": "{name} got lost in the maze.",
+            "prison": "{name} went to prison.",
+            "death": "{name} goes back to the start.",
+            "play": "{name} played a card.",
+            "draw": "{name} drew.",
+            "take": "{name} took the discard.",
+            "lay": "{name} laid a tile.",
+            "pass": "{name} passed.",
+            "close": "{name} closed.",
+            "chinchon": "{name}: chinchón!",
+            "trick": "Trick taken.",
+            "sing": "{name} declared.",
+            "swap": "{name} swapped.",
+            "call": "{name} called the last card.",
+            "catch": "{name} caught a missed call.",
+            "out": "{name} went out.",
+            "sonar": "{name} used the sonar.",
+            "hit": "{name} fired: hit.",
+            "miss": "{name} fired: water.",
+            "sunk": "{name} sank a ship.",
+            "shot": "{name} took a shot.",
+            "column": "{name}: column {number}.",
+            "square": "{name}: square {number}.",
+            "resigned": "{name} resigned.",
+            "barrier": "{name} made a barrier."
+        },
+        "language": {
+            "words": "Word language",
+            "questions": "Question language",
+            "auto": "Mine",
+            "en": "English",
+            "es": "Spanish"
         }
     },
     "controllers": {

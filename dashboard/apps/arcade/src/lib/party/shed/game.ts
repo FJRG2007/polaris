@@ -44,6 +44,8 @@ export interface Pending {
 }
 
 export interface ShedState {
+    /** The seats that have come in, first first. */
+    readonly finished?: readonly number[];
     readonly table: table.Table;
     readonly turn: number;
     readonly direction: table.Direction;
@@ -223,13 +225,37 @@ function give(next: Draft, seat: number, count: number): number[] {
 }
 
 function moveOn(next: Draft, from: number, steps = 1) {
-    next.turn = table.seatAfter(from, next.direction, next.table.hands.length, steps);
+    let turn = from;
+    // Seats that have come in are stepped over
+    for (let left = steps; left > 0; ) {
+        turn = table.seatAfter(turn, next.direction, next.table.hands.length, 1);
+        if (!next.finished?.includes(turn)) left--;
+    }
+    next.turn = turn;
     next.step = "play";
     next.drawn = null;
 }
 
+/** Whether places are played for: not where a match is on points, nor where
+ *  hands change seats and could land on one that has left. */
+const ranks = (rules: HouseRules) =>
+    rules.finish === "ranking" && rules.scoring === "round" && rules.sevenZero !== true;
+
 /** Scores the round for whoever went out, and the match where that ends it. */
-function score(next: Draft, seat: number, rules: HouseRules) {
+function score(next: Draft, out: number, rules: HouseRules) {
+    let seat = out;
+    if (ranks(rules)) {
+        const finished = [...(next.finished ?? []), out];
+        const rest = next.table.hands.map((_, each) => each).filter((each) => !finished.includes(each));
+        next.finished = finished;
+        if (rest.length > 1) {
+            next.stuck = 0;
+            if (next.turn === out) moveOn(next, out);
+            return;
+        }
+        next.finished = [...finished, ...rest];
+        seat = finished[0]!;
+    }
     const won = next.table.hands.reduce(
         (sum, hand) => sum + hand.reduce((total, card) => total + points(card), 0),
         0
@@ -338,9 +364,9 @@ function drawTurn(next: Draft, seat: number, rules: HouseRules) {
     next.stuck = card === undefined ? next.stuck + 1 : 0;
     moveOn(next, seat);
     // Nothing left to draw and nobody able to play: the lightest hand goes out
-    if (next.stuck >= next.table.hands.length) {
-        const weight = next.table.hands.map((hand) =>
-            hand.reduce((sum, each) => sum + points(each), 0)
+    if (next.stuck >= next.table.hands.length - (next.finished?.length ?? 0)) {
+        const weight = next.table.hands.map((hand, at) =>
+            next.finished?.includes(at) ? Infinity : hand.reduce((sum, each) => sum + points(each), 0)
         );
         score(next, weight.indexOf(Math.min(...weight)), rules);
     }
@@ -412,6 +438,8 @@ export function act(
 }
 
 export interface ShedView {
+    /** The seats that have come in, first first. */
+    readonly finished?: readonly number[];
     /** This seat's cards, and nobody else's. */
     readonly hand: readonly number[];
     readonly counts: readonly number[];
@@ -458,6 +486,7 @@ export function shedView(state: ShedState, seat: number | null, rules: HouseRule
         round: state.round,
         roundWinner: state.roundWinner,
         winner: state.winner,
+        finished: state.finished,
         ply: state.ply,
         events: state.events,
         actor: state.actor,

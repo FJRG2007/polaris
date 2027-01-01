@@ -9,6 +9,8 @@
 import { useArcadeT } from "../i18n";
 import { Button } from "@polaris/ui";
 import * as ai from "../../lib/party/ai";
+import { stampTurn } from "../../lib/party/turns";
+import { timeoutTurn } from "../../lib/party/turn-timeout";
 import type { ColorWish } from "../../lib/party/colors";
 import type { HouseRules } from "../../lib/party/rules/options";
 import { MatchBoard } from "./match-view";
@@ -173,9 +175,11 @@ export function LocalMatch(options: LocalOptions) {
         });
     }, [searching, match.chess]);
 
+    // A seat that missed too many turns is the computer's, even between people
+    const taken = match.players.some((each) => each.computer);
     useEffect(() => {
-        if (options.level === undefined || keepsPace(match.kind)) return;
-        const level = options.level;
+        if ((options.level === undefined && !taken) || keepsPace(match.kind)) return;
+        const level = options.level ?? "easy";
         // Any computer seat with something to do: a card may be thrown out of turn
         const found = match.players
             .map((each, seat) => ({
@@ -190,7 +194,7 @@ export function LocalMatch(options: LocalOptions) {
             setMatch((current) => engine.act(current, actor, action, Date.now()) ?? current);
         }, thinkMs(match, level));
         return () => clearTimeout(timer);
-    }, [match, options.level]);
+    }, [match, options.level, taken]);
 
     useEffect(() => {
         const { kind, level } = options;
@@ -211,6 +215,18 @@ export function LocalMatch(options: LocalOptions) {
         }, kind === "reaction" ? 100 : thinkMs({ kind, shed: null }, level));
         return () => clearInterval(timer);
     }, [options.kind, options.level]);
+
+    // The pass screen is not the turn: its time starts once the device is taken
+    const passing = !computer && hidden && holder !== due;
+    useEffect(() => {
+        const { turnDue } = match;
+        if (turnDue === null || passing) return;
+        const timer = setTimeout(
+            () => setMatch((current) => timeoutTurn(current, Date.now()) ?? current),
+            Math.max(0, turnDue - Date.now())
+        );
+        return () => clearTimeout(timer);
+    }, [match.turnDue, passing]);
 
     useEffect(() => {
         const { deadline } = match;
@@ -233,7 +249,12 @@ export function LocalMatch(options: LocalOptions) {
 
     const actor = { host: true, playerId: player?.id ?? null };
     // Once a question closes the screen belongs to the whole room
-    const viewer = match.kind === "quiz" && match.phase !== "question" ? null : actor.playerId;
+    // Nobody holds a computer's cards
+    const viewer =
+        (match.kind === "quiz" && match.phase !== "question") ||
+        (!computer && hidden && player?.computer)
+            ? null
+            : actor.playerId;
     const view = useMemo(
         () => engine.viewFor(match, { host: true, playerId: viewer }, Date.now()),
         [match, viewer]
@@ -244,7 +265,7 @@ export function LocalMatch(options: LocalOptions) {
     useEffect(() => onOver?.(over), [over, onOver]);
 
     const quizTurn = match.kind === "quiz" && match.phase === "question" && match.deadline === null;
-    if (player && (quizTurn || (hidden && holder !== due))) {
+    if (player && !player.computer && (quizTurn || (hidden && holder !== due))) {
         const shot = lastShot(match);
         return (
             <div
@@ -260,6 +281,11 @@ export function LocalMatch(options: LocalOptions) {
                     data-cursor
                     onClick={() => {
                         setHolder(due);
+                        setMatch((current) => {
+                            const next = { ...current, turnKey: null };
+                            stampTurn(next, Date.now());
+                            return next;
+                        });
                         if (quizTurn) send({ type: "ready" });
                     }}
                 >

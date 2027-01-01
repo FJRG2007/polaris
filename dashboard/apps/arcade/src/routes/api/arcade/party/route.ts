@@ -89,7 +89,7 @@ export async function POST(request: Request): Promise<Response> {
     // The wheel has its own questions; a quiz of the host's adds a slice to it
     if (body.kind === "quiz" || (body.kind === "trivia" && body.quizId)) {
         quiz = body.ready
-            ? readyQuiz(body.locale, body.ready)
+            ? readyQuiz(body.ready.language ?? body.locale, body.ready)
             : body.quizId
               ? await ownedQuiz(user.id, body.quizId)
               : null;
@@ -104,6 +104,7 @@ export async function POST(request: Request): Promise<Response> {
         quiz,
         guests: !body.names && !alone && guestsAllowed(await readGuestPolicy(), body.guests),
         locale: body.locale,
+        ready: body.ready,
         names: body.names,
         color: body.color,
         playAs: body.play || alone ? (name.success ? name.data : "1") : null,

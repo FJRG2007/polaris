@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { useArcadeT } from "../i18n";
 import { Button } from "@polaris/ui";
 import { DiceButton } from "../kit/dice";
+import { Announce } from "../kit/race/announce";
 import { BoardStatus } from "./status";
 import { gooseArt } from "./race/goose-art";
 import type { MatchProps } from "./match-view";
@@ -29,6 +30,7 @@ const TOLD = [
     "penalty",
     "capture",
     "home",
+    "barrier",
     "death",
     "prison",
     "well",
@@ -114,6 +116,11 @@ function Race({ view, send, shared, race }: MatchProps & { race: RaceState }) {
         })
     );
 
+    // Where the number picked would take each pawn that can use it
+    const targets = found
+        .filter((plan) => plan.value === value)
+        .map((plan) => ({ ...artFor(kind, seats).spot(color(mover), plan.pawn, plan.to), color: color(mover) }));
+
     const told = TOLD.find((event) => race.events.includes(event));
     const thrown = race.dice.length
         ? t("party.race.threw", { name: name(race.actor), dice: race.dice.join(" + ") })
@@ -134,9 +141,11 @@ function Race({ view, send, shared, race }: MatchProps & { race: RaceState }) {
                     ? ` ${t("party.race.waiting", { name: name(skipped), count: race.skips[skipped]! })}`
                     : ""}
             </p>
+            {kind === "parchis" && <Announce key={race.ply} events={race.events} />}
             <TrackBoard
                 art={artFor(kind, seats)}
                 pawns={pawns}
+                targets={targets}
                 label={t("party.board")}
                 moved={
                     race.last && {

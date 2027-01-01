@@ -29,7 +29,8 @@ export function Pawn({
     x,
     y,
     size,
-    glow
+    glow,
+    walking
 }: {
     /** Index into `PAWN_COLORS`. */
     color: number;
@@ -38,11 +39,16 @@ export function Pawn({
     size: number;
     /** It can be moved right now. */
     glow?: boolean;
+    /** The pawn moved last: only it glides, so its neighbors never seem to move. */
+    walking?: boolean;
 }) {
     return (
         <g
             data-pawn={color}
-            style={{ transform: `translate(${x}px, ${y}px)`, transition: "transform .1s linear" }}
+            style={{
+                transform: `translate(${x}px, ${y}px)`,
+                transition: walking ? "transform .1s linear" : undefined
+            }}
         >
             <g transform={`scale(${size / 50})`}>
                 {glow && <circle className="kit-bob" r="32" fill="#ffffff" opacity="0.65" />}
