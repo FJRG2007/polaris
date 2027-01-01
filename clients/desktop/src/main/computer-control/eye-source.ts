@@ -2,7 +2,8 @@
  * The Windows helper that looks at this computer: which windows are on screen
  * and whose they are, what a window holds (UI Automation), a screenshot with
  * everything not allowed painted black, and whether somebody is at the
- * computer. It never types or clicks (`main/remote-control.ts` does that).
+ * computer, told apart from Polar's own input by its mark. It never types or
+ * clicks (`main/input-helper.ts` does that).
  *
  * Compiled by PowerShell as it starts, as the input helper is, so nothing has
  * to be built, shipped or signed. One request per line, tab separated, one JSON
@@ -38,7 +39,11 @@ const string U="user32.dll",K="kernel32.dll";
 [DllImport(U)]static extern bool GetLastInputInfo(ref LII i);
 [DllImport(U)]static extern IntPtr OpenInputDesktop(uint f,bool i,uint a);
 [DllImport(U)]static extern bool CloseDesktop(IntPtr h);
-[DllImport(U)]static extern short GetAsyncKeyState(int k);
+delegate IntPtr LL(int n,IntPtr w,IntPtr l);
+[DllImport(U)]static extern IntPtr SetWindowsHookEx(int id,LL f,IntPtr m,uint t);
+[DllImport(U)]static extern IntPtr CallNextHookEx(IntPtr h,int n,IntPtr w,IntPtr l);
+[DllImport(U)]static extern int GetMessage(IntPtr m,IntPtr h,uint a,uint b);
+[DllImport(K,CharSet=CharSet.Unicode)]static extern IntPtr GetModuleHandle(string n);
 [DllImport(U)]static extern int GetSystemMetrics(int i);
 [DllImport(U)]static extern bool SetProcessDpiAwarenessContext(IntPtr v);
 [DllImport("dwmapi.dll")]static extern int DwmGetWindowAttribute(IntPtr h,int a,out RC r,int n);
@@ -88,8 +93,14 @@ static string State(){var d=OpenInputDesktop(0,false,1);bool locked=d==IntPtr.Ze
 if(!locked){uint pid;GetWindowThreadProcessId(GetForegroundWindow(),out pid);locked=Program(pid).EndsWith("LockApp.exe",StringComparison.OrdinalIgnoreCase);}
 bool secret=false;string focus="null";try{var f=AutomationElement.FocusedElement.Current;secret=f.IsPassword;focus="{\"type\":"+Q(f.ControlType.ProgrammaticName.Replace("ControlType.","").ToLowerInvariant())+",\"name\":"+Q(Cut(f.Name))+"}";}catch(Exception){}
 PT at;GetCursorPos(out at);
-return "{\"locked\":"+B(locked)+",\"idleMs\":"+unchecked((uint)Environment.TickCount-i.time)+",\"password\":"+B(secret)+",\"focus\":"+focus+",\"cursor\":["+at.x+","+at.y+"],\"screen\":["+GetSystemMetrics(76)+","+GetSystemMetrics(77)+","+GetSystemMetrics(78)+","+GetSystemMetrics(79)+"]}";}
-static void Watch(){bool was=false;while(true){bool down=(GetAsyncKeyState(0x1B)&0x8000)!=0;if(down&&!was)Say("{\"event\":\"esc\"}");was=down;Thread.Sleep(30);}}
+return "{"+(hooked?"\"personMs\":"+(person==0?1000000000u:unchecked((uint)(Environment.TickCount-person)))+",":"")+"\"locked\":"+B(locked)+",\"idleMs\":"+unchecked((uint)Environment.TickCount-i.time)+",\"password\":"+B(secret)+",\"focus\":"+focus+",\"cursor\":["+at.x+","+at.y+"],\"screen\":["+GetSystemMetrics(76)+","+GetSystemMetrics(77)+","+GetSystemMetrics(78)+","+GetSystemMetrics(79)+"]}";}
+static int person;static bool hooked,esc;static LL keys,mice;
+static bool Theirs(int n,IntPtr l,int at){if(n<0||Marshal.ReadIntPtr(l,at).ToInt64()==0x504C5253)return false;person=Environment.TickCount;return true;}
+static void Watch(){var m=GetModuleHandle(null);
+keys=delegate(int n,IntPtr w,IntPtr l){if(Theirs(n,l,16)&&Marshal.ReadInt32(l)==27){bool d=((int)w&1)==0;if(d&&!esc)Say("{\"event\":\"esc\"}");esc=d;}return CallNextHookEx(IntPtr.Zero,n,w,l);};
+mice=delegate(int n,IntPtr w,IntPtr l){Theirs(n,l,IntPtr.Size==8?24:20);return CallNextHookEx(IntPtr.Zero,n,w,l);};
+hooked=SetWindowsHookEx(13,keys,m,0)!=IntPtr.Zero&&SetWindowsHookEx(14,mice,m,0)!=IntPtr.Zero;
+var at=Marshal.AllocHGlobal(64);while(GetMessage(at,IntPtr.Zero,0,0)>0){}}
 public static void Run(){try{SetProcessDpiAwarenessContext(new IntPtr(-4));}catch{}
 var t=new Thread(Watch);t.IsBackground=true;t.Start();string line;
 while((line=Console.In.ReadLine())!=null){var p=line.Split('\t');if(p.Length<2)continue;try{string v;

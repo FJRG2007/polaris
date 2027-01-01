@@ -64,9 +64,14 @@ const EACH_TIME_PROGRAMS: Readonly<Record<Exclude<Platform, "darwin">, ReadonlyS
     ]),
     linux: new Set([
         "gnome-terminal-server", "gnome-terminal", "kgx", "ptyxis", "konsole", "xterm", "alacritty", "kitty", "foot", "wezterm-gui", "tilix", "terminator",
-        "xfce4-terminal", "gnome-control-center", "systemsettings", "systemsettings5", "gnome-system-monitor"
+        "xfce4-terminal", "gnome-control-center", "systemsettings", "systemsettings5", "gnome-system-monitor",
+        // Starters of other programs: a standing grant would cover whatever they run.
+        "bash", "sh", "dash", "zsh", "fish", "env", "flatpak", "snap", "java"
     ])
 };
+
+/** An interpreter, with or without its version: every script it runs is the same program. */
+const INTERPRETER = /^(?:python|ruby|perl|node|gjs)[\d.]*$/;
 
 /** Bundle ids, lowercase; an entry that ends in a dot covers what follows it. */
 const NEVER_BUNDLES = [
@@ -108,6 +113,7 @@ export function standingOf(app: AppIdentity, platform: Platform, own: readonly s
     // The Run box is one of the shell's dialogs, and they are titled in the
     // system's language: all of them are refused rather than one guessed at.
     if (platform === "win32" && program === "explorer" && app.className === "#32770") return "never";
+    if (platform === "linux" && INTERPRETER.test(program)) return "each-time";
     return EACH_TIME_PROGRAMS[platform].has(program) ? "each-time" : "normal";
 }
 

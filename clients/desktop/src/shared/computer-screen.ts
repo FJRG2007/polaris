@@ -8,8 +8,10 @@ import { SCAN_CODES, type ControlInput, type PixelRect } from "@/shared/remote-c
 
 export interface EyeWindow {
     readonly handle: number;
-    /** The program that owns it; "" when the system would not say. */
+    /** The program that owns it, as a path or a macOS bundle id; "" when the system would not say. */
     readonly path: string;
+    /** What the system calls the app, where its path does not say. Shown only. */
+    readonly name?: string | undefined;
     readonly title: string;
     readonly className?: string | undefined;
     readonly bounds: PixelRect;
@@ -32,6 +34,9 @@ export interface EyeElement {
 export interface EyeState {
     readonly locked: boolean;
     readonly idleMs: number;
+    /** Since the person's own last input, Polar's left out; absent where the
+     *  system cannot tell the two apart. */
+    readonly personMs?: number | undefined;
     /** A password field has the keyboard. */
     readonly password: boolean;
     readonly screen: PixelRect;
@@ -59,6 +64,7 @@ export function parseWindows(raw: unknown): EyeWindow[] {
         return [{
             handle: row["h"] as number,
             path: text(row["path"]),
+            name: text(row["name"]),
             title: text(row["title"]),
             className: text(row["cls"]),
             bounds,
@@ -90,6 +96,7 @@ export function parseState(raw: unknown): EyeState | null {
     return {
         locked: row["locked"] === true,
         idleMs: row["idleMs"],
+        ...(typeof row["personMs"] === "number" ? { personMs: row["personMs"] } : {}),
         password: row["password"] === true,
         screen,
         focus: focus ? { role: text(focus["type"]), name: text(focus["name"]) } : null,
@@ -157,6 +164,8 @@ const NAMED_KEYS: Readonly<Record<string, string>> = {
     shift: "ShiftLeft", alt: "AltLeft", minus: "Minus", equal: "Equal", comma: "Comma", period: "Period", slash: "Slash"
 };
 
+const COMMAND: ReadonlySet<string> = new Set(["cmd", "command", "meta"]);
+
 function keyCode(part: string): string | null {
     const code = NAMED_KEYS[part] ?? (/^[a-z]$/.test(part) ? `Key${part.toUpperCase()}` : /^\d$/.test(part) ? `Digit${part}` : /^f([1-9]|1[0-2])$/.test(part) ? part.toUpperCase() : null);
     return code && Object.hasOwn(SCAN_CODES, code) ? code : null;
@@ -167,12 +176,16 @@ function keyCode(part: string): string | null {
  * that is not one, and for the system key: its chords open Run, Settings and the
  * lock screen, none of which the window in front can be checked for.
  */
-export function chordEvents(chord: string): ControlInput[] | null {
-    const codes = chord.trim().toLowerCase().split("+").map((part) => keyCode(part.trim()));
+export function chordEvents(chord: string, platform: string = "win32"): ControlInput[] | null {
+    const mac = platform === "darwin";
+    const codes = chord.trim().toLowerCase().split("+").map((part) => (mac && COMMAND.has(part.trim()) ? "MetaLeft" : keyCode(part.trim())));
     if (codes.length === 0 || codes.length > 4 || codes.some((code) => code === null)) return null;
     const keys = codes as string[];
     // Ctrl+Shift+Esc and Ctrl+Esc open the task manager and the start menu.
     if (keys.includes("ControlLeft") && keys.includes("Escape")) return null;
+    // A Mac's Command chords that leave the window: Spotlight, the app switcher,
+    // Force Quit, locking and logging out.
+    if (keys.includes("MetaLeft") && (keys.some((code) => code === "Space" || code === "Tab" || code === "Escape") || (keys.includes("KeyQ") && keys.length > 2))) return null;
     return [
         ...keys.map((code) => ({ t: "key", code, down: true }) as const),
         ...[...keys].reverse().map((code) => ({ t: "key", code, down: false }) as const)
@@ -181,7 +194,12 @@ export function chordEvents(chord: string): ControlInput[] | null {
 
 /** Programs that show web pages, and so possibly this Polaris. */
 const BROWSERS: ReadonlySet<string> = new Set([
-    "chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "chromium", "arc", "zen", "librewolf", "waterfox", "iexplore", "thorium", "floorp", "msedgewebview2"
+    "chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "chromium", "arc", "zen", "librewolf", "waterfox", "iexplore", "thorium", "floorp", "msedgewebview2",
+    // Linux program names.
+    "firefox-bin", "firefox-esr", "chromium-browser", "brave-browser", "microsoft-edge", "epiphany", "konqueror",
+    // macOS bundle ids.
+    "com.apple.safari", "com.google.chrome", "com.microsoft.edgemac", "com.brave.browser", "org.mozilla.firefox", "company.thebrowser.browser",
+    "com.operasoftware.opera", "com.vivaldi.vivaldi", "org.chromium.chromium", "app.zen-browser.zen", "io.gitlab.librewolf-community.librewolf"
 ]);
 
 export function isBrowser(program: string): boolean {

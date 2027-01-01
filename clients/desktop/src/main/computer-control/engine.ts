@@ -43,7 +43,8 @@ export interface Eye {
 export interface Hands {
     move(x: number, y: number): void;
     apply(events: readonly ControlInput[]): void;
-    type(text: string): void;
+    /** Settled once the characters are on their way, where that takes a while. */
+    type(text: string): void | Promise<void>;
     release(): void;
     close(): void;
 }
@@ -120,9 +121,9 @@ interface Task {
 }
 
 /** The app of a window: its program decides, its file name is what it is called. */
-export function appOf(window: Pick<view.EyeWindow, "path" | "className">): access.AppIdentity {
+export function appOf(window: Pick<view.EyeWindow, "path" | "className" | "name">): access.AppIdentity {
     const program = access.programName(window.path);
-    return { id: window.path, name: program.charAt(0).toUpperCase() + program.slice(1), className: window.className };
+    return { id: window.path, name: window.name || program.charAt(0).toUpperCase() + program.slice(1), className: window.className };
 }
 
 const matches = (wanted: string, name: string) => name.toLowerCase() === wanted.toLowerCase() || name.toLowerCase().includes(wanted.toLowerCase());
@@ -153,7 +154,9 @@ export class ComputerEngine {
 
     async #glance(wanted: boolean, sent: boolean): Promise<ComputerGlance> {
         const none = (blocked: ComputerGlance["blocked"]): ComputerGlance => ({ image: null, text: null, app: null, blocked });
-        if (!this.deps.enabled()) return none("off");
+        // A window the person sends with the shortcut is theirs to send, whether or
+        // not Polar may use the computer.
+        if (!sent && !this.deps.enabled()) return none("off");
         const eye = this.deps.eye();
         const state = await eye.state();
         if (!state || state.locked) return none("protected");
@@ -373,7 +376,8 @@ export class ComputerEngine {
         task.bounds = current.bounds;
         task.wholeScreen = op.screen === true;
         task.unknownSite = (await this.#siteOf(current)) === "unknown";
-        const head = `Window: ${current.title.slice(0, 200)} (${app.name})\nImage size: ${Math.round(area.width * mapping.scale)}x${Math.round(area.height * mapping.scale)}`;
+        const system = this.deps.platform === "darwin" ? "\nThis computer is a Mac: shortcuts use cmd, as in cmd+s." : "";
+        const head = `Window: ${current.title.slice(0, 200)} (${app.name})\nImage size: ${Math.round(area.width * mapping.scale)}x${Math.round(area.height * mapping.scale)}${system}`;
         const body = listed.text || "This window lists no elements. Use coordinates from the image.";
         const image = op.image ? await this.#capture(task, area, windows, elements) : null;
         const focus = (await eye.state())?.focus ?? null;
@@ -421,8 +425,10 @@ export class ComputerEngine {
             const state = await eye.state();
             this.#current(task);
             if (!state || state.locked) throw new Refused("locked");
-            const since = this.deps.now() - task.ownInputAt;
-            if (!task.held && !view.personActive(state.idleMs, waited ? Number.POSITIVE_INFINITY : since, QUIET_MS)) break;
+            const since = waited ? Number.POSITIVE_INFINITY : this.deps.now() - task.ownInputAt;
+            // Where the system tells the person's input apart, only that counts.
+            const active = state.personMs === undefined ? view.personActive(state.idleMs, since, QUIET_MS) : state.personMs < Math.min(QUIET_MS, since);
+            if (!task.held && !active) break;
             if (this.deps.now() - started > WAIT_FOR_PERSON_MS) throw new Refused("paused");
             waited = true;
             await this.deps.sleep(250);
@@ -567,7 +573,7 @@ export class ComputerEngine {
             case "type":
             case "keys": {
                 if (step.element && task.elements.get(step.element)?.password) throw new Refused("password");
-                const events = step.action === "keys" ? view.chordEvents(step.keys ?? "") : null;
+                const events = step.action === "keys" ? view.chordEvents(step.keys ?? "", this.deps.platform) : null;
                 if (step.action === "keys" && !events) throw new Refused("unsupported");
                 if (at) await this.#click(task, at, 0, 1);
                 const front = await this.#requireFront(task);
@@ -594,6 +600,7 @@ export class ComputerEngine {
         // The click before this may still be on its way to the pointer.
         if (clicked) await this.deps.sleep(150);
         const cursor = (await eye.state())?.cursor ?? null;
+        const started = this.deps.now();
         let typed = 0;
         const stop = (code: ComputerRefusal, app?: string): never => {
             task.hands?.release();
@@ -608,11 +615,16 @@ export class ComputerEngine {
             if (task.held) stop("paused");
             if (!state || state.locked) stop("locked");
             const moved = cursor && state!.cursor && (cursor.x !== state!.cursor.x || cursor.y !== state!.cursor.y);
-            if (moved || view.personActive(state!.idleMs, this.deps.now() - task.ownInputAt, QUIET_MS)) stop("paused");
+            // A key the person pressed between two pieces, where it can be told
+            // from Polar's own; else whatever the system saw after the last one.
+            const pressed = state!.personMs === undefined
+                ? view.personActive(state!.idleMs, this.deps.now() - task.ownInputAt, QUIET_MS)
+                : state!.personMs < Math.min(QUIET_MS, this.deps.now() - started);
+            if (moved || pressed) stop("paused");
             if (!front || front.handle !== into.handle || !this.#allowed(task)(appOf(front))) stop("stale");
             if (front!.title !== into.title && (await this.#siteOf(front!)) === "own") stop("protected", appOf(front!).name);
             if (state!.password) stop("password");
-            this.#hands(task).type(piece);
+            await this.#hands(task).type(piece);
             typed += piece.length;
             task.ownInputAt = this.deps.now();
         }
