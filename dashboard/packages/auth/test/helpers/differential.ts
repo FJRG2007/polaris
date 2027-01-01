@@ -22,16 +22,24 @@ export interface World {
     codes: string[];
     /** The session token the last sign-in handed this side. */
     token: string | undefined;
+    /** The last answer's JSON, or null. */
+    last: any;
+    /** Values a scenario keeps between steps. */
+    bag: Record<string, any>;
 }
 
 export interface Step {
     method?: "GET" | "POST";
     path: string;
+    /** The real address, when it holds values only this side knows; `path` names the step. */
+    at?: (world: World) => string;
     body?: unknown;
     /** Computed when the step runs, for values only this side knows. */
     from?: (world: World) => unknown;
     /** Runs first: moves a clock, edits a row, tampers with a cookie. */
     before?: (world: World) => void;
+    /** Runs once the answer is in: keeps what a later step needs. */
+    after?: (world: World, response: Response) => void;
     form?: string;
     headers?: Record<string, string>;
     cookies?: boolean;
@@ -81,12 +89,15 @@ export interface RunOptions {
     /** Ids seeded into both sides, compared as they are. */
     readonly kept: (id: string) => boolean;
     /** A row as it is compared, when a column is random bytes. */
+    /** Takes random values of other shapes out of a text before it is compared. */
+    readonly scrub?: (text: string) => string;
     readonly row?: (table: string, row: Record<string, unknown>) => Record<string, unknown>;
 }
 
 export async function run(side: Side, steps: Step[], options: RunOptions) {
-    const name = namer(options.kept);
-    const world: World = { side, jar: new CookieJar(), codes: [], token: undefined };
+    const named = namer(options.kept);
+    const name = (text: string) => named(options.scrub?.(text) ?? text);
+    const world: World = { side, jar: new CookieJar(), codes: [], token: undefined, last: null, bag: {} };
     const log: unknown[] = [];
     for (const step of steps) {
         step.before?.(world);
@@ -108,7 +119,7 @@ export async function run(side: Side, steps: Step[], options: RunOptions) {
                     ? given
                     : JSON.stringify(given);
         }
-        const request = new Request(`${options.app}/api/auth${render(step.path, world.token)}`, {
+        const request = new Request(`${options.app}/api/auth${render(step.at?.(world) ?? step.path, world.token)}`, {
             method: step.method ?? "GET",
             headers,
             body: body === undefined ? undefined : render(body, world.token)
@@ -126,6 +137,8 @@ export async function run(side: Side, steps: Step[], options: RunOptions) {
         if (parsed && typeof parsed.token === "string" && /sign-in|verify-/.test(step.path))
             world.token = parsed.token;
         if (parsed && Array.isArray(parsed.backupCodes)) world.codes = parsed.backupCodes;
+        world.last = parsed;
+        step.after?.(world, response);
         log.push({
             step: `${step.method ?? "GET"} ${step.path}`,
             status: response.status,
