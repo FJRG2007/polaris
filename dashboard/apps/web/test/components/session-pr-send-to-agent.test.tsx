@@ -14,6 +14,7 @@ const sent = vi.fn(async (_input: unknown) => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined }) }));
 vi.mock("@/components/agents/sessions/actions", () => ({
     sendReviewCommentsAction: (input: unknown) => sent(input),
+    sessionReviewerAction: async () => ({}),
     sessionPullTabAction: async () => ({
         view: {
             mergeBlock: null,

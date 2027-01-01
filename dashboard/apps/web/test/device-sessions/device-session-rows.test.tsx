@@ -127,7 +127,8 @@ describe.each(DEVICE_KINDS)("a %s sign-in has a session's controls", (kind) => {
         streamdeck: "Stream Deck",
         tv: "Polaris TV",
         watch: "Watch",
-        terminal: "Polaris Terminal"
+        terminal: "Polaris Terminal",
+        vscode: "VS Code"
     }[kind];
 
     it("names the app and the device, and links its activity, lock and sign-out", () => {

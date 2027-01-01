@@ -318,13 +318,13 @@ describe("the / commands", () => {
         mount();
         await ready();
         slash("/");
-        // Polar's ten (with /config, /hooks, /image and /video), the sixteen that act on the chat (with /btw and /recap),
+        // Polar's five, /image and /video, the eighteen that act on the chat (with /btw and /recap),
         // then the entry that writes a new one.
-        expect(options()).toHaveLength(27);
+        expect(options()).toHaveLength(26);
         expect(screen.getByText("Keep working until a condition is met")).toBeTruthy();
         expect(options().some((option) => option?.startsWith("/btw"))).toBe(true);
         expect(options().some((option) => option?.startsWith("/recap"))).toBe(true);
-        expect(options()[26]).toMatch(/^New command/);
+        expect(options()[25]).toMatch(/^New command/);
         expect(highlighted()).toMatch(/^\/new/);
         const box = screen.getByLabelText("Message Polar");
         expect(box.getAttribute("aria-activedescendant")).toBe(

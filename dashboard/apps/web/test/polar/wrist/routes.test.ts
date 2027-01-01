@@ -14,6 +14,8 @@ const REQUEST = "00000000-0000-4000-8000-000000000003";
 const keys = new Map<string, { id: string; kind: string; scopes: string[] }>();
 let permission = { sessionId: MINE, status: "pending" };
 
+const lock = vi.hoisted(() => ({ closed: false }));
+
 vi.mock("@polaris/db", () => ({
     prisma: {
         apiKey: {
@@ -57,7 +59,7 @@ vi.mock("@polaris/auth", () => ({
 vi.mock("@/lib/request-context", () => ({ clientIp: async () => "203.0.113.4", clientUserAgent: async () => "watch" }));
 vi.mock("@/lib/network-rules", () => ({ evaluateAccountAccess: async () => ({ allowed: true }) }));
 vi.mock("@/lib/device-sessions/device-key", () => ({ isDeviceBlocked: async () => false }));
-vi.mock("@/lib/device-sessions/sessions", () => ({ deviceAddressAllows: async () => true }));
+vi.mock("@/lib/device-sessions/sessions", () => ({ deviceAddressAllows: async () => !lock.closed }));
 vi.mock("@/lib/polar/access", () => ({ polarAccessFor: async () => ({ use: true }) }));
 vi.mock("@/lib/rate-limit-service", () => ({ rateLimit: async () => ({ ok: true }) }));
 vi.mock("@/lib/api-usage/recorder", () => ({ noteKeyCall: () => {} }));
@@ -104,6 +106,7 @@ const decide = (choice: string, id = MINE) =>
     decision.POST(ask("plk_watch", { method: "POST", body: JSON.stringify({ requestId: REQUEST, choice }) }), of(id));
 
 beforeEach(() => {
+    lock.closed = false;
     keys.clear();
     keys.set("plk_watch", { id: "k1", kind: "watch", scopes: [] });
     keys.set("plk_other", { id: "k2", kind: "key", scopes: ["agents.read"] });
@@ -111,6 +114,11 @@ beforeEach(() => {
 });
 
 describe("the watch's credential", () => {
+    it("answers to the address lock", async () => {
+        lock.closed = true;
+        expect((await home.GET(ask("plk_watch"))).status).toBe(401);
+    });
+
     it("opens no other API route", async () => {
         expect(await authenticateApiKey(ask("plk_watch"))).toBeNull();
         expect(await authenticateApiKey(ask("plk_other"))).not.toBeNull();

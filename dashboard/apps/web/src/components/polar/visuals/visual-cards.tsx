@@ -507,7 +507,8 @@ export function TimeCard({ view }: { view: visuals.TimeView }) {
                     timeZone: place.zone,
                     hour: "numeric",
                     minute: "2-digit",
-                    hour12: display.preferences.clock === "12h"
+                    // "h23" rather than hour12: false, which older engines draw as 24:00 at midnight.
+                    hourCycle: display.preferences.clock === "12h" ? "h12" : "h23"
                 }).format(instant);
                 const date = new Intl.DateTimeFormat(locale, {
                     timeZone: place.zone,

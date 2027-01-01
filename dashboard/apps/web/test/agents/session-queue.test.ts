@@ -56,6 +56,9 @@ vi.mock("@/lib/agents/session-runtime", () => ({
     promptSession: vi.fn()
 }));
 
+// Which repository a name means is the picker's own test.
+vi.mock("@/lib/agents/pick-repo", () => ({ connectPickedRepo: async () => ({ id: "repo-1" }) }));
+
 const { planQueue, rankWithinAccount } = await import("@/lib/agents/session-queue");
 const { SESSION_TOOLS } = await import("@/lib/mcp/tools/sessions");
 

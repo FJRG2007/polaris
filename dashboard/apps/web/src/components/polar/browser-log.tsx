@@ -54,13 +54,14 @@ export function BrowserLogPanel({ endpoint }: { endpoint: string }) {
 
     return (
         <section className="flex h-48 min-w-0 shrink-0 flex-col gap-1 rounded-md border bg-card p-2">
-            <div role="tablist" aria-label={t("code.browser.devtools")} className="flex gap-1">
+            <div role="tablist" aria-label={t("code.browser.devtools")} className="flex flex-wrap gap-1">
                 {(["console", "network"] as const).map((one) => (
                     <ui.Button
                         key={one}
                         type="button"
                         role="tab"
                         size="sm"
+                        className="shrink-0"
                         variant={view === one ? "outline" : "ghost"}
                         aria-selected={view === one}
                         onClick={() => setView(one)}

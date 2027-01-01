@@ -44,8 +44,8 @@ describe("request differences", () => {
     const FAMILIES: ReadonlyArray<[string, string, readonly string[]]> = [
         ["nvidia", "https://integrate.api.nvidia.com/v1", ["parallel-off"]],
         ["mistral", "https://api.mistral.ai/v1", ["mistral", "strict-messages"]],
-        ["groq", "https://api.groq.com/openai/v1", ["strict-messages"]],
-        ["cerebras", "https://api.cerebras.ai/v1", ["strict-messages"]],
+        ["groq", "https://api.groq.com/openai/v1", ["nameless-messages", "strict-messages"]],
+        ["cerebras", "https://api.cerebras.ai/v1", ["strict-messages", "tools-or-format"]],
         ["openai", "https://api.openai.com/v1", []]
     ];
 

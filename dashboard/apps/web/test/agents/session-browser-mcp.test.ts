@@ -142,6 +142,7 @@ describe("stream listener", () => {
                 tabs: [],
                 dialog: null,
                 chooser: null,
+                select: null,
                 downloads: []
             }
         });

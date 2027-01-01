@@ -80,7 +80,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     later.length = 0;
     mocks.authenticate.mockResolvedValue({ userId: "u1", keyId: "k1", scopes: ["agents.manage"] });
-    mocks.rateLimit.mockResolvedValue({ allowed: true, retryAfterSeconds: 0 });
+    mocks.rateLimit.mockResolvedValue({ ok: true, remaining: 1, retryAfterMs: 0 });
     mocks.sessionFor.mockResolvedValue(session);
     mocks.prepare.mockResolvedValue({ id: "image-1", run: mocks.run });
     mocks.run.mockResolvedValue(true);
