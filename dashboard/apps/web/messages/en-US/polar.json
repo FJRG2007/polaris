@@ -6272,7 +6272,9 @@
             "forward": "Forward",
             "title": "Text search for {word}",
             "none": "No matches",
-            "failed": "Couldn't search the checkout"
+            "failed": "Couldn't search the checkout",
+            "go": "Go to symbol",
+            "typeName": "Type part of a name"
         },
         "tour": {
             "step": "{step} of {total}",

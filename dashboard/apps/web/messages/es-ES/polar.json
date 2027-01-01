@@ -6272,7 +6272,9 @@
             "forward": "Adelante",
             "title": "Búsqueda de texto: {word}",
             "none": "Sin resultados",
-            "failed": "No se pudo buscar"
+            "failed": "No se pudo buscar",
+            "go": "Ir a un símbolo",
+            "typeName": "Escribe parte del nombre"
         },
         "tour": {
             "step": "{step} de {total}",

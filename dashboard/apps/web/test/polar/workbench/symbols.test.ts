@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { definesWord, jumped, stepped } from "@/lib/polar/workbench/symbols";
+import { declaredName, symbolPattern } from "@/lib/polar/workbench/symbols";
 
 describe("where a name is introduced", () => {
     it("knows a definition from a use", () => {
@@ -24,5 +25,17 @@ describe("where a name is introduced", () => {
         expect(back?.place).toEqual(a);
         expect(stepped(back!.trail, a, "forward")?.place).toEqual(b);
         expect(stepped(went, b, "forward")).toBeNull();
+    });
+});
+
+describe("looking for a symbol by part of its name", () => {
+    it("reads only part of a name as a search", () => {
+        expect(symbolPattern("Row")).toContain("[A-Za-z0-9_$]*Row");
+        for (const query of ["a", "a b", "x(", ".*"]) expect(symbolPattern(query)).toBeNull();
+    });
+
+    it("names what the line declares", () => {
+        expect(declaredName("export function parseRow(line) {", "row")).toBe("parseRow");
+        expect(declaredName("const other = parseRow(line);", "row")).toBeNull();
     });
 });

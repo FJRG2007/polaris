@@ -26,6 +26,24 @@ export function definesWord(text: string, word: string): boolean {
     ].some((pattern) => new RegExp(pattern).test(text));
 }
 
+const DECLARING =
+    "function|class|interface|type|enum|const|let|var|def|fn|func|struct|trait|impl|module|namespace";
+
+/** What is searched for to find symbols whose name holds `query`; null for a
+ *  query that is not part of a name, so nothing of it is read as a pattern. */
+export function symbolPattern(query: string): string | null {
+    if (!/^[A-Za-z0-9_$]{2,64}$/.test(query)) return null;
+    return `(${DECLARING}) +[A-Za-z0-9_$]*${query.replaceAll("$", "\\$")}[A-Za-z0-9_$]*`;
+}
+
+/** The name a found line declares, when it holds `query`. */
+export function declaredName(text: string, query: string): string | null {
+    const wanted = query.toLowerCase();
+    const found = text.matchAll(new RegExp(`(?:^|[^\\w$.])(?:${DECLARING})\\s+([\\w$]+)`, "gi"));
+    for (const match of found) if (match[1]!.toLowerCase().includes(wanted)) return match[1]!;
+    return null;
+}
+
 export interface Trail {
     back: Place[];
     forward: Place[];

@@ -21,7 +21,7 @@ import type { FileAnswer } from "@/lib/agents/session-files";
 import type { CodeSelection } from "@/components/code-editor";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { PaneActions, pickForSession, usePolarPane } from "./pane";
-import { SymbolResults, TrailButtons, useSymbolJumps, type LookUp } from "./symbol-lookup";
+import * as lookup from "./symbol-lookup";
 import { DownloadFile, FilePreview } from "./file-view";
 import type { BlamedLine } from "@/lib/polar/workbench/blame";
 import { previewView, sourceLines } from "@/lib/polar/workbench/file-kind";
@@ -40,6 +40,7 @@ import {
     WrapText,
     UserRoundSearch,
     Crosshair,
+    Hash,
     ListTree,
     PenLine,
     Copy
@@ -130,8 +131,9 @@ export function FileEditor({
     /** Written as a page rather than as Markdown source. */
     const [rich, setRich] = useState(false);
     const preview = previewView(path);
-    const jumps = useSymbolJumps(sessionId, path);
-    const [asked, setAsked] = useState<LookUp | null>(null);
+    const jumps = lookup.useSymbolJumps(sessionId, path);
+    const [asked, setAsked] = useState<lookup.LookUp | null>(null);
+    const [finding, setFinding] = useState(false);
     const [lookUp, setLookUp] = useState<{ want: LookUp["want"]; turn: number } | null>(null);
     const ask = (want: LookUp["want"]) => setLookUp((now) => ({ want, turn: (now?.turn ?? 0) + 1 }));
     const cursor = useRef(1);
@@ -335,6 +337,11 @@ export function FileEditor({
                     setWrap(!wrap);
                     return;
                 }
+                if (event.shiftKey && (event.ctrlKey || event.metaKey) && event.code === "KeyO") {
+                    event.preventDefault();
+                    setFinding(true);
+                    return;
+                }
                 if (selection && event.altKey && (event.ctrlKey || event.metaKey) && event.code === "KeyC") {
                     event.preventDefault();
                     copyWithContext();
@@ -347,7 +354,21 @@ export function FileEditor({
             }}
         >
             <PaneActions>
-                <TrailButtons jumps={jumps} line={() => cursor.current} className={BUTTON} />
+                <lookup.TrailButtons
+                    jumps={jumps}
+                    line={() => cursor.current}
+                    className={BUTTON}
+                />
+                <button
+                    type="button"
+                    className={BUTTON}
+                    aria-pressed={finding}
+                    aria-label={t("bench.symbols.go")}
+                    title={`${t("bench.symbols.go")} (Ctrl+Shift+O)`}
+                    onClick={() => setFinding(!finding)}
+                >
+                    <Hash />
+                </button>
                 {(
                     [
                         ["definition", Crosshair, "F12"],
@@ -528,8 +549,15 @@ export function FileEditor({
                         : t("bench.blame.now")}
                 </p>
             ) : null}
+            {finding ? (
+                <lookup.SymbolPicker
+                    sessionId={sessionId}
+                    onPick={(place) => jumps.jump(cursor.current, place)}
+                    onClose={() => setFinding(false)}
+                />
+            ) : null}
             {asked ? (
-                <SymbolResults
+                <lookup.SymbolResults
                     sessionId={sessionId}
                     asked={asked}
                     onPick={(place) => jumps.jump(asked.line, place)}
