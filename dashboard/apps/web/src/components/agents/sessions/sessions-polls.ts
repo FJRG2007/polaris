@@ -88,3 +88,10 @@ export const sessionArtifact = (artifactId: string, signal?: AbortSignal) =>
         { artifactId },
         signal
     );
+
+export const sessionDiff = (input: { sessionId: string; path: string }, signal?: AbortSignal) =>
+    readPoll<Answer<typeof actions.sessionFileDiffAction>>(
+        "/api/agents/sessions/diff",
+        { input: JSON.stringify(input) },
+        signal
+    );

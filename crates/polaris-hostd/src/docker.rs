@@ -223,11 +223,24 @@ pub(crate) fn socket_request(
     path: &str,
     body: Option<&str>,
 ) -> io::Result<(u16, Vec<u8>)> {
+    socket_request_within(socket, method, path, body, DOCKER_TIMEOUT)
+}
+
+/// The same, waiting as long as `wait` for an answer: saving a machine takes
+/// minutes where everything else takes moments.
+#[cfg(unix)]
+pub(crate) fn socket_request_within(
+    socket: &Path,
+    method: &str,
+    path: &str,
+    body: Option<&str>,
+    wait: Duration,
+) -> io::Result<(u16, Vec<u8>)> {
     use std::io::{Read, Write};
     use std::os::unix::net::UnixStream;
 
     let mut stream = UnixStream::connect(socket)?;
-    stream.set_read_timeout(Some(DOCKER_TIMEOUT))?;
+    stream.set_read_timeout(Some(wait))?;
     stream.set_write_timeout(Some(DOCKER_TIMEOUT))?;
 
     let mut head = format!("{method} {path} HTTP/1.1\r\nHost: docker\r\nConnection: close\r\nAccept: application/json\r\n");

@@ -29,6 +29,7 @@ const PLAIN_PRE: Record<string, string> = {
     "apps/web/src/app/(app)/apps/databases/workbench.tsx": "a stored value that is not JSON",
     "apps/web/src/app/(app)/apps/runners/adopt-dialog.tsx": "a workflow file's line diff, colored per added or removed line",
     "apps/web/src/app/(app)/apps/deploy/cron-panel.tsx": "a cron run's output",
+    "apps/web/src/components/terminal/phone-terminal-bar.tsx": "a terminal's screen as plain text, to select and copy",
     "apps/web/src/app/(app)/apps/deploy/settings/automations-section.tsx": "a step's output",
     "apps/web/src/components/rich-text/document-blocks.tsx": "LaTeX or Mermaid source, shown while its drawing loads or on request; neither has a grammar",
     "apps/web/src/components/rules/condition-builder.tsx": "a rule expression (firewall, account access rules); no grammar exists for it",

@@ -24,7 +24,7 @@ function worker(
     const opened: string[] = [];
     const focused: number[] = [];
     const shown: { title: string; options: Record<string, unknown> }[] = [];
-    const self = {
+    const self: Record<string, any> = {
         addEventListener: (name: string, handler: (event: unknown) => void) =>
             listeners.set(name, handler),
         clients: {
@@ -81,7 +81,7 @@ function worker(
         });
         await Promise.all(waits);
     };
-    return { click, push, fetched, opened, focused, shown };
+    return { click, push, fetched, opened, focused, shown, self };
 }
 
 const READ = {
@@ -220,5 +220,21 @@ describe("a pushed agent question", () => {
         await sw.push(QUESTION);
         await sw.click("", (sw.shown[0]!.options as { data: unknown }).data);
         expect(sw.opened).toEqual(["/polar?session=s1"]);
+    });
+});
+
+describe("the count on the installed app's icon", () => {
+    it("follows the push, with every window closed", async () => {
+        const counts: (number | "clear")[] = [];
+        const sw = worker([]);
+        sw.self.navigator = {
+            setAppBadge: async (count: number) => void counts.push(count),
+            clearAppBadge: async () => void counts.push("clear")
+        };
+        await sw.push({ title: "t", waiting: 3 });
+        await sw.push({ title: "t", waiting: 0 });
+        await sw.push({ title: "t" });
+        expect(counts).toEqual([3, "clear"]);
+        expect(sw.shown).toHaveLength(3);
     });
 });

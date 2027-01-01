@@ -257,6 +257,33 @@
             "count": "{current} de {total}",
             "none": "Sin resultado",
             "tooMany": "Más de {limit}"
+        },
+        "phone": {
+            "more": "Más acciones",
+            "history": "Historial",
+            "editKeys": "Mis teclas",
+            "fit": "Ajustar al ancho",
+            "wide": "80 columnas",
+            "textSize": "Texto",
+            "smaller": "Reducir",
+            "larger": "Agrandar",
+            "searchHistory": "Buscar comandos",
+            "noHistory": "Aquí salen los comandos que envíes.",
+            "noMatch": "Ningún comando coincide.",
+            "clearHistory": "Borrar historial",
+            "nothing": "Aún no hay nada que copiar.",
+            "keyName": "Nombre de la tecla",
+            "keyText": "Texto que escribe",
+            "keyLetter": "Una letra",
+            "withCtrl": "Con Ctrl",
+            "thenEnter": "Pulsar Intro después",
+            "noKeys": "Añade una tecla para lo que más escribes.",
+            "addKey": "Nueva",
+            "earlier": "Subir {name}",
+            "later": "Bajar {name}",
+            "edit": "Editar {name}",
+            "remove": "Quitar {name}",
+            "bottom": "Ir a la última línea"
         }
     },
     "storage": {

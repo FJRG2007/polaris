@@ -115,6 +115,10 @@ const db = {
 
 const told = { waiting: vi.fn(), stopped: vi.fn(), finished: vi.fn() };
 
+vi.mock("@/lib/polar/company/load", async (original) => ({
+    ...(await original<typeof import("@/lib/polar/company/load")>()),
+    companyPolicyFor: async () => (await import("@/lib/polar/company/rules")).UNRESTRICTED
+}));
 vi.mock("@/lib/polar/always-on/db", () => ({ alwaysOnDb: () => db }));
 vi.mock("@/lib/polar/always-on/notify", () => told);
 vi.mock("@/lib/polar/memory", () => ({ looksSecret: (text: string) => text.includes("sk-") }));
