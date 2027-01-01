@@ -2251,6 +2251,15 @@
             "loop": "Polar stopped because it kept repeating the same step.",
             "continue": "Continue"
         },
+        "ref": {
+            "issue": "Issue #{number}",
+            "pull": "Pull request #{number}",
+            "state": {
+                "open": "Open",
+                "closed": "Closed",
+                "merged": "Merged"
+            }
+        },
         "rewind": {
             "action": "Rewind files",
             "title": "Rewind to before this message?",

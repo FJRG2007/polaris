@@ -41,6 +41,7 @@ import {
     githubAppInstallationToken,
     githubAppInstallUrl,
     listOpenIssues,
+    readIssueRef,
     listRepoBranches,
     readIssue,
     repoDefaultBranch,
@@ -798,6 +799,21 @@ export async function polarCodeIssues(
     if (!reach) return null;
     const items = await listOpenIssues(reach.owner, reach.name, reach.token, query);
     return items ? { items } : null;
+}
+
+/** One issue or pull request of a repository the person connected, by number. */
+export async function polarCodeRef(
+    user: SessionUser,
+    repoFullName: string,
+    number: number
+): Promise<Awaited<ReturnType<typeof readIssueRef>>> {
+    if ((await accessOf(user)) !== "manage") return null;
+    const repo = await prisma.agentRepo.findFirst({
+        where: { repoFullName, ownerId: user.id, enabled: true },
+        select: { id: true }
+    });
+    const reach = repo ? await repoReach(user.id, repo.id) : null;
+    return reach ? readIssueRef(reach.owner, reach.name, number, reach.token) : null;
 }
 
 /**

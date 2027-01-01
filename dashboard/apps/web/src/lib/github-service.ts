@@ -2074,6 +2074,36 @@ export async function readIssue(
     }
 }
 
+/** The title and state of an issue or a pull request by its number, or null. */
+export async function readIssueRef(
+    owner: string,
+    repo: string,
+    number: number,
+    token: string | null
+): Promise<{ title: string; state: "open" | "closed" | "merged"; pull: boolean } | null> {
+    try {
+        const res = await fetch(`${repoPath(owner, repo)}/issues/${number}`, {
+            headers: optionalAuthHeaders(token),
+            cache: "no-store"
+        });
+        if (!res.ok) return null;
+        const row = (await res.json()) as {
+            title?: unknown;
+            state?: unknown;
+            pull_request?: { merged_at?: unknown };
+        };
+        if (typeof row.title !== "string") return null;
+        const closed = row.state === "closed" ? "closed" : "open";
+        return {
+            title: row.title.slice(0, 300),
+            state: row.pull_request?.merged_at ? "merged" : closed,
+            pull: Boolean(row.pull_request)
+        };
+    } catch {
+        return null;
+    }
+}
+
 /** The branch a repository's pull requests go to by default, or null. */
 export async function repoDefaultBranch(
     owner: string,

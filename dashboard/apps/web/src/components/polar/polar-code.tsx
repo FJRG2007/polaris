@@ -29,6 +29,7 @@ import { WaitingPrompts } from "@/components/polar/phone/waiting";
 import Link from "next/link";
 import { runAction } from "@/lib/run-action";
 import { splitHunks, type Hunk } from "@/lib/polar/hunks";
+import { RefPreview } from "@/components/polar/ref-preview";
 import { useRewindDialog } from "@/components/polar/rewind-dialog";
 import { linkRefs } from "@/lib/polar/ref-links";
 import { rewindCommand, rewindTurnId } from "@/lib/polar/code-rewind";
@@ -3705,7 +3706,9 @@ export function CodeMessage({
                 {from === "user" ? (
                     <p className="whitespace-pre-wrap">{words}</p>
                 ) : (
-                    <MessageResponse>{linkRefs(entry.text, actions.repo)}</MessageResponse>
+                    <RefPreview repo={actions.repo}>
+                        <MessageResponse>{linkRefs(entry.text, actions.repo)}</MessageResponse>
+                    </RefPreview>
                 )}
             </MessageContent>
             {toggle}

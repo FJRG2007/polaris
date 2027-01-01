@@ -2251,6 +2251,15 @@
             "loop": "Polar se detuvo porque repetía el mismo paso.",
             "continue": "Continuar"
         },
+        "ref": {
+            "issue": "Incidencia #{number}",
+            "pull": "Pull request #{number}",
+            "state": {
+                "open": "Abierta",
+                "closed": "Cerrada",
+                "merged": "Fusionada"
+            }
+        },
         "rewind": {
             "action": "Revertir",
             "title": "¿Volver a antes de este mensaje?",
