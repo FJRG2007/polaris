@@ -188,6 +188,7 @@ describe("what each row says", () => {
             "Open",
             "Test the connection",
             "Edit",
+            "Share...",
             "Remove"
         ]);
     });
@@ -310,9 +311,23 @@ describe("what can be done with one", () => {
             "Backups...",
             "Copy data to...",
             "Edit",
+            "Share...",
             "Remove"
         ]);
         expect(push).not.toHaveBeenCalled();
+    });
+
+    it("only opens and tests one somebody else shared", async () => {
+        CONNECTIONS.push(
+            connection({ id: "conn-lent", name: "Lent", origin: "shared", readOnly: true })
+        );
+        try {
+            await renderLoaded(EVERYTHING);
+            expect(within(rowOf("Lent")).getByText("Shared by")).not.toBeNull();
+            expect(optionsIn(await openMenu("Lent"))).toEqual(["Open", "Test the connection"]);
+        } finally {
+            CONNECTIONS.pop();
+        }
     });
 
     it("backs one up and says where to follow it", async () => {

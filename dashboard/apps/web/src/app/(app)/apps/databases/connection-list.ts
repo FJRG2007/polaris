@@ -92,7 +92,8 @@ export function enginesIn(
 const ENGLISH_HOMES: Record<ConnectionHome, string> = {
     polaris: "Polaris itself", // i18n-ignore fallback
     managed: "Run by Polaris", // i18n-ignore fallback
-    external: "External" // i18n-ignore fallback
+    external: "External", // i18n-ignore fallback
+    shared: "Shared by" // i18n-ignore fallback
 };
 
 export function filterConnections(
