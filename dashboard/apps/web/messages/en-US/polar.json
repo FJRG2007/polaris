@@ -5686,7 +5686,7 @@
         "splitRight": "Split to the right",
         "splitDown": "Split down",
         "moveRight": "Move to a pane on the right",
-        "moveDown": "Move to a pane below",
+        "moveDown": "Move down",
         "equalize": "Make panes equal",
         "merge": "Merge with the next pane",
         "resize": "Resize panes",
@@ -5700,7 +5700,8 @@
         "sort": {
             "recent": "Most recent",
             "attention": "Needs attention first",
-            "name": "By name"
+            "name": "By name",
+            "manual": "My order"
         },
         "state": {
             "working": "Working",
@@ -6001,7 +6002,11 @@
         "unmute": "Unmute notifications",
         "muted": "Notifications muted",
         "scrollBack": "Earlier tabs",
-        "scrollForward": "Later tabs"
+        "scrollForward": "Later tabs",
+        "moveUp": "Move up",
+        "hideAsleep": "Hide asleep",
+        "compact": "Compact cards",
+        "agentsFirst": "Agents above projects"
     },
     "planUsage": {
         "title": "Plan usage",

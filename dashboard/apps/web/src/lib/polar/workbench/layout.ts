@@ -10,6 +10,7 @@
  */
 
 import { z } from "zod";
+import { ORDER_MOST } from "./projects";
 import { commandSchema, QUICK_MAX } from "./quick-commands";
 
 /** The most tabs one layout keeps open. */
@@ -120,7 +121,11 @@ const rawLayoutSchema = z.object({
     /** Saved commands, for every task or one repository's. */
     commands: z.array(commandSchema).max(QUICK_MAX).optional(),
     /** Sessions that raise no notifications (`lib/agents/agent-notices`). */
-    muted: z.array(id).max(MAX_MUTED).optional()
+    muted: z.array(id).max(MAX_MUTED).optional(),
+    /** Sessions in the order the person placed them. */
+    order: z.array(id).max(ORDER_MOST).optional(),
+    /** The sidebar's agents section above its projects. */
+    agentsFirst: z.boolean().optional()
 });
 export type WorkbenchLayout = z.infer<typeof rawLayoutSchema>;
 
@@ -212,7 +217,9 @@ function settled(layout: WorkbenchLayout): WorkbenchLayout {
             ...emptyLayout(),
             closed: layout.closed,
             commands: layout.commands,
-            muted: layout.muted
+            muted: layout.muted,
+            order: layout.order,
+            agentsFirst: layout.agentsFirst
         };
         root = { type: "group", group: last.id };
     }

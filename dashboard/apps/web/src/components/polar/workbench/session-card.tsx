@@ -7,7 +7,7 @@
  */
 
 import * as ui from "@polaris/ui";
-import { createContext, useContext, useRef, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { sendAction } from "@/lib/poll-fetch";
 import { agentCliById } from "@polaris/core";
 import { AgentLogo } from "@/components/logos";
@@ -24,8 +24,11 @@ import { HoverInfo } from "./hover-info";
 import { sessionDetails } from "./session-info";
 import { SessionActivityLines } from "@/components/polar/workbench/activity";
 import { SessionDrag, SIDE_ACTION, type OpenFromList } from "@/components/polar/workbench/side";
+import { SidebarKept } from "./sidebar-kept";
 import {
     Archive,
+    ArrowDown,
+    ArrowUp,
     Bell,
     BellOff,
     Columns2,
@@ -45,12 +48,6 @@ import {
     Trash2
 } from "lucide-react";
 
-/** The sessions whose notifications are off, and the way to change that. */
-export const SessionMutes = createContext<{
-    readonly muted: ReadonlySet<string>;
-    readonly set: (sessionId: string, on: boolean) => void;
-} | null>(null);
-
 /** What a card's menu does besides opening and renaming. */
 export interface SessionActions {
     readonly pin: (row: PolarCodeRow, pinned: boolean) => void;
@@ -59,6 +56,8 @@ export interface SessionActions {
     readonly stop: (row: PolarCodeRow) => void;
     readonly archive: (row: PolarCodeRow) => void;
     readonly remove: (row: PolarCodeRow) => void;
+    /** Places it a step up or down; absent where it cannot be placed. */
+    readonly move?: (row: PolarCodeRow, way: -1 | 1) => void;
 }
 
 export function SessionCard({
@@ -75,7 +74,8 @@ export function SessionCard({
     onOpen,
     onRename,
     onRenamed,
-    actions
+    actions,
+    compact
 }: {
     row: PolarCodeRow;
     /** What it is doing, while it runs. */
@@ -95,11 +95,13 @@ export function SessionCard({
     onRename: () => void;
     onRenamed: (title: string | null) => void;
     actions: SessionActions;
+    /** The title's line alone. */
+    compact?: boolean;
 }) {
     const t = useTranslations("polar");
     const state = sessionTabState(row.state, unread, row.asleep);
-    const mutes = useContext(SessionMutes);
-    const muted = mutes?.muted.has(row.id) ?? false;
+    const kept = useContext(SidebarKept);
+    const muted = kept?.muted.has(row.id) ?? false;
     const busy = state === "working" || state === "asking";
     const target: TabTarget = { kind: "session", sessionId: row.id };
     const agent = row.cli ? (agentCliById(row.cli)?.label ?? row.cli) : null;
@@ -164,8 +166,20 @@ export function SessionCard({
                 <Link2 />
                 {t("bench.copyLink")}
             </Item>
-            {mutes ? (
-                <Item onSelect={() => mutes.set(row.id, !muted)}>
+            {actions.move ? (
+                <>
+                    <Item onSelect={() => actions.move!(row, -1)}>
+                        <ArrowUp />
+                        {t("bench.moveUp")}
+                    </Item>
+                    <Item onSelect={() => actions.move!(row, 1)}>
+                        <ArrowDown />
+                        {t("bench.moveDown")}
+                    </Item>
+                </>
+            ) : null}
+            {kept ? (
+                <Item onSelect={() => kept.setMuted(row.id, !muted)}>
                     {muted ? <Bell /> : <BellOff />}
                     {t(muted ? "bench.unmute" : "bench.mute")}
                 </Item>
@@ -317,7 +331,12 @@ export function SessionCard({
                             </ui.DropdownMenu>
                         </span>
                     </div>
-                    <div className="flex h-4 min-w-0 items-center gap-1.5 text-[0.6875rem] text-muted-foreground">
+                    <div
+                        className={ui.cn(
+                            "flex h-4 min-w-0 items-center gap-1.5 text-[0.6875rem] text-muted-foreground",
+                            compact && "hidden"
+                        )}
+                    >
                         {row.cli && agent ? (
                             <span className="flex shrink-0 items-center" title={agent}>
                                 <AgentLogo id={row.cli} label={agent} className="size-3.5" />
@@ -354,7 +373,7 @@ export function SessionCard({
                             </a>
                         ) : null}
                     </div>
-                    {activity ? <SessionActivityLines activity={activity} /> : null}
+                    {activity && !compact ? <SessionActivityLines activity={activity} /> : null}
                 </HoverInfo>
             </ui.ContextMenuTrigger>
             <ui.ContextMenuContent onCloseAutoFocus={afterMenu}>

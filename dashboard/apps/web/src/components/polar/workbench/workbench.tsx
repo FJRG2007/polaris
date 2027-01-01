@@ -39,7 +39,7 @@ import { REPLY_PARAM } from "@/lib/notifications/view-subject";
 import { PolarThreads } from "@/components/polar/polar-threads";
 import { type OpenFromList, SessionDrag } from "./side";
 import { ProjectTree } from "./project-tree";
-import { SessionMutes } from "./session-card";
+import { SidebarKept } from "./sidebar-kept";
 import { BenchAgents } from "@/components/polar/agents-bench/bench-agents";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { DOCK_VIEWS, WorkbenchDock, type DockView } from "./dock";
@@ -84,6 +84,7 @@ import {
 
 const DEVICE_COMMANDS_KEY = "polar-quick-commands";
 const NO_COMMANDS: readonly QuickCommand[] = [];
+const NO_ORDER: readonly string[] = [];
 const DOCK_KEY = "polar.bench.dock";
 const DOCK_WIDTH_KEY = "polar.bench.dockWidth";
 const SIDE_WIDTH_KEY = "polar.bench.sideWidth";
@@ -151,13 +152,19 @@ export function PolarWorkbench({
     const keyboard = useKeyboardInset();
     const [layout, setLayout] = useLayout(userId, first, saves);
     const { change, unsaved, leaving, settle } = useUnsavedGuard(layout, setLayout);
-    const mutes = useMemo(
+    const sidebarKept = useMemo(
         () => ({
             muted: new Set(layout.muted),
-            set: (sessionId: string, on: boolean) =>
-                change((now) => bench.setMuted(now, sessionId, on))
+            setMuted: (sessionId: string, on: boolean) =>
+                change((now) => bench.setMuted(now, sessionId, on)),
+            order: layout.order ?? NO_ORDER,
+            setOrder: (order: readonly string[]) =>
+                change((now) => ({ ...now, order: [...order] })),
+            agentsFirst: layout.agentsFirst ?? false,
+            setAgentsFirst: (agentsFirst: boolean) =>
+                change((now) => ({ ...now, agentsFirst }))
         }),
-        [layout.muted, change]
+        [layout.muted, layout.order, layout.agentsFirst, change]
     );
     // Commands saved on this device before they were kept with the layout.
     useEffect(() => {
@@ -553,9 +560,10 @@ export function PolarWorkbench({
             bench={{
                 steps: <StepButtons {...steps} />,
                 repos: code.access !== null && code.access !== "none",
-                projects: (slot) => (
-                    <>
+                projects: (slot) => {
+                    const projects = (
                         <ProjectTree
+                            key="projects"
                             history={code.access === "none" ? null : shared}
                             slot={slot}
                             canManage={codeOpen}
@@ -566,7 +574,10 @@ export function PolarWorkbench({
                             onNew={(repo) => startNew("code", null, repo)}
                             onUnread={markUnread}
                         />
+                    );
+                    const agents = (
                         <BenchAgents
+                            key="agents"
                             current={
                                 focusedTab?.target.kind === "agent"
                                     ? focusedTab.target.agentId
@@ -574,8 +585,9 @@ export function PolarWorkbench({
                             }
                             onOpen={fromList}
                         />
-                    </>
-                )
+                    );
+                    return layout.agentsFirst ? [agents, projects] : [projects, agents];
+                }
             }}
         />
     );
@@ -822,13 +834,13 @@ export function PolarWorkbench({
                             className="flex min-h-0 shrink-0 flex-col bg-muted"
                         >
                             <SessionDrag.Provider value={wide ? sessionDrag : null}>
-                                <SessionMutes.Provider value={mutes}>
+                                <SidebarKept.Provider value={sidebarKept}>
                                     {list({
                                         label: t("history.hide"),
                                         icon: PanelLeftClose,
                                         onClick: () => showSide(false)
                                     })}
-                                </SessionMutes.Provider>
+                                </SidebarKept.Provider>
                             </SessionDrag.Provider>
                         </aside>
                         <ui.ResizeHandle

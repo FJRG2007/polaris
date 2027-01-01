@@ -5686,7 +5686,7 @@
         "splitRight": "Dividir a la derecha",
         "splitDown": "Dividir abajo",
         "moveRight": "Mover a un panel derecho",
-        "moveDown": "Mover a un panel inferior",
+        "moveDown": "Bajar",
         "equalize": "Igualar paneles",
         "merge": "Unir con el siguiente",
         "resize": "Ajustar paneles",
@@ -5700,7 +5700,8 @@
         "sort": {
             "recent": "Más recientes",
             "attention": "Pendientes de ti",
-            "name": "Por nombre"
+            "name": "Por nombre",
+            "manual": "Mi orden"
         },
         "state": {
             "working": "En curso",
@@ -6001,7 +6002,11 @@
         "unmute": "Reactivar avisos",
         "muted": "Avisos silenciados",
         "scrollBack": "Pestañas anteriores",
-        "scrollForward": "Pestañas siguientes"
+        "scrollForward": "Pestañas siguientes",
+        "moveUp": "Subir",
+        "hideAsleep": "Ocultar dormidas",
+        "compact": "Tarjetas compactas",
+        "agentsFirst": "Agentes sobre proyectos"
     },
     "planUsage": {
         "title": "Uso del plan",
