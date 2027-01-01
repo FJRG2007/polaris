@@ -24,6 +24,7 @@ import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 import * as store from "@/lib/connections/store";
 import { createTask } from "@/lib/tasks/task-service";
+import * as modelKeys from "@/lib/agents/model-keys";
 import * as repos from "@/lib/agents/reachable-repos";
 import { createSpace } from "@/lib/tasks/space-service";
 import { connectGithubApp } from "@/lib/github-service";
@@ -121,6 +122,16 @@ async function hurry(): Promise<void> {
             });
         }
     }
+}
+
+/** Gemini CLI signs in with a Google AI key; an earlier file may have left one. */
+async function googleKey(): Promise<void> {
+    await modelKeys.createModelKey(modelKeys.INSTANCE, {
+        provider: "google-ai",
+        name: "Night google-ai key",
+        secret: "e2e-key--google-ai--x",
+        config: {}
+    });
 }
 
 let browser: Browser;
@@ -414,9 +425,12 @@ describe("a task nobody watches", () => {
 
     it.each([
         ["codex", null],
-        ["polaris-native", "enigma/e2e-model"]
+        ["polaris-native", "enigma/e2e-model"],
+        ["opencode", "enigma/e2e-model"],
+        ["gemini", null]
     ])("N23: %s does the whole task alone too", { timeout: 15 * MINUTE }, async (agent, model) => {
-        const name = agent === "codex" ? "N23C" : "N23P";
+        const name = { codex: "N23C", opencode: "N23O", gemini: "N23G" }[agent as string] ?? "N23P";
+        if (agent === "gemini") await googleKey();
         const id = await s.startSession(`NIGHT-${name}: add a line to README.md and commit it.`, agent, model, {
             repo: REPO,
             finish: "merge"

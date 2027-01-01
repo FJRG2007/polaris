@@ -58,5 +58,7 @@ async function answersHola(agent: string, model: string | null): Promise<void> {
 describe("every engine answers hola", () => {
     it("Codex, on an OpenAI key", () => answersHola("codex", null));
 
+    it("OpenCode, on the deployment's model endpoint", () => answersHola("opencode", "enigma/e2e-model"));
+
     it("Polaris's own agent, on the deployment's model endpoint", () => answersHola("polaris-native", "enigma/e2e-model"));
 });

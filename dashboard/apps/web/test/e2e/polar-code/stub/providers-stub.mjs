@@ -18,6 +18,7 @@
  */
 
 import { speechAnswer } from "./speech.mjs";
+import { nightAnswer } from "./gemini-night.mjs";
 import { edits, imageAnswer } from "./images.mjs";
 import { crc32 } from "node:zlib";
 import { createServer } from "node:http";
@@ -287,6 +288,16 @@ function responses(res, body, plan) {
     res.end();
 }
 
+/** One whole part as the answer, streamed or not as the path asks. */
+function geminiPart(res, part, path) {
+    const usageMetadata = { promptTokenCount: USAGE.prompt, candidatesTokenCount: USAGE.completion, totalTokenCount: USAGE.prompt + USAGE.completion };
+    const answer = { candidates: [{ index: 0, content: { role: "model", parts: [part] }, finishReason: "STOP" }], usageMetadata };
+    if (!path.endsWith(":streamGenerateContent")) return json(res, 200, answer);
+    open(res);
+    sse(res, answer);
+    res.end();
+}
+
 function gemini(res, plan, path) {
     const usageMetadata = { promptTokenCount: USAGE.prompt, candidatesTokenCount: USAGE.completion, totalTokenCount: USAGE.prompt + USAGE.completion };
     const candidate = (part, finishReason) => ({
@@ -424,6 +435,17 @@ createServer(async (req, res) => {
         if (script === "IMAGE" && !raw.includes(PIXEL)) refuse("the image did not arrive");
         // Structured output is only answered when the schema arrived.
         if (script === "SCHEMA" && !raw.includes(WEATHER_SCHEMA_MARK)) refuse("the response schema did not arrive");
+        // Gemini CLI left alone with a task: the night scripts of the model stub.
+        if (wire === "gemini" && raw.includes("NIGHT-")) {
+            const { status, part } = await nightAnswer(body);
+            if (status === 429) {
+                const wait = { "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "2s" };
+                const error = { code: 429, message: "Scripted night failure", status: "RESOURCE_EXHAUSTED", details: [wait] };
+                return json(res, 429, { error });
+            }
+            if (status) return json(res, status, { error: { code: status, message: "Scripted night failure", status: "INTERNAL" } });
+            return geminiPart(res, part, path);
+        }
         const called = script === "TOOL" && !raw.includes("RESULT-7c");
         const plan = {
             host,
