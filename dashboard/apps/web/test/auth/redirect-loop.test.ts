@@ -5,9 +5,16 @@
  */
 
 import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import { NextRequest } from "next/server";
 import { describe, expect, it, vi } from "vitest";
-import { LOOP_HOPS, LOOP_PATH_VISITS, TRAIL_COOKIE, followHop } from "@/lib/redirect-loop";
+import {
+    LOOP_HOPS,
+    LOOP_PATH_VISITS,
+    TRAIL_CLEAR_SCRIPT,
+    TRAIL_COOKIE,
+    followHop
+} from "@/lib/redirect-loop";
 
 const { middleware } = await import("@/middleware");
 
@@ -97,6 +104,26 @@ describe("the redirect loop breaker", () => {
         const first = followHop(undefined, "/a", 0);
         const second = followHop(first.cookie, "/a", 60_000);
         expect(followHop(second.cookie, "/a", 120_000).loop).toBe(false);
+    });
+});
+
+describe("a screen whose scripts never ran", () => {
+    it("still forgets its hops once it has been shown, so reloading it is no loop", () => {
+        let cleared = "";
+        let onLoad = () => {};
+        runInNewContext(TRAIL_CLEAR_SCRIPT, {
+            addEventListener: (_type: string, listener: () => void) => (onLoad = listener),
+            setTimeout: (run: () => void) => run(),
+            document: {
+                set cookie(value: string) {
+                    cleared = value;
+                }
+            }
+        });
+        expect(cleared).toBe("");
+        onLoad();
+        expect(cleared).toContain(`${TRAIL_COOKIE}=; `);
+        expect(cleared).toContain("Max-Age=0");
     });
 });
 

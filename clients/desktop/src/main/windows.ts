@@ -24,6 +24,7 @@ import { textSize } from "./settings";
 import { markSeason } from "./app-icon";
 import { createPresenter, launchedByInstaller } from "./window-front";
 import { hideFromSharing } from "./screen-share";
+import { watchPageRender } from "./page-render";
 import { CHANNELS, SEASON_ARGUMENT, TEXT_SIZE_ARGUMENT, VERSION_ARGUMENT } from "@/shared/bridge";
 import { defaultTitleBarColors, foreignPageCss, overlayHeight, tripBackScript } from "@/shared/title-bar";
 import { isSoftwareCompositing, SOFTWARE_COMPOSITING_ARGUMENT } from "@/shared/compositing";
@@ -267,6 +268,7 @@ function contain(contents: WebContents, server: () => string | null, overlay: bo
         const chrome = origin ? popupChrome(url, origin) : "native";
         register(child.webContents, chrome === "overlay" ? "polaris" : "page");
         contain(child.webContents, server, chrome === "overlay" && process.platform !== "darwin");
+        if (chrome === "overlay") watchPageRender(child.webContents, server);
     });
 }
 
@@ -299,6 +301,7 @@ export function openPolarisWindow(
     );
     register(window.webContents, "polaris");
     contain(window.webContents, server, process.platform !== "darwin");
+    watchPageRender(window.webContents, server);
     // Whether anybody can see it, for the page's decorative animations: the
     // page cannot read it itself while background throttling is off.
     const tellShown = (shown: boolean) => {
