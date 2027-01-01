@@ -823,7 +823,8 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // server takes llama.cpp the next time it loads a model, and Ollama
         // only while nothing is loaded.
         everyMs: 24 * HOUR,
-        leaseMs: 10 * MINUTE,
+        // Longer than the gap between passes, as every lease here is.
+        leaseMs: 25 * HOUR,
         run: async () => {
             const llama = await import("@/lib/polar/local-models/engine-service");
             const found = await llama.checkEngineReleases();
