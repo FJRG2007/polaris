@@ -2246,7 +2246,9 @@
             "reject": "Rechazar",
             "keepAll": "Todos",
             "rejectAll": "Ninguno",
-            "apply": "Aplicar aceptados"
+            "apply": "Aplicar aceptados",
+            "fromChild": "De la sesión que inició: {title}",
+            "openChild": "Abrirla"
         },
         "stopped": {
             "steps": "Polar se detuvo en su límite de pasos por turno.",

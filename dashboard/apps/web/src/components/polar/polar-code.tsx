@@ -212,6 +212,7 @@ import {
 import { githubRepoOf } from "@/lib/agents/repo-ref";
 import type { PendingPermission } from "@/lib/agents/session-permissions";
 import { CodeAskCard, CodeTodos } from "@/components/polar/polar-code-asks";
+import { sessionPath } from "@/components/polar/session-lifecycle/session-details";
 import { useReveal } from "@/components/polar/secret-reveal";
 import { MASK_MARK, maskEntry, maskHunks } from "@/lib/polar/secret-mask";
 import { scrubOutput } from "@/lib/polar/live/shape";
@@ -2917,6 +2918,31 @@ function CodeThread({
                     onAnswered={read}
                 />
             ) : null}
+            {(thread.childAsks ?? []).map(({ sessionId: child, title, permission }) => (
+                <div key={permission.id} className="flex min-w-0 flex-col gap-1">
+                    <p className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                        <span className="min-w-0 truncate">
+                            {t("code.permission.fromChild", { title })}
+                        </span>
+                        <Link
+                            href={sessionPath(child)}
+                            className="shrink-0 py-1 underline underline-offset-2 hover:text-foreground"
+                        >
+                            {t("code.permission.openChild")}
+                        </Link>
+                    </p>
+                    {permission.ask ? (
+                        <CodeAskCard
+                            requestId={permission.id}
+                            ask={permission.ask}
+                            onAnswered={read}
+                            numberKeys={false}
+                        />
+                    ) : (
+                        <CodePermission asked={permission} canReveal onAnswered={read} />
+                    )}
+                </div>
+            ))}
             {showContext ? (
                 <CodeContextCard
                     context={thread.context ?? null}

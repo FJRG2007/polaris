@@ -146,11 +146,13 @@ function useNumberKeys(count: number, onPick: (index: number) => void, enabled: 
 export function CodeAsk({
     requestId,
     questions,
-    onAnswered
+    onAnswered,
+    numberKeys
 }: {
     requestId: string;
     questions: readonly AskQuestion[];
     onAnswered: () => void;
+    numberKeys?: boolean;
 }) {
     const t = useTranslations("polar");
     const { error, busy, send } = useAnswer(requestId, onAnswered);
@@ -162,6 +164,7 @@ export function CodeAsk({
             error={error}
             onAnswer={(answers) => send("allow", { answers })}
             onSkip={() => send("deny", {})}
+            numberKeys={numberKeys}
         />
     );
 }
@@ -176,7 +179,8 @@ export function AskCard({
     busy,
     error,
     onAnswer,
-    onSkip
+    onSkip,
+    numberKeys = true
 }: {
     title: string;
     questions: readonly AskQuestion[];
@@ -184,6 +188,7 @@ export function AskCard({
     error: string | null;
     onAnswer: (answers: Record<string, string>) => void;
     onSkip: () => void;
+    numberKeys?: boolean;
 }) {
     const t = useTranslations("polar");
     const [index, setIndex] = useState(0);
@@ -221,7 +226,7 @@ export function AskCard({
         if (last) submit(next);
         else setIndex(index + 1);
     };
-    useNumberKeys(question.options.length, pick, !busy);
+    useNumberKeys(question.options.length, pick, !busy && numberKeys);
 
     return (
         <section aria-label={title} className={CARD}>
@@ -404,15 +409,24 @@ export function CodePlan({
 export function CodeAskCard({
     requestId,
     ask,
-    onAnswered
+    onAnswered,
+    numberKeys
 }: {
     requestId: string;
     ask: SessionAsk;
     onAnswered: () => void;
+    /** Off for a card that is not the screen's own question, so a number pressed
+     *  answers only one. */
+    numberKeys?: boolean;
 }) {
     return ask.kind === "plan" ? (
         <CodePlan requestId={requestId} plan={ask.plan} onAnswered={onAnswered} />
     ) : (
-        <CodeAsk requestId={requestId} questions={ask.questions} onAnswered={onAnswered} />
+        <CodeAsk
+            requestId={requestId}
+            questions={ask.questions}
+            onAnswered={onAnswered}
+            numberKeys={numberKeys}
+        />
     );
 }

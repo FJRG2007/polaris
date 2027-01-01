@@ -2246,7 +2246,9 @@
             "reject": "Reject",
             "keepAll": "Keep all",
             "rejectAll": "Reject all",
-            "apply": "Apply kept changes"
+            "apply": "Apply kept changes",
+            "fromChild": "From the session it started: {title}",
+            "openChild": "Open it"
         },
         "stopped": {
             "steps": "Polar stopped at its step limit for one turn.",
