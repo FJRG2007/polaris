@@ -837,7 +837,7 @@
         "picked": "{count, plural, one {# elegido} other {# elegidos}}",
         "all": "Elegir todo",
         "clear": "Borrar la selección",
-        "mute": "Silenciar",
+        "mute": "Callar",
         "unmute": "Activar",
         "delete": "Borrar",
         "cancel": "Cancelar",
