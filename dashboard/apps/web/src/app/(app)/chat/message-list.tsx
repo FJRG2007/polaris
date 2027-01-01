@@ -1186,6 +1186,29 @@ const Message = memo(function Message({
     );
     const [moderationShown, setModerationShown] = useState(false);
 
+    // A sealed row with nothing opened yet is never an empty bubble (BUG-0103, BUG-0126): still opening or
+    // waiting for its key it reads as WhatsApp's "Waiting for this message"; tried and not opened, it says so.
+    // On a device without the account's chat key it says that instead (BUG-0232): no wait would ever open it there.
+    const sealedShell = sealedRowShell(
+        message,
+        openedContent(message.id, message.sealedEditedAt),
+        sealedChatActive(),
+        keyMissingHere,
+        stuckHere,
+        !sealedCryptoAvailable()
+    );
+    // A row that opens in a moment never flashes a placeholder; one that did not open is said at once.
+    const waitingForKey = useSyncExternalStore(
+        onSealedWaiting,
+        () => sealedWaitingHere(message.id, message.sealedEditedAt),
+        () => false
+    );
+    const sealedSettled =
+        sealedShell === "insecure" ||
+        message.sealedUnopened === true ||
+        openedContent(message.id, message.sealedEditedAt) === null;
+    const sealedSlow = useAfter(sealedShell !== null && !sealedSettled);
+
     // Something Polaris said rather than somebody: joined, left, was added, a
     // call ended. Drawn in the same row as a message - the hover, the bar, the
     // menu, reactions and replies - the way Discord draws these, but as one
@@ -1287,28 +1310,6 @@ const Message = memo(function Message({
             <WaitingClock className="size-3" />
         </span>
     );
-    // A sealed row with nothing opened yet is never an empty bubble (BUG-0103, BUG-0126): still opening or
-    // waiting for its key it reads as WhatsApp's "Waiting for this message"; tried and not opened, it says so.
-    // On a device without the account's chat key it says that instead (BUG-0232): no wait would ever open it there.
-    const sealedShell = sealedRowShell(
-        message,
-        openedContent(message.id, message.sealedEditedAt),
-        sealedChatActive(),
-        keyMissingHere,
-        stuckHere,
-        !sealedCryptoAvailable()
-    );
-    // A row that opens in a moment never flashes a placeholder; one that did not open is said at once.
-    const waitingForKey = useSyncExternalStore(
-        onSealedWaiting,
-        () => sealedWaitingHere(message.id, message.sealedEditedAt),
-        () => false
-    );
-    const sealedSettled =
-        sealedShell === "insecure" ||
-        message.sealedUnopened === true ||
-        openedContent(message.id, message.sealedEditedAt) === null;
-    const sealedSlow = useAfter(sealedShell !== null && !sealedSettled);
     const sealedWords = {
         waiting: "messageList.sealedWaiting",
         unopened: "messageList.sealedUnopened",
