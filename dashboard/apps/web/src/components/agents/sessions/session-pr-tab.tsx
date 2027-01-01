@@ -61,6 +61,7 @@ import {
     changeSessionPullAction,
     claimSessionPullAction,
     replySessionPullAction,
+    resolveSessionThreadAction,
     sessionPullTabAction,
     unlinkSessionPullAction,
     type SessionPullTabView
@@ -181,6 +182,17 @@ export function SessionPullTab({
         setNote(null);
         rememberView(session.id, null);
         router.refresh();
+    };
+
+    /** Null when it went through; the thread is read again either way. */
+    const resolve = async (threadId: string, resolved: boolean): Promise<string | null> => {
+        const result = await runAction(
+            () => resolveSessionThreadAction({ sessionId: session.id, threadId, resolved }),
+            () => undefined
+        );
+        const failure = !result ? t("session.pr.errors.invalid") : (result.error ?? null);
+        if (!failure) await load(true);
+        return failure;
     };
 
     /** Posts a reply, shown at once. Null when it went through, else the
@@ -413,6 +425,7 @@ export function SessionPullTab({
                                             (entry.kind === "thread" ? entry.id : "-")
                                     )}
                                     send={send}
+                                    resolve={resolve}
                                 />
                             </li>
                         ))}
@@ -628,16 +641,20 @@ function Entry({
     entry,
     canReply,
     pending,
-    send
+    send,
+    resolve
 }: {
     entry: timelines.TimelineEntry;
     canReply: boolean;
     pending: PendingReply[];
     send: (body: string, threadId: string | null) => Promise<string | null>;
+    resolve: (threadId: string, resolved: boolean) => Promise<string | null>;
 }) {
     const t = useTranslations("agents");
     const format = useDisplayFormat();
     const [replying, setReplying] = useState(false);
+    const [resolving, setResolving] = useState(false);
+    const [resolveError, setResolveError] = useState<string | null>(null);
 
     if (entry.kind === "commit") {
         return (
@@ -720,8 +737,36 @@ function Entry({
                             }}
                         />
                     ) : (
-                        <ReplyButton onClick={() => setReplying(true)} />
+                        <div className="flex flex-wrap items-center gap-2">
+                            <ReplyButton onClick={() => setReplying(true)} />
+                            <Button
+                                size="sm"
+                                variant="ghost"
+                                className={TOUCH_TARGET}
+                                disabled={resolving}
+                                onClick={() => {
+                                    setResolving(true);
+                                    setResolveError(null);
+                                    void resolve(entry.id, !entry.resolved).then((failure) => {
+                                        setResolving(false);
+                                        setResolveError(failure);
+                                    });
+                                }}
+                            >
+                                {resolving ? (
+                                    <Loader2 className="size-4 shrink-0 animate-spin" />
+                                ) : (
+                                    <CheckCircle2 className="size-4 shrink-0" />
+                                )}
+                                {t(entry.resolved ? "session.pr.unresolve" : "session.pr.resolve")}
+                            </Button>
+                        </div>
                     )
+                ) : null}
+                {resolveError ? (
+                    <p role="alert" className="text-sm text-danger">
+                        {resolveError}
+                    </p>
                 ) : null}
             </div>
         );

@@ -2169,6 +2169,32 @@ export async function unlinkSessionPullAction(input: unknown): Promise<{ error?:
     return {};
 }
 
+const resolveInputSchema = z
+    .object({
+        sessionId: sessionIdSchema,
+        threadId: z.string().regex(/^[A-Za-z0-9_=-]{1,200}$/),
+        resolved: z.boolean()
+    })
+    .strict();
+
+/** Marks a review thread resolved, or opens it again. */
+export async function resolveSessionThreadAction(input: unknown): Promise<{ error?: string }> {
+    const user = await requirePermission("agents.manage");
+    const t = await getTranslations("agents");
+    const parsed = resolveInputSchema.safeParse(input);
+    if (!parsed.success) return { error: t("session.pr.errors.invalid") };
+    const session = await sessions.getSession(parsed.data.sessionId, user.id);
+    if (!session) return { error: t("sessions.errors.gone") };
+    const result = await review.resolveOnSessionPull(session, user.id, parsed.data);
+    if (result.ok) return {};
+    if (result.reason === "noPull") return { error: t("session.checks.noPull") };
+    if (result.reason === "noAuth") return { error: t("session.ship.refusals.noAuth") };
+    const said = result.message
+        ? ` ${t("session.merge.githubSaid", { message: result.message })}`
+        : "";
+    return { error: `${t(`session.pr.resolveErrors.${result.reason}`)}${said}` };
+}
+
 const claimInputSchema = z
     .object({
         sessionId: sessionIdSchema,

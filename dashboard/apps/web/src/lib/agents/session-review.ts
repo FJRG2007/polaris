@@ -753,6 +753,28 @@ export type ReplyResult =
  * pull request's own timeline has it, so an id from anywhere else is refused
  * here rather than posted wherever the token reaches.
  */
+export async function resolveOnSessionPull(
+    session: Pick<SessionView, "id" | "repoFullName" | "pullRequest">,
+    userId: string,
+    input: { threadId: string; resolved: boolean }
+): Promise<ReplyResult> {
+    if (!session.pullRequest || !session.repoFullName) return { ok: false, reason: "noPull" };
+    const [owner] = session.repoFullName.split("/") as [string, string];
+    const token = await pullRequestToken(userId, owner);
+    if (!token) return { ok: false, reason: "noAuth" };
+    // Only a thread this session's own timeline has, as with a reply.
+    const answer = await sessionPullTimeline(session, userId);
+    const known =
+        answer.kind === "timeline" &&
+        answer.timeline.entries.some(
+            (entry) => entry.kind === "thread" && entry.id === input.threadId
+        );
+    if (!known) return { ok: false, reason: "unknownThread" };
+    const result = await timelines.setThreadResolved(input.threadId, input.resolved, token);
+    timelines.forgetTimeline(session.id);
+    return result;
+}
+
 export async function replyOnSessionPull(
     session: Pick<SessionView, "id" | "repoFullName" | "pullRequest">,
     userId: string,

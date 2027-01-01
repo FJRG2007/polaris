@@ -707,6 +707,14 @@
             "unlink": {
                 "open": "Unlink",
                 "what": "Pull request #{number} stays as it is on GitHub. This session stops following it."
+            },
+            "resolve": "Resolve",
+            "unresolve": "Reopen thread",
+            "resolveErrors": {
+                "unknownThread": "That thread is no longer on this pull request. Read it again.",
+                "notAllowed": "GitHub does not let you resolve threads on this repository.",
+                "limited": "GitHub's rate limit was reached. Try again in a few minutes.",
+                "failed": "GitHub did not change the thread. Try again."
             }
         },
         "reviewer": {

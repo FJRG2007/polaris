@@ -707,6 +707,14 @@
             "unlink": {
                 "open": "Desvincular",
                 "what": "La pull request #{number} sigue igual en GitHub. Esta sesión deja de seguirla."
+            },
+            "resolve": "Resolver",
+            "unresolve": "Reabrir hilo",
+            "resolveErrors": {
+                "unknownThread": "Ese hilo ya no está en esta pull request. Vuelve a leerla.",
+                "notAllowed": "GitHub no te deja resolver hilos en este repositorio.",
+                "limited": "Se alcanzó el límite de GitHub. Inténtalo en unos minutos.",
+                "failed": "GitHub no cambió el hilo. Inténtalo de nuevo."
             }
         },
         "reviewer": {
