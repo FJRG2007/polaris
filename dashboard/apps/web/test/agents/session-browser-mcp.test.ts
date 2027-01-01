@@ -133,7 +133,17 @@ describe("stream listener", () => {
         controller.abort();
         expect(first).toEqual({
             kind: protocol.KIND_STATE,
-            state: { status: "failed", url: "", title: "", agentDriving: false }
+            state: {
+                status: "failed",
+                url: "",
+                title: "",
+                agentDriving: false,
+                revision: protocol.BROWSER_REVISION,
+                tabs: [],
+                dialog: null,
+                chooser: null,
+                downloads: []
+            }
         });
     });
 

@@ -102,7 +102,7 @@ function framePacket(jpeg, width, height) {
 }
 function publishState(patch) {
     Object.assign(state, patch, { agentDriving: driving > 0,
-        tabs: [...pages.values()].map((p) => ({ id: p.id, title: p.title.slice(0, 200), url: p.url, active: p === browser })) });
+        tabs: [...pages.values()].slice(0, TABS_MAX).map((p) => ({ id: p.id, title: p.title.slice(0, 200), url: p.url, active: p === browser })) });
     const out = statePacket();
     for (const viewer of viewers) viewer.res.write(out);
 }
@@ -393,7 +393,7 @@ async function launch() {
 }
 async function ensureBrowser() {
     if (browser) return browser;
-    if (engine) return openPage();
+    if (engine && !starting) return openPage();
     if (!starting) starting = launch().catch((error) => { publishState({ status: "failed" }); throw error; }).finally(() => { starting = null; });
     return starting;
 }

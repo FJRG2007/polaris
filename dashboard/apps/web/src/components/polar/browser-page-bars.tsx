@@ -21,7 +21,7 @@ export function BrowserTabs({
     onSelect,
     onClose
 }: {
-    tabs: BrowserState["tabs"];
+    tabs: NonNullable<BrowserState["tabs"]>;
     disabled: boolean;
     full: boolean;
     onNew: () => void;
@@ -126,7 +126,7 @@ export function BrowserDownloads({
     downloads,
     href
 }: {
-    downloads: BrowserState["downloads"];
+    downloads: NonNullable<BrowserState["downloads"]>;
     href: (id: string) => string;
 }) {
     const t = useTranslations("polar");

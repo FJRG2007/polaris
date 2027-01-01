@@ -371,7 +371,7 @@ export const browserStateSchema = z.object({
     title: z.string().max(512).default(""),
     /** An agent tool is driving it, so the person's input waits. */
     agentDriving: z.boolean().default(false),
-    revision: z.number().int().default(1),
+    revision: z.number().int().optional(),
     tabs: z
         .array(
             z.object({
@@ -382,7 +382,7 @@ export const browserStateSchema = z.object({
             })
         )
         .max(TABS_MAX)
-        .default([]),
+        .optional(),
     /** A page's alert, confirm or prompt waiting for an answer. */
     dialog: z
         .object({
@@ -391,9 +391,9 @@ export const browserStateSchema = z.object({
             prompt: z.string().max(2000).default("")
         })
         .nullable()
-        .default(null),
+        .optional(),
     /** A file field waiting for files. */
-    chooser: z.object({ multiple: z.boolean() }).nullable().default(null),
+    chooser: z.object({ multiple: z.boolean() }).nullable().optional(),
     downloads: z
         .array(
             z.object({
@@ -405,7 +405,7 @@ export const browserStateSchema = z.object({
             })
         )
         .max(10)
-        .default([])
+        .optional()
 });
 
 export const browserLogSchema = z.object({

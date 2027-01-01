@@ -283,9 +283,9 @@ export function BrowserPane({
             {chooser}
             {extended && state.status === "ready" ? (
                 <bars.BrowserTabs
-                    tabs={state.tabs}
+                    tabs={state.tabs ?? []}
                     disabled={!usable}
-                    full={state.tabs.length >= protocol.TABS_MAX}
+                    full={(state.tabs?.length ?? 0) >= protocol.TABS_MAX}
                     onNew={() => {
                         void send({ kind: "tab", action: "new" });
                         setAddress("");
@@ -458,7 +458,7 @@ export function BrowserPane({
                 </div>
             ) : null}
             <bars.BrowserDownloads
-                downloads={state.downloads}
+                downloads={state.downloads ?? []}
                 href={(id) => `${endpoint}?download=${encodeURIComponent(id)}`}
             />
             {notice ? (
@@ -484,104 +484,104 @@ export function BrowserPane({
                 className={`relative min-h-0 flex-1 overflow-auto overscroll-contain rounded-md border bg-muted/30 ${drawing ? "hidden" : ""}`}
             >
                 <div className={`relative ${actual ? "w-max" : "w-full"}`}>
-                <canvas
-                    ref={canvas}
-                    width={protocol.BROWSER_VIEWPORT.width}
-                    height={protocol.BROWSER_VIEWPORT.height}
-                    tabIndex={0}
-                    aria-label={t("code.browser.view")}
-                    className={`block h-auto ${actual ? "w-auto max-w-none" : "w-full"} outline-none focus-visible:ring-2 focus-visible:ring-ring ${usable ? (picking ? "cursor-crosshair" : "cursor-default") : "cursor-not-allowed"} ${painted ? "" : "invisible"}`}
-                    onContextMenu={(event) => event.preventDefault()}
-                    onPointerDown={(event) => {
-                        event.currentTarget.focus();
-                        const at = point(event);
-                        if (picking) {
-                            if (usable && at) void pickAt(at);
-                            return;
-                        }
-                        if (usable && at)
+                    <canvas
+                        ref={canvas}
+                        width={protocol.BROWSER_VIEWPORT.width}
+                        height={protocol.BROWSER_VIEWPORT.height}
+                        tabIndex={0}
+                        aria-label={t("code.browser.view")}
+                        className={`block h-auto ${actual ? "w-auto max-w-none" : "w-full"} outline-none focus-visible:ring-2 focus-visible:ring-ring ${usable ? (picking ? "cursor-crosshair" : "cursor-default") : "cursor-not-allowed"} ${painted ? "" : "invisible"}`}
+                        onContextMenu={(event) => event.preventDefault()}
+                        onPointerDown={(event) => {
+                            event.currentTarget.focus();
+                            const at = point(event);
+                            if (picking) {
+                                if (usable && at) void pickAt(at);
+                                return;
+                            }
+                            if (usable && at)
+                                void send({
+                                    kind: "pointer",
+                                    phase: "down",
+                                    button: buttonOf(event.button),
+                                    ...at
+                                });
+                        }}
+                        onPointerUp={(event) => {
+                            const at = point(event);
+                            if (usable && at && !picking)
+                                void send({
+                                    kind: "pointer",
+                                    phase: "up",
+                                    button: buttonOf(event.button),
+                                    ...at
+                                });
+                        }}
+                        onPointerMove={(event) => {
+                            // Hover only matters a few times a second; each one is a request.
+                            const now = performance.now();
+                            if (!usable || now - lastMove.current < 100) return;
+                            lastMove.current = now;
+                            const at = point(event);
+                            if (at)
+                                void send({ kind: "pointer", phase: "move", button: "left", ...at });
+                        }}
+                        onWheel={(event) => {
+                            const at = point(event);
+                            if (usable && at)
+                                void send({
+                                    kind: "wheel",
+                                    deltaX: event.deltaX,
+                                    deltaY: event.deltaY,
+                                    ...at
+                                });
+                        }}
+                        onPaste={(event) => {
+                            const text = event.clipboardData.getData("text").slice(0, 2000);
+                            if (!usable || !text) return;
+                            event.preventDefault();
+                            void send({ kind: "text", value: text });
+                        }}
+                        onKeyDown={(event) => {
+                            if (!usable) return;
+                            // The paste chord is left to this browser: its paste
+                            // event carries the text into the page.
+                            const paste =
+                                (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "v";
+                            if (paste) return;
+                            // The pane's own chords stay with it.
+                            const key = event.key.toLowerCase();
+                            const mod = event.ctrlKey || event.metaKey;
+                            if (extended && mod && (key === "f" || (key === "c" && event.shiftKey)))
+                                return;
+                            if (picking && event.key === "Escape") return setPicking(false);
+                            event.preventDefault();
+                            const modifiers = [
+                                ...(event.shiftKey ? ["shift" as const] : []),
+                                ...(event.ctrlKey ? ["control" as const] : []),
+                                ...(event.altKey ? ["alt" as const] : []),
+                                ...(event.metaKey ? ["meta" as const] : [])
+                            ];
                             void send({
-                                kind: "pointer",
+                                kind: "key",
                                 phase: "down",
-                                button: buttonOf(event.button),
-                                ...at
+                                key: event.key,
+                                code: event.code,
+                                modifiers
                             });
-                    }}
-                    onPointerUp={(event) => {
-                        const at = point(event);
-                        if (usable && at && !picking)
+                        }}
+                        onKeyUp={(event) => {
+                            if (!usable) return;
+                            event.preventDefault();
                             void send({
-                                kind: "pointer",
+                                kind: "key",
                                 phase: "up",
-                                button: buttonOf(event.button),
-                                ...at
+                                key: event.key,
+                                code: event.code,
+                                modifiers: []
                             });
-                    }}
-                    onPointerMove={(event) => {
-                        // Hover only matters a few times a second; each one is a request.
-                        const now = performance.now();
-                        if (!usable || now - lastMove.current < 100) return;
-                        lastMove.current = now;
-                        const at = point(event);
-                        if (at)
-                            void send({ kind: "pointer", phase: "move", button: "left", ...at });
-                    }}
-                    onWheel={(event) => {
-                        const at = point(event);
-                        if (usable && at)
-                            void send({
-                                kind: "wheel",
-                                deltaX: event.deltaX,
-                                deltaY: event.deltaY,
-                                ...at
-                            });
-                    }}
-                    onPaste={(event) => {
-                        const text = event.clipboardData.getData("text").slice(0, 2000);
-                        if (!usable || !text) return;
-                        event.preventDefault();
-                        void send({ kind: "text", value: text });
-                    }}
-                    onKeyDown={(event) => {
-                        if (!usable) return;
-                        // The paste chord is left to this browser: its paste
-                        // event carries the text into the page.
-                        const paste =
-                            (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "v";
-                        if (paste) return;
-                        // The pane's own chords stay with it.
-                        const key = event.key.toLowerCase();
-                        const mod = event.ctrlKey || event.metaKey;
-                        if (extended && mod && (key === "f" || (key === "c" && event.shiftKey)))
-                            return;
-                        if (picking && event.key === "Escape") return setPicking(false);
-                        event.preventDefault();
-                        const modifiers = [
-                            ...(event.shiftKey ? ["shift" as const] : []),
-                            ...(event.ctrlKey ? ["control" as const] : []),
-                            ...(event.altKey ? ["alt" as const] : []),
-                            ...(event.metaKey ? ["meta" as const] : [])
-                        ];
-                        void send({
-                            kind: "key",
-                            phase: "down",
-                            key: event.key,
-                            code: event.code,
-                            modifiers
-                        });
-                    }}
-                    onKeyUp={(event) => {
-                        if (!usable) return;
-                        event.preventDefault();
-                        void send({
-                            kind: "key",
-                            phase: "up",
-                            key: event.key,
-                            code: event.code,
-                            modifiers: []
-                        });
-                    }}
-                />
+                        }}
+                    />
                     <annotate.PickOutlines picks={picks} />
                 </div>
                 {blank && visits.length > 0 ? (
