@@ -5999,7 +5999,9 @@
         "sleepFailed": "No se pudo dormir la sesión. Reinténtalo.",
         "mute": "Silenciar avisos",
         "unmute": "Reactivar avisos",
-        "muted": "Avisos silenciados"
+        "muted": "Avisos silenciados",
+        "scrollBack": "Pestañas anteriores",
+        "scrollForward": "Pestañas siguientes"
     },
     "planUsage": {
         "title": "Uso del plan",

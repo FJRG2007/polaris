@@ -5999,7 +5999,9 @@
         "sleepFailed": "The session couldn't be put to sleep. Try again.",
         "mute": "Mute notifications",
         "unmute": "Unmute notifications",
-        "muted": "Notifications muted"
+        "muted": "Notifications muted",
+        "scrollBack": "Earlier tabs",
+        "scrollForward": "Later tabs"
     },
     "planUsage": {
         "title": "Plan usage",

@@ -21,11 +21,14 @@ import {
     useState,
     type KeyboardEvent,
     type PointerEvent as ReactPointerEvent,
-    type ReactNode
+    type ReactNode,
+    type RefObject
 } from "react";
 import {
     ArrowLeft,
     ArrowRight,
+    ChevronLeft,
+    ChevronRight,
     Code2,
     Columns2,
     Copy,
@@ -84,6 +87,34 @@ const tabColor = (color: bench.TabColor) => ({
 export const STRIP_BUTTON =
     "inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [@media(pointer:coarse)]:size-11 [&_svg]:size-4 [&_svg]:shrink-0";
 
+/** Whether the tabs do not fit, and which way there are more. */
+function useOverflow(row: RefObject<HTMLDivElement | null>, count: number) {
+    const [more, setMore] = useState({ over: false, back: false, forward: false });
+    useEffect(() => {
+        const list = row.current;
+        if (!list) return;
+        const measure = () => {
+            const hidden = list.scrollWidth - list.clientWidth;
+            const at = Math.abs(list.scrollLeft);
+            const next = { over: hidden > 1, back: at > 1, forward: at < hidden - 1 };
+            setMore((now) =>
+                now.over === next.over && now.back === next.back && now.forward === next.forward
+                    ? now
+                    : next
+            );
+        };
+        measure();
+        list.addEventListener("scroll", measure, { passive: true });
+        const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+        observer?.observe(list);
+        return () => {
+            list.removeEventListener("scroll", measure);
+            observer?.disconnect();
+        };
+    }, [row, count]);
+    return more;
+}
+
 export function TabStrip({
     layout,
     group,
@@ -123,6 +154,9 @@ export function TabStrip({
     const split = layout.groups.length > 1;
     const [renaming, setRenaming] = useState<string | null>(null);
     const row = useRef<HTMLDivElement>(null);
+    const more = useOverflow(row, group.tabs.length);
+    const step = (way: -1 | 1) =>
+        row.current?.scrollBy({ left: way * row.current.clientWidth * 0.8, behavior: "smooth" });
     // One function for good: a new one each render would let go of the slot and
     // take it again, and every tab drawn into it with it.
     const slotRef = useCallback(
@@ -187,6 +221,17 @@ export function TabStrip({
             }}
         >
             {lead}
+            {more.over ? (
+                <button
+                    type="button"
+                    className={ui.cn(STRIP_BUTTON, "disabled:opacity-40")}
+                    aria-label={t("bench.scrollBack")}
+                    disabled={!more.back}
+                    onClick={() => step(-1)}
+                >
+                    <ChevronLeft className="rtl:rotate-180" />
+                </button>
+            ) : null}
             <div
                 ref={row}
                 role="tablist"
@@ -340,6 +385,17 @@ export function TabStrip({
                     session={session}
                 />
             </div>
+            {more.over ? (
+                <button
+                    type="button"
+                    className={ui.cn(STRIP_BUTTON, "disabled:opacity-40")}
+                    aria-label={t("bench.scrollForward")}
+                    disabled={!more.forward}
+                    onClick={() => step(1)}
+                >
+                    <ChevronRight className="rtl:rotate-180" />
+                </button>
+            ) : null}
             <div
                 data-strip-actions
                 className="flex shrink-0 items-center gap-0.5 transition-opacity"
