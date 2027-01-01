@@ -75,6 +75,7 @@ describe("arranging the list", () => {
             "railway",
             "circleci",
             "buildkite",
+            "groundbox",
             "aws"
         ]);
     });

@@ -5,6 +5,7 @@
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
+import type { NamespaceKey } from "@/lib/i18n/types";
 import { requirePermission } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import { CI_MINUTES_MOST, ciGroupInputSchema } from "@polaris/core";
@@ -30,6 +31,8 @@ export async function saveBackendAction(input: unknown): Promise<{ error?: strin
     if (result.error === "invalid" || result.error === "unknown") return { error: t("errors.invalid") };
     if (result.error === "repo") return { error: t("errors.repo") };
     if (result.error === "taken") return { error: t("errors.taken") };
+    const known = `groundbox.errors.${result.code}` as NamespaceKey<"runnerBackends">;
+    if (result.code && t.has(known)) return { error: t(known, { platform: "" }) };
     return { error: t("errors.provider", { reason: result.error ?? "" }) };
 }
 

@@ -59,7 +59,8 @@ export type ConnectionProviderSlug =
     | "railway"
     | "aws"
     | "circleci"
-    | "buildkite";
+    | "buildkite"
+    | "groundbox";
 
 /**
  * Which section of Connected accounts a service is listed under.
@@ -298,6 +299,23 @@ export const CONNECTION_PROVIDERS: readonly ConnectionProvider[] = [
         signInDefault: false,
         signInWarning:
             "This is a CI token rather than an account you sign in to, so it cannot prove who you are."
+    },
+    {
+        slug: "groundbox",
+        name: "Groundbox",
+        category: "developer",
+        summary: "Let your Polaris runners borrow Groundbox's machines.",
+        description:
+            "Apps > Runners can boot a one-job Linux, macOS or Windows runner on Groundbox when your own machines are busy or off.",
+        acceptsToken: true,
+        tokenLabel: "API key",
+        tokenHelp: "A live key with ci:read, ci:write and account:read. The runners API needs a paid plan.",
+        tokenUrl: "https://groundbox.dev/docs/keys",
+        defaultLimit: UNLIMITED_ACCOUNTS,
+        requires: "nothing",
+        signInDefault: false,
+        signInWarning:
+            "This is a CI key rather than an account you sign in to, so it cannot prove who you are."
     },
     {
         slug: "aws",

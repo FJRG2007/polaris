@@ -28,3 +28,21 @@ export function BuildkiteMark(props: SVGProps<SVGSVGElement>) {
         </svg>
     );
 }
+
+export function GroundboxMark(props: SVGProps<SVGSVGElement>) {
+    // The official mark, groundbox.dev/brand/mark.svg. It carries its own
+    // background, so it reads on every theme.
+    return (
+        <svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" {...mark(props)}>
+            <rect width="32" height="32" rx="7" fill="#23211f" stroke="#36322e" />
+            <path
+                d="M10 11 16 7.5l6 3.5v7L16 21.5 10 18z M10 11l6 3.5 6-3.5 M16 14.5v7"
+                fill="none"
+                stroke="#faf9f7"
+                strokeWidth="1.6"
+                strokeLinejoin="round"
+            />
+            <path d="M8 26h16" stroke="#e27d4e" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+    );
+}

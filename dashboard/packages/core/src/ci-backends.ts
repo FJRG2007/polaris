@@ -14,11 +14,15 @@
 
 import { z } from "zod";
 
-export const CI_PROVIDERS = ["circleci", "buildkite"] as const;
+export const CI_PROVIDERS = ["circleci", "buildkite", "groundbox"] as const;
 export type CiProvider = (typeof CI_PROVIDERS)[number];
 
 /** Names of the services, which are not translated. */
-export const CI_PROVIDER_NAMES: Record<CiProvider, string> = { circleci: "CircleCI", buildkite: "Buildkite" };
+export const CI_PROVIDER_NAMES: Record<CiProvider, string> = {
+    circleci: "CircleCI",
+    buildkite: "Buildkite",
+    groundbox: "Groundbox"
+};
 
 /** GitHub's own hosted machines as a group member. Polaris never boots a runner
  *  there: the pick step sends the job to them when its turn comes. */
@@ -86,10 +90,38 @@ export const buildkiteConfigSchema = z
     .strict();
 export type BuildkiteConfig = z.infer<typeof buildkiteConfigSchema>;
 
-export type CiBackendConfig = CircleciConfig | BuildkiteConfig;
+export const GROUNDBOX_PLATFORMS = ["linux", "arm64", "macos", "windows"] as const;
+export type GroundboxPlatform = (typeof GROUNDBOX_PLATFORMS)[number];
+
+/** The vCPU sizes Groundbox sells on each system. */
+export const GROUNDBOX_SIZES: Record<GroundboxPlatform, readonly number[]> = {
+    linux: [2, 4, 8, 16, 32],
+    arm64: [2, 4, 8, 16, 32],
+    macos: [6, 12],
+    windows: [2, 4, 8, 16]
+};
+export const GROUNDBOX_MINUTES_MOST = 360;
+
+export const groundboxConfigSchema = z
+    .object({
+        platform: z.enum(GROUNDBOX_PLATFORMS).default("linux"),
+        vcpus: z.coerce.number().int(),
+        /** The longest one job may hold the machine. GitHub does not say a job's
+         *  own timeout before it runs, so it is set here. */
+        maxMinutes: z.coerce.number().int().min(1).max(GROUNDBOX_MINUTES_MOST).default(GROUNDBOX_MINUTES_MOST)
+    })
+    .strict()
+    .refine((value) => GROUNDBOX_SIZES[value.platform].includes(value.vcpus), { path: ["vcpus"] });
+export type GroundboxConfig = z.infer<typeof groundboxConfigSchema>;
+
+export type CiBackendConfig = CircleciConfig | BuildkiteConfig | GroundboxConfig;
 
 export function parseBackendConfig(provider: CiProvider, value: unknown): CiBackendConfig | null {
-    const schema = provider === "circleci" ? circleciConfigSchema : buildkiteConfigSchema;
+    const schema = {
+        circleci: circleciConfigSchema,
+        buildkite: buildkiteConfigSchema,
+        groundbox: groundboxConfigSchema
+    }[provider];
     const parsed = schema.safeParse(value);
     return parsed.success ? parsed.data : null;
 }
@@ -171,7 +203,7 @@ export function orderMembers(
 }
 
 /** Why a provider did not take or keep a job. */
-export const CI_FAILURES = ["credentials", "quota", "rate", "outage", "start", "setup"] as const;
+export const CI_FAILURES = ["credentials", "quota", "rate", "outage", "start", "setup", "plan", "platform", "size", "closed"] as const;
 export type CiFailure = (typeof CI_FAILURES)[number];
 
 /** A provider's answer, read as a reason. `text` is its own error message. */
@@ -194,7 +226,19 @@ export function cooldownUntil(failure: CiFailure, now: number): number {
         // topped up, and the billing cycle is the account's, not the calendar's.
         return Math.min(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1), now + DAY);
     }
-    const minutes = { credentials: 60, rate: 2, outage: 5, start: 10, setup: 60 }[failure];
+    const waits: Record<CiFailure, number> = {
+        credentials: 60,
+        quota: 24 * 60,
+        rate: 2,
+        outage: 5,
+        start: 10,
+        setup: 60,
+        plan: 60,
+        platform: 60,
+        size: 60,
+        closed: 60
+    };
+    const minutes = waits[failure];
     return now + minutes * MINUTE;
 }
 

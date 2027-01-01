@@ -5,7 +5,7 @@
         "title": "Accounts",
         "link": "Link an account",
         "empty": "No CI accounts linked yet.",
-        "emptyHint": "Link CircleCI, Buildkite or GitHub under Account, Connections, then set it up here.",
+        "emptyHint": "Link CircleCI, Buildkite, Groundbox or GitHub under Account, Connections, then set it up here.",
         "notSetUp": "Not set up",
         "ready": "Ready",
         "setUp": "Set up",
@@ -24,7 +24,11 @@
         "rate": "Rate limited",
         "outage": "Not answering",
         "start": "Did not start",
-        "setup": "Setup failed"
+        "setup": "Setup failed",
+        "plan": "Needs a paid plan",
+        "platform": "System not open",
+        "size": "Size not open",
+        "closed": "Not open yet"
     },
     "groups": {
         "title": "Groups",
@@ -67,7 +71,10 @@
         "clusterId": "Cluster ID",
         "queue": "Hosted queue",
         "arch": "Processor",
-        "monthlyMinutes": "Minutes a month"
+        "monthlyMinutes": "Minutes a month",
+        "platform": "System",
+        "vcpus": "vCPUs",
+        "maxMinutes": "Longest job (minutes)"
     },
     "hints": {
         "projectSlug": "In CircleCI, under Project Settings, Overview.",
@@ -75,7 +82,9 @@
         "organization": "The name in your Buildkite address, buildkite.com/name.",
         "clusterId": "In Buildkite, under Agents, the cluster's settings.",
         "queue": "A queue of that cluster that uses hosted agents.",
-        "monthlyMinutes": "Polaris stops sending jobs here once reached. Empty is no limit."
+        "monthlyMinutes": "Polaris stops sending jobs here once reached. Empty is no limit.",
+        "platform": "Jobs with the pool's label run on this system.",
+        "maxMinutes": "The machine is ended after this, 1 to 360."
     },
     "circleci": {
         "steps": "In CircleCI, create a project for the repository below. Then paste its project slug here.",
@@ -98,5 +107,19 @@
         "name": "GitHub hosted",
         "when": "GitHub is chosen when the job starts, not after it is queued.",
         "steps": "Nothing to set up at GitHub. Set the minutes this account may spend."
+    },
+    "groundbox": {
+        "steps": "Uses the API key of this account. Nothing is written into your repositories.",
+        "errors": {
+            "key": "Groundbox refused the key. Link the account again.",
+            "scope": "The key needs the ci:read and ci:write scopes.",
+            "testKey": "This is a test key. Link a live key.",
+            "plan": "This needs a paid Groundbox plan.",
+            "balance": "The Groundbox balance is used up. Add credit at Groundbox.",
+            "spendCap": "A Groundbox spending limit was reached. Raise it at Groundbox.",
+            "runners": "Runners are not open for your team yet. Ask Groundbox to open them.",
+            "platform": "{platform} is not open for your team yet.",
+            "size": "That size is not open for your team yet. Pick a smaller one."
+        }
     }
 }

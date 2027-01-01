@@ -104,12 +104,12 @@ function configOf(backend: Backend): CiBackendConfig {
     return config;
 }
 
-async function cool(backendId: string, failure: CiFailure): Promise<void> {
+async function cool(backendId: string, failure: CiFailure, retryAfterMs = 0): Promise<void> {
     await prisma.ciBackend.update({
         where: { id: backendId },
         data: {
             lastFailure: failure,
-            cooldownUntil: new Date(cooldownUntil(failure, Date.now())),
+            cooldownUntil: new Date(Math.max(cooldownUntil(failure, Date.now()), Date.now() + retryAfterMs)),
             // A refused token or a broken setup needs a person, not another try.
             ...(failure === "credentials" ? { readyAt: null } : {})
         }
@@ -214,7 +214,7 @@ export async function settleRemoteRunners(
         }
         if (over || age > START_DEADLINE_MS) {
             const failure =
-                run?.phase === "failed" && classifyCiFailure(400, run.detail ?? "") === "quota" ? "quota" : "start";
+                run?.detail && classifyCiFailure(400, run.detail) === "quota" ? "quota" : "start";
             if (backend) await cool(backend.id, failure);
             await finish("failed", run?.detail ?? "The provider did not start the runner in time", !over);
         }
@@ -302,7 +302,8 @@ async function startRemote(pool: GroupedPool, target: GroupedTarget, backend: Ba
     const config = configOf(backend);
     const arm =
         "arch" in config ? config.arch === "arm64" : "resourceClass" in config && config.resourceClass.startsWith("arm");
-    const release = await resolveRunnerRelease(arm ? "linux-arm64" : "linux-x64");
+    const driver = driverFor(backend.provider as CiProvider);
+    const release = driver.prebuilt ? null : await resolveRunnerRelease(arm ? "linux-arm64" : "linux-x64");
     const token = await backendToken(backend.connectionId);
     const policy = await policyFor(pool.id, target.key);
     const guard = renderJobGuard({ policy, visibility: visibilityOf(target.visibility) });
@@ -326,11 +327,15 @@ async function startRemote(pool: GroupedPool, target: GroupedTarget, backend: Ba
         const jit = await createRunnerJitConfig(scope, { name, labels: parseLabels(pool.labels) });
         runnerId = jit.runnerId;
         await prisma.runnerJob.update({ where: { id: job.id }, data: { githubRunnerId: runnerId } });
-        const sealed = sealPayload(
-            renderBootstrap({ jitConfig: jit.encodedConfig, guard, release }),
-            backendKey(backend)
-        );
-        const run = await driverFor(backend.provider as CiProvider).start({ token, config, sealed });
+        const sealed = release
+            ? sealPayload(renderBootstrap({ jitConfig: jit.encodedConfig, guard, release }), backendKey(backend))
+            : "";
+        const run = await driver.start({
+            token,
+            config,
+            sealed,
+            job: { id: job.id, name, jitConfig: jit.encodedConfig, guard }
+        });
         await prisma.runnerJob.update({
             where: { id: job.id },
             data: { externalId: run.externalId, externalUrl: run.externalUrl }
@@ -427,7 +432,8 @@ export async function placeGroupedJobs<Target extends GroupedTarget>(
                     break;
                 } catch (caught) {
                     if (candidate.member.kind === "backend") {
-                        await cool(candidate.member.id, caught instanceof CiProviderError ? caught.failure : "start");
+                        const refused = caught instanceof CiProviderError ? caught : null;
+                        await cool(candidate.member.id, refused?.failure ?? "start", refused?.retryAfterMs);
                     } else {
                         machineError = caught instanceof Error ? caught.message : "This machine did not start the runner";
                     }

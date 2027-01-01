@@ -5,7 +5,7 @@
         "title": "Cuentas",
         "link": "Vincular una cuenta",
         "empty": "Aún no hay cuentas de CI vinculadas.",
-        "emptyHint": "Vincula CircleCI, Buildkite o GitHub en Cuenta, Conexiones, y configúralo aquí.",
+        "emptyHint": "Vincula CircleCI, Buildkite, Groundbox o GitHub en Cuenta, Conexiones, y configúralo aquí.",
         "notSetUp": "Pendiente",
         "ready": "Lista",
         "setUp": "Ajustar",
@@ -24,7 +24,11 @@
         "rate": "Demasiado uso",
         "outage": "No responde",
         "start": "No arrancó",
-        "setup": "Falló ajuste"
+        "setup": "Falló ajuste",
+        "plan": "Plan de pago",
+        "platform": "Sistema cerrado",
+        "size": "Talla cerrada",
+        "closed": "Sin acceso"
     },
     "groups": {
         "title": "Grupos",
@@ -67,7 +71,10 @@
         "clusterId": "ID clúster",
         "queue": "Cola alojada",
         "arch": "Procesador",
-        "monthlyMinutes": "Minutos al mes"
+        "monthlyMinutes": "Minutos al mes",
+        "platform": "Sistema",
+        "vcpus": "vCPU",
+        "maxMinutes": "Máximo (minutos)"
     },
     "hints": {
         "projectSlug": "En CircleCI, en Project Settings, Overview.",
@@ -75,7 +82,9 @@
         "organization": "El nombre en tu dirección de Buildkite, buildkite.com/nombre.",
         "clusterId": "En Buildkite, en Agents, los ajustes del clúster.",
         "queue": "Una cola de ese clúster que use agentes alojados.",
-        "monthlyMinutes": "Polaris deja de enviar trabajos aquí al llegar. Vacío es sin límite."
+        "monthlyMinutes": "Polaris deja de enviar trabajos aquí al llegar. Vacío es sin límite.",
+        "platform": "La etiqueta del pool se ejecuta aquí.",
+        "maxMinutes": "Se apaga al llegar, de 1 a 360."
     },
     "circleci": {
         "steps": "En CircleCI, crea un proyecto para el repositorio de abajo. Después pega aquí su slug.",
@@ -98,5 +107,19 @@
         "name": "Alojado en GitHub",
         "when": "GitHub se elige cuando el trabajo empieza, no después de estar en cola.",
         "steps": "No hay nada que configurar en GitHub. Indica los minutos que puede gastar esta cuenta."
+    },
+    "groundbox": {
+        "steps": "Usa la clave API de esta cuenta. No se escribe nada en tus repositorios.",
+        "errors": {
+            "key": "Groundbox rechazó la clave. Vincúlala otra vez.",
+            "scope": "La clave necesita ci:read y ci:write.",
+            "testKey": "Es una clave de prueba. Usa una real.",
+            "plan": "Requiere un plan de pago en Groundbox.",
+            "balance": "Sin saldo en Groundbox. Añade crédito allí.",
+            "spendCap": "Límite de gasto de Groundbox alcanzado. Súbelo allí.",
+            "runners": "Tu equipo aún no tiene runners. Pídelos a Groundbox.",
+            "platform": "{platform} aún no está abierto a tu equipo.",
+            "size": "Tamaño aún no abierto a tu equipo. Elige uno menor."
+        }
     }
 }

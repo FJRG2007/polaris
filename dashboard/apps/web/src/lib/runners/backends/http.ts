@@ -6,11 +6,19 @@ export class CiProviderError extends Error {
     public constructor(
         public readonly failure: CiFailure,
         public readonly status: number | null,
-        message: string
+        message: string,
+        extra: { code?: string; retryAfterMs?: number } = {}
     ) {
         super(message);
         this.name = "CiProviderError";
+        this.code = extra.code;
+        this.retryAfterMs = extra.retryAfterMs;
     }
+
+    /** The provider's own reason, for a screen to translate. */
+    public readonly code: string | undefined;
+    /** How long the provider asked to be left alone. */
+    public readonly retryAfterMs: number | undefined;
 }
 
 /** JSON in, JSON out. A refusal is thrown with the provider's own words, which
