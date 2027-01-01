@@ -36,7 +36,7 @@ function Chain({ table }: { table: Table }) {
             role="img"
             aria-label={t("party.dominoes.table", { count: table.chain.length })}
             viewBox={`-0.5 ${-(height - laid.height) / 2 - 0.5} ${COLUMNS + 1} ${height + 1}`}
-            className="min-h-40 w-full min-w-0 flex-1 rounded-2xl bg-emerald-900"
+            className="min-h-40 w-full min-w-0 flex-1 rounded-2xl bg-[#064e3b]"
             style={{ maxHeight: "50vh" }}
         >
             {laid.tiles.map((tile, at) => (

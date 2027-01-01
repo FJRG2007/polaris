@@ -72,7 +72,7 @@ function Caller({
                     data-ball={ball ?? ""}
                     aria-live="polite"
                     className={cn(
-                        "kit-pop flex shrink-0 items-center justify-center rounded-full bg-rose-700 font-black tabular-nums text-white shadow-lg",
+                        "kit-pop flex shrink-0 items-center justify-center rounded-full bg-[#be123c] font-black tabular-nums text-white shadow-lg",
                         big ? "h-40 w-40 text-6xl sm:h-56 sm:w-56 sm:text-8xl" : "h-20 w-20 text-3xl"
                     )}
                 >
@@ -145,7 +145,7 @@ function Caller({
                                 className={cn(
                                     "flex aspect-square items-center justify-center rounded text-xs font-semibold tabular-nums sm:text-base",
                                     out.has(number)
-                                        ? "bg-rose-700 text-white"
+                                        ? "bg-[#be123c] text-white"
                                         : "bg-muted text-muted-foreground"
                                 )}
                             >
@@ -217,7 +217,7 @@ function Cards({
                     <div
                         role="group"
                         aria-label={t("party.bingo.card", { number: at + 1 })}
-                        className="grid w-full gap-0.5 rounded-lg border-2 border-rose-700 bg-rose-700 p-0.5"
+                        className="grid w-full gap-0.5 rounded-lg border-2 border-[#be123c] bg-[#be123c] p-0.5"
                         style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
                     >
                         {card.map((number, cell) => {
@@ -228,7 +228,7 @@ function Cards({
                                         key={cell}
                                         className={cn(
                                             "flex aspect-square items-center justify-center rounded text-xs font-bold",
-                                            free ? "bg-amber-300 text-slate-900" : "bg-rose-100"
+                                            free ? "bg-[#fcd34d] text-[#0f172a]" : "bg-[#ffe4e6]"
                                         )}
                                     >
                                         {free && t("party.bingo.free")}
@@ -252,12 +252,12 @@ function Cards({
                                                 ...whose
                                             });
                                     }}
-                                    className="relative flex aspect-square items-center justify-center rounded bg-white text-base font-bold tabular-nums text-slate-900 sm:text-xl"
+                                    className="relative flex aspect-square items-center justify-center rounded bg-white text-base font-bold tabular-nums text-[#0f172a] sm:text-xl"
                                 >
                                     {on && (
                                         <span
                                             aria-hidden
-                                            className="kit-pop absolute inset-[8%] rounded-full bg-rose-500/80"
+                                            className="kit-pop absolute inset-[8%] rounded-full bg-[#f43f5e]/80"
                                         />
                                     )}
                                     <span className="relative">{number}</span>

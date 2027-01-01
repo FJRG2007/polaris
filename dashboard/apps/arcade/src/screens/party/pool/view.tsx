@@ -2,7 +2,7 @@
 
 /** Pool on screen: aim on the table, set power and spin, and watch the shot. */
 
-import { Button } from "@polaris/ui";
+import { Button, Slider } from "@polaris/ui";
 import { useArcadeT } from "../../i18n";
 import { BoardStatus } from "../status";
 import { playSound } from "../../kit/audio";
@@ -109,7 +109,7 @@ function SpinPicker({
             disabled={disabled}
             aria-label={t("party.pool.spin")}
             title={label}
-            className="relative h-16 w-16 shrink-0 touch-none rounded-full bg-slate-100 shadow-inner ring-1 ring-border disabled:opacity-50"
+            className="relative h-16 w-16 shrink-0 touch-none rounded-full bg-[#f1f5f9] shadow-inner ring-1 ring-border disabled:opacity-50"
             onPointerDown={(event) => {
                 event.currentTarget.setPointerCapture?.(event.pointerId);
                 drag(event);
@@ -124,7 +124,7 @@ function SpinPicker({
         >
             <span
                 aria-hidden
-                className="absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-red-600"
+                className="absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#dc2626]"
                 style={{ left: `${50 + side * 0.4}%`, top: `${50 - follow * 0.4}%` }}
             />
         </button>
@@ -415,19 +415,18 @@ export function PoolView(props: MatchProps) {
                     />
                     <label className="flex min-w-0 flex-[1_1_12rem] items-center gap-2 text-sm">
                         <span className="shrink-0">{t("party.pool.power")}</span>
-                        <input
-                            type="range"
+                        <Slider
                             min={1}
                             max={100}
                             value={power}
                             disabled={!mayPlay}
-                            className="min-w-0 flex-1 accent-primary"
-                            onChange={(event) => {
+                            className="flex-1"
+                            format={(value) => `${value}%`}
+                            onValueChange={(value) => {
                                 setCharging(false);
-                                setPower(Number(event.target.value));
+                                setPower(value);
                             }}
                         />
-                        <span className="w-8 shrink-0 text-right tabular-nums">{power}</span>
                     </label>
                     <Button
                         size="lg"
