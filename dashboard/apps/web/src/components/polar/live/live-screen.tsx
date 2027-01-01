@@ -7,6 +7,7 @@
  * per session in the list.
  */
 
+import { PAGE_COLUMN } from "@/lib/polar/page-column";
 import * as ui from "@polaris/ui";
 import { AGENT_CLIS } from "@polaris/core";
 import { readPoll } from "@/lib/poll-fetch";
@@ -170,7 +171,7 @@ export function LiveScreen({ canRead }: { canRead: boolean }) {
 
     const panesShown = showPanes && panes.length > 0;
     return (
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+        <div className={`${PAGE_COLUMN} min-h-0 flex-1`}>
             <CodeScreenHeader icon={<Activity className="size-5" />} title={t("live.title")}>
                 {panes.length > 0 ? (
                     <ui.Button

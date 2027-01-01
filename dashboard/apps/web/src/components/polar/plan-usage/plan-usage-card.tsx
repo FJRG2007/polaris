@@ -6,19 +6,20 @@
  * have been.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import Link from "next/link";
 import { RotateCw } from "lucide-react";
 import { usePlanUsage } from "./use-plan-usage";
 import * as shape from "@/lib/polar/plan-usage/shape";
 import { settingsSection } from "@/lib/polar/settings-path";
 import { PlanAccountMeters, windowName } from "./plan-account";
-import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
+import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Button, TimeSeriesChart, Skeleton, cn, settingType } from "@polaris/ui";
 
 /** The chart's series, the plan's own windows first, three at most. */
 function WindowHistory({ account }: { account: shape.PlanAccountUsage }) {
+    const display = useDisplayFormat();
     const t = useTranslations("polar");
-    const locale = useLocale();
     const windows = account.reading.windows.slice(0, 3);
     if (account.history.length < 2 || windows.length === 0) return null;
     return (
@@ -43,13 +44,7 @@ function WindowHistory({ account }: { account: shape.PlanAccountUsage }) {
                                 v: sample.used[key] ?? null
                             }))}
                             format={(value) => `${Math.round(value)}%`}
-                            formatTime={(at) =>
-                                new Intl.DateTimeFormat(locale, {
-                                    month: "short",
-                                    day: "numeric",
-                                    hour: "numeric"
-                                }).format(at)
-                            }
+                            formatTime={(at) => display.dateTime(at)}
                         />
                     );
                 })}

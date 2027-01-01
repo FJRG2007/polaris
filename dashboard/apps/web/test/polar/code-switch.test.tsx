@@ -10,6 +10,7 @@
 import type { ReactNode } from "react";
 import { MessagesWrapper } from "../setup/i18n";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { forgetThreads } from "@/lib/polar/thread-cache";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { accountSourceKey, codeSourcesFor } from "@/lib/polar/agents/code-sources";
 
@@ -127,6 +128,7 @@ function Harness() {
 }
 
 beforeEach(() => {
+    forgetThreads();
     started.length = 0;
     thread = null;
     // jsdom lays nothing out, so it has no scrolling to do.

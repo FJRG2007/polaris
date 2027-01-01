@@ -5,17 +5,18 @@
  * last changed, how it updates, and a one-press measurement of each loaded model.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { formatBytes } from "@polaris/core";
 import { Gauge, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { EngineStatusView, EngineStep } from "./engine-actions";
 import { engineStatusAction, engineStepAction } from "./engine-actions";
-import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
+import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Button, cn, SegmentedControl, settingType, Skeleton } from "@polaris/ui";
 
 export function EngineCard({ serverId }: { serverId: string }) {
+    const display = useDisplayFormat();
     const t = useTranslations("polar");
-    const locale = useLocale();
     const [view, setView] = useState<EngineStatusView | null | "failed" | undefined>(undefined);
     const [busy, setBusy] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -55,9 +56,7 @@ export function EngineCard({ serverId }: { serverId: string }) {
     const changed =
         view.change && view.changedAt
             ? t(`localEngine.change.${view.change}`, {
-                  date: new Date(view.changedAt).toLocaleDateString(locale, {
-                      dateStyle: "medium"
-                  })
+                  date: display.date(view.changedAt)
               })
             : null;
     return (
@@ -170,8 +169,8 @@ export function EngineCard({ serverId }: { serverId: string }) {
                                 <span className={cn(settingType.hint, "tabular-nums")}>
                                     {last
                                         ? t("localEngine.measured", {
-                                              speed: last.tokensPerSecond.toLocaleString(locale),
-                                              wait: (last.ttftMs / 1000).toLocaleString(locale, {
+                                              speed: display.number(last.tokensPerSecond),
+                                              wait: (last.ttftMs / 1000).toLocaleString(display.numberLocale, {
                                                   maximumFractionDigits: 1
                                               }),
                                               build: last.build

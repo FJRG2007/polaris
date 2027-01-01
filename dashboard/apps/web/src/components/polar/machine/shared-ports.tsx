@@ -2,13 +2,14 @@
 
 /** One port of a session handed to somebody else by a link, and the links out. */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { useState } from "react";
 import * as ui from "@polaris/ui";
 import { Lock, Share2 } from "lucide-react";
 import { useAppUrl } from "@/components/app-url";
 import type { MachineView } from "@/lib/agents/machine/view";
 import { SendLinkButton } from "@/components/send-link-button";
-import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
+import { useTranslations } from "@/components/i18n/i18n-provider";
 import { postLifecycle } from "@/components/polar/session-lifecycle/lifecycle-client";
 
 const TOUCH = "[@media(pointer:coarse)]:h-11";
@@ -28,8 +29,8 @@ interface Props {
 }
 
 export function SharedPorts({ sessionId, machine, path, refresh }: Props) {
+    const display = useDisplayFormat();
     const t = useTranslations("polar");
-    const locale = useLocale();
     const toast = ui.useToast();
     const [open, setOpen] = useState(false);
     const [stopping, setStopping] = useState("");
@@ -62,7 +63,7 @@ export function SharedPorts({ sessionId, machine, path, refresh }: Props) {
                 <ul className="flex min-w-0 flex-col divide-y divide-border">
                     {links.map((link) => {
                         const until = link.expiresAt
-                            ? t("machine.share.until", { date: new Date(link.expiresAt).toLocaleString(locale) })
+                            ? t("machine.share.until", { date: display.dateTime(link.expiresAt) })
                             : t("machine.share.untilStopped");
                         return (
                             <li key={link.id} className="flex min-w-0 flex-wrap items-center gap-2 py-1.5 text-xs">

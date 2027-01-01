@@ -75,7 +75,6 @@ import {
     PanelLeftOpen,
     Paperclip,
     Pencil,
-    Phone,
     Plus,
     Reply,
     Bookmark,
@@ -507,15 +506,12 @@ type StoredMessage = UIMessage & { parentId: string | null };
 
 const COMMANDS = polarShared.POLAR_BUILTIN_COMMANDS;
 type Command = polarShared.BuiltinCommand;
-/** Commands that exist but belong to a later phase. */
-const LATER = new Set<Command>(["call"]);
 const COMMAND_ICONS: Record<Command, SuggestionListItem["icon"]> = {
     new: Plus,
     model: Cpu,
     page: FileText,
     file: Paperclip,
-    tools: Wrench,
-    call: Phone
+    tools: Wrench
 };
 
 type Control = polarShared.ControlCommand;
@@ -2010,7 +2006,6 @@ export function PolarChat({
 
     /** What a "/" command does, whether it was typed whole or picked from the list. */
     const runCommand = (command: Command) => {
-        if (LATER.has(command)) return;
         setInput("");
         if (command === "new") return startNew();
         if (command === "page") {
@@ -2514,11 +2509,8 @@ export function PolarChat({
                   ? {
                         key: match.command,
                         label: `/${match.command}`,
-                        detail: LATER.has(match.command)
-                            ? t("slash.later")
-                            : t(`slash.${match.command}`),
+                        detail: t(`slash.${match.command}`),
                         icon: COMMAND_ICONS[match.command],
-                        disabled: LATER.has(match.command),
                         group: t("slash.groups.polar")
                     }
                   : match.kind === "enigma"
@@ -3827,7 +3819,7 @@ function Chip({
                 aria-label={removeLabel}
                 title={removeLabel}
                 onClick={onRemove}
-                className="shrink-0"
+                className="relative [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-3.5 shrink-0"
             >
                 <X className="h-3 w-3" />
             </button>

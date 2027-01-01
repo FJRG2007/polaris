@@ -11,6 +11,7 @@
  * progress, pause, resume, cancel, and "Use in chat" once it is checked.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import Link from "next/link";
 import * as core from "@polaris/core";
 import { Download, Pause, Play, X } from "lucide-react";
@@ -127,6 +128,7 @@ export function DownloadDialog({
     /** The repository has no GGUF files: look for builds of it that do. */
     onSearchBuilds: (name: string) => void;
 }) {
+    const display = useDisplayFormat();
     const t = useTranslations("modelMarket");
     const [context, setContext] = useState(8192);
     const [plan, setPlan] = useState<Plan | null>(null);
@@ -325,7 +327,7 @@ export function DownloadDialog({
                                     options={CONTEXTS.map((tokens) => ({
                                         value: String(tokens),
                                         label: t("download.contextOption", {
-                                            tokens: tokens.toLocaleString()
+                                            tokens: display.number(tokens)
                                         })
                                     }))}
                                 />
@@ -471,6 +473,7 @@ export function DownloadDialog({
 
 /** What the chosen file would be on the chosen machine, labeled as an estimate. */
 function EstimatePanel({ estimate }: { estimate: QuantEstimate }) {
+    const display = useDisplayFormat();
     const t = useTranslations("modelMarket");
     const rows: { label: string; value: string; tone?: string }[] = [
         {
@@ -507,7 +510,7 @@ function EstimatePanel({ estimate }: { estimate: QuantEstimate }) {
             label: t("download.estimate.context"),
             value:
                 estimate.maxContext > 0
-                    ? t("download.contextOption", { tokens: estimate.maxContext.toLocaleString() })
+                    ? t("download.contextOption", { tokens: display.number(estimate.maxContext) })
                     : t("download.estimate.none")
         }
     ];

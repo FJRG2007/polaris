@@ -86,6 +86,7 @@ function ChartValues({ view, label }: { view: ChartView; label: string }) {
 }
 
 function ChartPicture({ view, label }: { view: ChartView; label: string }) {
+    const display = useDisplayFormat();
     const numberLocale = useDisplayFormat().numberLocale;
     const times = useMemo(() => timesOf(view), [view]);
     if (view.type === "pie")
@@ -99,13 +100,7 @@ function ChartPicture({ view, label }: { view: ChartView; label: string }) {
                 from={times[0]!}
                 to={times.at(-1)!}
                 format={(value) => format(numberLocale, value, view.unit)}
-                formatTime={(at) =>
-                    new Intl.DateTimeFormat(undefined, {
-                        month: "short",
-                        day: "numeric",
-                        year: "2-digit"
-                    }).format(at)
-                }
+                formatTime={(at) => display.date(at)}
                 series={view.series.map((line, index) => ({
                     key: String(index),
                     label: line.label,

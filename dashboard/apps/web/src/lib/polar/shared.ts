@@ -629,7 +629,7 @@ export const memoryTextSchema = z
     .pipe(z.string().min(1).max(POLAR_MEMORY_MAX_CHARS));
 
 /** The "/" commands Polar has of its own, in the order the list shows them. */
-export const POLAR_BUILTIN_COMMANDS = ["new", "model", "page", "file", "tools", "call"] as const;
+export const POLAR_BUILTIN_COMMANDS = ["new", "model", "page", "file", "tools"] as const;
 export type BuiltinCommand = (typeof POLAR_BUILTIN_COMMANDS)[number];
 
 /**

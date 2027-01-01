@@ -5,6 +5,7 @@
  * published; a model with no figure says so instead of being graded on a guess.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import Link from "next/link";
 import { gradeSpeed } from "@/lib/marketplace/speed";
 import type { MarketItem } from "@/lib/marketplace/picks";
@@ -183,6 +184,7 @@ export function LocalSpeed({ model, local }: { model: MarketItem; local: CardFac
 
 /** Parameters, files and sizes, and the fit on the picked place, for a model that runs locally. */
 function LocalFacts({ model, local }: { model: MarketItem; local: CardFacts | undefined }) {
+    const display = useDisplayFormat();
     const t = useTranslations("modelMarket");
     const say = useTranslations("polar");
     const unknown = t("card.unknown");
@@ -232,7 +234,7 @@ function LocalFacts({ model, local }: { model: MarketItem; local: CardFacts | un
                 {text
                     ? cell(
                           t("card.context"),
-                          context ? context.toLocaleString() : null,
+                          context ? display.number(context) : null,
                           missing(facts?.missing.context)
                       )
                     : null}
@@ -330,6 +332,7 @@ export function ModelCard({
     hfConnected: boolean | null;
     onConnectHf: () => void;
 }) {
+    const display = useDisplayFormat();
     const t = useTranslations("modelMarket");
     const grade = gradeSpeed(model.tokensPerSec);
     const modalities = [...new Set([...list(model.inputs), ...list(model.outputs)])];
@@ -373,12 +376,12 @@ export function ModelCard({
                                 title={
                                     model.contextTokens === null
                                         ? unknown
-                                        : model.contextTokens.toLocaleString()
+                                        : display.number(model.contextTokens)
                                 }
                             >
                                 {model.contextTokens === null
                                     ? unknown
-                                    : model.contextTokens.toLocaleString()}
+                                    : display.number(model.contextTokens)}
                             </dd>
                         </div>
                         <div className="min-w-0">
@@ -423,7 +426,7 @@ export function ModelCard({
                 {model.releasedAt ? (
                     <p className={settingType.hint}>
                         {t("card.released", {
-                            date: new Date(model.releasedAt).toLocaleDateString()
+                            date: display.date(model.releasedAt)
                         })}
                     </p>
                 ) : null}

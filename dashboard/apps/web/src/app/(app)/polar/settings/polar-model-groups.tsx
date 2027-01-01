@@ -6,6 +6,7 @@
  * arrows), the key each spends, and its monthly limits.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import type { ModelChoice } from "@/lib/polar/shared";
 import { useCallback, useEffect, useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
@@ -57,6 +58,7 @@ const FIELD_TRIGGER =
     "flex h-9 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-border bg-field px-3 text-sm text-foreground hover:bg-card-hover";
 
 export function PolarModelGroups({ readOnly }: { readOnly: boolean }) {
+    const display = useDisplayFormat();
     const t = useTranslations("polar");
     const toast = useToast();
     const [confirm, confirmElement] = useConfirm();
@@ -94,14 +96,14 @@ export function PolarModelGroups({ readOnly }: { readOnly: boolean }) {
     };
     const used = (group: ModelGroupRow) => {
         const usd = `$${group.spend.usd.toFixed(2)}`;
-        const tokens = group.spend.tokens.toLocaleString();
+        const tokens = display.number(group.spend.tokens);
         return [
             group.monthlyUsd === null ? usd : t("modelGroups.of", { used: usd, limit: `$${group.monthlyUsd}` }),
             t("modelGroups.tokens", {
                 count:
                     group.monthlyTokens === null
                         ? tokens
-                        : t("modelGroups.of", { used: tokens, limit: group.monthlyTokens.toLocaleString() })
+                        : t("modelGroups.of", { used: tokens, limit: display.number(group.monthlyTokens) })
             })
         ].join(" - ");
     };

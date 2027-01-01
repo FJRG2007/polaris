@@ -17,6 +17,7 @@ import { needsAttention } from "@/lib/polar/connectors/directory";
 import { useChooseFiles } from "@/components/file-picker/use-choose-files";
 import { PhotoDialog, SnapshotItems } from "@/components/polar/composer-snapshot";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import type { OverflowItem } from "@/components/polar/composer-overflow";
 import { ranked } from "@/lib/polar/menu/rank";
 import { connectorServer } from "@/lib/polar/tool-servers";
 import type { ConversationServers } from "@/components/polar/menu/menu-store";
@@ -223,7 +224,8 @@ export function ComposerPlusMenu({
     registerOpenFiles,
     servers,
     onMake,
-    onComputer
+    onComputer,
+    overflow = []
 }: {
     attach: PlusMenuAttach;
     /** The id the hidden attach button sits under, for a command that presses it. */
@@ -244,6 +246,8 @@ export function ComposerPlusMenu({
     onMake?: (kind: "image" | "video") => void;
     /** Aim the next message at the person's computer. */
     onComputer?: () => void;
+    /** Controls a phone's row has no room for; drawn here on a narrow screen. */
+    overflow?: readonly OverflowItem[];
 }) {
     const t = useTranslations("polar");
     const [open, setOpen] = useState(false);
@@ -389,6 +393,18 @@ export function ComposerPlusMenu({
                             </DropdownMenuItem>
                         </DropdownMenuSubContent>
                     </DropdownMenuSub>
+                    {overflow.length > 0 ? <DropdownMenuSeparator className="sm:hidden" /> : null}
+                    {overflow.map(({ id, label, Icon, disabled: off, onSelect }) => (
+                        <DropdownMenuItem
+                            key={id}
+                            disabled={off}
+                            onSelect={onSelect}
+                            className="sm:hidden"
+                        >
+                            <Icon />
+                            <span className="min-w-0 truncate">{label}</span>
+                        </DropdownMenuItem>
+                    ))}
                     {views.length > 0 ? <DropdownMenuSeparator /> : null}
                     {views.map((view) => (
                         <DropdownMenuItem key={view.id} onSelect={view.onSelect}>

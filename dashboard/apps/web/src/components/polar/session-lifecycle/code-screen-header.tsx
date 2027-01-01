@@ -6,6 +6,7 @@
  * pages leave the conversation behind, so each one has to say how to return.
  */
 
+import { PAGE_TITLE } from "@/lib/polar/page-column";
 import Link from "next/link";
 import * as ui from "@polaris/ui";
 import type { ReactNode } from "react";
@@ -48,7 +49,7 @@ export function CodeScreenHeader({
                     {icon}
                 </span>
                 <h1
-                    className="min-w-0 truncate text-[1.0625rem] font-semibold leading-tight tracking-tight"
+                    className={ui.cn("min-w-0 truncate", PAGE_TITLE)}
                     title={title}
                 >
                     {title}

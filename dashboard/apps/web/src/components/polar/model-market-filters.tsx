@@ -8,6 +8,7 @@
  * into a sheet, so the list keeps the screen.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { useState, type ReactNode } from "react";
 import { IntegrationLogo } from "@/components/logos";
 import { marketLogoSlug } from "@/components/polar/model-market-card";
@@ -172,6 +173,7 @@ function FilterMenu({
     multiple: boolean;
     className?: string;
 }) {
+    const display = useDisplayFormat();
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -213,7 +215,7 @@ function FilterMenu({
                             </span>
                             {option.count !== undefined ? (
                                 <span className={cn(settingType.hint, "shrink-0 tabular-nums")}>
-                                    {option.count.toLocaleString()}
+                                    {display.number(option.count)}
                                 </span>
                             ) : null}
                             {on ? <Check className="absolute end-2 text-primary" /> : null}
@@ -268,6 +270,7 @@ function CheckList({
     onChange: (values: string[]) => void;
     logos?: boolean;
 }) {
+    const display = useDisplayFormat();
     const t = useTranslations("modelMarket");
     const [all, setAll] = useState(false);
     if (options && options.length === 0) return null;
@@ -308,7 +311,7 @@ function CheckList({
                             {option.label}
                         </span>
                         <span className={cn(settingType.hint, "shrink-0 tabular-nums")}>
-                            {option.count.toLocaleString()}
+                            {display.number(option.count)}
                         </span>
                     </label>
                 ))
@@ -348,6 +351,7 @@ function Controls({
     onChange: (patch: Partial<Filters>) => void;
     stacked: boolean;
 }) {
+    const display = useDisplayFormat();
     const t = useTranslations("modelMarket");
     const cls = stacked ? "w-full" : undefined;
     const hosts = MARKET_HOSTS.map((value) => ({
@@ -375,7 +379,7 @@ function Controls({
         <>
             {facets?.free ? (
                 <Flag
-                    label={`${t("filter.free")} (${facets.free.toLocaleString()})`}
+                    label={`${t("filter.free")} (${display.number(facets.free)})`}
                     on={filters.free}
                     onChange={(free) => onChange({ free })}
                     className={cls}
@@ -427,7 +431,7 @@ function Controls({
             {runsWell ? (
                 <Flag
                     label={`${t("filter.runsWell", { machine: runsWell.machine })}${
-                        runsWell.count === null ? "" : ` (${runsWell.count.toLocaleString()})`
+                        runsWell.count === null ? "" : ` (${display.number(runsWell.count)})`
                     }`}
                     on={filters.runsWell}
                     onChange={(next) => onChange({ runsWell: next })}

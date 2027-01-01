@@ -262,8 +262,6 @@
         "page": "Adjuntar lo que muestra la página",
         "file": "Adjuntar un archivo de Drive",
         "tools": "Ver qué puede hacer Polar aqui",
-        "call": "Hablar con Polar en voz alta",
-        "later": "Llega en una versión posterior",
         "toolsPrompt": "¿Qué puedes hacer por mí en esta página? Enumera tus herramientas, en breve.",
         "groups": {
             "polar": "Polar",
@@ -4497,7 +4495,6 @@
         "send": {
             "title": "Enviar a sesión",
             "open": "Enviar",
-            "hint": "Envía un mensaje a otra de tus sesiones. El agente sabrá que viene de esta sesión, y espera a que termine el turno en curso.",
             "fromSession": "El agente que lo recibe sabrá qué sesión lo envió. Espera a que termine el turno en curso.",
             "fromYou": "Le llega al agente como un mensaje tuyo. Espera a que termine el turno en curso.",
             "to": "Para",
@@ -4511,7 +4508,6 @@
         },
         "webhooks": {
             "title": "Webhooks",
-            "hint": "Una URL a la que otro servicio envía datos. Cada entrega firmada se convierte en un mensaje en esta sesión y la despierta.",
             "name": "Nombre del webhook",
             "namePlaceholder": "Nombre, como CI",
             "create": "Crear",
@@ -4529,13 +4525,20 @@
         },
         "continue": {
             "title": "Seguir en otro dispositivo",
-            "hint": "Abre esta misma sesión en la app de escritorio o envía su enlace a tu móvil. Cuando haya terminado también puedes llevarla a uno de tus ordenadores con Continuar en.",
             "desktop": "Abrir en la app",
             "share": "Compartir",
             "copied": "Enlace copiado."
         },
         "details": {
-            "open": "Detalles de sesión"
+            "open": "Detalles de sesión",
+            "changes": "Cambios",
+            "commits": "{count, plural, =0 {Aún no hay commits} one {# commit} other {# commits}}",
+            "pullRequest": "Pull request #{number}",
+            "usage": "Consumo",
+            "tokens": "{tokens} tokens",
+            "tags": "Etiquetar la sesión",
+            "send": "Escribir a otra sesión",
+            "webhooks": "Despertarla desde un servicio"
         },
         "picker": {
             "label": "Sesión",
@@ -4740,7 +4743,8 @@
                 "invalid": "No se puede leer ese calendario o esa hora.",
                 "busy": "Se ejecutó hace un momento. Espera unos segundos."
             }
-        }
+        },
+        "rowMenu": "Más para esta fila"
     },
     "gatewayKeys": {
         "limits": {
@@ -5937,7 +5941,10 @@
             "addToChat": "Añadir al chat",
             "previousChange": "Cambio anterior",
             "nextChange": "Cambio siguiente",
-            "autoSave": "Autoguardado"
+            "autoSave": "Autoguardado",
+            "copyContext": "Copiar con líneas",
+            "copyContextHint": "Copiar el archivo, las líneas y el código",
+            "copyFailed": "No se pudo copiar."
         },
         "unsaved": {
             "title": "{count, plural, one {¿Guardar archivo?} other {¿Guardar # archivos?}}",

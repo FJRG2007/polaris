@@ -43,6 +43,7 @@ import {
 } from "@polaris/ui";
 import { Shimmer } from "@/components/polar/elements/shimmer";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useOverflowItem } from "@/components/polar/composer-overflow";
 import { PolarFailureNotice } from "@/components/polar/polar-failure";
 import { MessageAction, MessageResponse } from "@/components/polar/elements/message";
 import {
@@ -260,7 +261,27 @@ export function AskSeveral({
     const [notice, setNotice] = useState<string | null>(null);
     const [picking, setPicking] = useState<number | null>(null);
     const modelCount = providers.reduce((sum, entry) => sum + entry.models.length, 0);
-    if (modelCount < COMPARE_MIN) return null;
+    const offered = modelCount >= COMPARE_MIN;
+    const openDialog = () => {
+        setChoices(seedChoices(choice, providers));
+        setBlind(false);
+        setPrompts([]);
+        setWriting(null);
+        setNotice(null);
+        setOpen(true);
+    };
+    const onPhone = useOverflowItem(
+        offered
+            ? {
+                  id: "compare",
+                  label: t("compare.open"),
+                  Icon: Columns3,
+                  disabled: !choice,
+                  onSelect: openDialog
+              }
+            : null
+    );
+    if (!offered) return null;
 
     const reason = !question.trim()
         ? t("compare.needText")
@@ -292,14 +313,8 @@ export function AskSeveral({
             <MessageAction
                 label={t("compare.open")}
                 disabled={!choice}
-                onClick={() => {
-                    setChoices(seedChoices(choice, providers));
-                    setBlind(false);
-                    setPrompts([]);
-                    setWriting(null);
-                    setNotice(null);
-                    setOpen(true);
-                }}
+                className={onPhone}
+                onClick={openDialog}
             >
                 <Columns3 />
             </MessageAction>

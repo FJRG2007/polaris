@@ -3,6 +3,7 @@
 /** The history of a session's checkout with its graph, read only when opened
  *  and again when the branch moves. Pressing a commit shows what it changed. */
 
+import { useDisplayFormat } from "@/components/display-format";
 import * as ui from "@polaris/ui";
 import { ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -61,6 +62,7 @@ function Lines({ row, width }: { row: graph.GraphRow; width: number }) {
 }
 
 export function History({ sessionId, head }: { sessionId: string; head: string }) {
+    const display = useDisplayFormat();
     const t = useTranslations("polar");
     const [open, setOpen] = useState(false);
     const [commits, setCommits] = useState<readonly graph.Commit[] | null>(null);
@@ -137,7 +139,7 @@ export function History({ sessionId, head }: { sessionId: string; head: string }
                             <li key={commit.hash}>
                                 <button
                                     type="button"
-                                    title={`${commit.subject}\n${commit.author}, ${new Date(commit.at * 1000).toLocaleString()}`}
+                                    title={`${commit.subject}\n${commit.author}, ${display.dateTime(commit.at * 1000)}`}
                                     onClick={() => setShown(commit)}
                                     className="flex h-6 w-full items-center gap-1.5 rounded-md pe-1 ps-2 text-start text-[0.8125rem] hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [@media(pointer:coarse)]:h-10"
                                 >

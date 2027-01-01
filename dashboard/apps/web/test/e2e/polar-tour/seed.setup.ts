@@ -1,7 +1,7 @@
 /**
  * Seeds the database the Polar screen tour runs against, through the product's
  * own functions: two administrators (one reading English, one Spanish), the
- * instance keys that end at the scripted model, an API key to start Code
+ * instance keys that end at the scripted model, an API key each to start Code
  * sessions with, and one knowledge collection each so that screen is not empty.
  *
  * Fixture data only. `vitest run --config .../vitest.config.ts seed.setup`.
@@ -94,10 +94,10 @@ it("seeds the Polar tour", { timeout: 120_000 }, async () => {
         });
     }
 
-    const cli = await createApiKey(
-        ids.tour!,
-        createApiKeySchema.parse({ name: "tour", scopes: ["agents.read", "agents.manage"] })
-    );
-    writeFileSync(seedFile, `${JSON.stringify({ userId: ids.tour, cliToken: cli.secret }, null, 4)}\n`);
+    const sessionKey = (person: string) =>
+        createApiKey(ids[person]!, createApiKeySchema.parse({ name: person, scopes: ["agents.read", "agents.manage"] }));
+    const [cli, spanish] = [await sessionKey("tour"), await sessionKey("gira")];
+    const seed = { userId: ids.tour, cliToken: cli.secret, userIdEs: ids.gira, cliTokenEs: spanish.secret };
+    writeFileSync(seedFile, `${JSON.stringify(seed, null, 4)}\n`);
     await prisma.$disconnect();
 });

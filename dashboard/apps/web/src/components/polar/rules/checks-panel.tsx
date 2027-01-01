@@ -6,6 +6,7 @@
  * refused.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { CheckEditor } from "./check-editor";
 import { CopyButton } from "@/components/copy-button";
 import type { ScopeInput } from "@/lib/polar/rules/access";
@@ -296,6 +297,7 @@ export function ChecksPanel({ scope, readOnly }: { scope: ScopeInput; readOnly: 
 
 /** What was refused or went unanswered, newest first, a page at a time. */
 function CheckLog({ scope, why }: { scope: ScopeInput; why: (failure: string, status: string | null) => string }) {
+    const display = useDisplayFormat();
     const t = useTranslations("polar");
     const [rows, setRows] = useState<CheckEventView[] | null>(null);
     const [next, setNext] = useState<string | null>(null);
@@ -352,7 +354,7 @@ function CheckLog({ scope, why }: { scope: ScopeInput; why: (failure: string, st
                             ) : null}
                             <p className={`min-w-0 break-words ${settingType.hint}`}>
                                 {[
-                                    new Date(row.at).toLocaleString(),
+                                    display.dateTime(row.at),
                                     row.person,
                                     t(`rules.checks.phase.${row.phase}` as never),
                                     [row.provider, row.model].filter(Boolean).join("/"),

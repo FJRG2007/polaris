@@ -60,7 +60,7 @@ export function KeepGoing({ sessionId }: { sessionId: string }) {
             {answer.waitingUntil ? (
                 <p role="status" className="text-xs text-warning-ink">
                     {t("sessionLifecycle.keepGoing.waiting", {
-                        time: new Date(answer.waitingUntil).toLocaleString(format.numberLocale)
+                        time: format.dateTime(answer.waitingUntil)
                     })}
                 </p>
             ) : null}

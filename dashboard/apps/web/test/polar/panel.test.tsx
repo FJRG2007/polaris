@@ -339,7 +339,7 @@ describe("the / commands", () => {
         expect(screen.queryByRole("listbox")).toBeNull();
     });
 
-    it("walks the commands with the arrows, skips the ones not ready, and runs one on Enter", async () => {
+    it("walks the commands with the arrows and runs one on Enter", async () => {
         mount();
         await ready();
         slash("/");
@@ -351,7 +351,7 @@ describe("the / commands", () => {
         expect(highlighted()).toMatch(/^\/new/);
         for (let step = 0; step < 4; step++) fireEvent.keyDown(box, { key: "ArrowDown" });
         expect(highlighted()).toMatch(/^\/tools/);
-        // "/call" is not ready yet, so down from "/tools" skips it.
+        // "/call" does not exist yet, so it is not listed.
         fireEvent.keyDown(box, { key: "ArrowDown" });
         expect(highlighted()).toMatch(/^\/image/);
         fireEvent.keyDown(box, { key: "ArrowUp" });
@@ -400,17 +400,12 @@ describe("the / commands", () => {
         expect(chat.sent).toEqual([]);
     });
 
-    it("runs a command on click and says why one is not ready", async () => {
+    it("runs a command on click, and lists none that does not work yet", async () => {
         mount();
         await ready();
         slash("/");
-        const call = screen
-            .getAllByRole("option")
-            .find((option) => option.textContent?.startsWith("/call"))!;
-        expect(call.getAttribute("aria-disabled")).toBe("true");
-        expect(call.textContent).toContain("Coming in a later update");
-        fireEvent.mouseDown(call);
-        expect(screen.getByRole("listbox")).toBeTruthy();
+        const listed = screen.getAllByRole("option").map((option) => option.textContent ?? "");
+        expect(listed.some((text) => text.startsWith("/call"))).toBe(false);
         const tools = screen
             .getAllByRole("option")
             .find((option) => option.textContent?.startsWith("/tools"))!;

@@ -8,6 +8,7 @@
  * switch it on or off, run it now, read its history, change it or remove it.
  */
 
+import { PAGE_COLUMN } from "@/lib/polar/page-column";
 import { AgentLogo } from "@/components/logos";
 import Link from "next/link";
 import { SCHEDULE_TEMPLATES } from "@/lib/polar/schedule-templates";
@@ -32,6 +33,7 @@ import { relativeTime } from "@/lib/relative-time";
 import { PagedPicker } from "@/components/paged-picker";
 import { boardOptionsAction } from "@/app/(app)/polar/board/actions";
 import { CronScheduleField, browserTimeZone } from "@/components/cron-schedule-field";
+import { RowActions } from "@/components/polar/row-actions";
 import { CodeScreenHeader } from "@/components/polar/session-lifecycle/code-screen-header";
 import { SessionPicker } from "@/components/polar/session-lifecycle/session-picker";
 import { ScheduleInbox } from "@/components/polar/session-lifecycle/schedule-inbox";
@@ -232,7 +234,7 @@ export function ScheduledScreen() {
               : t("sessionLifecycle.scheduled.newWorkspace", { agent: agentLabel(row.cli) });
 
     return (
-        <div className="mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-4">
+        <div className={PAGE_COLUMN}>
             <CodeScreenHeader
                 icon={<CalendarClock />}
                 title={t("sessionLifecycle.scheduled.title")}
@@ -367,47 +369,36 @@ export function ScheduledScreen() {
                                 >
                                     {row.name || row.prompt}
                                 </p>
-                                <ui.Button
-                                    variant="ghost"
-                                    size="icon-sm"
-                                    className="[@media(pointer:coarse)]:size-11"
-                                    onClick={() => void act(row, { action: "fire" })}
-                                    disabled={busy === row.id}
-                                    aria-label={t("sessionLifecycle.scheduled.runNow")}
-                                    title={t("sessionLifecycle.scheduled.runNow")}
-                                >
-                                    <Play className="size-4" aria-hidden />
-                                </ui.Button>
-                                <ui.Button
-                                    variant="ghost"
-                                    size="icon-sm"
-                                    className="[@media(pointer:coarse)]:size-11"
-                                    onClick={() => setHistory(row)}
-                                    aria-label={t("sessionLifecycle.scheduled.history")}
-                                    title={t("sessionLifecycle.scheduled.history")}
-                                >
-                                    <History className="size-4" aria-hidden />
-                                </ui.Button>
-                                <ui.Button
-                                    variant="ghost"
-                                    size="icon-sm"
-                                    className="[@media(pointer:coarse)]:size-11"
-                                    onClick={() => setDraft(draftOf(row))}
-                                    aria-label={t("sessionLifecycle.scheduled.edit")}
-                                    title={t("sessionLifecycle.scheduled.edit")}
-                                >
-                                    <Pencil className="size-4" aria-hidden />
-                                </ui.Button>
-                                <ui.Button
-                                    variant="ghost"
-                                    size="icon-sm"
-                                    className="[@media(pointer:coarse)]:size-11"
-                                    onClick={() => setRemoving(row)}
-                                    aria-label={t("sessionLifecycle.scheduled.remove")}
-                                    title={t("sessionLifecycle.scheduled.remove")}
-                                >
-                                    <Trash2 className="size-4" aria-hidden />
-                                </ui.Button>
+                                <RowActions
+                                    moreLabel={t("sessionLifecycle.rowMenu")}
+                                    actions={[
+                                        {
+                                            id: "run",
+                                            label: t("sessionLifecycle.scheduled.runNow"),
+                                            Icon: Play,
+                                            disabled: busy === row.id,
+                                            onSelect: () => void act(row, { action: "fire" })
+                                        },
+                                        {
+                                            id: "history",
+                                            label: t("sessionLifecycle.scheduled.history"),
+                                            Icon: History,
+                                            onSelect: () => setHistory(row)
+                                        },
+                                        {
+                                            id: "edit",
+                                            label: t("sessionLifecycle.scheduled.edit"),
+                                            Icon: Pencil,
+                                            onSelect: () => setDraft(draftOf(row))
+                                        },
+                                        {
+                                            id: "remove",
+                                            label: t("sessionLifecycle.scheduled.remove"),
+                                            Icon: Trash2,
+                                            onSelect: () => setRemoving(row)
+                                        }
+                                    ]}
+                                />
                             </div>
                             <p
                                 className="truncate text-xs text-muted-foreground"

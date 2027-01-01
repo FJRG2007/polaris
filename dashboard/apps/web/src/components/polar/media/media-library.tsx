@@ -5,6 +5,7 @@
  * time, with a box to make another and the default model for each job.
  */
 
+import { PAGE_COLUMN, PAGE_TITLE } from "@/lib/polar/page-column";
 import dynamic from "next/dynamic";
 import * as catalog from "@/lib/polar/media/catalog";
 import { useCallback, useEffect, useState } from "react";
@@ -108,9 +109,9 @@ export function MediaLibrary() {
     const settings = models.data?.settings;
 
     return (
-        <div className="mx-auto w-full max-w-5xl space-y-4">
+        <div className={PAGE_COLUMN}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <h1 className="text-lg font-semibold">{t("media.library")}</h1>
+                <h1 className={PAGE_TITLE}>{t("media.library")}</h1>
                 <SegmentedControl<Filter>
                     size="sm"
                     value={filter}

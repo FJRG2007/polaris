@@ -40,6 +40,7 @@ import { CONTINUE_PROMPT } from "@/lib/polar/turn-stops";
 import { fromWire } from "@/lib/app-bundles/wire";
 import { readPoll, sendAction, useUnmountSignal } from "@/lib/poll-fetch";
 import { mergeCodeRows } from "@/lib/polar/code-history";
+import { keepThread, keptThread } from "@/lib/polar/thread-cache";
 import { REPLY_TO_KEY, readStored, takeStored, writeStored } from "@/lib/polar/stored";
 import { CODE_AGENT_STORAGE_KEY, customAgentKey } from "@/lib/polar/agents/shared";
 import type { EnginePolicy } from "@/lib/polar/agents/code-sources";
@@ -1942,7 +1943,9 @@ function CodeThread({
     const pane = usePolarPane();
     const [modelOpen, setModelOpen] = useState(false);
     // Undefined while the first answer is on its way; null when it is not there.
-    const [thread, setThread] = useState<PolarCodeThread | null | undefined>(undefined);
+    const [thread, setThread] = useState<PolarCodeThread | null | undefined>(() =>
+        keptThread<PolarCodeThread>(sessionId)
+    );
     // The files, the changes and the terminal, beside the thread.
     const [workspace, setSheet] = useState(false);
     // The pane the composer's "+" asked for, stamped so asking twice still moves it.
@@ -2040,6 +2043,7 @@ function CodeThread({
     const read = useCallback(() => {
         readPoll<PolarCodeThread | null>("/api/polar/code/thread", { sessionId }, signal(), keptFetch)
             .then((answer) => {
+                keepThread(sessionId, answer);
                 setThread(answer);
                 setFailed(false);
             })
@@ -3147,7 +3151,9 @@ function CodeThread({
             ) : null}
             {thread?.canManage ? <SessionTools session={thread.view} /> : null}
             {thread?.canManage ? <SessionEnvironmentButton sessionId={sessionId} /> : null}
-            {thread?.canManage ? <SessionDetailsButton session={thread.view} /> : null}
+            {thread?.canManage ? (
+                <SessionDetailsButton session={thread.view} stateLabel={session?.stateLabel} />
+            ) : null}
             {thread ? <CodeSessionMenu sessionId={sessionId} onKeysHelp={onKeysHelp} /> : null}
         </>
     );
