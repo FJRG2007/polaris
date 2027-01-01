@@ -263,6 +263,15 @@ function fenced(text: string): string {
     return text.replace(/<\/(file)/gi, "<\\/$1");
 }
 
+/** What an earlier message says in place of a file that no longer goes: the
+ *  model is told there was one, and the message is never left empty, which
+ *  providers refuse. */
+const LEFT_OUT: Record<UnreadableReason, string> = {
+    type: "this model cannot read it",
+    budget: "there is no room for it in this turn",
+    missing: "it could not be read from storage"
+};
+
 /** Everything the model may read: pictures only, as before this was known. */
 const READS_PICTURES: ModelReads = { inputs: [], attachment: true };
 
@@ -300,6 +309,11 @@ export async function inlinePolarFiles(
             // the answer would otherwise read as if it had been looked at.
             const skip = (reason: UnreadableReason) => {
                 if (message === newest) unreadable.push({ name, reason });
+                else
+                    parts.push({
+                        type: "text",
+                        text: `[The file ${JSON.stringify(name)} attached here is not included: ${LEFT_OUT[reason]}.]`
+                    });
             };
             // Not this person's: reads as a file that does not exist, silently.
             if (!row) continue;
