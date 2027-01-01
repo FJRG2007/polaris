@@ -1319,7 +1319,7 @@ const Message = memo(function Message({
     } as const;
     const bodyText = sealedShell && !sealedSettled && !sealedSlow ? (
         // The line it will take, held empty.
-        <p aria-hidden className={cn("text-sm", captionBelow && "mt-1")}>
+        <p aria-busy="true" className={cn("text-sm", captionBelow && "mt-1")}>
             &nbsp;
         </p>
     ) : sealedShell === "waiting" && !waitingForKey ? (

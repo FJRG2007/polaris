@@ -338,7 +338,11 @@ export async function seen(page: Page, body: string, timeout: number): Promise<n
  * it - its message, the waiting line, a notice - is an empty bubble.
  */
 export async function emptyBubbles(page: Page, allowed: readonly string[]): Promise<string[]> {
-    const texts = await rows(page).allInnerTexts();
+    // A row still opening holds its line, then draws a bar, and says so with
+    // `aria-busy`; the scenarios hold it to a deadline for its words.
+    const texts = await rows(page)
+        .filter({ hasNot: page.locator('[aria-busy="true"]') })
+        .allInnerTexts();
     return texts.filter((row) => !allowed.some((words) => row.includes(words)));
 }
 
