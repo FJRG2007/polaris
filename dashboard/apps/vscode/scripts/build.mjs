@@ -3,7 +3,7 @@ import * as esbuild from "esbuild";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const shared = { absWorkingDir: root, bundle: true, minify: true, legalComments: "none", logLevel: "warning" };
+const shared = { absWorkingDir: root, bundle: true, minify: true, legalComments: "none", logLevel: "warning", alias: { zod: "./node_modules/zod" } };
 
 await esbuild.build({
     ...shared,

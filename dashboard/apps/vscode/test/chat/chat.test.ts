@@ -2,7 +2,11 @@ import { follow, groupOf } from "../../src/code/sessions";
 import { segments } from "../../src/webview/dom";
 import { PolarisClient } from "../../src/api/client";
 import { listModels, streamChat } from "../../src/api/gateway";
-import { wireHistory } from "../../src/chat/chat";
+import { Chat, KEPT_MESSAGES, wireHistory } from "../../src/chat/chat";
+import { Accounts } from "../../src/auth/accounts";
+import { Sidebar } from "../../src/view/provider";
+import { fakeContext } from "../support/context";
+import { Uri } from "../support/vscode";
 import { viewHtml } from "../../src/view/html";
 import { reply, stubServer } from "../support/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -98,5 +102,20 @@ describe("following a session", () => {
 
     it("puts a waiting one first in line", () => {
         expect([groupOf("waiting"), groupOf("working"), groupOf("idle"), groupOf("failed")]).toEqual(["needsYou", "working", "done", "done"]);
+    });
+});
+
+describe("the kept conversation", () => {
+    it("is read back from the workspace, bounded, and emptied by a new chat", async () => {
+        const { context, state } = fakeContext();
+        const messages = Array.from({ length: KEPT_MESSAGES + 5 }, (_, index) => ({ id: String(index), role: "user", text: "t" }));
+        state.set("polaris.chat", messages);
+        const sidebar = new Sidebar(Uri.file("/x") as never);
+        const chat = new Chat(context, new Accounts(context), sidebar);
+        expect(sidebar.state.messages).toHaveLength(messages.length);
+        await chat.save();
+        expect(state.get("polaris.chat")).toHaveLength(KEPT_MESSAGES);
+        await chat.clear();
+        expect(state.get("polaris.chat")).toEqual([]);
     });
 });
