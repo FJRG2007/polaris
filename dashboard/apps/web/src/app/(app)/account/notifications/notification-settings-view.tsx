@@ -274,6 +274,7 @@ export function NotificationSettingsView({
             <DestinationsCard
                 destinations={destinations}
                 smsReady={senders.some((s) => s.status === "connected")}
+                byProject={state.has("deploy.failed")}
             />
             {quiet ? <QuietHoursCard initial={quiet.hours} timeZone={quiet.timeZone} /> : null}
             <DeliveryLog deliveries={deliveries} />

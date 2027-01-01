@@ -8,7 +8,14 @@
 
 import { createHash } from "node:crypto";
 import { encodeGuardRule } from "@polaris/core/waf";
-import type { AppEdgeConfig, GuardPassword, WafCustomRule, WafPrincipalGrant } from "@polaris/core";
+import { wafProtectionsNeedGuard } from "@polaris/core";
+import type {
+    AppEdgeConfig,
+    GuardPassword,
+    WafCustomRule,
+    WafPrincipalGrant,
+    WafProtections
+} from "@polaris/core";
 import {
     declaresFraming,
     EMPTY_EDGE_CONFIG,
@@ -59,6 +66,9 @@ export interface TraefikWaf {
      *  rule on it. */
     readonly sqlInjectionProtection?: boolean;
     readonly xssProtection?: boolean;
+    /** Limits, crawler policies and image protection. The parts that need the guard's
+     *  proxy are not enforced on a label route, like the rewrite below. */
+    readonly protections?: WafProtections;
     /**
      * Rewrite email addresses in served HTML.
      *
@@ -138,6 +148,7 @@ function wafNeedsGuard(waf: TraefikWaf): boolean {
         waf.browserIntegrity === true ||
         waf.sqlInjectionProtection === true ||
         waf.xssProtection === true ||
+        wafProtectionsNeedGuard(waf.protections) ||
         waf.challenge === true ||
         waf.password !== undefined
     );
@@ -179,6 +190,7 @@ function wafMiddlewares(
                 browserIntegrity: waf.browserIntegrity === true,
                 sqlInjectionProtection: waf.sqlInjectionProtection === true,
                 xssProtection: waf.xssProtection === true,
+                protections: waf.protections,
                 emailObfuscation: waf.emailObfuscation === true,
                 challenge: waf.challenge === true,
                 password: waf.password

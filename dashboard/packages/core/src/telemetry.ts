@@ -74,6 +74,9 @@ export interface StackFrame {
      *  there was somewhere to show them. */
     readonly pre: readonly string[];
     readonly post: readonly string[];
+    /** Where the frame was in the built file, on a frame read back through a
+     *  source map. Never stored: it is added when the event is read. */
+    readonly minified?: { readonly file: string; readonly line: number | null; readonly column: number | null };
 }
 
 /** One header, and whether it is the kind that should not be read over
@@ -170,6 +173,10 @@ export interface CapturedEvent {
      *  place, and `server_name` is often a container id that answers it badly. */
     readonly ip: string | null;
     readonly at: Date;
+    /** The debug id of each built file the event names, by its address. What a
+     *  source map is matched by when a build carries one. */
+    readonly debugIds?: Readonly<Record<string, string>>;
+    readonly dist?: string | null;
     /** What decides which issue this is another instance of. */
     readonly fingerprint: string;
 }
@@ -180,7 +187,11 @@ export interface CapturedEvent {
 
 export interface EnvelopeItem {
     readonly type: string;
+    /** Parsed JSON, or the raw bytes of an attachment. */
     readonly payload: unknown;
+    readonly header: Readonly<Record<string, unknown>>;
+    /** The payload's length in bytes. */
+    readonly size: number;
 }
 
 export interface Envelope {
@@ -208,6 +219,10 @@ function parseJson(line: string): unknown {
     }
 }
 
+/** Most items read from one envelope. Clients send a handful; without a bound, a body of
+ *  nothing but line breaks is millions of them, from a sender nobody has identified. */
+const MOST_ENVELOPE_ITEMS = 200;
+
 /**
  * An envelope, which is what every current client sends.
  *
@@ -220,34 +235,35 @@ function parseJson(line: string): unknown {
  * client batches several kinds of thing into one request, and refusing all of
  * them because one is malformed loses the crash along with the noise.
  */
-export function parseEnvelope(body: string): Envelope {
-    const items: EnvelopeItem[] = [];
-    const firstBreak = body.indexOf("\n");
-    if (firstBreak === -1) return { header: asRecord(parseJson(body)), items };
+export function parseEnvelope(body: string | Uint8Array): Envelope {
+    let read = 0;
+    const bytes = typeof body === "string" ? new TextEncoder().encode(body) : body;
+    const decoder = new TextDecoder();
+    const text = (from: number, to: number) => decoder.decode(bytes.subarray(from, to));
+    const breakAt = (from: number) => {
+        const at = bytes.indexOf(10, from);
+        return at === -1 ? bytes.length : at;
+    };
 
-    const header = asRecord(parseJson(body.slice(0, firstBreak)));
+    const items: EnvelopeItem[] = [];
+    const firstBreak = breakAt(0);
+    const header = asRecord(parseJson(text(0, firstBreak)));
     let at = firstBreak + 1;
 
-    while (at < body.length) {
-        const headerEnd = body.indexOf("\n", at);
-        if (headerEnd === -1) break;
-        const itemHeader = asRecord(parseJson(body.slice(at, headerEnd)));
+    while (at < bytes.length && read++ < MOST_ENVELOPE_ITEMS) {
+        const headerEnd = breakAt(at);
+        if (headerEnd === bytes.length) break;
+        const itemHeader = asRecord(parseJson(text(at, headerEnd)));
         at = headerEnd + 1;
 
         const stated = typeof itemHeader.length === "number" ? itemHeader.length : null;
-        let payloadEnd: number;
-        if (stated !== null && stated >= 0 && at + stated <= body.length) {
-            payloadEnd = at + stated;
-        } else {
-            const nextBreak = body.indexOf("\n", at);
-            payloadEnd = nextBreak === -1 ? body.length : nextBreak;
-        }
+        const payloadEnd =
+            stated !== null && stated >= 0 && at + stated <= bytes.length ? at + stated : breakAt(at);
 
-        const raw = body.slice(at, payloadEnd);
-        at = payloadEnd + 1;
         const type = asString(itemHeader.type, 40) || "event";
-        const payload = parseJson(raw);
-        if (payload !== null) items.push({ type, payload });
+        const payload = type === "attachment" ? bytes.subarray(at, payloadEnd) : parseJson(text(at, payloadEnd));
+        at = payloadEnd + 1;
+        if (payload !== null) items.push({ type, payload, header: itemHeader, size: payloadEnd - (headerEnd + 1) });
     }
     return { header, items };
 }
@@ -649,10 +665,30 @@ export function readEvent(payload: unknown, now: Date): CapturedEvent | null {
             asString(user.ip_address, 60) ||
             asString(asRecord(request.env).REMOTE_ADDR, 60) ||
             null,
-        at: timeOf(event.timestamp, now)
+        at: timeOf(event.timestamp, now),
+        debugIds: debugIdsOf(asRecord(event.debug_meta).images),
+        dist: asString(event.dist, MAX_TAG) || null
     };
 
     return { ...read, fingerprint: fingerprintOf(read, event.fingerprint) };
+}
+
+/** A debug id as both sides spell it: lowercase hex, dashes kept. */
+export function normalizeDebugId(value: unknown): string | null {
+    const id = asString(value, 64).trim().toLowerCase();
+    return /^[0-9a-f-]{32,64}$/.test(id) ? id : null;
+}
+
+function debugIdsOf(images: unknown): Record<string, string> {
+    const ids: Record<string, string> = {};
+    if (!Array.isArray(images)) return ids;
+    for (const entry of images.slice(0, MAX_FRAMES)) {
+        const image = asRecord(entry);
+        const file = asString(image.code_file, MAX_CULPRIT);
+        const id = image.type === "sourcemap" ? normalizeDebugId(image.debug_id) : null;
+        if (file && id && file !== "__proto__") ids[file] = id;
+    }
+    return ids;
 }
 
 /**
@@ -694,6 +730,8 @@ export interface StoredEventFacts {
     readonly sdk: SdkFacts | null;
     readonly ip: string | null;
     readonly platform: string | null;
+    readonly debugIds: Readonly<Record<string, string>>;
+    readonly dist: string | null;
 }
 
 /**
@@ -723,8 +761,19 @@ export function readStoredEvent(detail: string): StoredEventFacts {
         request: storedRequest(stored.request),
         sdk: sdkOf(stored.sdk),
         ip: asString(stored.ip, 60) || null,
-        platform: asString(stored.platform, 40) || null
+        platform: asString(stored.platform, 40) || null,
+        debugIds: storedDebugIds(stored.debugIds),
+        dist: asString(stored.dist, MAX_TAG) || null
     };
+}
+
+function storedDebugIds(value: unknown): Record<string, string> {
+    const ids: Record<string, string> = {};
+    for (const [file, raw] of Object.entries(asRecord(value)).slice(0, MAX_FRAMES)) {
+        const id = normalizeDebugId(raw);
+        if (id && file !== "__proto__") ids[file] = id;
+    }
+    return ids;
 }
 
 function storedFrames(value: unknown): StackFrame[] {

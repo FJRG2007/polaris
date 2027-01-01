@@ -58,6 +58,8 @@ export interface BlockContext {
     readonly until?: number | null;
     /** Where a refused account picks another one on Polaris, for an account cause. */
     readonly switchAccount?: string;
+    /** Refused for asking too often, which has a status of its own. */
+    readonly limited?: boolean;
 }
 
 /** The most recent blocks, for the Firewall screen to look a reference up in. */
@@ -121,7 +123,7 @@ export function sendBlocked(res: ServerResponse, ctx: BlockContext): void {
     // The page's one script is its Try again button, allowed by this nonce and
     // nothing else.
     const nonce = randomBytes(16).toString("base64");
-    res.writeHead(403, {
+    res.writeHead(ctx.limited ? 429 : 403, {
         [GUARD_ANSWER_HEADER]: "blocked",
         "content-type": document
             ? "text/html; charset=utf-8"

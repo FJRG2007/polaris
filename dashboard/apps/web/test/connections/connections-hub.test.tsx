@@ -72,6 +72,7 @@ describe("arranging the list", () => {
             "github",
             "gitlab",
             "gitea",
+            "bitbucket",
             "railway",
             "circleci",
             "buildkite",

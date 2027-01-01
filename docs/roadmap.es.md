@@ -233,7 +233,7 @@ Fuente: [docs/deploy-roadmap.md](deploy-roadmap.md)
   servicios con un puerto publicado; un comando previo al despliegue y luego
   reutilizar la caché de build; desplegar desde un archivo Compose del
   repositorio; campos de etapa y argumentos de build, exportar `.env` y
-  políticas de reinicio; fuentes de GitLab y Gitea. El plan de escalado (copias
+  políticas de reinicio; fuentes de GitLab, Bitbucket y Gitea. El plan de escalado (copias
   en varios servidores, una entrada entre servidores, caché en el borde,
   cuotas, Polaris en varios contenedores) va en cuatro fases.
 - **No planificado:** el archivo no marca nada como no planificado.

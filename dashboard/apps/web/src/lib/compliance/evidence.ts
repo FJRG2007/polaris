@@ -117,6 +117,7 @@ export const EVIDENCE_CHANGE_ACTIONS: Readonly<Record<EvidenceArea, readonly str
         "deploy.waf.set",
         "waf.jails.set",
         "waf.jails.ignore",
+        "waf.ban.add",
         "waf.ban.lift",
         "waf.feed.tor",
         "waf.anomalies.set",

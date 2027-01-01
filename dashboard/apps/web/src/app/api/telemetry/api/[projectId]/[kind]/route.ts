@@ -25,13 +25,18 @@
  * project nobody is reporting to look identical from the screen otherwise.
  */
 
+import * as attachments from "@/lib/telemetry/attachments";
+import { readSessions, recordSessions, type SessionBatch } from "@/lib/telemetry/sessions";
+import * as inbound from "@/lib/telemetry/inbound";
 import * as core from "@polaris/core";
 import { NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { captureEvent } from "@/lib/telemetry/store";
 import * as perf from "@/lib/telemetry/performance";
 import { recordInteraction, recordTransaction } from "@/lib/telemetry/performance-store";
-import { readIngestBody } from "@/lib/telemetry/ingest-body";
+import { recordSpans } from "@/lib/telemetry/trace-store";
+import { spansOfTransaction } from "@/lib/telemetry/traces";
+import { readIngestBytes } from "@/lib/telemetry/ingest-body";
 import { projectForIngest, recordRefusal, secretAccepted } from "@/lib/telemetry/project-service";
 
 export const runtime = "nodejs";
@@ -56,12 +61,22 @@ const CORS = {
 
 /** What one report may weigh. A stack with its source context and forty
  *  breadcrumbs is tens of kilobytes; past this is not an event. */
-const MAX_BYTES = 1_000_000;
+const MAX_ITEM_BYTES = 1_000_000;
+/** And a whole request, which may carry attachments beside its event. */
+const MAX_BYTES = 10 * 1024 * 1024;
 
 /** Per project, per minute. High enough for a service under real load, low
  *  enough that one crash loop cannot fill the table. */
 const LIMIT = 600;
 const WINDOW_MS = 60_000;
+
+/** What one request may have stored, sessions and attachments aside: clients send one
+ *  event each, and the limit above counts requests. */
+const MOST_STORED = 20;
+
+/** Session reports per project, per minute. */
+const SESSION_LIMIT = 3000;
+const SESSION_ITEMS = new Set(["session", "sessions", "client_report"]);
 
 /** And per address, before the project is looked up at all. The project limit is
  *  the one that protects the table; this one stops a single sender spending
@@ -116,7 +131,7 @@ export async function POST(
 
     // Decoded: SDKs gzip (Python always, Node past 32 KiB), and a compressed report
     // read as text is a report silently lost.
-    const body = await readIngestBody(request, MAX_BYTES);
+    const body = await readIngestBytes(request, MAX_BYTES);
     if (!body) return accepted();
 
     const url = new URL(request.url);
@@ -124,6 +139,7 @@ export async function POST(
     // three ways clients identify themselves and the only one available when a
     // proxy has stripped the query.
     const envelope = kind === "envelope" ? core.parseEnvelope(body) : null;
+    if (envelope === null && body.length > MAX_ITEM_BYTES) return accepted();
     const key = core.readIngestKey({
         query: url.searchParams.get("sentry_key"),
         header: request.headers.get("x-sentry-auth"),
@@ -155,39 +171,101 @@ export async function POST(
         return accepted();
     }
 
+    const items =
+        envelope === null
+            ? [{ type: "event", payload: safeJson(body.toString("utf8")), header: {}, size: body.length }]
+            : envelope.items;
+    const envelopeEvent = attachments.eventKey(envelope?.header.event_id);
+    // Sessions have a budget of their own: a page reports one on every load, and
+    // they must not spend what errors need.
+    const sessionsOnly = items.length > 0 && items.every((item) => SESSION_ITEMS.has(item.type));
+
     // Counted per project rather than per address: an application behind one
     // load balancer is one address, and a browser application is thousands.
-    const limit = await rateLimit(`telemetry:${project.id}`, LIMIT, WINDOW_MS);
-    if (!limit.ok) return accepted();
+    const limit = sessionsOnly
+        ? await rateLimit(`telemetry:sessions:${project.id}`, SESSION_LIMIT, WINDOW_MS)
+        : await rateLimit(`telemetry:${project.id}`, LIMIT, WINDOW_MS);
+    if (!limit.ok) {
+        // Counted as a request: reading it to count its events is the work
+        // the limit is there to refuse.
+        if (!sessionsOnly) await inbound.countRateLimited(project.id, new Date());
+        return accepted();
+    }
 
     const now = new Date();
-    const items =
-        envelope === null ? [{ type: "event", payload: safeJson(body) }] : envelope.items;
-
+    const sessions: SessionBatch = new Map();
     let stored: string | null = null;
-    for (const { type, payload } of items) {
+    const counts: Partial<Record<inbound.TallyKind, number>> = {};
+    const count = (kind: inbound.TallyKind) => (counts[kind] = (counts[kind] ?? 0) + 1);
+    let used = project.monthlyQuota ? await inbound.monthUsage(project.id, now) : 0;
+    // Attachments follow their event: nothing is kept of an event that was not.
+    let dropped = false;
+    const files: (typeof items)[number][] = [];
+    let room = MOST_STORED;
+    for (const item of items) {
+        const { type, payload, size } = item;
+        if (type === "attachment") {
+            files.push(item);
+            continue;
+        }
+        if (size > MAX_ITEM_BYTES) continue;
+        if (type === "feedback" || type === "user_report") {
+            const said = attachments.readFeedback(type, payload);
+            if (said && room-- > 0) await attachments.saveFeedback(project.id, said, now);
+            continue;
+        }
+        if (type === "session" || type === "sessions") {
+            readSessions(sessions, type, payload);
+            continue;
+        }
+        if (type === "client_report" || room <= 0) continue;
         // A transaction is how long a page or a request took, and a span item
         // is the browser SDK's INP. Neither is a failure: they become the
         // project's performance, never an issue of their own.
         if (type === "transaction") {
+            room -= 1;
             const reading = perf.readTransaction(payload);
-            if (reading) await recordTransaction(project, reading, now);
+            if (reading) {
+                await recordTransaction(project, reading, now);
+                await recordSpans(project.id, spansOfTransaction(payload, reading), now);
+            }
             continue;
         }
         if (type === "span") {
+            room -= 1;
             const reading = perf.readInpSpan(payload);
             if (reading) await recordInteraction(project, reading, now);
             continue;
         }
-        // A session, a profile and a client report are legitimate items on an
-        // envelope, and none of them is a failure. Reading the rest and
+        // A profile is a legitimate item on an envelope and is not a failure. Reading the rest and
         // storing what turns out to be an event is cheaper than a list of
         // types to keep in step.
         const event = core.readEvent(payload, now);
         if (!event) continue;
+        const filtered = project.filters ? inbound.filteredAs(project.filters, event, caller.userAgent) : null;
+        if (filtered) {
+            count(filtered);
+            dropped = true;
+            continue;
+        }
+        if (project.monthlyQuota && used >= project.monthlyQuota) {
+            count("quota");
+            dropped = true;
+            continue;
+        }
+        room -= 1;
         await captureEvent(project, event);
+        count("accepted");
+        used += 1;
         stored ??= event.eventId;
     }
+    if (envelopeEvent && !dropped) {
+        for (const file of files) {
+            await attachments.saveAttachment(project.id, envelopeEvent, file.header, file.payload as Uint8Array, now);
+        }
+    }
+    await inbound.tally(project.id, counts, now);
+    if (sessions.size > 0) await recordSessions(project.id, sessions, now);
     return accepted(stored);
 }
 

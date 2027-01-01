@@ -16,6 +16,7 @@ import { settingType, useOptimisticToggle } from "@polaris/ui";
 import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
 import * as integrationActions from "./actions";
+import { DnsAccountsDialog } from "./dns-accounts-dialog";
 import { IntegrationLogo } from "@/components/logos";
 import { CopyButton } from "@/components/copy-button";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -31,6 +32,7 @@ import {
     useTransition,
     type ComponentType
 } from "react";
+import type { AccountView } from "@/lib/dns/providers/accounts";
 import type { ConnectionFailure } from "@/lib/connections/attention";
 import type { GoogleApiHealth } from "@/lib/connections/google-api-health";
 import { isTunnelToken, type TunnelProviderSlug } from "@/lib/integrations/tunnel-token";
@@ -97,7 +99,7 @@ export interface IntegrationCard {
     category: string;
     summary: string;
     description: string;
-    docsUrl: string;
+    docsUrl: string | null;
     requiresApiKey: boolean;
     apiKeyLabel?: string;
     apiKeyHelp?: string;
@@ -111,6 +113,8 @@ export interface IntegrationCard {
     deny: string[];
     /** DuckDNS: the configured subdomain (empty when not set). */
     duckdnsSubdomain?: string;
+    /** DNS providers: the accounts connected so far. */
+    dnsAccounts?: AccountView[];
     /** Cloudflare: whether a token that can create named tunnels is connected. */
     cloudflareApiConnected?: boolean;
     /** Cloudflare: whether a token that can write DNS records is connected. */
@@ -178,6 +182,7 @@ export function dialogFor(card: IntegrationCard): ComponentType<IntegrationDialo
     if (card.slug === "criminalip") return CriminalIpDialog;
     if (card.slug === "github") return GitHubDialog;
     if (card.slug === "cloudflare" || card.slug === "ngrok") return TunnelDialog;
+    if (card.slug === "dns-accounts") return DnsAccountsDialog;
     if (card.slug === "duckdns") return DuckDnsDialog;
     if (card.slug === "steam") return SteamDialog;
     // Both GIF services are a key and a switch, so they share the dialog and
@@ -382,19 +387,21 @@ export function IntegrationsView({
                                                     </Badge>
                                                 ) : null}
                                             </div>
-                                            <div className="flex items-center justify-end gap-2">
-                                                <a
-                                                    href={card.docsUrl}
-                                                    target="_blank"
-                                                    rel="noreferrer noopener"
-                                                    className={cn(
-                                                        settingType.small,
-                                                        "text-muted-foreground hover:text-foreground me-auto inline-flex items-center gap-1"
-                                                    )}
-                                                >
-                                                    {t("integrations.grid.docs")}
-                                                    <ExternalLink className="size-3 shrink-0" />
-                                                </a>
+                                            <div className="flex flex-wrap items-center justify-end gap-2">
+                                                {card.docsUrl ? (
+                                                    <a
+                                                        href={card.docsUrl}
+                                                        target="_blank"
+                                                        rel="noreferrer noopener"
+                                                        className={cn(
+                                                            settingType.small,
+                                                            "text-muted-foreground hover:text-foreground me-auto inline-flex items-center gap-1"
+                                                        )}
+                                                    >
+                                                        {t("integrations.grid.docs")}
+                                                        <ExternalLink className="size-3 shrink-0" />
+                                                    </a>
+                                                ) : null}
                                                 <Button
                                                     size="sm"
                                                     variant="secondary"

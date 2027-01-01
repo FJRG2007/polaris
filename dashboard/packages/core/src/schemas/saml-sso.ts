@@ -39,6 +39,7 @@ export const SAML_MESSAGES = {
     certificate: "Paste the signing certificate.",
     certificateTooLarge: "This certificate is too large.",
     name: "Enter a name.",
+    group: "Enter the group's name.",
     domainsMin: "Add at least one domain.",
     domainsMax: `Use at most ${SAML_MAX_DOMAINS} domains.`
 } as const;
@@ -144,7 +145,9 @@ export const samlMappingSchema = z.object({
     email: attributeSchema,
     name: attributeSchema,
     firstName: optionalAttributeSchema,
-    lastName: optionalAttributeSchema
+    lastName: optionalAttributeSchema,
+    /** The attribute listing the groups somebody is in, when groups give access. */
+    groups: optionalAttributeSchema
 });
 
 export type SamlMapping = z.infer<typeof samlMappingSchema>;
@@ -172,6 +175,44 @@ export const samlProviderInputSchema = z.object({
 });
 
 export type SamlProviderInput = z.infer<typeof samlProviderInputSchema>;
+
+/** The most groups one provider may give access through. */
+export const SSO_MAX_GROUP_RULES = 200;
+
+/** A group at the identity provider: its name, or the id some of them send. */
+const ssoGroupSchema = z
+    .string()
+    .trim()
+    .min(1, SAML_MESSAGES.group)
+    .max(256, "Use at most 256 characters.");
+
+/**
+ * What being in a group gives: a role in an organization, with a team in it if
+ * one is named, or a role in Polaris itself.
+ */
+export const ssoGroupRuleSchema = z.discriminatedUnion("kind", [
+    z.object({
+        kind: z.literal("org"),
+        group: ssoGroupSchema,
+        orgId: z.string().uuid(),
+        role: z.string().trim().min(1).max(100),
+        teamId: z.string().uuid().nullable()
+    }),
+    z.object({
+        kind: z.literal("polaris"),
+        group: ssoGroupSchema,
+        roleId: z.string().uuid()
+    })
+]);
+export type SsoGroupRule = z.infer<typeof ssoGroupRuleSchema>;
+
+export const ssoGroupRulesSchema = z.array(ssoGroupRuleSchema).max(SSO_MAX_GROUP_RULES);
+
+/** Group names are compared without their letter case: a directory that renames
+ *  "Sales" to "sales" has not moved anybody. */
+export function sameSsoGroup(one: string, other: string): boolean {
+    return one.trim().toLowerCase() === other.trim().toLowerCase();
+}
 
 /** The provider id the plugin routes on: a fixed prefix and a random suffix, URL-safe. */
 export const SAML_PROVIDER_ID_PATTERN = /^saml-[a-z0-9]{12,32}$/;

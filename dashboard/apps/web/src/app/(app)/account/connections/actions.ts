@@ -28,7 +28,7 @@ import type { NamespaceKey } from "@/lib/i18n/types";
 import { groundboxAccount } from "@/lib/runners/backends/groundbox";
 import { CiProviderError } from "@/lib/runners/backends/http";
 import { readAccount, ForgeError } from "@/lib/forges/client";
-import { forgeAddress, GITLAB_COM, type ForgeKind } from "@/lib/forges/address";
+import { BITBUCKET_ORG, forgeAddress, GITLAB_COM, type ForgeKind } from "@/lib/forges/address";
 import { readGitlabAccount } from "@/lib/code-review/gitlab-api";
 import {
     ConnectionClaimedError,
@@ -106,11 +106,11 @@ const TOKEN_ACCOUNTS: Readonly<
     }
 };
 
-/** The services somebody may be running themselves, and the address each is at
- *  when none is given. */
+/** The Git servers linked by their address, and where each is when none is given. */
 const OWN_SERVERS: Readonly<Record<ForgeKind, string | null>> = {
     gitlab: GITLAB_COM,
-    gitea: null
+    gitea: null,
+    bitbucket: BITBUCKET_ORG
 };
 
 /**
@@ -186,7 +186,11 @@ export async function connectTokenAction(
     try {
         if (ownServer) {
             const typed = z.string().max(512).catch("").parse(rawAddress ?? "");
-            const base = typed.trim() ? forgeAddress(typed) : OWN_SERVERS[ownServer];
+            // Bitbucket is only ever where it is.
+            const base =
+                typed.trim() && ownServer !== "bitbucket"
+                    ? forgeAddress(typed)
+                    : OWN_SERVERS[ownServer];
             if (!base) return issue(undefined, "connections.errors.serverAddress");
             if (base !== GITLAB_COM)
                 return await connectOwnServer(user, ownServer, base, parsed.data);

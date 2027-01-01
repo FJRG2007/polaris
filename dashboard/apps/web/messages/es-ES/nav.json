@@ -357,6 +357,7 @@
         "Trusted": "Fiables",
         "Blocked": "Bloqueos",
         "Jails": "Jaulas",
+        "Protections": "Protecciones",
         "Rules": "Reglas",
         "Runners": "Runners",
         "Running it": "Funcionamiento",
@@ -550,7 +551,8 @@
         "Import from another POS": "Importar desde otro TPV",
         "Profiles": "Perfiles",
         "Custom actions": "Acciones propias",
-        "Official software": "Software oficial"
+        "Official software": "Software oficial",
+        "Outbound connections": "Conexiones salientes"
     },
     "errors": {
         "favoritesNotSaved": "No se han podido guardar esos favoritos.",

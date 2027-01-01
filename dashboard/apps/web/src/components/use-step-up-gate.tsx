@@ -30,6 +30,7 @@ type GatePurpose =
     | "breach-response"
     | "ownership-transfer"
     | "lower-security"
+    | "second-person"
     | "account-profile"
     | "router-wifi";
 
@@ -39,6 +40,7 @@ const COPY_KEY: Record<
     | "breachResponse"
     | "ownershipTransfer"
     | "lowerSecurity"
+    | "secondPerson"
     | "accountProfile"
     | "routerWifi"
 > = {
@@ -46,6 +48,7 @@ const COPY_KEY: Record<
     "breach-response": "breachResponse",
     "ownership-transfer": "ownershipTransfer",
     "lower-security": "lowerSecurity",
+    "second-person": "secondPerson",
     "account-profile": "accountProfile",
     "router-wifi": "routerWifi"
 };

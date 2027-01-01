@@ -43,6 +43,8 @@ const child = await prisma.note.create({
 // (INSTANCE_SECURITY_DEFAULTS); that screen is not what this test measures, so
 // the requirement is off, recorded the way the admin screen records it.
 const settings = {
+    // Seasons follow the runner's clock and can cover what is pressed.
+    "seasonal.enabled": "off",
     "security.second-factor": JSON.stringify({
         requireSecondFactor: false,
         acceptedFactors: ["totp", "email"],

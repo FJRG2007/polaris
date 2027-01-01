@@ -31,6 +31,8 @@ import {
 } from "@/lib/map-imagery";
 import { CRIMINALIP_RULES } from "@/lib/integrations/criminalip-rules";
 import type { GoogleApiHealth } from "@/lib/connections/google-api-health";
+import * as dnsAccounts from "@/lib/dns/providers/accounts";
+import { DnsHostError } from "@/lib/dns/providers/driver";
 import type { CfAccount } from "@/lib/integrations/cloudflare-api";
 import { setDomainConfig, syncDuckDns } from "@/lib/domain-service";
 import { isTunnelToken } from "@/lib/integrations/tunnel-token";
@@ -718,6 +720,59 @@ export async function connectCloudflareAccountAction(input: {
                     : t("integrations.errors.cloudflareNotConnected")
         };
     }
+}
+
+/** Connect an account at another DNS host, once its key has shown its domains. */
+export async function connectDnsAccountAction(
+    input: unknown
+): Promise<{ account: dnsAccounts.AccountView; domains: string[] } | { error: string }> {
+    const user = await requireAdmin();
+    const t = await getTranslations("admin");
+    const parsed = dnsAccounts.connectSchema.safeParse(input);
+    if (!parsed.success) return { error: t("dnsAccounts.errors.incomplete") };
+    try {
+        const connected = await dnsAccounts.connectDnsAccount(parsed.data);
+        await recordAudit({
+            actorId: user.id,
+            action: "integration.configure",
+            targetType: "integration",
+            targetId: "dns-accounts",
+            metadata: { provider: parsed.data.provider, domains: connected.domains.length }
+        });
+        revalidatePath("/admin/integrations");
+        // As with Cloudflare: this may be what the wildcard was waiting for.
+        void import("@/lib/wildcard-cert-service")
+            .then((module) => module.ensureWildcardCertificate())
+            .catch((error: unknown) =>
+                console.error("polaris: the wildcard certificate order failed:", error)
+            );
+        return connected;
+    } catch (caught) {
+        if (caught instanceof dnsAccounts.NoDomainsError)
+            return { error: t("dnsAccounts.errors.noDomains") };
+        if (caught instanceof DnsHostError) return { error: caught.message };
+        console.error("polaris: a DNS account could not be connected:", caught);
+        return { error: t("dnsAccounts.errors.failed") };
+    }
+}
+
+/** Forget an account at another DNS host. Its records stay as they are. */
+export async function disconnectDnsAccountAction(input: unknown): Promise<{ error?: string }> {
+    const user = await requireAdmin();
+    const parsed = z.object({ id: z.string().uuid() }).safeParse(input);
+    if (!parsed.success)
+        return { error: (await getTranslations("admin"))("dnsAccounts.errors.failed") };
+    const account = await dnsAccounts.disconnectDnsAccount(parsed.data.id);
+    if (account)
+        await recordAudit({
+            actorId: user.id,
+            action: "integration.disable",
+            targetType: "integration",
+            targetId: "dns-accounts",
+            metadata: { provider: account.provider }
+        });
+    revalidatePath("/admin/integrations");
+    return {};
 }
 
 /** Forget one connected Cloudflare token, or both. */

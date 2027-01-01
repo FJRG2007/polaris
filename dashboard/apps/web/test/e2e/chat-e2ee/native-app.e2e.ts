@@ -11,11 +11,11 @@
  */
 
 import { join } from "node:path";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import * as server from "./support/server";
 import * as session from "./support/session";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { _android, chromium, type AndroidDevice, type Browser, type BrowserContext } from "playwright";
+import { _android, chromium, type AndroidDevice, type Browser, type BrowserContext, type Page } from "playwright";
 
 const ON = process.env.E2E_ANDROID === "1";
 const PACKAGE = "app.polaris.mobile";
@@ -26,6 +26,36 @@ const seed = session.readSeed();
 let browser: Browser;
 let device: AndroidDevice | null = null;
 let context: BrowserContext | null = null;
+
+/**
+ * The app's page, once it answers. The app has been found gone from the screen just
+ * after it opened, and its page then never answers, with nothing to say so. Each start
+ * gets a limit and the app is opened again, twice at most; what the phone wrote
+ * meanwhile is kept beside the screens.
+ */
+async function openApp(phone: AndroidDevice): Promise<Page> {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            await phone.shell(`am start -W -n ${PACKAGE}/.HomeActivity`);
+            const webView = await phone.webView({ pkg: PACKAGE }, { timeout: 90_000 });
+            const page = await webView.page();
+            await page.waitForURL((url) => url.href.startsWith(session.BASE_URL), { timeout: 90_000 });
+            const agent = await Promise.race([
+                page.evaluate(() => navigator.userAgent),
+                new Promise<never>((_, reject) => setTimeout(() => reject(new Error("The app's page does not answer")), 30_000))
+            ]);
+            console.log(`Android: ${agent}`);
+            return page;
+        } catch (caught) {
+            const running = String(await phone.shell(`pidof ${PACKAGE}`).catch(() => "")).trim();
+            console.log(`Android: start ${attempt} failed, the app is ${running ? "running" : "closed"}: ${String(caught).slice(0, 300)}`);
+            const log = await phone.shell("logcat -d -t 4000").catch(() => "");
+            writeFileSync(join(ARTIFACTS, `native-app-logcat-${attempt}.txt`), String(log));
+            if (attempt === 3) throw caught;
+            await phone.shell(`am force-stop ${PACKAGE}`).catch(() => undefined);
+        }
+    }
+}
 
 beforeAll(async () => {
     mkdirSync(join(ARTIFACTS, "ux"), { recursive: true });
@@ -52,17 +82,13 @@ describe.skipIf(!ON)("the Android app in a sealed conversation", () => {
         device = first!;
         // Android 13+ asks for notifications on first start; answered here, so no system dialog sits over the page.
         await device.shell(`pm grant ${PACKAGE} android.permission.POST_NOTIFICATIONS`).catch(() => undefined);
-        await device.shell(`am start -W -n ${PACKAGE}/.HomeActivity`);
-        const webView = await device.webView({ pkg: PACKAGE }, { timeout: 120_000 });
-        const abe = await webView.page();
-        await abe.waitForURL((url) => url.href.startsWith(session.BASE_URL), { timeout: 120_000 });
+        const abe = await openApp(device);
         // What the app's page says goes wrong, printed if the scenario fails.
         const said: string[] = [];
         abe.on("console", (message) => {
             if (message.type() === "error" || message.type() === "warning") said.push(`${message.type()}: ${message.text().slice(0, 300)}`);
         });
         abe.on("pageerror", (error) => said.push(`pageerror: ${error.message.slice(0, 300)}`));
-        console.log(`Android: ${await abe.evaluate(() => navigator.userAgent)}`);
         // Sealed chat signs with WebCrypto's Ed25519 (Chromium 137+); an older system WebView has none.
         const ed25519 = await abe.evaluate(() =>
             crypto.subtle.generateKey("Ed25519", false, ["sign", "verify"]).then(

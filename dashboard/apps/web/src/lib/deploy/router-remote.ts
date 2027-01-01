@@ -23,9 +23,10 @@
  * Server-only.
  */
 
+import type { GEO_ASN_FILE, GEO_COUNTRY_FILE } from "@polaris/core";
 import { randomBytes } from "node:crypto";
 import { execCommand, openSshClient, type SshAuth } from "@polaris/ssh";
-import { renderDynamicConfig, type AppRoute, type Router } from "@/lib/deploy/router";
+import { clientCaFor, renderDynamicConfig, type AppRoute, type Router } from "@/lib/deploy/router";
 import { quoteArg, DYNAMIC_DIR, EDGE_INTEL_DIR, EDGE_INTEL_FILE } from "@polaris/deploy";
 
 /**
@@ -169,6 +170,27 @@ export function remoteIntelScript(nonce = randomBytes(6).toString("hex")): strin
     ].join("\n");
 }
 
+/**
+ * The script that gives a server's guard one location database, beside its address list.
+ * Packed on the way because it is megabytes, and in text because the session's input is.
+ */
+export function remotePlacesScript(
+    file: typeof GEO_COUNTRY_FILE | typeof GEO_ASN_FILE,
+    nonce = randomBytes(6).toString("hex")
+): string {
+    const target = `${EDGE_INTEL_DIR}/${file}`;
+    const temporary = `${EDGE_INTEL_DIR}/.${file}.${nonce}`;
+    return [
+        // A pipeline answers with its last command, so a cut-off transfer is caught by
+        // gzip refusing the incomplete file rather than by the decoding before it.
+        "set -e",
+        `mkdir -p ${quoteArg(EDGE_INTEL_DIR)}`,
+        `base64 -d | gzip -dc > ${quoteArg(temporary)} || { rm -f ${quoteArg(temporary)}; exit 1; }`,
+        `chmod 644 ${quoteArg(temporary)}`,
+        `mv -f ${quoteArg(temporary)} ${quoteArg(target)}`
+    ].join("\n");
+}
+
 /** The script that takes Polaris's file off a server - for a server that no longer
  *  runs anything of ours, so its edge stops holding routes to nothing. */
 export function remoteClearScript(file = FILE): string {
@@ -196,7 +218,9 @@ export class RemoteRouter implements Router {
      * labels and is enforced by that server whether or not this ever runs.
      */
     public async sync(routes: readonly AppRoute[]): Promise<void> {
+        const clientCa = await clientCaFor(routes);
         const yaml = renderDynamicConfig(routes, {
+            ...(clientCa ? { clientCa } : {}),
             proxyAvailable: false,
             vacantAvailable: false,
             vacantZones: [],
@@ -211,6 +235,14 @@ export class RemoteRouter implements Router {
     /** Give this server's guard the firewall's current address list. */
     public async pushIntel(json: string): Promise<void> {
         await this.run(remoteIntelScript(), "its address list", json);
+    }
+
+    /** Give this server's guard one location database. */
+    public async pushPlaces(
+        file: typeof GEO_COUNTRY_FILE | typeof GEO_ASN_FILE,
+        packed: Buffer
+    ): Promise<void> {
+        await this.run(remotePlacesScript(file), "its location data", packed.toString("base64"));
     }
 
     /** Replace the certificates Polaris gave this server's edge with exactly these. */

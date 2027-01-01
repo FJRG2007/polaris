@@ -31,6 +31,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import { dynamicDir, writeDynamicFile } from "@/lib/traefik-dynamic";
 import { cloudflareDns01 } from "@/lib/tls/dns01";
 import { orderDns01Certificate } from "@/lib/tls/acme-dns01";
+import { recordedOrder } from "@/lib/tls/certificate-orders";
 import { loadCloudflareToken } from "@/lib/integrations/cloudflare-account-service";
 
 /** Where the certificate and its key are written for the edge to read. */
@@ -194,7 +195,7 @@ export async function ensureWildcardCertificate(): Promise<WildcardCertState> {
     // resolving the zone below is the real gate, and a base this token cannot reach
     // falls out there with a reason worth reading.
     const token = await loadCloudflareToken();
-    if (!token) return { base: null, expiresAt: null, reason: "no Cloudflare token is connected" };
+    if (!token) return { base: null, expiresAt: null, reason: "no DNS account is connected" };
 
     const stored = await readStoredCert();
     const issuedFor = await getSetting(ISSUED_FOR_SETTING);
@@ -237,10 +238,13 @@ async function orderWildcard(
     base: string,
     token: string
 ): Promise<{ certificate: string; key: string }> {
-    return orderDns01Certificate({
-        names: [`*.${base}`, base],
-        provider: await cloudflareDns01(token, base)
-    });
+    return recordedOrder(base, async (onStep) =>
+        orderDns01Certificate({
+            names: [`*.${base}`, base],
+            provider: await cloudflareDns01(token, base),
+            onStep
+        })
+    );
 }
 
 /** The three files one DNS-issued certificate is published as. */
