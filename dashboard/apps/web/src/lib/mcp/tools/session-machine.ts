@@ -272,7 +272,65 @@ const pauseTool: McpTool<z.infer<typeof pauseInput>> = {
     }
 };
 
+const portsInput = z.object({ sessionId });
+
+const portsTool: McpTool<z.infer<typeof portsInput>> = {
+    name: "agent_session_ports",
+    // i18n-ignore shown by the calling client, which has no locale to ask for
+    title: "List what listens in a session",
+    description:
+        // i18n-ignore read by the calling model, not shown to a person
+        "The TCP ports of the web servers running on a session's machine.",
+    input: portsInput,
+    category: "development",
+    scope: "agents.manage",
+    readOnly: true,
+    async run(input, caller) {
+        await reachable(input.sessionId, caller);
+        const preview = await import("@/lib/agents/session-preview");
+        const ports = await preview.sessionPreviewPorts(input.sessionId);
+        if (ports.kind !== "ports")
+            throw new McpRefusal("This session is not running in a container of this Polaris.");
+        const list = (found: number[]) => found.join(", ") || "none";
+        return {
+            text: `Reachable: ${list(ports.open)}. Loopback only: ${list(ports.inside)}.`,
+            structured: { open: ports.open, inside: ports.inside }
+        };
+    }
+};
+
+const copyInput = z.object({ sessionId, ...sdk.copyBody.shape });
+
+const copyTool: McpTool<z.infer<typeof copyInput>> = {
+    name: "agent_session_copy",
+    // i18n-ignore shown by the calling client, which has no locale to ask for
+    title: "Copy a session's machine",
+    description:
+        // i18n-ignore read by the calling model, not shown to a person
+        "Start up to five sessions on copies of this session's machine, each with the task given. They start in the background.",
+    input: copyInput,
+    category: "development",
+    scope: "agents.manage",
+    readOnly: false,
+    async run(input, caller) {
+        const sessions = await import("@/lib/agents/session-service");
+        const session = await sessions.getSession(input.sessionId, caller.userId);
+        if (!session) throw new McpRefusal("No session with that id that this key can reach.");
+        const copies = await import("@/lib/agents/session-copy");
+        try {
+            await copies.copySessionMachine({ userId: caller.userId }, session, input);
+        } catch (error) {
+            if (!(error instanceof sessions.SessionRefusal)) throw error;
+            throw new McpRefusal(error.message);
+        }
+        await audit(caller, "agents.machine.copy", input.sessionId, { count: input.count });
+        return { text: `Copying: ${input.count}. agent_sessions_list shows them as they start.` };
+    }
+};
+
 export const SESSION_MACHINE_TOOLS = [
+    portsTool,
+    copyTool,
     runTool,
     outputTool,
     runsTool,

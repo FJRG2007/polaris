@@ -1040,6 +1040,30 @@ export const DOCUMENTED_ROUTES: readonly DocumentedRoute[] = [
     },
     {
         method: "GET",
+        path: "/api/v1/sessions/{id}/ports",
+        file: "api/v1/sessions/[id]/ports/route.ts",
+        tag: "Polar",
+        summary: "List what listens on a session's machine",
+        description: "The TCP ports of the web servers running there. Needs agents.manage.",
+        changes: false,
+        params: sessionParam,
+        responses: { 200: ok(sdk.sessionPortsSchema, false) }
+    },
+    {
+        method: "POST",
+        path: "/api/v1/sessions/{id}/copy",
+        file: "api/v1/sessions/[id]/copy/route.ts",
+        tag: "Polar",
+        summary: "Copy a session's machine",
+        description:
+            "Starts up to five sessions on copies of this one's machine, each with the task given. Answers before they start; one that fails is said on this session. Needs agents.manage.",
+        changes: true,
+        params: sessionParam,
+        body: sdk.copyBody,
+        responses: { 202: { description: "Accepted", schema: sdk.copyingSchema } }
+    },
+    {
+        method: "GET",
         path: "/api/v1/sessions/{id}/files",
         file: "api/v1/sessions/[id]/files/route.ts",
         tag: "Polar",

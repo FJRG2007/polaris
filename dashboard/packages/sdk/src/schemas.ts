@@ -300,3 +300,21 @@ export const meSchema = z.object({
     user: z.object({ id: z.string(), email: z.string() }).passthrough(),
     key: z.object({ id: z.string(), scopes: z.array(z.string()) })
 });
+
+/** GET /api/v1/sessions/{id}/ports */
+export const sessionPortsSchema = z.object({
+    /** Reached by a preview. */
+    open: z.array(z.number().int()),
+    /** Listening on the machine's loopback only. */
+    inside: z.array(z.number().int())
+});
+
+/** POST /api/v1/sessions/{id}/copy */
+export const copyBody = z
+    .object({
+        count: z.number().int().min(1).max(5).default(1),
+        /** What each copy is asked to do. */
+        prompt: z.string().trim().min(1).max(20_000)
+    })
+    .strict();
+export const copyingSchema = z.object({ copying: z.number().int() });
