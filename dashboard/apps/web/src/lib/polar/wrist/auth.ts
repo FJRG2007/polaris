@@ -72,7 +72,7 @@ export function wristRoute(
     permission: "agents.read" | "agents.manage" | null,
     handler: (wrist: Wrist, request: Request, params: Record<string, string>) => Promise<Response>
 ) {
-    return async (request: Request, segment?: Segment): Promise<Response> => {
+    return async (request: Request, segment: Segment): Promise<Response> => {
         const wrist = await wristCaller(request);
         if (!wrist) return wristError(401, "signed_out");
         if (!(await polarAccessFor(wrist.userId)).use) return wristError(403, "not_allowed");
