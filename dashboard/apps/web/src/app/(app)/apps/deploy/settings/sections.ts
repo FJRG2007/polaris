@@ -8,6 +8,7 @@
  */
 
 import {
+    Archive,
     Blocks,
     Boxes,
     Flag,
@@ -15,6 +16,7 @@ import {
     ScrollText,
     KeyRound,
     SlidersHorizontal,
+    ToggleRight,
     TriangleAlert,
     Users,
     Variable,
@@ -72,7 +74,19 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
         icon: ScrollText,
         hint: "sections.logs.hint"
     },
-    { slug: "flags", label: "sections.flags.label", icon: Flag, hint: "sections.flags.hint" },
+    {
+        slug: "app-flags",
+        label: "sections.appFlags.label",
+        icon: Flag,
+        hint: "sections.appFlags.hint"
+    },
+    {
+        slug: "app-store",
+        label: "sections.appStore.label",
+        icon: Archive,
+        hint: "sections.appStore.hint"
+    },
+    { slug: "flags", label: "sections.flags.label", icon: ToggleRight, hint: "sections.flags.hint" },
     {
         slug: "members",
         label: "sections.members.label",

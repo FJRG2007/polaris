@@ -13,6 +13,7 @@ import { dockerfileBuildOptions } from "../builders/index.js";
 import type { ComposeSpec } from "../compose-spec.js";
 import { mountFailureReason } from "../mount-failure.js";
 import { runPreDeploy } from "./pre-deploy.js";
+import { refuseRootImage } from "./root-image.js";
 import { RELEASE_IMAGE_GONE, askBeforeServe, pinRelease, rollbackImageOf } from "./release.js";
 import { tailIntoLog, waitUntilAnswering, waitUntilListening, waitUntilServing } from "./readiness.js";
 import { buildPorts, fetchPorts, holdImages, loadPrebuilt, shipRelease } from "./ship.js";
@@ -280,7 +281,7 @@ export class ComposeRuntime implements RuntimeDriver {
         let unchecked = false;
         if (port !== undefined) {
             for (const service of spec.services) {
-                const listening = await waitUntilListening(ctx, service.name, port);
+                const listening = await waitUntilListening(ctx, service.name, port, undefined, plan.awaitMs);
                 if (!listening.ok) {
                     waited("it did not");
                     await tailIntoLog(ctx, service.name);
@@ -293,7 +294,14 @@ export class ComposeRuntime implements RuntimeDriver {
         // path answers before visitors are sent to it.
         if (port !== undefined && plan.awaitPath) {
             for (const service of spec.services) {
-                const ready = await waitUntilAnswering(ctx, service.name, port, plan.awaitPath);
+                const ready = await waitUntilAnswering(
+                    ctx,
+                    service.name,
+                    port,
+                    plan.awaitPath,
+                    undefined,
+                    plan.awaitMs
+                );
                 if (!ready.ok) {
                     waited("it did not");
                     await tailIntoLog(ctx, service.name);
@@ -444,7 +452,9 @@ export class ComposeRuntime implements RuntimeDriver {
             imageTag = await pinRelease(imageTag, plan, ctx);
         }
 
-        const refused = await askBeforeServe(imageTag, plan, ctx);
+        const refused =
+            (await refuseRootImage(imageTag, plan, ctx)) ??
+            (await askBeforeServe(imageTag, plan, ctx));
         if (refused) return fail(ctx, refused);
         const stopped = await runPreDeploy(ctx, plan, imageTag);
         if (stopped) return fail(ctx, stopped);

@@ -49,7 +49,7 @@ export type Readiness = { readonly ok: true } | { readonly ok: false; readonly r
 export async function waitUntilServing(
     ctx: RuntimeContext,
     container: string,
-    plan: Pick<AppDeployPlan, "healthcheck">,
+    plan: Pick<AppDeployPlan, "healthcheck" | "awaitMs">,
     clock: { now: () => number; sleep: (ms: number) => Promise<void> } = {
         now: () => Date.now(),
         sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -58,7 +58,7 @@ export async function waitUntilServing(
     // A port that cannot inspect at all has nothing to judge the release by.
     if (typeof ctx.ports.inspect !== "function") return { ok: true };
     const began = clock.now();
-    let budget = readinessDeadlineMs(plan);
+    let budget = Math.max(readinessDeadlineMs(plan), plan.awaitMs ?? 0);
     let deadline = began + budget;
     let firstRestarts: number | null = null;
     let seen = false;
@@ -74,7 +74,10 @@ export async function waitUntilServing(
                 // takes minutes. Its own timings say how long that may last; the
                 // short window meant for a container with no healthcheck at all
                 // failed a server that came up fine a minute later.
-                budget = readinessDeadlineMs({ healthcheck: { test: [], ...state.healthcheck } });
+                budget = Math.max(
+                    readinessDeadlineMs({ healthcheck: { test: [], ...state.healthcheck } }),
+                    plan.awaitMs ?? 0
+                );
                 deadline = began + budget;
             }
             seen = true;

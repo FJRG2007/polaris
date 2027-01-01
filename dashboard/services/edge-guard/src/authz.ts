@@ -45,30 +45,44 @@
  * to a login that does not answer.
  */
 
+import { createHash } from "node:crypto";
+import type { AddressPlaces } from "./places.js";
 import {
     browserIntegrityFailure,
+    endpointAlwaysOpen,
     evaluateWafRules,
     heldByMaintenance,
     injectionFailure,
     ipAllowed,
+    isPageRequest,
     isPolarisOwnPath,
     isStaticAssetPath,
     passwordLeavesOpen,
     takePasswordLink,
     reputationSparesPath,
     signInLiftsBan,
+    automationSign,
+    crawlerKind,
+    hotlinkedFrom,
+    isLoginAttempt,
+    rateLimitCounts,
+    rateSubject,
     type GuardMaintenance,
     type GuardPassword,
+    type RateCounter,
+    type SessionWatch,
     type WafBlockCause,
     type WafCustomRule,
     type WafIntelEntry,
     type WafIntelIndex,
+    type WafProtections,
     type WafRequestFacts
 } from "@polaris/core";
 import {
     decodeGuardRule,
     EDGE_CHALLENGE_BITS,
     EDGE_PASS_COOKIE,
+    EDGE_PASS_TTL_SECONDS,
     EDGE_PASSWORD_COOKIE,
     EDGE_PASSWORD_TTL_SECONDS,
     issueEdgeChallenge,
@@ -89,16 +103,25 @@ const SIGN_IN_PAGE = "/oauth/login";
 
 /** True when the visitor holds a valid pass from the browser check, else the
  *  challenge to solve for one. */
-function passesChallenge(cfg: GuardConfig, req: GuardRequest, host: string): true | GuardDecision {
+function passesChallenge(
+    cfg: GuardConfig,
+    req: GuardRequest,
+    host: string,
+    lasts: number,
+    /** Only a check passed from then on counts, in unix seconds. */
+    since = 0
+): true | GuardDecision {
     const secret = cfg.challengeSecret || cfg.secret;
     const ip = clientIp(req.forwardedFor);
-    if (verifyEdgePass(readCookie(req.cookie, EDGE_PASS_COOKIE), secret, cfg.now, host, ip)) {
+    const held = readCookie(req.cookie, EDGE_PASS_COOKIE);
+    if (verifyEdgePass(held, secret, cfg.now, host, ip, Math.min(lasts, cfg.now - since + 1))) {
         return true;
     }
     return {
         status: 503,
         challenge: issueEdgeChallenge({ host, ip, now: cfg.now, nonce: cfg.nonce ?? "" }, secret),
-        bits: EDGE_CHALLENGE_BITS
+        bits: EDGE_CHALLENGE_BITS,
+        lasts
     };
 }
 
@@ -139,6 +162,10 @@ export interface GuardRequest {
     readonly acceptLanguage?: string;
     readonly acceptEncoding?: string;
     readonly cookie?: string;
+    /** The page that asked, for the image protection. */
+    readonly referer?: string;
+    /** Any other header, for a rule that names one. */
+    readonly headerOf?: (name: string) => string | undefined;
 }
 
 export interface GuardConfig {
@@ -154,6 +181,8 @@ export interface GuardConfig {
     /** Bans, Tor exits and flagged addresses, held in memory. Omitted in tests that
      *  are not about it, which is the same as an empty list. */
     readonly intel?: WafIntelIndex;
+    /** Country and network of an address, from files held in memory. */
+    readonly places?: AddressPlaces;
     /**
      * What the browser challenge signs with. The shared secret when there is one; a
      * key made when this process started when there is not, so a guard deployed without
@@ -170,6 +199,10 @@ export interface GuardConfig {
      * guard did before this existed. See `control-plane.ts`.
      */
     readonly controlPlane?: (base: string) => boolean | null;
+    /** What the limits count in. Omitted where nothing is counted. */
+    readonly limiter?: RateCounter;
+    /** How each visitor has been moving around. Absent in a decision that is a repeat. */
+    readonly sessions?: SessionWatch;
     /** Set once this very request has presented the route's right password. */
     readonly passwordGiven?: boolean;
 }
@@ -193,9 +226,20 @@ export type GuardDecision =
            *  visitor picks another account on their browser. Absent for every other
            *  block, and while that Polaris is down. */
           readonly switchAccount?: string;
+          /** Too many requests rather than a request that is refused for what it is. */
+          readonly limited?: true;
+          /** A refused crawler that is to be kept busy (`maze.ts`). Read only where the
+           *  guard answers itself; elsewhere it is an ordinary refusal. */
+          readonly maze?: true;
       }
     | { readonly status: 302; readonly location: string; readonly setCookie?: string }
-    | { readonly status: 503; readonly challenge: string; readonly bits: number }
+    | {
+          readonly status: 503;
+          readonly challenge: string;
+          readonly bits: number;
+          /** Seconds the passed check is good for. */
+          readonly lasts: number;
+      }
     | { readonly status: 503; readonly maintenance: GuardMaintenance }
     | { readonly status: 503; readonly signInUnavailable: true }
     /** The route's password is needed. `password-gate.ts` decides what was presented. */
@@ -233,21 +277,59 @@ function parseUri(uri: string | undefined, proto: string, host: string | undefin
 
 /** The facts a rule condition reads, from the forwarded request. Shared by the custom
  *  rules here and the proxy's framing rules, so both judge the same request. */
-export function requestFacts(req: GuardRequest): WafRequestFacts {
+export function requestFacts(
+    req: GuardRequest,
+    cfg?: Pick<GuardConfig, "intel" | "places">,
+    endpointScopes: readonly string[] = []
+): WafRequestFacts {
     const proto = req.forwardedProto || "https";
     const host = req.forwardedHost;
     const uri = parseUri(req.forwardedUri, proto, host);
+    const ip = clientIp(req.forwardedFor);
+    const path = uri?.pathname ?? req.forwardedUri ?? null;
     return {
-        ip: clientIp(req.forwardedFor),
+        ip,
         host,
-        path: uri?.pathname ?? req.forwardedUri ?? null,
+        path,
         method: req.forwardedMethod,
         userAgent: req.userAgent,
         query: uri?.search.replace(/^\?/, "") ?? null,
         accept: req.accept,
         acceptLanguage: req.acceptLanguage,
-        acceptEncoding: req.acceptEncoding
+        acceptEncoding: req.acceptEncoding,
+        referer: req.referer,
+        header: req.headerOf,
+        country: () => (ip ? cfg?.places?.country(ip) : null),
+        asn: () => (ip ? cfg?.places?.asn(ip) : null),
+        onList: (id) => cfg?.intel?.onList(id, ip) ?? null,
+        label: () => {
+            for (const scope of endpointScopes) {
+                const label = cfg?.intel?.endpoint(scope, req.forwardedMethod, path)?.label;
+                if (label) return label;
+            }
+            return null;
+        }
     };
+}
+
+/**
+ * A request nothing refused, for an address the service does not list. Asked last, so the
+ * login, the browser check and the password have already had the addresses they use.
+ * A scope whose list has not arrived lets it on: this narrows what can be reached, and
+ * must not be what takes a service down.
+ */
+function unlisted(rule: GuardRule, req: GuardRequest, cfg: GuardConfig): GuardDecision | null {
+    const scopes = rule.endpointScopes ?? [];
+    // The form that carries the password is posted to whatever page asked for it.
+    if (rule.protections?.knownOnly !== true || scopes.length === 0 || cfg.passwordGiven === true)
+        return null;
+    const { method, path } = requestFacts(req);
+    if (endpointAlwaysOpen(path)) return null;
+    for (const scope of scopes) {
+        const match = cfg.intel?.endpoint(scope, method, path) ?? null;
+        if (match === null || match.known) return null;
+    }
+    return { status: 403, reason: "address not listed", cause: "unknown_address" };
 }
 
 /** The absolute original URL of the request (for the post-login return trip). */
@@ -356,11 +438,114 @@ function ruleBlock(rule: WafCustomRule): GuardDecision {
         : { status: 403, reason: `rule: ${rule.name}` };
 }
 
+/** Where the edge puts the certificate a visitor's device proved it holds. The edge
+ *  clears whatever the visitor sent under this name first. */
+const CLIENT_CERT_HEADER = "x-forwarded-tls-client-cert";
+
+/** SHA-256 of the certificate in that header, which holds its base64 without the PEM
+ *  lines, URL-escaped, the device's own first. */
+function certFingerprint(value: string | undefined): string | null {
+    if (!value) return null;
+    try {
+        const body = (decodeURIComponent(value).split(",")[0] ?? "").replace(
+            /-----[A-Z ]+-----|\s/g,
+            ""
+        );
+        return body ? createHash("sha256").update(Buffer.from(body, "base64")).digest("hex") : null;
+    } catch {
+        return null;
+    }
+}
+
+/** What the protections say about a request, or null when they let it on. */
+function protectionsVerdict(
+    protections: WafProtections,
+    req: GuardRequest,
+    cfg: GuardConfig,
+    skipped: ReadonlySet<string>,
+    passLasts: number
+): GuardDecision | null {
+    const facts = requestFacts(req, cfg);
+    const { host } = facts;
+    const prove = (): GuardDecision | null => {
+        if (!host) return { status: 403, reason: "host unknown" };
+        const passed = passesChallenge(cfg, req, host, passLasts);
+        return passed === true ? null : passed;
+    };
+
+    if (!skipped.has("bot_checks")) {
+        const kind = protections.crawlers.length > 0 ? crawlerKind(facts.userAgent) : null;
+        // A site's robots.txt is how a crawler learns it is not welcome, so it is served.
+        if (kind && protections.crawlers.includes(kind) && facts.path !== "/robots.txt") {
+            return {
+                status: 403,
+                reason: `ai crawler: ${kind}`,
+                ...(protections.labyrinth ? { maze: true as const } : {})
+            };
+        }
+        const from = protections.hotlink
+            ? hotlinkedFrom(
+                  { path: facts.path, host, referer: req.referer },
+                  protections.hotlinkAllow
+              )
+            : null;
+        if (from) return { status: 403, reason: `hotlink: ${from}` };
+        if (protections.botFight && automationSign(facts) !== null) {
+            const asked = prove();
+            if (asked) return asked;
+        }
+        if (protections.sessionWatch && cfg.sessions && facts.ip && host && !cfg.passwordGiven) {
+            const page = isPageRequest({
+                method: facts.method,
+                accept: facts.accept,
+                destination: req.headerOf?.("sec-fetch-dest")
+            });
+            const visitor = `${rateSubject(facts.ip)}|${host}|${facts.userAgent?.slice(0, 200) ?? ""}`;
+            const since = cfg.sessions.look(visitor, page, cfg.now);
+            const asked = since === null || passesChallenge(cfg, req, host, passLasts, since);
+            if (asked !== true) return asked;
+        }
+    }
+
+    // The second look at a request whose password was just accepted counts nothing: it is
+    // the same request.
+    if (skipped.has("rate_limits") || !cfg.limiter || cfg.passwordGiven === true) return null;
+    if (!facts.ip) return null;
+    const who = `${rateSubject(facts.ip)}|${(host ?? "").toLowerCase()}`;
+    const { loginLimit } = protections;
+    if (loginLimit.enabled && isLoginAttempt(facts.method, facts.path, protections.loginPaths)) {
+        const until = cfg.limiter.take(`${who}|login`, loginLimit, cfg.now);
+        if (until !== null) return overLimit("sign-in attempts", until);
+    }
+    for (const [index, limit] of protections.rateLimits.entries()) {
+        if (!rateLimitCounts(limit, facts.method, facts.path)) continue;
+        const until = cfg.limiter.take(`${who}|${index}|${limit.name}`, limit, cfg.now);
+        if (until === null) continue;
+        if (limit.action === "block") return overLimit(limit.name, until);
+        const asked = prove();
+        if (asked) return asked;
+    }
+    return null;
+}
+
+/** Too many requests, with when to come back. */
+function overLimit(name: string, until: number): GuardDecision {
+    return {
+        status: 403,
+        reason: `rate limit: ${name}`,
+        cause: "rate_limited",
+        until: until * 1000,
+        limited: true
+    };
+}
+
 /** Decide whether to allow, block, or redirect a forwarded request. */
 export function evaluate(req: GuardRequest, cfg: GuardConfig): GuardDecision {
     const proto = req.forwardedProto || "https";
     const host = req.forwardedHost;
     const rule = decodeGuardRule(req.wafHeader);
+    const minutes = rule.protections?.challengeMinutes;
+    const passLasts = minutes ? minutes * 60 : EDGE_PASS_TTL_SECONDS;
 
     // Deny first: a denied IP is blocked everywhere, including the login handoff.
     if (rule.deny.length > 0) {
@@ -386,7 +571,7 @@ export function evaluate(req: GuardRequest, cfg: GuardConfig): GuardDecision {
         if (hit && !spared && hit.challenge === true && host) {
             // A verdict the evidence cannot tell from a person: the browser check, which
             // a browser passes by itself and a script does not, instead of a refusal.
-            const passed = passesChallenge(cfg, req, host);
+            const passed = passesChallenge(cfg, req, host, passLasts);
             if (passed !== true) return passed;
         } else if (hit && !spared) {
             const liftable = signInLiftsBan(hit);
@@ -433,12 +618,21 @@ export function evaluate(req: GuardRequest, cfg: GuardConfig): GuardDecision {
     let skipped: ReadonlySet<string> = EMPTY_SKIP;
     const managed = rule.managedRules ?? [];
     if (rule.rules.length > 0 || managed.length > 0) {
-        const facts = requestFacts(req);
+        const facts = requestFacts(req, cfg, rule.endpointScopes);
 
-        const own = evaluateWafRules(rule.rules, facts);
+        const own = evaluateWafRules(
+            rule.rules,
+            facts,
+            () => host !== undefined && passesChallenge(cfg, req, host, passLasts) === true
+        );
         skipped = own.skipped;
         if (own.verdict?.action === "block") return ruleBlock(own.verdict.rule);
         if (own.verdict?.action === "allow") return { status: 200 };
+        if (own.verdict?.action === "challenge") {
+            if (!host) return { status: 403, reason: "host unknown" };
+            const passed = passesChallenge(cfg, req, host, passLasts);
+            if (passed !== true) return passed;
+        }
 
         // The packs, unless a rule above stepped over them. They are only ever `block`
         // rules, so their outcome cannot skip anything further. They look for other
@@ -495,6 +689,23 @@ export function evaluate(req: GuardRequest, cfg: GuardConfig): GuardDecision {
         if (failure) return { status: 403, reason: `browser integrity: ${failure}` };
     }
 
+    // Who may crawl, which clients are asked for proof, whose pages show the images, and
+    // how often one address may ask. After the rules, so an allow or a skip above is the
+    // exception to these like it is to everything else.
+    if (rule.protections) {
+        const held = protectionsVerdict(rule.protections, req, cfg, skipped, passLasts);
+        if (held) return held;
+    }
+
+    // A device with one of the service's certificates, and nobody else. Unlike the
+    // address list, not knowing the certificate refuses: this one grants.
+    if (rule.clientCert) {
+        const held = certFingerprint(req.headerOf?.(CLIENT_CERT_HEADER));
+        const scope = held ? (cfg.intel?.certScope(held) ?? null) : null;
+        if (scope === null || !rule.clientCert.includes(scope))
+            return { status: 403, reason: "client certificate", cause: "certificate" };
+    }
+
     // The challenge comes after every refusal - a request the rules block is blocked,
     // not asked to solve something first - and before the login, so a flood of
     // anonymous requests never reaches the login handoff at all. A rule can step over
@@ -502,7 +713,7 @@ export function evaluate(req: GuardRequest, cfg: GuardConfig): GuardDecision {
     // otherwise shut out entirely.
     if (!skipped.has("challenge") && rule.challenge === true) {
         if (!host) return { status: 403, reason: "host unknown" };
-        const passed = passesChallenge(cfg, req, host);
+        const passed = passesChallenge(cfg, req, host, passLasts);
         if (passed !== true) return passed;
     }
 
@@ -573,9 +784,10 @@ export function evaluate(req: GuardRequest, cfg: GuardConfig): GuardDecision {
         if (principalsSuperseded(verified, cfg.intel?.movedAt(verified.sub) ?? null)) {
             return signIn(cfg, req, proto, rule);
         }
-        return admits(verified, rule, cfg, req, proto);
+        const admitted = admits(verified, rule, cfg, req, proto);
+        return admitted.status === 200 ? (unlisted(rule, req, cfg) ?? admitted) : admitted;
     }
-    return { status: 200 };
+    return unlisted(rule, req, cfg) ?? { status: 200 };
 }
 
 /**

@@ -202,7 +202,7 @@ export function SessionsPanel(props: PanelProps) {
                         ]}
                     />
                 </CardHeader>
-                <CardBody className="min-w-0 pt-0">
+                <CardBody className="min-w-0">
                     {tab === "activity" ? (
                         <SessionsTable {...props} hrefFor={hrefFor} />
                     ) : tab === "recordings" ? (

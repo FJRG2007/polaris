@@ -37,7 +37,8 @@ import {
     UserMinus,
     UserPlus,
     UserRound,
-    X
+    X,
+    Merge
 } from "lucide-react";
 import {
     Button,
@@ -187,6 +188,25 @@ export function IssueStream({
             })
         );
 
+    const merge = async (targets: readonly IssueListRow[]) => {
+        setSelected(new Set());
+        const result = await runAction(
+            () =>
+                actions.mergeIssuesAction({
+                    projectId: targets[0]!.projectId,
+                    issueIds: targets.map((row) => row.id)
+                }),
+            setError
+        );
+        if (!result || result.error) {
+            if (result?.error) setError(result.error);
+            return;
+        }
+        setError("");
+        list.reload();
+        router.refresh();
+    };
+
     const chosen = (rows ?? []).filter((row) => selected.has(row.id));
     const chosenEditable = chosen.every((row) => editable.has(row.projectId));
     const sameProject = new Set(chosen.map((row) => row.projectId)).size === 1;
@@ -224,6 +244,18 @@ export function IssueStream({
                             <CircleDot className="size-4" />
                             {t("menu.unresolve")}
                         </Button>
+                        {chosen.length > 1 && (
+                            <Button
+                                size="sm"
+                                variant="ghost"
+                                disabled={!chosenEditable || !sameProject}
+                                title={sameProject ? undefined : t("bulk.oneProject")}
+                                onClick={() => void merge(chosen)}
+                            >
+                                <Merge className="size-4" />
+                                {t("merged.merge")}
+                            </Button>
+                        )}
                         <Button
                             size="sm"
                             variant="ghost"

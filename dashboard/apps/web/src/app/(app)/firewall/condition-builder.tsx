@@ -11,6 +11,9 @@
 
 import { useMemo } from "react";
 import * as core from "@polaris/core";
+import { Input, Skeleton } from "@polaris/ui";
+import { useListNames } from "./use-value-names";
+import { ChoiceChips, CountryPicker } from "@/components/rules/value-pickers";
 import { ChipList, validAddress } from "@/components/rules/chip-list";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
@@ -65,13 +68,55 @@ export function ConditionBuilder({
                 ) : (
                     <div className="flex flex-col gap-1.5">
                         <span className="text-xs font-medium text-muted-foreground">{t("conditions.value")}</span>
-                        <ChipList
-                            entries={test.values}
-                            onChange={(values) => change({ ...test, values })}
-                            placeholder={valuePlaceholder(t, test.field)}
-                            validate={test.field === "ip" ? validAddress : undefined}
-                            invalidMessage={test.field === "ip" ? t("rules.invalidAddress") : undefined}
-                        />
+                        {test.field === "header" ? (
+                            <Input
+                                value={test.name ?? ""}
+                                aria-label={t("conditions.headerName")}
+                                placeholder="x-example"
+                                autoCapitalize="none"
+                                autoCorrect="off"
+                                spellCheck={false}
+                                maxLength={64}
+                                onChange={(event) =>
+                                    change({
+                                        ...test,
+                                        name: event.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, "")
+                                    })
+                                }
+                            />
+                        ) : null}
+                        {test.field === "country" ? (
+                            <CountryPicker
+                                selected={test.values}
+                                onChange={(values) => change({ ...test, values })}
+                            />
+                        ) : test.field === "ip_list" ? (
+                            <ListPicker
+                                selected={test.values}
+                                onChange={(values) => change({ ...test, values })}
+                            />
+                        ) : (
+                            <ChipList
+                                entries={test.values}
+                                onChange={(values) => change({ ...test, values })}
+                                placeholder={valuePlaceholder(t, test.field)}
+                                validate={
+                                    test.field === "ip"
+                                        ? validAddress
+                                        : (value) => core.wafValueFits(test.field, value)
+                                }
+                                invalidMessage={
+                                    test.field === "ip"
+                                        ? t("rules.invalidAddress")
+                                        : test.field === "asn"
+                                          ? t("rules.invalidNetwork")
+                                          : undefined
+                                }
+                            />
+                        )}
+                        {test.field === "country" || test.field === "asn" ? (
+                            <p className="text-xs text-muted-foreground">{t("conditions.placeHint")}</p>
+                        ) : null}
                     </div>
                 ),
             expression: {
@@ -99,6 +144,42 @@ export function ConditionBuilder({
     );
 }
 
+/** Which saved lists to look in, and the way to make the first one. */
+function ListPicker({
+    selected,
+    onChange
+}: {
+    selected: readonly string[];
+    onChange: (next: string[]) => void;
+}) {
+    const t = useTranslations("firewall");
+    const lists = useListNames();
+    if (!lists) return <Skeleton className="h-7 w-48" />;
+    return (
+        <div className="flex min-w-0 flex-col gap-2">
+            {lists.length > 0 || selected.length > 0 ? (
+                <ChoiceChips
+                    options={lists.map((list) => ({ value: list.id, label: list.name }))}
+                    selected={selected}
+                    onChange={onChange}
+                    label={t("rules.fields.ip_list")}
+                    unknownLabel={() => t("lists.unknown")}
+                />
+            ) : (
+                <p className="text-xs text-muted-foreground">{t("lists.none")}</p>
+            )}
+            <a
+                href="/firewall/lists"
+                target="_blank"
+                rel="noreferrer"
+                className="self-start text-xs text-primary underline-offset-2 hover:underline"
+            >
+                {t("lists.manage")}
+            </a>
+        </div>
+    );
+}
+
 /** The condition a change of field leaves behind. */
 function fieldChanged(condition: WafTest, value: string): WafTest {
     if (value.startsWith("signal:")) {
@@ -106,13 +187,16 @@ function fieldChanged(condition: WafTest, value: string): WafTest {
     }
     const field = value as core.WafRuleField;
     if (core.isWafSignalCondition(condition)) return { field, operator: "equals", values: [] };
-    // The address field takes different operators, so one that no longer applies is
+    // A field matched whole takes different operators, so one that no longer applies is
     // replaced rather than left reading wrong. Values go with it: an address list is
     // not a sensible list of user agents.
-    const keepsOperator = field !== "ip" || IP_OPERATORS.includes(condition.operator);
-    const changedKind = (field === "ip") !== (condition.field === "ip");
+    const whole = core.WAF_WHOLE_FIELDS;
+    const keepsOperator = !whole.includes(field) || IP_OPERATORS.includes(condition.operator);
+    const changedKind =
+        field !== condition.field && (whole.includes(field) || whole.includes(condition.field));
     return {
         field,
+        ...(field === "header" ? { name: condition.name ?? "" } : {}),
         operator: keepsOperator ? condition.operator : "equals",
         values: changedKind ? [] : condition.values
     };

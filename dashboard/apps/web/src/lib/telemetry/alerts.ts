@@ -341,7 +341,9 @@ async function shouldFire(rule: AlertRule, signal: AlertSignal, now: Date): Prom
 
 /** Who hears about a firing: the people the rule names who can still open the
  *  project, and with `notifyMembers` everybody who can. */
-export async function recipientsFor(rule: AlertRule): Promise<string[]> {
+export async function recipientsFor(
+    rule: Pick<AlertRule, "projectId" | "recipients" | "notifyMembers">
+): Promise<string[]> {
     const project = await prisma.telemetryProject.findUnique({
         where: { id: rule.projectId },
         select: { ownerId: true }

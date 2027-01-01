@@ -30,6 +30,9 @@ export const serviceRefSchema = z
 
 export const idSchema = z.string().uuid("That is not an id Polaris issues");
 
+/** What a pipeline shows instead of a key: the identity its CI signed for it. */
+export const ciTokenSchema = z.object({ token: z.string().trim().min(1).max(16_384) });
+
 /** How many lines of a log to hand back, bounded by what one read may cost. */
 export const tailSchema = z.coerce.number().int().min(1).max(5000).default(500);
 

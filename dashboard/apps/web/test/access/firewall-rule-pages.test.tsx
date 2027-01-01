@@ -12,7 +12,7 @@
  * flat "and" would state the opposite of the rule being enforced.
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ruleDescription } from "../../src/app/(app)/firewall/rule-language";
 import { translatorFor } from "../../src/lib/i18n/translate";
@@ -20,6 +20,8 @@ import { ManagedRulePage } from "../../src/app/(app)/firewall/managed-rule-page"
 import { PredefinedRuleList } from "../../src/app/(app)/firewall/predefined-list";
 import { renderWafExpression, wafManagedRule, WAF_MANAGED_RULES, type WafCustomRule } from "@polaris/core";
 import { withMessages } from "../setup/i18n";
+
+vi.mock("../../src/app/(app)/firewall/lists/actions", () => ({ getWafListNamesAction: async () => [] }));
 
 function page(id: string): string {
     const rule = wafManagedRule(id);

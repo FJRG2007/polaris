@@ -28,6 +28,7 @@ let upsertTimes = 1;
 
 vi.mock("@polaris/db", () => ({
     prisma: {
+        telemetryIssueAlias: { findUnique: async () => null },
         telemetryIssue: {
             findUnique: async () => existing,
             upsert: async () => ({ id: "i1", timesSeen: upsertTimes }),

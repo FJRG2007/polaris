@@ -110,6 +110,7 @@ vi.mock("@polaris/db", () => ({
                 return create;
             }
         },
+        wafIpList: { findMany: async () => [] },
         wafIpFeed: { findUnique: async () => null, upsert: async () => undefined },
         user: { findMany: async () => [] }
     }

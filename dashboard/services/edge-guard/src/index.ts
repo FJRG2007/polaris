@@ -8,8 +8,10 @@
  */
 
 import { randomBytes } from "node:crypto";
+import { createRateCounter, createSessionWatch } from "@polaris/core";
 import type { GuardConfig } from "./authz.js";
 import { createIntelSource } from "./intel.js";
+import { createPlaces } from "./places.js";
 import { createControlPlaneWatch, probeHealth } from "./control-plane.js";
 import { createProxyServer } from "./proxy.js";
 import { createGuardServer } from "./server.js";
@@ -20,10 +22,17 @@ import { exitGracefully } from "./shutdown.js";
  *  enforces only what each request's own header carries. */
 const intel = createIntelSource(process.env.POLARIS_EDGE_INTEL_FILE);
 
+const places = createPlaces(process.env.POLARIS_EDGE_INTEL_FILE);
+
 /** What the browser challenge signs with when no shared secret was given - made once
  *  per process, so the challenge works on any guard and its passes simply lapse with
  *  a restart. */
 const processKey = randomBytes(32).toString("base64url");
+
+/** What the limits count in, shared by both listeners so a route served by either one
+ *  counts the same visitor once. */
+const limiter = createRateCounter();
+const sessions = createSessionWatch();
 
 /** Whether the Polaris each route signs visitors in through is answering. Probed in
  *  the background, never on the request path - see control-plane.ts.
@@ -45,7 +54,10 @@ function loadConfig(): GuardConfig {
         cookieName: process.env.POLARIS_EDGE_COOKIE ?? "polaris.edge",
         now: Math.floor(now / 1000),
         intel: intel.current(now),
+        places,
         challengeSecret: secret || processKey,
+        limiter,
+        sessions,
         nonce: randomBytes(12).toString("base64url"),
         controlPlane: (base) => controlPlane.reachable(base, now)
     };

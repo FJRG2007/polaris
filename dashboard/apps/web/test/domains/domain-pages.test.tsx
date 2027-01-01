@@ -26,6 +26,7 @@ const session = vi.hoisted(() => ({
 }));
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 
+vi.mock("@/app/(app)/admin/domains/actions", () => ({}));
 vi.mock("@/lib/session", () => session);
 vi.mock("@/lib/i18n/request", () => ({ getTranslations: vi.fn(async () => (key: string) => key) }));
 vi.mock("@/components/i18n/messages", () => ({
