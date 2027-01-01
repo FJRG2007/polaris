@@ -59,6 +59,7 @@ export function PullReviewPanel({
     const t = useTranslations("agents");
     const [filesOpen, setFilesOpen] = useState(false);
     const [files, setFiles] = useState<readonly pulls.PullFile[] | null>(null);
+    const [unread, setUnread] = useState(false);
     const [openFile, setOpenFile] = useState<string | null>(null);
     const [comments, setComments] = useState<readonly pulls.LineComment[]>([]);
     const [draft, setDraft] = useState<{ key: string; body: string } | null>(null);
@@ -79,9 +80,12 @@ export function PullReviewPanel({
     const showFiles = async () => {
         setFilesOpen(!filesOpen);
         if (filesOpen) return;
+        setUnread(false);
+        setSaid(null);
         const answer = await ask<{ files: pulls.PullFile[] }>("files", sessionId, {});
         if (answer.ok) setFiles(answer.files);
         else fail(answer);
+        setUnread(!answer.ok);
     };
     const showChoices = async () => {
         setChoicesOpen(!choicesOpen);
@@ -131,7 +135,9 @@ export function PullReviewPanel({
                 onToggle={() => void showFiles()}
             >
                 {!files ? (
-                    <ui.Skeleton className="h-16 w-full" />
+                    // Why it could not be read is said below; closing and opening
+                    // the list reads it again.
+                    unread ? null : <ui.Skeleton className="h-16 w-full" />
                 ) : (
                     <ul className="flex min-w-0 flex-col gap-1">
                         {files.map((file) => (
