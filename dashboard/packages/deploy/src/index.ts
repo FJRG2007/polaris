@@ -149,7 +149,7 @@ export {
     cutLinkNetworkScript,
     ensurePrivateNetworksScript,
     environmentNetwork,
-    fallbackSubnet,
+    privateSubnet,
     isNamesNetwork,
     isRoutelessNetwork,
     limitedNamesNetwork,

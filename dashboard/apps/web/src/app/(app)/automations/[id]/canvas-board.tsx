@@ -60,6 +60,7 @@ const STEP = 1.2;
 const GRID = 20;
 const SLOP = 4;
 const PORT = 12;
+const OVERVIEW = { width: 176, height: 112 };
 
 export interface CanvasSelection {
     readonly nodes: ReadonlySet<string>;
@@ -209,8 +210,10 @@ export function CanvasBoard(props: CanvasBoardProps) {
         const bounds = core.graphBounds(graph);
         if (!element || !bounds) return;
         const rect = element.getBoundingClientRect();
-        setView(fitBoard(bounds, { width: rect.width, height: rect.height }, FIT));
-    }, [graph]);
+        // The overview sits in the bottom corner: nothing is framed underneath it.
+        const height = rect.height - (overview ? OVERVIEW.height + 16 : 0);
+        setView(fitBoard(bounds, { width: rect.width, height }, FIT));
+    }, [graph, overview]);
 
     // Framed once, when first drawn; afterwards the reader's view is theirs.
     const framed = useRef(false);
@@ -540,7 +543,7 @@ export function CanvasBoard(props: CanvasBoardProps) {
             role="application"
             aria-roledescription={t("canvas.board")}
             aria-describedby={help}
-            className="relative h-full min-h-[24rem] w-full cursor-grab touch-none overflow-hidden rounded-lg border border-border bg-surface outline-none data-[panning]:cursor-grabbing"
+            className="relative min-h-[24rem] w-full flex-1 cursor-grab touch-none overflow-hidden rounded-lg border border-border bg-surface outline-none data-[panning]:cursor-grabbing"
             style={{
                 backgroundImage: "radial-gradient(circle, hsl(var(--border)) 1px, transparent 1px)",
                 backgroundSize: `${GRID * view.zoom}px ${GRID * view.zoom}px`,
@@ -991,11 +994,29 @@ export function CanvasBoard(props: CanvasBoardProps) {
                     label={t("canvas.minimap")}
                 />
             ) : null}
+        </div>
+    );
 
-            <div
-                className="absolute bottom-2 right-2 flex items-center rounded-md border border-border bg-elevated shadow-popover"
-                onClick={(event) => event.stopPropagation()}
-            >
+    const framedBoard = !props.boardMenu ? (
+        board
+    ) : (
+        <ContextMenu onOpenChange={(open) => !open && setMenuTarget(null)}>
+            <ContextMenuTrigger asChild>{board}</ContextMenuTrigger>
+            <ContextMenuContent>
+                {menuTarget ? props.boardMenu(menuTarget, viewActions) : null}
+            </ContextMenuContent>
+        </ContextMenu>
+    );
+    // The toolbar is a row of its own above the board, so it never covers a node.
+    // The board's keys work from it too.
+    return (
+        <div
+            className="flex h-full min-h-0 flex-col gap-2"
+            onKeyDown={(event) => {
+                if (!frame.current?.contains(event.target as Node)) keyDown(event);
+            }}
+        >
+            <div className="flex max-w-full shrink-0 flex-wrap items-center self-end rounded-md border border-border bg-elevated">
                 {!readOnly ? (
                     <>
                         <ToolButton label={t("canvas.addNode")} onClick={props.onPalette}>
@@ -1031,17 +1052,8 @@ export function CanvasBoard(props: CanvasBoardProps) {
                     <MapIcon aria-hidden="true" />
                 </ToolButton>
             </div>
+            {framedBoard}
         </div>
-    );
-
-    if (!props.boardMenu) return board;
-    return (
-        <ContextMenu onOpenChange={(open) => !open && setMenuTarget(null)}>
-            <ContextMenuTrigger asChild>{board}</ContextMenuTrigger>
-            <ContextMenuContent>
-                {menuTarget ? props.boardMenu(menuTarget, viewActions) : null}
-            </ContextMenuContent>
-        </ContextMenu>
     );
 }
 
@@ -1111,8 +1123,7 @@ function Overview({
     onCentre: (at: Point) => void;
     label: string;
 }) {
-    const width = 176;
-    const height = 112;
+    const { width, height } = OVERVIEW;
     const bounds = core.graphBounds(graph);
     if (!bounds) return null;
     const pad = 40;
@@ -1131,7 +1142,7 @@ function Overview({
             aria-label={label}
             width={width}
             height={height}
-            className="absolute bottom-2 left-2 cursor-pointer rounded-md border border-border bg-elevated shadow-popover"
+            className="absolute bottom-2 right-2 cursor-pointer rounded-md border border-border bg-elevated shadow-popover"
             onClick={(event) => {
                 event.stopPropagation();
                 const rect = event.currentTarget.getBoundingClientRect();

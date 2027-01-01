@@ -5,7 +5,7 @@ import { appComposeSpec, dbComposeSpec, renderComposeYaml } from "../src/compose
 import {
     ensurePrivateNetworksScript,
     environmentNetwork,
-    fallbackSubnet,
+    privateSubnet,
     isPrivateNetwork,
     joinsProxy,
     linksOfLayout,
@@ -60,15 +60,33 @@ describe("private network names", () => {
         }
     });
 
-    it("tries the same fallback ranges as the daemon", () => {
-        // FNV-1a of the name, plus the attempt: the daemon's test pins the same shape.
-        const first = fallbackSubnet("polaris-net-e0123456789", 0);
-        expect(first).toMatch(/^10\.211\.\d{1,3}\.0\/24$/);
-        expect(first).toBe(fallbackSubnet("polaris-net-e0123456789", 0));
-        expect(first).not.toBe(fallbackSubnet("polaris-net-e0123456789", 1));
-        // FNV-1a("a") is 0xe40c292c, whose low byte is 0x2c.
-        expect(fallbackSubnet("a", 0)).toBe("10.211.44.0/24");
-        expect(fallbackSubnet("a", 255)).toBe("10.211.43.0/24");
+    it("asks for the same ranges as the daemon", () => {
+        // FNV-1a("a") is 0xe40c292c: slot 0x92c of the /12.
+        expect(privateSubnet("a", 0)).toBe("10.217.44.0/24");
+        expect(privateSubnet("a", 1)).toBe("10.217.45.0/24");
+    });
+
+    it("never gives a network a Starlink dish's or a home LAN's addresses (BUG-0502)", () => {
+        // Every slot of the pool, so no name and no attempt can fall outside it.
+        const slots = new Set<string>();
+        for (let attempt = 0; attempt < 4096; attempt++) {
+            const subnet = privateSubnet("polaris-net-e0123456789", attempt);
+            const [a, b] = subnet.split(".").map(Number);
+            expect(a).toBe(10);
+            expect(b).toBeGreaterThanOrEqual(208);
+            expect(b).toBeLessThanOrEqual(223);
+            expect(subnet.endsWith(".0/24")).toBe(true);
+            slots.add(subnet);
+        }
+        expect(slots.size).toBe(4096);
+    });
+
+    it("creates a network on another server only with a subnet that server does not route", () => {
+        const script = ensurePrivateNetworksScript(["polaris-net-e0123456789"], false).join("\n");
+        const creates = script.match(/network create [^|;{}]*/g) ?? [];
+        expect(creates.length).toBeGreaterThan(0);
+        for (const create of creates) expect(create).toContain('--subnet "$s"');
+        expect(script).toContain('ip -4 route show root "$s"');
     });
 });
 
@@ -209,11 +227,8 @@ describe("making private networks on another server", () => {
         const script = ensurePrivateNetworksScript([PROXY, own, own, "polaris-hub"], false);
         expect(script).toHaveLength(2);
         expect(script[0]).toContain(`if ! docker network inspect ${own} >/dev/null 2>&1; then`);
-        expect(script[0]).toContain(
-            `docker network create --label polaris.network=private --driver bridge ${own}`
-        );
-        expect(script[0]).toContain(`--subnet "$s" ${own}`);
-        expect(script[0]).toContain(fallbackSubnet(own, 0));
+        expect(script[0]).toContain(`--driver bridge --subnet "$s" ${own}`);
+        expect(script[0]).toContain(privateSubnet(own, 0));
         expect(script[0]).toContain("exit 1");
         expect(script[1]).toBe(
             `for c in polaris-traefik polaris-edge-guard; do docker network connect ${own} "$c" >/dev/null 2>&1 || true; done`

@@ -440,6 +440,20 @@ export function UpdatesView({
                 const data = await fetchTail(0);
                 if (!data) return;
                 startBuild.current = data.build;
+                // The server says one is running - pressed here, in another tab
+                // or by the schedule, and possibly not writing its log yet.
+                if (data.run) {
+                    runFrom.current = data.run.startedAt;
+                    setUpdating(true);
+                    setUpdateMsg(
+                        logIsFromRun(data, data.run.startedAt)
+                            ? t("settings.run.reattached")
+                            : t("settings.run.starting")
+                    );
+                    pollLogs();
+                    waitForUpdate();
+                    return;
+                }
                 // An update this browser started whose log has not appeared yet.
                 // The updater is pulled before it runs, so what is on disk is
                 // still the previous run, finished and successful - and reading
@@ -550,9 +564,12 @@ export function UpdatesView({
         setLogText(text.replace(MARKER_RE, ""));
         setLogResult({ code: first.exitCode });
         const at = format.time(first.updatedAt);
+        const build = first.build?.slice(0, 8);
         setUpdateMsg(
             first.exitCode === 0
-                ? t("settings.run.finishedAt", { at })
+                ? build
+                    ? t("settings.run.finishedBuild", { at, build })
+                    : t("settings.run.finishedAt", { at })
                 : first.exitCode === null
                   ? t("settings.run.neverReported", { at })
                   : t("settings.run.lastFailed", { code: first.exitCode })
@@ -608,19 +625,35 @@ export function UpdatesView({
         // left on disk can be told from what this one writes. Read from the host
         // rather than taken from here: the two clocks disagree, and this decides
         // whether a finished log is this run's result or the last one's.
-        const before = await fetchTail(0);
+        const before = await fetchTail(0).catch(() => null);
         runFrom.current = before ? Math.max(before.now, before.updatedAt) : null;
+        // Remembered before asking: the copy taken first can last a minute, and
+        // a reload during it must not come back offering the same update.
+        if (runFrom.current !== null) rememberRunStart(runFrom.current);
         setUpdateMsg(t("settings.run.copying"));
-        const { status: result } = await triggerHostUpdateAction();
-        if (result === "started") {
-            if (runFrom.current !== null) rememberRunStart(runFrom.current);
-            setUpdateMsg(t("settings.run.started"));
-            pollLogs();
-            // Watch health as well: an older updater restarts the dashboard in place
-            // instead of rolling it over, and that restart is then the only signal.
-            waitForUpdate();
-            return; // stay in the updating state; completion reloads the page
+        // Null when the answer was lost - the dashboard replaced or unreachable
+        // under the request - which says nothing about whether it started.
+        const result = await triggerHostUpdateAction().then(
+            (answer) => answer.status,
+            () => null
+        );
+        if (result === "started" || result === null) {
+            const after = await fetchTail(0).catch(() => null);
+            // Attached to an updater already writing: all of its log is this run's.
+            const writing = after !== null && isUpdateInFlight(after, after.now);
+            if (after?.run) runFrom.current = after.run.startedAt;
+            else if (writing) runFrom.current = null;
+            if (result === "started" || !after || after.run || writing) {
+                setUpdateMsg(t("settings.run.started"));
+                pollLogs();
+                // Watch health as well: an older updater restarts the dashboard in
+                // place instead of rolling it over, and that restart is then the
+                // only signal.
+                waitForUpdate();
+                return; // stay in the updating state; completion reloads the page
+            }
         }
+        forgetRunStart();
         setUpdating(false);
         // Each says what this machine needs in order to update, in the reader's
         // terms - never a command to type on it.
@@ -656,6 +689,14 @@ export function UpdatesView({
             // on an update that had not even begun.
             if (failures >= 2) sawDown = true;
             if (tries >= 300) {
+                tries = 0;
+                // Still running by the server's account: say it is slow, and
+                // never offer the button while it is.
+                const tail = await fetchTail(0).catch(() => null);
+                if (tail?.run) {
+                    setUpdateMsg(t("settings.run.slow"));
+                    return;
+                }
                 stopPolling();
                 setUpdating(false);
                 setUpdateMsg(t("settings.run.slow"));
@@ -714,6 +755,9 @@ export function UpdatesView({
         let missing = 0;
         let sawContent = false;
         let newAnswers = 0;
+        // A run the server reported and then dropped without it ever writing.
+        let sawRun = false;
+        let dropped = 0;
         // Whether this answer is the new build, and whether it has now been the
         // only one answering for long enough to reload onto - see SETTLED_ANSWERS.
         const settledOnNewBuild = (build: string | null): boolean => {
@@ -726,9 +770,24 @@ export function UpdatesView({
             try {
                 const data = await fetchTail(offset);
                 if (!data) return; // transient (or the dashboard restarting); keep trying
+                if (data.run) sawRun = true;
+                const silent = !data.exists || !logIsFromRun(data, runFrom.current);
+                dropped =
+                    sawRun && !data.run && silent && data.build === startBuild.current
+                        ? dropped + 1
+                        : 0;
+                if (dropped >= SETTLED_ANSWERS) {
+                    stopPolling();
+                    forgetRunStart();
+                    setUpdating(false);
+                    setUpdateMsg(t("settings.run.neverStarted"));
+                    return;
+                }
                 if (!data.exists) {
                     missing += 1;
-                    if (missing >= 4 && !sawContent) {
+                    // While the server still counts the run as going, its log is
+                    // waited for.
+                    if (missing >= 4 && !sawContent && !data.run) {
                         stopPolling();
                         setUpdateMsg(t("settings.run.noLiveLog"));
                         waitForUpdate();

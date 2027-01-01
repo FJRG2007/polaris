@@ -40,6 +40,7 @@ import {
 } from "@/lib/github-service";
 import { agentSkills, listSkills } from "@/lib/polar/skills/store";
 import { agentFor } from "@/lib/polar/agents/store";
+import { prepareSpare, spareTaskSchema } from "@/lib/agents/session-prepare";
 import { polarShelfOrg } from "@/lib/polar/shelf";
 import { agentTaskPrompt } from "@/lib/polar/agents/shared";
 import type { PermissionRule } from "@/lib/polar/agents/permissions";
@@ -283,7 +284,12 @@ function rowOf(
         // something: a session that only talked has no branch worth naming.
         branch: shownSessionBranch(session, events),
         state: session.state,
-        stateLabel: sessionStateWord(t, session.state, session.lastEventAt !== null),
+        // Its message is being worked on from the moment it is sent.
+        stateLabel: sessionStateWord(
+            t,
+            session.state === "starting" ? "working" : session.state,
+            session.lastEventAt !== null
+        ),
         live: !core.isSessionOver(session.state),
         createdAt: session.createdAt
     };
@@ -925,14 +931,21 @@ async function withGoal<T extends { id?: string }>(
     return started;
 }
 
+// A pick that does not read costs only the head start, never the spare.
+const warmSchema = z.object({ task: spareTaskSchema.nullable().catch(null) }).catch({ task: null });
+
 /**
- * Have this person's session machine waiting while they type. Called when Code
- * opens and again while it stays open; answers whether a spare is ready or on
+ * Have this person's session machine waiting while they type, with the picked
+ * repository and agent already in it. Called when Code opens, when the pick
+ * changes and again while it stays open; answers whether a spare is ready or on
  * its way. Nothing for somebody who could not start a session anyway.
  */
-export async function polarCodeWarm(user: SessionUser): Promise<{ warm: boolean }> {
+export async function polarCodeWarm(user: SessionUser, raw?: unknown): Promise<{ warm: boolean }> {
     if ((await accessOf(user)) !== "manage") return { warm: false };
-    return { warm: await keepSpare(user.id) };
+    const { task } = warmSchema.parse(raw);
+    const warm = await keepSpare(user.id);
+    if (warm && task) after(() => prepareSpare(user.id, task));
+    return { warm };
 }
 
 /** Say the next thing to a running session, through the Agents app's own reply. */
@@ -1216,8 +1229,9 @@ const polarCodeSwitchSchema = z
 /**
  * Hand a running session to another agent or model, from its thread. The pick
  * is resolved from this person's own sources, the way a start resolves it, so
- * only an agent they can use is ever started; the Agents action then saves the
- * work, stops the session and starts the new one with the conversation.
+ * only an agent they can use is ever started; the Agents action then replaces
+ * the agent where the session runs or, where that is not possible, saves the
+ * work, stops the session and starts a new one with the conversation.
  */
 export async function polarCodeSwitch(
     user: SessionUser,

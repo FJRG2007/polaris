@@ -331,6 +331,7 @@ pub fn dispatch<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Respo
         ("POST", "/v1/ups/set") => ups_set(req, body),
         ("POST", "/v1/ups/netserver") => ups_netserver(req, body),
         ("POST", "/v1/host/poweroff") => host_poweroff(req, body),
+        ("POST", "/v1/host/dish") => host_dish(req, body),
         ("POST", "/v1/host/security/image") => host_security_image(req, body),
         ("DELETE", _) if path.starts_with("/v1/mounts/") => {
             mount_delete(state, &path["/v1/mounts/".len()..])
@@ -1484,6 +1485,45 @@ fn host_security_run<R: Read>(req: &Request, body: &mut R) -> Response {
 /// The addresses on the host's own interfaces, so the dashboard - which only
 /// sees its docker bridge - can tell a server that holds its public address
 /// from one behind a router.
+/// Which of the dish's reads is asked for.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DishRequest {
+    request: String,
+}
+
+/// Ask the Starlink dish from the host's network (see `dish`). The reply is hex;
+/// none means the dish did not answer.
+fn host_dish<R: Read>(req: &Request, body: &mut R) -> Response {
+    let raw = match read_control_body(req, body) {
+        Ok(b) => b,
+        Err(resp) => return resp,
+    };
+    let Some(frame) = serde_json::from_slice::<DishRequest>(&raw)
+        .ok()
+        .and_then(|asked| crate::dish::request_frame(&asked.request))
+    else {
+        return Response::bad_request("invalid dish request");
+    };
+    let (shadowed, reply) = crate::dish::ask(&frame);
+    let reply = reply.ok();
+    let hex = reply.as_ref().map(|one| {
+        one.body
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>()
+    });
+    Response::json(
+        200,
+        "OK",
+        &serde_json::json!({
+            "shadowed": shadowed,
+            "reply": hex,
+            "grpcStatus": reply.and_then(|one| one.grpc_status),
+        }),
+    )
+}
+
 fn host_addresses() -> Response {
     match addresses::read() {
         Some(list) => Response::json(200, "OK", &serde_json::json!({ "addresses": list })),

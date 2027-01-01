@@ -2,11 +2,13 @@
  * The wire under `tuya-protocol`: a TCP connection to a Tuya device on port
  * 6668, and the datagrams devices announce themselves with.
  *
- * One connection per command, closed when the answer is in. A switch is told
- * something a few times a day, and a socket kept open to every one of them is a
- * heartbeat to send forever and a device that only admits one client at a time
- * (most of them) locked away from its own app. Every step has its own deadline,
- * so a device that went quiet costs seconds, not a hung request.
+ * A device that is listened to (`holdTuyaLocal`) keeps one connection, over
+ * which it pushes every change and takes every command; anything else gets a
+ * connection per request. Most devices admit one client at a time, so requests
+ * to one device take turns. Every step has its own deadline, so a device that
+ * went quiet costs seconds, not a hung request. The held connection and its
+ * heartbeat follow tinytuya's persistent mode (`tinytuya/core/XenonDevice.py`)
+ * and LocalTuya's (`custom_components/localtuya/pytuya`, 10 s heartbeat).
  *
  * The same address care as the rest of the LAN code: this machine, link-local
  * and reserved ranges are never dialed.
@@ -61,11 +63,23 @@ interface Link {
     readonly session: protocol.TuyaSession;
 }
 
-async function withLink<T>(
+/** A connection that is open and keyed, ready for requests. */
+interface OpenLink extends Link {
+    /** Resolves when the connection is over, for whatever reason. */
+    readonly closed: Promise<void>;
+    /** Forget frames nobody asked for, before a new request. */
+    drain(): void;
+    close(): void;
+}
+
+/** Frames kept for a request that has not asked for them yet. */
+const MAX_FRAMES = 32;
+
+async function openLink(
     target: TuyaLanTarget,
-    run: (link: Link) => Promise<T>,
-    answerMs = ANSWER_MS
-): Promise<T> {
+    answerMs: number,
+    observe?: (link: Link, frame: protocol.TuyaFrame) => void
+): Promise<OpenLink> {
     if (forbiddenAddress(target.address)) {
         throw new TuyaLanError("That address is not one Polaris dials", "unreachable");
     }
@@ -81,43 +95,27 @@ async function withLink<T>(
     const frames: protocol.TuyaFrame[] = [];
     let failure: TuyaLanError | null = null;
     let wake: (() => void) | null = null;
-    const notify = () => wake?.();
+    let ended = () => {};
+    const closed = new Promise<void>((resolve) => (ended = resolve));
+    /** Set once the session key is agreed: nothing before it is the device's state. */
+    let ready = false;
+    const notify = () => {
+        if (failure) ended();
+        wake?.();
+    };
+    const fail = (message: string, reason: TuyaLanError["reason"] = "unreachable") => {
+        failure ??= new TuyaLanError(message, reason);
+        notify();
+    };
 
-    socket.on("data", (chunk: Buffer) => {
-        buffer = Buffer.concat([buffer, chunk]);
-        if (buffer.length > MAX_BUFFER) {
-            failure = new TuyaLanError("The device said too much", "unreachable");
-            return notify();
-        }
-        try {
-            for (;;) {
-                const parsed = protocol.parseFrame(buffer, protocol.parseOptionsFor(session));
-                if (!parsed) break;
-                frames.push(parsed.frame);
-                buffer = parsed.rest;
-            }
-        } catch {
-            failure = new TuyaLanError("The device did not take this key", "key");
-        }
-        notify();
-    });
-    socket.on("error", () => {
-        failure ??= new TuyaLanError("The device could not be reached", "unreachable");
-        notify();
-    });
-    socket.on("close", () => {
-        failure ??= new TuyaLanError("The device closed the connection", "unreachable");
-        notify();
-    });
-
-    const waitFor = (ready: () => boolean, ms: number, what: string) =>
+    const waitFor = (isReady: () => boolean, ms: number, what: string) =>
         new Promise<void>((resolve, reject) => {
             const timer = setTimeout(() => {
                 wake = null;
                 reject(new TuyaLanError(what, "unreachable"));
             }, ms);
             const check = () => {
-                if (ready()) {
+                if (isReady()) {
                     clearTimeout(timer);
                     wake = null;
                     resolve();
@@ -131,14 +129,9 @@ async function withLink<T>(
             check();
         });
 
-    let open = false;
-    socket.once("connect", () => {
-        open = true;
-        notify();
-    });
-
-    const link: Link = {
+    const link: OpenLink = {
         session,
+        closed,
         send(cmd, payload) {
             socket.write(protocol.encodeMessage(session, cmd, payload));
         },
@@ -155,8 +148,44 @@ async function withLink<T>(
                 "The device did not answer"
             );
             return found!;
+        },
+        drain() {
+            frames.length = 0;
+        },
+        close() {
+            socket.destroy();
+            fail("The connection was closed");
         }
     };
+
+    socket.on("data", (chunk: Buffer) => {
+        buffer = Buffer.concat([buffer, chunk]);
+        if (buffer.length > MAX_BUFFER) {
+            fail("The device said too much");
+            return socket.destroy();
+        }
+        try {
+            for (;;) {
+                const parsed = protocol.parseFrame(buffer, protocol.parseOptionsFor(session));
+                if (!parsed) break;
+                buffer = parsed.rest;
+                if (ready) observe?.(link, parsed.frame);
+                frames.push(parsed.frame);
+                if (frames.length > MAX_FRAMES) frames.shift();
+            }
+        } catch {
+            fail("The device did not take this key", "key");
+        }
+        notify();
+    });
+    socket.on("error", () => fail("The device could not be reached"));
+    socket.on("close", () => fail("The device closed the connection"));
+
+    let open = false;
+    socket.once("connect", () => {
+        open = true;
+        notify();
+    });
 
     try {
         await waitFor(
@@ -176,9 +205,121 @@ async function withLink<T>(
                 throw new TuyaLanError("The device did not take this key", "key");
             }
         }
-        return await run(link);
+    } catch (error) {
+        link.close();
+        throw error;
+    }
+    ready = true;
+    return link;
+}
+
+/** Connections kept open to devices that are listened to, by device id. */
+const held = new Map<string, OpenLink>();
+
+/** The last request to each device: most admit one client at a time, so the
+ *  requests to one go one after another, over its held connection if it has one. */
+const turns = new Map<string, Promise<unknown>>();
+
+function inTurn<T>(id: string, work: () => Promise<T>): Promise<T> {
+    const mine = (turns.get(id) ?? Promise.resolve()).then(work, work);
+    turns.set(id, mine);
+    const done = () => {
+        if (turns.get(id) === mine) turns.delete(id);
+    };
+    void mine.then(done, done);
+    return mine;
+}
+
+/** One request: over the held connection where there is one, else over a
+ *  connection of its own. */
+function withLink<T>(
+    target: TuyaLanTarget,
+    run: (link: Link) => Promise<T>,
+    answerMs = ANSWER_MS
+): Promise<T> {
+    return inTurn(target.id, async () => {
+        const kept = held.get(target.id);
+        if (kept) {
+            kept.drain();
+            try {
+                return await run(kept);
+            } catch (error) {
+                // A connection that stopped answering is opened again.
+                held.delete(target.id);
+                kept.close();
+                throw error;
+            }
+        }
+        const link = await openLink(target, answerMs);
+        try {
+            return await run(link);
+        } finally {
+            link.close();
+        }
+    });
+}
+
+/** How often a held connection is kept alive (the protocol's heartbeat). */
+export const HEARTBEAT_MS = 10_000;
+/** A device silent this long is gone, whatever the socket says. */
+const SILENT_MS = HEARTBEAT_MS * 2.5;
+
+export interface TuyaListener {
+    /** The connection is up: every change the device makes follows. */
+    up(): void;
+    /** Points the device reported, by number: all of them in answer to the
+     *  first question, then what changed. */
+    dps(points: Readonly<Record<string, unknown>>): void;
+}
+
+/**
+ * Keep one connection to a device and hear what it says. The device pushes its
+ * points on every change, a press at its own button included. Resolves when
+ * the connection ends or `signal` aborts; rejects when it could not be opened.
+ */
+export async function holdTuyaLocal(
+    target: TuyaLanTarget,
+    listener: TuyaListener,
+    signal: AbortSignal
+): Promise<void> {
+    let heard = Date.now();
+    const link = await inTurn(target.id, async () => {
+        const opened = await openLink(target, ANSWER_MS, (from, frame) => {
+            heard = Date.now();
+            if (!STATUS_CMDS.has(frame.cmd)) return;
+            try {
+                const points = protocol.dpsOf(protocol.decodePayload(from.session, frame));
+                if (points) listener.dps(points);
+            } catch {
+                // A frame that cannot be read says nothing.
+            }
+        });
+        held.get(target.id)?.close();
+        held.set(target.id, opened);
+        return opened;
+    });
+    const stop = () => link.close();
+    signal.addEventListener("abort", stop);
+    if (signal.aborted) stop();
+    const beat = setInterval(() => {
+        if (Date.now() - heard > SILENT_MS) return link.close();
+        const { cmd, payload } = protocol.heartbeatMessage(target.id);
+        link.send(cmd, payload);
+    }, HEARTBEAT_MS);
+    beat.unref?.();
+    try {
+        listener.up();
+        // Where it stands now; only changes are pushed from here on.
+        await inTurn(target.id, async () => {
+            const { cmd, payload } = protocol.queryMessage(link.session, target.id);
+            link.send(cmd, payload);
+        });
+        await link.closed;
     } finally {
-        socket.destroy();
+        clearInterval(beat);
+        signal.removeEventListener("abort", stop);
+        if (held.get(target.id) === link) held.delete(target.id);
+        link.close();
     }
 }
 

@@ -21,6 +21,8 @@ import {
 
 export interface ReservationsAnswer {
     readonly venueId: string | null;
+    /** The venue's time zone. Absent on a cached copy from before. */
+    readonly zone?: string;
     readonly list: ReservationView[];
     /** The floor, for the seat picker: tables, and which have an open check. */
     readonly tables: stand.SeatingTable[];
@@ -39,11 +41,12 @@ export async function readReservationsAction(raw: unknown): Promise<Outcome<Rese
                 user.device ? (user.venueId ?? null) : input.data.venueId, user);
             if (!venue) return { venueId: null, list: [], tables: [], busy: [], rooms: [] };
             ownVenue(user, venue.id);
-            const [list, seating] = await Promise.all([
+            const [list, seating, zone] = await Promise.all([
                 stand.readReservations(venue.id),
-                stand.readSeating(venue.id)
+                stand.readSeating(venue.id),
+                stand.readZone(venue.id)
             ]);
-            return { venueId: venue.id, list, ...seating };
+            return { venueId: venue.id, zone, list, ...seating };
         },
         "reservations"
     );

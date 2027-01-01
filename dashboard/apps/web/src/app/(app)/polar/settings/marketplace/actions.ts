@@ -13,7 +13,7 @@ import { marketSearchSchema } from "@/lib/marketplace/search";
 import { searchMarket } from "@/lib/marketplace/refresh";
 import { pickScopeSchema } from "@/lib/marketplace/pick-scope";
 import { polarChatHref } from "@/lib/polar/chat-link";
-import { marketFacets } from "@/lib/marketplace/facets";
+import { marketFacets, type PlacedFacets } from "@/lib/marketplace/facets";
 import { modelProvidersOf, providerSummaries } from "@/lib/marketplace/providers";
 import { onlineChoices } from "@/lib/marketplace/online";
 import { polarKeySources } from "@/lib/polar/access";
@@ -23,6 +23,7 @@ import {
     cardsFor,
     ensureUsable,
     listPicks,
+    readyRows,
     removePick,
     searchOfferedOrgs
 } from "@/lib/marketplace/picks";
@@ -34,8 +35,11 @@ export async function searchMarketAction(input: unknown) {
     const user = await requireUser();
     const { scope, ...search } = marketSearchSchema.extend(scoped.shape).parse(input);
     await authorizeScope(user, scope);
-    const page = await searchMarket(search);
     const sources = polarKeySources(user.id).catch(() => new Map<string, string>());
+    const page = await searchMarket(
+        search,
+        search.ready ? readyRows((await sources).keys()) : undefined
+    );
     const [items, providers, online] = await Promise.all([
         cardsFor(user, scope, page.items, sources),
         providerSummaries(page.items),
@@ -74,11 +78,15 @@ export async function searchScopesAction(input: unknown) {
     return searchOfferedOrgs(user, { query, cursor: cursor ?? null });
 }
 
-/** What the filter bar offers, with the catalog's own counts. */
-export async function marketFacetsAction() {
+/** What the filter bar offers: the catalog's own counts, and how many of its
+ *  models this person's providers already serve. */
+export async function marketFacetsAction(): Promise<PlacedFacets> {
     const user = await requireUser();
     await authorizeScope(user, { kind: "account" });
-    return marketFacets();
+    // Sorted, so two people with the same providers ask the same question.
+    return marketFacets(
+        polarKeySources(user.id).then((held) => readyRows([...held.keys()].sort()))
+    );
 }
 
 export async function listPicksAction(input: unknown) {

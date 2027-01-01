@@ -21,11 +21,11 @@ import esES from "@/../messages/es-ES";
 import { createRoot } from "react-dom/client";
 import type { Namespaces } from "@polaris/core";
 import { I18nProvider } from "@/components/i18n/i18n-provider";
-import type { SceneContext, SceneLocale, SceneTheme } from "./scene";
+import type { SceneContext, SceneDefinition, SceneLocale, SceneTheme } from "./scene";
 
 declare global {
     interface Window {
-        __SCENE_LIST__?: { id: string; app?: string }[];
+        __SCENE_LIST__?: Pick<SceneDefinition, "id" | "app" | "frame">[];
         __scene?: {
             ready: boolean;
             frames: number;
@@ -102,7 +102,11 @@ const APP_ASSETS = "/api/app-bundles/";
 
 function start() {
     if (params.get("scene") === "__list__") {
-        window.__SCENE_LIST__ = SCENES.map((one) => ({ id: one.id, app: one.app }));
+        window.__SCENE_LIST__ = SCENES.map((one) => ({
+            id: one.id,
+            app: one.app,
+            frame: one.frame
+        }));
         return;
     }
     document.documentElement.lang = locale;

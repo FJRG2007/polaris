@@ -1,4 +1,7 @@
 {
+    "account.ios-device.enroll": "Enrolled an iPhone to install the app",
+    "settings.ios-install.update": "Set the Apple account for iPhone installs",
+    "settings.ios-install.remove": "Removed the Apple account for iPhone installs",
     "*.ai-key.*": "Changed an AI provider key ({what})",
     "*.ai-key.added": "Added an AI provider key",
     "*.ai-key.audience": "Changed who can use an AI provider key",
@@ -1181,5 +1184,7 @@
     "deploy.variable.check": "Checked that a variable works",
     "outbound.block": "Cut off an outbound connection",
     "outbound.allow": "Allowed an outbound connection again",
-    "deploy.rules.change": "Changed what services may do on the servers"
+    "deploy.rules.change": "Changed what services may do on the servers",
+    "runner.ci.adopt": "Opened a pull request moving workflows to Polaris runners",
+    "runner.ci.mode": "Changed where a repository's CI runs"
 }

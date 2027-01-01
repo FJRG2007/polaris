@@ -32,7 +32,7 @@ vi.mock("@polaris/db", () => {
         hospitalityPromotion: { findMany: vi.fn(async () => []) },
         hospitalityVenue: { findUnique: vi.fn(async () => null) },
         hospitalityProduct: { findMany: vi.fn(async () => []) },
-        hospitalityPayment: { findMany: vi.fn(async () => []) }, hospitalityOrderLine: { findMany: vi.fn(async () => [db.line]), findUnique: vi.fn(async () => db.line), update: vi.fn(async () => ({})), delete: vi.fn(async () => ({})) },
+        hospitalityPayment: { findMany: vi.fn(async () => []) }, hospitalityPrintJob: { create: vi.fn(async () => ({})) }, hospitalityOrderLine: { findMany: vi.fn(async () => [db.line]), findUnique: vi.fn(async () => db.line), update: vi.fn(async () => ({})), delete: vi.fn(async () => ({})) },
         $transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run(client))
     };
     return { Prisma: { DbNull: "DbNull", PrismaClientKnownRequestError: class extends Error {} }, prisma: client };

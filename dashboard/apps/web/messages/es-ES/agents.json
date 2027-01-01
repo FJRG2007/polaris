@@ -109,6 +109,7 @@
         "description": "Pon un agente de código en tus repositorios. Revisa pull requests, responde issues, arregla checks que fallan y abre pull requests cuando se lo pides."
     },
     "text": {
+        "switchedAgent": "Cambiado de {from} a {to}.",
         "runFailed": "La última ejecución falló. Abre las ejecuciones para ver por qué.",
         "setupFailed": "Polaris no pudo preparar este repositorio. Guarda sus ajustes para reintentarlo.",
         "runUsageLimit": "Se alcanzó el límite de uso del proveedor del modelo.",
@@ -542,7 +543,7 @@
         "switch": {
             "button": "Cambiar agente",
             "title": "Cambiar agente",
-            "intro": "La sesión se detiene y su trabajo se guarda en su rama. El agente que elijas sigue allí con la conversación.",
+            "intro": "El agente que elijas sigue en esta conversación, con todo lo hablado y los archivos tal como están.",
             "pick": "Agente y modelo",
             "confirm": "Cambiar",
             "cancel": "Cancelar",

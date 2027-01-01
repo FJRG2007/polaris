@@ -134,7 +134,7 @@ describe("failover", () => {
         expect(client).toMatchObject({ by: "interface", value: "ether2" });
         expect(client?.fields["add-default-route"]).toBe("no");
         expect(client?.fields.script).toBe(
-            ':if ($bound=1) do={ /ip route set [find where comment="polaris:wan:starlink:probe" or comment="polaris:wan:starlink:probe2"] gateway=($"gateway-address" . "%ether2") }'
+            ':if ($bound=1) do={ /ip route set [find where comment="polaris:wan:starlink:probe" or comment="polaris:wan:starlink:probe2" or comment="polaris:wan:starlink:dish"] gateway=($"gateway-address" . "%ether2") }'
         );
     });
 

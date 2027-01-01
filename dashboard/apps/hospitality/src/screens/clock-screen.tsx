@@ -19,6 +19,7 @@
  * password; the server throttles wrong guesses (lib/staff.ts).
  */
 
+import { useLatest } from "./latest";
 import { TOUCH } from "./touch";
 import { ListSkeleton, TableSkeleton } from "./skeleton-shapes";
 import { SWATCH } from "./swatch";
@@ -94,15 +95,16 @@ export function ClockTerminal() {
     const shown = useRef(board);
     shown.current = board;
 
+    const latest = useLatest();
     const load = useCallback(() => {
-        unwrap(() => readClockBoardAction({ venueId: chosenVenue() }), t("errors.loadFailed"))
+        latest(unwrap(() => readClockBoardAction({ venueId: chosenVenue() }), t("errors.loadFailed")))
             .then((answer) => {
                 setFailed(null);
                 setBoard(answer.board);
                 writeCache(CACHE, answer.board);
             })
             .catch((caught: Error) => (shown.current === null ? setFailed(caught.message) : undefined));
-    }, [t]);
+    }, [t, latest]);
     useEffect(load, [load]);
     useHospitalityLive(board?.venueId ?? null, load, ["clock"]);
     const queue = useOfflineQueue(load, (error) => toast.show({ title: t("errors.saveFailed"), body: error }));

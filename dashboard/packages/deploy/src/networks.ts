@@ -220,11 +220,11 @@ export const PRIVATE_NETWORK_LABEL = "polaris.network=private";
  *  domain added after a deploy is then reachable without redeploying the service. */
 export const REMOTE_EDGE_CONTAINERS = ["polaris-traefik", "polaris-edge-guard"] as const;
 
-/** How many fallback ranges are tried when a server has no address pool left. */
-const FALLBACK_ATTEMPTS = 32;
+/** How many subnets are tried before giving up. */
+const SUBNET_ATTEMPTS = 32;
 
 /** FNV-1a over the name, the daemon's own hash, so a network asks for the same
- *  fallback range on every server and every attempt order matches. */
+ *  range on every server and every attempt order matches. */
 function nameHash(name: string): number {
     let hash = 0x811c9dc5;
     for (const byte of Buffer.from(name, "utf8")) {
@@ -234,9 +234,14 @@ function nameHash(name: string): number {
     return hash >>> 0;
 }
 
-/** The `/24` a network tries on its `attempt`th go once Docker's pools are used up. */
-export function fallbackSubnet(name: string, attempt: number): string {
-    return `10.211.${(nameHash(name) + attempt) % 256}.0/24`;
+/**
+ * The `/24` a network tries on its `attempt`th go, out of Polaris's own range
+ * (10.208.0.0/12, the daemon's `subnets.rs`). Never left to the engine, whose
+ * default pools include 192.168.0.0/16 and with it a Starlink dish's address.
+ */
+export function privateSubnet(name: string, attempt: number): string {
+    const slot = ((nameHash(name) + attempt) >>> 0) % 4096;
+    return `10.${208 + (slot >> 8)}.${slot % 256}.0/24`;
 }
 
 /**
@@ -244,8 +249,8 @@ export function fallbackSubnet(name: string, attempt: number): string {
  * server before compose is asked to join it, and that its edge is on it.
  *
  * The same thing the daemon does on this machine, in a form an SSH session can
- * run: create the network when it is missing, falling back to explicit ranges
- * when Docker has none left, and fail with a sentence when none of them works.
+ * run: create the network when it is missing, on a subnet of Polaris's own range
+ * that the server has no route into, and fail with a sentence when none works.
  * Only names in the private shape are ever acted on.
  */
 export function ensurePrivateNetworksScript(names: readonly string[], swarm: boolean): string[] {
@@ -254,14 +259,16 @@ export function ensurePrivateNetworksScript(names: readonly string[], swarm: boo
     for (const name of [...new Set(names)].filter(isPrivateNetwork)) {
         const routeless = isRoutelessNetwork(name);
         const create = `docker network create --label ${PRIVATE_NETWORK_LABEL} ${routeless ? "--internal " : ""}${driver}`;
-        const ranges = Array.from({ length: FALLBACK_ATTEMPTS }, (_, attempt) =>
-            fallbackSubnet(name, attempt)
+        const ranges = Array.from({ length: SUBNET_ATTEMPTS }, (_, attempt) =>
+            privateSubnet(name, attempt)
         );
+        // A range the server already routes (its LAN, a VPN) is passed over.
+        const routed = `ip -4 route show root "$s" 2>/dev/null; ip -4 route show match "$s" 2>/dev/null | grep -v '^default'`;
         // A bridge is asked for dual stack first, as the daemon does; an engine
         // that cannot give it one refuses and the network is made IPv4-only.
-        const dual = swarm ? "" : `${create} --ipv6 ${name} >/dev/null 2>&1 || `;
+        const dual = swarm ? "" : `${create} --ipv6 --subnet "$s" ${name} >/dev/null 2>&1 || `;
         const missing = [
-            `${dual}${create} ${name} >/dev/null 2>&1 || { for s in ${ranges.join(" ")}; do ${create} --subnet "$s" ${name} >/dev/null 2>&1 && break; done; true; }`,
+            `for s in ${ranges.join(" ")}; do [ -z "$( { ${routed}; } )" ] || continue; { ${dual}${create} --subnet "$s" ${name} >/dev/null 2>&1; } && break; done`,
             `docker network inspect ${name} >/dev/null 2>&1 || { echo "could not create network ${name}: this server has no address range left for another network" >&2; exit 1; }`
         ];
         statements.push(
