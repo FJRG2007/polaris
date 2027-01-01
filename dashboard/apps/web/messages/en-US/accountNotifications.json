@@ -937,5 +937,19 @@
             "incomingRing": "Incoming call",
             "outgoingRing": "Outgoing call"
         }
+    },
+    "polarNotices": {
+        "title": "When Polar tells you",
+        "failed": "Could not save the choice",
+        "kinds": {
+            "finished": "Something finished",
+            "questions": "A question for you",
+            "approvals": "An approval is needed"
+        },
+        "choices": {
+            "never": "Never",
+            "background": "When Polar is not in front",
+            "always": "Always"
+        }
     }
 }

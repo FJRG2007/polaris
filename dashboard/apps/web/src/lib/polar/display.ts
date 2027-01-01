@@ -9,6 +9,7 @@
  * behaves the same. Client-safe.
  */
 
+import { polarNoticesSchema } from "@/lib/polar/notice-choice";
 import { z } from "zod";
 import { sessionEngineSchema } from "@/lib/polar/native/engine-choice";
 import { PAYERS } from "@/lib/polar/shared";
@@ -83,6 +84,8 @@ export const WRITING_SKILLS_MAX = 5;
 export const polarPreferencesPatchSchema = z
     .object({
         memory: z.boolean().optional(),
+        /** When Polar tells the person (`notice-choice.ts`). */
+        notices: polarNoticesSchema.optional(),
         suggestions: z.boolean().optional(),
         helperModel: polarHelperModelSchema.nullable().optional(),
         improveModel: polarHelperModelSchema.nullable().optional(),

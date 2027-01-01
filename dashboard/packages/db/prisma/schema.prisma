@@ -20909,6 +20909,9 @@ model PolarPreference {
     user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
     // Whether Polar reads and writes memories at all. Off keeps what is saved.
     memory         Boolean  @default(true)
+    // When Polar tells them, per kind (lib/polar/notice-choice.ts). Null keeps
+    // every alert as it was.
+    notices        Json?
     // What a chat shows: tokens and estimated cost under each answer, the
     // context bar above the composer, and whether a turn that would fill the
     // model's window compacts the chat first.

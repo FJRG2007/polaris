@@ -37,3 +37,5 @@ ALTER TABLE "AgentSessionScheduleRun" ADD COLUMN IF NOT EXISTS "archivedAt" TIME
 
 ALTER TABLE "AgentSession" ADD COLUMN IF NOT EXISTS "goalWakeAt" TIMESTAMP(3);
 CREATE INDEX IF NOT EXISTS "AgentSession_goalWakeAt_idx" ON "AgentSession"("goalWakeAt");
+
+ALTER TABLE "PolarPreference" ADD COLUMN IF NOT EXISTS "notices" JSONB;
