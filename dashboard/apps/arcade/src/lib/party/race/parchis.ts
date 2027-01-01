@@ -56,7 +56,8 @@ export const PARCHIS_OPTIONS: RuleOptions = {
     doublesOpen: { ...toggle(false), requires: "barriers", when: ["dice", "two"] },
     captureAtExit: toggle(false),
     threeSixes: toggle(true),
-    allOutSix: choice("seven", "twelve"),
+    // The usual table rule: with every pawn out, a six counts twelve
+    allOutSix: choice("twelve", "seven"),
     teams: toggle(false)
 };
 
