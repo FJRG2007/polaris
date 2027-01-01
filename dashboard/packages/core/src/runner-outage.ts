@@ -114,7 +114,8 @@ export function strandedRun(jobs: readonly QueuedJob[], labels: readonly string[
     const stranded = jobs.some(
         (job) => waitingTooLong(job, now) && job.labels.some((label) => labels.includes(label))
     );
-    if (!stranded) return null;
+    // Something of this run being served right now means it is only queued.
+    if (!stranded || jobs.some((job) => job.status === "in_progress")) return null;
     const untouched = jobs.every(
         (job) => job.name === PICK_NAME || NOT_STARTED.has(job.status) || job.conclusion === "skipped"
     );

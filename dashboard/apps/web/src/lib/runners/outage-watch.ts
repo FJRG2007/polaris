@@ -125,7 +125,7 @@ async function rescue(repo: CiRepo, now: number): Promise<void> {
         const verdict = strandedRun(jobs, ours, now);
         if (!verdict || !(await claim(repo.key, run, "stranded"))) continue;
         // Moving to GitHub helps only while GitHub's machines are serving.
-        if (verdict === "move" && actionsHealth(repo.key).level === "ok" && (await claim(repo.key, run, "moving"))) {
+        if (verdict === "move" && run.run_attempt === 1 && actionsHealth(repo.key).level === "ok" && (await claim(repo.key, run, "moving"))) {
             const res = await github(repo, `/actions/runs/${run.id}/cancel`, { method: "POST" });
             if (res.ok) continue;
         }

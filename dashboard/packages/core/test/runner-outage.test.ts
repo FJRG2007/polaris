@@ -84,7 +84,7 @@ describe("jobs nobody takes", () => {
         const built = job({ name: "lint", status: "completed", conclusion: "success" });
         expect(strandedRun([picked, stuck], ["polaris-ci"], late)).toBe("move");
         expect(strandedRun([picked, built, stuck], ["polaris-ci"], late)).toBe("tell");
-        expect(strandedRun([picked, job({ status: "in_progress" }), stuck], ["polaris-ci"], late)).toBe("tell");
+        expect(strandedRun([picked, job({ status: "in_progress" }), stuck], ["polaris-ci"], late)).toBeNull();
         expect(strandedRun([picked, stuck], ["polaris-ci"], late - 1)).toBeNull();
         expect(strandedRun([job()], ["polaris-ci"], late)).toBeNull();
     });
