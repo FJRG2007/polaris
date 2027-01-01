@@ -43,6 +43,10 @@ const nodes = (value: unknown): Node[] =>
     (Array.isArray(value) ? value : [value]).filter((entry): entry is Node => typeof entry === "object" && !!entry);
 const string = (value: unknown) => (typeof value === "string" ? value : "");
 
+/** Text the database takes: no NUL, and never half of a character at the cut. */
+const clip = (value: string, max: number) =>
+    value.replaceAll("\0", "").slice(0, max).replace(/[\uD800-\uDBFF]$/, "");
+
 function caseOf(node: Node, suite: string): TestCase {
     const broke = [...((node.failure as unknown[]) ?? []), ...((node.error as unknown[]) ?? [])][0];
     const detail =
@@ -51,11 +55,11 @@ function caseOf(node: Node, suite: string): TestCase {
             : string(broke);
     const seconds = Number(node.time);
     return {
-        suite: (string(node.classname) || suite).slice(0, 200),
-        name: string(node.name).slice(0, 300),
+        suite: clip(string(node.classname) || suite, 200),
+        name: clip(string(node.name), 300),
         outcome: broke !== undefined ? "failed" : "skipped" in node ? "skipped" : "passed",
         durationMs: Number.isFinite(seconds) ? Math.min(2 ** 31 - 1, Math.max(0, Math.round(seconds * 1000))) : 0,
-        message: broke !== undefined ? detail.slice(0, 2_000) : null
+        message: broke !== undefined ? clip(detail, 2_000) : null
     };
 }
 

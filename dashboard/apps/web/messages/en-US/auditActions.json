@@ -1185,5 +1185,17 @@
     "outbound.block": "Cut off an outbound connection",
     "outbound.allow": "Allowed an outbound connection again",
     "runner.ci.adopt": "Opened a pull request moving workflows to Polaris runners",
-    "runner.ci.mode": "Changed where a repository's CI runs"
+    "runner.ci.mode": "Changed where a repository's CI runs",
+    "runner.artifact.delete": "Deleted a run's artifact",
+    "runner.run.rerunDebug": "Ran a workflow run again with debug output",
+    "runner.run.rerunFailedDebug": "Re-ran a run's failed jobs with debug output",
+    "runner.run.forceCancel": "Forced a workflow run to stop",
+    "runner.job.rerun": "Re-ran one job",
+    "runner.workflow.dispatch": "Ran a workflow by hand",
+    "runner.workflow.enable": "Turned a workflow on",
+    "runner.workflow.disable": "Turned a workflow off",
+    "runner.cache.delete": "Deleted an Actions cache",
+    "runner.run.approve": "Approved a fork's workflow run",
+    "runner.deployment.approve": "Approved a waiting deployment",
+    "runner.deployment.reject": "Rejected a waiting deployment"
 }

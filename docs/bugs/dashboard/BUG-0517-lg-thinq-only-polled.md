@@ -1,7 +1,7 @@
 # BUG-0517: LG ThinQ appliances are only polled
 
 - Area: Automations
-- Status: Open
+- Status: Fixed, watching
 - Reported: 2026-12-30 (audit after BUG-0511)
 - Where: `dashboard/apps/places/src/lib/drivers/lg-thinq.ts`
 
@@ -17,14 +17,12 @@ The driver only reads. The vendor side offers: ThinQ Connect MQTT events. Source
 
 ## Fix
 
-Not made yet. Implement `DeviceDriver.listen` and call `live(true)` once every
-change of the account arrives.
+The driver listens to ThinQ Connect's events as LG's SDK does (thinq-connect/pythinqconnect `mqtt_client.py`, `thinq_api.py`; Home Assistant `lg_thinq/mqtt.py`): the account's broker, a client certificate for a key made here, one event subscription per appliance, MQTT over TLS. A report re-reads that appliance alone; LG takes controls by request only. The account is then only reconciled every 5 minutes.
 
 ## Guard
 
-`test/home/driver-push-contract.test.ts` makes the driver state why it polls;
-the fix replaces that sentence with a test on a fake push source.
+`test/home/thinq/lg-thinq-push.test.ts`: a fake broker's event starts a trigger, and the certificate request is checked against its own key.
 
 ## Lesson
 
-A new driver starts from how the device reports a change, not how to read it.
+A vendor's push can need its own sign-up (here a certificate); the API that lists and reads is not the whole API.

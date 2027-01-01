@@ -246,3 +246,125 @@ export async function shellyGet(
         throw new DriverError("The device refused the request.", "refused");
     return parsed(rpcStatusSchema, response);
 }
+
+const rpcFrame = z.object({
+    id: z.number().optional(),
+    method: z.string().max(60).optional(),
+    params: z.record(z.string(), z.unknown()).optional(),
+    result: z.unknown().optional(),
+    error: z.object({ code: z.number(), message: z.string().max(1000) }).optional()
+});
+
+/** The settings of a relay or light a row is drawn from: meters report on the
+ *  same channel all the time, and are left to the reconciliation. */
+const SHOWN = ["output", "brightness", "rgb", "white", "ct", "temp"];
+
+function movedRow(params: Record<string, unknown>): boolean {
+    return Object.entries(params).some(
+        ([component, value]) =>
+            /^(switch|light|rgb|rgbw|cct):\d+$/.test(component) &&
+            typeof value === "object" &&
+            value !== null &&
+            SHOWN.some((key) => key in value)
+    );
+}
+
+/** The `auth` a second-generation unit asks for over a WebSocket: digest with
+ *  SHA-256 over a fixed method and address, as its documentation
+ *  has it. Null where the challenge cannot be read. */
+export function socketAuth(
+    challenge: string,
+    password: string,
+    cnonce: number
+): Record<string, unknown> | null {
+    let raw: unknown;
+    try {
+        raw = JSON.parse(challenge);
+    } catch {
+        return null;
+    }
+    const asked = z
+        .object({ realm: z.string(), nonce: z.number(), nc: z.number().default(1) })
+        .safeParse(raw);
+    if (!asked.success) return null;
+    const { realm, nonce, nc } = asked.data;
+    return {
+        realm,
+        username: RPC_USER,
+        nonce,
+        cnonce,
+        algorithm: "SHA-256",
+        response: digestResponse({
+            username: RPC_USER,
+            password,
+            realm,
+            nonce: String(nonce),
+            nc: String(nc),
+            cnonce: String(cnonce),
+            qop: "auth",
+            method: "dummy_method",
+            uri: "dummy_uri"
+        })
+    };
+}
+
+/**
+ * Hear a second-generation unit: it sends `NotifyStatus` over its WebSocket to
+ * whoever has asked it something on it, a press at its own input included.
+ * Resolves when the socket closes or `signal` aborts.
+ */
+export async function listenShelly(
+    address: ShellyAddress,
+    changed: () => void,
+    signal: AbortSignal,
+    ready: () => void
+): Promise<void> {
+    const { openLanSocket, eachMessage } = await import("./lan-socket");
+    const ws = await openLanSocket({ url: `${address.origin.replace(/^http/, "ws")}/rpc` });
+    const source = `polaris-${randomBytes(4).toString("hex")}`;
+    const ask = (auth?: Record<string, unknown>) =>
+        ws.send(
+            JSON.stringify({
+                id: auth ? 2 : 1,
+                src: source,
+                method: "Shelly.GetStatus",
+                ...(auth ? { auth } : {})
+            })
+        );
+    let refused = false;
+    const over = eachMessage(
+        ws,
+        (text) => {
+            let raw: unknown;
+            try {
+                raw = JSON.parse(text);
+            } catch {
+                return;
+            }
+            const frame = rpcFrame.safeParse(raw);
+            if (!frame.success) return;
+            const { id, method, params, result, error } = frame.data;
+            if (error?.code === 401) {
+                const auth =
+                    id === 1 && address.password
+                        ? socketAuth(error.message, address.password, randomBytes(4).readUInt32BE())
+                        : null;
+                if (auth) return ask(auth);
+                refused = true;
+                return ws.close();
+            }
+            if (id !== undefined && result !== undefined) ready();
+            else if (
+                (method === "NotifyStatus" || method === "NotifyFullStatus") &&
+                params &&
+                movedRow(params)
+            )
+                changed();
+        },
+        signal
+    );
+    ask();
+    await over;
+    if (refused) throw passwordRefused();
+}
+
