@@ -165,6 +165,10 @@ export interface DesktopComputer {
     forget(): Promise<boolean>;
     prepare(): Promise<boolean>;
     onState(listener: (state: DesktopComputerState) => void): () => void;
+    /** This computer's own window for letting Polar use it. Absent on an older app. */
+    openAccess?(): Promise<boolean>;
+    /** Show or hide the floating Polar. Absent on an older app. */
+    toggleBar?(): Promise<boolean>;
     /** The folders a session on this computer may work in. Absent on an older app. */
     folders?(): Promise<readonly string[]>;
     /** Choose one more in the native dialog; null when the person cancels. */

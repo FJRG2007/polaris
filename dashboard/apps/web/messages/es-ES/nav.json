@@ -70,6 +70,8 @@
         "untilMoment": "Hasta una fecha y hora...",
         "everyWeek": "Cada semana...",
         "setStatus": "Poner un estado",
+        "polarBar": "Polar flotante",
+        "polarComputer": "Polar en este equipo",
         "myAccount": "Mi cuenta",
         "notifications": "Notificaciones",
         "getApps": "Descargar apps",
