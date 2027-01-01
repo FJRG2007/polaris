@@ -110,6 +110,7 @@
     },
     "text": {
         "modelChanged": "Model changed to {model}.",
+        "rootAsks": "This server signs in as root, where Claude Code cannot skip its permission checks, so it asks before it acts. Answer it here.",
         "switchedAgent": "Switched from {from} to {to}.",
         "runFailed": "The last run failed. Open the runs to see why.",
         "setupFailed": "Polaris could not set this repository up. Save its settings to try again.",

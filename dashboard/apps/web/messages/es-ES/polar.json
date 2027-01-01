@@ -2963,7 +2963,8 @@
                     "envTaken": "Otro proveedor ya lee esta variable.",
                     "invalid": "Revisa este valor.",
                     "failed": "No se pudo guardar. Inténtalo otra vez."
-                }
+                },
+                "noKey": "Sin clave"
             }
         }
     },

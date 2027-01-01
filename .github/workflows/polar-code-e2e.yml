@@ -332,3 +332,29 @@ jobs:
           path: ${{ runner.temp }}/polar-code-artifacts
           if-no-files-found: ignore
           retention-days: 14
+
+  # The real CLIs in the session image, without the dashboard: install, version,
+  # and no first-run question (test/e2e/polar-code/clis.e2e.ts).
+  clis:
+    name: agent CLIs in the session image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the session machine image
+        working-directory: .
+        run: docker build -t "$SESSION_IMAGE" -f dashboard/services/agent-session/Dockerfile dashboard
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - run: npm ci --prefer-offline || npm ci --prefer-offline || npm ci --prefer-offline
+      - run: npm run db:generate
+      - uses: ./.github/actions/workspace-packages
+      - name: Install, start and ask each CLI
+        working-directory: dashboard/apps/web
+        run: npx vitest run --config test/e2e/polar-code/vitest.config.ts clis.e2e

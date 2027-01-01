@@ -63,6 +63,7 @@ export function prepareEnv(
         POLARIS_WORKDIR: repoFullName ? memory.repoCheckoutDir(repoFullName) : commands.AGENT_HOME,
         POLARIS_RUNAS: commands.CONTAINER_USER,
         POLARIS_HOME: commands.AGENT_HOME,
+        LANG: "C.UTF-8",
         POLARIS_AGENT_BINARY: cli.binaries[0] ?? "",
         POLARIS_AGENT_INSTALL: cli.install ?? "",
         POLARIS_AGENT_WARM: task.cli === "claude" ? CLAUDE_ACP_WARM : ""

@@ -24,6 +24,7 @@ import { z } from "zod";
 import { prisma, type Prisma } from "@polaris/db";
 import { forgetEndpointModels, refreshEndpointModels } from "@/lib/agents/endpoint-models";
 import { MODEL_INTEGRATIONS } from "@/lib/integrations/registry";
+import { customKeyless, setCustomKeyless } from "@/lib/polar/keyless";
 import { PROVIDER_ALIASES } from "@/lib/integrations/provider-aliases";
 import { PROVIDER_ENDPOINTS } from "@/lib/polar/provider-endpoints";
 import { SPEECH_PROVIDER_SEEDS } from "@/lib/integrations/speech-providers";
@@ -908,6 +909,8 @@ export interface CustomProviderView {
     defaultModel: string;
     /** Keys stored for it, by anybody: removing it strands them. */
     keys: number;
+    /** It answers without a key, for everybody here. */
+    keyless: boolean;
 }
 
 /** The operator-added providers, newest last, with how many keys each holds. */
@@ -932,6 +935,7 @@ export async function listCustomProviders(): Promise<CustomProviderView[]> {
         _count: { _all: true }
     });
     const keys = new Map(counts.map((entry) => [entry.provider, entry._count._all]));
+    const open = await customKeyless();
     return rows.map((row) => ({
         slug: row.slug,
         name: row.name,
@@ -939,7 +943,8 @@ export async function listCustomProviders(): Promise<CustomProviderView[]> {
         wire: row.wire === "anthropic" ? "anthropic" : "openai",
         envVar: row.envVar,
         defaultModel: row.defaultModelSlug.slice(row.slug.length + 1),
-        keys: keys.get(row.slug) ?? 0
+        keys: keys.get(row.slug) ?? 0,
+        keyless: open.has(row.slug)
     }));
 }
 
@@ -1037,6 +1042,10 @@ export async function addCustomProvider(
         ...catalogProviders().map((row) => ({ slug: row.slug, envVar: row.envVar }))
     ]);
     if (typeof seed === "string") return { ok: false, reason: seed };
+    // Written first, so the row is never listed asking for a key it does not
+    // take; a slug left over from an earlier provider is cleared the same way.
+    if (parsed.data.keyless) await setCustomKeyless(seed.slug, true);
+    else await setCustomKeyless(seed.slug, false).catch(() => undefined);
     await prisma.modelProviderEntry.create({
         data: { ...providerToRow(seed, "custom", 150), createdById: actorId }
     });
@@ -1052,7 +1061,10 @@ export async function removeCustomProvider(slug: string): Promise<boolean> {
     const removed = await prisma.modelProviderEntry.deleteMany({
         where: { slug: slug.slice(0, 80), source: "custom" }
     });
-    if (removed.count > 0) await forgetEndpointModels(slug.slice(0, 80));
+    if (removed.count > 0) {
+        await forgetEndpointModels(slug.slice(0, 80));
+        await setCustomKeyless(slug.slice(0, 80), false).catch(() => undefined);
+    }
     await ensureProviderCatalog(true);
     return removed.count > 0;
 }

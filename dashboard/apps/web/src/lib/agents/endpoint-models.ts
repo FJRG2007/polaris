@@ -20,6 +20,7 @@
  * Server-only.
  */
 
+import { keyHeaders } from "@/lib/integrations/key-header";
 import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { listedAsChat } from "@/lib/agents/model-kind";
@@ -133,7 +134,7 @@ async function readEndpoint(
 ) {
     try {
         const headers: Record<string, string> = { accept: "application/json" };
-        if (apiKey) headers.authorization = `Bearer ${apiKey}`;
+        if (apiKey) Object.assign(headers, keyHeaders(provider.slug, apiKey));
         const response = await configuredRequest(
             `${provider.baseUrl}/models`,
             { method: "GET", headers, timeoutMs: TIMEOUT_MS },

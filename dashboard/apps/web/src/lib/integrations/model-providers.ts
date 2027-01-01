@@ -96,6 +96,10 @@ export interface ModelProviderSeed {
     /** Where an Anthropic-compatible client is pointed, when the provider serves
      *  one beside its OpenAI-compatible endpoint. */
     anthropicBaseUrl?: string;
+    /** The header the key is sent in, for a provider that reads it from one of
+     *  its own instead of `Authorization: Bearer` (`key-header.ts`). A record
+     *  naming one needs `requires: 2`. */
+    keyHeader?: "api-key" | "x-api-key";
     /** The key the shared logo lookup draws it by, when that is not its slug
      *  (`IntegrationLogo`). Absent draws by slug, and a monogram without one. */
     logo?: string;
@@ -173,10 +177,14 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         name: "Meta Llama",
         kind: "lab",
         envVar: "LLAMA_API_KEY",
-        summary: "Llama from Meta itself, rather than from somebody hosting it.",
-        docsUrl: "https://llama.developer.meta.com/docs/models",
-        keyUrl: "https://llama.developer.meta.com/api-keys",
-        probe: "https://api.llama.com/compat/v1/models",
+        summary: "The Meta Llama API has been retired. A key already stored is kept.",
+        // Every page of llama.developer.meta.com now redirects here, and the
+        // models listed there do not include it (read 2027-01-01). The preview
+        // ended 2026-07-06.
+        docsUrl: "https://dev.meta.ai/docs/models",
+        // Deprecated rather than removed: nobody new is offered it, and what is
+        // stored stays as it was.
+        status: { state: "deprecated", since: "2026-07-06", reason: "shutdown" },
         defaultModel: { label: "Llama 4 Scout", slug: "llama/llama-4-scout-17b-16e-instruct-fp8" } // i18n-ignore
     },
     {
@@ -1251,6 +1259,532 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         wire: "openai",
         defaultModel: { label: "Spark Lite", slug: "xfyun/lite" }, // i18n-ignore
         free: { kind: "free", note: "Its Lite model is free to call." }
+    },
+    {
+        slug: "zenifra",
+        name: "Zenifra",
+        kind: "gateway",
+        envVar: "ZENIFRA_AI_API_KEY",
+        summary: "Open models behind one key, billed in Brazil.",
+        docsUrl: "https://docs.zenifra.com",
+        baseUrl: "https://ai.zenifra.com/v1",
+        wire: "openai",
+        defaultModel: { label: "Qwen3.8 Flash (Zenifra)", slug: "zenifra/zenifra/qwen3.8-flash" } // i18n-ignore
+    },
+    {
+        slug: "ppio",
+        name: "PPIO",
+        kind: "host",
+        envVar: "PPIO_API_KEY",
+        summary: "Open models hosted for fast, low-cost calls.",
+        docsUrl: "https://ppio.com/docs/models/reference-llm-create-chat-completion",
+        outsideIndex: true,
+        baseUrl: "https://api.ppio.com/openai/v1",
+        wire: "openai",
+        defaultModel: { label: "Kimi K3.2 Flash (PPIO)", slug: "ppio/moonshotai/kimi-k3.2-flash" } // i18n-ignore
+    },
+    {
+        slug: "eurouter",
+        name: "EUrouter",
+        kind: "gateway",
+        envVar: "EUROUTER_API_KEY",
+        summary: "Many models behind one key, routed in Europe.",
+        docsUrl: "https://www.eurouter.ai/docs",
+        outsideIndex: true,
+        baseUrl: "https://api.eurouter.ai/v1",
+        wire: "openai",
+        defaultModel: { label: "GLM-5.2 (EUrouter)", slug: "eurouter/glm-5.2" } // i18n-ignore
+    },
+    {
+        slug: "publicai",
+        name: "Public AI",
+        kind: "host",
+        envVar: "PUBLICAI_API_KEY",
+        summary: "Public and sovereign open models.",
+        docsUrl: "https://platform.publicai.co/docs",
+        outsideIndex: true,
+        baseUrl: "https://api.publicai.co/v1",
+        wire: "openai",
+        defaultModel: { label: "SEA-LION 27B (Public AI)", slug: "publicai/aisingapore/Qwen-SEA-LION-v4.5-27B-IT" } // i18n-ignore
+    },
+    {
+        slug: "kyma",
+        name: "Kyma",
+        kind: "gateway",
+        envVar: "KYMA_API_KEY",
+        summary: "Open and frontier models behind one key.",
+        docsUrl: "https://docs.kymaapi.com/api-reference/chat-completions",
+        outsideIndex: true,
+        baseUrl: "https://kymaapi.com/v1",
+        wire: "openai",
+        defaultModel: { label: "Qwen3.8 27B (Kyma)", slug: "kyma/qwen3.8-27b" } // i18n-ignore
+    },
+    {
+        slug: "libertai",
+        name: "LibertAI",
+        kind: "host",
+        envVar: "LIBERTAI_API_KEY",
+        summary: "Open models on a decentralized network.",
+        docsUrl: "https://docs.libertai.io/apis/text/",
+        outsideIndex: true,
+        baseUrl: "https://api.libertai.io/v1",
+        wire: "openai",
+        defaultModel: { label: "Qwen3.8 27B (LibertAI)", slug: "libertai/qwen3.8-27b" } // i18n-ignore
+    },
+    {
+        slug: "celeris",
+        name: "Celeris",
+        kind: "host",
+        envVar: "CELERIS_API_KEY",
+        summary: "Fast inference for its own Celeris model.",
+        docsUrl: "https://docs.celeris.ai/quickstart",
+        probe: "https://inference.celeris.ai/celeris-1/v1/models",
+        outsideIndex: true,
+        baseUrl: "https://inference.celeris.ai/celeris-1/v1",
+        wire: "openai",
+        defaultModel: { label: "Celeris 1", slug: "celeris/celeris-1" } // i18n-ignore
+    },
+    {
+        slug: "cometapi",
+        name: "CometAPI",
+        kind: "gateway",
+        envVar: "COMETAPI_API_KEY",
+        summary: "Models from many labs behind one key.",
+        docsUrl: "https://apidoc.cometapi.com/api/text/chat",
+        probe: "https://api.cometapi.com/v1/models",
+        outsideIndex: true,
+        baseUrl: "https://api.cometapi.com/v1",
+        wire: "openai",
+        defaultModel: { label: "GPT-6.1 Sol (CometAPI)", slug: "cometapi/gpt-6.1-sol" } // i18n-ignore
+    },
+    {
+        slug: "parasail",
+        name: "Parasail",
+        kind: "host",
+        envVar: "PARASAIL_API_KEY",
+        summary: "Open models on serverless or dedicated hardware.",
+        docsUrl: "https://docs.parasail.io/parasail-docs/quickstart/serverless",
+        probe: "https://api.parasail.io/v1/models",
+        outsideIndex: true,
+        baseUrl: "https://api.parasail.io/v1",
+        wire: "openai",
+        defaultModel: { label: "Llama 3.2 3B (Parasail)", slug: "parasail/parasail-llama-32-3b-instruct" } // i18n-ignore
+    },
+    {
+        slug: "routerplex",
+        name: "RouterPlex",
+        kind: "gateway",
+        envVar: "ROUTERPLEX_API_KEY",
+        summary: "Chat models from many labs behind one key.",
+        docsUrl: "https://docs.routerplex.com/chat-completions",
+        outsideIndex: true,
+        baseUrl: "https://api.routerplex.com/v1",
+        wire: "openai",
+        defaultModel: { label: "Claude Sonnet 4.6 (RouterPlex)", slug: "routerplex/claude-sonnet-4-6" } // i18n-ignore
+    },
+    {
+        slug: "sail",
+        name: "Sail Research",
+        kind: "host",
+        envVar: "SAIL_API_KEY",
+        summary: "Open models priced for long agent runs.",
+        docsUrl: "https://docs.sailresearch.com/quickstart",
+        probe: "https://api.sailresearch.com/v1/models",
+        outsideIndex: true,
+        baseUrl: "https://api.sailresearch.com/v1",
+        wire: "openai",
+        defaultModel: { label: "GLM-5.3 (Sail)", slug: "sail/zai-org/GLM-5.3" } // i18n-ignore
+    },
+    {
+        slug: "neosantara",
+        name: "Neosantara",
+        kind: "gateway",
+        envVar: "NEOSANTARA_API_KEY",
+        summary: "Models from many labs, served from Indonesia.",
+        docsUrl: "https://docs.neosantara.xyz/id/quickstart",
+        outsideIndex: true,
+        baseUrl: "https://api.neosantara.xyz/v1",
+        wire: "openai",
+        defaultModel: { label: "GLM-5 (Neosantara)", slug: "neosantara/glm-5" } // i18n-ignore
+    },
+    {
+        slug: "prism",
+        name: "Prism",
+        kind: "host",
+        envVar: "PRISM_API_KEY",
+        summary: "Open models served through one endpoint.",
+        docsUrl: "https://docs.prisminference.com",
+        outsideIndex: true,
+        baseUrl: "https://api.prisminference.com/v1",
+        wire: "openai",
+        defaultModel: { label: "DeepSeek V4.1 Flash (Prism)", slug: "prism/deepseek-v4.1-flash" } // i18n-ignore
+    },
+    {
+        slug: "onysoft",
+        name: "Onysoft AI Gateway",
+        kind: "gateway",
+        envVar: "ONYSOFT_API_KEY",
+        summary: "Many models behind one key, billed in Turkish lira.",
+        docsUrl: "https://api.onysoft.com/docs",
+        probe: "https://api.onysoft.com/v1/models",
+        outsideIndex: true,
+        baseUrl: "https://api.onysoft.com/v1",
+        wire: "openai",
+        defaultModel: { label: "Claude Haiku 5.5 (Onysoft)", slug: "onysoft/anthropic/claude-haiku-5.5" } // i18n-ignore
+    },
+    {
+        slug: "hicap",
+        name: "Hicap",
+        kind: "gateway",
+        envVar: "HICAP_API_KEY",
+        summary: "Frontier models behind one key, with spend tracked.",
+        docsUrl: "https://docs.hicap.ai/api-reference/introduction",
+        outsideIndex: true,
+        baseUrl: "https://api.hicap.ai/v1",
+        wire: "openai",
+        keyHeader: "api-key",
+        requires: 2,
+        defaultModel: { label: "GPT-5 (Hicap)", slug: "hicap/gpt-5" } // i18n-ignore
+    },
+    {
+        slug: "asksage",
+        name: "Ask Sage",
+        kind: "gateway",
+        envVar: "ASKSAGE_API_KEY",
+        summary: "Models for government and regulated teams.",
+        docsUrl: "https://docs.asksage.ai/api-documentation/OpenAI-Compatibility-Guide/",
+        outsideIndex: true,
+        baseUrl: "https://api.asksage.ai/server/openai/v1",
+        wire: "openai",
+        defaultModel: { label: "GPT-6 Astra (Ask Sage)", slug: "asksage/gpt-6-astra" } // i18n-ignore
+    },
+    {
+        slug: "qwencloud",
+        name: "Qwen Cloud",
+        kind: "lab",
+        envVar: "QWENCLOUD_API_KEY",
+        summary: "The Qwen models on Alibaba's newer platform.",
+        docsUrl: "https://docs.qwencloud.com/developer-guides/getting-started/introduction",
+        probe: "https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1/models",
+        outsideIndex: true,
+        baseUrl: "https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1",
+        wire: "openai",
+        defaultModel: { label: "Qwen4 Max (Qwen Cloud)", slug: "qwencloud/qwen4-max" } // i18n-ignore
+    },
+    {
+        slug: "ai21",
+        name: "AI21",
+        kind: "lab",
+        envVar: "AI21_API_KEY",
+        summary: "The Jamba models, made for long documents.",
+        docsUrl: "https://docs.ai21.com/reference/jamba-1-6-api-ref",
+        outsideIndex: true,
+        baseUrl: "https://api.ai21.com/studio/v1",
+        wire: "openai",
+        defaultModel: { label: "Jamba Large (AI21)", slug: "ai21/jamba-large" } // i18n-ignore
+    },
+    {
+        slug: "alayanew",
+        name: "Alaya NeW",
+        kind: "host",
+        envVar: "ALAYANEW_API_KEY",
+        summary: "Open models hosted in China.",
+        docsUrl: "https://docs.alayanew.com",
+        probe: "https://token.alayanew.com/v1/models",
+        outsideIndex: true,
+        baseUrl: "https://token.alayanew.com/v1",
+        wire: "openai",
+        defaultModel: { label: "GLM-5.1 (Alaya NeW)", slug: "alayanew/glm-5.1" } // i18n-ignore
+    },
+    {
+        slug: "apertis",
+        name: "Apertis",
+        kind: "gateway",
+        envVar: "APERTIS_API_KEY",
+        summary: "Models from many labs behind one key.",
+        docsUrl: "https://docs.apertis.ai/api/text-generation/chat-completions",
+        probe: "https://api.apertis.ai/v1/models",
+        outsideIndex: true,
+        baseUrl: "https://api.apertis.ai/v1",
+        wire: "openai",
+        defaultModel: { label: "Claude Sonnet 4.6 (Apertis)", slug: "apertis/claude-sonnet-4-6" } // i18n-ignore
+    },
+    {
+        slug: "avian",
+        name: "Avian",
+        kind: "host",
+        envVar: "AVIAN_API_KEY",
+        summary: "Fast inference for open models.",
+        docsUrl: "https://avian.io/docs",
+        outsideIndex: true,
+        baseUrl: "https://api.avian.io/v1",
+        wire: "openai",
+        defaultModel: { label: "DeepSeek V4.1 Flash (Avian)", slug: "avian/deepseek/deepseek-v4.1-flash" } // i18n-ignore
+    },
+    {
+        slug: "clfaigateway",
+        name: "CLF AI Gateway",
+        kind: "gateway",
+        envVar: "CLF_AI_GATEWAY_API_KEY",
+        summary: "Open and frontier models behind one key.",
+        docsUrl: "https://clfaigateway.dev/docs",
+        probe: "https://api.clfaigateway.dev/v1/models",
+        outsideIndex: true,
+        baseUrl: "https://api.clfaigateway.dev/v1",
+        wire: "openai",
+        defaultModel: { label: "GLM-5.3 (CLF AI Gateway)", slug: "clfaigateway/glm-5.3" } // i18n-ignore
+    },
+    {
+        slug: "darkbloom",
+        name: "Darkbloom",
+        kind: "host",
+        envVar: "DARKBLOOM_API_KEY",
+        summary: "Private inference on a network of Macs.",
+        docsUrl: "https://docs.darkbloom.dev",
+        probe: "https://api.darkbloom.dev/v1/models",
+        outsideIndex: true,
+        baseUrl: "https://api.darkbloom.dev/v1",
+        wire: "openai",
+        defaultModel: { label: "Qwen3.8 27B (Darkbloom)", slug: "darkbloom/EigenLabs/Qwen3.8-27B-4bit-mtp" } // i18n-ignore
+    },
+    {
+        slug: "featherless",
+        name: "Featherless",
+        kind: "host",
+        envVar: "FEATHERLESS_API_KEY",
+        summary: "Thousands of open models, served on demand.",
+        docsUrl: "https://featherless.ai/docs/quickstart-guide",
+        outsideIndex: true,
+        baseUrl: "https://api.featherless.ai/v1",
+        wire: "openai",
+        defaultModel: { label: "GLM-5.4 (Featherless)", slug: "featherless/zai-org/GLM-5.4" } // i18n-ignore
+    },
+    {
+        slug: "gondola",
+        name: "Gondola",
+        kind: "gateway",
+        envVar: "GONDOLA_API_KEY",
+        summary: "Text, image and voice models behind one key.",
+        docsUrl: "https://gondola-ai.com/guides",
+        outsideIndex: true,
+        baseUrl: "https://api.gondola-ai.com/v1",
+        wire: "openai",
+        defaultModel: { label: "Claude Sonnet 5 (Gondola)", slug: "gondola/claude-sonnet-5" } // i18n-ignore
+    },
+    {
+        slug: "hyperbolic",
+        name: "Hyperbolic",
+        kind: "host",
+        envVar: "HYPERBOLIC_API_KEY",
+        summary: "Open models on rented GPUs.",
+        docsUrl: "https://docs.hyperbolic.ai/inference/text-apis",
+        probe: "https://api.hyperbolic.ai/inference/v1/models",
+        outsideIndex: true,
+        baseUrl: "https://api.hyperbolic.ai/inference/v1",
+        wire: "openai",
+        defaultModel: { label: "GLM-5.3 Flash (Hyperbolic)", slug: "hyperbolic/glm-5.3-flash" } // i18n-ignore
+    },
+    {
+        slug: "kindo",
+        name: "Kindo",
+        kind: "gateway",
+        envVar: "KINDO_API_KEY",
+        summary: "Governed models for security and operations teams.",
+        docsUrl: "https://docs.kindo.ai/apis/chat-completions/quickstart/",
+        probe: "https://api.kindo.ai/v1/models",
+        outsideIndex: true,
+        baseUrl: "https://api.kindo.ai/v1",
+        wire: "openai",
+        defaultModel: { label: "Claude Sonnet 4.5 (Kindo)", slug: "kindo/claude-sonnet-4-5-20250929" } // i18n-ignore
+    },
+    {
+        slug: "levanto",
+        name: "Levanto",
+        kind: "gateway",
+        envVar: "LEVANTO_API_KEY",
+        summary: "A router that picks a model for each prompt.",
+        docsUrl: "https://docs.levanto.ai/llms/introduction",
+        probe: "https://api.levanto.ai/v1/models",
+        outsideIndex: true,
+        baseUrl: "https://api.levanto.ai/v1",
+        wire: "openai",
+        defaultModel: { label: "Auto (Levanto)", slug: "levanto/auto" } // i18n-ignore
+    },
+    {
+        slug: "nscale",
+        name: "Nscale",
+        kind: "host",
+        envVar: "NSCALE_API_KEY",
+        summary: "Serverless open models, hosted in Europe.",
+        docsUrl: "https://docs.nscale.com/api-reference/inference/create-a-chat-completion",
+        probe: "https://inference.api.nscale.com/v1/models",
+        outsideIndex: true,
+        baseUrl: "https://inference.api.nscale.com/v1",
+        wire: "openai",
+        defaultModel: { label: "Qwen3.8 27B (Nscale)", slug: "nscale/Qwen/Qwen3.8-27B" } // i18n-ignore
+    },
+    {
+        slug: "ocoolai",
+        name: "ocoolAI",
+        kind: "gateway",
+        envVar: "OCOOLAI_API_KEY",
+        summary: "Models from many labs, billed in China.",
+        docsUrl: "https://docs.ocoolai.com/",
+        probe: "https://one.ocoolai.com/v1/models",
+        outsideIndex: true,
+        baseUrl: "https://one.ocoolai.com/v1",
+        wire: "openai",
+        defaultModel: { label: "GPT-4o (ocoolAI)", slug: "ocoolai/gpt-4o" } // i18n-ignore
+    },
+    {
+        slug: "perplexity-orchestrator",
+        name: "Perplexity Orchestrator",
+        kind: "gateway",
+        envVar: "PERPLEXITY_ORCHESTRATOR_API_KEY",
+        summary: "Any lab's model through Perplexity, with failover.",
+        docsUrl: "https://docs.perplexity.ai/docs/orchestrator/quickstart",
+        probe: "https://api.perplexity.ai/orchestrator/v1/models",
+        outsideIndex: true,
+        baseUrl: "https://api.perplexity.ai/orchestrator/v1",
+        wire: "openai",
+        defaultModel: { label: "GPT-6 Luna (Perplexity Orchestrator)", slug: "perplexity-orchestrator/openai/gpt-6-luna" } // i18n-ignore
+    },
+    {
+        slug: "pleumrouter",
+        name: "PleumRouter",
+        kind: "gateway",
+        envVar: "PLEUM_API_KEY",
+        summary: "Models from many labs behind one key.",
+        docsUrl: "https://router.pleum.ai/docs/api/chat-completions",
+        outsideIndex: true,
+        baseUrl: "https://apirouter.pleum.ai/v1",
+        wire: "openai",
+        defaultModel: { label: "GPT-5.5 (PleumRouter)", slug: "pleumrouter/gpt-5.5" } // i18n-ignore
+    },
+    {
+        slug: "relace",
+        name: "Relace",
+        kind: "host",
+        envVar: "RELACE_API_KEY",
+        summary: "Open models tuned for coding agents.",
+        docsUrl: "https://docs.relace.ai/docs/open-models/quickstart",
+        outsideIndex: true,
+        baseUrl: "https://models.relace.ai/v1",
+        wire: "openai",
+        defaultModel: { label: "DeepSeek V4.1 Flash (Relace)", slug: "relace/deepseek-ai/DeepSeek-V4.1-Flash-1214" } // i18n-ignore
+    },
+    {
+        slug: "resetdata",
+        name: "ResetData",
+        kind: "host",
+        envVar: "RESETDATA_API_KEY",
+        summary: "Open models hosted in Australia.",
+        docsUrl: "https://docs.resetdata.ai/guides/chat-completions/",
+        probe: "https://api.resetdata.ai/api/v1/models",
+        outsideIndex: true,
+        baseUrl: "https://api.resetdata.ai/api/v1",
+        wire: "openai",
+        defaultModel: { label: "GLM-5.3 (ResetData)", slug: "resetdata/zai/glm-5.3" } // i18n-ignore
+    },
+    {
+        slug: "ramp-router",
+        name: "Ramp Router",
+        kind: "gateway",
+        envVar: "RAMP_ROUTER_API_KEY",
+        summary: "Picks the cheapest model good enough for the job.",
+        docsUrl: "https://docs.router.com/production/connect",
+        probe: "https://api.router.com/v1/models",
+        outsideIndex: true,
+        baseUrl: "https://api.router.com/v1",
+        wire: "openai",
+        defaultModel: { label: "GPT-6 Luna (Ramp Router)", slug: "ramp-router/gpt-6-luna" } // i18n-ignore
+    },
+    {
+        slug: "sophnet",
+        name: "SophNet",
+        kind: "host",
+        envVar: "SOPHNET_API_KEY",
+        summary: "Open models hosted in China.",
+        docsUrl: "https://sophnet.com/docs/component/functionCall.html",
+        outsideIndex: true,
+        baseUrl: "https://www.sophnet.com/api/open-apis/v1",
+        wire: "openai",
+        defaultModel: { label: "DeepSeek R1 (SophNet)", slug: "sophnet/DeepSeek-R1" } // i18n-ignore
+    },
+    {
+        slug: "telnyx",
+        name: "Telnyx",
+        kind: "host",
+        envVar: "TELNYX_API_KEY",
+        summary: "Open models next to a phone and messaging network.",
+        docsUrl: "https://developers.telnyx.com/docs/inference/getting-started",
+        probe: "https://api.telnyx.com/v2/ai/openai/models",
+        outsideIndex: true,
+        baseUrl: "https://api.telnyx.com/v2/ai/openai",
+        wire: "openai",
+        defaultModel: { label: "GLM-5.3 Flash (Telnyx)", slug: "telnyx/zai-org/GLM-5.3-Flash" } // i18n-ignore
+    },
+    {
+        slug: "tensormesh",
+        name: "Tensormesh",
+        kind: "host",
+        envVar: "TENSORMESH_API_KEY",
+        summary: "Open models with cheap repeated context.",
+        docsUrl: "https://docs.tensormesh.ai",
+        outsideIndex: true,
+        baseUrl: "https://serverless.tensormesh.ai/v1",
+        wire: "openai",
+        defaultModel: { label: "gpt-oss 120B (Tensormesh)", slug: "tensormesh/openai/gpt-oss-120b" } // i18n-ignore
+    },
+    {
+        slug: "tetrate",
+        name: "Tetrate Agent Router",
+        kind: "gateway",
+        envVar: "TETRATE_API_KEY",
+        summary: "Many models behind one key, with routing.",
+        docsUrl: "https://docs.tetrate.ai/agent-router-service/quickstarts/build-a-chat-app",
+        probe: "https://api.router.tetrate.ai/v1/models",
+        outsideIndex: true,
+        baseUrl: "https://api.router.tetrate.ai/v1",
+        wire: "openai",
+        defaultModel: { label: "GPT-5.6 Terra (Tetrate Agent Router)", slug: "tetrate/gpt-5.6-terra" } // i18n-ignore
+    },
+    {
+        slug: "tokendance",
+        name: "TokenDance",
+        kind: "gateway",
+        envVar: "TOKENDANCE_API_KEY",
+        summary: "Chinese open models behind one key.",
+        docsUrl: "https://tokendance.space/docs/protocol-openai-chat-completions.md",
+        outsideIndex: true,
+        baseUrl: "https://tokendance.space/gateway/v1",
+        wire: "openai",
+        defaultModel: { label: "GLM-5 (TokenDance)", slug: "tokendance/glm-5" } // i18n-ignore
+    },
+    {
+        slug: "unbound",
+        name: "Unbound",
+        kind: "gateway",
+        envVar: "UNBOUND_API_KEY",
+        summary: "A gateway that watches what coding agents send.",
+        docsUrl: "https://docs.getunbound.ai/llm-gateway/tools/librechat",
+        outsideIndex: true,
+        baseUrl: "https://api.getunbound.ai/v1",
+        wire: "openai",
+        defaultModel: { label: "Claude Sonnet 4.6 (Unbound)", slug: "unbound/claude-sonnet-4-6" } // i18n-ignore
+    },
+    {
+        slug: "xfyun-coding-plan",
+        name: "iFlytek Coding Plan",
+        kind: "lab",
+        envVar: "ASTRON_CODING_API_KEY",
+        summary: "A flat monthly coding plan from iFlytek.",
+        docsUrl: "https://www.xfyun.cn/doc/spark/CodingPlan.html",
+        probe: "https://maas-coding-api.cn-huabei-1.xf-yun.com/v2/models",
+        outsideIndex: true,
+        baseUrl: "https://maas-coding-api.cn-huabei-1.xf-yun.com/v2",
+        wire: "openai",
+        defaultModel: { label: "Astron Code (iFlytek Coding Plan)", slug: "xfyun-coding-plan/astron-code-latest" } // i18n-ignore
     }
 ];
 
@@ -1271,6 +1805,8 @@ const HANDLING =
 
 /** One provider's description, assembled rather than written out. */
 export function describe(seed: ModelProviderSeed): string {
+    // A service that is gone connects nothing: its summary says so, alone.
+    if (seed.status?.reason === "shutdown") return seed.summary;
     const billing =
         seed.kind === "gateway"
             ? `Usage is billed by ${seed.name} directly.`

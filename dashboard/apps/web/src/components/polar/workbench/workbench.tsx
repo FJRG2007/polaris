@@ -635,7 +635,7 @@ export function PolarWorkbench({
         "code.toggleHistory": toggleSidebar,
         "code.toggleWorkspace": () => showDock(dock ? null : "files"),
         "code.goTo": () => setPalette(true),
-        "code.floatingTerminal": toggleFloat,
+        "code.floatingTerminal": () => toggleFloat(),
         "code.findInFiles": () => (wide ? showDock("find") : false),
         "code.sourceControl": () => (wide ? showDock("git") : false),
         "code.newTab": () => startNew("chat"),

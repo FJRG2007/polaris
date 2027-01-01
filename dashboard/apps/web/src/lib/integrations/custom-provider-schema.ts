@@ -168,7 +168,12 @@ export const customProviderSchema = z.object({
         .max(200, { message: "model" })
         .regex(/^[^\s/][^\s]*$/, { message: "model" }),
     probe: optionalProviderUrl,
-    docsUrl: optionalPublicUrl
+    docsUrl: optionalPublicUrl,
+    /** "yes" for a server that answers without a key. */
+    keyless: z
+        .enum(["", "yes"])
+        .optional()
+        .transform((value) => value === "yes")
 });
 
 export type CustomProviderInput = z.input<typeof customProviderSchema>;
@@ -232,6 +237,7 @@ export function prefillFromDiscovery(
         wire?: "openai" | "anthropic";
         modelsUrl?: string | null;
         models?: readonly string[];
+        auth?: string;
     },
     typedUrl: string,
     current: CustomProviderForm
@@ -248,6 +254,7 @@ export function prefillFromDiscovery(
         baseUrl: found.baseUrl ?? typedUrl,
         wire: found.wire ?? current.wire,
         probe: found.modelsUrl ?? current.probe,
+        keyless: found.auth === "none" ? "yes" : "",
         defaultModel: current.defaultModel.trim() || (found.models?.[0] ?? "")
     };
 }
@@ -261,7 +268,8 @@ export const EMPTY_PROVIDER_FORM: CustomProviderForm = {
     envVar: "",
     defaultModel: "",
     probe: "",
-    docsUrl: ""
+    docsUrl: "",
+    keyless: ""
 };
 
 /** The refusals the form words by name; anything else is "invalid". */

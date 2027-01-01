@@ -104,7 +104,10 @@ export function contextWindowFor(model: string): number | null {
 /** How providers say a request is too long for the model. */
 const TOO_LONG = [
     // Anthropic, and what Polaris's own API answers (`compat/errors.ts`).
-    /prompt is too long/,
+    // Z.AI's 1261 says it without the verb.
+    /prompt (is )?too long/,
+    // Alibaba Model Studio.
+    /range of input length/,
     // OpenAI, OpenRouter, vLLM, Mistral, DeepSeek.
     /context[ _](length|window)|maximum context|context_length_exceeded/,
     // Bedrock.

@@ -110,6 +110,7 @@
     },
     "text": {
         "modelChanged": "Modelo cambiado a {model}.",
+        "rootAsks": "Este servidor inicia sesión como root y ahí Claude Code no puede saltarse los permisos, así que pregunta antes de actuar. Responde aquí.",
         "switchedAgent": "Cambiado de {from} a {to}.",
         "runFailed": "La última ejecución falló. Abre las ejecuciones para ver por qué.",
         "setupFailed": "Polaris no pudo preparar este repositorio. Guarda sus ajustes para reintentarlo.",

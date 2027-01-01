@@ -931,7 +931,7 @@ describe("finding the address a login printed", () => {
 describe("the directories a server's session names", () => {
     it("expands a stored $HOME prefix the way the agent's hook command will", () => {
         const lines = commands.SESSION_SETUP.split("\n").filter((line) =>
-            line.startsWith('case "$POLARIS_')
+            /^case "\$POLARIS_(WORKDIR|STATE_DIR)"/.test(line)
         );
         expect(lines).toHaveLength(2);
         const result = spawnSync(

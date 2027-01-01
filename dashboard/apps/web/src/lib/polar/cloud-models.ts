@@ -248,8 +248,35 @@ export function cloudListsModel(provider: string, model: string): boolean {
 }
 
 const deploymentsSchema = z.object({
-    data: z.array(z.object({ id: z.string().min(1).max(128) })).max(1000)
+    data: z.array(z.object({ id: z.string().min(1).max(128), model: z.string().max(200).optional() })).max(1000)
 });
+
+/** Models a deployment cannot be chatted with on. */
+const NOT_CHAT = /embedding|whisper|tts|transcribe|dall-e|image|sora|realtime|audio/i;
+
+/** The chat deployments in a resource's deployment list. Pure. */
+export function chatDeployments(payload: unknown): string[] | null {
+    const listed = deploymentsSchema.safeParse(payload);
+    if (!listed.success) return null;
+    return listed.data.data.filter((entry) => !NOT_CHAT.test(entry.model ?? entry.id)).map((entry) => entry.id);
+}
+
+/** What an Azure resource says it has deployed, read with the key or the Entra
+ *  sign-in. The status says why there are no names. */
+export async function listAzureDeployments(
+    credential: Azure,
+    request: TokenFetch = (url, init) => fetch(url, init)
+): Promise<{ status: number | null; names: string[] | null }> {
+    const [name, value] = await azureAuth(credential, request);
+    const response = await asked(request, `${credential.endpoint}/openai/deployments?api-version=2022-12-01`, {
+        [name]: value
+    });
+    if (!response) return { status: null, names: null };
+    return {
+        status: response.status,
+        names: response.ok ? chatDeployments(await response.json().catch(() => null)) : null
+    };
+}
 
 export type CloudCheck =
     | { ok: true; credential: CloudCredential }
@@ -292,17 +319,12 @@ export async function checkCloudCredential(
             return { ok: true, credential };
         }
         if (credential.provider === "azure") {
-            const [name, value] = await azureAuth(credential, request);
-            const response = await asked(request, `${credential.endpoint}/openai/deployments?api-version=2022-12-01`, {
-                [name]: value
-            });
-            if (!response) return { ok: false, reason: "unreachable" };
-            if (response.status === 401) return { ok: false, reason: "refused" };
+            const listed = await listAzureDeployments(credential, request);
+            if (listed.status === null) return { ok: false, reason: "unreachable" };
+            if (listed.status === 401) return { ok: false, reason: "refused" };
             // An Entra application may be allowed to chat and not to list; the
             // deployments typed into the form are what it serves then.
-            const listed = response.ok ? deploymentsSchema.safeParse(await response.json().catch(() => null)) : null;
-            const names = listed?.success ? listed.data.data.map((entry) => entry.id) : [];
-            const deployments = [...new Set([...credential.deployments, ...names])].slice(0, 100);
+            const deployments = [...new Set([...credential.deployments, ...(listed.names ?? [])])].slice(0, 100);
             if (deployments.length === 0) return { ok: false, reason: "no-deployments" };
             return { ok: true, credential: { ...credential, deployments } };
         }

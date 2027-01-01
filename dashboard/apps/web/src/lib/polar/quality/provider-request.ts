@@ -32,6 +32,19 @@
 
 export type Family = "parallel-off" | "strict-messages" | "mistral";
 
+/**
+ * The providers whose requests differ, one row each, matched by the provider's
+ * slug or the host it is called at. A provider in none of them is sent the
+ * plain OpenAI shape.
+ */
+export const FAMILY_RULES: ReadonlyArray<{ match: RegExp; families: readonly Family[] }> = [
+    { match: /nvidia/, families: ["parallel-off"] },
+    { match: /(?:^|[.-])amd(?:$|[.-])|radeon/, families: ["parallel-off"] },
+    { match: /mistral/, families: ["strict-messages", "mistral"] },
+    { match: /groq/, families: ["strict-messages"] },
+    { match: /cerebras/, families: ["strict-messages"] }
+];
+
 /** Keys a strict API reads on a message. */
 const MESSAGE_KEYS: ReadonlySet<string> = new Set(["role", "content", "name", "tool_calls", "tool_call_id"]);
 /** Mistral also reads `prefix` (an assistant message the answer continues). */
@@ -51,15 +64,9 @@ export function familiesOf(provider: string, url: string): Set<Family> {
     } catch {
         host = "";
     }
-    const families = new Set<Family>();
-    const either = (pattern: RegExp) => pattern.test(slug) || pattern.test(host);
-    if (either(/nvidia/) || either(/(?:^|[.-])amd(?:$|[.-])|radeon/)) families.add("parallel-off");
-    if (either(/mistral/)) {
-        families.add("strict-messages");
-        families.add("mistral");
-    }
-    if (either(/groq/) || either(/cerebras/)) families.add("strict-messages");
-    return families;
+    return new Set(
+        FAMILY_RULES.filter((rule) => rule.match.test(slug) || rule.match.test(host)).flatMap((rule) => rule.families)
+    );
 }
 
 /** Whether a model id is one of OpenAI's reasoning families, which take

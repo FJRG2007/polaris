@@ -3062,7 +3062,8 @@
             "envVar": "Key variable",
             "defaultModel": "Default model",
             "probe": "Key check URL",
-            "docsUrl": "Docs URL"
+            "docsUrl": "Docs URL",
+            "keyless": "It needs no key"
         },
         "wire": {
             "openai": "OpenAI-compatible (Authorization: Bearer)",
@@ -3124,7 +3125,8 @@
             "envTaken": "Another provider already reads this variable.",
             "invalid": "Check the values and try again.",
             "failed": "Could not save it. Try again."
-        }
+        },
+        "keylessHint": "Everyone here can use its models, with nothing to add."
     },
     "sessionLimits": {
         "title": "Sessions and devices",

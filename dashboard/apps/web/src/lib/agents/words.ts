@@ -71,6 +71,8 @@ export function agentWord(
  */
 const EXACT: Readonly<Record<string, NamespaceKey<"agents">>> = {
     "Canceled before it started.": "text.queueCancelled",
+    "This server signs in as root, and Claude Code does not skip its permission checks as root, so it asks before it acts. Answer it here.":
+        "text.rootAsks",
     // Why a review failed, as `publicRunReason` words it.
     "The model provider refused the request because of a rate limit.": "text.reviewRateLimited",
     "The model provider refused the key or sign-in the review uses.": "text.reviewKeyRefused",
