@@ -107,7 +107,8 @@ export function useControls({
             const x = Number(held.has(keys[3])) - Number(held.has(keys[1]));
             const y = Number(held.has(keys[2])) - Number(held.has(keys[0]));
             const length = Math.hypot(x, y);
-            if (length) point(player, x / length, y / length);
+            // Every key of the set let go stops the creature; it does not swim on alone
+            point(player, length ? x / length : 0, length ? y / length : 0);
         };
         // Letting go of one of two keys leaves the other's way, not the diagonal
         const onKeyUp = (event: KeyboardEvent) => {
@@ -151,7 +152,12 @@ export function useControls({
                 origin = { ...origin, x: event.clientX, y: event.clientY };
             }
         };
-        const onUp = () => (origin = null);
+        const onUp = (event: PointerEvent) => {
+            if (!origin || origin.id !== event.pointerId) return;
+            origin = null;
+            // A finger lifted off the pool lets the creature rest, like a stick let go
+            if (arena) point(0, 0, 0);
+        };
         node?.addEventListener("pointerdown", onDown);
         node?.addEventListener("pointermove", onMove);
         window.addEventListener("pointerup", onUp);
@@ -183,7 +189,15 @@ export function useControls({
                         y = Number(pad.actions.down) - Number(pad.actions.up);
                     }
                 }
-                if (Math.hypot(x, y) < DEAD || !rested.has(seen)) return;
+                if (!rested.has(seen)) return;
+                if (Math.hypot(x, y) < DEAD) {
+                    // A stick let go stops the creature once, then the mouse may lead
+                    if (arena && last.get(player) !== "rest" && last.has(player)) {
+                        last.set(player, "rest");
+                        point(player, 0, 0);
+                    }
+                    return;
+                }
                 const length = Math.max(1, Math.hypot(x, y));
                 const key = `${(x / length).toFixed(1)},${(y / length).toFixed(1)}`;
                 if (last.get(player) === key) return;
