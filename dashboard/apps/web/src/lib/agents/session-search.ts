@@ -4,8 +4,9 @@
  * what its tools returned.
  *
  * Bounded on the server: the scope is the person's own sessions, read through the
- * `startedById, createdAt` index, newest first, one page at a time. Messages are
- * only reached through their session's own index, so nobody else's are scanned.
+ * `startedById, createdAt` index, newest first, one page at a time. Message text
+ * has a trigram index where the database offers `pg_trgm`, and one search may
+ * read for a bounded time only, at any size.
  */
 
 import { z } from "zod";
@@ -21,6 +22,9 @@ export const sessionSearchQuery = z
         page: z.coerce.number().int().min(0).max(50).default(0)
     })
     .strict();
+
+/** Longest one search may read for, the same as the search over chats. */
+const SEARCH_TIMEOUT_MS = 5000;
 
 /** One session as a result lists it. */
 export interface SessionSearchHit {
@@ -57,14 +61,24 @@ export async function searchSessions(
     page: number,
     orgId?: string | null
 ): Promise<{ results: SessionSearchHit[]; more: boolean }> {
-    const rows = await prisma.agentSession.findMany({
-        where: sessionSearchWhere(userId, text, orgId),
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        skip: page * SESSION_SEARCH_PAGE,
-        // One more than a page, to know whether there is another.
-        take: SESSION_SEARCH_PAGE + 1,
-        select: { id: true, title: true, state: true, createdAt: true, repo: { select: { repoFullName: true } } }
-    });
+    // One transaction, so the limit holds for the read that follows it.
+    const [, rows] = await prisma.$transaction([
+        prisma.$queryRaw`SELECT set_config('statement_timeout', ${String(SEARCH_TIMEOUT_MS)}, true)`,
+        prisma.agentSession.findMany({
+            where: sessionSearchWhere(userId, text, orgId),
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            skip: page * SESSION_SEARCH_PAGE,
+            // One more than a page, to know whether there is another.
+            take: SESSION_SEARCH_PAGE + 1,
+            select: {
+                id: true,
+                title: true,
+                state: true,
+                createdAt: true,
+                repo: { select: { repoFullName: true } }
+            }
+        })
+    ]);
     return {
         results: rows.slice(0, SESSION_SEARCH_PAGE).map((row) => ({
             id: row.id,
