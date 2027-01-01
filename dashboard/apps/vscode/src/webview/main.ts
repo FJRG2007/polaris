@@ -10,7 +10,13 @@ import type { ChatMessage, OpenSession, ToView, ViewState } from "../view/protoc
 const s = JSON.parse(document.body.dataset.strings ?? "{}") as ViewStrings;
 let state: ViewState | null = null;
 
-const notice = el("p", { class: "notice", role: "alert" });
+const noticeText = el("span", { class: "grow" });
+const notice = el(
+    "div",
+    { class: "notice bar", role: "alert" },
+    noticeText,
+    button(s.retry, () => send({ type: "reload" }))
+);
 const signedOut = el("section", { class: "signed-out" }, el("p", {}, s.signedOut), button(s.signIn, () => send({ type: "signIn" }), { class: "primary" }));
 
 const tabs = (["chat", "code"] as const).map((tab) => {
@@ -229,7 +235,10 @@ function drawList(next: ViewState): void {
     const rows = next.sessions;
     list.replaceChildren(
         ...(rows === null
-            ? [el("p", { class: "muted", role: "status" }, s.loading)]
+            ? // A list that failed says why above; it is not still loading.
+              next.notice
+                ? []
+                : [el("p", { class: "muted", role: "status" }, s.loading)]
             : rows.length === 0
               ? [el("p", { class: "muted" }, s.noSessions)]
               : (Object.keys(groups) as (keyof typeof groups)[]).flatMap((group) => {
@@ -374,7 +383,7 @@ function drawCode(next: ViewState): void {
 function draw(next: ViewState): void {
     const first = state === null;
     state = next;
-    notice.textContent = next.notice;
+    noticeText.textContent = next.notice;
     notice.hidden = !next.notice;
     signedOut.hidden = next.signedIn;
     tabBar.hidden = !next.signedIn;

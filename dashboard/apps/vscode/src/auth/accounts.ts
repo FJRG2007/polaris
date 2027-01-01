@@ -19,6 +19,8 @@ const secretOf = (origin: string): string => `polaris.key:${origin}`;
 export class Accounts {
     private readonly changed = new vscode.EventEmitter<void>();
     readonly onDidChange = this.changed.event;
+    /** Set when the server ended a sign-in, until it has been said. */
+    lost = "";
 
     constructor(private readonly context: Pick<vscode.ExtensionContext, "globalState" | "secrets">) {}
 
@@ -38,7 +40,10 @@ export class Accounts {
         const token = await this.context.secrets.get(secretOf(instance.origin));
         if (!token) return undefined;
         // A key revoked on the server ends the sign-in here too.
-        return new PolarisClient(instance.origin, token, () => void this.forget(instance.origin));
+        return new PolarisClient(instance.origin, token, () => {
+            this.lost = instance.origin;
+            void this.forget(instance.origin);
+        });
     }
 
     async add(instance: Instance, token: string): Promise<void> {

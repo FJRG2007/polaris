@@ -73,7 +73,6 @@ export class Chat {
         if (!client) return;
         try {
             this.sidebar.state.models = await listModels(client, AbortSignal.timeout(20_000));
-            this.sidebar.state.notice = "";
         } catch (caught) {
             this.sidebar.state.notice = describeError(caught);
         }

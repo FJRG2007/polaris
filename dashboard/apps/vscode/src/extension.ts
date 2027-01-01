@@ -45,9 +45,19 @@ export function activate(context: vscode.ExtensionContext): void {
             sidebar.state.sessions = null;
             sidebar.state.models = [];
         }
+        if (accounts.lost) {
+            sidebar.state.notice = vscode.l10n.t("Your sign-in to {0} is no longer valid. Sign in again.", accounts.lost);
+            accounts.lost = "";
+        }
         sidebar.push();
         await chat.loadModels();
     };
+
+    sidebar.on("reload", async () => {
+        sidebar.state.notice = "";
+        await refresh();
+        if (sidebar.state.signedIn && sidebar.state.tab === "code") await sessions.refresh();
+    });
 
     context.subscriptions.push(
         vscode.window.registerWebviewViewProvider("polaris.sidebar", sidebar, {

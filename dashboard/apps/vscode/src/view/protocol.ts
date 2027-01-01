@@ -17,6 +17,7 @@ const withText = <T extends string>(type: T) => z.object({ type: z.literal(type)
 
 export const fromView = z.discriminatedUnion("type", [
     plain("ready"),
+    plain("reload"),
     plain("signIn"),
     z.object({ type: z.literal("tab"), tab: z.enum(["chat", "code"]) }),
     withText("send"),
