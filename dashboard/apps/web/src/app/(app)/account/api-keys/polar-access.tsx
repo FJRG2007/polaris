@@ -19,7 +19,9 @@ import {
     type AppRules
 } from "@/lib/polar/gateway/app-rules";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
+import { apiRoot } from "@/lib/api-addresses";
 import { useAppUrl } from "@/components/app-url";
+import { gatewayBases, type GatewayBases } from "@/lib/polar/gateway/snippets";
 import { useConfirm } from "@/components/confirm-dialog";
 import { RelativeTime } from "@/components/relative-time";
 import { useDisplayFormat } from "@/components/display-format";
@@ -49,17 +51,20 @@ const NONE = "none";
 export function PolarKeyAccess({
     initial,
     models,
+    apiHost,
     readOnly
 }: {
     initial: GatewayView;
     /** The model ids a profile may pin, at most a thousand. */
     models: string[];
+    /** The API's own hostname as a base URL, when it has a working one. */
+    apiHost: string | null;
     readOnly: boolean;
 }) {
     const format = useDisplayFormat();
     const t = useTranslations("account");
     const toast = useToast();
-    const origin = useAppUrl();
+    const bases = gatewayBases(apiRoot(apiHost, useAppUrl()));
     const [view, setView] = useState(initial);
     const [pending, startTransition] = useTransition();
     const [confirm, confirmElement] = useConfirm();
@@ -267,7 +272,7 @@ export function PolarKeyAccess({
                 />
             ) : null}
             {made ? (
-                <SecretDialog secret={made} origin={origin} onClose={() => setMade(null)} />
+                <SecretDialog secret={made} bases={bases} onClose={() => setMade(null)} />
             ) : null}
             {editing ? (
                 <ProfileDialog
@@ -433,25 +438,24 @@ function TokenDialog({
 /** The URL token's secret, once, as the addresses it goes in. */
 function SecretDialog({
     secret,
-    origin,
+    bases,
     onClose
 }: {
     secret: string;
-    origin: string;
+    bases: GatewayBases;
     onClose: () => void;
 }) {
     const t = useTranslations("account");
-    const base = origin.replace(/\/+$/, "");
     const values = [
         {
             id: "openai",
             label: t("apiKeys.polar.secret.tokenOpenai"),
-            value: `${base}/api/v1/t/${secret}`
+            value: `${bases.openai}/t/${secret}`
         },
         {
             id: "ollama",
             label: t("apiKeys.polar.secret.tokenOllama"),
-            value: `${base}/api/ollama/t/${secret}`
+            value: `${bases.ollama}/t/${secret}`
         }
     ];
     return (

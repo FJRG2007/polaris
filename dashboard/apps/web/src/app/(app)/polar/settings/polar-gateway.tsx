@@ -13,7 +13,8 @@
 
 import * as actions from "./gateway-actions";
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
+import { AUTO_ALIAS } from "@/lib/polar/routing";
 import { apiRoot } from "@/lib/api-addresses";
 import { useAppUrl } from "@/components/app-url";
 import { CodeView } from "@/components/json-view";
@@ -45,9 +46,11 @@ export function PolarGateway({
 }) {
     const t = useTranslations("polar");
     const bases = gatewayBases(apiRoot(apiHost, useAppUrl()));
-    const fallback = "claude-sonnet-5-5"; // i18n-ignore: a model id
-    const [model, setModel] = useState(fallback);
-    const modelOptions = [...new Set([fallback, ...models])].map((id) => ({ value: id, label: id }));
+    const [model, setModel] = useState<string>(AUTO_ALIAS);
+    const modelOptions = [
+        { value: AUTO_ALIAS, label: t("picker.automatic") },
+        ...models.filter((id) => id !== AUTO_ALIAS).map((id) => ({ value: id, label: id }))
+    ];
 
     return (
         <section className="flex min-w-0 flex-col gap-8">
@@ -64,17 +67,22 @@ export function PolarGateway({
                 ) : null}
             </div>
 
-            <Connect bases={bases} model={model} />
-
-            <div className="flex min-w-0 flex-col gap-1.5">
-                <Select
-                    value={model}
-                    onValueChange={setModel}
-                    options={modelOptions}
-                    aria-label={t("gatewayApi.snippets.model")}
-                    className="h-9 w-full max-w-sm min-w-0"
-                />
-            </div>
+            <Connect
+                bases={bases}
+                model={model}
+                picker={
+                    <label className={cn(settingType.body, "flex min-w-0 flex-col gap-1.5")}>
+                        <span className="text-foreground">{t("gatewayApi.snippets.model")}</span>
+                        <Select
+                            value={model}
+                            onValueChange={setModel}
+                            options={modelOptions}
+                            aria-label={t("gatewayApi.snippets.model")}
+                            className="h-9 w-full max-w-sm min-w-0"
+                        />
+                    </label>
+                }
+            />
 
             <Formats bases={bases} model={model} ollama={options?.ollama.mode ?? null} />
 
@@ -103,7 +111,16 @@ function Example({ bases, model, id }: { bases: GatewayBases; model: string; id:
     );
 }
 
-function Connect({ bases, model }: { bases: GatewayBases; model: string }) {
+function Connect({
+    bases,
+    model,
+    picker
+}: {
+    bases: GatewayBases;
+    model: string;
+    /** The model the examples name, chosen above the one shown. */
+    picker: ReactNode;
+}) {
     const t = useTranslations("polar");
     const [method, setMethod] = useState<Method>("node");
     const [tool, setTool] = useState<Tool>("claudeCode");
@@ -150,6 +167,7 @@ function Connect({ bases, model }: { bases: GatewayBases; model: string }) {
                 </Button>
                 <span className={settingType.hint}>{t("gatewayApi.connect.keyHint")}</span>
             </div>
+            {picker}
             {id ? (
                 <Example bases={bases} model={model} id={id} />
             ) : (

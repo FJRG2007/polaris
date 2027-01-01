@@ -35,7 +35,9 @@ on:
       - "dashboard/apps/web/src/app/(app)/polar/**"
       - "dashboard/apps/web/src/app/api/agents/**"
       - "dashboard/apps/web/src/app/api/polar/**"
-      - "dashboard/apps/web/src/app/api/v1/sessions/**"
+      - "dashboard/apps/web/src/app/api/v1/**"
+      - "dashboard/apps/web/src/lib/api-addresses.ts"
+      - "dashboard/apps/web/next.config.mjs"
       - "dashboard/apps/web/src/lib/shared-stream.ts"
       - "dashboard/apps/web/test/e2e/polar-code/**"
       - "dashboard/packages/agent-core/**"
@@ -55,7 +57,9 @@ on:
       - "dashboard/apps/web/src/app/(app)/polar/**"
       - "dashboard/apps/web/src/app/api/agents/**"
       - "dashboard/apps/web/src/app/api/polar/**"
-      - "dashboard/apps/web/src/app/api/v1/sessions/**"
+      - "dashboard/apps/web/src/app/api/v1/**"
+      - "dashboard/apps/web/src/lib/api-addresses.ts"
+      - "dashboard/apps/web/next.config.mjs"
       - "dashboard/apps/web/src/lib/shared-stream.ts"
       - "dashboard/apps/web/test/e2e/polar-code/**"
       - "dashboard/packages/agent-core/**"
@@ -325,7 +329,13 @@ jobs:
           tail -50 "$E2E_ARTIFACTS_DIR/server.log"
           exit 1
 
+      # Polar as an API, over HTTP. Seconds, so it goes before the sessions.
+      - name: Call the gateway
+        working-directory: dashboard/apps/web
+        run: npx vitest run --config test/e2e/polar-code/vitest.config.ts gateway.e2e
+
       - name: Run the scenarios
+        if: ${{ !cancelled() }}
         working-directory: dashboard/apps/web
         run: npx vitest run --config test/e2e/polar-code/vitest.config.ts polar-code.e2e
 
