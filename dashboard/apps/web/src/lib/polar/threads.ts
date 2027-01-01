@@ -334,7 +334,7 @@ export async function ensurePolarThread(
     /** The open workspace's shelf: a new chat is filed only into a project on it. */
     org?: PolarOrg,
     resumed = false
-): Promise<{ temporary: boolean; projectId: string | null } | null> {
+): Promise<{ temporary: boolean; projectId: string | null; created?: boolean } | null> {
     const existing = await prisma.polarThread.findUnique({
         where: { id },
         select: { userId: true, temporary: true, projectId: true }
@@ -375,7 +375,7 @@ export async function ensurePolarThread(
             temporary
         }
     });
-    return { temporary, projectId: inProject };
+    return { temporary, projectId: inProject, created: true };
 }
 
 /**

@@ -23,15 +23,18 @@ async function membersOf(userId: string, ids: readonly string[]): Promise<AgentV
 }
 
 /** Who answers this message, and the brief a group adds; the lead alone is
- *  returned as it came. */
+ *  returned as it came. `pending` are the agents picked before the chat was
+ *  stored, read only while there is no chat to hold them. */
 export async function groupTurn(
     userId: string,
     threadId: string,
     lead: AgentView,
-    text: string
+    text: string,
+    pending: readonly string[] = []
 ): Promise<{ agent: AgentView; brief: string; speaker: string | null }> {
     const thread = await threadOf(userId, threadId);
-    const members = thread ? await membersOf(userId, thread.memberAgentIds) : [];
+    const asked = thread ? thread.memberAgentIds : pending.filter((id) => id !== lead.id);
+    const members = await membersOf(userId, [...new Set(asked)]);
     if (members.length === 0) return { agent: lead, brief: "", speaker: null };
     const agent = pickSpeaker(lead, members, text);
     const others = [lead, ...members].filter((each) => each.id !== agent.id);
@@ -49,17 +52,20 @@ const brief = ({ id, name }: GroupAgent) => ({ id, name });
 export async function readGroup(
     userId: string,
     threadId: string,
-    org?: PolarOrg
+    org?: PolarOrg,
+    /** The agent a chat not stored yet was started with. */
+    startedWith?: string
 ): Promise<GroupView | null> {
     const thread = await threadOf(userId, threadId);
-    if (!thread?.agentId) return null;
+    const leadId = thread ? thread.agentId : startedWith;
+    if (!leadId) return null;
     const [members, all] = await Promise.all([
-        membersOf(userId, thread.memberAgentIds),
+        membersOf(userId, thread?.memberAgentIds ?? []),
         listAgents(userId, org)
     ]);
     return {
         members: members.map(brief),
-        choices: all.filter((agent) => agent.id !== thread.agentId).map(brief)
+        choices: all.filter((agent) => agent.id !== leadId).map(brief)
     };
 }
 

@@ -6226,6 +6226,7 @@
             "resources": "Server resources",
             "people": "People",
             "recent": "Recent",
+            "group": "In this chat",
             "knowledge": "Knowledge"
         },
         "kinds": {

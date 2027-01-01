@@ -120,7 +120,8 @@ export function useComposerMenu({
     servers,
     surface,
     enabled = true,
-    onAttach
+    onAttach,
+    members
 }: {
     value: string;
     onValueChange: (value: string) => void;
@@ -138,6 +139,9 @@ export function useComposerMenu({
     enabled?: boolean;
     /** A Drive file that has to be attached rather than quoted. */
     onAttach?: (connectionId: string, path: string, name: string) => void;
+    /** The agents of a group chat: "@" offers them first, as plain words the
+     *  server reads to decide who answers. */
+    members?: readonly { id: string; name: string }[];
 }) {
     const t = useTranslations("polar");
     const listId = useId();
@@ -207,6 +211,16 @@ export function useComposerMenu({
         setDrill(null);
         place(`${before}${token}${after}`, before.length + token.length);
     };
+
+    const named = (name: string) => {
+        const start = trigger?.start ?? value.length;
+        const before = value.slice(0, start);
+        const token = `@${name} `;
+        const after = value.slice(trigger?.end ?? value.length).replace(/^ /, "");
+        place(`${before}${token}${after}`, before.length + token.length);
+    };
+    const memberIds = new Set(members?.map((member) => member.id));
+    const inGroup = (ref?: MentionRef) => ref?.kind === "agent" && memberIds.has(ref.id);
 
     const serverOn = (name: string, general: boolean) =>
         servers ? servers.isOn(connectorServer(name), general) : general;
@@ -296,9 +310,24 @@ export function useComposerMenu({
             }
         } else if (kind === "slash") {
             options.push(...commands);
-        } else if (recents && recents.mentions.length > 0) {
+        }
+        if (!drill && kind === "at" && members) {
+            const wanted = query.toLocaleLowerCase();
+            for (const member of members) {
+                if (!member.name.toLocaleLowerCase().includes(wanted)) continue;
+                options.push({
+                    key: `member:${member.id}`,
+                    group: t("menu.groups.group"),
+                    label: member.name,
+                    icon: ICONS.agent,
+                    run: () => named(member.name)
+                });
+            }
+        }
+        if (!drill && kind === "at" && recents) {
             for (const mention of recents.mentions) {
                 const ref = mention.ref;
+                if (inGroup(ref)) continue;
                 // A file of another session or repository is not this one's.
                 if (ref.kind === "session-file" && ref.sessionId !== scope.sessionId) continue;
                 if (ref.kind === "repo-file" && ref.repository !== scope.repository) continue;
@@ -332,7 +361,9 @@ export function useComposerMenu({
                     .sort((a, b) => recency(a.key) - recency(b.key))
                     // The side's own rows win a name: a built-in skill is not listed twice.
                     .filter(
-                        (row) => !options.some((o) => o.label === row.label && group === "skills")
+                        (row) =>
+                            !inGroup(row.ref) &&
+                            !options.some((o) => o.label === row.label && group === "skills")
                     )
                     .map((row) => optionOf(row, title))
             );
@@ -389,7 +420,9 @@ export function useComposerMenu({
     const titles = drill
         ? [drill.name]
         : [
-              ...(kind === "at" ? [t("menu.groups.recent")] : commands.map((row) => row.group)),
+              ...(kind === "at"
+                  ? [t("menu.groups.group"), t("menu.groups.recent")]
+                  : commands.map((row) => row.group)),
               ...groups.map((group) => t(`menu.groups.${group}`))
           ];
     const order = [...new Set([...titles, ...options.map((option) => option.group)])];

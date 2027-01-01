@@ -95,7 +95,8 @@ import { trimEarlierResults, withCachedHistory } from "@/lib/polar/history-trim"
 import { namedApps } from "@/lib/mcp/search-intent";
 import { POLAR_REFINES, polarSystemPrompt, refineLine, timeZoneLine } from "@/lib/polar/prompt";
 import { agentSkills, enabledSkills } from "@/lib/polar/skills/store";
-import { groupTurn } from "@/lib/polar/agents/group-service";
+import { GROUP_MEMBERS_MAX } from "@/lib/polar/agents/group";
+import { groupTurn, setGroup } from "@/lib/polar/agents/group-service";
 import { listAgents, polarThreadAgent } from "@/lib/polar/agents/store";
 import { agentAllows, agentApproval, withAgentRules } from "@/lib/polar/agents/chat-permissions";
 import type { DomainRule } from "@/lib/polar/permission-mode";
@@ -267,6 +268,8 @@ const bodySchema = z.object({
     projectId: z.string().uuid().nullable().default(null),
     /** The custom agent a new chat starts with; a stored chat keeps its own. */
     agentId: z.string().uuid().nullable().default(null),
+    /** Agents added before the first message; a stored chat keeps its own. */
+    members: z.array(z.string().uuid()).max(GROUP_MEMBERS_MAX).default([]),
     /** A new thread made temporary: not listed, no memory, deleted on leave. */
     temporary: z.boolean().default(false),
     /** False for a turn sent on a command's own model: the thread keeps the
@@ -391,7 +394,8 @@ export async function POST(request: Request): Promise<Response> {
               user.id,
               body.data.threadId,
               lead,
-              firstText(body.data.messages.at(-1) as UIMessage | undefined)
+              firstText(body.data.messages.at(-1) as UIMessage | undefined),
+              body.data.members
           )
         : null;
     const agent = group?.agent ?? null;
@@ -598,13 +602,17 @@ export async function POST(request: Request): Promise<Response> {
         body.data.projectId,
         body.data.temporary,
         body.data.code ?? null,
-        agent?.id ?? null,
+        // The one it was started with, whoever was named in this message.
+        lead?.id ?? null,
         org,
         // A history with an answer in it belongs to a chat that was saved: one
         // deleted since is not brought back by the next turn sent from it.
         messages.some((message) => message.role === "assistant")
     );
     if (!owned) return refuse("not_found", 404);
+    if (owned.created && lead && body.data.members.length > 0) {
+        await setGroup(user.id, body.data.threadId, body.data.members);
+    }
     // The stored kind decides, whatever this request said.
     const temporary = owned.temporary;
     // The chat's /goal (`goals.ts`): the message that sets it names it, and a

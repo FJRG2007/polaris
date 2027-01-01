@@ -299,6 +299,7 @@ import {
     type SkillTrial
 } from "@/components/polar/polar-skill-trial";
 import { AgentBar, type ChatAgent } from "@/components/polar/polar-agent-bar";
+import { usePolarGroup } from "@/components/polar/use-polar-group";
 import { agentNameAction } from "@/app/(app)/polar/settings/agents-actions";
 import { useAnnounceWrites } from "@/lib/polar/tool-changes";
 import { listsCodeSessions } from "@/lib/polar/code-history";
@@ -1009,6 +1010,8 @@ export function PolarChat({
     /** The page the message just sent took with it, for its own request only. */
     const pageTurn = useRef<ReturnType<typeof sharedContext>>(null);
 
+    /** The agents added to this chat, for the request that stores it. */
+    const groupMembers = useRef<string[]>([]);
     const transport = useMemo(
         () =>
             new DefaultChatTransport({
@@ -1052,6 +1055,7 @@ export function PolarChat({
                             refine: refining,
                             code: live.current.codeTask,
                             agentId: live.current.agent?.id ?? null,
+                            members: groupMembers.current,
                             server: live.current.server
                                 ? { id: live.current.server.id, root: live.current.server.root }
                                 : null,
@@ -2600,7 +2604,15 @@ export function PolarChat({
             },
             complete: () => setInput(`/${kind} `)
         }));
+    const group = usePolarGroup(
+        agent?.name ? agent.id : null,
+        threadId,
+        chat.messages.length > 0
+    );
+    groupMembers.current = group.members.map((member) => member.id);
     const menu = useComposerMenu({
+        // In a group, "@" offers who can be asked to answer first.
+        members: agent?.name && group.members.length > 0 ? [agent, ...group.members] : undefined,
         value: input,
         onValueChange: (value) => {
             if (value) setSuggested(null);
@@ -2881,8 +2893,7 @@ export function PolarChat({
                 <div className="pb-2">
                     <AgentBar
                         agent={agent}
-                        threadId={threadId}
-                        stored={chat.messages.length > 0}
+                        group={group}
                         onEnd={() => startNew()}
                     />
                 </div>
