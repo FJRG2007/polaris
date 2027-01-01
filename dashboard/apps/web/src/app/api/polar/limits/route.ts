@@ -4,6 +4,7 @@ import { z } from "zod";
 import { NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { polarCaller } from "@/lib/polar/access";
+import { modelProviderName } from "@/lib/agents/model-key-providers";
 import { limitStates } from "@/lib/polar/company/limits";
 import { requestMore } from "@/lib/polar/company/requests";
 
@@ -17,7 +18,7 @@ export async function GET(): Promise<Response> {
         {
             limits: states.map(({ id, provider, model, metric, period, amount, used, unpriced }) => ({
                 id,
-                provider,
+                provider: provider && modelProviderName(provider),
                 model,
                 metric,
                 period,

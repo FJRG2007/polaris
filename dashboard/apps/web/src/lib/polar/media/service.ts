@@ -155,9 +155,8 @@ async function ready(
     if (!credential) throw new MediaRefusal("no_model");
     const payer = credential.source === "instance" ? "instance" : "own";
     if (
-        payer === "instance" &&
-        ((await polarLimitReached(actor.userId)) ||
-            (await companyLimitReached(actor.userId, model.provider, model.model)))
+        (payer === "instance" && (await polarLimitReached(actor.userId))) ||
+        (await companyLimitReached(actor.userId, model.provider, model.model, credential))
     ) {
         throw new MediaRefusal("limit");
     }

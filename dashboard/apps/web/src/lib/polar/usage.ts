@@ -147,8 +147,10 @@ export async function recordPolarUsage(input: {
         }
     });
     // What the company pays for moves its limits (`company/limits.ts`).
-    if (input.payer !== "own" && input.cached !== true) {
+    if (input.cached !== true) {
         await countSpend(input.userId, {
+            payer: input.payer,
+            keyId: input.keyId,
             provider: input.provider,
             model: input.model,
             tokens:

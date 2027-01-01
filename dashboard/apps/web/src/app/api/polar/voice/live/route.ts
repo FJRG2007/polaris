@@ -26,6 +26,7 @@ import { mintGeminiLiveToken } from "@/lib/polar/gemini-live";
 import { mintElevenLabsCall } from "@/lib/polar/elevenlabs-live";
 import { LIVE_VOICE_PROVIDERS, liveBodySchema, liveVoiceProvider, type LiveGrant } from "@/lib/polar/live-voice";
 import { polarAccessFor, polarCaller, polarCredentialFor, polarKeySources } from "@/lib/polar/access";
+import { companyLimitReached } from "@/lib/polar/company/limits";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -86,6 +87,7 @@ export async function POST(request: Request): Promise<Response> {
     const credential = await polarCredentialFor(user.id, provider, "own", access);
     // A key on a custom address may not reach the provider's live endpoint.
     if (!credential || credential.source !== "own" || credential.baseUrl) return refuse("no_key", 409);
+    if (await companyLimitReached(user.id, provider, model.id, credential)) return refuse("spend_limit", 429);
 
     try {
         await assertDirectChannel(user.id, provider);

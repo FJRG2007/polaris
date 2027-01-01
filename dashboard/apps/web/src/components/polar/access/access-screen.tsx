@@ -145,6 +145,10 @@ export function AccessScreen({ choices, api = actions }: { choices: ScopeChoice[
                                         key={limit.id}
                                         limit={limit}
                                         name={groupName(limit)}
+                                        provider={
+                                            page.providers.find((entry) => entry.slug === limit.provider)?.name ??
+                                            limit.provider
+                                        }
                                         onRemove={() => void after(api.removeLimitAction(scopeOf(choice), limit.id))}
                                     />
                                 ))}
@@ -212,10 +216,21 @@ export function useAmount() {
             : t("company.tokens", { count: new Intl.NumberFormat(locale).format(Math.round(value)) });
 }
 
-function LimitRow({ limit, name, onRemove }: { limit: LimitView; name: string; onRemove: () => void }) {
+function LimitRow({
+    limit,
+    name,
+    provider,
+    onRemove
+}: {
+    limit: LimitView;
+    name: string;
+    provider: string;
+    onRemove: () => void;
+}) {
     const t = useTranslations("polar");
+    const locale = useLocale();
     const amount = useAmount();
-    const what = limit.model || limit.provider || t("company.allModels");
+    const what = limit.model || provider || t("company.allModels");
     const line = [
         t(`access.per.${limit.period}`, { amount: amount(limit.metric, limit.amount) }),
         what,
@@ -229,7 +244,7 @@ function LimitRow({ limit, name, onRemove }: { limit: LimitView; name: string; o
                 </p>
                 <p className="break-words text-xs text-muted-foreground">{line}</p>
                 {limit.metric === "usd" && limit.unpriced > 0 ? (
-                    <p className="text-xs text-warning-ink">{t("company.unpriced", { count: limit.unpriced })}</p>
+                    <p className="text-xs text-warning-ink">{t("company.unpriced", { count: new Intl.NumberFormat(locale).format(limit.unpriced) })}</p>
                 ) : null}
             </div>
             <Button variant="ghost" size="sm" className="shrink-0" onClick={onRemove}>

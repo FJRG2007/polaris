@@ -461,6 +461,8 @@ function callError(state: RealtimeSnapshot) {
             return { text: "voice.live.noCredit", connect: true };
         case "rule_blocked":
             return { text: "voice.live.ruleBlocked", connect: false };
+        case "spend_limit":
+            return { text: "voice.live.spendLimit", connect: false };
         case "mic_denied":
             return { text: "voice.micDenied", connect: false };
         case "rate_limited":

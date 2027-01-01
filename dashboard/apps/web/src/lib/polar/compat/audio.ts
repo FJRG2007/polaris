@@ -46,8 +46,8 @@ export async function createSpeech(request: Request): Promise<Response> {
         );
     }
     if (
-        speaker.credential.source === "instance" &&
-        ((await polarLimitReached(caller.userId)) || (await companyLimitReached(caller.userId, speaker.provider, speaker.modelId)))
+        (speaker.credential.source === "instance" && (await polarLimitReached(caller.userId))) ||
+        (await companyLimitReached(caller.userId, speaker.provider, speaker.modelId, speaker.credential))
     ) {
         return errorResponse(sharedLimit(), "openai");
     }
@@ -188,8 +188,13 @@ export async function createTranscription(request: Request): Promise<Response> {
         );
     }
     if (
-        transcriber.source === "instance" &&
-        ((await polarLimitReached(caller.userId)) || (await companyLimitReached(caller.userId, transcriber.option.provider, transcriber.option.model)))
+        (transcriber.source === "instance" && (await polarLimitReached(caller.userId))) ||
+        (await companyLimitReached(
+            caller.userId,
+            transcriber.option.provider,
+            transcriber.option.model,
+            transcriber
+        ))
     ) {
         return errorResponse(sharedLimit(), "openai");
     }

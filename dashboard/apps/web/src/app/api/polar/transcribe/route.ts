@@ -77,8 +77,8 @@ export async function POST(request: Request): Promise<Response> {
     if (!transcriber) return refuse("no_voice_provider", 409);
     const { provider, model } = transcriber.option;
     if (
-        transcriber.source === "instance" &&
-        ((await polarLimitReached(user.id)) || (await companyLimitReached(user.id, provider, model)))
+        (transcriber.source === "instance" && (await polarLimitReached(user.id))) ||
+        (await companyLimitReached(user.id, provider, model, transcriber))
     ) {
         return refuse("usage_limit", 429);
     }

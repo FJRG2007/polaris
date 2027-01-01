@@ -13,6 +13,8 @@ interface Row {
 const state = {
     company: undefined as Policy | undefined,
     source: "instance" as "own" | "instance",
+    /** The organization that owns the key in use, when one does. */
+    orgId: undefined as string | undefined,
     limits: [] as Row[],
     counters: [] as Row[]
 };
@@ -47,6 +49,18 @@ vi.mock("@/lib/polar/company/db", () => ({
         }
     })
 }));
+vi.mock("@polaris/db", async (original) => {
+    const real = await original<{ prisma: object }>();
+    const userModelKey = {
+        findUnique: async ({ where }: { where: { id: string } }) => ({ orgId: where.id === "org-key" ? "org-1" : null })
+    };
+    return {
+        ...real,
+        prisma: new Proxy(real.prisma, {
+            get: (target, name) => (name === "userModelKey" ? userModelKey : Reflect.get(target, name))
+        })
+    };
+});
 vi.mock("@/lib/polar/company/load", () => ({
     membershipOf: async () => ({ userId: "u1", orgIds: [], teamIds: [], roleIds: [] }),
     addressedTo: () => [{ scopeType: "everyone" }]
@@ -54,8 +68,8 @@ vi.mock("@/lib/polar/company/load", () => ({
 vi.mock("@/lib/polar/access", () => ({
     polarAccessFor: async () => ({ use: true, spend: true, company: state.company }),
     polarKeySources: async () => new Map([["openai", state.source]]),
-    polarCredentialFor: async () => ({ provider: "openai", secret: "k", source: state.source }),
-    polarCredentialsFor: async () => [{ provider: "openai", secret: "k", source: state.source }],
+    polarCredentialFor: async () => ({ provider: "openai", secret: "k", source: state.source, orgId: state.orgId }),
+    polarCredentialsFor: async () => [{ provider: "openai", secret: "k", source: state.source, orgId: state.orgId }],
     zenFreeAllowed: async () => false,
     polarKeyOrg: async () => null
 }));
@@ -97,6 +111,7 @@ const limit = (amount: number): Row => ({
     id: "l1",
     scopeType: "everyone",
     scopeId: "0",
+    orgId: null,
     provider: "",
     model: "",
     metric: "tokens",
@@ -107,6 +122,7 @@ const limit = (amount: number): Row => ({
 beforeEach(() => {
     state.company = undefined;
     state.source = "instance";
+    state.orgId = undefined;
     state.limits = [];
     state.counters = [];
 });
@@ -148,13 +164,26 @@ describe("models under the company rules", () => {
 });
 
 describe("spending limits", () => {
-    const call = { provider: "openai", model: "small", costUsd: null };
+    const call = { provider: "openai", model: "small", costUsd: null, payer: "instance" as const };
 
     it("refuses once the counter is full, and lets a person's own key on", async () => {
         state.limits = [limit(100)];
         await limits.countSpend("u1", { ...call, tokens: 100 });
         expect(await resolve("small")).toBe("spend_limit");
         state.source = "own";
+        expect(typeof (await resolve("small"))).not.toBe("string");
+    });
+
+    it("holds an organization's key to its limits, and nobody else's organization", async () => {
+        state.limits = [{ ...limit(100), orgId: "org-1" }];
+        const own = { ...call, payer: "own" as const };
+        await limits.countSpend("u1", { ...own, keyId: "my-key", tokens: 500 });
+        expect((await limits.limitStates("u1"))[0]).toMatchObject({ used: 0 });
+        await limits.countSpend("u1", { ...own, keyId: "org-key", tokens: 100 });
+        state.source = "own";
+        state.orgId = "org-1";
+        expect(await resolve("small")).toBe("spend_limit");
+        state.orgId = "org-2";
         expect(typeof (await resolve("small"))).not.toBe("string");
     });
 

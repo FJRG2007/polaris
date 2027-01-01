@@ -253,10 +253,14 @@ export async function embedWithFailover(
         for (const credential of await deps.credentials(userId, member.provider, access)) {
             if (credential.source === "instance") {
                 limitRead ??= await deps.limitReached(userId);
-                if (limitRead || (await companyLimitReached(userId, member.provider, member.model))) {
+                if (limitRead) {
                     limited = true;
                     continue;
                 }
+            }
+            if (await companyLimitReached(userId, member.provider, member.model, credential)) {
+                limited = true;
+                continue;
             }
             const model = deps.modelFor(member, credential);
             if (!model) continue;

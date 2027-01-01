@@ -757,7 +757,8 @@
             "timeLimit": "La llamada terminó tras una hora, lo máximo que puede durar. Vuelve a empezarla para seguir hablando.",
             "keyRefused": "El proveedor ha rechazado tu clave. Revísala y prueba otra vez.",
             "noCredit": "Tu cuenta del proveedor no tiene saldo o ha superado su límite.",
-            "ruleBlocked": "Una regla de IA de tu cuenta desactiva la voz en directo. Usa la voz por transcripción."
+            "ruleBlocked": "Una regla de IA de tu cuenta desactiva la voz en directo. Usa la voz por transcripción.",
+            "spendLimit": "Has llegado a un límite de gasto de tu organización."
         },
         "transcribed": {
             "label": "Voz por transcripción: más lenta. Conecta un proveedor con voz en directo para una conversación real.",

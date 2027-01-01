@@ -43,8 +43,8 @@ export async function createImages(request: Request): Promise<Response> {
         );
     }
     if (
-        resolved.credential.source === "instance" &&
-        ((await polarLimitReached(caller.userId)) || (await companyLimitReached(caller.userId, resolved.provider, resolved.modelId)))
+        (resolved.credential.source === "instance" && (await polarLimitReached(caller.userId))) ||
+        (await companyLimitReached(caller.userId, resolved.provider, resolved.modelId, resolved.credential))
     ) {
         return errorResponse(
             compatError("rate_limit_error", "This account has reached the usage limit an administrator set for the shared model key."),

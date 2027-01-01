@@ -14,7 +14,7 @@
  * Server-only.
  */
 
-import { limitStates, reached } from "@/lib/polar/company/limits";
+import { companyPayer, limitStates, reached } from "@/lib/polar/company/limits";
 import { UNRESTRICTED, allowsModel, capEffort, capRouteReasoning, type Policy } from "@/lib/polar/company/rules";
 import * as core from "@polaris/core";
 import { withPicks } from "@/lib/marketplace/picks-read";
@@ -454,7 +454,7 @@ export function companyOptions(
 
 /**
  * The last word before a plan is made: every step the company rules do not
- * allow is dropped, and every company-paid key whose spending limit is reached.
+ * allow is dropped, and every company key whose spending limit is reached.
  * Whatever built the step (a pick, a fallback list, a stand-in, the free
  * models), it passes through here.
  */
@@ -468,8 +468,10 @@ async function companyEntries(
     if (allowed.length === 0) return entries.length > 0 ? "model_not_allowed" : entries;
     const states = await limitStates(userId);
     const open = allowed.flatMap((entry) => {
-        if (!reached(states, entry.option.provider, entry.option.model)) return [entry];
-        const credentials = entry.credentials.filter((key) => key.source === "own");
+        const credentials = entry.credentials.filter(
+            (key) => !reached(states, entry.option.provider, entry.option.model, companyPayer(key))
+        );
+        if (credentials.length === entry.credentials.length) return [entry];
         return credentials.length > 0 ? [{ ...entry, credentials }] : [];
     });
     if (open.length === 0) return "spend_limit";

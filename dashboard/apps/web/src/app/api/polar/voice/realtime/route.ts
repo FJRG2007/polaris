@@ -16,6 +16,7 @@ import { polarCodeThread } from "@/lib/polar/code";
 import { mintRealtimeSecret } from "@/lib/polar/voice-realtime";
 import { realtimeBodySchema } from "@/lib/polar/voice-call";
 import { polarAccessFor, polarCaller, polarCredentialFor, polarKeySources } from "@/lib/polar/access";
+import { companyLimitReached } from "@/lib/polar/company/limits";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -51,6 +52,7 @@ export async function POST(request: Request): Promise<Response> {
     if ((await polarKeySources(user.id, access)).get("openai") !== "own") return refuse("no_key", 409);
     const credential = await polarCredentialFor(user.id, "openai", "own", access);
     if (!credential || credential.source !== "own" || credential.baseUrl) return refuse("no_key", 409);
+    if (await companyLimitReached(user.id, "openai", "", credential)) return refuse("spend_limit", 429);
 
     try {
         await assertDirectChannel(user.id, "openai");

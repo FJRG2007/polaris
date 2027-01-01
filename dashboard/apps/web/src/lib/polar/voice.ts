@@ -251,6 +251,8 @@ export interface PolarTranscriber {
     source: KeySource;
     /** The stored key it spends, for the usage record. */
     keyId?: string;
+    /** The organization whose key it is, when it is one's. */
+    orgId?: string;
 }
 
 /**
@@ -290,7 +292,8 @@ export async function polarTranscriber(
             model: transcriptionModelFor(option, credential.secret),
             option,
             source: credential.source,
-            keyId: credential.keyId
+            keyId: credential.keyId,
+            orgId: credential.orgId
         };
     }
     return null;

@@ -757,7 +757,8 @@
             "timeLimit": "The call ended after an hour, the longest one can run. Start it again to keep talking.",
             "keyRefused": "The provider refused your key. Check it, then try again.",
             "noCredit": "Your provider account is out of credit or over its limit.",
-            "ruleBlocked": "An AI rule for your account turns live voice off. Use voice by transcription."
+            "ruleBlocked": "An AI rule for your account turns live voice off. Use voice by transcription.",
+            "spendLimit": "A spending limit set by your organization is reached."
         },
         "transcribed": {
             "label": "Voice by transcription: slower. Connect a provider with live voice for a real conversation.",
