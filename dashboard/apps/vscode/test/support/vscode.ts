@@ -26,6 +26,17 @@ export const workspace = {
     getWorkspaceFolder(uri: Uri) {
         return this.workspaceFolders.find((folder) => uri.path.startsWith(`${folder.uri.path}/`));
     },
+    /** Files a test has, by path. */
+    files: new Map<string, string>(),
+    fs: {
+        stat: async (uri: Uri) => {
+            if (!workspace.files.has(uri.path)) throw new Error("no such file");
+        }
+    },
+    openTextDocument: async (uri: Uri) => ({
+        getText: () => workspace.files.get(uri.path) ?? "",
+        validateRange: (range: Range) => range
+    }),
     asRelativePath(uri: Uri) {
         const folder = this.getWorkspaceFolder(uri);
         return folder ? uri.path.slice(folder.uri.path.length + 1) : uri.path;

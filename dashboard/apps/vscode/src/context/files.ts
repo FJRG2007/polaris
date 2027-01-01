@@ -24,7 +24,7 @@ export function gitIgnored(root: string, paths: readonly string[]): Promise<Set<
         child.on("error", () => resolve(new Set()));
         child.on("close", () => resolve(new Set(out.split("\0").filter(Boolean))));
         child.stdin.on("error", () => {});
-        child.stdin.end(paths.join("\0") + "\0");
+        child.stdin.end(`${paths.join("\0")}\0`);
     });
 }
 

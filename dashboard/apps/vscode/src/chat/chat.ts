@@ -34,7 +34,7 @@ export interface ChatHooks {
     /** What is attached to the message about to be sent. */
     readonly attach: () => Promise<{ context: string; names: string[] }>;
     /** Told when an answer is complete. */
-    readonly answered: (message: ChatMessage) => void;
+    readonly answered: (message: ChatMessage) => void | Promise<void>;
     readonly system: () => string;
 }
 
@@ -80,7 +80,7 @@ export class Chat {
         this.sidebar.push();
     }
 
-    private async save(): Promise<void> {
+    async save(): Promise<void> {
         await this.context.workspaceState.update(HISTORY, this.sidebar.state.messages.slice(-KEPT_MESSAGES));
     }
 
@@ -140,7 +140,7 @@ export class Chat {
         }
         state.streaming = false;
         this.abort = undefined;
-        if (!reply.error && !abort.signal.aborted) this.hooks.answered(reply);
+        if (!reply.error && !abort.signal.aborted) await this.hooks.answered(reply);
         await this.save();
         this.sidebar.push();
     }

@@ -2,6 +2,9 @@
 
 import * as vscode from "vscode";
 import { Chat } from "./chat/chat";
+import { registerVirtualDocuments } from "./changes/virtual";
+import { registerSessionChanges } from "./changes/session-changes";
+import { describeProposals, PROPOSAL_PROMPT, registerProposals } from "./changes/proposals";
 import { Chips } from "./context/chips";
 import { registerContext } from "./context/sources";
 import { Sidebar } from "./view/provider";
@@ -17,7 +20,16 @@ export function activate(context: vscode.ExtensionContext): void {
     const chat = new Chat(context, accounts, sidebar);
     const sessions = new CodeSessions(accounts, sidebar);
     const chips = new Chips(sidebar, vscode.l10n.t("Cut to fit the size limit"));
-    chat.hooks = { ...chat.hooks, attach: async () => chips.take() };
+    chat.hooks = {
+        attach: async () => chips.take(),
+        system: () => PROPOSAL_PROMPT,
+        answered: async (message) => {
+            message.files = await describeProposals(message.text);
+        }
+    };
+    registerProposals(sidebar, () => chat.save());
+    registerSessionChanges(accounts, sidebar);
+    context.subscriptions.push(registerVirtualDocuments());
     registerContext(context, sidebar, chips, chat);
 
     /** Draw for whoever is signed in now, dropping what belonged to another. */

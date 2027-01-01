@@ -55,6 +55,8 @@ export type FromView = z.infer<typeof fromView>;
 export interface ProposedFile {
     readonly path: string;
     status: "pending" | "accepted" | "rejected" | "refused";
+    /** What the file was when proposed: its hash, or "new" when there was none. */
+    readonly base: string;
 }
 
 export interface ChatMessage {
