@@ -4,6 +4,7 @@
  *  Null where there is no layout to keep it in. */
 
 import { createContext } from "react";
+import type { CardPart } from "@/lib/polar/workbench/layout";
 
 export const SidebarKept = createContext<{
     /** Sessions whose notifications are off. */
@@ -15,4 +16,11 @@ export const SidebarKept = createContext<{
     /** The agents section sits above the projects. */
     readonly agentsFirst: boolean;
     readonly setAgentsFirst: (on: boolean) => void;
+    /** The agents section is not shown. */
+    readonly agentsHidden: boolean;
+    readonly setAgentsHidden: (on: boolean) => void;
+    readonly cardHidden: ReadonlySet<CardPart>;
+    readonly toggleCardPart: (part: CardPart) => void;
+    readonly notes: Readonly<Record<string, string>>;
+    readonly setNote: (sessionId: string, note: string) => void;
 } | null>(null);

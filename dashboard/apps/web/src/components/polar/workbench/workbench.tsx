@@ -169,9 +169,26 @@ export function PolarWorkbench({
                 change((now) => ({ ...now, order: [...order] })),
             agentsFirst: layout.agentsFirst ?? false,
             setAgentsFirst: (agentsFirst: boolean) =>
-                change((now) => ({ ...now, agentsFirst }))
+                change((now) => ({ ...now, agentsFirst })),
+            agentsHidden: layout.agentsHidden ?? false,
+            setAgentsHidden: (agentsHidden: boolean) =>
+                change((now) => ({ ...now, agentsHidden })),
+            cardHidden: new Set(layout.cardHidden),
+            toggleCardPart: (part: bench.CardPart) =>
+                change((now) => bench.toggleCardPart(now, part)),
+            notes: layout.notes ?? {},
+            setNote: (sessionId: string, note: string) =>
+                change((now) => bench.setNote(now, sessionId, note))
         }),
-        [layout.muted, layout.order, layout.agentsFirst, change]
+        [
+            layout.muted,
+            layout.order,
+            layout.agentsFirst,
+            layout.agentsHidden,
+            layout.cardHidden,
+            layout.notes,
+            change
+        ]
     );
     // Commands saved on this device before they were kept with the layout.
     useEffect(() => {
@@ -612,6 +629,7 @@ export function PolarWorkbench({
                             onOpen={fromList}
                         />
                     );
+                    if (layout.agentsHidden) return [projects];
                     return layout.agentsFirst ? [agents, projects] : [projects, agents];
                 }
             }}
