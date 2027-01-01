@@ -19,6 +19,7 @@ on:
       - "dashboard/apps/web/src/lib/integrations/**"
       - "dashboard/apps/web/src/app/api/v1/**"
       - "dashboard/apps/web/src/components/polar/media/**"
+      - "dashboard/apps/web/src/components/polar/*voice*"
       - "dashboard/apps/web/test/e2e/polar-code/**"
       - "dashboard/packages/core/**"
       - "dashboard/package-lock.json"
@@ -31,6 +32,7 @@ on:
       - "dashboard/apps/web/src/lib/integrations/**"
       - "dashboard/apps/web/src/app/api/v1/**"
       - "dashboard/apps/web/src/components/polar/media/**"
+      - "dashboard/apps/web/src/components/polar/*voice*"
       - "dashboard/apps/web/test/e2e/polar-code/**"
       - "dashboard/packages/core/**"
       - "dashboard/package-lock.json"
@@ -173,7 +175,7 @@ jobs:
         working-directory: dashboard/apps/web
         env:
           E2E_PROVIDER_STUB: http://127.0.0.1:4020
-        run: npx vitest run --config test/e2e/polar-code/vitest.config.ts providers.e2e signins.e2e media.e2e
+        run: npx vitest run --config test/e2e/polar-code/vitest.config.ts providers.e2e signins.e2e media.e2e voice.e2e
 
       - name: Show what the providers refused
         if: failure()

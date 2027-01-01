@@ -17,6 +17,7 @@
  * Fixture only. Reads E2E_PROVIDER_STUB_PORT (4020) and E2E_STUB_LOG.
  */
 
+import { speechAnswer } from "./speech.mjs";
 import { edits, imageAnswer } from "./images.mjs";
 import { crc32 } from "node:zlib";
 import { createServer } from "node:http";
@@ -401,6 +402,11 @@ createServer(async (req, res) => {
         if (req.method === "POST" && host === "api.openai.com") {
             const made = await imageAnswer(path, req.headers["content-type"] ?? "", sent, refuse);
             if (made) return json(res, 200, made);
+        }
+        if (req.method === "POST" && host === "api.groq.com") {
+            const made = await speechAnswer(path, req.headers["content-type"] ?? "", sent, refuse);
+            if (made?.json) return json(res, 200, made.json);
+            if (made) return res.writeHead(200, { "content-type": "audio/wav" }).end(made.audio);
         }
         const orchestration = path.endsWith("/v2/completion") && path.includes("/inference/deployments/");
         wire = req.method === "POST" ? (orchestration ? "chat" : wireOf(decodeURIComponent(path))) : null;
