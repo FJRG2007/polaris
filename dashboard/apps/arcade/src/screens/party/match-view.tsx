@@ -16,6 +16,14 @@ import { Avatar } from "../kit/player-header";
 import { Tones } from "../kit/tones";
 import { ColorPick, colorSwatches } from "../kit/party/color-pick";
 import { QuizView } from "./quiz-view";
+import { Ranking } from "../kit/ranking";
+import { TurnClock } from "../kit/turn-clock";
+import { TurnNotice } from "../kit/turn-notice";
+import { HistoryPanel } from "../kit/history-panel";
+import { canResign } from "../../lib/party/resign";
+import { ResignButton } from "../kit/resign-button";
+import { LobbyRules } from "../kit/party/lobby-rules";
+import { LanguagePick } from "../kit/party/language-pick";
 import { RulesSummary } from "../kit/party/rules-summary";
 import { changedRules } from "../../lib/party/house-rules";
 import { playersNeeded } from "../../lib/party/trivia/options";
@@ -80,6 +88,18 @@ function Invite({ code }: { code: string }) {
     );
 }
 
+/** The host's choice of language, before a game and between two. */
+function MatchLanguage({ view, send }: MatchProps) {
+    if (view.language === null || !view.you.host) return null;
+    return (
+        <LanguagePick
+            value={view.language}
+            words={view.kind === "word"}
+            onChange={(language) => void send({ type: "language", language })}
+        />
+    );
+}
+
 /** Who is in the match, each with the way out the host may show them. */
 function Roster({ view, send }: MatchProps) {
     const t = useArcadeT();
@@ -93,6 +113,7 @@ function Roster({ view, send }: MatchProps) {
                 >
                     <Avatar
                         name={player.name}
+                        account={player.account}
                         color={
                             typeof player.color === "number"
                                 ? colorSwatches(view.kind)[player.color]
@@ -228,11 +249,15 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
     return (
         <div className="m-auto flex min-w-0 flex-col items-center gap-6">
             {code && host && <Invite code={code} />}
+            <MatchLanguage view={view} send={send} />
             {code && host && !onTv && PartyInviteButton && <PartyInviteButton code={code} />}
             <p className="kit-bob text-lg text-muted-foreground" aria-live="polite">
                 {!host && isAsking(view.kind) ? t("party.waitingHost") : t("party.waitingPlayers")}
             </p>
             {view.kind !== "chess" && <RulesSummary kind={view.kind} rules={view.rules} />}
+            {host && view.kind !== "chess" && !isAsking(view.kind) && (
+                <LobbyRules kind={view.kind} rules={view.rules} send={send} />
+            )}
             <p className="font-medium">{t("party.players", { count: view.playerCount })}</p>
             <Roster view={view} send={send} />
             {mine && (
@@ -272,6 +297,7 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
                     isCardKind(view.kind) ||
                     isPuzzleKind(view.kind) ||
                     isTableKind(view.kind) ||
+                    view.seats > 2 ||
                     !view.players.some((player) => player.computer)) && (
                     <AddComputer
                         send={send}
@@ -281,7 +307,8 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
                             isRaceKind(view.kind) ||
                             isCardKind(view.kind) ||
                             isPuzzleKind(view.kind) ||
-                            isTableKind(view.kind)
+                            isTableKind(view.kind) ||
+                            view.seats > 2
                                 ? freeName(t("party.computer"), view)
                                 : t("party.computer")
                         }
@@ -378,12 +405,26 @@ function Play({ view, send, shared, code, onTv, coach }: MatchProps & { code?: s
             : GridView;
     return (
         <>
+            {!shared && !coach && <TurnNotice view={view} />}
+            {view.turnLeftMs !== null && view.phase === "playing" && <TurnClock view={view} />}
+            {view.phase === "over" && !coach && <MatchLanguage view={view} send={send} />}
+            {view.ranking && view.ranking.length > 0 && <Ranking view={view} />}
             <Tones.Provider value={view.colors}>
                 <Game view={view} send={send} shared={shared} coach={coach} />
             </Tones.Provider>
             {!coach && view.kind !== "chess" && !view.memory?.level && changedRules(view.kind, view.rules).length > 0 && (
                 <RulesSummary kind={view.kind} rules={view.rules} />
             )}
+            {!coach && view.history.length > 0 && <HistoryPanel view={view} />}
+            {!coach &&
+                canResign(view) &&
+                view.players.some(
+                    (player) => player.id === view.you.playerId && !player.computer
+                ) && (
+                    <div className="flex shrink-0 justify-center">
+                        <ResignButton onResign={() => void send({ type: "resign" })} />
+                    </div>
+                )}
             {code && view.you.host && !view.turns && <Seats view={view} send={send} />}
         </>
     );

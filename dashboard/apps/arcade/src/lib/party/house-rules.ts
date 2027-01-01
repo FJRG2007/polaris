@@ -27,7 +27,33 @@ import { GOMOKU_OPTIONS } from "./boards/gomoku";
 import { MANCALA_OPTIONS } from "./boards/mancala";
 import { REVERSI_OPTIONS } from "./boards/reversi";
 import { CHECKERS_OPTIONS } from "./boards/checkers";
-import { offered, type HouseRules, type RuleOption, type RuleOptions } from "./rules/options";
+import { choice, offered, type HouseRules, type RuleOption, type RuleOptions } from "./rules/options";
+
+/** The games whose turns a timer can run out on. Chess keeps to its own clock. */
+const TIMED: ReadonlySet<string> = new Set([
+    "three",
+    "four",
+    "sea",
+    "gomoku",
+    "reversi",
+    "checkers",
+    "dots",
+    "mancala",
+    "parchis",
+    "goose",
+    "shed",
+    "brisca",
+    "chinchon",
+    "dominoes",
+    "pool"
+]);
+
+/** The games that may be played on after a winner, for the other places. */
+const RANKED: ReadonlySet<string> = new Set(["parchis", "goose", "shed", "chinchon"]);
+
+/** Seconds a turn may take. A function, as the engine and the rules import each
+ *  other. */
+const turnTimer = (): RuleOption => choice("off", "15", "30", "60");
 
 /** Read at the call, never at load: the engine and the schema import each other. */
 export function gameOptions(kind: PartyKind): RuleOptions {
@@ -57,7 +83,11 @@ export function gameOptions(kind: PartyKind): RuleOptions {
         dominoes: DOMINOES_OPTIONS,
         pool: POOL_OPTIONS
     };
-    return all[kind];
+    return {
+        ...all[kind],
+        ...(RANKED.has(kind) ? { finish: choice("first", "ranking") } : {}),
+        ...(TIMED.has(kind) ? { turnTimer: turnTimer() } : {})
+    };
 }
 
 function valueSchema(option: RuleOption): z.ZodTypeAny {

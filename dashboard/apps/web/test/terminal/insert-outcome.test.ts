@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { insertOutcome } from "@/app/(app)/account/terminals/insert-outcome";
+import { insertOutcome } from "@/app/(app)/terminals/insert-outcome";
 
 describe("insertOutcome", () => {
     it("tells a terminal that refuses control apart from one that could not be reached", () => {

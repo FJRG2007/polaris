@@ -25,9 +25,10 @@ describe("the garden screen", () => {
         fireEvent.keyDown(document.body, { key: "ArrowUp" });
         expect(input).toHaveBeenCalledWith(0, { dir: 0 });
         act(() => void vi.advanceTimersByTime(10_000));
-        expect(screen.getByText("live.snakeOver")).toBeTruthy();
+        // A first run may also set a best score, which titles the end "new best".
+        expect(screen.getByText(/^live\.(snakeOver|newBest)$/)).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "live.again" }));
         act(() => void vi.advanceTimersByTime(100));
-        expect(screen.queryByText("live.snakeOver")).toBeNull();
+        expect(screen.queryByText(/^live\.(snakeOver|newBest)$/)).toBeNull();
     });
 });

@@ -11,12 +11,15 @@ export function DrawPile({
     count,
     label,
     enabled,
+    highlight,
     onDraw
 }: {
     back: React.ReactNode;
     count: number;
     label: string;
     enabled: boolean;
+    /** Cards are waiting to be taken from it. */
+    highlight?: boolean;
     onDraw: () => void;
 }) {
     return (
@@ -33,7 +36,8 @@ export function DrawPile({
             }}
             className={cn(
                 "relative shrink-0 rounded-lg",
-                enabled ? "kit-lift cursor-pointer" : "brightness-75"
+                enabled ? "kit-lift cursor-pointer" : "brightness-75",
+                highlight && "ring-4 ring-primary ring-offset-2 ring-offset-background"
             )}
             style={{ width: CARD_WIDTH, boxShadow: "3px 3px 0 #0b1020, 6px 6px 0 #1e293b" }}
         >

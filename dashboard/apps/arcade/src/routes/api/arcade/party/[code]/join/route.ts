@@ -33,9 +33,12 @@ export async function GET(
 ): Promise<Response> {
     const code = codeSchema.safeParse((await params).code);
     const info = code.success ? matchInfo(code.data) : null;
-    if (!info || info.guests) return http.answer({ signIn: false });
     const user = await host.session.requireUser().catch(() => null);
-    return http.answer({ signIn: !user });
+    // A signed-in reader plays under their own name: nothing to type
+    const own = user ? nicknameSchema.safeParse(user.name.slice(0, 20)) : null;
+    const name = own?.success ? own.data : null;
+    if (!info || info.guests) return http.answer({ signIn: false, name });
+    return http.answer({ signIn: !user, name });
 }
 
 export async function POST(

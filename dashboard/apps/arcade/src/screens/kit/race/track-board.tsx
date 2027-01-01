@@ -6,7 +6,7 @@
  * lays a control over those that can be pressed.
  */
 
-import { Pawn } from "./pawn";
+import { PAWN_COLORS, Pawn } from "./pawn";
 import { BoardBox } from "../board-box";
 import { useEffect, useState, type ReactNode } from "react";
 
@@ -15,6 +15,8 @@ const HOP_MS = 110;
 export interface Spot {
     readonly x: number;
     readonly y: number;
+    /** The way the square's long side runs, in radians; level where left out. */
+    readonly angle?: number;
 }
 
 /** What a race game's board is, in its own units. */
@@ -37,14 +39,19 @@ export interface TrackPawn {
     readonly onPress?: () => void;
 }
 
-/** Those sharing a place are drawn side by side. */
-function spread(art: RaceArt, pawns: readonly (TrackPawn & Spot)[]): (TrackPawn & Spot)[] {
+type Placed = TrackPawn & Spot & { readonly moving?: boolean };
+
+/** Those sharing a place are drawn side by side, along their square. One still on
+ *  its way passes through without pushing anyone aside. */
+export function spread(art: Pick<RaceArt, "pawnSize">, pawns: readonly Placed[]): Placed[] {
     const key = (each: Spot) => `${Math.round(each.x)}:${Math.round(each.y)}`;
     return pawns.map((each) => {
-        const here = pawns.filter((other) => key(other) === key(each));
+        if (each.moving) return each;
+        const here = pawns.filter((other) => !other.moving && key(other) === key(each));
         if (here.length < 2) return each;
-        const index = here.indexOf(each);
-        return { ...each, x: each.x + (index - (here.length - 1) / 2) * art.pawnSize * 0.7 };
+        const far = (here.indexOf(each) - (here.length - 1) / 2) * art.pawnSize * 0.7;
+        const angle = each.angle ?? 0;
+        return { ...each, x: each.x + far * Math.cos(angle), y: each.y + far * Math.sin(angle) };
     });
 }
 
@@ -67,22 +74,43 @@ export function TrackBoard({
     art,
     pawns,
     moved,
+    targets = [],
     label
 }: {
     art: RaceArt;
     pawns: readonly TrackPawn[];
     /** The pawn moved last and the progresses it stepped through. */
-    moved: { seat: number; pawn: number; trail: readonly number[]; stamp: string } | null;
+    moved: {
+        seat: number;
+        pawn: number;
+        trail: readonly number[];
+        stamp: string;
+        /** The pawn it captured, which stays on the square until it is reached. */
+        captured?: { seat: number; pawn: number } | null;
+    } | null;
+    /** Where each pawn that may be moved would end up. */
+    targets?: readonly (Spot & { readonly color: number })[];
     label: string;
 }) {
     const trail = moved?.trail ?? [];
     const at = useWalk(moved?.stamp ?? "", trail.length);
+    const arriving = trail.length > 0 && at < trail.length - 1;
+    const mover = moved && pawns.find((each) => each.seat === moved.seat && each.pawn === moved.pawn);
     const placed = spread(
         art,
         pawns.map((each) => {
             const walking = moved?.seat === each.seat && moved.pawn === each.pawn && trail.length > 0;
             const progress = walking ? trail[at]! : each.progress;
-            return { ...each, ...art.spot(each.color, each.pawn, progress) };
+            // A captured pawn waits on the square until the capturer lands on it
+            const victim =
+                arriving &&
+                mover &&
+                moved?.captured?.seat === each.seat &&
+                moved.captured.pawn === each.pawn;
+            if (victim)
+                return { ...each, ...art.spot(mover.color, mover.pawn, trail.at(-1)!), moving: true };
+            const moving = walking && arriving;
+            return { ...each, ...art.spot(each.color, each.pawn, progress), moving };
         })
     );
     const first = placed.find((each) => each.onPress);
@@ -93,6 +121,20 @@ export function TrackBoard({
         <BoardBox ratio={art.width / art.height}>
             <svg viewBox={`0 0 ${art.width} ${art.height}`} aria-hidden className="block h-full w-full">
                 {art.scene}
+                {targets.map((to, index) => (
+                    <circle
+                        key={index}
+                        data-target-square
+                        cx={to.x}
+                        cy={to.y}
+                        r={art.pawnSize * 0.55}
+                        fill={PAWN_COLORS[to.color]}
+                        fillOpacity="0.25"
+                        stroke="#0f172a"
+                        strokeWidth="4"
+                        strokeDasharray="9 7"
+                    />
+                ))}
                 {placed.map((each) => (
                     <Pawn
                         key={`${each.seat}-${each.pawn}`}
@@ -101,6 +143,7 @@ export function TrackBoard({
                         y={each.y}
                         size={art.pawnSize}
                         glow={Boolean(each.onPress)}
+                        walking={moved?.seat === each.seat && moved.pawn === each.pawn}
                     />
                 ))}
             </svg>

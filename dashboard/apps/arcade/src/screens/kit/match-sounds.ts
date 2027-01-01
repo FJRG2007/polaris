@@ -42,11 +42,12 @@ const RACE_SOUNDS: Partial<Record<RaceEvent, Sfx>> = {
     move: "place",
     leave: "join",
     capture: "capture",
+    barrier: "barrier",
     home: "box",
     goose: "flip",
     bridge: "flip",
     dice: "flip",
-    penalty: "miss",
+    penalty: "penalty",
     inn: "miss",
     well: "drop",
     maze: "miss",
@@ -108,7 +109,8 @@ function ending(view: MatchView, shared: boolean): Sfx {
         view.word?.winners ??
         view.reaction?.winners ??
         view.bingo?.winners ??
-        view.dominoes?.winners;
+        view.dominoes?.winners ??
+        view.pool?.winners;
     if (winners) {
         const mine = view.players.findIndex((player) => player.id === view.you.playerId);
         if (!winners.length) return "lose";
@@ -163,11 +165,14 @@ export function soundsFor(prev: MatchView, next: MatchView, shared = false): Sfx
     const puzzle = lastOf(next);
     if (puzzle && puzzle.seq !== lastOf(prev)?.seq)
         sounds.push(PUZZLE_SOUNDS[puzzle.event]!);
-    if (next.race && prev.race && next.race.ply > prev.race.ply)
+    if (next.race && prev.race && next.race.ply > prev.race.ply) {
+        // Squares newly won to count
+        if (next.race.bonus.length > prev.race.bonus.length) sounds.push("bonus");
         for (const event of next.race.events) {
             const sound = RACE_SOUNDS[event];
             if (sound) sounds.push(sound);
         }
+    }
     if (next.shed && prev.shed && next.shed.ply > prev.shed.ply)
         for (const event of next.shed.events) {
             const sound = CARD_SOUNDS[event];

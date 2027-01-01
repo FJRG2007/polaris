@@ -141,7 +141,7 @@ beforeEach(() => {
 describe("inviting people to play", () => {
     it("opens a lobby with no call and invites the people picked", async () => {
         const answer = await actions.inviteToGame({ game: "new-york", userIds: [FRIEND] });
-        expect(answer).toEqual({ ok: true, href: `/chat/play/${SESSION}` });
+        expect(answer).toEqual({ ok: true, href: `/games/lobby/${SESSION}` });
         expect(state.calls).toBe(0);
         expect(state.lobbies).toEqual([CHANNEL]);
         expect(state.invited).toEqual([[FRIEND]]);

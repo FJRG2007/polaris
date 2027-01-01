@@ -2934,7 +2934,6 @@
         "page": {
             "title": "Your terminals",
             "intro": "Every Polaris Terminal you signed in, and the ones shared with you. Open one to watch it or type into it from here.",
-            "noAccess": "Your role does not include reaching terminals. An administrator can add it to your role.",
             "linkTitle": "Shared terminal"
         },
         "list": {
@@ -2962,8 +2961,7 @@
             "sharedOfflineHintNoName": "It shows up here once its owner opens Polaris Terminal on that computer."
         },
         "open": {
-            "button": "Open",
-            "offline": "Open (not connected)"
+            "button": "Open"
         },
         "share": "Share access",
         "rename": {
@@ -2998,13 +2996,16 @@
             "offline": "The terminal went offline. It comes back here once it reconnects.",
             "busy": "Too many people are watching this right now. Try again in a moment.",
             "notFound": "You can no longer reach this terminal.",
-            "closed": "The connection closed. Close this and open the terminal again.",
+            "closed": "The connection closed.",
             "failed": "Could not reach the terminal. Try again.",
             "timeout": "That terminal did not answer in time. Check it is open on that computer, then try again.",
             "notReady": "Polaris Terminal on that computer is still starting or has no window open. Open it, then try again.",
             "refused": "That terminal said no: {reason}",
             "linkIntro": "Shared with you through a link. You can watch it, not type.",
-            "retry": "Try again"
+            "retry": "Try again",
+            "waiting": "Reconnecting on its own.",
+            "typeHere": "Type here",
+            "back": "All terminals"
         },
         "errors": {
             "gone": "That terminal is no longer here.",

@@ -6,6 +6,7 @@
  * online state follows; an offline terminal says what brings it back.
  */
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import {
     Download,
@@ -34,7 +35,6 @@ import {
     removingRow
 } from "@polaris/ui";
 import { offlineHintKeys, terminalDownloadHref } from "./offline-hint";
-import { TerminalViewer } from "./terminal-viewer";
 import { useConfirm } from "@/components/confirm-dialog";
 import { RelativeTime } from "@/components/relative-time";
 import type { TerminalView } from "@/lib/terminal/instances";
@@ -47,15 +47,12 @@ const NAME_MAX = 60;
 
 type Lists = { owned: TerminalView[]; shared: TerminalView[] };
 
-export function TerminalsView({ initial, openId }: { initial: Lists; openId: string | null }) {
+export function TerminalsView({ initial }: { initial: Lists }) {
     const t = useTranslations("account");
     const [lists, setLists] = useState(initial);
     const [error, setError] = useState<string | null>(null);
     const [renaming, setRenaming] = useState<TerminalView | null>(null);
     const [sharing, setSharing] = useState<TerminalView | null>(null);
-    const [opened, setOpened] = useState<TerminalView | null>(
-        () => [...initial.owned, ...initial.shared].find((one) => one.id === openId) ?? null
-    );
     const [confirm, confirmElement] = useConfirm();
     const [leavingId, setLeavingId] = useState<string | null>(null);
 
@@ -111,15 +108,13 @@ export function TerminalsView({ initial, openId }: { initial: Lists; openId: str
             <SquareTerminal className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
             <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <div className="flex min-w-0 items-center gap-2">
-                    <button
-                        type="button"
-                        className="min-w-0 truncate text-start font-medium hover:underline disabled:no-underline disabled:opacity-100"
+                    <Link
+                        href={`/terminals/${terminal.id}`}
+                        className="min-w-0 truncate text-start font-medium hover:underline"
                         title={display(terminal)}
-                        disabled={!terminal.online}
-                        onClick={() => setOpened(terminal)}
                     >
                         {display(terminal)}
-                    </button>
+                    </Link>
                     <Badge variant={terminal.online ? "success" : "neutral"}>
                         {terminal.online ? t("terminals.list.online") : t("terminals.list.offline")}
                     </Badge>
@@ -189,12 +184,11 @@ export function TerminalsView({ initial, openId }: { initial: Lists; openId: str
                     </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                    <DropdownMenuItem
-                        disabled={!terminal.online}
-                        onSelect={() => setOpened(terminal)}
-                    >
-                        <Eye className="size-4" aria-hidden />
-                        {terminal.online ? t("terminals.open.button") : t("terminals.open.offline")}
+                    <DropdownMenuItem asChild>
+                        <Link href={`/terminals/${terminal.id}`}>
+                            <Eye className="size-4" aria-hidden />
+                            {t("terminals.open.button")}
+                        </Link>
                     </DropdownMenuItem>
                     {terminal.access === "owner" ? (
                         <>
@@ -248,14 +242,6 @@ export function TerminalsView({ initial, openId }: { initial: Lists; openId: str
                         {lists.shared.map(row)}
                     </ul>
                 </section>
-            ) : null}
-            {opened ? (
-                <TerminalViewer
-                    terminalId={opened.id}
-                    name={display(opened)}
-                    access={opened.access}
-                    onClose={() => setOpened(null)}
-                />
             ) : null}
             {sharing ? (
                 <ShareDialog

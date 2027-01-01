@@ -11,7 +11,7 @@
 import * as base from "./types";
 import { choice, toggle } from "../rules/options";
 import type { HouseRules, RuleOptions } from "../rules/options";
-import { HOME, freshRace, passTurn, trail, withPawn } from "./track";
+import { HOME, comeIn, freshRace, passTurn, trail, withPawn } from "./track";
 
 export const PAWNS = 4;
 export const ARM = 17;
@@ -56,7 +56,8 @@ export const PARCHIS_OPTIONS: RuleOptions = {
     doublesOpen: { ...toggle(false), requires: "barriers", when: ["dice", "two"] },
     captureAtExit: toggle(false),
     threeSixes: toggle(true),
-    allOutSix: choice("seven", "twelve"),
+    // The usual table rule: with every pawn out, a six counts twelve
+    allOutSix: choice("twelve", "seven"),
     teams: toggle(false)
 };
 
@@ -302,12 +303,16 @@ function apply(state: base.RaceState, move: number, rules: HouseRules): base.Rac
         events.push("home");
         if (rules.homeBonus) bonus.push(HOME_BONUS);
     }
+    // Two of one color now share a square, and nothing gets past
+    if (rules.barriers && found.to < goal && barred({ ...state, pawns }, seat, found.to))
+        events.push("barrier");
     const moved: base.RaceState = {
         ...state,
         pawns,
         pending,
         bonus,
         last: { seat, pawn: found.pawn },
+        captured: found.capture,
         trail: from === HOME ? [HOME, 0] : trail(from, found.value, goal, "refuse")!,
         ply: state.ply + 1,
         actor,
@@ -315,8 +320,10 @@ function apply(state: base.RaceState, move: number, rules: HouseRules): base.Rac
     };
     const done = (who: number) => pawns[who]!.every((at) => at === goal);
     const partner = partnerOf(pawns.length, seat, rules);
-    if (done(seat) && (partner === null || done(partner))) {
-        const winners = partner === null ? [actor] : [actor, partnerOf(pawns.length, actor, rules)!];
+    // A pair wins together, so there are no places to play for
+    if (partner === null && done(seat)) return comeIn(moved, actor, rules.finish === "ranking");
+    if (partner !== null && done(seat) && done(partner)) {
+        const winners = [actor, partnerOf(pawns.length, actor, rules)!];
         return { ...moved, winner: actor, winners, step: "roll", pending: [], bonus: [] };
     }
     return settle(moved, rules);

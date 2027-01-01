@@ -40,7 +40,7 @@ import { openSearch } from "@/lib/search/open-search";
 import { useAppUrl } from "@/components/app-url";
 import { ChatAvatar } from "@/components/chat-avatar";
 import { PickFace } from "@/components/pick-face";
-import { isTouch } from "@/app/(app)/mail/use-long-press";
+import { isTouch } from "@/components/use-long-press";
 import { DirectSelectionBar, useDirectSelection, type PickRow } from "./direct-selection";
 import { conversationFace } from "./conversation-face";
 import { NewDirectDialog } from "./new-direct-dialog";

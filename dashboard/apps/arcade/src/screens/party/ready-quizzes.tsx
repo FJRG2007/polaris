@@ -5,6 +5,8 @@
 
 import { useState } from "react";
 import { useArcadeT } from "../i18n";
+import { hostUi } from "@polaris/app-host/client";
+import { LanguagePick } from "../kit/party/language-pick";
 import { Button, Card, CardBody } from "@polaris/ui";
 import { MonitorSmartphone, Tv, Users } from "lucide-react";
 import { CATEGORIES, type BuiltInCategory } from "../../lib/party/trivia/options";
@@ -24,12 +26,14 @@ export function ReadyQuizzes({
     const t = useArcadeT();
     const [chosen, setChosen] = useState<readonly BuiltInCategory[]>(CATEGORIES);
     const [count, setCount] = useState<number>(READY_COUNTS[0]);
+    const locale = hostUi.i18nProvider.useLocale();
+    const [language, setLanguage] = useState<"en" | "es">(locale.startsWith("es") ? "es" : "en");
     const label = (category: BuiltInCategory) => t(`party.trivia.categories.${category}` as never);
     const title =
         chosen.length === CATEGORIES.length
             ? t("party.readyMade.everything")
             : chosen.map(label).join(", ").slice(0, 80);
-    const wish: ReadyQuiz = { categories: [...chosen], count, title };
+    const wish: ReadyQuiz = { categories: [...chosen], count, title, language };
     const toggle = (category: BuiltInCategory) =>
         setChosen((now) =>
             now.includes(category)
@@ -43,6 +47,11 @@ export function ReadyQuizzes({
             <h2 className="font-semibold">{t("party.readyMade.title")}</h2>
             <Card>
                 <CardBody className="flex min-w-0 flex-col gap-3">
+                    <LanguagePick
+                        words={false}
+                        value={language}
+                        onChange={(next) => setLanguage(next === "es" ? "es" : "en")}
+                    />
                     <div className="flex flex-wrap gap-2" role="group" aria-label={t("party.readyMade.categories")}>
                         {CATEGORIES.map((category) => (
                             <Button
