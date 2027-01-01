@@ -16,6 +16,7 @@ import { Avatar } from "../kit/player-header";
 import { Tones } from "../kit/tones";
 import { ColorPick, colorSwatches } from "../kit/party/color-pick";
 import { QuizView } from "./quiz-view";
+import { Ranking } from "../kit/ranking";
 import { TurnClock } from "../kit/turn-clock";
 import { RulesSummary } from "../kit/party/rules-summary";
 import { changedRules } from "../../lib/party/house-rules";
@@ -381,6 +382,7 @@ function Play({ view, send, shared, code, onTv, coach }: MatchProps & { code?: s
     return (
         <>
             {view.turnLeftMs !== null && view.phase === "playing" && <TurnClock view={view} />}
+            {view.ranking && view.ranking.length > 0 && <Ranking view={view} />}
             <Tones.Provider value={view.colors}>
                 <Game view={view} send={send} shared={shared} coach={coach} />
             </Tones.Provider>

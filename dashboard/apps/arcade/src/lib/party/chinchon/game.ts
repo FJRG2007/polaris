@@ -24,6 +24,11 @@ export interface Shown extends Arrangement {
 }
 
 export interface ChinchonState {
+    /** Where places are played for: who came in with a chinchon, who went over
+     *  the limit (the first out first), and the final order once it is over. */
+    readonly placed?: readonly number[];
+    readonly busted?: readonly number[];
+    readonly finished?: readonly number[];
     readonly table: Table;
     readonly turn: number;
     readonly starter: number;
@@ -61,7 +66,7 @@ export function startDeal(
     starter: number,
     rules: HouseRules,
     seed: Seed = freshSeed(),
-    carried?: Pick<ChinchonState, "scores" | "out" | "deal" | "ply">
+    carried?: Pick<ChinchonState, "scores" | "out" | "deal" | "ply" | "placed" | "busted">
 ): ChinchonState {
     const out = carried?.out ?? Array.from({ length: seats }, () => false);
     const draw = shuffled(
@@ -81,6 +86,8 @@ export function startDeal(
         step: "draw",
         taken: null,
         scores: carried?.scores ?? out.map(() => 0),
+        placed: carried?.placed,
+        busted: carried?.busted,
         out,
         closer: null,
         shown: null,
@@ -158,6 +165,26 @@ function showdown(state: ChinchonState, closer: number, rules: HouseRules): Chin
     const limit = Number(rules.limit);
     let out = state.out.map((gone, seat) => gone || scores[seat]! >= limit);
     let winner: number | null = null;
+    if (rules.finish === "ranking") {
+        const placed = [...(state.placed ?? []), ...(run ? [closer] : [])];
+        const newly = scores
+            .map((_, seat) => seat)
+            .filter((seat) => !state.out[seat] && scores[seat]! >= limit && !placed.includes(seat));
+        // The higher score went out first, so it places lower
+        const busted = [
+            ...(state.busted ?? []),
+            ...newly.sort((a, b) => scores[b]! - scores[a]!)
+        ];
+        out = out.map((gone, seat) => gone || placed.includes(seat));
+        if (run) events.push("chinchon");
+        const left = out.flatMap((gone, seat) => (gone ? [] : [seat]));
+        const done = left.length <= 1;
+        const finished = done ? [...placed, ...left, ...[...busted].reverse()] : undefined;
+        if (done) winner = finished![0]!;
+        if (out.some((gone, seat) => gone && !state.out[seat])) events.push("out");
+        const step = "scored" as const;
+        return { ...state, scores, out, shown, closer, winner, step, events, placed, busted, finished };
+    }
     if (run) {
         winner = closer;
         events.push("chinchon");

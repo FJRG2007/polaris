@@ -11,7 +11,7 @@
 import * as base from "./types";
 import { choice, toggle } from "../rules/options";
 import type { HouseRules, RuleOptions } from "../rules/options";
-import { HOME, freshRace, passTurn, trail, withPawn } from "./track";
+import { HOME, comeIn, freshRace, passTurn, trail, withPawn } from "./track";
 
 export const PAWNS = 4;
 export const ARM = 17;
@@ -317,8 +317,10 @@ function apply(state: base.RaceState, move: number, rules: HouseRules): base.Rac
     };
     const done = (who: number) => pawns[who]!.every((at) => at === goal);
     const partner = partnerOf(pawns.length, seat, rules);
-    if (done(seat) && (partner === null || done(partner))) {
-        const winners = partner === null ? [actor] : [actor, partnerOf(pawns.length, actor, rules)!];
+    // A pair wins together, so there are no places to play for
+    if (partner === null && done(seat)) return comeIn(moved, actor, rules.finish === "ranking");
+    if (partner !== null && done(seat) && done(partner)) {
+        const winners = [actor, partnerOf(pawns.length, actor, rules)!];
         return { ...moved, winner: actor, winners, step: "roll", pending: [], bonus: [] };
     }
     return settle(moved, rules);

@@ -61,6 +61,8 @@ export interface RaceState {
     /** The squares that pawn stepped through, its start first. */
     readonly trail: readonly number[];
     readonly winner: number | null;
+    /** The seats that have come in, first first, where all places are played for. */
+    readonly finished?: readonly number[];
     /** Everyone who won, where a team did. */
     readonly winners?: readonly number[];
     /** Throws made: tells two alike apart. */

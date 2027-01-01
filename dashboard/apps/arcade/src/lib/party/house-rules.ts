@@ -48,6 +48,9 @@ const TIMED: ReadonlySet<string> = new Set([
     "pool"
 ]);
 
+/** The games that may be played on after a winner, for the other places. */
+const RANKED: ReadonlySet<string> = new Set(["parchis", "goose", "shed", "chinchon"]);
+
 /** Seconds a turn may take. A function, as the engine and the rules import each
  *  other. */
 const turnTimer = (): RuleOption => choice("off", "15", "30", "60");
@@ -80,7 +83,11 @@ export function gameOptions(kind: PartyKind): RuleOptions {
         dominoes: DOMINOES_OPTIONS,
         pool: POOL_OPTIONS
     };
-    return TIMED.has(kind) ? { ...all[kind], turnTimer: turnTimer() } : all[kind];
+    return {
+        ...all[kind],
+        ...(RANKED.has(kind) ? { finish: choice("first", "ranking") } : {}),
+        ...(TIMED.has(kind) ? { turnTimer: turnTimer() } : {})
+    };
 }
 
 function valueSchema(option: RuleOption): z.ZodTypeAny {

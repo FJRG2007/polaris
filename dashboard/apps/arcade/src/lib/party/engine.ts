@@ -1274,6 +1274,8 @@ export interface MatchView {
     /** Null where the game has no clock. */
     readonly clock: Clock | null;
     readonly timedOut: boolean;
+    /** The places taken so far, first first, where all of them are played for. */
+    readonly ranking: readonly number[] | null;
     /** What is left of the running turn's timer, or null where none runs. */
     readonly turnLeftMs: number | null;
     /** Null but on the trivia wheel, once it starts. */
@@ -1410,6 +1412,7 @@ export function viewFor(match: Match, actor: Actor, now: number): MatchView {
         strike: match.strike,
         clock: clockView(match, now),
         timedOut: match.timedOut,
+        ranking: match.race?.finished ?? match.shed?.finished ?? match.chinchon?.finished ?? match.chinchon?.placed ?? null,
         turnLeftMs: match.turnDue === null ? null : Math.max(0, match.turnDue - now),
         trivia:
             match.trivia && match.phase !== "lobby"

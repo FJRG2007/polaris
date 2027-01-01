@@ -1028,14 +1028,16 @@
                     "captureAtExit": "Al salir comes a la rival",
                     "allOutSix": "Un seis con todas fuera",
                     "teams": "Parejas enfrentadas (4, 6 u 8)",
-                    "turnTimer": "Cronómetro"
+                    "turnTimer": "Cronómetro",
+                    "finish": "La partida acaba"
                 },
                 "goose": {
                     "players": "Jugadores",
                     "dice": "Dados",
                     "death": "La muerte manda a la salida",
                     "bounce": "Rebotar si te pasas",
-                    "turnTimer": "Cronómetro"
+                    "turnTimer": "Cronómetro",
+                    "finish": "La partida acaba"
                 },
                 "shed": {
                     "players": "Jugadores",
@@ -1050,7 +1052,8 @@
                     "sevenZero": "7 cambia y 0 rota las manos",
                     "drawUntil": "Robar hasta poder jugar",
                     "forcePlay": "La carta robada se juega",
-                    "turnTimer": "Cronómetro"
+                    "turnTimer": "Cronómetro",
+                    "finish": "La partida acaba"
                 },
                 "trivia": {
                     "goal": "Meta",
@@ -1139,7 +1142,8 @@
                     "chinchonWins": "Chinchón gana la partida",
                     "jokers": "Comodines",
                     "eightNine": "Jugar con 8 y 9",
-                    "turnTimer": "Cronómetro"
+                    "turnTimer": "Cronómetro",
+                    "finish": "La partida acaba"
                 },
                 "pool": {
                     "game": "Juego",
@@ -1277,6 +1281,10 @@
                         "15": "15 s",
                         "30": "30 s",
                         "60": "60 s"
+                    },
+                    "finish": {
+                        "first": "Al primer ganador",
+                        "ranking": "Con todos los puestos"
                     }
                 },
                 "goose": {
@@ -1294,6 +1302,10 @@
                         "15": "15 s",
                         "30": "30 s",
                         "60": "60 s"
+                    },
+                    "finish": {
+                        "first": "Al primer ganador",
+                        "ranking": "Con todos los puestos"
                     }
                 },
                 "shed": {
@@ -1306,6 +1318,10 @@
                         "15": "15 s",
                         "30": "30 s",
                         "60": "60 s"
+                    },
+                    "finish": {
+                        "first": "Al primer ganador",
+                        "ranking": "Con todos los puestos"
                     }
                 },
                 "trivia": {
@@ -1487,6 +1503,10 @@
                         "15": "15 s",
                         "30": "30 s",
                         "60": "60 s"
+                    },
+                    "finish": {
+                        "first": "Al primer ganador",
+                        "ranking": "Con todos los puestos"
                     }
                 },
                 "pool": {
@@ -1996,7 +2016,13 @@
                 "rail": "Falta: nada llegó a banda"
             }
         },
-        "turnLeft": "Quedan {count} s"
+        "turnLeft": "Quedan {count} s",
+        "ranking": {
+            "title": "Puestos",
+            "first": "1.º",
+            "second": "2.º",
+            "third": "3.º"
+        }
     },
     "controllers": {
         "title": "Mandos",
