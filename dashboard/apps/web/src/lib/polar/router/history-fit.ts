@@ -157,13 +157,17 @@ export function fitHistory<T extends readonly { role: string; content: unknown }
         const content: Part[] = [];
         for (const part of message.content as Part[]) {
             const own = wroteIt(part, origin);
-            // Earlier turns: only what this origin wrote goes back as it was.
-            // The turn in progress is its own unless marked as another's.
+            // An item id goes back from an earlier turn only when this origin
+            // wrote it; in the turn in progress, unless another one did.
             const foreign = earlier ? own !== true : own === false;
+            // Unmarked reasoning is what a caller of the API chose to send back;
+            // it goes to the step the call was made for.
             const reasoning = part.type === "reasoning" && message.role === "assistant";
             if (
                 reasoning &&
-                (earlier ? foreign || !replaysReasoning(provider, model) : foreign || (own === null && !ownReasoning))
+                (own === false ||
+                    (own === null && !ownReasoning) ||
+                    (own === true && earlier && !replaysReasoning(provider, model)))
             ) {
                 edited = true;
                 continue;

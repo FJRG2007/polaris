@@ -71,7 +71,19 @@ function strict(wire, host, body) {
         const mistral = host === "api.mistral.ai";
         const closed = mistral || /groq|cerebras/.test(host);
         const called = new Set();
+        const groq = host === "api.groq.com";
+        const thinks = /deepseek|moonshot/.test(host) && body.tools?.length > 0;
+        if (host === "api.x.ai" && (body.presence_penalty !== undefined || body.frequency_penalty !== undefined))
+            refuse("Argument not supported on this model: presencePenalty");
+        if (/cohere/.test(host)) {
+            if (body.parallel_tool_calls !== undefined) refuse("unknown field: parameter 'parallel_tool_calls'");
+            if (body.reasoning_effort !== undefined && !["none", "high"].includes(body.reasoning_effort))
+                refuse("invalid reasoning_effort: only 'none' and 'high' are supported");
+        }
         for (const message of messages) {
+            if (groq && "name" in message) refuse("property 'name' is unsupported");
+            if (thinks && message.role === "assistant" && typeof message.reasoning_content !== "string")
+                refuse("The reasoning_content in the thinking mode must be passed back to the API.");
             if (closed && ("reasoning_content" in message || "reasoning" in message))
                 refuse("property 'reasoning_content' is unsupported");
             for (const call of message.tool_calls ?? []) {
