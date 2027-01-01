@@ -265,9 +265,9 @@ export function PolicyDialog({
                     </section>
 
                     <section className="flex flex-col gap-2">
-                        <Label htmlFor="blocked-sites">{t("access.blockedSites")}</Label>
+                        <Label id="blocked-sites-label">{t("access.blockedSites")}</Label>
                         <Textarea
-                            id="blocked-sites"
+                            aria-labelledby="blocked-sites-label"
                             rows={3}
                             value={sites}
                             placeholder="example.com"
@@ -315,8 +315,8 @@ export function PolicyDialog({
     );
 }
 
-function Label({ children }: { children: string }) {
-    return <h4 className="text-sm font-medium text-foreground">{children}</h4>;
+function Label({ id, children }: { id?: string; children: string }) {
+    return <h4 id={id} className="text-sm font-medium text-foreground">{children}</h4>;
 }
 
 function Option({ label, checked, onChange }: { label: string; checked: boolean; onChange: (on: boolean) => void }) {
