@@ -36,6 +36,7 @@ import {
     type ServedNameFacts,
     type WantedCertificate
 } from "./managed-cert-plan";
+import { spreadNames } from "@/lib/service-servers/hooks";
 
 /** Every file this writes into the local edge's directory starts with this. */
 const PREFIX = "polaris-managed-";
@@ -84,12 +85,16 @@ async function syncWanted(): Promise<void> {
     // Loaded when used: the domain settings read the owner domains, which read
     // this module, and a static import would close that loop.
     const { deployBase } = await import("@/lib/domain-service");
+    const spread = [...(await spreadNames()).values()].flat();
     const [ownerDomains, wildcardDomains, base] = await Promise.all([
         prisma.ownerDomain.findMany({
             select: { id: true, domain: true, verifiedAt: true, userId: true, orgId: true }
         }),
         prisma.domain.findMany({
-            where: { hostname: { startsWith: "*." }, enabled: true },
+            where: {
+                OR: [{ hostname: { startsWith: "*." } }, { hostname: { in: spread } }],
+                enabled: true
+            },
             select: {
                 hostname: true,
                 certPem: true,
@@ -112,6 +117,13 @@ async function syncWanted(): Promise<void> {
         }),
         deployBase().catch(() => "")
     ]);
+    const hosts = wildcardDomains.map((row) => ({
+        hostname: row.hostname,
+        hasUpload: row.certPem !== null,
+        ownerId: row.application.environment.project.ownerId,
+        orgId: row.application.environment.project.orgId,
+        ownerIsAdmin: row.application.environment.project.owner.isAdmin
+    }));
     const wanted = plannedCertificates({
         ownerDomains: ownerDomains.map((row) => ({
             id: row.id,
@@ -120,13 +132,8 @@ async function syncWanted(): Promise<void> {
             userId: row.userId,
             orgId: row.orgId
         })),
-        wildcardHosts: wildcardDomains.map((row) => ({
-            hostname: row.hostname,
-            hasUpload: row.certPem !== null,
-            ownerId: row.application.environment.project.ownerId,
-            orgId: row.application.environment.project.orgId,
-            ownerIsAdmin: row.application.environment.project.owner.isAdmin
-        })),
+        wildcardHosts: hosts,
+        spreadHosts: hosts.filter((host) => !host.hostname.startsWith("*.")),
         deployBase: base || null
     });
     const existing = await prisma.managedCertificate.findMany({
@@ -390,18 +397,33 @@ const pushedKey = (hostId: string): string => `tls.managed.pushed.${hostId}`;
  * given the empty set - which takes the files away.
  */
 async function pushRemoteCertificates(): Promise<void> {
-    const [certificates, domains] = await Promise.all([
+    const [certificates, spread, domains] = await Promise.all([
         servable(),
+        spreadNames(),
         prisma.domain.findMany({
             where: {
                 enabled: true,
-                servedBy: { not: "polaris" },
-                application: { target: { hostId: { not: null }, kind: { not: "local" } } }
+                OR: [
+                    {
+                        servedBy: { not: "polaris" },
+                        application: { target: { hostId: { not: null }, kind: { not: "local" } } }
+                    },
+                    { application: { alsoOn: { some: {} } } }
+                ]
             },
             select: {
                 hostname: true,
+                servedBy: true,
+                applicationId: true,
                 application: {
                     select: {
+                        alsoOn: {
+                            select: {
+                                target: {
+                                    select: { hostId: true, host: { select: { ownerId: true } } }
+                                }
+                            }
+                        },
                         target: { select: { hostId: true, host: { select: { ownerId: true } } } },
                         environment: {
                             select: {
@@ -421,18 +443,26 @@ async function pushRemoteCertificates(): Promise<void> {
     ]);
     const hosts = new Map<string, { ownerId: string; names: ServedNameFacts[] }>();
     for (const domain of domains) {
-        const { hostId, host } = domain.application.target;
-        if (!hostId || !host) continue;
         const project = domain.application.environment.project;
-        const held = hosts.get(hostId) ?? { ownerId: host.ownerId, names: [] };
-        held.names.push({
-            hostname: domain.hostname,
-            ownerId: project.ownerId,
-            orgId: project.orgId,
-            ownerIsAdmin: project.owner.isAdmin,
-            hostOwnerId: host.ownerId
-        });
-        hosts.set(hostId, held);
+        const shared = spread.get(domain.applicationId)?.includes(domain.hostname) === true;
+        const own = domain.application.target;
+        const on = [
+            ...(domain.servedBy === "polaris" ? [] : [own]),
+            ...(shared ? domain.application.alsoOn.map((one) => one.target) : [])
+        ];
+        for (const { hostId, host } of on) {
+            if (!hostId || !host) continue;
+            const held = hosts.get(hostId) ?? { ownerId: host.ownerId, names: [] };
+            held.names.push({
+                hostname: domain.hostname,
+                ownerId: project.ownerId,
+                orgId: project.orgId,
+                ownerIsAdmin: project.owner.isAdmin,
+                hostOwnerId: host.ownerId,
+                spread: shared
+            });
+            hosts.set(hostId, held);
+        }
     }
     if (hosts.size === 0) return;
     const [{ RemoteRouter }, { getHostConnection }] = await Promise.all([
@@ -440,7 +470,7 @@ async function pushRemoteCertificates(): Promise<void> {
         import("@/lib/host-service")
     ]);
     for (const [hostId, held] of hosts) {
-        // Wildcards only: an exact name renews on that server's own edge (see
+        // Wildcards and names on several servers only: any other exact name renews on that server's own edge (see
         // `needsHandedCertificate`), and a server holding none is handed the empty
         // set, which takes back what an earlier pass gave it.
         const wildcards = held.names.filter(needsHandedCertificate);

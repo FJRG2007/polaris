@@ -177,6 +177,9 @@
         "office": {
             "description": "Documents, spreadsheets, slides and diagrams, written together"
         },
+        "terminals": {
+            "description": "Your computers' terminals, live from here"
+        },
         "watch": {
             "description": "Alarms on app health, spikes and outages"
         },
@@ -239,7 +242,7 @@
         "Device": "Device",
         "Device plugins": "Device plugins",
         "Heatmaps": "Heatmaps",
-        "Your terminals": "Your terminals",
+        "Terminals": "Terminals",
         "AI assistants": "AI assistants",
         "Polar settings": "Polar settings",
         "Polar permissions": "Polar permissions",

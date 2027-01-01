@@ -48,6 +48,11 @@ vi.mock("@/app/(app)/apps/deploy/deploy-polls", () => {
             "refreshExternalServiceAction",
             2
         ),
+        attentionOverview: forward(
+            () => import("@/app/(app)/apps/deploy/glance-actions"),
+            "attentionOverviewAction",
+            0
+        ),
         projectGlance: forward(
             () => import("@/app/(app)/apps/deploy/glance-actions"),
             "projectGlanceAction",

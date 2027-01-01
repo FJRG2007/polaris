@@ -21,7 +21,12 @@ export const STEP_CODES = [
     "copyFailed",
     "pruning",
     "finished",
-    "failed"
+    "failed",
+    "fetching",
+    "fetched",
+    "restoring",
+    "restored",
+    "restoreFailed"
 ] as const;
 
 export type StepCode = (typeof STEP_CODES)[number];
@@ -42,6 +47,22 @@ const stepSchema = z.object({
     params: z.record(z.string(), z.union([z.string().max(200), z.number().finite()])).optional()
 });
 
+/** How many names a report keeps; the rest are only in the count. */
+const NAMED_MOST = 50;
+
+/** What a restore put back, named and counted. */
+export const restoredSchema = z.object({
+    unit: z.enum(["tables", "collections", "keys", "files"]),
+    count: z.number().int().nonnegative(),
+    /** Every row together, or null when some were not counted. */
+    rows: z.number().nonnegative().nullable(),
+    /** The largest first, for the list; the count is of all of them. */
+    items: z
+        .array(z.object({ name: z.string().max(300), rows: z.number().nonnegative().nullable() }))
+        .max(NAMED_MOST)
+});
+export type Restored = z.infer<typeof restoredSchema>;
+
 export const jobProgressSchema = z.object({
     /** Bytes finished across every stage of the run. */
     doneBytes: z.number().finite().nonnegative().catch(0),
@@ -49,7 +70,9 @@ export const jobProgressSchema = z.object({
     totalBytes: z.number().finite().positive().nullable().catch(null),
     steps: z.array(stepSchema).max(MAX_STEPS).catch([]),
     /** Epoch ms of the last write, on the server's clock. */
-    updatedAt: z.number().finite().nonnegative().catch(0)
+    updatedAt: z.number().finite().nonnegative().catch(0),
+    /** A restore's own: what is there now. */
+    restored: restoredSchema.optional().catch(undefined)
 });
 
 export type JobProgress = z.infer<typeof jobProgressSchema>;
@@ -138,6 +161,23 @@ export function withStep(
 ): ProgressStep[] {
     const next: ProgressStep = params ? { at, code, params } : { at, code };
     return [...steps, next].slice(-MAX_STEPS);
+}
+
+/** Names and counts as a report keeps them. */
+export function restoredOf(
+    unit: Restored["unit"],
+    found: readonly { readonly name: string; readonly rows: number | null }[]
+): Restored {
+    const uncounted = found.some((one) => one.rows === null);
+    return {
+        unit,
+        count: found.length,
+        rows: uncounted ? null : found.reduce((sum, one) => sum + (one.rows ?? 0), 0),
+        items: [...found]
+            .sort((a, b) => (b.rows ?? -1) - (a.rows ?? -1) || a.name.localeCompare(b.name))
+            .slice(0, NAMED_MOST)
+            .map((one) => ({ name: one.name.slice(0, 300), rows: one.rows }))
+    };
 }
 
 /** Pre-run expectation: reading, sealing and one copy per remote destination. */

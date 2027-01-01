@@ -5179,5 +5179,33 @@
             "demote": "Remove {account} as an administrator",
             "delete": "Delete the account {account}"
         }
+    },
+    "serviceRules": {
+        "title": "What services may do on your servers",
+        "hint": "Applies to every new deploy. What is running now stays up, and the apps Polaris installs are left out.",
+        "invalid": "Write a registry, such as ghcr.io, or one account in it, such as ghcr.io/acme.",
+        "failed": "The rules could not be saved. Try again.",
+        "ownFoldersOnly": {
+            "label": "Keep services to their own folders",
+            "hint": "Refuses a volume that opens any other folder of the server."
+        },
+        "refuseRoot": {
+            "label": "Refuse programs that run as root",
+            "hint": "Checked on the image before the new release replaces the old one."
+        },
+        "registries": {
+            "label": "Where images may come from",
+            "hint": "With none listed, anywhere. Services built from a repository or an uploaded folder are not affected.",
+            "add": "Add",
+            "remove": "Remove {name}",
+            "listed": "Already on the list",
+            "addTitle": "Add a place"
+        },
+        "breaking": {
+            "title": "These services keep running, and their next deploy will be refused:",
+            "folder": "opens a server folder in the volume {subject}",
+            "registry": "runs {subject}",
+            "more": "And more. Fix these to see the rest."
+        }
     }
 }

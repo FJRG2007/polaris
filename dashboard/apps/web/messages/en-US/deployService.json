@@ -1078,6 +1078,46 @@
         "other": "Set at creation",
         "otherShort": "Built the way it was set up when the service was created."
     },
+    "servers": {
+        "title": "Servers it runs on",
+        "short": "Run it on several servers at once so it goes on when one stops.",
+        "hint": "Every server runs the same version and answers the same addresses. Polaris asks each one every few seconds and stops sending visitors to one that does not answer. Each deploy reaches all of them. Data the service keeps has to be in a database or storage they all reach.",
+        "add": "Add a server",
+        "addTitle": "Add a server",
+        "addHint": "It starts the running version there and gets visitors once it answers.",
+        "remove": "Take it off {server}",
+        "failed": "It could not be saved. Try again.",
+        "state": {
+            "running": "Running",
+            "starting": "Starting",
+            "updating": "Updating",
+            "waiting": "Getting ready",
+            "leaving": "Leaving",
+            "down": "Not answering",
+            "problem": "Not running"
+        },
+        "about": {
+            "waiting": "It runs. Visitors arrive once it has the certificates of its addresses.",
+            "leaving": "It stops in a couple of minutes, once nobody is sent there."
+        },
+        "onlyOne": "These addresses lead to one server only: {names}. Connect their domain's Cloudflare account in Domains to lead them to all.",
+        "tookOver": "{from} stopped answering and the others went on ({when}).",
+        "problem": {
+            "files": "This service keeps files on its server, so it can only run on one.",
+            "swarm": "Services on a server cluster already run on several servers.",
+            "compose-file": "A service with its own compose file can only run on one server.",
+            "sleeps": "It sleeps when nobody visits. Turn that off to run it on several servers.",
+            "releases": "It keeps its previous versions running. Turn that off to run it on several servers.",
+            "neighbors": "It uses something on its server that other servers cannot reach.",
+            "limited": "Its environment limits where it connects to, which works on one server only.",
+            "same-server": "It already runs on that server.",
+            "no-image": "The running version was not kept. Deploy it once and it starts there.",
+            "server-away": "That server does not answer. Polaris keeps trying.",
+            "not-started": "It did not start there. Polaris keeps trying."
+        },
+        "onlyOneFree": "Free addresses lead to one server only: {names}. Give the service a domain of yours to lead it to all.",
+        "here": "This server"
+    },
     "standby": {
         "title": "Standby server",
         "short": "Where the service starts by itself if its server goes down.",

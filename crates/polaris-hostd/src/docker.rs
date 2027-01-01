@@ -107,6 +107,10 @@ pub fn validate<'a>(method: &'a str, path: &'a str) -> Result<AllowedRequest<'a>
         ("DELETE", ["networks", name]) => {
             crate::networks::is_private_network(name) && !path.contains('?')
         }
+        // What one image says of itself: what a container was given is told from
+        // what its image already had by comparing the two. Read-only, and only by
+        // content id, so there is no name to walk anywhere with.
+        ("GET", ["images", id, "json"]) => valid_image_id(id) && !path.contains('?'),
         // One kept release image, once it has fallen out of the window a service
         // can be rolled back through. Only under the release repository Polaris
         // pins its own releases into, so nothing an operator pulled or built by
@@ -144,6 +148,16 @@ fn valid_container_id(id: &str) -> bool {
         _ => return false,
     }
     id.len() <= 128 && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '-')
+}
+
+/// An image's content id: `sha256:` and 64 lowercase hex digits.
+fn valid_image_id(id: &str) -> bool {
+    id.strip_prefix("sha256:").is_some_and(|digest| {
+        digest.len() == 64
+            && digest
+                .chars()
+                .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
+    })
 }
 
 /// A Docker volume name, by the daemon's own rule: alphanumeric first, then
@@ -361,6 +375,17 @@ mod tests {
         assert!(validate("GET", "/system/df").is_ok());
         assert!(validate("POST", "/build/prune").is_ok());
         assert!(validate("POST", "/images/prune?filters=%7B%7D").is_ok());
+    }
+
+    #[test]
+    fn an_image_is_read_by_its_content_id_only() {
+        let id = "a1".repeat(32);
+        assert!(validate("GET", &format!("/images/sha256:{id}/json")).is_ok());
+        assert!(validate("GET", &format!("/images/sha256:{id}/json?x=1")).is_err());
+        assert!(validate("GET", &format!("/images/sha256:{id}/history")).is_err());
+        assert!(validate("DELETE", &format!("/images/sha256:{id}")).is_err());
+        assert!(validate("GET", "/images/nginx/json").is_err());
+        assert!(validate("GET", "/images/sha256:abc/json").is_err());
     }
 
     #[test]

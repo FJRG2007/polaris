@@ -177,6 +177,9 @@
         "office": {
             "description": "Documentos, hojas de cálculo, presentaciones y diagramas, escritos en equipo"
         },
+        "terminals": {
+            "description": "Los terminales de tus equipos, en directo"
+        },
         "watch": {
             "description": "Alarmas sobre la salud de las apps, picos y caídas"
         },
@@ -239,7 +242,7 @@
         "Device": "Aparato",
         "Device plugins": "Plugins de equipos",
         "Heatmaps": "Heatmaps",
-        "Your terminals": "Tus terminales",
+        "Terminals": "Terminales",
         "AI assistants": "Asistentes de IA",
         "Polar settings": "Ajustes de Polar",
         "Polar permissions": "Permisos de Polar",

@@ -623,7 +623,7 @@ export function subjectHref(subject: core.GrantSubject, subjectId: string): stri
         case "agents.session":
             return `/polar?session=${subjectId}`;
         case "terminal.instance":
-            return `/account/terminals?open=${encodeURIComponent(subjectId)}`;
+            return `/terminals/${encodeURIComponent(subjectId)}`;
         case "agents.artifact":
             return `/polar/artifacts/${subjectId}`;
         case "polar.board":

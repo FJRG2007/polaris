@@ -26,6 +26,12 @@
 //! names are chosen by whoever owns the service, so Polaris's own containers are
 //! never attached to them: a stack container that resolves `postgres` must find
 //! the stack's database, never a service somebody called `postgres`.
+//!
+//! An environment that limits where its services connect to uses two of its own
+//! instead: `c` in place of `e`, and `m` in place of `n`. Both are created
+//! `--internal`, so nothing on them has a route off the machine and the
+//! environment's outgoing proxy is the one way out. The stack joins the first, as
+//! it does an ordinary environment network, so domains keep answering.
 
 use crate::subnets::{self, Net};
 use std::collections::BTreeMap;
@@ -47,14 +53,17 @@ const SUBNET_ATTEMPTS: u32 = 32;
 /// what it scopes (`e` an environment, `s` a service, `n` an environment's
 /// names, `p` a service's names, `x` a link between two projects, `i` a sealed
 /// network - a Code session's own, or a remote desktop connector's proxy
-/// network), and ten hex characters.
+/// network, `c` a limited environment, `m` a limited environment's names), and
+/// ten hex characters.
 pub fn is_private_network(name: &str) -> bool {
     let Some(rest) = name.strip_prefix(PREFIX) else {
         return false;
     };
     let mut chars = rest.chars();
-    matches!(chars.next(), Some('e' | 's' | 'n' | 'p' | 'x' | 'i'))
-        && rest.len() == 11
+    matches!(
+        chars.next(),
+        Some('e' | 's' | 'n' | 'p' | 'x' | 'i' | 'c' | 'm')
+    ) && rest.len() == 11
         && chars.all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
 }
 
@@ -62,7 +71,17 @@ pub fn is_private_network(name: &str) -> bool {
 /// containers are never attached to (see the module notes).
 pub fn is_names_network(name: &str) -> bool {
     is_private_network(name)
-        && matches!(name.as_bytes().get(PREFIX.len()), Some(b'n' | b'p' | b'x'))
+        && matches!(
+            name.as_bytes().get(PREFIX.len()),
+            Some(b'n' | b'p' | b'x' | b'm')
+        )
+}
+
+/// Whether a network must have no route off the machine: a sealed one, or one of
+/// the two a limited environment's services are on.
+pub fn is_routeless_network(name: &str) -> bool {
+    is_private_network(name)
+        && matches!(name.as_bytes().get(PREFIX.len()), Some(b'i' | b'c' | b'm'))
 }
 
 /// Whether a network is a sealed one: a Code session whose environment limits its
@@ -155,7 +174,7 @@ pub fn create_args(name: &str, swarm: bool, subnet: Option<&str>, ipv6: bool) ->
     ];
     // Every attempt, fallback ranges included: a sealed network made without it
     // would be an ordinary one under a name that promises otherwise.
-    if is_sealed_network(name) {
+    if is_routeless_network(name) {
         args.push("--internal".to_string());
     }
     if swarm {
@@ -208,9 +227,9 @@ fn is_internal(name: &str) -> bool {
 /// the name, or left from anything else. Failing here fails the deploy, which is
 /// the safe answer: the session does not start rather than starting with a route.
 pub fn sealed_check(name: &str, internal: bool) -> Result<(), String> {
-    if is_sealed_network(name) && !internal {
+    if is_routeless_network(name) && !internal {
         return Err(format!(
-            "{name} exists without --internal, so a session on it would not be sealed"
+            "{name} exists without --internal, so what runs on it could reach anywhere"
         ));
     }
     Ok(())
@@ -576,8 +595,10 @@ pub fn ensure(networks: &[String], swarm: bool, connector: bool) -> Result<(), S
                 create(name, swarm)?;
             }
         }
-        if is_sealed_network(name) {
+        if is_routeless_network(name) {
             sealed_check(name, is_internal(name))?;
+        }
+        if is_sealed_network(name) {
             let gateways = if connector {
                 gateway_ids(&stack)
             } else {
@@ -940,5 +961,23 @@ mod tests {
             false
         )
         .is_ok());
+    }
+
+    #[test]
+    fn a_limited_environment_has_no_route_out_and_keeps_its_domains() {
+        for name in ["polaris-net-c0123456789", "polaris-net-m0123456789"] {
+            assert!(is_private_network(name));
+            assert!(is_routeless_network(name));
+            assert!(!is_sealed_network(name));
+            for (swarm, subnet) in [(false, None), (true, None), (false, Some("10.211.1.0/24"))] {
+                let args = create_args(name, swarm, subnet, false);
+                assert!(args.contains(&"--internal".to_string()));
+            }
+            assert!(sealed_check(name, false).is_err());
+            assert!(sealed_check(name, true).is_ok());
+        }
+        assert!(stack_joins("polaris-net-c0123456789"));
+        assert!(!stack_joins("polaris-net-m0123456789"));
+        assert!(!is_routeless_network("polaris-net-e0123456789"));
     }
 }

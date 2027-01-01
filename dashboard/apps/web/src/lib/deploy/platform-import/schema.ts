@@ -42,7 +42,9 @@ export const accessSchema = z.discriminatedUnion("kind", [
             .max(500, "repository")
             .refine((value) => repositoryName(value) !== null, "repository"),
         branch: z.string().trim().min(1, "branch").max(255, "branch")
-    })
+    }),
+    // What already runs on a server of Polaris's: "local", or one of its servers.
+    z.object({ kind: z.literal("containers"), serverId: z.string().min(1).max(64) })
 ]);
 export type PlatformAccess = z.output<typeof accessSchema>;
 

@@ -32,6 +32,8 @@ export interface PlatformServiceView {
     readonly domains: readonly string[];
     readonly variables: number;
     readonly volumes: number;
+    /** Its files are on the same server, and come with it. */
+    readonly filesCome: boolean;
     readonly notes: readonly StackNote[];
     readonly problem: "noSource" | "context" | "name" | "command" | "needsRepository" | null;
 }
@@ -45,6 +47,8 @@ export interface PlatformDatabaseView {
     /** `found`: its data is read from where it is; `ask`: a connection string is
      *  needed; `never`: this engine's data is not copied. */
     readonly data: "found" | "ask" | "never";
+    /** Other databases in the same engine, which stay there. */
+    readonly others: readonly string[];
 }
 
 export interface PlatformEnvironmentView {
@@ -82,6 +86,7 @@ function viewOf(plan: PlatformPlan): PlatformView {
                     domains: service.domains,
                     variables: service.variables.length,
                     volumes: service.volumes.length,
+                    filesCome: Boolean(service.held),
                     notes: service.notes,
                     problem: service.problem
                 })),
@@ -90,7 +95,12 @@ function viewOf(plan: PlatformPlan): PlatformView {
                     name: database.name,
                     kind: [dbEngineLabel(database.engine), database.version].filter(Boolean).join(" "),
                     engine: database.engine,
-                    data: !isDumpableEngine(database.engine) ? "never" : database.url ? "found" : "ask"
+                    others: database.others ?? [],
+                    data: !isDumpableEngine(database.engine)
+                        ? "never"
+                        : database.url || database.held
+                          ? "found"
+                          : "ask"
                 }))
             }))
         }))
@@ -128,7 +138,9 @@ export async function importPlatformAction(value: unknown): Promise<{ error?: st
     const user = await requirePermission("deploy.manage");
     const parsed = schema.importSchema.safeParse(value);
     if (!parsed.success) return { error: await fieldProblem(parsed.error.issues) };
-    const { access, values, services, databases, domains, serverId } = parsed.data;
+    const { access, values, services, databases, domains } = parsed.data;
+    // What already runs on a server stays on it, beside its files.
+    const serverId = access.kind === "containers" ? access.serverId : parsed.data.serverId;
     if (services.length + databases.length === 0) return { error: await reply("platform.none") };
     // Projects made now would be outside a limited account's own list.
     if (await deployLimit(user.id)) return { error: await reply("common.accessLimit") };

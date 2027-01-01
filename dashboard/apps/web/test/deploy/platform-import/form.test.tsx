@@ -32,7 +32,7 @@ const read = vi.fn(async (_input: unknown): Promise<Record<string, unknown>> => 
                 environments: [
                     {
                         name: "production",
-                        databases: [{ id: "db", name: "main", kind: "PostgreSQL 16", engine: "postgres", data: "ask" }],
+                        databases: [{ id: "db", name: "main", kind: "PostgreSQL 16", engine: "postgres", data: "ask", others: [] }],
                         services: [service("web"), service("worker"), service("broken", { problem: "noSource" })],
                         left: []
                     }
@@ -54,7 +54,7 @@ vi.mock("@/components/file-picker/use-choose-files", () => ({ useChooseFiles: ()
 
 const { PlatformImport } = await import("@/app/(app)/apps/deploy/platform-import");
 const started = vi.fn();
-const open = (platform: "coolify" | "kamal") =>
+const open = (platform: "coolify" | "kamal" | "containers") =>
     render(
         <MessagesWrapper>
             <PlatformImport platform={platform} onStarted={started} onCancel={() => undefined} />
@@ -71,6 +71,14 @@ afterEach(() => {
 });
 
 describe("importing from another platform", () => {
+    it("asks only for the server when the containers are already on one", async () => {
+        open("containers");
+        expect(screen.queryByLabelText(/Its address/)).toBeNull();
+        fireEvent.click(seeIt());
+        expect(await screen.findByText(/Your containers keep running/)).toBeTruthy();
+        expect(read).toHaveBeenCalledWith({ access: { kind: "containers", serverId: "local" }, values: {} });
+    });
+
     it("asks for a usable address before reading anything", () => {
         open("coolify");
         expect(seeIt().disabled).toBe(true);

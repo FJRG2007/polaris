@@ -33,6 +33,8 @@ export const REFUSALS = [
     "configFile",
     "configMissing",
     "repository",
+    "serverOwner",
+    "serverSilent",
     "empty"
 ] as const;
 export type RefusalCode = (typeof REFUSALS)[number];

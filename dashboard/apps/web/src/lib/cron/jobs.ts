@@ -92,6 +92,7 @@ import { pruneMoveHistory, sweepLeftCopies, sweepStorageMoves } from "@/lib/stor
 import { sweepAppStorage } from "@/lib/storage-moves/app-storage";
 import { sweepServerMoves } from "@/lib/server-moves/service";
 import { sweepStandbys } from "@/lib/server-moves/standby";
+import { sweepServiceServers } from "@/lib/service-servers/service";
 import { sweepEmptying } from "@/lib/server-moves/empty";
 import { sweepPrivatePaths } from "@/lib/private-paths/service";
 import { liftExpiredSuspensions } from "@/lib/user-admin-service";
@@ -604,6 +605,15 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: sweepStandbys
     },
     {
+        key: "service-servers",
+        // Whether each server of the services that run on several answers for them, so
+        // nobody is led to one that stopped.
+        everyMs: 15_000,
+        // Leased, so a silence is counted once. Releases are started outside a pass.
+        leaseMs: 2 * MINUTE,
+        run: sweepServiceServers
+    },
+    {
         key: "server-emptying",
         // Every minute: the next service leaves soon after the one before arrived.
         everyMs: MINUTE,
@@ -1060,6 +1070,23 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // Leased, so an account is read once at a time.
         leaseMs: 90 * MINUTE,
         run: async () => (await import("@/lib/analytics-revenue/service")).syncAllPayments()
+    },
+    {
+        key: "page-previews",
+        // A few each pass, soon after a release is up.
+        everyMs: 2 * MINUTE,
+        // Leased, so a server never runs two browsers for the same page. As long as
+        // the first pass on a server can take, which fetches the browser.
+        leaseMs: 20 * MINUTE,
+        run: async () => (await import("@/lib/deploy/page-previews")).sweepPagePreviews()
+    },
+    {
+        key: "secret-sources",
+        // Ticks every minute; each source is read every five.
+        everyMs: MINUTE,
+        // Leased, so a change restarts the services that use it once.
+        leaseMs: 10 * MINUTE,
+        run: async () => (await import("@/lib/deploy/secret-sources/service")).sweepSecretSources()
     },
     {
         key: "registry-logins",

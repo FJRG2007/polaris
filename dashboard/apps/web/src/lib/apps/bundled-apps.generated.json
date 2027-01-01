@@ -2660,7 +2660,7 @@
     },
     {
         "id": "virtual-machines",
-        "version": "0.2.0",
+        "version": "0.2.1",
         "name": {
             "en-US": "Virtual machines",
             "es-ES": "Máquinas virtuales"

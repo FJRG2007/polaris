@@ -27,7 +27,17 @@
         "syncFailed": "No se pudo sincronizar el entorno",
         "syncNotAllowed": "No tienes permiso para aplicar ninguno de los cambios elegidos.",
         "syncNothing": "No queda nada que sincronizar. Los entornos ya coinciden.",
-        "syncCannotDeploy": "No puedes desplegar en ese entorno, así que no puedes sincronizarlo."
+        "syncCannotDeploy": "No puedes desplegar en ese entorno, así que no puedes sincronizarlo.",
+        "outgoingInvalid": "Una de las direcciones no es válida.",
+        "outgoing": {
+            "blocked": "Hay servicios con otra salida.",
+            "cluster": "{name} corre en un clúster.",
+            "compose": "{name} es un Compose con redes propias.",
+            "port": "{name} publica un puerto en el servidor.",
+            "networks": "{name} usa redes tuyas.",
+            "links": "{name} está enlazado a otro proyecto.",
+            "paths": "{name} se usa desde otro servidor."
+        }
     },
     "service": {
         "templateUnknown": "Esa plantilla no está en la lista",
@@ -495,8 +505,11 @@
             "configFile": "No se puede leer su deploy.yml.",
             "configMissing": "Ese repositorio no tiene config/deploy.yml en esa rama.",
             "repository": "No se puede leer ese repositorio con tus cuentas conectadas.",
-            "empty": "Allí no hay nada en marcha que importar."
-        }
+            "empty": "Allí no hay nada en marcha que importar.",
+            "serverOwner": "Solo un administrador puede traer lo que hay en este servidor.",
+            "serverSilent": "Ese servidor no ha dicho qué tiene en marcha. Comprueba que está encendido y conectado y prueba otra vez."
+        },
+        "loose": "Contenedores"
     },
     "ownTemplates": {
         "nameRequired": "Ponle un nombre a la plantilla.",
@@ -514,5 +527,15 @@
         "removeFailed": "No se pudo quitar el repositorio",
         "checkDetails": "Revisa lo que has escrito",
         "exists": "Ya confías en ese repositorio con la misma rama y el mismo entorno."
+    },
+    "secretSources": {
+        "denied": "Rechazó estas credenciales o no pueden leer esto.",
+        "missing": "No se encontró nada ahí. Revisa los nombres.",
+        "unreachable": "No respondió. Revisa la dirección e inténtalo otra vez.",
+        "private": "Esa dirección es de una red privada. Tiene que conectarla un administrador.",
+        "empty": "Ahí no hay valores.",
+        "failed": "No se entendió su respuesta. Revisa la dirección.",
+        "invalid": "Revisa los campos: falta algo o no es válido.",
+        "again": "Escribe otra vez el secreto: se guardó para otra cosa."
     }
 }

@@ -43,11 +43,11 @@ type Row = Prisma.ServerStandbyGetPayload<{ include: typeof ROW }>;
 type Target = Row["target"];
 
 /** Empty for the server Polaris runs on, which every reader names in its own words. */
-const labelOf = (target: Target) =>
+export const labelOf = (target: Target) =>
     target.kind === "local" ? "" : (target.host?.name ?? target.name);
 
 /** Whether anything on a server answers: Polaris's own way in, or its web ports. */
-async function answers(target: Target): Promise<boolean> {
+export async function answers(target: Target): Promise<boolean> {
     if (target.kind === "local") return true;
     const { host } = target;
     if (!host) return false;
@@ -58,7 +58,7 @@ async function answers(target: Target): Promise<boolean> {
 }
 
 /** Whether the silence is the server's and not Polaris's own network. */
-async function hearsAnything(home: Target, standby: Target): Promise<boolean> {
+export async function hearsAnything(home: Target, standby: Target): Promise<boolean> {
     if (standby.kind !== "local") return answers(standby);
     // One on the same network needs no internet to be reached.
     if (home.host && isIP(home.host.address) && isPrivateIp(home.host.address)) return true;

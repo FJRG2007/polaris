@@ -37,7 +37,8 @@ import { prisma, Prisma } from "@polaris/db";
 import { pipeline } from "node:stream/promises";
 import { getPorts } from "@/lib/deploy/runtime";
 import { filteredDumpArgv, SHARDED_DUMP_REFUSAL, type CopyTables } from "@polaris/core";
-import { restoreDumpInto } from "@/lib/database-ops/restore";
+import type { Restored } from "../progress";
+import { contentsOf, restoreDumpInto } from "@/lib/database-ops/restore";
 import { createZipStream, type ZipSource } from "@/lib/zip-stream";
 import { instanceContext, startOperation } from "@/lib/database-ops/ops";
 import { databaseClusterNodes, databaseConnection } from "@/lib/database-service";
@@ -77,7 +78,7 @@ const DUMPERS = {
             "--routines",
             "--triggers",
             `-u${user}`,
-            `-p${password}`,
+            ...(password ? [`-p${password}`] : []),
             db
         ]
     },
@@ -89,7 +90,7 @@ const DUMPERS = {
             "--routines",
             "--triggers",
             `-u${user}`,
-            `-p${password}`,
+            ...(password ? [`-p${password}`] : []),
             db
         ]
     },
@@ -108,9 +109,10 @@ const DUMPERS = {
             "mongodump",
             ...(seeds ? [`--host=${seeds}`, "--readPreference=secondaryPreferred"] : []),
             `--db=${db}`,
-            `--username=${user}`,
-            `--password=${password}`,
-            `--authenticationDatabase=${authDb}`,
+            // One brought from elsewhere may have been running with no account.
+            ...(user
+                ? [`--username=${user}`, `--password=${password}`, `--authenticationDatabase=${authDb}`]
+                : []),
             "--archive",
             "--gzip"
         ]
@@ -348,7 +350,7 @@ export const managedDatabaseSource: BackupSource = {
         body: ReadableStream<Uint8Array>,
         metadata: Record<string, unknown>,
         actorId: string
-    ): Promise<void> {
+    ): Promise<Restored | void> {
         const id = resource.selector.split(":")[1];
         if (!id) throw new SourceUnavailableError("This database's id is missing from its record");
         // Refused before the safety copy: neither can go anywhere, and a copy
@@ -395,6 +397,7 @@ export const managedDatabaseSource: BackupSource = {
             } catch (error) {
                 throw new SourceUnavailableError(await operation.fail(error));
             }
+            return await contentsOf(context);
         } finally {
             await rm(dir, { recursive: true, force: true }).catch(() => undefined);
         }
@@ -503,7 +506,7 @@ export async function dumpInContainer(request: DumpRequest): Promise<StagedArtif
         const environment =
             request.engine === "postgres"
                 ? { PGPASSWORD: request.password }
-                : request.engine === "redis"
+                : request.engine === "redis" && request.password
                   ? { REDISCLI_AUTH: request.password }
                   : {};
         const result = await ports.runIn(

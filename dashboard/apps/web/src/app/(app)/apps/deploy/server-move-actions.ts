@@ -11,6 +11,8 @@ import { revalidatePath } from "next/cache";
 import { requirePermission } from "@/lib/session";
 import * as moves from "@/lib/server-moves/service";
 import * as standbys from "@/lib/server-moves/standby";
+import * as servers from "@/lib/service-servers/service";
+import type { SpreadProblem } from "@/lib/service-servers/plan";
 import { refuseWhileMoving } from "@/lib/server-moves/hooks";
 import * as deployService from "@/lib/deploy-service";
 import { recordDeployAudit } from "@/lib/deploy-audit";
@@ -34,23 +36,26 @@ async function access(applicationId: string) {
     return { userId: user.id, ownerId };
 }
 
-/** What the service's server cards show: its latest move and its backup server. */
+/** What the service's server cards show: its latest move, its backup server and the
+ *  others it runs on. */
 export async function serverMoveAction(
     applicationId: string
 ): Promise<{
     move: moves.ServerMoveView | null;
     standby?: standbys.StandbyView | null;
+    servers?: servers.ServiceServersView | null;
     error?: string;
 }> {
     const parsed = applicationSchema.safeParse(applicationId);
     if (!parsed.success) return { move: null, error: await reply("service.serverFailed") };
     try {
         const { ownerId } = await access(parsed.data);
-        const [move, standby] = await Promise.all([
+        const [move, standby, others] = await Promise.all([
             moves.serverMoveView(parsed.data, ownerId),
-            standbys.standbyView(parsed.data, ownerId)
+            standbys.standbyView(parsed.data, ownerId),
+            servers.serviceServersView(parsed.data, ownerId)
         ]);
-        return { move, standby };
+        return { move, standby, servers: others };
     } catch {
         return { move: null, error: await reply("service.serverFailed") };
     }
@@ -126,6 +131,46 @@ export async function setStandbyAction(
         return refused ? { refused } : {};
     } catch (caught) {
         console.error("polaris: a backup server could not be set:", caught);
+        return { error: await reply("service.serverFailed") };
+    }
+}
+
+/** Run the service on one more server, all of them answering its addresses. */
+export async function addServiceServerAction(
+    applicationId: string,
+    serverId: string
+): Promise<{ refused?: SpreadProblem; error?: string }> {
+    const parsed = moveSchema.safeParse({ applicationId, serverId: serverId || "local" });
+    if (!parsed.success) return { error: await reply("service.serverFailed") };
+    try {
+        const { userId, ownerId } = await access(parsed.data.applicationId);
+        const refused = await servers.addServer({ ...parsed.data, ownerId, actorId: userId });
+        if (refused === "missing") return { error: await reply("service.serverFailed") };
+        return refused ? { refused } : {};
+    } catch (caught) {
+        console.error("polaris: a service could not be given another server:", caught);
+        return { error: await reply("service.serverFailed") };
+    }
+}
+
+const removeServerSchema = z.object({
+    applicationId: z.string().uuid(),
+    id: z.string().uuid()
+});
+
+/** Stop running the service on one of its other servers. */
+export async function removeServiceServerAction(
+    applicationId: string,
+    id: string
+): Promise<{ error?: string }> {
+    const parsed = removeServerSchema.safeParse({ applicationId, id });
+    if (!parsed.success) return { error: await reply("service.serverFailed") };
+    try {
+        const { userId, ownerId } = await access(parsed.data.applicationId);
+        const done = await servers.removeServer({ ...parsed.data, ownerId, actorId: userId });
+        return done ? {} : { error: await reply("service.serverFailed") };
+    } catch (caught) {
+        console.error("polaris: a service could not be taken off a server:", caught);
         return { error: await reply("service.serverFailed") };
     }
 }

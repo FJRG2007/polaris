@@ -10,6 +10,7 @@
 import { DeployHooksCard } from "./deploy-hooks-card";
 import { OverloadPriorityCard } from "./overload-priority-card";
 import { StandbyCard } from "./standby-card";
+import { ServersCard } from "./servers-card";
 import { ServerSection } from "./server-section";
 import { HardeningCard } from "./hardening-card";
 import { ReleaseStepsCard } from "./release-steps-card";
@@ -881,6 +882,7 @@ export function SettingsTab({
                         onChanged={onChanged}
                     />
                     <ServerSection app={app} onChanged={onChanged} />
+                    <ServersCard app={app} canConfigure={configure} />
                     <StandbyCard app={app} canConfigure={configure} />
                 </SettingsSection>
             )}

@@ -684,7 +684,8 @@
         "title": "{service} now runs on {to}",
         "body": "{from} stopped answering, so Polaris started it on its standby server.",
         "failedTitle": "{service} is down",
-        "failedBody": "{from} stopped answering, and it did not start on {to}. Polaris keeps trying."
+        "failedBody": "{from} stopped answering, and it did not start on {to}. Polaris keeps trying.",
+        "alreadyThere": "{from} stopped answering. It was already running on its other servers, so it went on."
     },
     "overload": {
         "thisServer": "This server",
@@ -866,5 +867,9 @@
             "demote": "Remove {account} as an administrator",
             "delete": "Delete the account {account}"
         }
+    },
+    "secretSources": {
+        "title": "{name} no longer gets its values",
+        "body": "The secret manager refused, or the values are gone. Services keep the last ones; open the variable group to fix it."
     }
 }

@@ -1,5 +1,5 @@
 /**
- * The account's Polaris Terminals as the web screen (/account/terminals) shows
+ * The account's Polaris Terminals as the web screen (/terminals) shows
  * them: the ones it signed in, and the ones somebody shared with it. Online is
  * whether a relay socket is open for it right now (`relayNode`), never a poll.
  */
@@ -10,6 +10,7 @@ import { hasPermission } from "@polaris/core";
 import { getUserPermissions, revokeApiKey } from "@polaris/auth";
 import { forgetSubject } from "@/lib/access/forget";
 import { grantedSubjects } from "@/lib/access/grants";
+import { liveNode } from "@/lib/terminal/presence";
 import { TERMINAL_CONTROL_SCOPE, TERMINAL_GRANT } from "@/lib/terminal/relay";
 
 /** How many terminals one list returns. A person has a handful; the cap only
@@ -142,7 +143,7 @@ function view(row: Row, access: TerminalView["access"], ownerHoldsControl: boole
         name: row.label ?? row.name ?? row.apiKey.clientName,
         os: row.os ?? agent?.os ?? row.apiKey.clientOs,
         version,
-        online: Boolean(row.relayNode),
+        online: Boolean(liveNode(row)),
         outdated,
         manualUpdate: outdated && version! < FIRST_SELF_UPDATING_VERSION,
         reachable: ownerHoldsControl && holdsControl(row.apiKey.scopes),

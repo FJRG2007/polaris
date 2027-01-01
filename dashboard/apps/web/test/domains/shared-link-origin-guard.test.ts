@@ -89,7 +89,7 @@ const ALLOWED: Record<string, { count: number; reason: string }> = {
     "apps/remote-desktops/src/screens/engines.ts": { count: 1, reason: WEBSOCKET },
     "apps/web/src/app/(app)/account/downloads/tv-offer.tsx": { count: 1, reason: DEEP_LINK },
     "apps/web/src/app/(app)/account/security/passkeys-card.tsx": { count: 1, reason: PASSKEY },
-    "apps/web/src/app/(app)/account/terminals/terminal-viewer.tsx": { count: 1, reason: WEBSOCKET },
+    "apps/web/src/app/(app)/terminals/terminal-viewer.tsx": { count: 1, reason: WEBSOCKET },
     "apps/web/src/app/(app)/admin/domains/cloud-card.tsx": {
         count: 1,
         reason: "OAuth return to this same tab"

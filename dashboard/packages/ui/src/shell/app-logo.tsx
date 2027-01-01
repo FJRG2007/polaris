@@ -415,6 +415,16 @@ const LOGOS: Readonly<Record<string, LogoDefinition>> = {
             </>
         )
     },
+    // Terminals: a window with a prompt and a cursor.
+    terminals: {
+        palette: ["#A5F3FC", "#0891B2", "#155E75"],
+        draw: ({ base }) => (
+            <>
+                <rect x="3.5" y="5" width="25" height="22" rx="5" fill={base} />
+                <path d="M9 11.5l5 4.5-5 4.5M17 21h6" {...LINE} stroke={WHITE} strokeWidth={2.8} />
+            </>
+        )
+    },
     // A magnifying glass with a tick in its lens: a scan that came back.
     "security-scans": {
         palette: ["#FCD34D", "#D97706", "#92400E"],
