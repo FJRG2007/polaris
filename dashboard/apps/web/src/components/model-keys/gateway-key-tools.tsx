@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The gateway key tools under the keys table: importing keys from a pasted
+ * The gateway key tools beside Add connection: importing keys from a pasted
  * `.env`, exporting them, and how calls spread over a provider's keys.
  *
  * The same component on both owners' screens; each hands in its own actions,
@@ -13,7 +13,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Download, Upload } from "lucide-react";
+import { Download, Ellipsis, RefreshCw, Upload } from "lucide-react";
 import { runAction } from "@/lib/run-action";
 import { StepUpDialog } from "@/components/step-up-dialog";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -36,6 +36,10 @@ import {
     DialogFooter,
     DialogHeader,
     DialogTitle,
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
     SegmentedControl,
     Select,
     cn,
@@ -72,32 +76,51 @@ export function GatewayKeyTools({
     const t = useTranslations("polar");
     const [importing, setImporting] = useState(false);
     const [exporting, setExporting] = useState(false);
+    const [rotating, setRotating] = useState(false);
     const spread = providers.filter((row) => row.keys >= 2).slice(0, STRATEGY_ROWS_MOST);
 
     return (
-        <section className="flex flex-col gap-3" aria-labelledby="gateway-key-tools">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0">
-                    <h2 id="gateway-key-tools" className="text-sm font-medium">
-                        {t("gatewayKeys.tools.title")}
-                    </h2>
-                    <p className={settingType.hint}>{t("gatewayKeys.tools.hint")}</p>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                    <Button size="sm" variant="outline" onClick={() => setImporting(true)}>
-                        <Upload className="size-4 shrink-0" />
+        <>
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <Button
+                        size="icon-sm"
+                        variant="outline"
+                        className="shrink-0 [@media(pointer:coarse)]:size-11"
+                        aria-label={t("gatewayKeys.tools.title")}
+                        title={t("gatewayKeys.tools.title")}
+                    >
+                        <Ellipsis className="size-4 shrink-0" />
+                    </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-48">
+                    <DropdownMenuItem onSelect={() => setImporting(true)}>
+                        <Upload />
                         {t("gatewayKeys.tools.import")}
-                    </Button>
-                    <Button size="sm" variant="outline" onClick={() => setExporting(true)}>
-                        <Download className="size-4 shrink-0" />
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setExporting(true)}>
+                        <Download />
                         {t("gatewayKeys.tools.export")}
-                    </Button>
-                </div>
-            </div>
-            <StrategyList rows={spread} onChoose={actions.strategy} />
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setRotating(true)}>
+                        <RefreshCw />
+                        {t("gatewayKeys.tools.rotation")}
+                    </DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>
+            {rotating ? (
+                <Dialog open onOpenChange={(open) => (open ? undefined : setRotating(false))}>
+                    <DialogContent className="max-w-lg">
+                        <DialogHeader>
+                            <DialogTitle>{t("gatewayKeys.tools.rotation")}</DialogTitle>
+                        </DialogHeader>
+                        <StrategyList rows={spread} onChoose={actions.strategy} />
+                    </DialogContent>
+                </Dialog>
+            ) : null}
             {importing ? <ImportDialog actions={actions} onClose={() => setImporting(false)} /> : null}
             {exporting ? <ExportDialog exportKeys={actions.exportKeys} onClose={() => setExporting(false)} /> : null}
-        </section>
+        </>
     );
 }
 

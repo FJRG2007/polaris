@@ -4771,7 +4771,7 @@
         },
         "tools": {
             "title": "Import, export and rotation",
-            "hint": "Bring keys in from a .env file, take a copy of them, and choose how calls spread over a provider's keys.",
+            "rotation": "Rotation",
             "import": "Import",
             "export": "Export"
         },

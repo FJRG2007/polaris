@@ -549,15 +549,15 @@ export async function SettingsSectionPage({
 async function ProvidersSection({ user }: { user: SessionUser }) {
     const t = await getTranslations("account");
     return (
-        <section className="flex flex-col gap-2">
+        <section className="flex flex-col gap-6">
             <div className="min-w-0">
                 <h2 className="text-sm font-medium text-foreground">{t("aiKeys.page.title")}</h2>
                 <p className={settingType.hint}>{t("aiKeys.page.intro")}</p>
             </div>
-            <PlanUsageCards linkToUsage />
             <Suspense fallback={<ListSkeleton />}>
                 <AccountProvidersPanel userId={user.id} narrow />
             </Suspense>
+            <PlanUsageCards linkToUsage onlyWithAccounts />
             <p className={settingType.hint}>
                 {t.rich("aiKeys.page.marketLink", {
                     link: (chunks) => (

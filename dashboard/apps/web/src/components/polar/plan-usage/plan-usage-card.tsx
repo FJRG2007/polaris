@@ -60,13 +60,17 @@ function WindowHistory({ account }: { account: shape.PlanAccountUsage }) {
 
 export function PlanUsageCards({
     history = false,
-    linkToUsage = false
+    linkToUsage = false,
+    onlyWithAccounts = false
 }: {
     history?: boolean;
     linkToUsage?: boolean;
+    /** Draws nothing until there is a plan account to show. */
+    onlyWithAccounts?: boolean;
 }) {
     const t = useTranslations("polar");
     const { accounts, failed, refreshing, refresh, reload } = usePlanUsage();
+    if (onlyWithAccounts && !accounts?.length) return null;
     return (
         <section className="flex min-w-0 flex-col gap-3">
             <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">

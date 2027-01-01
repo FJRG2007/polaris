@@ -4771,7 +4771,7 @@
         },
         "tools": {
             "title": "Importar, exportar y rotación",
-            "hint": "Trae claves desde un archivo .env, guarda una copia y elige cómo se reparten las llamadas entre las claves de un proveedor.",
+            "rotation": "Rotación",
             "import": "Importar",
             "export": "Exportar"
         },
