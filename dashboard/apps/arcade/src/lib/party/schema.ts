@@ -4,7 +4,10 @@
 import { z } from "zod";
 import { BOARD_KINDS } from "./boards/types";
 import { RACE_KINDS } from "./race/types";
+import { inkSchema } from "./draw/ink";
+import { MAX_CUSTOM_WORDS } from "./draw/options";
 import { MEMORY_POWERS } from "./memory/rules";
+import { MAX_BINGO_PLAYERS, MAX_CARDS } from "./bingo/rules";
 import { MAX_SHIPS, SEA_SIZE, WEAPONS } from "./rules/sea";
 
 export const PARTY_KINDS = [
@@ -15,10 +18,18 @@ export const PARTY_KINDS = [
     "sea",
     "chess",
     "shed",
+    "brisca",
+    "chinchon",
     ...BOARD_KINDS,
     ...RACE_KINDS,
     "memory",
-    "mines"
+    "mines",
+    "word",
+    "reaction",
+    "draw",
+    "bingo",
+    "dominoes",
+    "pool"
 ] as const;
 export type PartyKind = (typeof PARTY_KINDS)[number];
 
@@ -106,6 +117,13 @@ export const chatTextSchema = z
     .transform(normalizeNickname)
     .pipe(z.string().min(1).max(MAX_CHAT_CHARS));
 
+/** A word of the host's own for the drawing game: letters, spaces and hyphens. */
+export const drawWordSchema = z
+    .string()
+    .max(60)
+    .transform(normalizeNickname)
+    .pipe(z.string().regex(/^\p{L}[\p{L}\p{M} -]{0,28}\p{L}$/u));
+
 const seaCell = z
     .number()
     .int()
@@ -140,7 +158,7 @@ export const actionSchema = z.discriminatedUnion("type", [
     z
         .object({
             type: z.literal("card"),
-            do: z.enum(["play", "draw", "pass", "take", "challenge", "call", "catch", "next"]),
+            do: z.enum(["play", "draw", "pass", "take", "challenge", "call", "catch", "next", "swap", "sing", "close"]),
             card: z.number().int().min(0).max(255).optional(),
             color: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]).optional(),
             target: z.number().int().min(0).max(15).optional()
@@ -212,6 +230,86 @@ export const actionSchema = z.discriminatedUnion("type", [
             type: z.literal("dig"),
             cell: z.number().int().min(0).max(719),
             do: z.enum(["open", "mark", "chord"])
+        })
+        .strict(),
+    /** A five-letter guess; the game's rules hold the letters of its language. */
+    z
+        .object({
+            type: z.literal("guess"),
+            word: z
+                .string()
+                .max(16)
+                .transform((raw) => raw.trim().toLowerCase())
+                .pipe(z.string().regex(/^[a-z\u00f1]{5}$/))
+        })
+        .strict(),
+    /** Starts a player's own signal. */
+    z.object({ type: z.literal("arm") }).strict(),
+    /** A press at a signal: the screen's own time, or null for an early one. */
+    z
+        .object({
+            type: z.literal("tap"),
+            round: z.number().int().min(0).max(31),
+            ms: z.number().int().min(0).max(10_000).nullable()
+        })
+        .strict(),
+    /** The drawer takes one of the words offered. */
+    z.object({ type: z.literal("pick"), choice: z.number().int().min(0).max(3) }).strict(),
+    /** What the drawer adds to the canvas, or takes off it. */
+    z
+        .object({
+            type: z.literal("ink"),
+            turn: z.number().int().min(1).max(10_000),
+            change: inkSchema
+        })
+        .strict(),
+    /** The host's own words to draw. */
+    z
+        .object({ type: z.literal("words"), words: z.array(drawWordSchema).max(MAX_CUSTOM_WORDS) })
+        .strict(),
+    /** What a bingo player or its caller does. */
+    z
+        .object({
+            type: z.literal("bingo"),
+            do: z.enum(["cards", "begin", "mark", "claim", "pause", "resume"]),
+            /** How many cards to be dealt, afresh. */
+            count: z.number().int().min(1).max(MAX_CARDS).optional(),
+            /** The card claimed with. */
+            card: z
+                .number()
+                .int()
+                .min(0)
+                .max(MAX_CARDS - 1)
+                .optional(),
+            number: z.number().int().min(1).max(90).optional(),
+            /** Whose cards, on one shared device. */
+            seat: z
+                .number()
+                .int()
+                .min(0)
+                .max(MAX_BINGO_PLAYERS - 1)
+                .optional()
+        })
+        .strict(),
+    /** A dominoes turn, or dealing the next round. */
+    z
+        .object({
+            type: z.literal("domino"),
+            do: z.enum(["play", "draw", "pass", "next"]),
+            tile: z.number().int().min(0).max(27).optional(),
+            end: z.enum(["left", "right"]).optional()
+        })
+        .strict(),
+    /** A pool shot: only what the player did, never where the balls end. */
+    z
+        .object({
+            type: z.literal("pool"),
+            angle: z.number().int().min(0).max(359_999),
+            power: z.number().int().min(1).max(100),
+            side: z.number().int().min(-100).max(100),
+            follow: z.number().int().min(-100).max(100),
+            x: z.number().int().min(0).max(2000).optional(),
+            y: z.number().int().min(0).max(1000).optional()
         })
         .strict(),
     z.object({ type: z.literal("chat"), text: chatTextSchema }).strict(),
