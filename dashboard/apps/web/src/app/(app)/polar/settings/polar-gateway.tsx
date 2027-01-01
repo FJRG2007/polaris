@@ -192,7 +192,7 @@ function Formats({ bases, model, ollama }: { bases: GatewayBases; model: string;
     };
     return (
         <details className="min-w-0">
-            <summary className="cursor-pointer py-1 text-sm font-medium text-foreground pointer-coarse:py-3">
+            <summary className={cn(settingType.body, "cursor-pointer py-1 font-medium text-foreground pointer-coarse:py-3")}>
                 {t("gatewayApi.connect.formats")}
             </summary>
             <ul className="mt-2 flex min-w-0 flex-col gap-4">
