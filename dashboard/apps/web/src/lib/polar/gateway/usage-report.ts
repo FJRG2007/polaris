@@ -10,6 +10,7 @@
  * Server-only apart from `monthOf`/`nextMonthStart`.
  */
 
+import { isCapped } from "@/lib/polar/gateway/profiles";
 import { prisma } from "@polaris/db";
 import { monthStart } from "@/lib/polar/usage";
 
@@ -50,9 +51,11 @@ export interface KeyUsage {
     requests: number;
     cachedRequests: number;
     tokens: TokenCounts;
-    caps: { monthlyTokens: number | null; monthlyRequests: number | null } | null;
+    /** US dollars, over the calls whose model has a known price. */
+    costUsd: number;
+    caps: { monthlyTokens: number | null; monthlyRequests: number | null; monthlyUsd: number | null } | null;
     /** What is left under the ceilings this month; null without any. */
-    remaining: { tokens: number | null; requests: number | null } | null;
+    remaining: { tokens: number | null; requests: number | null; usd: number | null } | null;
 }
 
 export interface UsageReport {
@@ -62,9 +65,13 @@ export interface UsageReport {
     requests: number;
     cachedRequests: number;
     tokens: TokenCounts;
-    byProvider: { provider: string; requests: number; tokens: TokenCounts }[];
+    costUsd: number;
+    byProvider: { provider: string; requests: number; tokens: TokenCounts; costUsd: number }[];
     byKey: KeyUsage[];
 }
+
+/** Sums of many small prices, without the noise adding them leaves. */
+const money = (usd: number | null | undefined) => Math.round((usd ?? 0) * 1e6) / 1e6;
 
 export async function gatewayUsageReport(
     userId: string,
@@ -82,13 +89,13 @@ export async function gatewayUsageReport(
     const scoped = current.profileId ?? null;
     const where = { userId, surface: "api", createdAt: { gte: monthStart(now) }, ...(scoped ? { profileId: scoped } : {}) };
     const [totals, cached, providers, keys, cachedKeys] = await Promise.all([
-        prisma.polarUsage.aggregate({ where, _count: { _all: true }, _sum: { inputTokens: true, outputTokens: true } }),
+        prisma.polarUsage.aggregate({ where, _count: { _all: true }, _sum: { inputTokens: true, outputTokens: true, costUsd: true } }),
         prisma.polarUsage.count({ where: { ...where, cached: true } }),
         prisma.polarUsage.groupBy({
             by: ["provider"],
             where,
             _count: { _all: true },
-            _sum: { inputTokens: true, outputTokens: true },
+            _sum: { inputTokens: true, outputTokens: true, costUsd: true },
             orderBy: { _count: { provider: "desc" } },
             take: PROVIDERS_MOST
         }),
@@ -96,7 +103,7 @@ export async function gatewayUsageReport(
             by: ["apiKeyId", "urlTokenId"],
             where,
             _count: { _all: true },
-            _sum: { inputTokens: true, outputTokens: true },
+            _sum: { inputTokens: true, outputTokens: true, costUsd: true },
             orderBy: { _count: { apiKeyId: "desc" } },
             take: KEYS_MOST
         }),
@@ -118,12 +125,12 @@ export async function gatewayUsageReport(
             apiKeyId: current.apiKeyId,
             urlTokenId: current.urlTokenId,
             _count: { _all: 0 },
-            _sum: { inputTokens: 0, outputTokens: 0 }
+            _sum: { inputTokens: 0, outputTokens: 0, costUsd: 0 }
         } as (typeof keys)[number]);
     }
     const apiKeyIds = keyRows.flatMap((row) => (row.apiKeyId ? [row.apiKeyId] : []));
     const tokenIds = keyRows.flatMap((row) => (row.urlTokenId ? [row.urlTokenId] : []));
-    const profileSelect = { select: { id: true, name: true, monthlyTokens: true, monthlyRequests: true } } as const;
+    const profileSelect = { select: { id: true, name: true, monthlyTokens: true, monthlyRequests: true, monthlyUsd: true } } as const;
     const [apiKeys, bindings, tokens] = await Promise.all([
         apiKeyIds.length > 0
             ? prisma.apiKey.findMany({ where: { userId, id: { in: apiKeyIds } }, select: { id: true, name: true, prefix: true } })
@@ -149,7 +156,7 @@ export async function gatewayUsageReport(
     const profileIds = [
         ...new Set(
             [...bindings.map((row) => row.profile), ...tokens.map((row) => row.profile)].flatMap((profile) =>
-                profile && (profile.monthlyTokens !== null || profile.monthlyRequests !== null) ? [profile.id] : []
+                profile && isCapped(profile) ? [profile.id] : []
             )
         )
     ];
@@ -159,13 +166,13 @@ export async function gatewayUsageReport(
                   by: ["profileId"],
                   where: { userId, createdAt: where.createdAt, profileId: { in: profileIds } },
                   _count: { _all: true },
-                  _sum: { inputTokens: true, outputTokens: true }
+                  _sum: { inputTokens: true, outputTokens: true, costUsd: true }
               })
             : [];
     const spentBy = new Map(
         profileTotals.map((row) => [
             row.profileId,
-            { requests: row._count._all, tokens: (row._sum.inputTokens ?? 0) + (row._sum.outputTokens ?? 0) }
+            { requests: row._count._all, tokens: (row._sum.inputTokens ?? 0) + (row._sum.outputTokens ?? 0), usd: row._sum.costUsd ?? 0 }
         ])
     );
     const cachedBy = new Map(cachedKeys.map((row) => [`${row.apiKeyId}\u0000${row.urlTokenId}`, row._count._all]));
@@ -176,8 +183,8 @@ export async function gatewayUsageReport(
         const profile = token?.profile ?? (row.apiKeyId ? bindingById.get(row.apiKeyId) : null) ?? null;
         const tokensUsed = counts(row._sum.inputTokens, row._sum.outputTokens);
         const requests = row._count._all;
-        const capped = profile && (profile.monthlyTokens !== null || profile.monthlyRequests !== null);
-        const spent = (profile && spentBy.get(profile.id)) || { requests: 0, tokens: 0 };
+        const capped = profile && isCapped(profile);
+        const spent = (profile && spentBy.get(profile.id)) || { requests: 0, tokens: 0, usd: 0 };
         return {
             id: row.urlTokenId ?? row.apiKeyId ?? null,
             kind: row.urlTokenId ? "url_token" : row.apiKeyId ? "api_key" : "other",
@@ -188,11 +195,15 @@ export async function gatewayUsageReport(
             requests,
             cachedRequests: cachedBy.get(`${row.apiKeyId}\u0000${row.urlTokenId}`) ?? 0,
             tokens: tokensUsed,
-            caps: capped ? { monthlyTokens: profile.monthlyTokens, monthlyRequests: profile.monthlyRequests } : null,
+            costUsd: money(row._sum.costUsd),
+            caps: capped
+                ? { monthlyTokens: profile.monthlyTokens, monthlyRequests: profile.monthlyRequests, monthlyUsd: profile.monthlyUsd }
+                : null,
             remaining: capped
                 ? {
                       tokens: profile.monthlyTokens === null ? null : Math.max(0, profile.monthlyTokens - spent.tokens),
-                      requests: profile.monthlyRequests === null ? null : Math.max(0, profile.monthlyRequests - spent.requests)
+                      requests: profile.monthlyRequests === null ? null : Math.max(0, profile.monthlyRequests - spent.requests),
+                      usd: profile.monthlyUsd === null ? null : money(Math.max(0, profile.monthlyUsd - spent.usd))
                   }
                 : null
         };
@@ -204,10 +215,12 @@ export async function gatewayUsageReport(
         requests: totals._count._all,
         cachedRequests: cached,
         tokens: counts(totals._sum.inputTokens, totals._sum.outputTokens),
+        costUsd: money(totals._sum.costUsd),
         byProvider: providers.map((row) => ({
             provider: row.provider,
             requests: row._count._all,
-            tokens: counts(row._sum.inputTokens, row._sum.outputTokens)
+            tokens: counts(row._sum.inputTokens, row._sum.outputTokens),
+            costUsd: money(row._sum.costUsd)
         })),
         byKey
     };

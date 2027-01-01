@@ -189,7 +189,7 @@ export function StatusBars({
   useEffect(() => {
     const element = wrap.current;
     if (!element) return;
-    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    const observer = new ResizeObserver(([entry]) => entry && setWidth(entry.contentRect.width));
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
@@ -206,7 +206,8 @@ export function StatusBars({
 
   const measured = shown.filter((day) => day.date && getDayStatus(day) !== "none");
   const uptime = measured.length ? measured.reduce((sum, day) => sum + getDayUptime(day), 0) / measured.length : null;
-  const today = days.length ? getDayStatus(days[days.length - 1]) : "none";
+  const newest = days.at(-1);
+  const today = newest ? getDayStatus(newest) : "none";
   const now = current ?? today;
 
   const dateFormat = useMemo(() => new Intl.DateTimeFormat(locale, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }), [locale]);
@@ -392,7 +393,7 @@ export function StatusBars({
           >
             <div className={cn("pointer-events-auto pb-2.5", glide)} style={{ transform: `translate(${tipShift}%, -100%)` } as CSSProperties}>
               <div className={open ? "polaris-status-bars__tip" : "polaris-status-bars__tip polaris-status-bars__tip--leaving"}>
-                <div dir="auto" className="w-max max-w-64 rounded-lg border border-border bg-popover px-2.5 py-2 text-[12px] leading-4 text-popover-foreground shadow-lg">
+                <div dir="auto" className="w-max max-w-64 rounded-lg border border-border bg-elevated px-2.5 py-2 text-[12px] leading-4 text-foreground shadow-lg">
                   <div className="flex items-baseline justify-between gap-4">
                     <span className="font-medium">{tipDay.date ? formatDate(tipDay.date, dateFormat) : words.beforeTracking}</span>
                     {tipStatus !== "none" && (

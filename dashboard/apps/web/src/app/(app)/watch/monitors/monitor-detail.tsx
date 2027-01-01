@@ -20,7 +20,8 @@ import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ArrowLeft, Pause, Pencil, Play, RefreshCw, Trash2 } from "lucide-react";
 import { FAST_POLL_MS, POLL_MS, awaitingFirstRun } from "./monitors-view";
-import { HeartbeatBar, MonitorDot, monitorState, monitorTitle } from "./monitor-state";
+import { DeployedFacts, JobRuns } from "./monitor-facts";
+import { HeartbeatBar, MonitorDot, expectedLine, monitorState, monitorTitle } from "./monitor-state";
 import {
     checkMonitorNowAction,
     deleteMonitorAction,
@@ -33,9 +34,19 @@ import {
     CopyButton,
     SegmentedControl,
     Skeleton,
+    StatusBars,
     TimeSeriesChart,
     useToast
 } from "@polaris/ui";
+
+function Copyable({ value }: { value: string }) {
+    return (
+        <div className="flex min-w-0 items-center gap-2">
+            <code className="min-w-0 flex-1 break-all text-xs">{value}</code>
+            <CopyButton value={value} />
+        </div>
+    );
+}
 
 type Range = "24h" | "30d" | "90d";
 
@@ -137,6 +148,7 @@ export function MonitorDetail({ id }: { id: string }) {
                                 ? t("monitors.check.waiting")
                                 : t(`monitors.state.${state}`),
                             state === "down" ? cause(monitor.lastError) : null,
+                            state === "down" ? null : expectedLine(monitor, t, when),
                             monitor.lastCheckedAt ? when(monitor.lastCheckedAt) : null,
                             ...monitor.tags
                         ]
@@ -193,21 +205,38 @@ export function MonitorDetail({ id }: { id: string }) {
             <HeartbeatBar beats={monitor.beats} />
             <MonitorDayBars monitor={monitor} history={history} title={title} cause={cause} />
 
+            {monitor.deployed ? (
+                <DeployedFacts monitor={monitor} deployed={monitor.deployed} />
+            ) : null}
+
             {pushUrl ? (
                 <div className="space-y-2 rounded-lg border border-border bg-card p-4">
                     <p className="text-sm font-medium">{t("monitors.detail.pushTitle")}</p>
-                    <div className="flex min-w-0 items-center gap-2">
-                        <code className="min-w-0 flex-1 break-all text-xs">{pushUrl}</code>
-                        <CopyButton value={pushUrl} />
-                    </div>
+                    <Copyable value={pushUrl} />
                     <p className="text-xs text-muted-foreground">{t("monitors.detail.pushHint")}</p>
                     <p className="text-xs text-muted-foreground">{t("monitors.detail.pushExample")}</p>
-                    <code className="block break-all text-xs">{`&& curl -fsS ${pushUrl}`}</code>
+                    <Copyable value={`&& curl -fsS ${pushUrl}`} />
                     <p className="text-xs text-muted-foreground">
-                        {monitor.lastBeatAt
-                            ? t("monitors.detail.lastBeat", { at: when(monitor.lastBeatAt) })
-                            : t("monitors.detail.noBeat")}
+                        {t("monitors.detail.pushTimed")}
                     </p>
+                    <Copyable
+                        value={`curl -fsS "${pushUrl}?status=start"; your-job && curl -fsS ${pushUrl} || curl -fsS "${pushUrl}?status=down"`}
+                    />
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                        <span>
+                            {monitor.lastBeatAt
+                                ? t("monitors.detail.lastBeat", { at: when(monitor.lastBeatAt) })
+                                : t("monitors.detail.noBeat")}
+                        </span>
+                        {monitor.cron ? (
+                            <span>
+                                {t("monitors.detail.schedule", {
+                                    cron: monitor.cron,
+                                    zone: monitor.timeZone
+                                })}
+                            </span>
+                        ) : null}
+                    </div>
                 </div>
             ) : null}
 
@@ -272,6 +301,10 @@ export function MonitorDetail({ id }: { id: string }) {
                             )}
                         </div>
                     )}
+
+                    {monitor.kind === "push" ? (
+                        <JobRuns runs={history.checkins} when={when} />
+                    ) : null}
 
                     <div className="rounded-lg border border-border bg-card">
                         <p className="border-b border-border px-4 py-2.5 text-sm font-medium">

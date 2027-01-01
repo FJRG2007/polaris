@@ -90,6 +90,11 @@ de red de Router.
 </picture>
 
 <picture>
+  <source media="(prefers-color-scheme: light)" srcset="../assets/media/router-filter-light-es-desktop.webp">
+  <img src="../assets/media/router-filter-dark-es-desktop.webp" alt="Router: el filtro de red">
+</picture>
+
+<picture>
   <source media="(prefers-color-scheme: light)" srcset="../assets/media/router-light-es-desktop.webp">
   <img src="../assets/media/router-dark-es-desktop.webp" alt="Router">
 </picture>

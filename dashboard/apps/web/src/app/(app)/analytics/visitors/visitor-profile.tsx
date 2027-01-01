@@ -16,7 +16,10 @@ import type { AnalyticsScope } from "../site-catalog";
 import { useCallback, useEffect, useState } from "react";
 import { RelativeTime } from "@/components/relative-time";
 import { ArrowLeft, Download, Plus, Trash2 } from "lucide-react";
+import { issueHref } from "../../telemetry/paths";
+import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import type { VisitorError } from "@/lib/analytics-visitor-errors";
 import type { VisitorProfile } from "@/lib/analytics-visitor-reads";
 import {
     editVisitorTraitsAction,
@@ -26,6 +29,7 @@ import {
 } from "./actions";
 import type { MergeEntry } from "@/lib/analytics-visitor-merge";
 import { ClientMark } from "../client-mark";
+import { money } from "../analytics-format";
 import { visitorName } from "./visitor-name";
 import {
     Button,
@@ -41,6 +45,7 @@ import {
 
 /** Profiles opened this session, so going back to one draws it before it is read again. */
 const kept = new Map<string, VisitorProfile>();
+const keptErrors = new Map<string, readonly VisitorError[] | null>();
 
 type Trait = string | number | boolean;
 
@@ -66,6 +71,7 @@ export function VisitorProfileView({
     const t = useTranslations("analytics");
     const key = `${scope}:${siteId}:${visitorId}`;
     const [profile, setProfile] = useState<VisitorProfile | null>(() => kept.get(key) ?? null);
+    const [errors, setErrors] = useState(() => keptErrors.get(key) ?? null);
     const [canEdit, setCanEdit] = useState(false);
     const [canExport, setCanExport] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -77,7 +83,9 @@ export function VisitorProfileView({
             if (!live) return;
             if (result.data) {
                 kept.set(key, result.data);
+                keptErrors.set(key, result.errors ?? null);
                 setProfile(result.data);
+                setErrors(result.errors ?? null);
                 setCanEdit(result.canEdit === true);
                 setCanExport(result.canExport === true);
                 setError(null);
@@ -197,6 +205,7 @@ export function VisitorProfileView({
                         onUndone={load}
                     />
                     <SessionsCard profile={profile} site={site} />
+                    {errors ? <ErrorsCard errors={errors} /> : null}
                     <ActivityCard profile={profile} />
                 </>
             )}
@@ -206,7 +215,11 @@ export function VisitorProfileView({
 
 function Facts({ profile }: { profile: VisitorProfile | null }) {
     const t = useTranslations("analytics");
+    const { numberLocale } = useDisplayFormat();
     if (!profile) return <Skeleton className="h-16 w-full" />;
+    const spent = profile.spent
+        .map((row) => money(numberLocale, row.total, row.currency))
+        .join(", ");
     const facts: { label: string; value: React.ReactNode }[] = [
         { label: t("visitors.firstSeen"), value: <RelativeTime iso={profile.firstSeen} /> },
         { label: t("visitors.lastSeen"), value: <RelativeTime iso={profile.lastSeen} /> },
@@ -219,7 +232,10 @@ function Facts({ profile }: { profile: VisitorProfile | null }) {
             ) : (
                 t("sessions.unknown")
             )
-        }
+        },
+        ...(spent
+            ? [{ label: t("visitors.spent"), value: <span title={spent}>{spent}</span> }]
+            : [])
     ];
     return (
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-3 lg:grid-cols-5">
@@ -290,7 +306,7 @@ function TraitsCard({
             <CardHeader>
                 <CardTitle className="text-sm">{t("visitors.traits")}</CardTitle>
             </CardHeader>
-            <CardBody className="flex flex-col gap-3 pt-0">
+            <CardBody className="flex flex-col gap-3">
                 {!profile ? (
                     <Skeleton className="h-24 w-full" />
                 ) : entries.length === 0 ? (
@@ -378,7 +394,7 @@ function DevicesCard({ profile }: { profile: VisitorProfile | null }) {
             <CardHeader>
                 <CardTitle className="text-sm">{t("visitors.devices")}</CardTitle>
             </CardHeader>
-            <CardBody className="pt-0">
+            <CardBody>
                 {!profile ? (
                     <Skeleton className="h-24 w-full" />
                 ) : profile.devices.length === 0 ? (
@@ -433,7 +449,7 @@ function SessionsCard({ profile, site }: { profile: VisitorProfile | null; site:
             <CardHeader>
                 <CardTitle className="text-sm">{t("visitors.sessions")}</CardTitle>
             </CardHeader>
-            <CardBody className="pt-0">
+            <CardBody>
                 {!profile ? (
                     <Skeleton className="h-32 w-full" />
                 ) : profile.sessions.length === 0 ? (
@@ -488,6 +504,48 @@ function SessionsCard({ profile, site }: { profile: VisitorProfile | null; site:
     );
 }
 
+/** The errors that happened to them, each opening its report. */
+function ErrorsCard({ errors }: { errors: readonly VisitorError[] }) {
+    const t = useTranslations("analytics");
+    return (
+        <Card className="min-w-0">
+            <CardHeader>
+                <CardTitle className="text-sm">{t("visitors.errors")}</CardTitle>
+            </CardHeader>
+            <CardBody>
+                {errors.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">{t("visitors.noErrors")}</p>
+                ) : (
+                    <ul className="flex flex-col divide-y divide-border">
+                        {errors.map((error) => (
+                            <li
+                                key={error.id}
+                                className="flex min-w-0 items-center gap-3 py-1.5 text-sm"
+                            >
+                                <span className="w-28 shrink-0 text-xs text-muted-foreground">
+                                    <RelativeTime iso={error.at} />
+                                </span>
+                                <Link
+                                    href={issueHref(error.projectId, error.id)}
+                                    className="min-w-0 flex-1 truncate underline-offset-4 hover:underline"
+                                    title={error.title}
+                                >
+                                    {error.title}
+                                </Link>
+                                {error.status === "resolved" ? (
+                                    <span className="shrink-0 text-xs text-muted-foreground">
+                                        {t("visitors.fixed")}
+                                    </span>
+                                ) : null}
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </CardBody>
+        </Card>
+    );
+}
+
 function ActivityCard({ profile }: { profile: VisitorProfile | null }) {
     const t = useTranslations("analytics");
     return (
@@ -495,7 +553,7 @@ function ActivityCard({ profile }: { profile: VisitorProfile | null }) {
             <CardHeader>
                 <CardTitle className="text-sm">{t("visitors.events")}</CardTitle>
             </CardHeader>
-            <CardBody className="pt-0">
+            <CardBody>
                 {!profile ? (
                     <Skeleton className="h-32 w-full" />
                 ) : profile.events.length === 0 ? (
@@ -584,7 +642,7 @@ function MergesCard({
             <CardHeader>
                 <CardTitle className="text-sm">{t("visitors.merged")}</CardTitle>
             </CardHeader>
-            <CardBody className="pt-0">
+            <CardBody>
                 <ul className="flex flex-col divide-y divide-border">
                     {merges.map((entry) => (
                         <li

@@ -795,6 +795,7 @@ export async function runAction(
                         body: action.message,
                         href: automationsHref(context.project.id),
                         shelf: { orgId: context.project.orgId },
+                        projectId: context.project.id,
                         metadata: { automationId: context.automation.id }
                     });
                 }
@@ -915,6 +916,7 @@ async function executeRun(runId: string, manualActorId: string | null): Promise<
                           : t("automations.failedBody"),
                 href: automationsHref(project.id),
                 shelf: { orgId: project.orgId },
+                projectId: project.id,
                 actionRequired: true,
                 metadata: { automationId: automation.id, runId }
             }).catch(() => undefined);

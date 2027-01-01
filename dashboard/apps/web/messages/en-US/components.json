@@ -1976,6 +1976,10 @@
             "routerWifi": {
                 "title": "Confirm it is you",
                 "description": "This shows or shares a Wi-Fi password, so it needs a fresh proof. It holds for up to two minutes."
+            },
+            "secondPerson": {
+                "title": "Confirm it is you",
+                "description": "You are approving another administrator's change, so it needs a fresh proof. It holds for up to two minutes."
             }
         },
         "usePasskey": "Use passkey",
@@ -2017,6 +2021,24 @@
         }
     },
     "logViewer": {
+        "surrounding": "Show the lines around each match",
+        "timeline": "Lines over time",
+        "timelineBar": "{count, plural, one {# line} other {# lines}}, {errors, plural, one {# error} other {# errors}}",
+        "fields": "Fields",
+        "noFields": "No fields in the lines shown.",
+        "removeFilter": "Remove filter {filter}",
+        "saved": {
+            "title": "Saved searches",
+            "none": "No saved searches yet.",
+            "name": "Name for this search",
+            "nothing": "Filter the log to save it",
+            "save": "Save",
+            "delete": "Delete {name}",
+            "full": "You already have {count, number} saved searches. Delete one first.",
+            "failed": "The saved searches could not be updated. Try again."
+        },
+        "askPolar": "Ask Polar about this log",
+        "polarQuestion": "What is going on in this log, and is anything wrong?",
         "search": "Search logs",
         "copied": "Copied",
         "copyAll": "Copy all",
@@ -2396,12 +2418,14 @@
         "events": {
             "succeeded": "Deploy succeeded",
             "failed": "Deploy failed",
-            "started": "Deploy started"
+            "started": "Deploy started",
+            "domainDown": "Address down",
+            "domainUp": "Address back up"
         },
         "sending": "Sending...",
         "delivered": "Delivered. Check the endpoint.",
         "none": "No endpoints. Deploys are still reported in the bell and by the account's own notification rules.",
-        "everyEvent": "Every deploy event",
+        "everyEvent": "Every event",
         "lastSent": "last sent {when}",
         "enable": "Enable {name}",
         "testNamed": "Send a test to {name}",
@@ -2417,9 +2441,17 @@
         "url": "Endpoint URL",
         "urlHint": "Stored encrypted and never shown again. Only a masked form appears in the list.",
         "eventsLabel": "Events",
-        "noneMeansAll": "Choosing none means every deploy event.",
+        "noneMeansAll": "Choosing none means every event.",
         "addTitle": "New webhook endpoint",
-        "addDescription": "Where to send this project's events."
+        "addDescription": "Where to send this project's events.",
+        "log": "Delivery log",
+        "logNamed": "Deliveries to {name}",
+        "secret": "New signing secret",
+        "secretNamed": "New signing secret for {name}",
+        "secretBody": "Requests to {name} are signed with the new secret straight away, and any earlier one stops matching.",
+        "secretMake": "Make new secret",
+        "signedHint": "Signed, so your program can tell it came from here. If it is down, Polaris tries again for hours.",
+        "switchedOff": "Switched off after five failed deliveries in a row. Fix the endpoint, then switch it back on."
     },
     "delivery": {
         "noSmsSender": "No working SMS sender is configured.",
@@ -2453,7 +2485,8 @@
         "outsideSchedule": "Held back: outside the hours you set for it.",
         "recordedQuietly": "Recorded without a sound or badge: it is muted or outside its hours.",
         "folded": "Folded into the same alert already on the bell; sent nowhere else.",
-        "heldBurst": "Held back: too many of these at once, so they are counted on one alert."
+        "heldBurst": "Held back: too many of these at once, so they are counted on one alert.",
+        "otherProject": "This destination is kept to other projects."
     },
     "runtimeLogs": {
         "live": "Live",

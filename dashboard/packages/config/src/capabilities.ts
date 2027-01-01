@@ -44,6 +44,10 @@ export interface HostdCapabilityReport {
     /** Whether the daemon writes a service's files and mounts them. Absent on a
      *  daemon that predates it, which refuses a service that has any. */
     readonly serviceFiles?: boolean;
+    /** Whether the daemon keeps a container's filesystem read-only and says which
+     *  user an image runs as. Absent on a daemon that predates it, where a service
+     *  that asks for either is not started. */
+    readonly hardening?: boolean;
     /** Whether the daemon lets Polaris's own Matter bridge image run on the
      *  host's network. Absent on a daemon that predates it, where the bridge
      *  stays on an isolated network. */
@@ -75,6 +79,7 @@ export interface Capabilities {
     /** The daemon can build without its cache. */
     readonly buildNoCache: boolean;
     readonly serviceFiles: boolean;
+    readonly hardening: boolean;
     readonly hostNetwork: boolean;
     readonly kubernetes: boolean;
     readonly systemd: boolean;
@@ -97,6 +102,7 @@ export const LIMITED_CAPABILITIES: Capabilities = {
     buildOptions: false,
     buildNoCache: false,
     serviceFiles: false,
+    hardening: false,
     hostNetwork: false,
     kubernetes: false,
     systemd: false,
@@ -136,6 +142,7 @@ export function deriveCapabilities(
         buildOptions: reported.buildOptions ?? false,
         buildNoCache: reported.buildNoCache ?? false,
         serviceFiles: reported.serviceFiles ?? false,
+        hardening: reported.hardening ?? false,
         hostNetwork: reported.hostNetwork ?? false,
         kubernetes: reported.kubernetes,
         systemd: reported.systemd,

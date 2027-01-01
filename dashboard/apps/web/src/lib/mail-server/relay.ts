@@ -18,6 +18,7 @@ import { call } from "./stalwart";
 import { reached } from "./steps";
 import * as core from "@polaris/core";
 import { endpointFor } from "./transport";
+import { applySettings } from "./engine-settings";
 import { recordAudit } from "@/lib/audit-service";
 import { prisma, type MailServer } from "@polaris/db";
 import { adminCredentials, MailServerAccessError, seal, unseal } from "./access";
@@ -94,6 +95,7 @@ export async function setRelay(actorId: string, server: MailServer, input: core.
             where: { id: server.id },
             data: { relay: "", relaySecret: null, relaySecretNonce: null, relaySecretKeyId: null }
         });
+        await applySettings(endpoint, credentials);
         await recordAudit({ actorId, action: "mailserver.relay.clear", targetType: "mail-server", targetId: server.id, orgId: server.orgId ?? undefined });
         return;
     }
@@ -116,6 +118,7 @@ export async function setRelay(actorId: string, server: MailServer, input: core.
         "relay"
     );
     core.assertApplied(await call(endpoint, credentials, [core.outboundRouteCall(core.RELAY_ROUTE_NAME)]), "strategy", "singleton");
+    await applySettings(endpoint, credentials);
 
     const sealed = typed ? seal(typed) : null;
     await prisma.mailServer.update({

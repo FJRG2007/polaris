@@ -7,6 +7,7 @@
 
 import { readPoll } from "@/lib/poll-fetch";
 import type * as firewallActionsModule from "@/app/(app)/firewall/actions";
+import type * as requestActionsModule from "@/app/(app)/firewall/request-actions";
 
 type Answer<F extends (...args: never[]) => Promise<unknown>> = Awaited<ReturnType<F>>;
 
@@ -14,6 +15,16 @@ export const addressActivity = (ip: string, hours: number, signal?: AbortSignal)
     readPoll<Answer<typeof firewallActionsModule.getWafAddressActivityAction>>(
         "/api/firewall/address-activity",
         { ip, hours: String(hours) },
+        signal
+    );
+
+export const edgeRequests = (
+    { hours, cursor, ...query }: requestActionsModule.RequestLogQuery,
+    signal?: AbortSignal
+) =>
+    readPoll<Answer<typeof requestActionsModule.getEdgeRequestsAction>>(
+        "/api/firewall/requests",
+        { ...query, hours: String(hours), ...(cursor ? { cursor } : {}) },
         signal
     );
 

@@ -15,6 +15,7 @@
 
 import { recordRejection } from "@/lib/analytics-rejections";
 import { z } from "zod";
+import { liveSurveys } from "@/lib/analytics-surveys";
 import { NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { asksNotToTrack, readTrackerOptions, scriptOptions, withoutSearch } from "@/lib/analytics-tracker-options";
@@ -61,7 +62,10 @@ export async function GET(request: Request): Promise<NextResponse> {
     if (!ip || !(await rateLimit(`analytics-options:${ip}`, LIMIT, WINDOW_MS)).ok) return NextResponse.json({}, { headers });
     const site = await getAnalyticsSiteByKey(key.data);
     if (!site || !site.trackerEnabled) return NextResponse.json({}, { headers });
-    return NextResponse.json(scriptOptions(await readTrackerOptions(site.id)), { headers });
+    const [options, surveys] = await Promise.all([readTrackerOptions(site.id), liveSurveys(site.id)]);
+    const told = scriptOptions(options);
+    if (surveys.length) told["data-surveys"] = surveys;
+    return NextResponse.json(told, { headers });
 }
 
 export async function POST(request: Request): Promise<NextResponse> {

@@ -85,6 +85,61 @@ function summarize(error: string | null): string {
     return first.length > 300 ? `${first.slice(0, 297)}...` : first;
 }
 
+/** What a program reading a project's endpoint is told a deploy is about. */
+function webhookData(
+    deploymentId: string,
+    deployable: Deployable,
+    deployment: {
+        deployableType: string;
+        deployableId: string;
+        commitSha: string | null;
+        trigger: string | null;
+    }
+): Record<string, unknown> {
+    return {
+        deploymentId,
+        service: {
+            id: deployment.deployableId,
+            kind: deployment.deployableType,
+            name: deployable.label
+        },
+        commit: deployment.commitSha,
+        trigger: deployment.trigger
+    };
+}
+
+/**
+ * Tell a project's endpoints that a deploy began. Only them: nobody's bell needs
+ * a deploy that has not gone anywhere yet. Never throws.
+ */
+export async function notifyDeployStarted(deploymentId: string): Promise<void> {
+    try {
+        const deployment = await prisma.deployment.findUnique({
+            where: { id: deploymentId },
+            select: { deployableType: true, deployableId: true, commitSha: true, trigger: true }
+        });
+        if (!deployment) return;
+        const deployable = await describeDeployable(
+            deployment.deployableType,
+            deployment.deployableId
+        );
+        if (!deployable) return;
+        await dispatchProjectWebhooks({
+            projectId: deployable.projectId,
+            event: "deploy.started",
+            // i18n-ignore: sent to the project's webhook, which has no reader language
+            title: `Deploying ${deployable.label}`,
+            body: null,
+            url: deployable.href,
+            level: "info",
+            data: webhookData(deploymentId, deployable, deployment),
+            key: `deploy.started:${deploymentId}`
+        });
+    } catch (error) {
+        console.error("polaris: could not report a deploy's start:", error);
+    }
+}
+
 /**
  * Raise the alert for a finished deploy. Never throws: it runs inside the
  * deploy's own completion path, and a deploy that already failed must not also
@@ -146,6 +201,7 @@ export async function notifyDeployFinished(input: {
                 body,
                 href: deployable.href,
                 shelf: { orgId: deployable.orgId },
+                projectId: deployable.projectId,
                 actionRequired: !input.ok,
                 metadata: {
                     deploymentId: input.deploymentId,
@@ -186,7 +242,9 @@ export async function notifyDeployFinished(input: {
             title,
             body,
             url: deployable.href,
-            level: input.ok ? "success" : "danger"
+            level: input.ok ? "success" : "danger",
+            data: webhookData(input.deploymentId, deployable, deployment),
+            key: `${event}:${input.deploymentId}`
         });
 
         // The project's automations that follow deploys. Not for a deploy one of

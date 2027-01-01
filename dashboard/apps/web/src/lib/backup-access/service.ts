@@ -19,8 +19,6 @@
 import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { connect, isIP } from "node:net";
-import { execCommand } from "@polaris/ssh";
-import { borrowSsh } from "@/lib/connection-pool";
 import { getHostConnection } from "@/lib/host-service";
 import { getPorts } from "@/lib/deploy/runtime";
 import { RemoteRouter } from "@/lib/deploy/router-remote";
@@ -128,7 +126,8 @@ import {
     type InboundPath,
     type InboundReach
 } from "./inbound";
-import { combineVerdicts, outsideScript, readOutside, type OutsideAnswer } from "./outside-check";
+import { combineVerdicts, type OutsideAnswer } from "./outside-check";
+import { outsideMachine, portFrom } from "@/lib/outside-probe";
 import { CLOUDFLARED_IMAGE } from "@/lib/tunnel-images";
 import { BACKUP_TUNNEL_PROJECT } from "@/lib/polaris-parts";
 import { quietHour } from "@/lib/update-changelog";
@@ -146,8 +145,6 @@ const EDGE_ORIGIN = `https://${EDGE_HOST}:443`;
 /** Where a tunnel connector dials: what the tunnel path adds before the edge. */
 const TUNNEL_EDGE = { host: "region1.v2.argotunnel.com", port: 7844 };
 const CONNECT_TIMEOUT_MS = 3_000;
-/** How long the cloud server is given to answer the SSH handshake. */
-const OUTSIDE_READY_MS = 8_000;
 /** The relay server's own hostnames kept out of the routes to the house. */
 const MAX_SERVED_NAMES = 2_000;
 
@@ -1340,35 +1337,6 @@ type Measured = Omit<Probe, "checkedAt" | "problem" | "detail" | "conflicts" | "
 };
 
 /**
- * The cloud server that checks from outside: the relay's own when the relay path
- * is chosen, else the first active machine enrolled as a VPS or cloud server. A
- * machine whose address is the house's own is not outside.
- */
-async function outsideMachine(relayTargetId: string | null, homeAddress: string) {
-    const preferred = relayTargetId
-        ? await prisma.deployTarget.findFirst({
-              where: { id: relayTargetId, owner: { isAdmin: true } },
-              select: { hostId: true }
-          })
-        : null;
-    const hosts = await prisma.host.findMany({
-        where: {
-            status: "active",
-            owner: { isAdmin: true },
-            OR: [
-                { environment: { in: ["vps", "cloud"] } },
-                ...(preferred?.hostId ? [{ id: preferred.hostId }] : [])
-            ]
-        },
-        select: { id: true, name: true, ownerId: true, address: true },
-        orderBy: { createdAt: "asc" },
-        take: 20
-    });
-    const outside = hosts.filter((host) => host.address !== homeAddress);
-    return outside.find((host) => host.id === preferred?.hostId) ?? outside[0] ?? null;
-}
-
-/**
  * Ask a cloud server whether 443 on the house's address opens. Null when there
  * is none, or it could not be asked or did not say: the inside check stands then.
  */
@@ -1378,30 +1346,14 @@ async function checkFromOutside(
 ): Promise<{ answer: OutsideAnswer; from: string } | null> {
     if (!address || isIP(address) === 0) return null;
     try {
-        const host = await outsideMachine(relayTargetId, address);
-        if (!host) return null;
-        const connection = await getHostConnection(host.id, host.ownerId);
-        const lease = await borrowSsh("exec", host.id, {
-            host: connection.address,
-            port: connection.port,
-            username: connection.username,
-            auth: connection.auth,
-            // Pinned like every other probe: an empty list refuses rather than trusts.
-            pinnedHostKey: connection.hostKey ?? [],
-            readyTimeoutMs: OUTSIDE_READY_MS
-        });
-        let output = "";
-        try {
-            await execCommand(lease.client, "sh -s", {
-                input: outsideScript(address),
-                onStdout: (chunk) => {
-                    output += chunk.toString("utf8");
-                }
-            });
-        } finally {
-            lease.release();
-        }
-        const answer = readOutside(output);
+        const relay = relayTargetId
+            ? await prisma.deployTarget.findFirst({
+                  where: { id: relayTargetId, owner: { isAdmin: true } },
+                  select: { hostId: true }
+              })
+            : null;
+        const host = await outsideMachine([address], relay?.hostId ?? null);
+        const answer = host && (await portFrom(host, address));
         return answer ? { answer, from: host.name } : null;
     } catch (caught) {
         console.warn(`polaris: backup access could not check from outside: ${message(caught)}`);

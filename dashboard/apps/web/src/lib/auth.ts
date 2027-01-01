@@ -69,6 +69,8 @@ const requestAuth = createRequestAuth({
     // proof. Lazily imported: it reaches the database.
     credentialGuard: async (request, run) =>
         (await import("./captcha/guard")).guardCredentialRequest(request, run),
+    onSsoSignedIn: async (input) =>
+        (await import("./sso-groups")).applySsoGroups(input),
     // Lazily imported for the same reason as the domain modules: the mail service
     // reaches the database and pulls in an SMTP client, and this module is loaded
     // by everything. Resolved per send, so nominating a channel takes effect
