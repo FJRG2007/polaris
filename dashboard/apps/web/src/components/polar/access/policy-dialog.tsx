@@ -17,7 +17,8 @@ import {
     DialogHeader,
     DialogTitle,
     Input,
-    Select
+    Select,
+    Textarea
 } from "@polaris/ui";
 
 type Chosen = Map<string, string[] | null>;
@@ -45,6 +46,7 @@ export function PolicyDialog({
     const [features, setFeatures] = useState(start.features);
     const [agents, setAgents] = useState(start.agents);
     const [maxEffort, setMaxEffort] = useState(start.maxEffort);
+    const [sites, setSites] = useState((start.blockedSites ?? []).join("\n"));
     const [query, setQuery] = useState("");
     const [open, setOpen] = useState<string | null>(null);
     const [typed, setTyped] = useState("");
@@ -80,11 +82,24 @@ export function PolicyDialog({
         await onSave(policy);
         setBusy(false);
     };
+    // One per line; a pasted address keeps only its host.
+    const blockedSites = [
+        ...new Set(
+            sites
+                .split(/[\s,]+/)
+                .map((entry) =>
+                    entry.replace(/^[a-z]+:\/\//i, "").replace(/[/?#].*$/, "").toLowerCase()
+                )
+                .filter(Boolean)
+                .map((entry) => entry.slice(0, 260))
+        )
+    ].slice(0, 500);
     const draft: Policy = {
         providers: chosen ? [...chosen].map(([provider, models]) => ({ provider, models })) : null,
         features,
         agents,
-        maxEffort
+        maxEffort,
+        ...(blockedSites.length > 0 ? { blockedSites } : {})
     };
 
     return (
@@ -249,6 +264,18 @@ export function PolicyDialog({
                             : null}
                     </section>
 
+                    <section className="flex flex-col gap-2">
+                        <Label id="blocked-sites-label">{t("access.blockedSites")}</Label>
+                        <Textarea
+                            aria-labelledby="blocked-sites-label"
+                            rows={3}
+                            value={sites}
+                            placeholder="example.com"
+                            onChange={(event) => setSites(event.target.value)}
+                        />
+                        <p className="text-xs text-muted-foreground">{t("access.blockedSitesHint")}</p>
+                    </section>
+
                     <details>
                         <summary className="cursor-pointer text-sm text-muted-foreground">{t("access.advanced")}</summary>
                         <div className="mt-2 flex flex-col gap-2">
@@ -288,8 +315,8 @@ export function PolicyDialog({
     );
 }
 
-function Label({ children }: { children: string }) {
-    return <h4 className="text-sm font-medium text-foreground">{children}</h4>;
+function Label({ id, children }: { id?: string; children: string }) {
+    return <h4 id={id} className="text-sm font-medium text-foreground">{children}</h4>;
 }
 
 function Option({ label, checked, onChange }: { label: string; checked: boolean; onChange: (on: boolean) => void }) {

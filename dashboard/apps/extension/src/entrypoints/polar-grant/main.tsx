@@ -20,7 +20,7 @@ import { ACCOUNT_LOCALE, currentLocale } from "@/lib/locale-store";
 // Polaris's own tooltip for every title, never the browser's box (styled in popup/style.css).
 listenForTitles(document, { className: "polaris-tooltip" });
 
-type Grant = "once" | "always" | "deny";
+type Grant = "once" | "always" | "never" | "deny";
 
 /** Where Firefox grants a site: inside the click. Chromium already holds it. */
 async function mayOpen(site: string): Promise<boolean> {
@@ -113,7 +113,7 @@ function Ask({
 
     const decide = async (grant: Grant) => {
         setBusy(true);
-        if (grant !== "deny" && !(await mayOpen(site))) grant = "deny";
+        if ((grant === "once" || grant === "always") && !(await mayOpen(site))) grant = "deny";
         await reply(id, grant);
     };
 
@@ -177,6 +177,11 @@ function Ask({
                 >
                     {t("polar.browserDeny")}
                 </button>
+                {signIn ? null : (
+                    <button className="ghost" disabled={busy} onClick={() => void decide("never")}>
+                        {t("polar.browserNever")}
+                    </button>
+                )}
             </div>
         </main>
     );

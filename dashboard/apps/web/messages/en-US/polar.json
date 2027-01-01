@@ -1011,7 +1011,9 @@
             "forget": "Forget",
             "forgetLabel": "Stop letting Polar use {site}",
             "forgetFailed": "Could not reach your browser. Try again.",
-            "signsIn": "Signs in"
+            "signsIn": "Signs in",
+            "never": "Never",
+            "organization": "Blocked by your organization: {sites}"
         },
         "showPages": "Show settings pages",
         "connectorCatalog": {
@@ -7034,7 +7036,9 @@
             "refused": "You cannot change these rules.",
             "invalid": "Check the values and try again.",
             "failed": "That did not work. Try again."
-        }
+        },
+        "blockedSites": "Blocked sites",
+        "blockedSitesHint": "Polar never uses these in a browser, subdomains included. One per line."
     },
     "company": {
         "modelNotAllowed": "Your organization does not allow that model. Another one you can use answered.",

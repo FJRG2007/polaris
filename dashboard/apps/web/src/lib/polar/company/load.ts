@@ -71,3 +71,8 @@ export async function companyPolicyFor(userId: string): Promise<rules.Policy> {
     const member = await membershipOf(userId);
     return policyFrom(await db.polarAccessPolicy.findMany({ where: { OR: addressedTo(member) }, take: 1000 }));
 }
+
+/** The sites this person's company rules keep Polar's browser off. */
+export async function blockedSitesFor(userId: string): Promise<string[]> {
+    return (await companyPolicyFor(userId)).blockedSites ?? [];
+}

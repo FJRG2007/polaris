@@ -18,6 +18,10 @@ interface SitesView {
     sites: string[];
     /** Sites Polar may sign in to with the vault without asking. */
     signIns?: string[];
+    /** Sites that browser was told never to use. */
+    never?: string[];
+    /** Sites the company rules block, which nobody here can withdraw. */
+    organization?: string[];
 }
 
 export function PolarBrowserSites() {
@@ -46,7 +50,8 @@ export function PolarBrowserSites() {
         setView({
             ...view,
             sites: view.sites.filter((entry) => entry !== site),
-            signIns: view.signIns?.filter((entry) => entry !== site)
+            signIns: view.signIns?.filter((entry) => entry !== site),
+            never: view.never?.filter((entry) => entry !== site)
         });
         const response = await fetch("/api/polar/browser-sites", {
             method: "DELETE",
@@ -63,7 +68,9 @@ export function PolarBrowserSites() {
     }
 
     const signIns = view?.signIns ?? [];
-    const listed = view ? [...new Set([...view.sites, ...signIns])] : [];
+    const never = view?.never ?? [];
+    const organization = view?.organization ?? [];
+    const listed = view ? [...new Set([...view.sites, ...signIns, ...never])] : [];
 
     return (
         <Card>
@@ -96,6 +103,9 @@ export function PolarBrowserSites() {
                                 >
                                     {site}
                                 </p>
+                                {never.includes(site) ? (
+                                    <Badge variant="neutral">{t("settings.browserSites.never")}</Badge>
+                                ) : null}
                                 {signIns.includes(site) ? (
                                     <Badge variant="neutral">
                                         {t("settings.browserSites.signsIn")}
@@ -115,6 +125,13 @@ export function PolarBrowserSites() {
                         ))}
                     </ul>
                 )}
+                {organization.length > 0 ? (
+                    <p className={cn(settingType.body, "break-words text-muted-foreground")}>
+                        {t("settings.browserSites.organization", {
+                            sites: organization.join(", ")
+                        })}
+                    </p>
+                ) : null}
             </CardBody>
         </Card>
     );

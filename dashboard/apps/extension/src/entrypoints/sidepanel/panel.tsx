@@ -16,6 +16,7 @@ import { originsOf } from "../popup/polar-row";
 import * as polar from "@/lib/polar-panel";
 import * as offline from "@/lib/polar-offline";
 import { DraftOffer, OfflineView } from "./offline";
+import * as picker from "../../../../web/src/lib/agents/preview-picker";
 import { askBackground } from "@/lib/messages";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -147,27 +148,37 @@ interface Front {
 
 const NO_FRONT: Front = { tabId: null, site: null, known: true };
 
-/** Reads the page inside the tab, the way each browser lets an extension. */
+/** Runs a function, or a script file, inside the tab, the way each browser
+ *  lets an extension. */
+async function inTab(tabId: number, what: (() => unknown) | string): Promise<unknown> {
+    const scripting = (browser as unknown as { scripting?: typeof browser.scripting }).scripting;
+    if (scripting?.executeScript) {
+        const [first] = await scripting.executeScript(
+            typeof what === "string"
+                ? { target: { tabId }, files: [what as "/element-picker.js"] }
+                : { target: { tabId }, func: what }
+        );
+        return first?.result;
+    }
+    // Manifest v2 (Firefox): no `scripting`, the older call with the same
+    // function, serialized.
+    const tabs = browser.tabs as unknown as {
+        executeScript(id: number, details: { code?: string; file?: string }): Promise<unknown[]>;
+    };
+    const [result] = await tabs.executeScript(
+        tabId,
+        typeof what === "string" ? { file: what } : { code: `(${what.toString()})()` }
+    );
+    return result;
+}
+
 async function readTab(tabId: number): Promise<polar.SharedPage | null> {
     try {
-        const scripting = (browser as unknown as { scripting?: typeof browser.scripting })
-            .scripting;
-        if (scripting?.executeScript) {
-            const [first] = await scripting.executeScript({
-                target: { tabId },
-                func: polar.readPageInTab
-            });
-            return polar.trimPage((first?.result ?? {}) as Record<string, unknown>);
-        }
-        // Manifest v2 (Firefox): no `scripting`, the older call with the same
-        // function, serialized.
-        const tabs = browser.tabs as unknown as {
-            executeScript(id: number, details: { code: string }): Promise<unknown[]>;
-        };
-        const [result] = await tabs.executeScript(tabId, {
-            code: `(${polar.readPageInTab.toString()})()`
-        });
-        return polar.trimPage((result ?? {}) as Record<string, unknown>);
+        const raw = await inTab(tabId, polar.readPageInTab);
+        const page = polar.trimPage((raw ?? {}) as Record<string, unknown>);
+        if (!page) return null;
+        const said = await inTab(tabId, polar.readTranscriptInTab).catch(() => "");
+        return polar.withTranscript(page, said);
     } catch {
         // A page the browser keeps extensions out of (its store, a PDF viewer).
         return null;
@@ -184,6 +195,10 @@ export function Panel(): React.JSX.Element {
     const [dismissed, setDismissed] = useState<string | null>(null);
     const [chatScope, setChatScope] = useState<polar.ChatScope | null>(null);
     const [run, setRun] = useState<string | null>(null);
+    /** The tab something is being pointed at in. */
+    const [picking, setPicking] = useState<number | null>(null);
+    /** Every Polaris this browser knows, whose pages are never read. */
+    const ownOrigins = useRef<string[]>([]);
     /** The last copy of the chats, the draft typed while down, and since when. */
     const [kept, setKept] = useState<offline.Kept | null>(null);
     const [draft, setDraft] = useState("");
@@ -322,6 +337,7 @@ export function Panel(): React.JSX.Element {
             const origins = await askBackground({ kind: "status" }).then((reply) =>
                 reply.ok && "status" in reply ? originsOf(reply.status) : [server]
             );
+            ownOrigins.current = origins;
             if (polar.isPolarisTab(tab.url, origins)) {
                 portRef.current?.postMessage({ kind: "bounce", tabId: tab.id });
                 // Let the message leave before the page goes.
@@ -329,9 +345,11 @@ export function Panel(): React.JSX.Element {
                 return;
             }
         }
+        // A private window, and any Polaris, are never offered for reading.
+        const closed = tab.incognito || polar.isPolarisTab(tab.url, ownOrigins.current);
         setFront({
-            tabId: tab.id,
-            site: polar.siteOf(tab.url, server),
+            tabId: closed ? null : tab.id,
+            site: closed ? null : polar.siteOf(tab.url, server),
             known: typeof tab.url === "string"
         });
     }, [server]);
@@ -406,6 +424,33 @@ export function Panel(): React.JSX.Element {
         window.addEventListener("message", onMessage);
         return () => window.removeEventListener("message", onMessage);
     }, [send, server, deliver]);
+
+    useEffect(() => {
+        if (picking === null) return;
+        const onPicked = (raw: unknown, sender: { id?: string; tab?: { id?: number } }): void => {
+            const message = raw as { kind?: unknown; data?: unknown } | null;
+            if (message?.kind !== "polarPicked") return;
+            if (sender.id !== browser.runtime.id || sender.tab?.id !== picking) return;
+            const read = picker.readPickerMessage(message.data);
+            if (!read) return;
+            setPicking(null);
+            if (read.action !== "picked") return;
+            const element = { ...read.element, html: polar.withoutValues(read.element.html) };
+            waiting.current = { quote: picker.pickedContext([element]) };
+            deliver();
+        };
+        browser.runtime.onMessage.addListener(onPicked);
+        return () => browser.runtime.onMessage.removeListener(onPicked);
+    }, [picking, deliver]);
+
+    const point = async (): Promise<void> => {
+        const tabId = front.tabId;
+        if (tabId === null) return;
+        // Nothing is picked where nothing may be read.
+        if (!(await readTab(tabId))) return;
+        setPicking(tabId);
+        await inTab(tabId, "/element-picker.js").catch(() => setPicking(null));
+    };
 
     // The browser's own question first, inside this click: an await before it
     // and the browser refuses to ask at all.
@@ -486,8 +531,13 @@ export function Panel(): React.JSX.Element {
             ) : host && shared ? (
                 <div className="side-bar" role="status">
                     <span className="grow" title={host}>
-                        {t("polar.reading", { site: host })}
+                        {picking === null ? t("polar.reading", { site: host }) : t("polar.picking")}
                     </span>
+                    {picking === null ? (
+                        <button className="ghost" onClick={() => void point()}>
+                            {t("polar.pick")}
+                        </button>
+                    ) : null}
                     <button className="ghost" onClick={stop}>
                         {t("polar.stop")}
                     </button>

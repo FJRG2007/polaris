@@ -1011,7 +1011,9 @@
             "forget": "Olvidar",
             "forgetLabel": "No dejar a Polar usar {site}",
             "forgetFailed": "No se pudo llegar a tu navegador. Reinténtalo.",
-            "signsIn": "Entra"
+            "signsIn": "Entra",
+            "never": "Nunca",
+            "organization": "Bloqueados por tu organización: {sites}"
         },
         "showPages": "Ver páginas",
         "connectorCatalog": {
@@ -7034,7 +7036,9 @@
             "refused": "No puedes cambiar estas reglas.",
             "invalid": "Revisa los valores e inténtalo de nuevo.",
             "failed": "No ha funcionado. Inténtalo de nuevo."
-        }
+        },
+        "blockedSites": "Sitios bloqueados",
+        "blockedSitesHint": "Polar nunca los usa en el navegador, ni sus subdominios. Uno por línea."
     },
     "company": {
         "modelNotAllowed": "Tu organización no permite ese modelo. Ha respondido otro que sí puedes usar.",

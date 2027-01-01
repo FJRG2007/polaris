@@ -355,3 +355,47 @@ describe("Polar using this browser", () => {
         });
     });
 });
+
+describe("what the person keeps to themselves", () => {
+    const read = { kind: "read" as const, approved: true as const };
+
+    it("reads and does nothing on a tab the person took over", async () => {
+        const env = fake();
+        env.tabs.set(1, { url: "https://x.com/", title: "X" });
+        const agent = worker(env);
+        agent.takeOver(1);
+        expect(await agent.run(read)).toMatchObject({ ok: false, refusal: "failed" });
+        expect(env.sent).toHaveLength(0);
+        agent.giveBack(1);
+        expect(await agent.run(read)).toMatchObject({ ok: true });
+    });
+
+    it("takes what was typed during a takeover out of later reads", async () => {
+        const env = fake();
+        env.tabs.set(1, { url: "https://x.com/", title: "Title" });
+        const agent = worker(env);
+        agent.takeOver(1);
+        agent.typed(1, ["Title"]);
+        agent.giveBack(1);
+        expect(await agent.run(read)).toMatchObject({ ok: true, title: "[hidden]" });
+    });
+
+    it("never uses a blocked site, whatever the chat answered", async () => {
+        const env = fake({ "polar.browserBlocked": ["x.com"] });
+        const agent = worker(env);
+        expect(
+            await agent.run({ kind: "open", url: "https://x.com/", grant: "always" })
+        ).toMatchObject({ ok: false, refusal: "site-denied" });
+        await agent.forgetSites("x.com");
+        expect(
+            await agent.run({ kind: "open", url: "https://x.com/", grant: "once" })
+        ).toMatchObject({ ok: true });
+    });
+
+    it("never opens Polaris itself", async () => {
+        const agent = worker(fake());
+        expect(
+            await agent.run({ kind: "open", url: "https://polaris.test/polar", approved: true })
+        ).toMatchObject({ ok: false, refusal: "unscriptable" });
+    });
+});

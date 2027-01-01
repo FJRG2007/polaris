@@ -18,14 +18,18 @@ import type { ResolvedModel } from "@/lib/polar/models";
 import { withRuleApproval } from "@/lib/polar/rules/approval";
 import { polarWebTools, WEB_APPROVAL } from "@/lib/polar/web";
 import { permissionState } from "@/lib/polar/permission-store";
+import { BROWSER_TOOL } from "@/lib/polar/browser-steps";
 import { signInOffered } from "@/lib/polar/sign-in-switch";
+import { siteBlocked } from "@/lib/polar/company/rules";
+import { blockedSitesFor } from "@/lib/polar/company/load";
+import { browserApprovalFor, polarBrowserTools } from "@/lib/polar/browser-tools";
 import { polarSignInTools } from "@/lib/polar/sign-in-tool";
 import type { SearchEntry } from "@/lib/polar/tool-relevance";
 import { polarConnectorTools } from "@/lib/polar/connectors/tools";
-import { gateApproval, withGate } from "@/lib/polar/permission-gate";
+import { gateApproval, gateApproves, withGate } from "@/lib/polar/permission-gate";
 import { withChatHooks, chatHooks } from "@/lib/polar/user-hooks/chat";
 import { rulesOf, type PermissionRule } from "@/lib/polar/agents/permissions";
-import { agentApproval, withAgentRules } from "@/lib/polar/agents/chat-permissions";
+import { agentAllows, agentApproval, withAgentRules } from "@/lib/polar/agents/chat-permissions";
 
 export interface AgentToolkit {
     tools: ToolSet;
@@ -64,18 +68,40 @@ export async function agentToolkit(input: {
     const listed = owner ? await agentSkills(user.id, agent.skills) : [];
     const skills = listed.length > 0 ? polarSkillTools(listed) : {};
     const described = { ...own.described, ...connectors.described };
+    const browserOn = agent.web && !lockdown;
+    const orgBlocked = browserOn ? await blockedSitesFor(user.id).catch(() => ["*."]) : [];
     // Signing in with the vault in the browser of whoever the run is for; with
     // none connected it says so. The agent's own rules can switch it off.
     const signIn =
-        agent.web && !lockdown && (await signInOffered(user.id, permissions.mode))
+        browserOn &&
+        !siteBlocked(orgBlocked, "") &&
+        (await signInOffered(user.id, permissions.mode))
             ? polarSignInTools(user.id, {
                   asker: { kind: "agent", id: agent.id, name: agent.name },
-                  blocked: permissions.rules
-                      .filter((rule) => rule.effect === "deny")
-                      .map((rule) => rule.pattern)
+                  blocked: [
+                      ...permissions.rules
+                          .filter((rule) => rule.effect === "deny")
+                          .map((rule) => rule.pattern),
+                      ...orgBlocked.map((site) => `*.${site}`)
+                  ]
               })
             : {};
+    // The browser of whoever the run is for, as a chat uses it: the same tool,
+    // the same per-site permission, and a held call where a chat shows a card.
+    const gate = { ...permissions, rules: [...permissions.rules] };
+    const browser: ToolSet = browserOn
+        ? {
+              [BROWSER_TOOL]: polarBrowserTools(
+                  user.id,
+                  (input, sent) =>
+                      gateApproves(gate, BROWSER_TOOL, input, sent) ||
+                      agentAllows(BROWSER_TOOL, input, rules),
+                  orgBlocked
+              )[BROWSER_TOOL]!
+          }
+        : {};
     const tools: ToolSet = {
+        ...browser,
         ...own.tools,
         ...(lockdown ? {} : connectors.tools),
         ...web,
@@ -84,11 +110,15 @@ export async function agentToolkit(input: {
         ...mine
     };
     const names = Object.keys(tools);
-    const gate = { ...permissions, rules: [...permissions.rules] };
     const chatApproval = withRuleApproval(
         agentApproval(
             gateApproval(
-                { ...own.approval, ...connectors.approval, ...(agent.web ? WEB_APPROVAL : {}) },
+                {
+                    ...own.approval,
+                    ...connectors.approval,
+                    ...(agent.web ? WEB_APPROVAL : {}),
+                    ...(browserOn ? browserApprovalFor(user.id) : {})
+                },
                 names,
                 gate,
                 described
@@ -120,6 +150,7 @@ export async function agentToolkit(input: {
         catalog: [...own.catalog, ...(lockdown ? [] : connectors.catalog)],
         always: [
             ...Object.keys(web),
+            ...Object.keys(browser),
             ...Object.keys(signIn),
             ...Object.keys(skills),
             ...Object.keys(mine)

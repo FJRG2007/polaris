@@ -449,3 +449,27 @@ describe("the GitHub gap", () => {
         expect(sentence).toContain("Read it through your browser");
     });
 });
+
+describe("the organization's blocked sites", () => {
+    it("sends nothing to a blocked site", async () => {
+        const run = vi.fn();
+        const answer = await runBrowserTool("u1", { kind: "open", url: "https://www.blocked.test/" }, run, [
+            "blocked.test"
+        ]);
+        expect(answer).toMatchObject({ ok: false });
+        expect(run).not.toHaveBeenCalled();
+    });
+
+    it("withholds a page that turns out to be on one", async () => {
+        const answer = await runBrowserTool(
+            "u1",
+            { kind: "read", tab: 1 },
+            async () => ({
+                kind: "answered" as const,
+                result: { ok: true as const, tab: 1, url: "https://blocked.test/", title: "T", text: "secret" }
+            }),
+            ["blocked.test"]
+        );
+        expect(JSON.stringify(answer)).not.toContain("secret");
+    });
+});

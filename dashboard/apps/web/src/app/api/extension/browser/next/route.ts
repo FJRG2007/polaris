@@ -17,7 +17,13 @@
 
 import { polarAccessFor } from "@/lib/polar/access";
 import { bearerToken, readExtensionToken } from "@/lib/extension/sessions";
-import { nextCommand, noteExtension, noteSites, sitesHeader } from "@/lib/polar/browser-relay";
+import {
+    noteNever,
+    noteSites,
+    nextCommand,
+    sitesHeader,
+    noteExtension
+} from "@/lib/polar/browser-relay";
 import { BROWSER_FEATURES_HEADER, SIGN_IN_SITES_HEADER } from "@polaris/core/browser-agent";
 
 export const runtime = "nodejs";
@@ -32,6 +38,7 @@ export async function GET(request: Request): Promise<Response> {
     if (!allowed) return Response.json({ error: "polar-off" }, { status: 403 });
 
     noteSites(principal.id, sitesHeader(request.headers.get("x-polar-sites")));
+    noteNever(principal.id, sitesHeader(request.headers.get("x-polar-never")));
     noteExtension(
         principal.id,
         request.headers.get(BROWSER_FEATURES_HEADER),

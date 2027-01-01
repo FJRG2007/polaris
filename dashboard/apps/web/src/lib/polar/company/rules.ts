@@ -31,7 +31,10 @@ export const policySchema = z.object({
     providers: z.array(providerRuleSchema).max(200).nullable().default(null),
     features: z.array(z.enum(FEATURES)).max(FEATURES.length).nullable().default(null),
     agents: z.array(z.string().uuid()).max(500).nullable().default(null),
-    maxEffort: z.enum(INTELLIGENCE_LEVELS).nullable().default(null)
+    maxEffort: z.enum(INTELLIGENCE_LEVELS).nullable().default(null),
+    /** Sites Polar never uses in a browser, each with its subdomains. Absent in
+     *  a policy saved before this existed. */
+    blockedSites: z.array(z.string().trim().toLowerCase().min(1).max(260)).max(500).optional()
 });
 export type Policy = z.infer<typeof policySchema>;
 
@@ -64,10 +67,27 @@ function providerMap(list: NonNullable<Policy["providers"]>): Map<string, string
 
 const fromMap = (map: Map<string, string[] | null>) => [...map].map(([provider, models]) => ({ provider, models }));
 
+/** A block from any policy holds: the opposite of how permissions add up. */
+function blockedBy(a: Policy, b: Policy): Pick<Policy, "blockedSites"> {
+    const all = [...new Set([...(a.blockedSites ?? []), ...(b.blockedSites ?? [])])];
+    return all.length > 0 ? { blockedSites: all } : {};
+}
+
+/** Whether a host is on a blocked list, itself or as a subdomain of one. */
+export function siteBlocked(blocked: readonly string[], host: string): boolean {
+    const name = host.toLowerCase().replace(/:\d+$/, "").replace(/\.$/, "");
+    return blocked.some((entry) => {
+        if (entry === "*.") return true;
+        const base = entry.replace(/^\*\./, "").replace(/:\d+$/, "");
+        return name === base || name.endsWith(`.${base}`);
+    });
+}
+
 function addUp(a: Policy, b: Policy): Policy {
     const providers =
         a.providers === null || b.providers === null ? null : fromMap(providerMap([...a.providers, ...b.providers]));
     return {
+        ...blockedBy(a, b),
         providers,
         features: unionList(a.features, b.features),
         agents: unionList(a.agents, b.agents),
@@ -93,6 +113,7 @@ function capBy(a: Policy, ceiling: Policy): Policy {
     }
     const efforts = [a.maxEffort, ceiling.maxEffort].filter((level): level is Intelligence => level !== null);
     return {
+        ...blockedBy(a, ceiling),
         providers,
         features: intersectList(a.features, ceiling.features),
         agents: intersectList(a.agents, ceiling.agents),
