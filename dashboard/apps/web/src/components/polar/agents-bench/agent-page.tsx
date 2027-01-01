@@ -14,6 +14,8 @@ import Link from "next/link";
 import { errorKey } from "./new-agent-dialog";
 import { GiveTaskDialog } from "./give-task-dialog";
 import { AgentSettings } from "./agent-settings";
+import { AgentChats } from "./agent-chats";
+import { ImportNotesButton } from "./import-notes-button";
 import { RelativeTime } from "@/components/relative-time";
 import { usePolarPane } from "@/components/polar/workbench/pane";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -24,7 +26,7 @@ import { Ellipsis, ListChecks, Pause, Pencil, Play, RotateCcw, Trash2, Zap } fro
 
 export type Send = (body: Record<string, unknown>) => Promise<boolean>;
 
-const TABS = ["activity", "memory", "settings"] as const;
+const TABS = ["activity", "chats", "memory", "settings"] as const;
 type Tab = (typeof TABS)[number];
 
 export function AgentPage({ agentId }: { agentId: string }) {
@@ -207,6 +209,7 @@ export function AgentPage({ agentId }: { agentId: string }) {
                 <div hidden={tab !== "activity"}>
                     <Activity agent={agent} send={send} />
                 </div>
+                {tab === "chats" ? <AgentChats agentId={agentId} name={agent.name} /> : null}
                 {tab === "memory" ? <Memory notes={agent.notes} send={send} /> : null}
                 {settings > 0 && agent.access !== "chat" ? (
                     <div hidden={tab !== "settings"}>
@@ -446,6 +449,7 @@ function Memory({ notes, send }: { notes: NoteView[]; send: Send }) {
         <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="min-w-0 text-sm text-muted-foreground">{t("alwaysOn.memoryHint")}</p>
+                <ImportNotesButton send={send} />
                 <ui.Button
                     size="sm"
                     variant="outline"

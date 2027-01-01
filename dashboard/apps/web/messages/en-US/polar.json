@@ -7142,7 +7142,22 @@
         "resetBody": "Your memory, history and chats with it are deleted. Its settings stay.",
         "stoppedEdited": "Someone else changed its instructions. Review them, then resume.",
         "stoppedFailures": "It stopped after three failures in a row. Check the history, then resume.",
+        "chats": {
+            "new": "New chat",
+            "home": "Home",
+            "none": "No chats with this agent yet."
+        },
+        "import": {
+            "open": "Import",
+            "title": "Import notes",
+            "hint": "One note per heading. A note with the same name is replaced.",
+            "large": "Choose a file under 256 KB.",
+            "empty": "That file has no text to keep.",
+            "left": "{count, plural, one {# note was not saved.} other {# notes were not saved.}}",
+            "save": "{count, plural, one {Save # note} other {Save # notes}}"
+        },
         "tabs": {
+            "chats": "Chats",
             "activity": "Activity",
             "memory": "Memory",
             "settings": "Settings"

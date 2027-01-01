@@ -7142,7 +7142,22 @@
         "resetBody": "Se borran tu memoria, historial y chats con él. Sus ajustes se mantienen.",
         "stoppedEdited": "Otra persona cambió sus instrucciones. Revísalas y reanúdalo.",
         "stoppedFailures": "Se detuvo tras tres fallos seguidos. Mira el historial y reanúdalo.",
+        "chats": {
+            "new": "Nuevo chat",
+            "home": "Inicio",
+            "none": "Aún no hay chats con este agente."
+        },
+        "import": {
+            "open": "Traer",
+            "title": "Importar notas",
+            "hint": "Una nota por título. La que tenga el mismo nombre se sustituye.",
+            "large": "Elige un archivo de menos de 256 KB.",
+            "empty": "Ese archivo no tiene texto que guardar.",
+            "left": "{count, plural, one {No se guardó # nota.} other {No se guardaron # notas.}}",
+            "save": "{count, plural, one {Guardar # nota} other {Guardar # notas}}"
+        },
         "tabs": {
+            "chats": "Chats",
             "activity": "Actividad",
             "memory": "Memoria",
             "settings": "Ajustes"

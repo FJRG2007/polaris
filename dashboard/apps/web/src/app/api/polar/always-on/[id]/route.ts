@@ -6,7 +6,12 @@
 import { NextResponse } from "next/server";
 import { polarCaller, polarWriter } from "@/lib/polar/access";
 import { runAgentAction } from "@/lib/polar/always-on/actions";
-import { agentDetail, deleteAlwaysOn, updateAlwaysOn } from "@/lib/polar/always-on/service";
+import {
+    agentChats,
+    agentDetail,
+    deleteAlwaysOn,
+    updateAlwaysOn
+} from "@/lib/polar/always-on/service";
 
 export const dynamic = "force-dynamic";
 
@@ -25,9 +30,13 @@ const refused = (error: string) =>
         }
     );
 
-export async function GET(_request: Request, segment: Segment): Promise<Response> {
+export async function GET(request: Request, segment: Segment): Promise<Response> {
     const user = await polarCaller();
     if (user instanceof NextResponse) return user;
+    if (new URL(request.url).searchParams.get("chats") === "1") {
+        const chats = await agentChats(user.id, (await segment.params).id);
+        return chats ? NextResponse.json({ chats }) : refused("not_found");
+    }
     const detail = await agentDetail(user.id, (await segment.params).id);
     return detail ? NextResponse.json(detail) : refused("not_found");
 }
