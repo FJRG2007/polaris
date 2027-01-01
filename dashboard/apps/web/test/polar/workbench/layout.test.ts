@@ -197,3 +197,19 @@ describe("moving and picking tabs by position", () => {
         );
     });
 });
+
+describe("a session dragged in from the list", () => {
+    const target: bench.TabTarget = { kind: "session", sessionId: "dragged" };
+
+    it("splits the edge it was let go on, and is never open twice", () => {
+        const start = withTabs("a");
+        const group = start.focused;
+        const edge = { kind: "body", group, zone: "right" } as const;
+        const split = bench.dropNew(start, target, "Fix it", edge);
+        expect(split.groups).toHaveLength(2);
+        const again = bench.dropNew(split, target, "Fix it", { kind: "strip", group, index: 0 });
+        const tabs = again.groups.flatMap((entry) => entry.tabs);
+        expect(tabs.filter((tab) => tab.target.kind === "session")).toHaveLength(1);
+        expect(again.groups.find((entry) => entry.id === group)!.tabs[0]!.target).toEqual(target);
+    });
+});

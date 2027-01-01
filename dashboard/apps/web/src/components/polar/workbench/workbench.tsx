@@ -36,7 +36,7 @@ import { usePageNavDrawer } from "@/components/page-nav-drawer";
 import { PolarContext } from "@/components/polar/polar-state";
 import { REPLY_PARAM } from "@/lib/notifications/view-subject";
 import { PolarThreads } from "@/components/polar/polar-threads";
-import { type OpenFromList } from "./side";
+import { type OpenFromList, SessionDrag } from "./side";
 import { ProjectTree } from "./project-tree";
 import { BenchAgents } from "@/components/polar/agents-bench/bench-agents";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -107,6 +107,9 @@ function sizeOf(key: string, size: { first: number; min: number; max: number }):
     const kept = Number(readStored(key));
     return kept ? Math.min(size.max, Math.max(size.min, kept)) : size.first;
 }
+
+/** Marks a drag that is a sidebar session rather than a tab. */
+const DRAGGED_SESSION = "session:";
 
 /** The session a tab is about, whichever way it shows it. */
 function sessionOf(tab: bench.Tab | null): string | null {
@@ -392,11 +395,27 @@ export function PolarWorkbench({
 
     const drop = (tabId: string, to: TabDrop) =>
         change((now) =>
-            to.kind === "strip"
+            tabId.startsWith(DRAGGED_SESSION)
+                ? bench.dropNew(
+                      now,
+                      { kind: "session", sessionId: tabId.slice(DRAGGED_SESSION.length) },
+                      "",
+                      wide || to.kind === "strip" ? to : { ...to, zone: "center" }
+                  )
+                : to.kind === "strip"
                 ? bench.moveTab(now, tabId, to.group, to.index)
                 : bench.dropTab(now, tabId, to.group, wide ? to.zone : "center")
         );
     const { drag, start, dragged } = useTabDrag(root, drop);
+    const sessionDrag = useMemo(
+        () => ({
+            start: (sessionId: string, event: ReactPointerEvent) =>
+                start(DRAGGED_SESSION + sessionId, event),
+            dragged
+        }),
+        // `dragged` reads a ref, so the first one stays good.
+        [start]
+    );
 
     // How each tab is named and marked, from the lists.
     const byRow = useMemo(() => new Map((rows ?? []).map((row) => [row.id, row])), [rows]);
@@ -742,11 +761,13 @@ export function PolarWorkbench({
                             style={{ width: sideWidth }}
                             className="flex min-h-0 shrink-0 flex-col bg-muted"
                         >
-                            {list({
-                                label: t("history.hide"),
-                                icon: PanelLeftClose,
-                                onClick: () => showSide(false)
-                            })}
+                            <SessionDrag.Provider value={wide ? sessionDrag : null}>
+                                {list({
+                                    label: t("history.hide"),
+                                    icon: PanelLeftClose,
+                                    onClick: () => showSide(false)
+                                })}
+                            </SessionDrag.Provider>
                         </aside>
                         <ui.ResizeHandle
                             axis="x"
@@ -1012,6 +1033,10 @@ export function PolarWorkbench({
                         style={{ left: drag.x + 10, top: drag.y + 10 }}
                     >
                         {(() => {
+                            if (drag.tabId.startsWith(DRAGGED_SESSION)) {
+                                const id = drag.tabId.slice(DRAGGED_SESSION.length);
+                                return byRow.get(id)?.title || t("board.untitled");
+                            }
                             const tab = bench.findTab(layout, drag.tabId)?.tab;
                             return tab ? tab.name || faceOf(tab).title : null;
                         })()}

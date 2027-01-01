@@ -7,7 +7,7 @@
  */
 
 import * as ui from "@polaris/ui";
-import { useRef, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { agentCliById } from "@polaris/core";
 import { AgentLogo } from "@/components/logos";
 import type { PolarCodeRow } from "@/lib/polar/code";
@@ -21,7 +21,7 @@ import { sessionTabState, StateMark } from "@/components/polar/workbench/tab-sta
 import { HoverInfo } from "./hover-info";
 import { sessionDetails } from "./session-info";
 import { SessionActivityLines } from "@/components/polar/workbench/activity";
-import { SIDE_ACTION, type OpenFromList } from "@/components/polar/workbench/side";
+import { SessionDrag, SIDE_ACTION, type OpenFromList } from "@/components/polar/workbench/side";
 import {
     Archive,
     Columns2,
@@ -90,6 +90,7 @@ export function SessionCard({
     const target: TabTarget = { kind: "session", sessionId: row.id };
     const agent = row.cli ? (agentCliById(row.cli)?.label ?? row.cli) : null;
     const renames = useRef(false);
+    const drag = useContext(SessionDrag);
     const toast = ui.useToast();
     const afterMenu = (event: Event) => {
         if (!renames.current) return;
@@ -213,11 +214,13 @@ export function SessionCard({
                                 type="button"
                                 aria-current={current ? "true" : undefined}
                                 data-session-open
+                                onPointerDown={(event) => drag?.start(row.id, event)}
                                 onMouseDown={(event) => {
                                     // A stretch is chosen, not the text between the presses.
                                     if (event.shiftKey) event.preventDefault();
                                 }}
                                 onClick={(event) => {
+                                    if (drag?.dragged()) return;
                                     if (!onPress(event))
                                         onOpen(target, { title: row.title, preview: !hasTab });
                                 }}

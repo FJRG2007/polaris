@@ -607,6 +607,31 @@ export function dropTab(
 }
 
 /** Every tab of a group into the group beside it. */
+/**
+ * Something dragged in from a list, put where it was let go: on a strip at that
+ * place, in a pane's middle, or split off one of its edges. One already open is
+ * moved there rather than opened twice.
+ */
+export function dropNew(
+    layout: WorkbenchLayout,
+    target: TabTarget,
+    title: string,
+    to:
+        | { readonly kind: "strip"; readonly group: string; readonly index: number }
+        | { readonly kind: "body"; readonly group: string; readonly zone: DropZone }
+): WorkbenchLayout {
+    const open = findTarget(layout, target);
+    if (open)
+        return to.kind === "strip"
+            ? moveTab(layout, open.tab.id, to.group, to.index)
+            : dropTab(layout, open.tab.id, to.group, to.zone);
+    if (to.kind === "body" && to.zone !== "center")
+        return splitWith(layout, to.group, to.zone, { target, title });
+    const added = openTab(layout, target, { group: to.group, title });
+    const tab = findTarget(added, target);
+    return to.kind === "strip" && tab ? moveTab(added, tab.tab.id, to.group, to.index) : added;
+}
+
 export function mergeGroup(layout: WorkbenchLayout, groupId: string): WorkbenchLayout {
     const order = groupsOf(layout.root);
     const at = order.indexOf(groupId);
