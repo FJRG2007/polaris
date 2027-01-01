@@ -23,6 +23,7 @@ vi.mock("@/lib/runners/served-repos", () => ({
             running: [
                 {
                     id: "j",
+                    name: "polaris-a",
                     workflow: "CI",
                     jobName: "build",
                     runId: "7",

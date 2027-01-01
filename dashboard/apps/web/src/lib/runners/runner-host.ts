@@ -23,7 +23,6 @@
 
 import type { Client } from "ssh2";
 import { execCommand } from "@polaris/ssh";
-import type { JobFacts } from "@polaris/core";
 import { quoteArg } from "@polaris/deploy";
 import { borrowSsh } from "@/lib/connection-pool";
 import { sshMachine, withImageUse } from "@/lib/deploy/image-store-lock";
@@ -432,28 +431,6 @@ printf '%s' "$!"`;
         if (!/^\d+$/.test(runner.handle)) return false;
         const result = await this.run(`kill -0 ${runner.handle} 2>/dev/null && echo alive || true`);
         return result.stdout === "alive";
-    }
-
-    /** The guard's record of a running job, from where `reap` reads it: the
-     *  container's own log, or the file beside the runner. */
-    public async facts(name: string, runner: RunnerHandle): Promise<JobFacts | null> {
-        if (runner.isolation === "container") {
-            const result = await this.run(
-                `docker logs --tail 200 ${quoteArg(runner.handle)} 2>&1 | tail -c 8000 || true`
-            );
-            return factsFromLog(result.stdout);
-        }
-        const show = (read: string) =>
-            `printf '%s\\n' ${quoteArg(FACTS_BOUNDARY)}
-${read} 2>/dev/null </dev/null || true
-printf '\\n%s\\n' ${quoteArg(FACTS_BOUNDARY)}`;
-        const result =
-            runner.isolation === "vm"
-                ? await this.runRoot(
-                      show(`incus exec ${quoteArg(runner.handle)} -- cat /opt/actions-runner/${quoteArg(JOB_FACTS_FILE)}`)
-                  )
-                : await this.run(show(`cat ${ROOT}/live/${quoteArg(name)}/${quoteArg(JOB_FACTS_FILE)}`));
-        return splitRemains(result.stdout).facts;
     }
 
     public async diskBytes(runner: RunnerHandle): Promise<number | null> {

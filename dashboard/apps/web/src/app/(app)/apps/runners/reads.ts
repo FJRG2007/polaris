@@ -6,6 +6,7 @@
 
 import { z } from "zod";
 import * as api from "@/lib/runners/actions-api";
+import { runningFacts, type RunningFacts } from "@/lib/runners/running-facts";
 import { requirePermission } from "@/lib/session";
 import { listCiRepos } from "@/lib/runners/ci-repos";
 import { canWriteActions, findServedRepo } from "@/lib/runners/served-repos";
@@ -77,4 +78,16 @@ export async function readWorkflowGraph(input: z.infer<typeof graphQuery>): Prom
 export async function readLog(input: z.infer<typeof jobQuery>, keep?: number): Promise<api.Read<api.JobLog>> {
     const { repo } = await served(input.repo);
     return repo ? api.readJobLog(repo, input.job, keep) : { problem: "missing" };
+}
+
+/** What the busy runners of one repository are on, by runner name. */
+export async function readRunning({ repo: key }: z.infer<typeof repoQuery>): Promise<api.Read<Record<string, RunningFacts>>> {
+    const { repo } = await served(key);
+    if (!repo) return { problem: "missing" };
+    return {
+        data: await runningFacts(
+            repo,
+            repo.running.map((job) => job.name)
+        )
+    };
 }

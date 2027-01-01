@@ -325,7 +325,9 @@
             "machine": "Machine",
             "started": "Started",
             "link": "GitHub"
-        }
+        },
+        "runningJob": "Running a job",
+        "unnamedJob": "Unnamed job"
     },
     "secrets": {
         "noPool": "There is no pool to give secrets to yet.",
@@ -528,6 +530,10 @@
         "settings": {
             "shared": "One setting for the {count} pools that serve this repository.",
             "differs": "The pools serving this repository decide differently. Change each one below."
+        },
+        "failed": {
+            "summary": "The runner stopped with an error.",
+            "details": "Details"
         }
     }
 }

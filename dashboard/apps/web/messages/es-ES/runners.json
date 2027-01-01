@@ -325,7 +325,9 @@
             "machine": "Máquina",
             "started": "Inicio",
             "link": "GitHub"
-        }
+        },
+        "runningJob": "Ejecutando",
+        "unnamedJob": "Sin nombre"
     },
     "secrets": {
         "noPool": "Aún no hay ningún grupo al que dar secretos.",
@@ -528,6 +530,10 @@
         "settings": {
             "shared": "Un solo ajuste para los {count} grupos que atienden este repositorio.",
             "differs": "Los grupos que atienden este repositorio difieren. Cambia cada uno abajo."
+        },
+        "failed": {
+            "summary": "El runner se detuvo con un error.",
+            "details": "Detalles"
         }
     }
 }

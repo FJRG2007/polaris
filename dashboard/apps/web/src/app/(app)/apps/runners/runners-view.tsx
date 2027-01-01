@@ -37,6 +37,7 @@ import {
     updateRunnerPoolAction
 } from "./actions";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { RunnerError } from "./runner-error";
 import { runnerText, scopeSummaryText } from "@/lib/runners/words";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 
@@ -453,7 +454,11 @@ function JobRow({ job, showTarget }: { job: RunnerJobView; showTarget: boolean }
                 {showTarget ? (
                     <span className="truncate text-muted-foreground">{job.target}</span>
                 ) : null}
-                {job.error ? <span className="text-danger">{runnerText(t, job.error)}</span> : null}
+                {job.error ? (
+                    <span className="text-danger">
+                        <RunnerError error={job.error} />
+                    </span>
+                ) : null}
             </span>
             <Badge
                 variant={

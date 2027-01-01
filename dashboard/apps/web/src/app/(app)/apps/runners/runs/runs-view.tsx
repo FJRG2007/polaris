@@ -23,6 +23,7 @@ import { Badge, Button, Card, CardBody, Input, Select, cn } from "@polaris/ui";
 import { CircleSlash, Download, ExternalLink, TriangleAlert } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { runnerText } from "@/lib/runners/words";
+import { RunnerError } from "../runner-error";
 import type { NamespaceKey, NamespaceTranslator } from "@/lib/i18n/types";
 
 const OUTCOMES: readonly RunnerRunOutcome[] = ["ran", "running", "refused", "failed"];
@@ -224,7 +225,16 @@ function RunRow({ run }: { run: RunnerRunView }) {
                     <Badge variant={OUTCOME_TONE[outcome]}>{outcomeLabel(t, outcome)}</Badge>
                 </td>
                 <td className="px-3 py-2">
-                    <span className="block break-words font-medium">{run.workflow ?? t("runs.neverStarted")}</span>
+                    <span className="block break-words font-medium">
+                        {run.workflow ??
+                            t(
+                                outcome === "failed"
+                                    ? "runs.neverStarted"
+                                    : outcome === "running"
+                                      ? "runs.runningJob"
+                                      : "runs.unnamedJob"
+                            )}
+                    </span>
                     <span className="block break-words text-muted-foreground">{run.jobName}</span>
                 </td>
                 <td className="break-all px-3 py-2">{run.target}</td>
@@ -261,7 +271,7 @@ function RunRow({ run }: { run: RunnerRunView }) {
                                 )
                             }
                         >
-                            {runnerText(t, reason)}{" "}
+                            {run.refusedReason ? runnerText(t, reason) : <RunnerError error={reason} />}{" "}
                             {run.refusedReason ? (
                                 <Link href={`/apps/runners/repos/${run.target}?tab=settings`} className="underline">
                                     {t("runs.changeAllowed")}
@@ -311,7 +321,7 @@ function Reason({
             )}
         >
             {icon}
-            <span>{children}</span>
+            <span className="min-w-0">{children}</span>
         </p>
     );
 }

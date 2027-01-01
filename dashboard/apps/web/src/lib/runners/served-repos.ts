@@ -17,6 +17,8 @@ export interface ServedPool {
 
 export interface RunningJob {
     id: string;
+    /** The runner's name, as GitHub lists it on the job it took. */
+    name: string;
     workflow: string | null;
     jobName: string | null;
     runId: string | null;
@@ -67,8 +69,8 @@ export async function listServedRepos(ownerId: string): Promise<ServedRepo[]> {
             for (const job of pool.jobs) {
                 const key = job.targetRepo ? `${job.targetOwner}/${job.targetRepo}` : job.targetOwner;
                 if (key !== target.key) continue;
-                const { id, workflow, jobName, runId, actor, ref, sha } = job;
-                held.running.push({ id, workflow, jobName, runId, actor, ref, sha });
+                const { id, name, workflow, jobName, runId, actor, ref, sha } = job;
+                held.running.push({ id, name, workflow, jobName, runId, actor, ref, sha });
             }
             found.set(target.key, held);
         }

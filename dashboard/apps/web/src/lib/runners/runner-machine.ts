@@ -78,9 +78,6 @@ export interface RunnerMachine {
     prepare(release: RunnerRelease, isolation: RunnerIsolation): Promise<void>;
     start(input: RunnerStart): Promise<RunnerHandle>;
     isAlive(runner: RunnerHandle): Promise<boolean>;
-    /** What the guard recorded about the job a live runner is on, or null when
-     *  it has not been given one. Reads only; the runner is left as it is. */
-    facts(name: string, runner: RunnerHandle): Promise<JobFacts | null>;
     /** What a contained runner has written inside its container, or null when it
      *  cannot be measured. */
     diskBytes(runner: RunnerHandle): Promise<number | null>;

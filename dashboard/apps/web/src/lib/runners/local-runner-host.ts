@@ -20,7 +20,7 @@ import { HostdClient } from "@polaris/hostd-client";
 import { HostdPorts } from "@/lib/deploy/ports-hostd";
 import type { RunnerRelease } from "./runner-release";
 import { parseLoad1, parseMemAvailable } from "./host-load";
-import { factsFromLog, type JobFacts, RUNNER_FENCE_WAIT, RUNNER_LOW_PRIORITY, type MachineResources, type RunnerIsolation } from "@polaris/core";
+import { factsFromLog, RUNNER_FENCE_WAIT, RUNNER_LOW_PRIORITY, type MachineResources, type RunnerIsolation } from "@polaris/core";
 import {
     CONTAINER_RUNNER_ROOT,
     type RunnerHandle,
@@ -218,10 +218,6 @@ export class LocalRunnerHost implements RunnerMachine {
         } catch {
             return false;
         }
-    }
-
-    public async facts(_name: string, runner: RunnerHandle): Promise<JobFacts | null> {
-        return factsFromLog(await this.logs(runner.handle));
     }
 
     public async diskBytes(runner: RunnerHandle): Promise<number | null> {
