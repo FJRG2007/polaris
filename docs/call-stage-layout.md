@@ -22,6 +22,7 @@ The support pages are community posts: no official article with exact tile sizes
 - Pressing the picture on the stage gives it the panel alone; pressing again brings the strip back.
 - A stream keeps its sound, pop out (picture-in-picture where the browser has it) and full screen buttons.
 - Several games run at once. Each one the reader is not in is a tile with a Join button; a person plays one at a time, and joining another leaves the first.
+- A game shows its cover on its tile, and starting, joining and leaving one each have their own sound (under the stream and viewer switches).
 - The conversation stays under the call (or beside it in a voice room). A staged call takes 78% of the column, a set height rather than a ceiling: a game has no height of its own and would be drawn at none.
 - A game that something else has displaced keeps running out of sight, so it does not load again.
 
