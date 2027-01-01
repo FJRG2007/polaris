@@ -491,7 +491,7 @@ const CORE_APPS: AppEntry[] = [
         id: "watch",
         notificationGroups: ["watch"],
         category: "infrastructure",
-        label: "Watch", // i18n-ignore
+        label: "Smartwatch", // i18n-ignore
         description: "Alarms on app health, spikes and outages", // i18n-ignore
         icon: Activity,
         href: "/watch",
@@ -2151,7 +2151,7 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             keywords: ["television", "polaris tv", "connect", "link", "share screen", "show a file", "cast"]
         },
         {
-            label: "Watch", // i18n-ignore
+            label: "Smartwatch", // i18n-ignore
             href: "/account/watch",
             icon: Watch,
             keywords: ["apple watch", "wear os", "wrist", "pair", "connect"]
