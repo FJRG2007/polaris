@@ -1039,6 +1039,11 @@ export async function setSessionModelAction(input: unknown): Promise<{ error?: s
         console.error(`[agent-session] ${session.id}: model change failed:`, error);
         return { error: tp("code.modelFailed") };
     }
+    // The thread says from where on another model answers. The change is made;
+    // a line that fails to write does not unmake it.
+    await sessions
+        .addSessionMessage(session.id, "system", `Model changed to ${model ?? "default"}.`)
+        .catch(() => undefined);
     return {};
 }
 

@@ -189,6 +189,7 @@ const EXACT: Readonly<Record<string, NamespaceKey<"agents">>> = {
 
 const SHAPED: readonly (readonly [RegExp, NamespaceKey<"agents">, readonly string[]])[] = [
     [/^Switched from (.+) to (.+)\.$/, "text.switchedAgent", ["from", "to"]],
+    [/^Model changed to (.+)\.$/, "text.modelChanged", ["model"]],
     [/^Installing Enigma (\d+(?:\.\d+){1,3})$/, "boot.enigmaVersion", ["version"]],
     [
         /^Polaris has no GitHub App installation for (.+), so it cannot write the workflow file\.$/,
