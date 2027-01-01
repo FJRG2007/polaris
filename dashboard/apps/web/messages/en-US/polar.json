@@ -4557,6 +4557,14 @@
         }
     },
     "sessionLifecycle": {
+        "purge": {
+            "kind": "session",
+            "action": "Delete for good",
+            "title": "Delete this session for good?",
+            "body": "Its conversation and files are deleted. This cannot be undone. Its cost stays in your usage.",
+            "failed": "Not deleted. A session with unpushed work is kept.",
+            "many": "A long archive takes space. Delete for good what you no longer need."
+        },
         "idleCompact": {
             "title": "Compact when idle",
             "intro": "A long conversation is compacted after a few quiet minutes, while the provider still has it cached."

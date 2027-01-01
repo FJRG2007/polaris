@@ -75,6 +75,7 @@ export function sessionListWhere(
     return {
         startedById: userId,
         polarHiddenAt: query.view === "archived" ? { not: null } : null,
+        contentDeletedAt: null,
         ...(query.tag ? { tags: { has: query.tag } } : {}),
         ...(and.length > 0 ? { AND: and } : {})
     };
@@ -149,7 +150,12 @@ export async function setArchived(
     const { count } = await prisma.agentSession.updateMany({
         where: archived
             ? { id: sessionId, startedById: userId, state: { in: OVER }, polarHiddenAt: null }
-            : { id: sessionId, startedById: userId, polarHiddenAt: { not: null } },
+            : {
+                  id: sessionId,
+                  startedById: userId,
+                  polarHiddenAt: { not: null },
+                  contentDeletedAt: null
+              },
         data: { polarHiddenAt: archived ? new Date() : null }
     });
     return count > 0;

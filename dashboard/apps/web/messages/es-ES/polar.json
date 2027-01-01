@@ -4557,6 +4557,14 @@
         }
     },
     "sessionLifecycle": {
+        "purge": {
+            "kind": "sesión",
+            "action": "Borrar del todo",
+            "title": "¿Borrar del todo esta sesión?",
+            "body": "Se borran su conversación y sus archivos. No se puede deshacer. Su coste sigue en tu consumo.",
+            "failed": "No se borró. Se conserva la que tiene trabajo sin subir.",
+            "many": "Un archivo largo ocupa espacio. Borra del todo lo que ya no necesites."
+        },
         "idleCompact": {
             "title": "Compactar en reposo",
             "intro": "Una conversación larga se compacta tras unos minutos sin actividad, con la caché aún viva."

@@ -21,7 +21,8 @@ import {
     LayoutGrid,
     ListFilter,
     MessageSquare,
-    Tags
+    Tags,
+    Trash2
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -180,6 +181,22 @@ export function SessionsScreen({
                             : t("sessionLifecycle.archive.restored")
                     });
                 }
+            }
+        );
+    };
+
+    const [purging, setPurging] = useState<SessionListRow | null>(null);
+    const purge = async (row: SessionListRow) => {
+        await removal.remove(
+            row.id,
+            () =>
+                postLifecycle<{ ok: boolean; error?: string }>("/api/polar/code/purge", {
+                    sessionId: row.id
+                }),
+            {
+                failure: t("sessionLifecycle.purge.failed"),
+                onRemoved: () =>
+                    setRows((current) => current?.filter((entry) => entry.id !== row.id) ?? current)
             }
         );
     };
@@ -398,7 +415,17 @@ export function SessionsScreen({
                                                   Icon: Archive,
                                                   disabled: row.live,
                                                   onSelect: () => void archive(row, true)
-                                              }
+                                              },
+                                        ...(row.archived
+                                            ? [
+                                                  {
+                                                      id: "purge",
+                                                      label: t("sessionLifecycle.purge.action"),
+                                                      Icon: Trash2,
+                                                      onSelect: () => setPurging(row)
+                                                  }
+                                              ]
+                                            : [])
                                     ]}
                                 />
                             ) : null}
@@ -406,6 +433,24 @@ export function SessionsScreen({
                     ))}
                 </ul>
             )}
+            {filters.view === "archived" && (rows?.length ?? 0) >= 30 ? (
+                <p className="text-xs text-muted-foreground">{t("sessionLifecycle.purge.many")}</p>
+            ) : null}
+            <ui.ConfirmDeleteDialog
+                open={purging !== null}
+                onOpenChange={(open: boolean) => !open && setPurging(null)}
+                title={t("sessionLifecycle.purge.title")}
+                name={purging?.title ?? ""}
+                kind={t("sessionLifecycle.purge.kind")}
+                requireTyping={false}
+                description={t("sessionLifecycle.purge.body")}
+                confirmLabel={t("sessionLifecycle.purge.action")}
+                onConfirm={async () => {
+                    const row = purging;
+                    setPurging(null);
+                    if (row) await purge(row);
+                }}
+            />
             {next ? (
                 <ui.Button
                     variant="ghost"
