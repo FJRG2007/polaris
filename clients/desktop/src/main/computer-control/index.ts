@@ -22,7 +22,7 @@ import { app, BrowserWindow, screen, shell } from "electron";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { startInputDriver, STOP_KEYS } from "@/main/remote-control";
 import { indicatorHtml, type PixelRect } from "@/shared/remote-control";
-import { ComputerEngine, type Eye, type Hands, type StartApp } from "./engine";
+import { ComputerEngine, type ComputerGlance, type Eye, type Hands, type StartApp } from "./engine";
 
 /** Where control works today: the helpers are Windows'. */
 export const SUPPORTED = process.platform === "win32";
@@ -387,7 +387,7 @@ export function toggleBar(): void {
         return;
     }
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
-    bar = openPolarisWindow(new URL("/polar", server).toString(), serverOf, {
+    bar = openPolarisWindow(new URL("/polar/bar", server).toString(), serverOf, {
         title: "Polar",
         width: BAR.width,
         height: Math.min(BAR.height, area.height - 32),
@@ -456,6 +456,12 @@ export function openComputerSettings(): void {
         return;
     }
     settingsWindow = panelWindow(settingsHtml(), { width: 520, height: 520 }, pressSettings);
+}
+
+/** The screen for the live conversation, given to the floating Polar alone. */
+export function glanceFor(sender: Electron.WebContents, image: boolean): Promise<ComputerGlance> | null {
+    if (!bar || bar.isDestroyed() || bar.webContents !== sender) return null;
+    return engine.glance(image);
 }
 
 /** Called once the app is ready. `onChange` re-announces this computer. */

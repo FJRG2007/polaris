@@ -507,6 +507,8 @@ export interface ComputerBridge {
     openAccess?(): Promise<boolean>;
     /** Show or hide the floating Polar. */
     toggleBar?(): Promise<boolean>;
+    /** The screen for a live conversation, in the floating Polar only. Absent on an older app. */
+    glance?(image: boolean): Promise<{ image: string | null; text: string | null; app: string | null; blocked: "off" | "protected" | "not-allowed" | null; } | null>;
 }
 
 export type ComputerFolderPick =
@@ -954,6 +956,7 @@ export const CHANNELS = {
     computerEvent: "desktop:computer-event",
     computerOpenAccess: "desktop:computer-open-access",
     computerToggleBar: "desktop:computer-toggle-bar",
+    computerGlance: "desktop:computer-glance",
     defaultBrowser: "desktop:default-browser",
     systemIdle: "desktop:system-idle",
     receiptPrintersList: "desktop:receipt-printers-list",

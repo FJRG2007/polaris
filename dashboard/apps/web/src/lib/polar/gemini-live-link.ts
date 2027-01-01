@@ -340,6 +340,8 @@ export function openGeminiLink(
         if (content) {
             const input = record(content.inputTranscription);
             if (typeof input?.text === "string" && input.text) {
+                // The first words of something said: the picture of this moment.
+                if (!hearing) sight?.renew?.();
                 hearing += input.text;
                 set({ heard: hearing.trim() || state.heard });
             }

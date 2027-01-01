@@ -239,6 +239,26 @@ describe("a browser and the system's shell", () => {
     });
 });
 
+describe("what a live conversation is shown", () => {
+    it("asks nothing and shows only an app already allowed", async () => {
+        const { engine, log } = setup();
+        expect(await engine.glance(true)).toMatchObject({ image: null, text: null, blocked: "not-allowed", app: "Sheets" });
+        log.kept.set("c:\\apps\\sheets.exe", "always");
+        const seen = await engine.glance(true);
+        expect(seen).toMatchObject({ image: "AAAA", blocked: null });
+        expect(seen.text).toContain("password field");
+        expect(seen.text).not.toContain("hunter2");
+        expect(log.asked).toEqual([]);
+        expect(engine.active).toBe(false);
+    });
+
+    it("drops the picture while a protected app is in front", async () => {
+        const { engine, log } = setup({ windows: [win(9, SAFE, at(0, 0, 400, 400), { front: true })] });
+        expect(await engine.glance(true)).toMatchObject({ image: null, blocked: "protected" });
+        expect(log.captured).toEqual([]);
+    });
+});
+
 describe("a look that has gone old", () => {
     it("does not click where an element used to be", async () => {
         const { engine, world, log, look, act } = setup();

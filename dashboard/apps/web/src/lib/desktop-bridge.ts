@@ -153,6 +153,14 @@ export interface DesktopComputerState {
     readonly runnerId?: string;
 }
 
+/** The computer's screen as the floating Polar's live conversation sees it. */
+export interface ComputerGlance {
+    image: string | null;
+    text: string | null;
+    app: string | null;
+    blocked: "off" | "protected" | "not-allowed" | null;
+}
+
 export interface DesktopComputer {
     state(): Promise<DesktopComputerState | null>;
     pair(code: string): Promise<
@@ -178,6 +186,8 @@ export interface DesktopComputer {
         | null
     >;
     removeFolder?(folder: string): Promise<readonly string[] | null>;
+    /** The screen for a live conversation, in the floating Polar only. Absent on an older app. */
+    glance?(image: boolean): Promise<ComputerGlance | null>;
 }
 
 export interface PolarisDesktop {

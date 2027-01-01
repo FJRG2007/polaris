@@ -19,6 +19,16 @@ import { isAllowWords } from "../../../../../dashboard/packages/core/src/compute
 import type { ControlInput, PixelRect } from "@/shared/remote-control";
 import type { ComputerAction, ComputerAnswer, ComputerMark, ComputerOp, ComputerRefusal } from "../../../../../dashboard/packages/core/src/computer-control";
 
+/** The screen as a live conversation is shown it. */
+export interface ComputerGlance {
+    /** JPEG in base64; null when nothing may be shown. */
+    readonly image: string | null;
+    /** The window and its elements, for a model that takes no images. */
+    readonly text: string | null;
+    readonly app: string | null;
+    readonly blocked: "off" | "protected" | "not-allowed" | null;
+}
+
 export interface Eye {
     windows(): Promise<view.EyeWindow[]>;
     tree(handle: number): Promise<view.EyeElement[]>;
@@ -69,6 +79,7 @@ export interface EngineDeps {
 }
 
 const LOOK_WIDTH = 1_280;
+const GLANCE_WIDTH = 768;
 /** A task that asks nothing for this long gives the computer up. */
 const TASK_IDLE_MS = 3 * 60_000;
 const QUIET_MS = 1_500;
@@ -115,6 +126,41 @@ export class ComputerEngine {
     /** The app Polar may use now, for the screen. */
     get active(): boolean {
         return this.#task !== null && !this.#task.stopped;
+    }
+
+    /**
+     * What a live conversation is shown, without asking anything and without
+     * holding the computer: only apps already allowed, everything else painted
+     * over, and nothing at all while a protected app is in front.
+     */
+    glance(image: boolean): Promise<ComputerGlance> {
+        const next = this.#queue.then(() => this.#glance(image));
+        this.#queue = next.catch(() => undefined);
+        return next;
+    }
+
+    async #glance(wanted: boolean): Promise<ComputerGlance> {
+        const none = (blocked: ComputerGlance["blocked"]): ComputerGlance => ({ image: null, text: null, app: null, blocked });
+        if (!this.deps.enabled()) return none("off");
+        const eye = this.deps.eye();
+        const state = await eye.state();
+        if (!state || state.locked) return none("protected");
+        const windows = await eye.windows();
+        const own = (window: view.EyeWindow) => access.standingOf(appOf(window), this.deps.platform, this.deps.own) === "never";
+        const usable = (window: view.EyeWindow) => !window.through && !window.unseen && window.path !== "";
+        // Polaris's own window in front is the bar being spoken to.
+        let front = windows.find((window) => window.front);
+        if (front && this.deps.own.some((id) => id.toLowerCase() === front!.path.toLowerCase())) front = undefined;
+        front ??= windows.find((window) => usable(window) && !own(window));
+        if (!front) return none("not-allowed");
+        if (own(front) || (await this.#siteOf(front)) === "own") return none("protected");
+        const app = appOf(front);
+        const task = this.#task ?? { allowed: new Set<string>() };
+        if (this.#decision(task, app).kind !== "allow") return { ...none("not-allowed"), app: app.name };
+        const elements = await eye.tree(front.handle).catch(() => [] as view.EyeElement[]);
+        const listed = view.elementLines(elements, view.mappingFor(front.bounds, GLANCE_WIDTH), 4_000);
+        const shot = wanted ? await this.#capture(task, front.bounds, windows, elements, GLANCE_WIDTH) : null;
+        return { image: shot?.data ?? null, text: `Window: ${front.title.slice(0, 200)} (${app.name})\n${listed.text}`, app: app.name, blocked: null };
     }
 
     /** One step. Steps run one after another; Stop does not wait its turn. */
@@ -198,11 +244,11 @@ export class ComputerEngine {
         }
     }
 
-    #decision(task: Task, app: access.AppIdentity): access.AppDecision {
+    #decision(task: Pick<Task, "allowed">, app: access.AppIdentity): access.AppDecision {
         return access.decideApp(app, this.deps.platform, { kept: this.deps.kept(), task: task.allowed }, this.deps.own);
     }
 
-    #allowed(task: Task) {
+    #allowed(task: Pick<Task, "allowed">) {
         return (app: access.AppIdentity) => this.#decision(task, app).kind === "allow";
     }
 
@@ -293,7 +339,7 @@ export class ComputerEngine {
 
     /** A screenshot of only the allowed apps. Taken again if the windows moved
      *  while it was taken; none at all if they keep moving. */
-    async #capture(task: Task, area: PixelRect, windows: view.EyeWindow[], elements: readonly view.EyeElement[]) {
+    async #capture(task: Pick<Task, "allowed">, area: PixelRect, windows: view.EyeWindow[], elements: readonly view.EyeElement[], width = LOOK_WIDTH) {
         // A browser showing Polaris is painted over like an app nobody allowed.
         const own = new Set<number>();
         for (const window of windows) if ((await this.#siteOf(window)) === "own") own.add(window.handle);
@@ -306,7 +352,7 @@ export class ComputerEngine {
         const masks = elements.filter((element) => element.password).map((element) => element.bounds);
         let before = parts(windows);
         for (let attempt = 0; attempt < 2; attempt += 1) {
-            const shot = await this.deps.eye().capture(area, LOOK_WIDTH, before, masks);
+            const shot = await this.deps.eye().capture(area, width, before, masks);
             const after = parts(await this.deps.eye().windows());
             if (JSON.stringify(after) === JSON.stringify(before)) return shot;
             before = after;

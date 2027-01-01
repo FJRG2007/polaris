@@ -24,7 +24,13 @@ import { polarVoiceSettings } from "@/lib/polar/voice-settings-store";
 import { liveInstructions, mintLiveSecret } from "@/lib/polar/voice-realtime";
 import { mintGeminiLiveToken } from "@/lib/polar/gemini-live";
 import { mintElevenLabsCall } from "@/lib/polar/elevenlabs-live";
-import { LIVE_VOICE_PROVIDERS, liveBodySchema, liveVoiceProvider, type LiveGrant } from "@/lib/polar/live-voice";
+import {
+    COMPUTER_CALL_INSTRUCTIONS,
+    LIVE_VOICE_PROVIDERS,
+    liveBodySchema,
+    liveVoiceProvider,
+    type LiveGrant
+} from "@/lib/polar/live-voice";
 import { polarAccessFor, polarCaller, polarCredentialFor, polarKeySources } from "@/lib/polar/access";
 import { companyLimitReached } from "@/lib/polar/company/limits";
 
@@ -113,7 +119,9 @@ export async function POST(request: Request): Promise<Response> {
             model: model.id,
             voice,
             sdp: body.data.sdp,
-            instructions: liveInstructions(lang, history),
+            instructions: body.data.computer
+                ? `${liveInstructions(lang, history)}\n${COMPUTER_CALL_INSTRUCTIONS}`
+                : liveInstructions(lang, history),
             onRefused
         });
     } else {

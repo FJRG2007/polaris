@@ -1911,6 +1911,9 @@
                 "running": "Drawing on your screen",
                 "done": "Drew on your screen"
             }
+        },
+        "bar": {
+            "readsText": "{model} reads the screen as text"
         }
     },
     "web": {

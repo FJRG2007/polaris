@@ -1911,6 +1911,9 @@
                 "running": "Dibujando en tu pantalla",
                 "done": "Ha dibujado en tu pantalla"
             }
+        },
+        "bar": {
+            "readsText": "{model} lee la pantalla como texto"
         }
     },
     "web": {
