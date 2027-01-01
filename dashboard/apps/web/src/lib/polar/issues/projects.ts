@@ -32,6 +32,14 @@ export interface BoardCard {
     readonly url: string;
     /** The column, or empty for none. */
     readonly column: string;
+    /** The option picked of each single-select field, by the field's id. */
+    readonly values?: Readonly<Record<string, string>>;
+}
+
+export interface BoardField {
+    readonly id: string;
+    readonly name: string;
+    readonly options: readonly { id: string; name: string }[];
 }
 
 export interface Board {
@@ -40,6 +48,8 @@ export interface Board {
     /** The Status field; null means the board has no columns to move between. */
     readonly field: string | null;
     readonly columns: readonly { id: string; name: string }[];
+    /** Every single-select field, Status among them. */
+    readonly fields: readonly BoardField[];
     readonly cards: readonly BoardCard[];
     readonly partial: boolean;
 }
@@ -178,7 +188,19 @@ const cardNode = z.object({
             repository: z.object({ nameWithOwner: z.string() }).optional()
         })
         .nullish(),
-    fieldValueByName: z.object({ optionId: z.string().optional() }).nullish()
+    fieldValueByName: z.object({ optionId: z.string().optional() }).nullish(),
+    fieldValues: z
+        .object({
+            nodes: z.array(
+                z
+                    .object({
+                        optionId: z.string().optional(),
+                        field: z.object({ id: z.string().optional() }).nullish()
+                    })
+                    .nullable()
+            )
+        })
+        .nullish()
 });
 
 const boardPage = z.object({
@@ -189,6 +211,21 @@ const boardPage = z.object({
                 .object({
                     id: z.string().optional(),
                     options: z.array(z.object({ id: z.string(), name: z.string() })).optional()
+                })
+                .nullish(),
+            fields: z
+                .object({
+                    nodes: z.array(
+                        z
+                            .object({
+                                id: z.string().optional(),
+                                name: z.string().optional(),
+                                options: z
+                                    .array(z.object({ id: z.string(), name: z.string() }))
+                                    .optional()
+                            })
+                            .nullable()
+                    )
                 })
                 .nullish(),
             items: z.object({
@@ -205,7 +242,13 @@ export function cardFrom(raw: z.infer<typeof cardNode>): BoardCard | null {
     const content = raw.content;
     // A card whose issue this account may not read answers empty.
     if (!content?.title) return null;
+    const values = Object.fromEntries(
+        (raw.fieldValues?.nodes ?? []).flatMap((each) =>
+            each?.optionId && each.field?.id ? [[each.field.id, each.optionId]] : []
+        )
+    );
     return {
+        ...(Object.keys(values).length ? { values } : {}),
         id: raw.id,
         title: content.title,
         ref:
@@ -230,7 +273,7 @@ export async function readBoard(
         const data: z.infer<typeof boardPage> = boardPage.parse(
             await ask(
                 token,
-                `query($id: ID!, $after: String) { node(id: $id) { ... on ProjectV2 { title field(name: "Status") { ... on ProjectV2SingleSelectField { id options { id name } } } items(first: 100, after: $after) { nodes { id content { ... on Issue { ${CONTENT} } ... on PullRequest { ${CONTENT} } ... on DraftIssue { title } } fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { optionId } } } pageInfo { hasNextPage endCursor } } } } }`,
+                `query($id: ID!, $after: String) { node(id: $id) { ... on ProjectV2 { title field(name: "Status") { ... on ProjectV2SingleSelectField { id options { id name } } } fields(first: 30) { nodes { ... on ProjectV2SingleSelectField { id name options { id name } } } } items(first: 100, after: $after) { nodes { id fieldValues(first: 20) { nodes { ... on ProjectV2ItemFieldSingleSelectValue { optionId field { ... on ProjectV2SingleSelectField { id } } } } } content { ... on Issue { ${CONTENT} } ... on PullRequest { ${CONTENT} } ... on DraftIssue { title } } fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { optionId } } } pageInfo { hasNextPage endCursor } } } } }`,
                 { id: project, after }
             )
         );
@@ -247,6 +290,11 @@ export async function readBoard(
                 login,
                 field: field?.id ?? null,
                 columns: field?.options ?? [],
+                fields: (data.node.fields?.nodes ?? []).flatMap((each) =>
+                    each?.id && each.name && each.options
+                        ? [{ id: each.id, name: each.name, options: each.options }]
+                        : []
+                ),
                 cards,
                 partial: more
             };

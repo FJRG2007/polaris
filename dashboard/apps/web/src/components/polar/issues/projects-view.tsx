@@ -30,6 +30,9 @@ export function ProjectsView() {
     const [problem, setProblem] = useState<Failure | null>(null);
     const [busy, setBusy] = useState("");
     const [turn, setTurn] = useState(0);
+    const [shape, setShape] = useState<"board" | "table">("board");
+    /** The field the board's columns are; Status until another is picked. */
+    const [by, setBy] = useState("");
     const [confirm, confirmDialog] = useConfirm();
     const toast = ui.useToast();
 
@@ -77,9 +80,19 @@ export function ProjectsView() {
         return () => controller.abort();
     }, [id, load]);
 
-    const move = async (card: BoardCard, column: string) => {
-        if (!board?.field || busy) return;
-        const name = board.columns.find((each) => each.id === column)?.name ?? "";
+    const grouped =
+        board?.fields.find((each) => each.id === by) ??
+        board?.fields.find((each) => each.id === board.field) ??
+        null;
+    const of = (card: BoardCard, fieldId: string) =>
+        card.values?.[fieldId] ?? (fieldId === board?.field ? card.column : "");
+
+    const move = async (card: BoardCard, field: string, column: string) => {
+        if (!board || busy) return;
+        const name =
+            board.fields
+                .find((each) => each.id === field)
+                ?.options.find((each) => each.id === column)?.name ?? "";
         const yes = await confirm({
             title: t("issues.projects.moveTitle", { column: name }),
             description: t("issues.projects.actsAs", {
@@ -95,7 +108,7 @@ export function ProjectsView() {
             project: id,
             login,
             item: card.id,
-            field: board.field,
+            field,
             column
         }).catch((): { error: Failure } => ({ error: "offline" }));
         if ("error" in answer) toast.show({ title: t(`issues.problem.${answer.error}`) });
@@ -103,14 +116,31 @@ export function ProjectsView() {
         setBusy("");
     };
 
-    const columns = board
-        ? [
-              ...(board.cards.some((card) => !board.columns.some((each) => each.id === card.column))
-                  ? [{ id: NONE, name: t("issues.projects.noStatus") }]
-                  : []),
-              ...board.columns
-          ]
-        : [];
+    const columns =
+        board && grouped
+            ? [
+                  ...(board.cards.some(
+                      (card) => !grouped.options.some((each) => each.id === of(card, grouped.id))
+                  )
+                      ? [{ id: NONE, name: t("issues.projects.noStatus") }]
+                      : []),
+                  ...grouped.options
+              ]
+            : board
+              ? [{ id: NONE, name: t("issues.projects.noStatus") }]
+              : [];
+
+    /** One field of one card, changed in place. */
+    const picker = (card: BoardCard, field: NonNullable<typeof grouped>) => (
+        <ui.Select
+            key={field.id}
+            value={of(card, field.id)}
+            onValueChange={(next) => void move(card, field.id, next)}
+            options={field.options.map((each) => ({ value: each.id, label: each.name }))}
+            aria-label={`${field.name}: ${card.title}`}
+            disabled={busy !== ""}
+        />
+    );
 
     return (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 p-3">
@@ -165,6 +195,35 @@ export function ProjectsView() {
                 <ui.Skeleton className="h-40 w-full" />
             ) : (
                 <>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <div role="group" aria-label={t("issues.projects.view")} className="flex gap-1">
+                            {(["board", "table"] as const).map((each) => (
+                                <ui.Button
+                                    key={each}
+                                    size="sm"
+                                    variant={shape === each ? "outline" : "ghost"}
+                                    aria-pressed={shape === each}
+                                    className="[@media(pointer:coarse)]:h-11"
+                                    onClick={() => setShape(each)}
+                                >
+                                    {t(`issues.projects.${each}`)}
+                                </ui.Button>
+                            ))}
+                        </div>
+                        {shape === "board" && board.fields.length > 1 ? (
+                            <div className="w-48 max-w-full min-w-0">
+                                <ui.Select
+                                    value={grouped?.id ?? ""}
+                                    onValueChange={setBy}
+                                    options={board.fields.map((each) => ({
+                                        value: each.id,
+                                        label: each.name
+                                    }))}
+                                    aria-label={t("issues.projects.groupBy")}
+                                />
+                            </div>
+                        ) : null}
+                    </div>
                     {board.field === null ? (
                         <p className="text-xs text-muted-foreground">
                             {t("issues.projects.noColumns")}
@@ -175,12 +234,66 @@ export function ProjectsView() {
                             {t("issues.projects.partial", { count: board.cards.length })}
                         </p>
                     ) : null}
+                    {shape === "table" ? (
+                        <div className="min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain">
+                            <table className="w-full text-start text-[0.8125rem]">
+                                <thead>
+                                    <tr className="text-xs text-muted-foreground">
+                                        <th className="p-2 text-start font-semibold">
+                                            {t("issues.projects.item")}
+                                        </th>
+                                        {board.fields.map((field) => (
+                                            <th key={field.id} className="p-2 text-start font-semibold">
+                                                {field.name}
+                                            </th>
+                                        ))}
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {board.cards.map((card) => (
+                                        <tr
+                                            key={card.id}
+                                            aria-busy={busy === card.id || undefined}
+                                            className="border-t border-border"
+                                        >
+                                            <td className="min-w-48 break-words p-2">
+                                                {card.url ? (
+                                                    <a
+                                                        href={card.url}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className="hover:underline"
+                                                    >
+                                                        {card.title}
+                                                    </a>
+                                                ) : (
+                                                    card.title
+                                                )}
+                                                {card.ref ? (
+                                                    <span className="block text-xs text-muted-foreground">
+                                                        {card.ref}
+                                                    </span>
+                                                ) : null}
+                                            </td>
+                                            {board.fields.map((field) => (
+                                                <td key={field.id} className="min-w-36 p-2">
+                                                    {picker(card, field)}
+                                                </td>
+                                            ))}
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    ) : (
                     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-auto overscroll-contain md:flex-row">
                         {columns.map((column) => {
                             const cards = board.cards.filter((card) =>
-                                column.id === NONE
-                                    ? !board.columns.some((each) => each.id === card.column)
-                                    : card.column === column.id
+                                !grouped
+                                    ? true
+                                    : column.id === NONE
+                                      ? !grouped.options.some((each) => each.id === of(card, grouped.id))
+                                      : of(card, grouped.id) === column.id
                             );
                             return (
                                 <section
@@ -218,20 +331,7 @@ export function ProjectsView() {
                                                         {card.ref}
                                                     </p>
                                                 ) : null}
-                                                {board.field ? (
-                                                    <ui.Select
-                                                        value={card.column}
-                                                        onValueChange={(next) =>
-                                                            void move(card, next)
-                                                        }
-                                                        options={board.columns.map((each) => ({
-                                                            value: each.id,
-                                                            label: each.name
-                                                        }))}
-                                                        aria-label={t("issues.projects.move")}
-                                                        disabled={busy !== ""}
-                                                    />
-                                                ) : null}
+                                                {grouped ? picker(card, grouped) : null}
                                             </li>
                                         ))}
                                     </ul>
@@ -239,6 +339,7 @@ export function ProjectsView() {
                             );
                         })}
                     </div>
+                    )}
                 </>
             )}
         </div>

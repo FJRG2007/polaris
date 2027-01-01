@@ -8230,7 +8230,12 @@
             "move": "Mover",
             "moveTitle": "¿Mover a {column}?",
             "actsAs": "Mueve {card} en GitHub como {login}, en {project}.",
-            "appSignIn": "El acceso de una GitHub App no ve proyectos. Conecta un token clásico con el permiso project."
+            "appSignIn": "El acceso de una GitHub App no ve proyectos. Conecta un token clásico con el permiso project.",
+            "view": "Vista",
+            "board": "Tablero",
+            "table": "Tabla",
+            "groupBy": "Agrupar por",
+            "item": "Elemento"
         },
         "assignees": "Asignados, separados por comas",
         "saveAssignees": "Guardar asignados",

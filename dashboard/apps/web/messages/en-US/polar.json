@@ -8230,7 +8230,12 @@
             "move": "Move",
             "moveTitle": "Move to {column}?",
             "actsAs": "Moves {card} on GitHub as {login}, in {project}.",
-            "appSignIn": "A GitHub App sign-in cannot see projects. Connect a classic token with the project scope."
+            "appSignIn": "A GitHub App sign-in cannot see projects. Connect a classic token with the project scope.",
+            "view": "View",
+            "board": "Board",
+            "table": "Table",
+            "groupBy": "Group by",
+            "item": "Item"
         },
         "assignees": "Assignees, separated by commas",
         "saveAssignees": "Save assignees",
