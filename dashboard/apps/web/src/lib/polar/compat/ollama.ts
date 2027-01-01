@@ -20,7 +20,7 @@ import { compatError, isCompatError, type CompatError } from "@/lib/polar/compat
 import { embeddingInputs, embeddingModelFor, runEmbeddings } from "@/lib/polar/compat/embeddings";
 import { completionMessages } from "@/lib/polar/compat/completions";
 import { TIER_MODEL_IDS } from "@/lib/polar/compat/route-model";
-import { allFrames, answerFrames, openCall, prepareCall, readJsonBody, type CompatCall, type WireWriter } from "@/lib/polar/compat/run";
+import { allFrames, answerFrames, openCall, prepareCall, readJsonBody, withRouteHeaders, type CompatCall, type WireWriter } from "@/lib/polar/compat/run";
 import { streamBody } from "@/lib/polar/compat/stream-body";
 import { textTokens } from "@/lib/polar/compat/tokens";
 import {
@@ -176,20 +176,20 @@ async function answer(
         error: (error) => writer.error(error)
     };
     const frames = answerFrames(opened, wire);
-    const cacheHeader = { "x-polar-cache": opened.cached ? "hit" : "miss" };
     if (stream) {
         // No keep-alive line: an NDJSON reader parses every line it gets.
-        return new Response(streamBody(frames, ndjsonLine, ""), {
-            headers: { "content-type": "application/x-ndjson", "cache-control": "no-cache", "x-accel-buffering": "no", ...cacheHeader }
+        const lines = new Response(streamBody(frames, ndjsonLine, ""), {
+            headers: { "content-type": "application/x-ndjson", "cache-control": "no-cache", "x-accel-buffering": "no" }
         });
+        return withRouteHeaders(lines, opened);
     }
     const folded = aggregateOllama(await allFrames(frames), kind);
     if ("error" in folded) return Response.json(folded, { status: 502 });
-    return Response.json(folded, { headers: cacheHeader });
+    return withRouteHeaders(Response.json(folded), opened);
 }
 
 export const chat = ollamaRoute(async (request, caller) => {
-    const body = await readJsonBody(request, ollamaChatSchema);
+    const body = await readJsonBody(request, ollamaChatSchema, caller);
     if (isCompatError(body)) return ollamaErrorResponse(body);
     const messages = ollamaToModelMessages(body.messages);
     const format = formatMessage(body.format);
@@ -217,7 +217,7 @@ export const chat = ollamaRoute(async (request, caller) => {
 });
 
 export const generate = ollamaRoute(async (request, caller) => {
-    const body = await readJsonBody(request, ollamaGenerateSchema);
+    const body = await readJsonBody(request, ollamaGenerateSchema, caller);
     if (isCompatError(body)) return ollamaErrorResponse(body);
     if (!body.prompt && !body.suffix) {
         return Response.json({ model: body.model, created_at: new Date().toISOString(), response: "", done: true, done_reason: "load" });
@@ -244,7 +244,7 @@ export const generate = ollamaRoute(async (request, caller) => {
 });
 
 export const embed = ollamaRoute(async (request, caller) => {
-    const body = await readJsonBody(request, ollamaEmbedSchema);
+    const body = await readJsonBody(request, ollamaEmbedSchema, caller);
     if (isCompatError(body)) return ollamaErrorResponse(body);
     const values = embeddingInputs(body.input);
     if (isCompatError(values)) return ollamaErrorResponse(values);
@@ -261,7 +261,7 @@ export const embed = ollamaRoute(async (request, caller) => {
 });
 
 export const embeddings = ollamaRoute(async (request, caller) => {
-    const body = await readJsonBody(request, ollamaEmbeddingsSchema);
+    const body = await readJsonBody(request, ollamaEmbeddingsSchema, caller);
     if (isCompatError(body)) return ollamaErrorResponse(body);
     const values = embeddingInputs(body.prompt);
     if (isCompatError(values)) return ollamaErrorResponse(values);

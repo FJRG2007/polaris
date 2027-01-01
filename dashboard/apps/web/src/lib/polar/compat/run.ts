@@ -57,6 +57,8 @@ import {
     usageClient,
     withProfilePrompt
 } from "@/lib/polar/gateway/call";
+import { requestTags } from "@/lib/polar/gateway/tags";
+import { answeredHeaders } from "@/lib/polar/gateway/answer-headers";
 import { resolveAppCall } from "@/lib/polar/gateway/app-plan";
 import { routesAsUsual } from "@/lib/polar/gateway/app-resolve";
 import type { AppRules } from "@/lib/polar/gateway/app-rules";
@@ -83,7 +85,9 @@ export const COMPAT_BODY_MAX = 32 * 1024 * 1024;
 /** The request body read and checked, or why it cannot be. */
 export async function readJsonBody<Schema extends z.ZodTypeAny>(
     request: Request,
-    schema: Schema
+    schema: Schema,
+    /** Given, the request's tags are put on it (`gateway/tags.ts`). */
+    caller?: CompatCaller
 ): Promise<z.infer<Schema> | CompatError> {
     const bytes = await readCappedBody(request, COMPAT_BODY_MAX);
     if (!bytes) return compatError("request_too_large", "The request body is too large.");
@@ -93,6 +97,9 @@ export async function readJsonBody<Schema extends z.ZodTypeAny>(
     } catch {
         return compatError("invalid_request_error", "The request body is not valid JSON.");
     }
+    // Before the schema, which may drop fields it does not know.
+    if (caller)
+        caller.tags = requestTags(request.headers, (json as { metadata?: unknown } | null)?.metadata);
     const parsed = schema.safeParse(json);
     if (!parsed.success) {
         const issue = parsed.error.issues[0];
@@ -362,15 +369,23 @@ export function withRouteHeaders(response: Response, opened: Pick<OpenedCall, "h
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers: merged });
 }
 
+/** The steps of a call that refused before it was answered, or all of them. */
+function passedOver(resolved: ResolvedModel) {
+    const routed = resolved.routed;
+    if (!routed) return [];
+    return routed.answered() ? routed.passedOver() : routed.refusals();
+}
+
 /** The routing headers for a call that has started answering. */
 export function callHeaders(resolved: ResolvedModel, detail: boolean): Record<string, string> {
     const routed = resolved.routed;
     const answered = routed?.answered() ?? null;
-    const passed = routed ? (answered ? routed.passedOver() : routed.refusals()) : [];
+    const passed = passedOver(resolved);
     const timings = routed?.attempts() ?? [];
     const via = answered ?? (routed ? null : resolved);
-    return routingHeaders(
-        via ? { provider: via.option.provider, model: via.option.model } : null,
+    const who = via ? { provider: via.option.provider, model: via.option.model } : null;
+    const trail = routingHeaders(
+        who,
         passed.map(({ step, kind }) => ({
             provider: step.option.provider,
             model: step.option.model,
@@ -382,6 +397,7 @@ export function callHeaders(resolved: ResolvedModel, detail: boolean): Record<st
         })),
         detail
     );
+    return { ...trail, ...answeredHeaders(who, passed.length) };
 }
 
 /** How the finish reasons that end a complete answer read; anything else
@@ -398,6 +414,7 @@ function replayed(call: CompatCall, hit: CachedAnswer): OpenedCall {
     let recorded = false;
     return {
         cached: true,
+        headers: answeredHeaders(hit, 0),
         parts: parts(),
         record: () => {
             if (recorded) return;
@@ -583,6 +600,7 @@ export async function openCall(call: CompatCall, prepared: PreparedCall): Promis
             payer: answered.credential.source,
             usage,
             ...routeRecord(resolved),
+            fallbacks: passedOver(resolved).length,
             surface: "api",
             gateway: usageClient(call.caller)
         }).catch((error: unknown) => {

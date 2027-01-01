@@ -44,14 +44,15 @@ export function withProfilePrompt(
 
 /** The credential a usage row names. Pure. */
 export function usageClient(
-    caller: Pick<CompatCaller, "keyId" | "urlTokenId" | "profile" | "runId">
+    caller: Pick<CompatCaller, "keyId" | "urlTokenId" | "profile" | "runId" | "tags">
 ): GatewayUsageClient {
     return {
         apiKeyId: caller.keyId ?? null,
         urlTokenId: caller.urlTokenId ?? null,
         // A repository run's profile is made up on the spot (`run:<id>`), and the
         // column takes a stored profile's id: naming it lost the whole row.
-        profileId: caller.runId ? null : (caller.profile?.id ?? null)
+        profileId: caller.runId ? null : (caller.profile?.id ?? null),
+        ...(caller.tags?.length ? { tags: caller.tags } : {})
     };
 }
 

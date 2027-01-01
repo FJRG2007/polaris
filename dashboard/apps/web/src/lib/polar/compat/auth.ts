@@ -70,6 +70,8 @@ export interface CompatCaller {
     /** The organization the credential acts for, confirmed on its roster;
      *  null or absent for the person's own. */
     orgId?: string | null;
+    /** The request's own tags, for its usage row (`gateway/tags.ts`). */
+    tags?: string[];
     /** The scopes this call is under, widest first (`scopesFor`). */
     scope?: PolarScope[];
 }

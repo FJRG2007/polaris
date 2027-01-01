@@ -21723,6 +21723,10 @@ model PolarUsage {
     // Answered from the gateway's response cache: no provider was called and
     // the row records no tokens.
     cached       Boolean  @default(false)
+    // The app's own `key:value` tags for the call (gateway/tags.ts).
+    tags         String[] @default([])
+    // Models that refused before this one answered.
+    fallbacks    Int      @default(0)
     createdAt    DateTime @default(now())
 
     @@index([userId, createdAt])

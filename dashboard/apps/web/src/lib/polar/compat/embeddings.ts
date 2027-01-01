@@ -12,6 +12,7 @@ import { compatError, errorResponse, isCompatError, providerError, type CompatEr
 import { readJsonBody } from "@/lib/polar/compat/run";
 import { embeddingRequestSchema } from "@/lib/polar/compat/gateway-schemas";
 import { textTokens } from "@/lib/polar/compat/tokens";
+import { answeredHeaders } from "@/lib/polar/gateway/answer-headers";
 import { gatewayAdmission, usageClient } from "@/lib/polar/gateway/call";
 import { base64Vector, embedWithFailover, embeddingFamilyOf, type EmbeddingAnswer } from "@/lib/polar/gateway/embeddings";
 import { recordPolarUsage } from "@/lib/polar/usage";
@@ -124,6 +125,7 @@ export async function runEmbeddings(
         payer: answer.credential.source,
         usage: { inputTokens: tokens, outputTokens: 0, costUsd: null },
         keyId: answer.credential.keyId ?? null,
+        fallbacks: answer.fallbacks ?? 0,
         surface: "api",
         gateway: usageClient(caller)
     }).catch((error: unknown) => {
@@ -143,7 +145,7 @@ export function embeddingModelFor(caller: Pick<CompatCaller, "profile">, asked: 
 export async function createEmbeddings(request: Request): Promise<Response> {
     const caller = await compatCaller(request);
     if (isCompatError(caller)) return errorResponse(caller, "openai");
-    const body = await readJsonBody(request, embeddingRequestSchema);
+    const body = await readJsonBody(request, embeddingRequestSchema, caller);
     if (isCompatError(body)) return errorResponse(body, "openai");
     const values = embeddingInputs(body.input);
     if (isCompatError(values)) return errorResponse(values, "openai");
@@ -151,6 +153,7 @@ export async function createEmbeddings(request: Request): Promise<Response> {
     if (isCompatError(answer)) return errorResponse(answer, "openai");
     return Response.json(embeddingBody(body.model, answer, body.encoding_format === "base64"), {
         headers: {
+            ...answeredHeaders(answer.member, answer.fallbacks ?? 0),
             "x-polar-embedding-family": answer.family.id,
             "x-polar-embedding-dimensions": String(answer.embeddings[0]?.length ?? answer.family.dimensions)
         }

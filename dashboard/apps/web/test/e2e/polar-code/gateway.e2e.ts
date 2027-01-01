@@ -173,6 +173,42 @@ describe("Polar as an API", () => {
         expect(other.status).toBeLessThan(500);
     });
 
+    it("says who answered on every wire, streaming too", async () => {
+        const answers = [
+            await call("/api/polar/v1/chat/completions", plain, ask("WHO")),
+            await call("/api/polar/v1/chat/completions", plain, ask("WHOSTREAM", { stream: true })),
+            await call("/api/polar/v1/completions", plain, { model: MODEL, prompt: "E2E-WHOOLD" }),
+            await call("/api/polar/v1/responses", plain, { model: MODEL, input: "E2E-WHOR" })
+        ];
+        for (const answer of answers) {
+            await answer.text();
+            expect(answer.headers.get("x-polar-model")).toBe("e2e-model");
+            expect(answer.headers.get("x-polar-provider")).toBe("enigma");
+            expect(answer.headers.get("x-polar-fallbacks")).toBe("0");
+        }
+        const open = await call("/polar/v1/models", plain, undefined, API_HOST);
+        expect(open.headers.get("access-control-expose-headers")).toContain("x-polar-model");
+    });
+
+    it("keeps the request's tags on its usage row", async () => {
+        const answer = await call(
+            "/api/polar/v1/chat/completions",
+            plain,
+            ask("TAGGED", { metadata: { feature: "e2e-report" } }),
+            { "x-polar-tags": "customer=e2e-acme" }
+        );
+        expect(answer.status).toBe(200);
+        await answer.text();
+        // The row is written after the answer.
+        await expect
+            .poll(() =>
+                prisma.polarUsage.count({
+                    where: { tags: { hasEvery: ["feature:e2e-report", "customer:e2e-acme"] } }
+                })
+            )
+            .toBeGreaterThan(0);
+    });
+
     it("tells the model the JSON that was asked for", async () => {
         const schema = { type: "object", properties: { e2eTotal: { type: "number" } } };
         const answer = await call(

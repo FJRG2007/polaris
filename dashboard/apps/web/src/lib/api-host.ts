@@ -23,6 +23,7 @@
  */
 
 import { API_APPS, aliasedRoute } from "./api-addresses";
+import { GATEWAY_EXPOSED_HEADERS } from "./polar/gateway/answer-headers";
 
 /** The request header the edge sets on every request to the API hostname. */
 export const API_HOST_HEADER = "x-polaris-api-host";
@@ -65,7 +66,13 @@ export function apiHostIndex() {
 }
 
 /** Headers a script on another origin may read from an answer. */
-const EXPOSED = ["Retry-After", "X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset"];
+const EXPOSED = [
+    "Retry-After",
+    "X-RateLimit-Limit",
+    "X-RateLimit-Remaining",
+    "X-RateLimit-Reset",
+    ...GATEWAY_EXPOSED_HEADERS
+];
 
 /**
  * CORS for the API hostname. Any origin, and never credentials: a key is sent in
