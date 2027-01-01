@@ -255,6 +255,18 @@ describe("claiming", () => {
     });
 });
 
+describe("spending", () => {
+    it("does not start a run queued before the day's money was spent", async () => {
+        const one = await agent({ limits: { spendPerDay: 1 } });
+        const queued = await ask(one.id, "event");
+        await db.polarAgentRun.create({
+            data: { agentId: one.id, userId: "owner", trigger: "schedule", status: "done", costUsd: 2, createdAt: NOW }
+        });
+        expect(await engine.claimRun({ ...run(queued.runId) } as never, NOW)).toBeNull();
+        expect(run(queued.runId).status).toBe("skipped");
+    });
+});
+
 describe("restarts and failures", () => {
     it("queues a run whose process went away, and gives it up the second time", async () => {
         const one = await agent();

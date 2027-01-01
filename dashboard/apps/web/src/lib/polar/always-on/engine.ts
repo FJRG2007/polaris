@@ -69,6 +69,19 @@ export function nextScheduled(triggers: unknown, after: Date): Date | null {
     }
 }
 
+/** What the agent's runs cost its owner over the last day. */
+async function spentSince(agent: AgentRecord, now: Date): Promise<number> {
+    const spent = await alwaysOnDb().polarAgentRun.aggregate({
+        where: {
+            agentId: agent.id,
+            userId: agent.ownerId,
+            createdAt: { gte: new Date(now.getTime() - DAY) }
+        },
+        _sum: { costUsd: true }
+    });
+    return spent._sum.costUsd ?? 0;
+}
+
 async function admission(agent: AgentRecord, trigger: RunTrigger, now: Date): Promise<Admission> {
     const db = alwaysOnDb();
     const limits = limitsOf(agent.limits);
@@ -78,14 +91,11 @@ async function admission(agent: AgentRecord, trigger: RunTrigger, now: Date): Pr
         trigger: { notIn: BY_HAND },
         status: { not: "skipped" }
     };
-    const [runsToday, spent, last] = byHand(trigger)
-        ? [0, { _sum: { costUsd: 0 } }, null]
+    const [runsToday, spentToday, last] = byHand(trigger)
+        ? [0, 0, null]
         : await Promise.all([
               db.polarAgentRun.count({ where: { ...automatic, createdAt: { gte: since } } }),
-              db.polarAgentRun.aggregate({
-                  where: { agentId: agent.id, userId: agent.ownerId, createdAt: { gte: since } },
-                  _sum: { costUsd: true }
-              }),
+              spentSince(agent, now),
               db.polarAgentRun.findFirst({
                   where: { ...automatic, startedAt: { not: null } },
                   orderBy: { startedAt: "desc" },
@@ -98,7 +108,7 @@ async function admission(agent: AgentRecord, trigger: RunTrigger, now: Date): Pr
         paused: agent.paused,
         limits,
         runsToday,
-        spentToday: spent._sum.costUsd ?? 0,
+        spentToday,
         lastAutomaticAt: last?.startedAt ?? null,
         now
     });
@@ -169,6 +179,15 @@ export async function claimRun(run: RunRecord, now = new Date()): Promise<AgentR
     const agent = await db.polarAgent.findUnique({ where: { id: run.agentId } });
     if (!agent) return null;
     if (!byHand(run.trigger) && (agent.paused || !agent.alwaysOn)) {
+        await db.polarAgentRun.updateMany({
+            where: { id: run.id, status: "queued" },
+            data: { status: "skipped", finishedAt: now }
+        });
+        return null;
+    }
+    // Asked again here: runs queued before the money was spent must not spend past it.
+    const { spendPerDay } = limitsOf(agent.limits);
+    if (!byHand(run.trigger) && spendPerDay > 0 && (await spentSince(agent, now)) >= spendPerDay) {
         await db.polarAgentRun.updateMany({
             where: { id: run.id, status: "queued" },
             data: { status: "skipped", finishedAt: now }
