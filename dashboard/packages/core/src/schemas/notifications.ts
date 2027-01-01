@@ -1431,6 +1431,33 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         defaults: { inapp: true, email: false }
     },
     {
+        id: "agent.machine.ready",
+        group: "polar",
+        label: "A session's machine is ready",
+        description: "The machine of one of your sessions started.",
+        level: "info",
+        target: "/polar",
+        defaults: { inapp: false, email: false }
+    },
+    {
+        id: "agent.machine.paused",
+        group: "polar",
+        label: "A session's machine paused",
+        description: "A session's machine was paused; it resumes when used.",
+        level: "info",
+        target: "/polar",
+        defaults: { inapp: false, email: false }
+    },
+    {
+        id: "agent.machine.stopped",
+        group: "polar",
+        label: "A session's machine stopped",
+        description: "A session was stopped and its machine with it.",
+        level: "info",
+        target: "/polar",
+        defaults: { inapp: false, email: false }
+    },
+    {
         id: "agent.approval",
         group: "polar",
         label: "An agent asks for approval",

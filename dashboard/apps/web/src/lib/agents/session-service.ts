@@ -1391,6 +1391,13 @@ export async function finishSession(
             finishedAt: new Date()
         }
     });
+    // A failure is said as the session ending on its own.
+    if (state === "stopped") {
+        // Loaded here: the notice reaches every channel, which this file has no other use for.
+        void import("./machine/notices")
+            .then((machine) => machine.noticeMachine(sessionId, "stopped"))
+            .catch(() => undefined);
+    }
 }
 
 /** Where a session runs and what it is running, for the runtime. Separate from

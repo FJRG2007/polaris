@@ -149,6 +149,10 @@ export async function pauseMachine(sessionId: string, by: "idle" | "person"): Pr
         });
         throw error;
     }
+    // Loaded here: the notice reaches every channel, which this file has no other use for.
+    void import("./notices")
+        .then((machine) => machine.noticeMachine(sessionId, "paused"))
+        .catch(() => undefined);
     return null;
 }
 

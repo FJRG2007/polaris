@@ -546,6 +546,14 @@
         }
     },
     "agents": {
+        "machine": {
+            "readyTitle": "{session} has its machine",
+            "readyBody": "The machine started and the agent is coming up.",
+            "pausedTitle": "{session} is paused",
+            "pausedBody": "Its machine is paused. It resumes when you use it.",
+            "stoppedTitle": "{session} was stopped",
+            "stoppedBody": "Its machine has stopped."
+        },
         "waitingTitle": "{session} needs you",
         "waitingBody": "The agent stopped to ask something and is waiting for your answer.",
         "runSucceededTitle": "Agent run on {repo} succeeded",

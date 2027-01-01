@@ -1370,6 +1370,10 @@ async function bringUp(session: SessionView, token: string): Promise<void> {
             commands.sessionContainerName(session.id),
             boot.workdir
         );
+        // Loaded here: the notice reaches every channel, which this file has no other use for.
+        void import("./machine/notices")
+            .then((machine) => machine.noticeMachine(session.id, "ready"))
+            .catch(() => undefined);
     }
 }
 
