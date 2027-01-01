@@ -51,6 +51,7 @@ const REFUSED: Record<core.ComputerRefusal, string> = {
     protected: "That app is never available: it holds passwords, guards the system or is Polaris itself.",
     busy: "Another task is using the computer. Say so and wait for it to finish.",
     stopped: "The person pressed Stop. Do not continue; ask what they want.",
+    redirected: "Not done: the person gave a new instruction. Follow that one.",
     locked: "The computer is locked.",
     paused: "The person used the computer. Look again before acting.",
     stale: "That is not in the last look. Look again, then use an id or point from it.",

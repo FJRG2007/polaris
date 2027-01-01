@@ -19,6 +19,12 @@ export function isComputerTool(name: string): boolean {
     return (Object.values(COMPUTER_TOOLS) as string[]).includes(name);
 }
 
+/** Whether the newest answer has used the computer. */
+export function usingComputer(messages: readonly { role: string; parts: readonly { type: string; toolName?: string }[] }[]): boolean {
+    const last = messages.at(-1);
+    return last?.role === "assistant" && last.parts.some((part) => isComputerTool(part.toolName ?? part.type.replace(/^tool-/, "")));
+}
+
 export type ComputerStepKind =
     | "apps"
     | "look"

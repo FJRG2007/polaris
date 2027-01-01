@@ -93,6 +93,7 @@ import {
 } from "@/lib/polar/tool-relevance";
 import { trimEarlierResults, withCachedHistory } from "@/lib/polar/history-trim";
 import { isComputerTool } from "@/lib/polar/computer-steps";
+import { runComputerStep } from "@/lib/computers/computer-workspace";
 import { controllableComputers, keepLastShots, polarComputerTools } from "@/lib/polar/computer-tools";
 import { namedApps } from "@/lib/mcp/search-intent";
 import { POLAR_REFINES, polarSystemPrompt, refineLine, timeZoneLine } from "@/lib/polar/prompt";
@@ -805,6 +806,12 @@ export async function POST(request: Request): Promise<Response> {
             (resolved.option.inputs.length === 0 && resolved.option.attachment)
     });
     const computerTools = computers.length > 0 && !automationChat ? computerUse.tools : {};
+    // Something new said while Polar was using the computer: what it had not
+    // done yet is dropped there.
+    if (messages.at(-1)?.role === "user" && body.data.threadId) {
+        const threadId = body.data.threadId;
+        void Promise.all(computers.map((computer) => runComputerStep(computer.id, threadId, { kind: "redirect" }))).catch(() => undefined);
+    }
     const tools = withAgentRules(
         {
             ...computerTools,

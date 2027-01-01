@@ -13,7 +13,7 @@
  * one by one when the turn ends - stopping a turn keeps them.
  */
 
-import { computerStepOf, isComputerTool } from "@/lib/polar/computer-steps";
+import { computerStepOf, isComputerTool, usingComputer } from "@/lib/polar/computer-steps";
 import { readProblems, type SourceProblem } from "@/lib/polar/source-problems";
 import { CHAT_MODEL_PARAM, modelFromAddress } from "@/lib/polar/chat-link";
 import * as serverCommand from "@/lib/polar/server-command";
@@ -2238,10 +2238,11 @@ export function PolarChat({
         const route = chatSendRoute({
             busy,
             waitingApproval: !!waitingApproval,
-            queued: queue.length
+            queued: queue.length,
+            computer: usingComputer(chat.messages)
         });
         // A queued message keeps words and files only.
-        if (route === "queue" && pointed.length > 0) {
+        if ((route === "queue" || route === "redirect") && pointed.length > 0) {
             toast.show({ title: t("menu.queueBusy") });
             return;
         }
@@ -2264,13 +2265,12 @@ export function PolarChat({
                 return void chat.sendMessage(withScreen(message));
             }
         }
-        if (route === "queue") {
+        if (route === "queue" || route === "redirect") {
             // The row shows what was typed; what went in front of it (a quote,
             // picked page context) travels beside it, with its files and model.
             const context =
                 text === body ? undefined : text.slice(0, text.length - body.length).trimEnd();
-            saveQueue([
-                ...queue,
+            const rows: QueuedMessage[] = [
                 {
                     id: newId(),
                     text: raw,
@@ -2278,7 +2278,10 @@ export function PolarChat({
                     ...(ready.length > 0 ? { files: ready.map(queuedFileOf) } : {}),
                     ...(ownChoice ? { choice: ownChoice } : {})
                 }
-            ]);
+            ];
+            // Stopped so it goes next, and the computer drops what was not done.
+            saveQueue(route === "redirect" ? [...rows, ...queue] : [...queue, ...rows]);
+            if (route === "redirect") void stopTurn();
             return;
         }
         void (async () => {

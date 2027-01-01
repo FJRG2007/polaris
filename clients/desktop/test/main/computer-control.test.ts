@@ -239,6 +239,47 @@ describe("a browser and the system's shell", () => {
     });
 });
 
+describe("the person steering a task", () => {
+    it("does not do a step asked before a new instruction, then goes on with it", async () => {
+        const { engine, log, look, act } = setup();
+        await engine.run("t1", look);
+        const old = act({ action: "click", element: "e1" });
+        await engine.run("t1", { kind: "redirect" });
+        expect(await old).toMatchObject({ ok: false, code: "redirected" });
+        expect(log.moves).toEqual([]);
+        expect((await act({ action: "click", element: "e1" })).ok).toBe(true);
+    });
+
+    it("presses nothing while paused, and goes on once resumed", async () => {
+        const { engine, world, log, look, act } = setup();
+        await engine.run("t1", look);
+        await engine.run("t1", { kind: "hold", held: true });
+        // The wait for the person runs on the fake clock.
+        const held = act({ action: "click", element: "e1" });
+        world.now += 60_000;
+        expect(await held).toEqual({ ok: false, code: "paused" });
+        await engine.run("t1", { kind: "hold", held: false });
+        expect((await act({ action: "click", element: "e1" })).ok).toBe(true);
+        expect(log.moves).toHaveLength(1);
+    });
+
+    it("frees a stopped task for the next instruction", async () => {
+        const { engine, look } = setup();
+        await engine.run("t1", look);
+        await engine.run("t1", { kind: "stop" });
+        expect(await engine.run("t1", look)).toEqual({ ok: false, code: "stopped" });
+        await engine.run("t1", { kind: "redirect" });
+        expect((await engine.run("t1", look)).ok).toBe(true);
+    });
+
+    it("hears nothing about another task", async () => {
+        const { engine, look } = setup();
+        await engine.run("t1", look);
+        expect(await engine.run("t2", { kind: "stop" })).toMatchObject({ ok: false });
+        expect((await engine.run("t1", look)).ok).toBe(true);
+    });
+});
+
 describe("what a live conversation is shown", () => {
     it("asks nothing and shows only an app already allowed", async () => {
         const { engine, log } = setup();

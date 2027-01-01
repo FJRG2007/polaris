@@ -65,6 +65,11 @@ export const computerOpSchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("act"), step: computerActionSchema, image: z.boolean() }),
     z.object({ kind: z.literal("open_app"), app: appName, image: z.boolean() }),
     z.object({ kind: z.literal("point"), marks: z.array(computerMarkSchema).max(COMPUTER_CONTROL_LIMITS.marks) }),
+    /** Acted on at once, ahead of any step waiting its turn. */
+    z.object({ kind: z.literal("hold"), held: z.boolean() }),
+    /** A new instruction: steps asked before it are not done. */
+    z.object({ kind: z.literal("redirect") }),
+    z.object({ kind: z.literal("stop") }),
     /** The turn is over: the computer is free for another task. */
     z.object({ kind: z.literal("end") })
 ]);
@@ -81,6 +86,8 @@ export const COMPUTER_REFUSALS = [
     "busy",
     /** The person pressed Stop. */
     "stopped",
+    /** A newer instruction replaced this step. */
+    "redirected",
     "locked",
     /** The person is using the mouse or keyboard. */
     "paused",

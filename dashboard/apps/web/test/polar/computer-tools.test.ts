@@ -2,7 +2,8 @@ import * as core from "@polaris/core";
 import type { ModelMessage } from "ai";
 import { describe, expect, it, vi } from "vitest";
 import { callKind } from "@/lib/polar/permission-gate";
-import { computerHighRisk } from "@/lib/polar/computer-steps";
+import { chatSendRoute } from "@/lib/polar/shared";
+import { computerHighRisk, usingComputer } from "@/lib/polar/computer-steps";
 
 vi.mock("@/lib/computers/computer-bus", () => ({ onRunnerLive: vi.fn(), publishRunnerLive: vi.fn() }));
 
@@ -104,6 +105,14 @@ describe("Polar's computer tools", () => {
         const pressed = await use.tools.computer_act!.execute!({ action: "click", element: "e1" }, call("b"));
         expect(pressed).toMatchObject({ ok: false });
         expect(run).toHaveBeenCalledTimes(1);
+    });
+
+    it("redirects instead of queuing while the computer is in use", () => {
+        const using = [{ role: "assistant", parts: [{ type: "tool-computer_act" }] }];
+        expect(usingComputer(using)).toBe(true);
+        expect(usingComputer([{ role: "assistant", parts: [{ type: "text" }] }])).toBe(false);
+        expect(chatSendRoute({ busy: true, waitingApproval: false, queued: 0, computer: true })).toBe("redirect");
+        expect(chatSendRoute({ busy: true, waitingApproval: false, queued: 0 })).toBe("queue");
     });
 
     it("leaves an action to the tool's own approval in every mode but a block", () => {

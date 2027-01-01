@@ -197,6 +197,14 @@ export function LiveVoiceCall(props: LiveVoiceCallProps) {
         (event: LiveEvent) => {
             const step = ledgerStep(ledger.current, event);
             ledger.current = step.ledger;
+            // Something said while a task runs on the computer goes to it at
+            // once, rather than waiting for the model's next turn.
+            const waiting = asked.current;
+            if (event.type === "heard" && latest.current.computer && waiting?.sent && latest.current.threadId === bound.current) {
+                waiting.sent = false;
+                waiting.from = latest.current.messages.length;
+                latest.current.onSend(event.text);
+            }
             if (step.exchange) save(step.exchange.user, step.exchange.assistant);
         },
         [save]

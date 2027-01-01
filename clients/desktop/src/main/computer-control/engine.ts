@@ -96,6 +96,10 @@ interface Task {
     readonly id: string;
     readonly allowed: Set<string>;
     stopped: boolean;
+    /** Paused by the person: nothing is pressed until they resume. */
+    held: boolean;
+    /** The instruction the step running belongs to. */
+    epoch: number;
     lastUsed: number;
     ownInputAt: number;
     mapping: view.Mapping | null;
@@ -120,6 +124,8 @@ const matches = (wanted: string, name: string) => name.toLowerCase() === wanted.
 export class ComputerEngine {
     #task: Task | null = null;
     #queue: Promise<unknown> = Promise.resolve();
+    /** Moved by every new instruction. */
+    #epoch = 0;
 
     constructor(private readonly deps: EngineDeps) {}
 
@@ -165,9 +171,35 @@ export class ComputerEngine {
 
     /** One step. Steps run one after another; Stop does not wait its turn. */
     run(taskId: string, op: ComputerOp): Promise<ComputerAnswer> {
-        const next = this.#queue.then(() => this.#run(taskId, op));
+        if (op.kind === "hold" || op.kind === "redirect" || op.kind === "stop") return Promise.resolve(this.#steer(taskId, op));
+        const epoch = this.#epoch;
+        const next = this.#queue.then(() => this.#run(taskId, op, epoch));
         this.#queue = next.catch(() => undefined);
         return next;
+    }
+
+    /** What the person says about the task holding the computer, heard at once. */
+    #steer(taskId: string, op: Extract<ComputerOp, { kind: "hold" | "redirect" | "stop"; }>): ComputerAnswer {
+        const task = this.#task;
+        if (!task || task.id !== taskId) return { ok: false, code: "stale" };
+        if (op.kind === "stop") this.stop();
+        else if (op.kind === "hold") {
+            task.held = op.held;
+            if (op.held) task.hands?.release();
+        } else {
+            this.#epoch += 1;
+            task.hands?.release();
+            // A stopped task ends here, so the new instruction can use the computer.
+            if (task.stopped) this.#task = null;
+            else task.held = false;
+        }
+        return { ok: true, text: "" };
+    }
+
+    /** Refuse the step running once a newer instruction or a Stop has arrived. */
+    #current(task: Task): void {
+        if (task.stopped) throw new Refused("stopped");
+        if (task.epoch !== this.#epoch) throw new Refused("redirected");
     }
 
     /** Stop, from the button, a key, or turning it off. The task stays refused
@@ -186,7 +218,7 @@ export class ComputerEngine {
         this.deps.indicator(null);
     }
 
-    async #run(taskId: string, op: ComputerOp): Promise<ComputerAnswer> {
+    async #run(taskId: string, op: Exclude<ComputerOp, { kind: "hold" | "redirect" | "stop"; }>, epoch: number): Promise<ComputerAnswer> {
         try {
             if (op.kind === "end") {
                 if (this.#task?.id === taskId) {
@@ -196,7 +228,9 @@ export class ComputerEngine {
                 return { ok: true, text: "" };
             }
             if (!this.deps.enabled()) throw new Refused("off");
+            if (epoch !== this.#epoch) throw new Refused("redirected");
             const task = this.#claim(taskId);
+            task.epoch = epoch;
             const state = await this.deps.eye().state();
             if (!state) throw new Refused("failed");
             if (state.locked) {
@@ -222,11 +256,11 @@ export class ComputerEngine {
         }
         if (held && !held.stopped && this.deps.now() - held.lastUsed < TASK_IDLE_MS) throw new Refused("busy");
         if (held) this.#drop(held);
-        this.#task = { id: taskId, allowed: new Set(), stopped: false, lastUsed: this.deps.now(), ownInputAt: 0, mapping: null, elements: new Map(), window: null, bounds: null, wholeScreen: false, unknownSite: false, hands: null };
+        this.#task = { id: taskId, allowed: new Set(), stopped: false, held: false, epoch: this.#epoch, lastUsed: this.deps.now(), ownInputAt: 0, mapping: null, elements: new Map(), window: null, bounds: null, wholeScreen: false, unknownSite: false, hands: null };
         return this.#task;
     }
 
-    async #step(task: Task, op: Exclude<ComputerOp, { kind: "end"; }>, state: view.EyeState): Promise<ComputerAnswer> {
+    async #step(task: Task, op: Exclude<ComputerOp, { kind: "end" | "hold" | "redirect" | "stop"; }>, state: view.EyeState): Promise<ComputerAnswer> {
         switch (op.kind) {
             case "list_apps":
                 return this.#list();
@@ -366,10 +400,10 @@ export class ComputerEngine {
         let waited = false;
         for (;;) {
             const state = await eye.state();
-            if (task.stopped) throw new Refused("stopped");
+            this.#current(task);
             if (!state || state.locked) throw new Refused("locked");
             const since = this.deps.now() - task.ownInputAt;
-            if (!view.personActive(state.idleMs, waited ? Number.POSITIVE_INFINITY : since, QUIET_MS)) break;
+            if (!task.held && !view.personActive(state.idleMs, waited ? Number.POSITIVE_INFINITY : since, QUIET_MS)) break;
             if (this.deps.now() - started > WAIT_FOR_PERSON_MS) throw new Refused("paused");
             waited = true;
             await this.deps.sleep(250);
@@ -379,7 +413,7 @@ export class ComputerEngine {
     }
 
     #hands(task: Task): Hands {
-        if (task.stopped) throw new Refused("stopped");
+        this.#current(task);
         task.hands ??= this.deps.hands();
         if (!task.hands) throw new Refused("unsupported");
         return task.hands;
@@ -533,6 +567,8 @@ export class ComputerEngine {
             const state = await eye.state();
             const front = (await eye.windows()).find((window) => window.front);
             if (task.stopped) stop("stopped");
+            if (task.epoch !== this.#epoch) stop("redirected");
+            if (task.held) stop("paused");
             if (!state || state.locked) stop("locked");
             const moved = cursor && state!.cursor && (cursor.x !== state!.cursor.x || cursor.y !== state!.cursor.y);
             if (moved || view.personActive(state!.idleMs, this.deps.now() - task.ownInputAt, QUIET_MS)) stop("paused");
