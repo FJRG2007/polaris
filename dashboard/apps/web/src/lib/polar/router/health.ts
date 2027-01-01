@@ -237,10 +237,10 @@ export function coolingOf(
     if (subject.keyId) {
         const whole = out(`K:${subject.keyId}`, now);
         if (whole) causes.push({ ...whole, scope: "key" });
-        const narrow = out(`k:${subject.keyId} ${subject.model}`, now);
+        const narrow = out(`k:${subject.keyId}\0${subject.model}`, now);
         if (narrow) causes.push({ ...narrow, scope: "key" });
     }
-    const busy = out(`m:${subject.provider} ${subject.model}`, now);
+    const busy = out(`m:${subject.provider}\0${subject.model}`, now);
     if (busy) causes.push({ ...busy, scope: "model" });
     const down = out(`p:${subject.provider}`, now);
     if (down) causes.push({ ...down, scope: "provider" });
@@ -329,14 +329,14 @@ export async function noteRefusal(
     const until = now + ms;
     if (free && subject.keyId && CREDIT_ONLY.has(kind))
         remember(`F:${subject.keyId}`, until, kind, now);
-    if (kind === "busy") remember(`m:${subject.provider} ${subject.model}`, until, kind, now);
+    if (kind === "busy") remember(`m:${subject.provider}\0${subject.model}`, until, kind, now);
     else if (kind === "down") remember(`p:${subject.provider}`, until, kind, now);
     else if (subject.keyId && (kind === "rate" || kind === "model")) {
-        remember(`k:${subject.keyId} ${subject.model}`, until, kind, now);
+        remember(`k:${subject.keyId}\0${subject.model}`, until, kind, now);
     } else if (kind === "model") {
         // A credential with no row (the deployment's key, a login): the
         // provider does not serve the model to it either.
-        remember(`m:${subject.provider} ${subject.model}`, until, kind, now);
+        remember(`m:${subject.provider}\0${subject.model}`, until, kind, now);
     }
     // A plan sign-in's own state (expired, renewing) is `planAccess`'s to write.
     if (!subject.keyId || !PERSISTED.has(kind) || isPlanProvider(subject.provider)) return;
