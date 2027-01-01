@@ -26,7 +26,7 @@ const { Polaris } = await import("@onpolaris/sdk");
 assert.deepEqual(await new Polaris(options).account.me(), { user: { id: "u" } });
 
 const { createPolarHandler } = await import("@onpolaris/react/server");
-assert.equal(typeof createPolarHandler(options), "function");
+assert.equal(typeof createPolarHandler({ ...options, authorize: () => true }), "function");
 const { PolarChat } = await import("@onpolaris/react");
 assert.equal(typeof PolarChat, "function");
 
