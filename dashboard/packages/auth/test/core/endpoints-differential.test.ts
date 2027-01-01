@@ -9,7 +9,7 @@
 
 import { betterAuth } from "better-auth";
 import { randomUUID } from "node:crypto";
-import { CookieJar } from "../helpers/cookie-jar.js";
+import { differences, run, type Side, type Step } from "../helpers/differential.js";
 import { authCookie, serializeSignedCookie } from "../../src/core/cookies.js";
 import { beforeAll, describe, expect, it } from "vitest";
 import { hashPassword } from "../../src/core/password.js";
@@ -20,7 +20,7 @@ import { prismaAdapter } from "better-auth/adapters/prisma";
 import { createAuthRouter } from "../../src/core/router.js";
 import { trustedOriginsFor } from "../../src/core/origin.js";
 import { createAuthContext } from "../../src/core/endpoint.js";
-import { fakePrisma, type FakePrisma } from "../helpers/fake-prisma.js";
+import { fakePrisma } from "../helpers/fake-prisma.js";
 import { ACCOUNT_ENDPOINTS, createAccountContext } from "../../src/core/endpoints/index.js";
 
 const SECRET = "fixture-secret-not-a-real-instance-secret-0001";
@@ -145,11 +145,6 @@ function seed(): Partial<Record<string, Row[]>> {
     };
 }
 
-interface Side {
-    fake: FakePrisma;
-    handle(request: Request): Promise<Response>;
-}
-
 function librarySide(): Side {
     const fake = fakePrisma(seed(), { lazyTables: true });
     const auth = betterAuth({
@@ -179,7 +174,7 @@ function librarySide(): Side {
         },
         logger: { disabled: true }
     } as never);
-    return { fake, handle: (request) => auth.handler(request) };
+    return { fake, sent: [], handle: (request) => auth.handler(request) };
 }
 
 function ownSide(): Side {
@@ -200,25 +195,10 @@ function ownSide(): Side {
                 createAuthCookie: authCookie
             }) as never
     });
-    return { fake, handle: (request) => router.handle(request) };
+    return { fake, sent: [], handle: (request) => router.handle(request) };
 }
 
 // ------------------------------------------------------------------ scenarios
-
-interface Step {
-    method?: "GET" | "POST";
-    path: string;
-    body?: unknown;
-    form?: string;
-    headers?: Record<string, string>;
-    cookies?: boolean;
-    origin?: string | null;
-}
-
-/** `{token}` is the session token the last sign-in handed this side. */
-function render(text: string, token: string | undefined): string {
-    return text.replaceAll("{token}", token ?? "none");
-}
 
 /** The cookie header a browser holding seeded session `n` sends. */
 function seededCookie(n: number): Record<string, string> {
@@ -518,108 +498,11 @@ const SCENARIOS: Record<string, Step[]> = {
     ]
 };
 
-// ------------------------------------------------------------ normalized view
-
-function namer() {
-    const names = new Map<string, string>();
-    const rename = (text: string, kind: string) => {
-        if (!names.has(text)) names.set(text, `${kind}-${names.size}`);
-        return names.get(text)!;
-    };
-    const SEEDED = new Set([ALICE, BOB, CAROL]);
-    return (text: string): string =>
-        text
-            .replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/g, "<date>")
-            .replace(
-                /[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/g,
-                (id) => (SEEDED.has(id) || /^(44444444|55555555|66666666)/.test(id) ? id : rename(id, "uuid"))
-            )
-            .replace(/(?<![A-Za-z0-9])[A-Za-z0-9]{32}(?![A-Za-z0-9])/g, (token) =>
-                token.startsWith("SeededSession") ? token : rename(token, "token")
-            );
-}
-
-function normalizeCookie(line: string): string {
-    const [pair = "", ...attributes] = line.split(";");
-    const equals = pair.indexOf("=");
-    const value = pair.slice(equals + 1);
-    return [
-        `${pair.slice(0, equals)}=${value ? "<value>" : ""}`,
-        ...attributes.map((attribute) => attribute.trim()).filter((a) => !/^expires=/i.test(a))
-    ].join("; ");
-}
-
-async function run(side: Side, steps: Step[]) {
-    const name = namer();
-    const jar = new CookieJar();
-    let token: string | undefined;
-    const log: unknown[] = [];
-    for (const step of steps) {
-        const headers = new Headers(step.headers);
-        const cookie = jar.header();
-        if (cookie && step.cookies !== false && !headers.has("cookie")) headers.set("cookie", cookie);
-        if (step.origin !== null && step.method !== "GET")
-            headers.set("origin", step.origin ?? APP);
-        let body: string | undefined;
-        if (step.form !== undefined) {
-            headers.set("content-type", "application/x-www-form-urlencoded");
-            body = step.form;
-        } else if (step.body !== undefined) {
-            if (!headers.has("content-type")) headers.set("content-type", "application/json");
-            body = typeof step.body === "string" && headers.get("content-type") !== "application/json"
-                ? step.body
-                : JSON.stringify(step.body);
-        }
-        const request = new Request(
-            `${APP}/api/auth${render(step.path, token)}`,
-            { method: step.method ?? "GET", headers, body: body === undefined ? undefined : render(body, token) }
-        );
-        const response = await side.handle(request);
-        const text = await response.text();
-        jar.apply(response);
-        const parsed = (() => {
-            try {
-                return JSON.parse(text) as { token?: string };
-            } catch {
-                return null;
-            }
-        })();
-        if (parsed && typeof parsed.token === "string" && /sign-in/.test(step.path)) token = parsed.token;
-        log.push({
-            step: `${step.method ?? "GET"} ${step.path}`,
-            status: response.status,
-            statusText: response.statusText,
-            body: name(text),
-            contentType: response.headers.get("content-type"),
-            location: response.headers.get("location") ? name(response.headers.get("location")!) : null,
-            cacheControl: response.headers.get("cache-control"),
-            pragma: response.headers.get("pragma"),
-            setCookie: response.headers.getSetCookie().map((line) => name(normalizeCookie(line)))
-        });
-    }
-    const tables = Object.fromEntries(
-        Object.entries(side.fake.tables)
-            .filter(([table, rows]) => !table.startsWith("_") && (rows.length > 0 || table === "session"))
-            .map(([table, rows]) => [
-            table,
-            rows.map((row) =>
-                name(
-                    JSON.stringify(
-                        Object.fromEntries(
-                            Object.entries(row)
-                                .sort(([a], [b]) => a.localeCompare(b))
-                                .map(([key, value]) => [
-                                    key,
-                                    key === "password" && value ? "<hash>" : value
-                                ])
-                        )
-                    )
-                )
-            )
-        ])
-    );
-    return { log, tables };
-}
+const COMPARED = {
+    app: APP,
+    kept: (id: string) =>
+        [ALICE, BOB, CAROL].includes(id) || /^(44444444|55555555|66666666)/.test(id)
+};
 
 beforeAll(async () => {
     passwordHash = await hashPassword(PASSWORD);
@@ -628,30 +511,9 @@ beforeAll(async () => {
 describe("the account endpoints", () => {
     for (const [title, steps] of Object.entries(SCENARIOS)) {
         it(`answer "${title}" the same as the library`, async () => {
-            const theirs = await run(librarySide(), steps);
-            const ours = await run(ownSide(), steps);
-            const differing = theirs.log.flatMap((entry, index) => {
-                const other = ours.log[index] as Record<string, unknown> | undefined;
-                const keys = Object.keys(entry as object).filter(
-                    (key) =>
-                        JSON.stringify((entry as Record<string, unknown>)[key]) !==
-                        JSON.stringify(other?.[key])
-                );
-                return keys.length
-                    ? [
-                          {
-                              index,
-                              step: (entry as { step: string }).step,
-                              ...Object.fromEntries(
-                                  keys.map((key) => [
-                                      key,
-                                      { library: (entry as never)[key], own: other?.[key] }
-                                  ])
-                              )
-                          }
-                      ]
-                    : [];
-            });
+            const theirs = await run(librarySide(), steps, COMPARED);
+            const ours = await run(ownSide(), steps, COMPARED);
+            const differing = differences(theirs.log, ours.log);
             if (process.env.DUMP) {
                 const brief = (log: unknown[]) =>
                     log.map((e) => {

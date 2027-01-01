@@ -65,6 +65,16 @@ function matches(row: Row, where: Where | undefined): boolean {
     });
 }
 
+/** A write's fields, `{ increment }` applied to what the row already holds. */
+function written(row: Row, data: Row): Row {
+    return Object.fromEntries(
+        Object.entries(data).map(([key, value]) => {
+            const by = (value as { increment?: unknown } | null)?.increment;
+            return [key, typeof by === "number" ? Number(row[key] ?? 0) + by : value];
+        })
+    );
+}
+
 export class NotFound extends Error {
     readonly code = "P2025";
     constructor() {
@@ -211,13 +221,13 @@ export function fakePrisma(
             guard();
             const row = fake.tables[table]!.find((candidate) => matches(candidate, where));
             if (!row) throw new NotFound();
-            Object.assign(row, data);
+            Object.assign(row, written(row, data));
             return project(table, row, select);
         },
         updateMany: async ({ where, data }: { where?: Where; data: Row }) => {
             guard();
             const rows = fake.tables[table]!.filter((candidate) => matches(candidate, where));
-            for (const row of rows) Object.assign(row, data);
+            for (const row of rows) Object.assign(row, written(row, data));
             return { count: rows.length };
         },
         delete: async ({ where }: { where: Where }) => {

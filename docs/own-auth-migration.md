@@ -61,6 +61,70 @@ Status: `done` (proven), `pending`, `blocked(<reason>)`, `n/a(<reason>)`.
 Wiring the new code in place of the library happens per phase, each behind the
 differential suite for that phase, and each as its own pull request.
 
+## Sign-in and session regressions
+
+Every time somebody could not sign in, or was signed out because the device
+looked stolen or its address changed, plus the security fixes around sign-in.
+None may come back. "Holds" means the named test already runs on main against
+code the swap does not touch; anything the swap can reach stays open until a
+test drives it through our endpoints.
+
+| Case | What happened | How our code could bring it back | Test | Status |
+| ---- | ------------- | ------------------------------- | ---- | ------ |
+| BUG-0013 | Vault lock screen never asked for the passkey in the desktop app | none: vault screen | apps/web/test/vault/passkeys/offer.test.ts | holds: code outside the replaced library, unchanged by the swap |
+| BUG-0014 | A web sign-in opened the desktop app mid-flow | browser client (phase 7): where it loads after a sign-in | apps/web/test/mobile/open-in-app.test.ts | holds: code outside the replaced library, unchanged by the swap |
+| BUG-0017 | One computer listed as two device groups in Sessions | session rows: `userAgent`, `ipAddress` written by our `createSession` | `core/store-differential.test.ts` (same rows) | holds: code outside the replaced library, unchanged by the swap |
+| BUG-0060 | Opening the vault started the app handoff and the passkey prompt at once | none: client boot | apps/web/test/mobile/open-in-app-handoff.test.ts | holds: code outside the replaced library, unchanged by the swap |
+| BUG-0084 | Extension vault approval opened the desktop app | none: approval screens | apps/web/test/mobile/open-in-app.test.ts | holds: code outside the replaced library, unchanged by the swap |
+| BUG-0098 | QR on the sign-in screen stayed a skeleton | device codes (phase 5): error shape and rate limit of `/device/*` | apps/web/test/auth/qr-sign-in-panel.test.tsx | pending (phase 5) |
+| BUG-0100 | A session moved to another address read as an unknown sign-in | `createSession` from `address-handoff` | packages/auth/test/sign-in/record.test.ts | holds: code outside the replaced library, unchanged by the swap |
+| BUG-0178 | Address handoff announced and held as a new sign-in | a replaced session must stay a continuation (2FA arm/disable rotation) | apps/web/test/auth/handoff-sign-in-notice.test.ts; `core/second-factor.test.ts` (rotation keeps `createdAt`, address, agent) | rotation: written, not yet proven |
+| BUG-0282 | Extension reported a changed page during an update | none: asset integrity | packages/core/test/integrity-checker.test.ts | holds: code outside the replaced library, unchanged by the swap |
+| BUG-0300 | An ended session did not say why | a session read that ends cookies before the guard reads the reason | `core/session.test.ts` | holds: code outside the replaced library, unchanged by the swap |
+| BUG-0387 | Everybody asked for the second step: a missing rotating cookie read as theft | none in the library layer; guard and engine | apps/web/test/auth/session-risk/judge-and-proof.test.ts | holds: code outside the replaced library, unchanged by the swap |
+| BUG-0396 | A known computer shown as new on every sign-in | sign-in hooks must still run after our endpoints | apps/web/test/auth/session-risk/device-recognition.test.ts | pending (wiring): hooks are composed by the deployment |
+| BUG-0402 | Every account signed out after switching to a demo account | a cookie written for one session answering for another (device accounts, phase 5) | apps/web/test/auth/session-risk/keys-and-cookies.test.ts | pending (phase 5) |
+| BUG-0413 | A session in constant use signed out in two days | renewal must keep `expiresAt - expiresIn + updateAge`; ours must never shorten | apps/web/test/auth/session-limits/session-limit-flows.test.ts; `core/session.test.ts`, `core/runtime-flow.test.ts` (renewal, two tabs) | holds for the session read of phase 2; not re-driven through a challenged sign-in |
+| BUG-0432 | Refused by a country rule over a wrong IP location | none: firewall and geolocation | packages/core/test/geofeed.test.ts | holds: code outside the replaced library, unchanged by the swap |
+| BUG-0436 | A phone's stalled request ended the session as stolen | our endpoints must not rotate or clear on a late request; rotor is outside | apps/web/test/auth/session-risk/rotor-across-navigations.test.ts | pending: no test yet sends a late request with the old cookie through our endpoints |
+| BUG-0438 | Desktop on the LAN address asked for a passkey it could not give | a moved session must keep what it continues | packages/auth/test/passkeys/handoff-keeps-passkey.test.ts | holds: code outside the replaced library, unchanged by the swap |
+| BUG-0445 | Back to my account failed across tabs after view-as | none: view state on the session row | apps/web/test/components/view-as-sync.test.tsx | holds: code outside the replaced library, unchanged by the swap |
+| BUG-0496 | iPhone captive sheet could not sign in | browser client (phase 7) must not become the portal's sign-in | apps/web/test/router/portal/ | holds: code outside the replaced library, unchanged by the swap |
+| BUG-0498 | Switch accounts listed but would not switch | prefixed `__Host-`/`__Secure-` cookie names reaching server actions (phase 5) | apps/web/test/account/device-account-actions.test.ts | pending (phase 5) |
+| BUG-0508 | Advanced protection refused a code approved on a passkey | sign-in records from `/device/token` (phase 5) | packages/auth/test/account/advanced-protection.test.ts | pending (phase 5) |
+| BUG-0510 | Passkey button failed in the sideloaded iPhone app | passkey origins and `rpID` (phase 5) | apps/web/test/mobile/app-passkey.test.ts | pending (phase 5) |
+| BUG-0317 | First setup could not sign in | `/sign-in/email` right after provisioning | apps/web/test/auth/new-account-sign-in.test.ts; `core/endpoints-differential.test.ts` | holds: code outside the replaced library, unchanged by the swap |
+| BUG-0452 | Phone said unreachable and did not move to a working address | none: connection page | apps/web/test/app/offline-page.test.ts | holds: code outside the replaced library, unchanged by the swap |
+| BUG-0453 | iPhone repeatedly unreachable | none: edge and offline page | - | n/a(no sign-in code involved) |
+| BUG-0456 | Guest code redeem failed | none: guest portal | apps/web/test/router/portal/ | n/a(no sign-in code involved) |
+| BUG-0320 | Public IP access rules | origin check of our router on a LAN or public address | `core/runtime-differential.test.ts` | holds: code outside the replaced library, unchanged by the swap |
+| BUG-0360 | Invite links built on the LAN name | none: link building | apps/web/test/domains/app-base-url.test.ts | holds: code outside the replaced library, unchanged by the swap |
+| VULN-0003 | Member could read another's session addresses | none: session rows are answered only to their owner by `/list-sessions` | `core/endpoints-differential.test.ts` | holds: code outside the replaced library, unchanged by the swap |
+| VULN-0006 | Library endpoints ignored a held (unapproved) session | **our router must run the held-session gate before every protected path**, two-factor included | `core/second-factor.test.ts` (a before hook refuses every `/two-factor/*` protected path) | written, not yet proven; the gate itself is wired by the deployment |
+| VULN-0014 | Bind volume reached other accounts' homes | none | - | n/a(deploy volumes) |
+| VULN-0024 | Open redirect after sign-in | `callbackURL` checks of our endpoints | `core/endpoints-differential.test.ts` | holds: code outside the replaced library, unchanged by the swap |
+| VULN-0038 | Open terminals survived a ban | none: terminal registry | - | n/a(terminal tickets) |
+| VULN-0041 | Extension kept keys after disconnect | none: vault tokens | apps/web/test/account/extension-sessions.test.ts | n/a(outside sign-in sessions) |
+| VULN-0044 | Password rules only in the client under the password lock | `/two-factor/*` password checks go through the deployment's hasher | - | n/a(accepted design) |
+| VULN-0051 | Password replaced from an open session with questions alone | none: recovery actions | apps/web/test/auth/two-factor-step-up-actions.test.ts | holds: code outside the replaced library, unchanged by the swap |
+| VULN-0057 | Password reaching the server under the password lock | our password checks must take the same fallback hasher | `createPasswordHasher` fallback | pending (wiring) |
+| VULN-0058 | Account key holder | none: chat keys | - | n/a(not sign-in) |
+| VULN-0059 | Instance secrets in `.env` | our code takes the secret it is given and reads no file | - | n/a(unchanged) |
+| VULN-0061 | Cookies without `__Host-` | cookie names: `wire.ts` still translates at the edge | packages/auth/test/sign-in/host-cookies.test.ts | holds: code outside the replaced library, unchanged by the swap |
+| VULN-0064 | API description listed installed apps | none | - | n/a(not sign-in) |
+| VULN-0066 | Framework headers | none | - | n/a(not sign-in) |
+| commit aaaaa8fcf240a | BUG-0436 | guard and engine, called around the endpoints as today | apps/web/test/auth/session-risk/*, apps/web/test/account/own-vpn-session-guard.test.ts | holds: code outside the replaced library, unchanged by the swap |
+| commit 4f84aaeb0facd | BUG-0413 | guard and engine, called around the endpoints as today | apps/web/test/auth/session-risk/*, apps/web/test/account/own-vpn-session-guard.test.ts | holds: code outside the replaced library, unchanged by the swap |
+| commit 2e50657ea0cea | sign-in loop and carrier addresses | guard and engine, called around the endpoints as today | apps/web/test/auth/session-risk/*, apps/web/test/account/own-vpn-session-guard.test.ts | holds: code outside the replaced library, unchanged by the swap |
+| commit cbb6c3f480a2c | carrier address change raised risk | guard and engine, called around the endpoints as today | apps/web/test/auth/session-risk/*, apps/web/test/account/own-vpn-session-guard.test.ts | holds: code outside the replaced library, unchanged by the swap |
+| commit 7922a179866bc | BUG-0436 follow-up: passkey sign-in trusts a flagged device again | guard and engine, called around the endpoints as today | apps/web/test/auth/session-risk/*, apps/web/test/account/own-vpn-session-guard.test.ts | holds: code outside the replaced library, unchanged by the swap |
+| commit 59367cec619d5 | BUG-0438 | guard and engine, called around the endpoints as today | apps/web/test/auth/session-risk/*, apps/web/test/account/own-vpn-session-guard.test.ts | holds: code outside the replaced library, unchanged by the swap |
+| commit 07e0ae9060891 | BUG-0396 | guard and engine, called around the endpoints as today | apps/web/test/auth/session-risk/*, apps/web/test/account/own-vpn-session-guard.test.ts | holds: code outside the replaced library, unchanged by the swap |
+| commit 8702e269bf471 | BUG-0387 | guard and engine, called around the endpoints as today | apps/web/test/auth/session-risk/*, apps/web/test/account/own-vpn-session-guard.test.ts | holds: code outside the replaced library, unchanged by the swap |
+| commit 27063024d6cdb | BUG-0300 | guard and engine, called around the endpoints as today | apps/web/test/auth/session-risk/*, apps/web/test/account/own-vpn-session-guard.test.ts | holds: code outside the replaced library, unchanged by the swap |
+| commit 8a7b4f2a2a969 | own VPN and Android app never signed out | guard and engine, called around the endpoints as today | apps/web/test/auth/session-risk/*, apps/web/test/account/own-vpn-session-guard.test.ts | holds: code outside the replaced library, unchanged by the swap |
+| commit 7ed7094b7b758 | stolen-session detection (must keep catching copies) | guard and engine, called around the endpoints as today | apps/web/test/auth/session-risk/*, apps/web/test/account/own-vpn-session-guard.test.ts | holds: code outside the replaced library, unchanged by the swap |
+
 ## A. Formats and crypto
 
 | Unit                                          | Format an installed instance holds                                                                                                                                                                                                                    | Own implementation                                                              | Status                                                |
