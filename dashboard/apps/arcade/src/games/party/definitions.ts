@@ -13,6 +13,8 @@ import {
     Grid2x2Check,
     GalleryHorizontalEnd,
     Grid3x3,
+    KeyRound,
+    Zap,
     LayoutGrid,
     Sailboat,
     Shell
@@ -146,5 +148,21 @@ export const PARTY_GAMES: readonly GameDefinition[] = [
         solo: true,
         genres: ["strategy"],
         party: "mines"
+    },
+    {
+        id: "five-keys",
+        icon: KeyRound,
+        multiplayer: true,
+        solo: true,
+        genres: ["quiz"],
+        party: "word"
+    },
+    {
+        id: "spark",
+        icon: Zap,
+        multiplayer: true,
+        solo: true,
+        genres: ["action"],
+        party: "reaction"
     }
 ];

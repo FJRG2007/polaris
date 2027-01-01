@@ -25,6 +25,8 @@ export interface TutorialText {
     readonly you: string;
     readonly rival: string;
     readonly quiz: Quiz;
+    /** The reader's language, for a game whose letters follow it. */
+    readonly locale?: string;
 }
 
 export interface TutorialStep {
@@ -78,7 +80,8 @@ function seated(
         quiz: kind === "quiz" ? text.quiz : null,
         bank: kind === "trivia" ? wheelOf(text.quiz) : undefined,
         rules: given,
-        seed: "tutorial"
+        seed: "tutorial",
+        locale: text.locale
     });
     const alone = engine.isAsking(kind) || rules?.players === 1;
     const names = alone ? [text.you] : [text.you, text.rival];
@@ -312,6 +315,34 @@ function field(open: readonly number[], flags: readonly number[] = []) {
     };
 }
 
+/** A word both languages have, over a first try that shares one letter. */
+function words(guesses: readonly string[]) {
+    return (text: TutorialText, now: number): engine.Match => {
+        const rules = { ...defaultRules("word"), players: 1, daily: false };
+        const match = seated("word", text, now, rules);
+        return { ...match, word: { ...match.word!, answer: "piano", boards: [guesses] } };
+    };
+}
+
+/** Types a word and sends it. */
+const spell = (word: string) => [
+    ...[...word].map((letter) => `[data-key="${letter}"]`),
+    '[data-key="enter"]'
+];
+
+/** Alone, before the signal is armed or just after it showed. */
+function spark(shown: boolean) {
+    return (text: TutorialText, now: number): engine.Match => {
+        const rules = { ...defaultRules("reaction"), players: 1 };
+        const match = seated("reaction", text, now, rules);
+        const state = { ...match.reaction!, seed: "tutorial" };
+        return {
+            ...match,
+            reaction: shown ? { ...state, goAt: now - 10, armed: 1 } : state
+        };
+    };
+}
+
 const TUTORIAL_MINES: readonly number[] = [10, 8, 72, 80];
 const dig = (cell: number, what: "open" | "mark" | "chord"): Action => ({
     type: "dig",
@@ -423,6 +454,29 @@ export const TUTORIALS: Readonly<Partial<Record<PartyKind, readonly TutorialStep
             targets: ['[data-action="mark-mode"]', target(10)]
         },
         { id: "chord", setup: field([1], [10]), move: dig(1, "chord"), targets: [target(1)] }
+    ],
+    word: [
+        {
+            id: "guess",
+            setup: words([]),
+            move: { type: "guess", word: "metal" },
+            targets: spell("metal")
+        },
+        {
+            id: "solve",
+            setup: words(["metal"]),
+            move: { type: "guess", word: "piano" },
+            targets: spell("piano")
+        }
+    ],
+    reaction: [
+        { id: "arm", setup: spark(false), move: { type: "arm" }, targets: ['[data-target="pad"]'] },
+        {
+            id: "tap",
+            setup: spark(true),
+            move: { type: "tap", round: 0, ms: 300 },
+            targets: ['[data-target="pad"]']
+        }
     ],
     quiz: [
         {

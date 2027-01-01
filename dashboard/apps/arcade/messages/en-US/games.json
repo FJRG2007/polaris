@@ -107,6 +107,21 @@
             "name": "Firefly Maze",
             "summary": "Gather the dew of a hedge maze while the toads hunt you. Alone, together or versus.",
             "aliases": "maze, chase, comecocos, laberinto, luciérnagas"
+        },
+        "five-keys": {
+            "name": "Five Keys",
+            "summary": "Find the hidden five-letter word in six tries.",
+            "aliases": "daily word, word guess, five letters, palabra del dia, adivina la palabra"
+        },
+        "spark": {
+            "name": "Spark",
+            "summary": "Wait for the light, then press before anybody else.",
+            "aliases": "reaction time, reflexes, reflejos, tiempo de reaccion"
+        },
+        "ribbon-run": {
+            "name": "Ribbon Run",
+            "summary": "Gather seeds, grow long and never bite yourself, alone or against other ribbons.",
+            "aliases": "snake, classic snake, serpiente, culebrilla, gusano"
         }
     },
     "invite": "Invite to play",
@@ -365,7 +380,9 @@
             "goose": "The dice move your pawn. From a goose you jump to the next one and throw again. Bridges and dice carry you across, the inn, the well and the prison make you wait, the maze and death send you back. First to reach square 63 wins.",
             "shed": "Play a card matching the color or the mark on top, or a wild. Draw if you cannot. Call when you are down to your last card: whoever catches you first makes you draw two. The first with no cards wins the round and scores what the others hold.",
             "memory": "Turn two cards over. If they match, you keep them; if not, remember where they were. Most pairs wins, or in a race, the first to find them all.",
-            "mines": "Each number counts the mines touching its cell. Dig every other cell. Flag with the right button, a long press or F; press a number whose flags are all placed to open the rest around it."
+            "mines": "Each number counts the mines touching its cell. Dig every other cell. Flag with the right button, a long press or F; press a number whose flags are all placed to open the rest around it.",
+            "word": "Guess the five-letter word. A filled square means right letter, right place; a ringed one means the word has it elsewhere; a faded one means it is not in the word.",
+            "reaction": "Wait for the light to turn green, then press. Pressing early is a foul. Five rounds."
         },
         "noTouch": "Ships cannot touch, not even at the corners.",
         "shipName": "Ship of {length} cells",
@@ -799,6 +816,26 @@
                         "text": "This 1 already has its flag. Press it to open around.",
                         "done": "That is a chord: it clears the rest at once."
                     }
+                },
+                "word": {
+                    "guess": {
+                        "text": "Type METAL and press Enter.",
+                        "done": "A ringed letter is in the word, but somewhere else."
+                    },
+                    "solve": {
+                        "text": "Now try PIANO.",
+                        "done": "Every square filled: you found the word."
+                    }
+                },
+                "reaction": {
+                    "arm": {
+                        "text": "Press the pad to get ready.",
+                        "done": "Now keep your eyes on it."
+                    },
+                    "tap": {
+                        "text": "The pad is green: press it.",
+                        "done": "That was your reaction time."
+                    }
                 }
             }
         },
@@ -928,6 +965,18 @@
                     "noGuess": "Never needs a guess",
                     "questions": "Question marks",
                     "daily": "Daily field"
+                },
+                "word": {
+                    "players": "Players",
+                    "mode": "Mode",
+                    "language": "Word language",
+                    "daily": "Daily word",
+                    "hard": "Use revealed letters",
+                    "listed": "Listed words only"
+                },
+                "reaction": {
+                    "players": "Players",
+                    "mode": "Mode"
                 }
             },
             "values": {
@@ -1101,6 +1150,23 @@
                     "lives": {
                         "one": "1",
                         "three": "3"
+                    }
+                },
+                "word": {
+                    "mode": {
+                        "race": "Race",
+                        "coop": "Take turns"
+                    },
+                    "language": {
+                        "auto": "Mine",
+                        "en": "English",
+                        "es": "Spanish"
+                    }
+                },
+                "reaction": {
+                    "mode": {
+                        "together": "Same signal",
+                        "turns": "Take turns"
                     }
                 }
             }
@@ -1348,6 +1414,45 @@
                 "lime": "Lime",
                 "coral": "Coral"
             }
+        },
+        "word": {
+            "daily": "Daily word, {day}",
+            "practice": "Practice word",
+            "find": "Find the word",
+            "together": "One board, take turns",
+            "found": "Found it!",
+            "lost": "The word was {word}",
+            "enter": "Enter",
+            "erase": "Delete letter",
+            "short": "Five letters, please",
+            "unlisted": "That word is not on the list",
+            "hard": "Use the letters you have found",
+            "repeated": "You already tried that",
+            "row": "Guess {row}: {content}",
+            "tile": "{letter}, {state}",
+            "blank": "empty",
+            "right": "right place",
+            "near": "other place",
+            "absent": "not in the word",
+            "share": "Copy result",
+            "copied": "Copied",
+            "other": "{name}'s board"
+        },
+        "reaction": {
+            "start": "Press when ready",
+            "wait": "Wait for it...",
+            "go": "Press now!",
+            "early": "Too early!",
+            "missed": "Missed",
+            "watch": "Waiting for {name}",
+            "pressed": "Waiting for the others",
+            "round": "Round {round} of {total}",
+            "ms": "{ms} ms",
+            "best": "Best {ms} ms",
+            "average": "Average {ms} ms",
+            "points": "{name}: {count} rounds",
+            "pad": "Signal pad",
+            "results": "Results"
         }
     },
     "controllers": {
@@ -1478,7 +1583,8 @@
         "retry": "Try again",
         "rowWins": "{wins} wins",
         "profile": "Level {level} - {wins} wins",
-        "heading": "Achievements"
+        "heading": "Achievements",
+        "bestAverage": "Best average"
     },
     "live": {
         "card": "Real time: alone or in a room",
@@ -1549,7 +1655,11 @@
             "gather": "You are a firefly and never hover: you fly on until a hedge. Ask for a turn early and it is taken where the way opens. Gather every drop of dew.",
             "toads": "Toads take turns guarding their corners and hunting: one chases, one cuts ahead, one closes from the other side, one shies away up close.",
             "flare": "A flare frightens the toads for a while, and you can send them back to the pond.",
-            "together": "Gather together with others, or take a toad in versus. A star seed is worth extra points."
+            "together": "Gather together with others, or take a toad in versus. A star seed is worth extra points.",
+            "steer": "Steer with the arrows, a swipe or a pad. A ribbon cannot turn back on itself.",
+            "seeds": "Eat seeds to grow. The longer you are, the faster you go.",
+            "crash": "Hitting a wall or a ribbon ends your run. With wrap on, edges lead to the other side.",
+            "rivals": "Play several on this device or in a room. The last ribbon moving wins."
         },
         "options": {
             "mode": "Mode",
@@ -1562,7 +1672,10 @@
             "pace": "Speed",
             "lives": "Lives",
             "bonus": "Star seeds",
-            "partners": "Computer fireflies"
+            "partners": "Computer fireflies",
+            "walls": "Edges",
+            "rival": "Computer ribbon",
+            "color": "First ribbon"
         },
         "values": {
             "endless": "Endless",
@@ -1578,7 +1691,14 @@
             "marsh": "Marsh",
             "normal": "Normal",
             "calm": "Calm",
-            "brisk": "Brisk"
+            "brisk": "Brisk",
+            "walls": "Solid walls",
+            "wrap": "Wrap around",
+            "lime": "Lime",
+            "coral": "Coral",
+            "sky": "Sky",
+            "violet": "Violet",
+            "random": "Random"
         },
         "errors": {
             "invalid": "That was not accepted. Try again.",
@@ -1593,6 +1713,13 @@
         },
         "leaveTitle": "Leave the game?",
         "leaveBody": "Your place is given up.",
-        "leaveOwner": "The room ends for everybody in it."
+        "leaveOwner": "The room ends for everybody in it.",
+        "snakeScene": "The garden, with every ribbon and seed",
+        "snakeKeys": "Arrows, WASD, swipe or a pad steer. P opens the menu.",
+        "length": "Length: {length}",
+        "best": "Best: {score}",
+        "newBest": "New best!",
+        "snakeOver": "Game over",
+        "snakeScore": "You gathered {score}"
     }
 }

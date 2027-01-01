@@ -86,5 +86,13 @@
     "flock": {
         "title": "Bandada",
         "body": "Cae en tres ocas."
+    },
+    "sharp": {
+        "title": "Mente afilada",
+        "body": "Acierta una palabra en dos intentos o menos."
+    },
+    "flash": {
+        "title": "Más veloz que la luz",
+        "body": "Reacciona en menos de 220 milisegundos."
     }
 }

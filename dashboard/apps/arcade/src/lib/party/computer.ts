@@ -10,6 +10,8 @@ import * as engine from "./engine";
 import { isBoardKind } from "./boards/rules";
 import { isRaceKind, RACES } from "./race/rules";
 import { minesBot } from "./mines/rules";
+import { wordBot } from "./word/rules";
+import { botMs } from "./reaction/rules";
 import { memoryBot } from "./memory/rules";
 import { boardMove } from "./boards/computer";
 import type { Action } from "./schema";
@@ -27,8 +29,21 @@ export const CATCH_THINK_MS = 2500;
 /** A puzzle's computer is slower when easy: in a race that is its handicap. */
 const PUZZLE_THINK_MS = { easy: 1800, hard: 1000 } as const;
 
+const WORD_THINK_MS = { easy: 14_000, hard: 9000 } as const;
+const REACTED_MS = { easy: 600, hard: 350 } as const;
+
 /** How long the computer waits before its next move in this match. */
-export function thinkMs(match: Pick<engine.Match, "kind" | "shed">, level: ai.Level): number {
+export function thinkMs(
+    match: Pick<engine.Match, "kind" | "shed"> & Partial<Pick<engine.Match, "reaction">>,
+    level: ai.Level
+): number {
+    // Typing a word takes a person a while; so does the computer
+    if (match.kind === "word") return WORD_THINK_MS[level];
+    if (match.kind === "reaction") {
+        const goAt = match.reaction?.goAt;
+        // Past the signal by the slowest time the computer claims
+        return goAt ? Math.max(100, goAt - Date.now() + REACTED_MS[level]) : THINK_MS;
+    }
     if (engine.isPuzzleKind(match.kind)) return PUZZLE_THINK_MS[level];
     if (isRaceKind(match.kind)) return RACE_THINK_MS;
     if (match.shed) return match.shed.exposed === null ? RACE_THINK_MS : CATCH_THINK_MS;
@@ -67,6 +82,19 @@ export function computerAction(match: engine.Match, seat: number, level: ai.Leve
         const { mines } = match;
         const dug = mines && minesBot(mines, seat, level, Math.random);
         return match.phase === "playing" && dug ? { type: "dig", ...dug } : null;
+    }
+    if (match.kind === "word") {
+        const guess = match.word && wordBot(match.word, seat, level, Math.random);
+        return match.phase === "playing" && guess ? { type: "guess", word: guess } : null;
+    }
+    if (match.kind === "reaction") {
+        const state = match.reaction;
+        if (match.phase !== "playing" || !state) return null;
+        if (state.mode === "turns" && state.turn !== seat) return null;
+        if (state.results[state.round]![seat] !== null) return null;
+        if (state.goAt === null) return { type: "arm" };
+        // The rules refuse it until that long after the signal
+        return { type: "tap", round: state.round, ms: botMs(state, seat, level) };
     }
     if (seat !== 0 && seat !== 1) return null;
     if (match.phase === "placing")

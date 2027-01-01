@@ -18,7 +18,9 @@ export const PARTY_KINDS = [
     ...BOARD_KINDS,
     ...RACE_KINDS,
     "memory",
-    "mines"
+    "mines",
+    "word",
+    "reaction"
 ] as const;
 export type PartyKind = (typeof PARTY_KINDS)[number];
 
@@ -212,6 +214,27 @@ export const actionSchema = z.discriminatedUnion("type", [
             type: z.literal("dig"),
             cell: z.number().int().min(0).max(719),
             do: z.enum(["open", "mark", "chord"])
+        })
+        .strict(),
+    /** A five-letter guess; the game's rules hold the letters of its language. */
+    z
+        .object({
+            type: z.literal("guess"),
+            word: z
+                .string()
+                .max(16)
+                .transform((raw) => raw.trim().toLowerCase())
+                .pipe(z.string().regex(/^[a-z\u00f1]{5}$/))
+        })
+        .strict(),
+    /** Starts a player's own signal. */
+    z.object({ type: z.literal("arm") }).strict(),
+    /** A press at a signal: the screen's own time, or null for an early one. */
+    z
+        .object({
+            type: z.literal("tap"),
+            round: z.number().int().min(0).max(31),
+            ms: z.number().int().min(0).max(10_000).nullable()
         })
         .strict(),
     z.object({ type: z.literal("chat"), text: chatTextSchema }).strict(),

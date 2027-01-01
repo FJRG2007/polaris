@@ -36,17 +36,20 @@ export interface LocalOptions {
     readonly rules?: HouseRules;
     /** The color the first player asked for. */
     readonly color?: ColorWish;
+    /** The reader's language, where the deal depends on it. */
+    readonly locale?: string;
     /** Set where every seat but the first is the computer's. */
     readonly level?: ai.Level;
     /** Told whether the match has ended, so leaving it can skip the question. */
     readonly onOver?: (over: boolean) => void;
 }
 
-function begin({ kind, names, quiz, level, rules, color }: LocalOptions): engine.Match {
+function begin({ kind, names, quiz, level, rules, color, locale }: LocalOptions): engine.Match {
     let match = engine.createMatch(kind, {
         quiz,
         turns: kind === "quiz",
         rules,
+        locale,
         drawColors: level !== undefined
     });
     for (const [index, name] of names.entries()) {
@@ -88,6 +91,8 @@ function seatDue(match: engine.Match, computer: boolean): number {
     if (match.shed) return match.shed.turn;
     if (match.memory) return match.memory.turn;
     if (match.mines) return match.mines.turn;
+    if (match.word) return match.word.turn;
+    if (match.reaction) return match.reaction.turn;
     if (match.phase === "placing") return match.fleets[0] ? 1 : 0;
     return match.turn;
 }
@@ -189,7 +194,8 @@ export function LocalMatch(options: LocalOptions) {
                 }
                 return current;
             });
-        }, thinkMs({ kind, shed: null }, level));
+        // A signal is answered soon after it shows, so it is looked at often
+        }, kind === "reaction" ? 100 : thinkMs({ kind, shed: null }, level));
         return () => clearInterval(timer);
     }, [options.kind, options.level]);
 

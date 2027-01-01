@@ -85,3 +85,48 @@ export function MinesCover() {
         </svg>
     );
 }
+
+export function WordCover() {
+    const rows = ["#334155 #ca8a04 #334155 #334155 #16a34a", "#16a34a #16a34a #334155 #ca8a04 #16a34a", "#16a34a #16a34a #16a34a #16a34a #16a34a"];
+    return (
+        <svg
+            viewBox="0 0 320 180"
+            aria-hidden
+            preserveAspectRatio="xMidYMid slice"
+            className="block aspect-video w-full border-b border-border"
+        >
+            <rect width="320" height="180" fill="#14532d" />
+            {rows.map((row, y) =>
+                row
+                    .split(" ")
+                    .map((fill, x) => (
+                        <rect key={`${x}-${y}`} x={58 + x * 42} y={24 + y * 46} width="36" height="40" rx="7" fill={fill} />
+                    ))
+            )}
+            <g fill="none" stroke="#f8fafc" strokeWidth="5" strokeLinecap="round">
+                <circle cx="284" cy="132" r="14" />
+                <path d="M284 146 V168 M284 158 H294" />
+            </g>
+        </svg>
+    );
+}
+
+export function SparkCover() {
+    return (
+        <svg
+            viewBox="0 0 320 180"
+            aria-hidden
+            preserveAspectRatio="xMidYMid slice"
+            className="block aspect-video w-full border-b border-border"
+        >
+            <rect width="320" height="180" fill="#431407" />
+            <circle cx="160" cy="90" r="70" fill="#f59e0b" opacity="0.2" />
+            <circle cx="160" cy="90" r="52" fill="#f59e0b" opacity="0.35" />
+            <path d="M172 32 L132 98 H158 L146 148 L192 78 H164Z" fill="#fde047" />
+            <g stroke="#fed7aa" strokeWidth="5" strokeLinecap="round">
+                <path d="M48 66 H92 M36 90 H84 M48 114 H92" />
+                <path d="M228 66 H272 M236 90 H284 M228 114 H272" />
+            </g>
+        </svg>
+    );
+}

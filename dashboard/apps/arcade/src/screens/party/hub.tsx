@@ -51,8 +51,9 @@ const ICONS = { solo: User, screen: Tv, online: MonitorSmartphone, local: Users,
 function seatedRules(kind: PartyKind, mode: Mode, rules: HouseRules): HouseRules {
     if (mode === "solo") return { ...rules, players: 1 };
     const players = Math.max(2, Number(rules.players));
-    const together = kind === "memory" ? "turns" : "coop";
-    const hidden = mode === "local" && rules.mode === "race";
+    const together = kind === "memory" || kind === "reaction" ? "turns" : "coop";
+    // One device has one board to show and one finger on it at a time
+    const hidden = mode === "local" && (rules.mode === "race" || rules.mode === "together");
     return { ...rules, players, mode: hidden ? together : rules.mode! };
 }
 const seatKey = (code: string) => `polaris.arcade.host.${code}`;
@@ -132,7 +133,9 @@ export function PartyHub({
         quizId?: string,
         names?: string[],
         against?: () => void,
-        ready?: ReadyQuiz
+        ready?: ReadyQuiz,
+        /** One person alone, held by the server so that it counts. */
+        solely = false
     ) => {
         if (busy) return;
         dismissOffer();
@@ -145,7 +148,10 @@ export function PartyHub({
             play,
             guests,
             // Against the computer a puzzle seats at least two
-            rules: against && isPuzzleKind(kind) ? seatedRules(kind, "computer", rules) : rules,
+            rules:
+                against && isPuzzleKind(kind)
+                    ? seatedRules(kind, solely ? "solo" : "computer", rules)
+                    : rules,
             locale,
             names,
             color: color ?? undefined,
@@ -224,6 +230,7 @@ export function PartyHub({
             quiz,
             level: computer ? level : undefined,
             color: color ?? undefined,
+            locale,
             rules: played,
             names:
                 names ??
@@ -277,6 +284,16 @@ export function PartyHub({
         if (mode === "local" && kind === "trivia") setNaming(true);
         else if (mode === "screen" || mode === "online")
             void open(mode === "online", ownQuiz || undefined);
+        // These keep streaks and bests, so the server holds them alone too
+        else if (mode === "solo" && (kind === "word" || kind === "reaction"))
+            void open(
+                true,
+                undefined,
+                undefined,
+                () => startLocal("solo"),
+                undefined,
+                true
+            );
         else if (mode === "solo") startLocal(mode);
         else play(mode);
     };
