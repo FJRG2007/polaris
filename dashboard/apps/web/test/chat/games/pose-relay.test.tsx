@@ -89,4 +89,33 @@ describe("a position travels between two players", () => {
         const xs = new Set(seen.flat().map((p) => p.x));
         expect(xs.size).toBeGreaterThanOrEqual(3);
     });
+
+    it("shows a player who has gone quiet to whoever joins after", async () => {
+        const bus = new Map<string, Listener>();
+        const a = player("me", "arnau", bus);
+        const b = player("arnau", "me", bus);
+        const hookA = renderHook(
+            ({ s }) => useCallActivity(ROOM, { ...a.transport, states: s }, true, a.api),
+            { initialProps: { s: new Map<string, { activity?: string }>() } }
+        );
+        const hookB = renderHook(
+            ({ s }) => useCallActivity(ROOM, { ...b.transport, states: s }, true, b.api),
+            { initialProps: { s: new Map<string, { activity?: string }>() } }
+        );
+        a.setTheirs.current = (claim) => hookB.rerender({ s: new Map([["me", { activity: claim }]]) });
+        b.setTheirs.current = (claim) => hookA.rerender({ s: new Map([["arnau", { activity: claim }]]) });
+
+        await act(async () => hookA.result.current.play("new-york"));
+        await waitFor(() => expect(hookA.result.current.host).not.toBeNull());
+        // Said once, before anybody else is there, then the game is paused
+        act(() => hookA.result.current.host!.onState({ x: 3, y: 0, z: 4, heading: 0, mode: "person", speed: 0 }));
+
+        await act(async () => hookB.result.current.play("new-york"));
+        await waitFor(() => expect(hookB.result.current.host).not.toBeNull());
+        const seen: callGame.FramePlayer[][] = [];
+        hookB.result.current.host!.onPlayers((players) => seen.push(players));
+        await waitFor(() => expect(seen.at(-1)?.[0]).toMatchObject({ id: "me", x: 3, z: 4 }), {
+            timeout: 4000
+        });
+    });
 });

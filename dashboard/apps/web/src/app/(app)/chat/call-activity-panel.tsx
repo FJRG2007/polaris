@@ -98,6 +98,8 @@ export type ActivityApi = Pick<
 /** How long a claim the server did not vouch for waits to be asked about
  *  again, and how many times: one that is really forged is not asked forever. */
 const VOUCH_RETRY_MS = 3000;
+/** How long a player's game may be silent before its last position is sent again. */
+const POSE_REPEAT_MS = 1000;
 const VOUCH_RETRIES = 5;
 /** A request that got no answer says nothing about the claim, so it is not
  *  counted against it: it waits longer each time, up to this. */
@@ -539,11 +541,12 @@ function usePoseSync({
     );
 
     // To the other players: only a position that fits, and only while playing.
-    const onState = useCallback(
-        (state: unknown) => {
-            const pose = callGame.readFramePose(state);
+    const lastPose = useRef<{ pose: callGame.Pose; at: number } | null>(null);
+    const sendPose = useCallback(
+        (pose: callGame.Pose) => {
             const { session: now, self: me, playing: inGame } = live.current;
-            if (!pose || !now || !inGame) return;
+            if (!now || !inGame) return;
+            lastPose.current = { pose, at: Date.now() };
             const others = now.players.filter((seat) => seat !== me);
             const wire = callGame.wireMessages(
                 now.game,
@@ -557,6 +560,26 @@ function usePoseSync({
         },
         [sendActivity]
     );
+    const onState = useCallback(
+        (state: unknown) => {
+            const pose = callGame.readFramePose(state);
+            if (pose) sendPose(pose);
+        },
+        [sendPose]
+    );
+    // A game paused or in a hidden tab reports nothing, and whoever joins then
+    // would never see its player: the last position is said again.
+    useEffect(() => {
+        if (!playing) return;
+        const timer = window.setInterval(() => {
+            const last = lastPose.current;
+            if (last && Date.now() - last.at >= POSE_REPEAT_MS) sendPose(last.pose);
+        }, POSE_REPEAT_MS);
+        return () => {
+            window.clearInterval(timer);
+            lastPose.current = null;
+        };
+    }, [playing, session?.game, sendPose]);
 
     const name = nameOf(self).trim().slice(0, 64) || "?";
     return useMemo(
