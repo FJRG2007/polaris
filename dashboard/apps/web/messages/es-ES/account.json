@@ -1184,14 +1184,14 @@
                 "revokeHint": "Todas las direcciones con este token dejan de funcionar al momento."
             },
             "profiles": {
-                "title": "Perfiles de cliente",
-                "intro": "Reglas que se aplican a una clave o token de URL, envíe lo que envíe el cliente.",
-                "new": "Nuevo perfil",
-                "editTitle": "Editar perfil",
-                "editHint": "Los cambios se aplican a todas las claves y tokens que siguen este perfil.",
-                "empty": "No hay perfiles. Una clave sin perfil solo sigue tu propio enrutado.",
-                "label": "Perfil",
-                "none": "Sin perfil",
+                "title": "Apps",
+                "intro": "Tus propios programas, y lo que cada uno puede usar con su clave o token de URL.",
+                "new": "Nueva app",
+                "editTitle": "Editar app",
+                "editHint": "Los cambios se aplican a todas las claves y tokens de URL de esta app.",
+                "empty": "No hay apps. Una clave sin app solo sigue tu enrutamiento.",
+                "label": "App",
+                "none": "Sin app",
                 "noRules": "Aún sin reglas",
                 "hasPrompt": "Prompt impuesto",
                 "pinned": "Siempre {model}",
@@ -1236,10 +1236,51 @@
             "title": "Polar como API",
             "hint": "Tokens de URL y perfiles de cliente para los programas que llaman a Polar. Las claves son las de arriba: dale a una clave el permiso de Polar para usarla.",
             "keyProfile": {
-                "title": "Perfil de cliente Polar",
-                "hint": "Las reglas a las que se somete esta clave cuando un programa llama a Polar con ella. Los perfiles se crean al final de la página de claves."
+                "title": "App de Polar",
+                "hint": "Lo que esta clave puede usar cuando un programa llama a Polar con ella. Las apps se crean al final de la página de claves."
             },
-            "madeFor": "Para {org}"
+            "madeFor": "Para {org}",
+            "app": {
+                "purpose": "Para qué es",
+                "access": "Proveedores que puede usar",
+                "accessAll": "Todos mis proveedores",
+                "accessChosen": "Solo los que elija",
+                "allModels": "Todos sus modelos",
+                "findModel": "Buscar un modelo",
+                "gone": "Ya no disponible",
+                "moveUp": "Subir",
+                "moveDown": "Bajar",
+                "remove": "Quitar",
+                "addConnection": "Añadir una conexión",
+                "addModel": "Añadir un modelo",
+                "callsADay": "Llamadas al día",
+                "maxPercent": "Máximo % de llamadas",
+                "share": "Reparto %",
+                "strategy": "Cómo elegir",
+                "strategies": {
+                    "order": "En mi orden",
+                    "cheap": "El más barato",
+                    "fast": "El más rápido",
+                    "balanced": "Equilibrado",
+                    "share": "Repartir por cuota"
+                },
+                "codeChooses": "El código puede elegir el modelo",
+                "aliases": "Tus nombres de modelo",
+                "aliasesHint": "El código envía el nombre; la app prueba sus modelos en orden.",
+                "aliasName": "Nombre, como fast",
+                "addAlias": "Añadir nombre",
+                "limits": {
+                    "dayTokens": "Tokens al día",
+                    "dayRequests": "Peticiones al día",
+                    "dayUsd": "Dólares al día",
+                    "minuteRequests": "Peticiones por minuto",
+                    "minuteTokens": "Tokens por minuto",
+                    "maxOutputTokens": "Respuesta más larga, tokens"
+                },
+                "atLimit": "Cuando una conexión llega a su límite",
+                "atLimitNext": "Usar la siguiente",
+                "atLimitStop": "Parar"
+            }
         }
     },
     "connections": {

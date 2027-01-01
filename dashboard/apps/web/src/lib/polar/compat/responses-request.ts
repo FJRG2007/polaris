@@ -26,6 +26,7 @@
 
 import { z } from "zod";
 import type { SdkReasoning } from "@/lib/polar/routing";
+import { responsesTextSchema } from "@/lib/polar/compat/json-format";
 import { EFFORTS, type SdkToolChoice } from "@/lib/polar/compat/anthropic-request";
 import { jsonSchema, tool, type ModelMessage, type ToolResultPart, type ToolSet } from "ai";
 
@@ -84,7 +85,9 @@ const toolDefinition = z.object({ type: z.string(), name: z.string().min(1).max(
 
 export const responsesRequestSchema = z
     .object({
-        model: z.string().trim().min(1).max(300),
+        // Empty or absent is an app's "auto"; anything else refuses it (`prepareCall`).
+        model: z.string().trim().max(300).default(""),
+        models: z.array(z.string().max(300)).max(20).nullish(),
         input: z.union([z.string(), z.array(item).max(10_000)]),
         instructions: z.string().nullish(),
         tools: z.array(toolDefinition).max(1000).optional(),
@@ -102,6 +105,7 @@ export const responsesRequestSchema = z
         top_p: z.number().min(0).max(1).nullish(),
         stream: z.boolean().nullish(),
         store: z.boolean().nullish(),
+        text: responsesTextSchema.nullish(),
         previous_response_id: z.string().nullish(),
         metadata: z.record(z.unknown()).nullish()
     })

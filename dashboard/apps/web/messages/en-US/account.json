@@ -1184,14 +1184,14 @@
                 "revokeHint": "Every address with this token stops working at once."
             },
             "profiles": {
-                "title": "Client profiles",
-                "intro": "Rules a key or URL token is held to, whatever the client sends.",
-                "new": "New profile",
-                "editTitle": "Edit profile",
-                "editHint": "Changes apply to every key and URL token that follows this profile.",
-                "empty": "No profiles. A key without one is held only to your own routing.",
-                "label": "Profile",
-                "none": "No profile",
+                "title": "Apps",
+                "intro": "Your own programs, and what each one may use through its key or URL token.",
+                "new": "New app",
+                "editTitle": "Edit app",
+                "editHint": "Changes apply to every key and URL token of this app.",
+                "empty": "No apps. A key without one is held only to your own routing.",
+                "label": "App",
+                "none": "No app",
                 "noRules": "No rules yet",
                 "hasPrompt": "Enforced prompt",
                 "pinned": "Always {model}",
@@ -1236,10 +1236,51 @@
             "title": "Polar as an API",
             "hint": "URL tokens and client profiles for programs that call Polar. Keys are the ones above: give a key the Polar permission to use it.",
             "keyProfile": {
-                "title": "Polar client profile",
-                "hint": "The rules this key is held to when a program calls Polar with it. Profiles are made at the bottom of the keys page."
+                "title": "Polar app",
+                "hint": "What this key may use when a program calls Polar with it. Apps are made at the bottom of the keys page."
             },
-            "madeFor": "For {org}"
+            "madeFor": "For {org}",
+            "app": {
+                "purpose": "What it is for",
+                "access": "Providers it may use",
+                "accessAll": "All my providers",
+                "accessChosen": "Only the ones I choose",
+                "allModels": "All its models",
+                "findModel": "Find a model",
+                "gone": "No longer available",
+                "moveUp": "Move up",
+                "moveDown": "Move down",
+                "remove": "Remove",
+                "addConnection": "Add a connection",
+                "addModel": "Add a model",
+                "callsADay": "Calls a day",
+                "maxPercent": "At most % of calls",
+                "share": "Share %",
+                "strategy": "How to choose",
+                "strategies": {
+                    "order": "In my order",
+                    "cheap": "Cheapest",
+                    "fast": "Fastest",
+                    "balanced": "Balanced",
+                    "share": "Spread by share"
+                },
+                "codeChooses": "The code may choose the model",
+                "aliases": "Your own model names",
+                "aliasesHint": "Code sends the name; the app tries its models in order.",
+                "aliasName": "Name, such as fast",
+                "addAlias": "Add name",
+                "limits": {
+                    "dayTokens": "Tokens a day",
+                    "dayRequests": "Requests a day",
+                    "dayUsd": "US dollars a day",
+                    "minuteRequests": "Requests a minute",
+                    "minuteTokens": "Tokens a minute",
+                    "maxOutputTokens": "Longest answer, tokens"
+                },
+                "atLimit": "When a connection reaches its limit",
+                "atLimitNext": "Use the next one",
+                "atLimitStop": "Stop"
+            }
         }
     },
     "connections": {

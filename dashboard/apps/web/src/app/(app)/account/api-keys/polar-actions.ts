@@ -14,6 +14,8 @@ import { recordAudit } from "@/lib/audit-service";
 import { newDeviceRefusal } from "@/lib/device-grace";
 import { requireUser } from "@/lib/session";
 import * as store from "@/lib/polar/gateway/profiles";
+import * as apps from "@/lib/polar/gateway/app-connections";
+import type { AppConnectionChoice } from "@/lib/polar/gateway/app-rules";
 import { actingOrgId, mayManageOrgPolar } from "@/lib/polar/acting-org";
 import { gatewayCaller, type Result } from "@/lib/polar/gateway/caller";
 
@@ -30,6 +32,14 @@ export async function refreshGateway(): Promise<Result<store.GatewayView>> {
     return { ok: true, value: await store.gatewayView(who.user.id) };
 }
 
+/** The connections and models an app may be given: the person's own and those
+ *  granted to them. */
+export async function appChoices(): Promise<Result<AppConnectionChoice[]>> {
+    const who = await gatewayCaller(false);
+    if ("error" in who) return { ok: false, error: who.error };
+    return { ok: true, value: await apps.appConnectionChoices(who.user.id) };
+}
+
 export async function saveProfile(
     id: unknown,
     input: unknown
@@ -39,6 +49,9 @@ export async function saveProfile(
     const parsed = store.profileInputSchema.safeParse(input);
     const target = id === null ? { success: true as const, data: null } : idSchema.safeParse(id);
     if (!parsed.success || !target.success)
+        return { ok: false, error: who.t("gatewayApi.errors.invalid") };
+    const rules = parsed.data.app;
+    if (rules && !apps.rulesWithin(rules, await apps.appConnectionChoices(who.user.id)))
         return { ok: false, error: who.t("gatewayApi.errors.invalid") };
     const saved = target.data
         ? await store.updateProfile(who.user.id, target.data, parsed.data)

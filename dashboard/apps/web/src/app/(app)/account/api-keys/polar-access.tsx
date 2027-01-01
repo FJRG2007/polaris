@@ -11,7 +11,14 @@
  */
 
 import * as actions from "./polar-actions";
-import { useState, useTransition, type ReactNode } from "react";
+import { AppRulesFields } from "./app-rules-fields";
+import {
+    appRulesSchema,
+    withoutGone,
+    type AppConnectionChoice,
+    type AppRules
+} from "@/lib/polar/gateway/app-rules";
+import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { useAppUrl } from "@/components/app-url";
 import { useConfirm } from "@/components/confirm-dialog";
 import { RelativeTime } from "@/components/relative-time";
@@ -29,6 +36,7 @@ import {
     DialogTitle,
     Input,
     Select,
+    Skeleton,
     Textarea,
     cn,
     settingType,
@@ -513,6 +521,20 @@ function ProfileDialog({
     const [tokens, setTokens] = useState(profile?.monthlyTokens?.toString() ?? "");
     const [requests, setRequests] = useState(profile?.monthlyRequests?.toString() ?? "");
     const [money, setMoney] = useState(profile?.monthlyUsd?.toString() ?? "");
+    const [rules, setRules] = useState<AppRules>(() => profile?.app ?? appRulesSchema.parse({}));
+    const [choices, setChoices] = useState<AppConnectionChoice[] | null>(null);
+    useEffect(() => {
+        let gone = false;
+        void actions.appChoices().then((result) => {
+            if (gone) return;
+            if (!result.ok) return setError(result.error);
+            setChoices(result.value);
+            setRules((now) => withoutGone(now, result.value));
+        });
+        return () => {
+            gone = true;
+        };
+    }, []);
     const [error, setError] = useState<string | null>(null);
     const [pending, startTransition] = useTransition();
     const modelOptions = [
@@ -541,7 +563,13 @@ function ProfileDialog({
                 model: model === NONE ? null : model,
                 monthlyTokens,
                 monthlyRequests,
-                monthlyUsd
+                monthlyUsd,
+                // Untouched rules leave a plain profile plain.
+                app:
+                    !profile?.app &&
+                    JSON.stringify(rules) === JSON.stringify(appRulesSchema.parse({}))
+                        ? null
+                        : rules
             });
             if (!result.ok) setError(result.error);
             else onSaved();
@@ -549,7 +577,7 @@ function ProfileDialog({
     };
     return (
         <Dialog open onOpenChange={(open) => !open && onClose()}>
-            <DialogContent>
+            <DialogContent className="max-h-[85dvh] overflow-y-auto overscroll-contain">
                 <DialogHeader>
                     <DialogTitle>
                         {profile
@@ -632,13 +660,27 @@ function ProfileDialog({
                             {t("apiKeys.polar.profiles.monthlyUsdHint")}
                         </span>
                     </label>
+                    {choices ? (
+                        <AppRulesFields rules={rules} choices={choices} onChange={setRules} />
+                    ) : (
+                        <Skeleton className="h-24 w-full" />
+                    )}
                     {error ? <p className={settingType.error}>{error}</p> : null}
                 </div>
                 <DialogFooter>
                     <Button type="button" variant="ghost" onClick={onClose}>
                         {t("apiKeys.polar.cancel")}
                     </Button>
-                    <Button type="button" disabled={pending || !name.trim()} onClick={submit}>
+                    <Button
+                        type="button"
+                        disabled={
+                            pending ||
+                            !choices ||
+                            !name.trim() ||
+                            (rules.access === "chosen" && rules.connections.length === 0)
+                        }
+                        onClick={submit}
+                    >
                         {t("apiKeys.polar.save")}
                     </Button>
                 </DialogFooter>

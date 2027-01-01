@@ -20,6 +20,7 @@ import { resolveSpeechModel, transcriptionPick } from "@/lib/polar/gateway/media
 import { polarTranscriber } from "@/lib/polar/voice";
 import { polarLimitReached, recordPolarUsage } from "@/lib/polar/usage";
 import { readCappedBody } from "@/lib/request-body";
+import { appPermits } from "@/lib/polar/gateway/app-resolve";
 
 /** Most bytes a transcription upload may hold, form fields included. */
 export const AUDIO_UPLOAD_MAX = 25 * 1024 * 1024 + 64 * 1024;
@@ -36,7 +37,13 @@ export async function createSpeech(request: Request): Promise<Response> {
     const admitted = await gatewayAdmission(caller, { perUser: true });
     if (admitted) return errorResponse(admitted, "openai");
     const voice = typeof body.voice === "string" ? body.voice : body.voice?.id;
-    const speaker = await resolveSpeechModel(caller.userId, caller.access, body.model, voice);
+    const speaker = await resolveSpeechModel(
+        caller.userId,
+        caller.access,
+        body.model,
+        voice,
+        caller.profile?.app
+    );
     if (!speaker) {
         return errorResponse(
             compatError("permission_error", "No speech model key is set up in Polaris. Add one in Polar's settings, or ask an administrator to share one."),
@@ -175,6 +182,19 @@ export async function createTranscription(request: Request): Promise<Response> {
     if (!transcriber) {
         return errorResponse(
             compatError("permission_error", "No transcription model key is set up in Polaris. Add one in Polar's settings, or ask an administrator to share one."),
+            "openai"
+        );
+    }
+    if (
+        !appPermits(
+            caller.profile?.app,
+            transcriber.option.provider,
+            transcriber.option.model,
+            transcriber.keyId ?? null
+        )
+    ) {
+        return errorResponse(
+            compatError("permission_error", "This app may not use the transcription model."),
             "openai"
         );
     }

@@ -6,6 +6,7 @@
  */
 
 import { compatCaller } from "@/lib/polar/compat/auth";
+import { withResponsesFormat } from "@/lib/polar/compat/json-format";
 import { compatError, errorResponse, isCompatError, type CompatErrorType } from "@/lib/polar/compat/errors";
 import {
     customToolNames,
@@ -48,8 +49,9 @@ export async function createResponse(request: Request): Promise<Response> {
     const call: CompatCall = {
         caller,
         model: body.model,
+        models: body.models,
         reasoning: responsesReasoning(body),
-        messages: responsesToModelMessages(body),
+        messages: withResponsesFormat(body.text, responsesToModelMessages(body)),
         tools: responsesToolsOf(body.tools),
         toolChoice: responsesToolChoiceOf(body.tool_choice),
         maxOutputTokens: body.max_output_tokens ?? undefined,
