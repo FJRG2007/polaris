@@ -4730,7 +4730,9 @@
                     "merged": "Merged",
                     "review": "Review",
                     "checks": "Checks failed",
-                    "mentioned": "Mention"
+                    "mentioned": "Mention",
+                    "issueOpened": "Issue opened",
+                    "issueLabeled": "Issue labeled"
                 },
                 "invalid": "Finish what starts it.",
                 "hint": "Events close together start one run, at most every 5 minutes."

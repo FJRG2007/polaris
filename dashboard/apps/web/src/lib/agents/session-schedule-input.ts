@@ -84,7 +84,16 @@ export type ScheduleTarget = (typeof SCHEDULE_TARGETS)[number];
 /** What can start a task. */
 export const EVENT_SOURCES = ["mail", "chat", "pull", "task"] as const;
 export type EventSource = (typeof EVENT_SOURCES)[number];
-export const PULL_ACTIONS = ["opened", "updated", "merged", "review", "checks", "mentioned"] as const;
+export const PULL_ACTIONS = [
+    "opened",
+    "updated",
+    "merged",
+    "review",
+    "checks",
+    "mentioned",
+    "issueOpened",
+    "issueLabeled"
+] as const;
 export type PullAction = (typeof PULL_ACTIONS)[number];
 /** Events one task listens for. */
 export const EVENT_TRIGGERS_MAX = 6;
@@ -123,7 +132,9 @@ const PULL_EVENTS: Record<PullAction, readonly string[]> = {
     merged: ["code.pull-request-merged"],
     review: ["code.review-requested", "code.review-submitted"],
     checks: ["code.checks-failed"],
-    mentioned: ["code.mentioned"]
+    mentioned: ["code.mentioned"],
+    issueOpened: ["code.issue-opened"],
+    issueLabeled: ["code.issue-labeled"]
 };
 
 /** A task moved to another list or status. */
@@ -177,7 +188,9 @@ export function triggerMatches(
         return data.channelId === trigger.channelId && data.authorId !== ownerId && holds(data.body, trigger.text);
     if (trigger.on === "task") return holds(data.list, trigger.list) && holds(data.status, trigger.status);
     return (
-        (data.pullRequest === true || name === "code.checks-failed") &&
+        (data.pullRequest === true ||
+            name === "code.checks-failed" ||
+            name.startsWith("code.issue-")) &&
         (!trigger.repoId || data.repoId === trigger.repoId)
     );
 }

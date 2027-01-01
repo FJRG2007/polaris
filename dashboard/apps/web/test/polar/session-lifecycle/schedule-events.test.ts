@@ -1,3 +1,4 @@
+import { triggerMatches } from "@/lib/agents/session-schedule-input";
 /**
  * Event tasks: which events start one, what the run is told (as data), and how
  * a run says there was nothing to report.
@@ -75,5 +76,15 @@ describe("the run's message", () => {
     it("reads nothing to report only from the last line", () => {
         expect(inputs.foundNothing("Checked all.\n\n**NOTHING TO REPORT**.")).toBe(true);
         expect(inputs.foundNothing("NOTHING TO REPORT\nexcept one failure")).toBe(false);
+    });
+});
+
+describe("an issue as what starts a task", () => {
+    it("is heard by its own actions, not the pull request ones", () => {
+        const trigger = { on: "pull", repoId: null, actions: ["issueOpened"] } as const;
+        const data = { pullRequest: false, repoId: "r" };
+        const heard = { ...trigger, actions: [...trigger.actions] };
+        expect(triggerMatches(heard, "code.issue-opened", data, "u")).toBe(true);
+        expect(triggerMatches(heard, "code.pull-request-opened", data, "u")).toBe(false);
     });
 });
