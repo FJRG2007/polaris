@@ -8,7 +8,7 @@ import { host } from "@polaris/app-host";
 import { notFound } from "next/navigation";
 import { statusT } from "../../../lib/i18n";
 import { SLUG_PATTERN } from "../../../model/schemas";
-import { publicStatusPage } from "../../../lib/public";
+import { cachedPublicStatusPage } from "../../../lib/public";
 import { StatusView } from "../../../screens/status-view";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 async function read(params: Promise<Record<string, string | string[]>>) {
     const { slug } = await params;
     if (typeof slug !== "string" || !SLUG_PATTERN.test(slug)) return null;
-    return publicStatusPage(slug);
+    return cachedPublicStatusPage(slug);
 }
 
 export async function generateMetadata({

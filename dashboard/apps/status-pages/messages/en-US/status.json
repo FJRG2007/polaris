@@ -73,22 +73,11 @@
         "affects": "Affects {names}",
         "components": "Services",
         "noComponents": "Nothing is listed on this page yet.",
-        "barsLabel": "Uptime over the last 90 days",
-        "barNoData": "{day}: no data",
-        "barUptime": "{day}: {percent}% up",
-        "daysAgo": "90 days ago",
-        "noData": "No data yet",
-        "uptime": "{percent}% uptime",
-        "today": "Today",
         "pastIncidents": "Past incidents",
         "noPastIncidents": "No incidents in the last 14 days."
     },
     "state": {
-        "operational": "Operational",
-        "degraded": "Degraded",
-        "down": "Down",
-        "maintenance": "Maintenance",
-        "unknown": "No data"
+        "maintenance": "Maintenance"
     },
     "impact": {
         "minor": "Minor",

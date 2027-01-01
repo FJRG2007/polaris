@@ -9,6 +9,7 @@
  * the order is the meaning, and nothing reorders it.
  */
 @import "@polaris/ui/styles.css";
+@import "@polaris/ui/status-bars.css";
 
 @tailwind base;
 @tailwind components;

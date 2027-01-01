@@ -13,6 +13,7 @@ import { certDaysLeft } from "@/lib/monitors/checks";
 import { useAppUrl } from "@/components/app-url";
 import { UPTIME_WINDOWS } from "@/lib/monitors/figures";
 import type { MonitorRow } from "@/lib/monitors/views";
+import { withSpans } from "@polaris/core";
 import { useLiveRead } from "@/components/use-live-resource";
 import type { MonitorHistory } from "@/lib/monitors/history";
 import { useDisplayFormat } from "@/components/display-format";
@@ -33,6 +34,7 @@ import {
     CopyButton,
     SegmentedControl,
     Skeleton,
+    StatusBars,
     TimeSeriesChart,
     useToast
 } from "@polaris/ui";
@@ -201,6 +203,7 @@ export function MonitorDetail({ id }: { id: string }) {
                 ) : null}
             </div>
             <HeartbeatBar beats={monitor.beats} />
+            <MonitorDayBars monitor={monitor} history={history} title={title} cause={cause} />
 
             {monitor.deployed ? (
                 <DeployedFacts monitor={monitor} deployed={monitor.deployed} />
@@ -393,5 +396,47 @@ export function MonitorDetail({ id }: { id: string }) {
                 }
             />
         </section>
+    );
+}
+
+/** The monitor's last ninety days, each naming the outages that fell on it. */
+function MonitorDayBars({
+    monitor,
+    history,
+    title,
+    cause
+}: {
+    monitor: MonitorRow;
+    history: MonitorHistory;
+    title: string;
+    cause: (code: string | null) => string;
+}) {
+    const t = useTranslations("watch");
+    const state = monitorState(monitor);
+    const bars = withSpans(
+        history.days ?? [],
+        (history.barOutages ?? []).map((outage) => ({
+            title: cause(outage.error),
+            status: "down",
+            from: new Date(outage.startedAt),
+            to: outage.endedAt ? new Date(outage.endedAt) : null
+        })),
+        new Date()
+    );
+    const idle = state === "paused" || state === "waiting";
+    return (
+        <div className="rounded-lg border border-border bg-card p-4">
+            <StatusBars
+                label={title}
+                current={state === "up" ? "up" : state === "down" ? "down" : "none"}
+                currentText={idle ? t(`monitors.state.${state}`) : undefined}
+                days={bars.map((bar) => ({
+                    date: bar.day,
+                    status: bar.tone === "ok" ? "up" : bar.tone,
+                    uptime: bar.ratio === null ? undefined : Math.floor(bar.ratio * 10_000) / 100,
+                    incidents: bar.incidents?.map((incident) => ({ ...incident }))
+                }))}
+            />
+        </div>
     );
 }

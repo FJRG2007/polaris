@@ -6,10 +6,10 @@
  * operator's preview draws it in the browser, each with its own translator.
  */
 
-import { cn } from "@polaris/ui";
+import { StatusBars, cn, type StatusDay, type StatusLevel } from "@polaris/ui";
 import type { StatusTranslator } from "../lib/i18n";
 import type { PublicStatusPage } from "../lib/public";
-import type { ComponentState, DayTone } from "../model/uptime";
+import type { ComponentState, DayBar } from "../model/uptime";
 
 const STATE_DOT: Readonly<Record<ComponentState, string>> = {
     operational: "bg-success",
@@ -19,12 +19,23 @@ const STATE_DOT: Readonly<Record<ComponentState, string>> = {
     unknown: "bg-muted-foreground/40"
 };
 
-const BAR: Readonly<Record<DayTone, string>> = {
-    ok: "bg-success",
-    degraded: "bg-warning",
-    down: "bg-danger",
-    none: "bg-muted"
+/** The header of a component's bars speaks its state now, not today's bar. */
+const STATE_LEVEL: Readonly<Record<ComponentState, StatusLevel>> = {
+    operational: "up",
+    degraded: "degraded",
+    down: "down",
+    maintenance: "up",
+    unknown: "none"
 };
+
+function statusDays(bars: readonly DayBar[]): StatusDay[] {
+    return bars.map((bar) => ({
+        date: bar.day,
+        status: bar.tone === "ok" ? "up" : bar.tone,
+        uptime: bar.ratio === null ? undefined : Math.floor(bar.ratio * 10_000) / 100,
+        incidents: bar.incidents?.map((incident) => ({ ...incident }))
+    }));
+}
 
 function when(iso: string, locale: string): string {
     return new Date(iso).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
@@ -113,66 +124,26 @@ export function StatusView({
                     <ul className="divide-y divide-border rounded-lg border border-border bg-card">
                         {view.components.map((component) => (
                             <li key={component.id} className="space-y-2 p-4">
-                                <div className="flex items-center justify-between gap-3">
-                                    <div className="min-w-0">
-                                        <p
-                                            className="truncate text-sm font-medium"
-                                            title={component.name}
-                                        >
-                                            {component.name}
-                                        </p>
-                                        {component.description ? (
-                                            <p className="break-words text-xs text-muted-foreground">
-                                                {component.description}
-                                            </p>
-                                        ) : null}
-                                    </div>
-                                    <span className="flex shrink-0 items-center gap-1.5 text-xs">
-                                        <span
-                                            className={cn(
-                                                "size-2 rounded-full",
-                                                STATE_DOT[component.state]
-                                            )}
-                                        />
-                                        {t(`state.${component.state}`)}
-                                    </span>
-                                </div>
-                                <div
-                                    className="flex h-7 items-stretch gap-px"
-                                    role="img"
-                                    aria-label={t("public.barsLabel")}
-                                >
-                                    {component.bars.map((bar) => (
-                                        <span
-                                            key={bar.day}
-                                            className={cn(
-                                                "min-w-0 flex-1 rounded-[1px]",
-                                                BAR[bar.tone]
-                                            )}
-                                            title={
-                                                bar.ratio === null
-                                                    ? t("public.barNoData", { day: bar.day })
-                                                    : t("public.barUptime", {
-                                                          day: bar.day,
-                                                          percent: (
-                                                              Math.floor(bar.ratio * 10_000) / 100
-                                                          ).toString()
-                                                      })
-                                            }
-                                        />
-                                    ))}
-                                </div>
-                                <div className="flex justify-between text-[0.6875rem] text-muted-foreground">
-                                    <span>{t("public.daysAgo")}</span>
-                                    <span>
-                                        {component.uptime === null
-                                            ? t("public.noData")
-                                            : t("public.uptime", {
-                                                  percent: component.uptime.toString()
-                                              })}
-                                    </span>
-                                    <span>{t("public.today")}</span>
-                                </div>
+                                <StatusBars
+                                    label={component.name}
+                                    days={statusDays(component.bars)}
+                                    current={STATE_LEVEL[component.state]}
+                                    currentText={
+                                        component.state === "maintenance"
+                                            ? t("state.maintenance")
+                                            : undefined
+                                    }
+                                    currentDot={
+                                        component.state === "maintenance"
+                                            ? STATE_DOT.maintenance
+                                            : undefined
+                                    }
+                                />
+                                {component.description ? (
+                                    <p className="break-words text-xs text-muted-foreground">
+                                        {component.description}
+                                    </p>
+                                ) : null}
                             </li>
                         ))}
                     </ul>

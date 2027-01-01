@@ -65,6 +65,25 @@ export interface UiStrings {
     /** A resizable panel's own menu. */
     readonly resetToDefault: string;
     readonly resetLayout: string;
+    /** The day bars of a status page and of a monitor. */
+    readonly statusBars: {
+        readonly operational: string;
+        readonly degradedShort: string;
+        readonly degraded: string;
+        readonly outage: string;
+        readonly noData: string;
+        readonly noDataYet: string;
+        readonly checking: string;
+        readonly loading: string;
+        readonly today: string;
+        readonly beforeTracking: string;
+        readonly noIncidents: string;
+        readonly uptime: (percent: string) => string;
+        readonly daysAgo: (count: number) => string;
+        readonly incidentFor: (title: string, duration: string) => string;
+        readonly downFor: (duration: string) => string;
+        readonly strip: (label: string, count: number) => string;
+    };
     /** A table of DNS records: its columns, each record's state, and what its
      *  copy buttons copy. */
     readonly dns: {
@@ -114,6 +133,24 @@ export const ENGLISH_UI_STRINGS: UiStrings = {
     navigation: "Navigation",
     resetToDefault: "Reset to default",
     resetLayout: "Reset layout",
+    statusBars: {
+        operational: "Operational",
+        degradedShort: "Degraded",
+        degraded: "Degraded performance",
+        outage: "Outage",
+        noData: "No data",
+        noDataYet: "No data yet",
+        checking: "Checking...",
+        loading: "Loading...",
+        today: "Today",
+        beforeTracking: "Before tracking",
+        noIncidents: "No incidents",
+        uptime: (percent) => `${percent} uptime`,
+        daysAgo: (count) => `${count} days ago`,
+        incidentFor: (title, duration) => `${title} for ${duration}`,
+        downFor: (duration) => `${duration} down`,
+        strip: (label, count) => `${label}, last ${count} days`
+    },
     dns: {
         type: "Type",
         name: "Name",
