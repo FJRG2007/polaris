@@ -1,6 +1,7 @@
 /** Every rule of Prism Rush and each of its house variants. */
 
 import { describe, expect, it } from "vitest";
+import { botAction } from "../../../../arcade/src/lib/party/shed/bot";
 import { DECK } from "../../../../arcade/src/lib/party/shed/cards";
 import * as game from "../../../../arcade/src/lib/party/shed/game";
 import { defaultRules } from "../../../../arcade/src/lib/party/house-rules";
@@ -149,6 +150,47 @@ describe("the wild +4 challenge", () => {
         expect(game.options(bluffing(), 0, off).playable).not.toContain(c(null, "four"));
         const after = play(honest(), 0, c(null, "four"), off, { color: 3 })!;
         expect(counts(after)).toEqual([1, 6, 1]);
+    });
+});
+
+describe("cards owed", () => {
+    const four = c(null, "four");
+    const owed = () =>
+        play(table([[four, ...fill(0)], fill(1)]), 0, four, rules(), { color: 1 })!;
+
+    it("wait for the answer, then reach the hand that takes them", () => {
+        const s = owed();
+        expect(counts(s)).toEqual([2, 2]);
+        expect(game.options(s, 1, rules())).toMatchObject({ take: true, draw: false });
+        expect(counts(act(s, 1, "take")!)).toEqual([2, 6]);
+        // Seat 0 held no ruby, so the challenge is lost
+        expect(counts(act(s, 1, "challenge")!)).toEqual([2, 8]);
+    });
+
+    it("are taken or challenged by the computer", () => {
+        for (const level of ["easy", "hard"] as const) {
+            const s = owed();
+            const action = botAction(game.shedView(s, 1, rules()), 1, level, rules())!;
+            if (action.type !== "card") throw new Error("not a card move");
+            expect(["take", "challenge"]).toContain(action.do);
+            expect(counts(game.act(s, 1, action, rules())!)[1]).toBeGreaterThanOrEqual(6);
+        }
+    });
+
+    it("are taken at once with the challenge off", () => {
+        const off = rules({ challenge: false });
+        const s = play(table([[four, ...fill(0)], fill(1)]), 0, four, off, { color: 1 })!;
+        expect(counts(s)).toEqual([2, 6]);
+        expect(s.pending).toBeNull();
+    });
+});
+
+describe("drawing by choice", () => {
+    it.each([false, true])("is allowed while holding a card that fits (forcePlay %s)", (force) => {
+        const house = rules({ forcePlay: force });
+        const s = table([[c(0, "9"), ...fill(0)], fill(1)]);
+        expect(game.options(s, 0, house)).toMatchObject({ draw: true, playable: [c(0, "9")] });
+        expect(counts(act(s, 0, "draw", house)!)[0]).toBe(4);
     });
 });
 
