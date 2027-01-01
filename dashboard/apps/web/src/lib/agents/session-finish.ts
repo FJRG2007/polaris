@@ -263,6 +263,7 @@ export async function sweepFinishes(now = Date.now()): Promise<void> {
         take: SWEEP_TAKE
     });
     for (const { id, turnFailedAt } of stuck) {
+        if (await deliverAgain(id, now)) continue;
         if (turnFailedAt && (await retryTurn(id, turnFailedAt.getTime(), now))) continue;
         await settleTurn(id);
         try {
@@ -281,6 +282,15 @@ export async function sweepFinishes(now = Date.now()): Promise<void> {
             console.error(`[agent-session] ${id}: unfinished work could not be swept`, error);
         }
     }
+}
+
+async function needsSignIn(sessionId: string): Promise<boolean> {
+    const last = await prisma.agentSessionEvent.findFirst({
+        where: { sessionId },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        select: { kind: true }
+    });
+    return last?.kind === "signin.needed";
 }
 
 /** Whether this person may still run sessions: asked again at each retry. */
@@ -308,6 +318,38 @@ async function retryTurn(sessionId: string, failedAt: number, now: number): Prom
         console.error(`[agent-session] ${sessionId}: the failed turn was not tried again`, error);
     }
     return true;
+}
+
+/**
+ * The task itself again when it never reached the agent: nothing was asked, so
+ * there is no turn to judge. True while this is what the session waits for.
+ */
+async function deliverAgain(sessionId: string, now: number): Promise<boolean> {
+    try {
+        const row = await finishRow(sessionId);
+        if (row?.goal.status !== "active" || row.goal.pausedAt) return false;
+        const heard = await prisma.agentSessionEvent.count({
+            where: { sessionId, kind: { in: ["prompt", "turn.end", "tool.start"] } }
+        });
+        if (heard > 0) return false;
+        const first = await prisma.agentSessionMessage.findFirst({
+            where: { sessionId, role: "user", kind: "text" },
+            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+            select: { body: true }
+        });
+        if (!first?.body) return false;
+        const retry = finishes.retryDue(row.finish, row.finish.at, now);
+        if (!retry || !(await mayRun(row.ownerId))) return true;
+        if (await saveFinish(sessionId, row, { retry, at: now })) {
+            const { deliverFirstPrompt } = await import("@/lib/agents/session-runtime");
+            // It waits for the agent to come up, and says on the session if it cannot.
+            void deliverFirstPrompt(sessionId, first.body);
+        }
+        return true;
+    } catch (error) {
+        console.error(`[agent-session] ${sessionId}: its task was not sent again`, error);
+        return false;
+    }
 }
 
 /**
@@ -341,6 +383,8 @@ export async function sweepStalled(now = Date.now()): Promise<void> {
             const row = await finishRow(session.id);
             if (!row || row.state !== session.state || row.goal.pausedAt) continue;
             const ended = session.state === "failed";
+            // Only a person can sign the tool in, and they were told once.
+            if (session.state === "waiting" && (await needsSignIn(session.id))) continue;
             const since = (ended ? session.finishedAt : session.lastEventAt)?.getTime() ?? now;
             const retry = finishes.retryDue(row.finish, since, now);
             if (!retry || !(await mayRun(row.ownerId))) continue;

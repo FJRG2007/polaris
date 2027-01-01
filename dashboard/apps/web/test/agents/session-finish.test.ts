@@ -25,6 +25,9 @@ const world = vi.hoisted(() => ({
     mayRun: true,
     scheduled: 0,
     inRun: 0,
+    heard: 1,
+    lastEvent: "prompt",
+    first: vi.fn(async (..._: unknown[]) => undefined),
     judged: null as unknown,
     agentRuns: 0,
     pull: { state: "open", draft: false } as { state: string; draft: boolean } | null,
@@ -74,6 +77,10 @@ vi.mock("@polaris/db", () => ({
             }
         },
         agentSessionMessage: { findFirst: async () => ({ body: "Fix the login" }) },
+        agentSessionEvent: {
+            count: async () => world.heard,
+            findFirst: async () => ({ kind: world.lastEvent })
+        },
         agentSessionScheduleRun: { count: async () => world.scheduled },
         agentOrchestrationRun: { count: async () => world.inRun },
         polarAgentRun: { count: async () => world.agentRuns },
@@ -93,7 +100,10 @@ vi.mock("@/lib/agents/schedule-events", () => ({
     ownerMayRun: async (id: string) => (world.mayRun ? { id, isAdmin: false } : null)
 }));
 vi.mock("@/lib/agents/session-deliver", () => ({ deliverIntoSession: world.delivered }));
-vi.mock("@/lib/agents/session-runtime", () => ({ interruptSession: world.interrupted }));
+vi.mock("@/lib/agents/session-runtime", () => ({
+    interruptSession: world.interrupted,
+    deliverFirstPrompt: world.first
+}));
 vi.mock("@/lib/agents/session-service", () => ({
     sessionViewById: async () => ({
         id: SESSION,
@@ -154,6 +164,8 @@ beforeEach(() => {
     world.mayRun = true;
     world.scheduled = 0;
     world.inRun = 0;
+    world.heard = 1;
+    world.lastEvent = "prompt";
     world.pull = { state: "open", draft: false };
     world.checks = [{ name: "test", status: "completed", conclusion: "success" }];
     world.mergeableState = "clean";
@@ -474,7 +486,26 @@ describe("a turn that fails with nobody there", () => {
     });
 });
 
+describe("a task that never reached its agent", () => {
+    it("is sent again whole, and no turn is judged", async () => {
+        given("pull", { verdict: null });
+        world.heard = 0;
+        world.idle = [{ id: SESSION }];
+        await finish.sweepFinishes(now().at + 10 * 60_000);
+        expect(world.first).toHaveBeenCalledWith(SESSION, "Fix the login");
+        expect(world.open).not.toHaveBeenCalled();
+    });
+});
+
 describe("sweepStalled", () => {
+    it("leaves a tool that is asking to sign in to its person", async () => {
+        given("pull", { verdict: "not_met" }, "waiting");
+        world.lastEvent = "signin.needed";
+        world.idle = [{ id: SESSION, state: "waiting", lastEventAt: ago(300) }];
+        await finish.sweepStalled();
+        expect(world.interrupted).not.toHaveBeenCalled();
+    });
+
     const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000);
 
     it("stops a turn that hung and asks for it again", async () => {
