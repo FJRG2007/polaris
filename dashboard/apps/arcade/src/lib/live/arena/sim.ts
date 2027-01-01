@@ -75,7 +75,8 @@ export interface Swimmer {
     name: string;
     readonly hue: number;
     readonly team: number;
-    readonly bot: boolean;
+    /** Also set while the computer plays it for a player who dropped. */
+    bot: boolean;
     cells: Cell[];
     x: number;
     y: number;

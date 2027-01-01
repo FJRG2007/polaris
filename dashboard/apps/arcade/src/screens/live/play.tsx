@@ -7,6 +7,7 @@
  */
 
 import { useArcadeT } from "../i18n";
+import { clockText } from "../kit/player-header";
 import { playSound } from "../kit/audio";
 import { useControls } from "./controls";
 import { Button, Skeleton } from "@polaris/ui";
@@ -146,6 +147,8 @@ export function LivePlay({
     const canvas = useRef<HTMLCanvasElement>(null);
     const [hud, setHud] = useState<Hud>(EMPTY);
     const [link, setLink] = useState<Link>("live");
+    /** Who dropped, one line each; a string, so only a change redraws. */
+    const [away, setAway] = useState("");
     const [ready, setReady] = useState(false);
     const [menu, setMenu] = useState(false);
     const steer = useControls({
@@ -177,6 +180,11 @@ export function LivePlay({
             else if (isMaze(frame)) takeMazeFrame(maze, frame, now);
             else takeFrame(arena, frame, now);
             setReady(true);
+            setAway(
+                (frame.away ?? [])
+                    .map(({ name, leftMs }) => `${Math.ceil(leftMs / 1000)} ${name}`)
+                    .join("\n")
+            );
             setHud((held) => {
                 const next = read(held, frame);
                 return same(held, next) ? held : next;
@@ -302,6 +310,17 @@ export function LivePlay({
                     className="pointer-events-none absolute inset-x-4 top-1/3 flex flex-col items-center gap-2 text-center"
                 >
                     {link !== "live" && <p className={PANEL}>{t(`live.link.${link}`)}</p>}
+                    {away &&
+                        away.split("\n").map((line) => {
+                            const at = line.indexOf(" ");
+                            const name = line.slice(at + 1);
+                            const time = clockText(Number(line.slice(0, at)) * 1000);
+                            return (
+                                <p key={line} className={PANEL}>
+                                    {t("party.away", { name, time })}
+                                </p>
+                            );
+                        })}
                     {hud.winner !== null && (
                         <p className={PANEL}>{t("live.winner", { name: teamName(hud.winner) })}</p>
                     )}

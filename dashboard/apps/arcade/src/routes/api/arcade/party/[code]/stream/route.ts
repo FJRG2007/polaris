@@ -3,11 +3,13 @@
 import * as http from "../../../../../../lib/party/http";
 import { codeSchema } from "../../../../../../lib/party/schema";
 import { watchMatch } from "../../../../../../lib/party/match-store";
+import { PING_MS } from "../../../../../../lib/party/presence";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-/** Idle keep-alive, so a proxy does not drop a quiet stream. */
-const HEARTBEAT_MS = 20_000;
+/** Asks the screen to answer, and keeps a proxy from dropping a quiet stream. A
+ *  named event, which a screen that does not know it ignores. */
+const PING = "event: ping\ndata: 1\n\n";
 
 export async function GET(
     request: Request,
@@ -55,7 +57,8 @@ export async function GET(
         start(opened) {
             controller = opened;
             for (const text of waiting.splice(0)) write(text);
-            heartbeat = setInterval(() => write(": ping\n\n"), HEARTBEAT_MS);
+            write(PING);
+            heartbeat = setInterval(() => write(PING), PING_MS);
         },
         cancel: end
     });
