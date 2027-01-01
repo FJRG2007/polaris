@@ -117,7 +117,7 @@ let listed: string[] = [];
 
 async function connect(slug: string): Promise<void> {
     await prisma.userModelKey.deleteMany({ where: { userId, provider: slug } });
-    await modelKeys.createModelKey(userId, { provider: slug, name: "e2e", secret: secretFor(slug), config: {} });
+    await modelKeys.createModelKey(userId, { provider: slug, name: slug, secret: secretFor(slug), config: {} });
 }
 
 beforeAll(async () => {

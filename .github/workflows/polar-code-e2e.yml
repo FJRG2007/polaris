@@ -118,6 +118,7 @@ on:
       - "dashboard/services/agent-session/**"
       - "crates/polaris-hostd/**"
       - ".github/workflows/polar-code-e2e.yml"
+      - ".github/actions/web-build/**"
   pull_request:
     # A draft waits: its jobs run once it is marked ready (docs/ci.md).
     types: [opened, synchronize, reopened, ready_for_review]
@@ -211,6 +212,7 @@ on:
       - "dashboard/services/agent-session/**"
       - "crates/polaris-hostd/**"
       - ".github/workflows/polar-code-e2e.yml"
+      - ".github/actions/web-build/**"
   workflow_dispatch:
 
 permissions:
@@ -336,13 +338,7 @@ jobs:
         working-directory: .
         run: cargo build --release -p polaris-hostd
 
-      - run: npm run build -w @polaris/web
-        env:
-          NODE_OPTIONS: --max-old-space-size=12288
-          POLARIS_BUILD_COMPILE_CACHE: "off"  # BUG-0308, see dashboard-ci.yml
-          POLARIS_BUILD_CPUS: "2"
-          POLARIS_BUILD_SKIP_LINT: "1"
-          POLARIS_BUILD_SKIP_TYPECHECK: "1"
+      - uses: ./.github/actions/web-build
 
       # The address a session container reaches this runner on: the Docker
       # bridge's gateway. The dashboard and the stub listen on every interface,

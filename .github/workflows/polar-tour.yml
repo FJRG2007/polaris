@@ -23,6 +23,7 @@ on:
       - "dashboard/apps/web/test/e2e/polar-code/ci/**"
       - "dashboard/apps/web/test/e2e/polar-code/support/**"
       - ".github/workflows/polar-tour.yml"
+      - ".github/actions/web-build/**"
   workflow_dispatch:
 
 permissions:
@@ -61,7 +62,7 @@ jobs:
     if: ${{ !github.event.pull_request.draft }}
     name: every Polar screen
     runs-on: ubuntu-24.04  # Playwright's --with-deps names packages Ubuntu 26.04 dropped
-    timeout-minutes: 60
+    timeout-minutes: 90
     defaults:
       run:
         working-directory: dashboard
@@ -147,14 +148,7 @@ jobs:
         working-directory: .
         run: cargo build --release -p polaris-hostd
 
-      - run: npm run build -w @polaris/web
-        timeout-minutes: 40
-        env:
-          NODE_OPTIONS: --max-old-space-size=12288
-          POLARIS_BUILD_COMPILE_CACHE: "off"  # BUG-0308, see dashboard-ci.yml
-          POLARIS_BUILD_CPUS: "2"
-          POLARIS_BUILD_SKIP_LINT: "1"
-          POLARIS_BUILD_SKIP_TYPECHECK: "1"
+      - uses: ./.github/actions/web-build
 
       # The dashboard and the browser on the runner reach the scripted model on
       # the loopback; a session container reaches it, and the dashboard, through

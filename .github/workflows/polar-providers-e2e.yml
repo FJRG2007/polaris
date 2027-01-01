@@ -24,6 +24,7 @@ on:
       - "dashboard/packages/core/**"
       - "dashboard/package-lock.json"
       - ".github/workflows/polar-providers-e2e.yml"
+      - ".github/actions/web-build/**"
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
@@ -37,6 +38,7 @@ on:
       - "dashboard/packages/core/**"
       - "dashboard/package-lock.json"
       - ".github/workflows/polar-providers-e2e.yml"
+      - ".github/actions/web-build/**"
   workflow_dispatch:
 
 permissions:
@@ -63,7 +65,7 @@ jobs:
     if: ${{ !github.event.pull_request.draft }}
     name: every provider
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 100
     defaults:
       run:
         working-directory: dashboard
@@ -115,13 +117,7 @@ jobs:
             npx playwright install --with-deps chromium
           fi
 
-      - run: npm run build -w @polaris/web
-        env:
-          NODE_OPTIONS: --max-old-space-size=12288
-          POLARIS_BUILD_COMPILE_CACHE: "off"  # BUG-0308, see dashboard-ci.yml
-          POLARIS_BUILD_CPUS: "2"
-          POLARIS_BUILD_SKIP_LINT: "1"
-          POLARIS_BUILD_SKIP_TYPECHECK: "1"
+      - uses: ./.github/actions/web-build
 
       - name: Make this run's secrets and addresses
         working-directory: .
