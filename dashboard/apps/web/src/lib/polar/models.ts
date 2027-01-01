@@ -24,6 +24,7 @@ import { copilotModelsFor, type CopilotModel } from "@/lib/polar/copilot-models"
 import { statelessResponses } from "@/lib/polar/cloud-gateways";
 import { cloudLanguageModel, cloudListsModel } from "@/lib/polar/cloud-models";
 import { bedrockListFor } from "@/lib/polar/bedrock-list";
+import { azureDeploymentsFor } from "@/lib/polar/azure-list";
 import {
     baseModelId,
     choicesFromCatalog,
@@ -39,6 +40,7 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { providerRequestFetch } from "@/lib/polar/quality/provider-request";
 import { createMistral } from "@ai-sdk/mistral";
+import { keyedFetch } from "@/lib/integrations/key-header";
 import { endpointForKey, PROVIDER_ENDPOINTS } from "@/lib/polar/provider-endpoints";
 import { configuredFetch } from "@/lib/safe-fetch";
 import { catalogEndpoint, catalogProvider } from "@/lib/integrations/provider-catalog-snapshot";
@@ -521,13 +523,11 @@ async function keyedModelOptions(
             models = named ? [...listed, gatewayOption(slug, name, model)] : listed;
         } else if (slug === "azure") {
             // An Azure resource serves its deployments, named by whoever made
-            // them; the ones listed when the account was added are its models.
+            // them (`azure-list.ts`).
             const credential = await polarCredentialFor(userId, slug, null, granted);
-            const cloud = credential ? readCloudSecret(credential.secret) : null;
-            models =
-                cloud?.provider === "azure"
-                    ? cloud.deployments.map((entry) => gatewayOption(slug, name, entry))
-                    : [];
+            models = credential
+                ? azureDeploymentsFor(credential.secret).map((entry) => gatewayOption(slug, name, entry))
+                : [];
         } else if (slug === GATEWAY_SLUG) {
             const credential = await polarCredentialFor(userId, slug, null, granted);
             models = credential?.gatewayModel
@@ -1535,11 +1535,15 @@ export function languageModel(
             // index's, an operator's own) is an address somebody else chose, so
             // every call to it goes through the guarded fetch.
             // Shaped for the provider's family on the way out (`quality/provider-request.ts`).
-            const fetch = providerRequestFetch(
+            const fetch = keyedFetch(
                 credential.provider,
-                catalogAddressed(credential.provider)
-                    ? endpointFetch(catalogProvider(credential.provider)?.source === "custom")
-                    : undefined
+                apiKey,
+                providerRequestFetch(
+                    credential.provider,
+                    catalogAddressed(credential.provider)
+                        ? endpointFetch(catalogProvider(credential.provider)?.source === "custom")
+                        : undefined
+                )
             );
             if (endpoint?.api === "anthropic") {
                 return createAnthropic({ apiKey, baseURL: endpoint.baseUrl, fetch })(model);

@@ -65,7 +65,8 @@ export function CustomProviderConnect({ listed }: { listed: readonly string[] })
                 setForm(EMPTY_PROVIDER_FORM);
                 setAdded((now) => [...now, result.provider.slug]);
                 router.refresh();
-                hub?.open("key", result.provider.slug, result.row);
+                // A server that takes no key is ready as it is.
+                if (values.keyless !== "yes") hub?.open("key", result.provider.slug, result.row);
                 return;
             }
             if (result) setRefusal(t(`customProvider.refused.${result.reason}`));

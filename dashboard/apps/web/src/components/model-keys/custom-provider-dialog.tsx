@@ -31,6 +31,7 @@ import {
 import { discoverCustomProviderAction } from "@/app/(app)/admin/apps/[appId]/settings/_polar/providers/actions";
 import {
     Button,
+    Checkbox,
     cn,
     Dialog,
     DialogContent,
@@ -49,6 +50,7 @@ const ALL_TOUCHED: Record<Field, boolean> = {
     slug: true,
     baseUrl: true,
     wire: true,
+    keyless: true,
     envVar: true,
     defaultModel: true,
     probe: true,
@@ -288,6 +290,17 @@ export function CustomProviderDialog({
                                 aria-label={t("customProvider.fields.wire")}
                             />
                             <span className={settingType.hint}>{t("customProvider.wireHint")}</span>
+                        </label>
+                        <label className={cn(settingType.body, "flex min-w-0 items-start gap-2")}>
+                            <Checkbox
+                                className="mt-0.5 shrink-0"
+                                checked={form.keyless === "yes"}
+                                onChange={(event) => set("keyless")(event.target.checked ? "yes" : "")}
+                            />
+                            <span className="flex min-w-0 flex-col">
+                                <span>{t("customProvider.fields.keyless")}</span>
+                                <span className={settingType.hint}>{t("customProvider.keylessHint")}</span>
+                            </span>
                         </label>
                         {field("envVar", true, "ACME_API_KEY")}
                         {field(

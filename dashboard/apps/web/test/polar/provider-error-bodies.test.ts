@@ -9,6 +9,8 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { retryAfterMs } from "@/lib/polar/router/health";
+import { isContextOverflow } from "@/lib/polar/native/model-wire";
 import { classifyProviderFailure, type FailureKind } from "@/lib/polar/provider-failure";
 
 type Row = [provider: string, status: number, body: unknown, kind: FailureKind];
@@ -695,7 +697,46 @@ const ROWS: Row[] = [
             error: { message: "Your account reached max request", type: "rate_limit_reached_error" }
         },
         "rate"
-    ]
+    ],
+    // Z.AI: docs.z.ai/api-reference/api-code (status, code and message).
+    ["zai no balance", 429, { error: { code: "1113", message: "Insufficient balance or no resource package. Please recharge." } }, "credit"],
+    ["zai plan expired", 429, { error: { code: "1309", message: "Your GLM Coding Plan package has expired and is temporarily unavailable." } }, "credit"],
+    ["zai rate", 429, { error: { code: "1302", message: "Rate limit reached for requests" } }, "rate"],
+    ["zai overloaded", 429, { error: { code: "1305", message: "The service may be temporarily overloaded, please try again later" } }, "busy"],
+    ["zai key", 401, { error: { code: "1000", message: "Authentication Failed" } }, "key"],
+    ["zai model gone", 400, { error: { code: "1211", message: "Unknown Model, please check the model code." } }, "model"],
+    ["zai plan without the model", 429, { error: { code: "1311", message: "Your current subscription plan does not yet include access to `glm-5.3`" } }, "model"],
+    ["zai content", 400, { error: { code: "1301", message: "System detected potentially unsafe or sensitive content in input or generation." } }, "content"],
+    // Alibaba Model Studio: alibabacloud.com/help/en/model-studio/error-code
+    ["alibaba overdue", 400, { code: "Arrearage", message: "Access denied, please make sure your account is in good standing." }, "credit"],
+    ["alibaba rate", 429, { code: "Throttling.RateQuota", message: "Requests rate limit exceeded, please try again later." }, "rate"],
+    ["alibaba key", 401, { code: "invalid_api_key" }, "key"],
+    ["alibaba model gone", 404, { code: "ModelNotFound" }, "model"],
+    ["alibaba content", 400, { code: "data_inspection_failed", message: "Input data may contain inappropriate content." }, "content"],
+    // Vercel AI Gateway: the FAQ of vercel.com/docs/ai-gateway (status and
+    // type; it quotes no message).
+    ["vercel no credit", 402, {}, "credit"],
+    ["vercel budget", 402, { error: { type: "quota_for_entity_exceeded" } }, "credit"],
+    ["vercel unverified", 403, { error: { type: "customer_verification_required" } }, "credit"],
+    ["vercel key", 401, {}, "key"],
+    // Requesty: docs.requesty.ai/features/error-codes
+    ["requesty no credit", 402, { error: { message: "Your organization's balance is too low to run this request." } }, "credit"],
+    ["requesty key budget", 412, { error: { message: "Reached monthly spend limit for API key" } }, "credit"],
+    ["requesty rate", 429, { error: { message: "Your organization reached its limit of concurrent requests" } }, "rate"],
+    ["requesty key", 403, { error: { message: "Invalid authorization token" } }, "key"],
+    ["requesty model gone", 404, { error: { message: "Provider and/or model not supported" } }, "model"],
+    // Cohere: docs.cohere.com/reference/errors (statuses only).
+    ["cohere no credit", 402, {}, "credit"],
+    ["cohere model gone", 404, {}, "model"],
+    ["cohere rate", 429, {}, "rate"],
+    // Together, Fireworks: their error-code tables (statuses only).
+    ["together key", 401, {}, "key"],
+    ["together model gone", 404, {}, "model"],
+    ["fireworks no credit", 402, {}, "credit"],
+    ["fireworks key", 401, {}, "key"],
+    ["fireworks model gone", 404, {}, "model"],
+    // Azure OpenAI and OpenAI's content filter codes, sent as a 400.
+    ["azure content filter", 400, { error: { code: "content_filter", message: "The response was filtered due to the prompt triggering Azure OpenAI's content management policy." } }, "content"]
 ];
 
 describe("every provider's refusal reads as the kind it means", () => {
@@ -724,5 +765,25 @@ describe("every provider's refusal reads as the kind it means", () => {
     it("does not read a huge body past its cap", () => {
         const body = `${"x".repeat(40_000)} insufficient_quota`;
         expect(classifyProviderFailure(refusal(400, body)).kind).toBe("other");
+    });
+});
+
+// A request too long for the model is compacted or sent to a larger one, never
+// blamed on the key: each message as the provider's reference gives it.
+describe("a request too long for the model", () => {
+    it.each([
+        ["zai, docs.z.ai/api-reference/api-code", { error: { code: "1261", message: "Prompt too long" } }],
+        ["alibaba, model-studio/error-code", { code: "InvalidParameter", message: "Range of input length should be [1, 129024]" }],
+        ["requesty, features/error-codes", { error: { message: "Your input exceeds the model's maximum context length." } }]
+    ])("%s", (_name, body) => {
+        expect(isContextOverflow(refusal(400, body))).toBe(true);
+    });
+});
+
+// The wait a provider names in its retry header.
+describe("the retry header", () => {
+    it("is read where Requesty and Fireworks document it", () => {
+        const limited = Object.assign(refusal(429, {}), { responseHeaders: { "retry-after": "60" } });
+        expect(retryAfterMs(limited)).toBe(60_000);
     });
 });

@@ -19,6 +19,7 @@
  * Server-only.
  */
 
+import { keyHeaders } from "@/lib/integrations/key-header";
 import { signinEnv } from "@/lib/agents/agent-signins";
 import type { KeyQuota } from "@/lib/agents/key-limits";
 import { copilotUrls } from "@/lib/agents/signin-copilot";
@@ -201,7 +202,7 @@ async function completion(provider: string, secret: string): Promise<AccountVerd
             "content-type": "application/json",
             ...(anthropic
                 ? { "x-api-key": secret.trim(), "anthropic-version": "2023-06-01" }
-                : { authorization: `Bearer ${secret.trim()}` })
+                : keyHeaders(provider, secret.trim()))
         },
         body: JSON.stringify(
             responses

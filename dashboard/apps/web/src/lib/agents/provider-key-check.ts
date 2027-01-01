@@ -15,6 +15,7 @@
  * to the provider must not be a deployment where nobody can add a key.
  */
 
+import { keyHeaderOf } from "@/lib/integrations/key-header";
 import { readerWords } from "@/lib/i18n/reader-words";
 import {
     GATEWAY_SLUG,
@@ -174,11 +175,12 @@ function probeFor(provider: string): Probe | undefined {
             guarded: row.source !== "seed",
             local: row.source === "custom"
         };
+    const named = keyHeaderOf(provider);
     return {
         endpoint: row.probe,
         method: "GET",
-        header: "Authorization",
-        prefix: "Bearer ",
+        header: named ?? "Authorization",
+        prefix: named ? null : "Bearer ",
         guarded: row.source !== "seed",
         local: row.source === "custom"
     };
