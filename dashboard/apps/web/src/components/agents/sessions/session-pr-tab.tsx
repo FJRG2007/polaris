@@ -53,6 +53,7 @@ import {
     XCircle
 } from "lucide-react";
 import { SessionMergeDialog } from "./session-merge-dialog";
+import { SessionStackDialog } from "./session-stack-dialog";
 import { useConfirm } from "@/components/confirm-dialog";
 import type { PullChange } from "@/lib/agents/pull-lifecycle";
 import { SessionReviewerPanel } from "./session-reviewer-panel";
@@ -125,6 +126,7 @@ export function SessionPullTab({
     const [refreshing, setRefreshing] = useState(false);
     const [pending, setPending] = useState<PendingReply[]>([]);
     const [merging, setMerging] = useState(false);
+    const [stacking, setStacking] = useState(false);
     const [claiming, setClaiming] = useState(false);
     const [confirm, confirmElement] = useConfirm();
     const [changing, setChanging] = useState(false);
@@ -334,6 +336,16 @@ export function SessionPullTab({
                         <GitMerge className="size-4 shrink-0" />
                         {t("session.merge.open")}
                     </Button>
+                    {timeline.state === "open" ? (
+                        <Button
+                            size="sm"
+                            className={TOUCH_TARGET}
+                            variant="outline"
+                            onClick={() => setStacking(true)}
+                        >
+                            {t("session.pr.stack.open", { number: timeline.number })}
+                        </Button>
+                    ) : null}
                     {([
                         ["ready", timeline.state === "open" && timeline.draft],
                         ["draft", timeline.state === "open" && !timeline.draft],
@@ -462,6 +474,17 @@ export function SessionPullTab({
                     onMerged={() => {
                         setMerging(false);
                         setNote(t("session.merge.done", { number: timeline.number }));
+                        void load(true);
+                        router.refresh();
+                    }}
+                />
+            ) : null}
+            {stacking ? (
+                <SessionStackDialog
+                    sessionId={session.id}
+                    number={timeline.number}
+                    onClose={() => setStacking(false)}
+                    onChanged={() => {
                         void load(true);
                         router.refresh();
                     }}

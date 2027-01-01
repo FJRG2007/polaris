@@ -59,6 +59,9 @@ import * as forking from "@/lib/agents/session-fork";
 import * as handoffs from "@/lib/agents/session-handoff-service";
 import * as handoff from "@/lib/agents/session-handoff";
 import { mergePullRequest, pullRequestChecks } from "@/lib/github-service";
+import * as stacks from "@/lib/agents/pull-stack-service";
+import { STACK_MAX } from "@/lib/agents/pull-stack";
+import { githubTokenForUser } from "@/lib/github-access";
 import { agentChoicesFor, agentOptionsFor, type AgentOption } from "@/lib/agents/agent-readiness";
 import { chatCredentialFor } from "@/lib/agents/model-keys";
 import * as sessionAttachments from "@/lib/agents/session-attachments";
@@ -2479,4 +2482,84 @@ export async function sessionArtifactAction(artifactId: unknown): Promise<{
     const detail = await artifacts.artifactDetail(parsed.data);
     if (!detail) return { error: t("sessions.errors.gone") };
     return { detail: { artifact: detail.artifact, versions: detail.versions } };
+}
+
+const mergeStackSchema = z
+    .object({
+        sessionId: sessionIdSchema,
+        method: z.enum(["merge", "squash", "rebase"]),
+        /** The list the person confirmed, each at the head they saw. */
+        pulls: z
+            .array(
+                z
+                    .object({
+                        number: z.number().int().positive(),
+                        headSha: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/i)
+                    })
+                    .strict()
+            )
+            .min(1)
+            .max(STACK_MAX)
+    })
+    .strict();
+
+/** The session's pull request's repository, as the person themselves: a stack
+ *  is never merged with the app's own access. */
+async function stackTarget(sessionId: string) {
+    const user = await requirePermission("agents.manage");
+    const t = await getTranslations("agents");
+    const session = await sessions.getSession(sessionId, user.id);
+    if (!session) return { error: t("sessions.errors.gone") };
+    if (!session.pullRequest || !session.repoFullName) return { error: t("session.checks.noPull") };
+    if ((await review.sessionPushSetting(session.id)) === "disabled")
+        return { error: t("session.ship.refusals.readOnly") };
+    const [owner, repo] = session.repoFullName.split("/") as [string, string];
+    const token = await githubTokenForUser(user.id, owner).catch(() => null);
+    if (!token) return { error: t("session.pr.stack.noOwnSignIn") };
+    return {
+        id: session.id,
+        number: session.pullRequest.number,
+        target: { owner, repo, token }
+    };
+}
+
+/** The chain under the session's pull request, for the person to confirm. */
+export async function sessionStackAction(
+    input: unknown
+): Promise<{ view?: stacks.StackView; error?: string }> {
+    const t = await getTranslations("agents");
+    const parsed = sessionIdSchema.safeParse(input);
+    if (!parsed.success) return { error: t("session.pr.errors.invalid") };
+    const found = await stackTarget(parsed.data);
+    if (!found.target) return { error: found.error };
+    const view = await stacks.readStack(found.target, found.number);
+    return view ? { view } : { error: t("session.checks.unreachable") };
+}
+
+/** Merge the confirmed stack through the session's pull request. */
+export async function mergeSessionStackAction(
+    input: unknown
+): Promise<{ said?: string; error?: string }> {
+    const t = await getTranslations("agents");
+    const parsed = mergeStackSchema.safeParse(input);
+    if (!parsed.success) return { error: t("session.merge.errors.invalid") };
+    const found = await stackTarget(parsed.data.sessionId);
+    if (!found.target) return { error: found.error };
+    const run = await stacks.mergeStack(
+        found.target,
+        found.number,
+        parsed.data.pulls,
+        parsed.data.method
+    );
+    timelines.forgetTimeline(found.id);
+    const list = run.merged.map((number) => `#${number}`).join(", ");
+    if (!run.stopped) return { said: t("session.pr.stack.done", { list }) };
+    const why = t(`session.pr.stack.stopped.${run.stopped.reason}`, {
+        number: run.stopped.number
+    });
+    const said = run.stopped.message
+        ? ` ${t("session.merge.githubSaid", { message: run.stopped.message })}`
+        : "";
+    const before = list ? `${t("session.pr.stack.done", { list })} ` : "";
+    return { said: `${before}${why}${said}` };
 }

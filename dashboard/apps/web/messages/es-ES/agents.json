@@ -731,6 +731,34 @@
                 "notAllowed": "GitHub no te deja resolver hilos en este repositorio.",
                 "limited": "Se alcanzó el límite de GitHub. Inténtalo en unos minutos.",
                 "failed": "GitHub no cambió el hilo. Inténtalo de nuevo."
+            },
+            "stack": {
+                "open": "Fusionar hasta #{number}",
+                "title": "Fusionar la pila hasta #{number}",
+                "reading": "Leyendo la pila...",
+                "description": "Se fusionan en {trunk} en este orden, con tu cuenta de GitHub. Se detiene ante cualquier sorpresa.",
+                "rewrites": "Squash o rebase reescriben commits: la siguiente puede entrar en conflicto y parar.",
+                "submit": "Fusionar {count}",
+                "done": "Fusionadas: {list}.",
+                "noOwnSignIn": "Conecta tu cuenta de GitHub para fusionar una pila.",
+                "refusals": {
+                    "missing": "#{number} no está abierta.",
+                    "closed": "#{number} no está abierta.",
+                    "draft": "#{number} es un borrador.",
+                    "fork": "#{number} viene de un fork.",
+                    "gap": "Ninguna PR abierta une la principal con {branch}, bajo #{number}.",
+                    "closedLink": "La PR de {branch}, bajo #{number}, se cerró.",
+                    "twoParents": "Dos PR salen de {branch}: el orden no está claro.",
+                    "cycle": "Las ramas base de #{number} se apuntan entre sí.",
+                    "branched": "#{number} tiene dos PR apiladas encima.",
+                    "tooLong": "La pila bajo #{number} es demasiado larga."
+                },
+                "stopped": {
+                    "moved": "Parado en #{number}: ya no es lo que confirmaste.",
+                    "unreachable": "Parado en #{number}: GitHub no respondió.",
+                    "retarget": "Parado en #{number}: no se pudo cambiar su base.",
+                    "merge": "Parado en #{number}: no se fusionó."
+                }
             }
         },
         "reviewer": {
