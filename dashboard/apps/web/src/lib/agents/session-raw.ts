@@ -7,7 +7,8 @@
  */
 
 import { prisma } from "@polaris/db";
-import { checkoutPath, checkoutOf } from "./session-files";
+import { EXTRA_MARK, splitExtraPath } from "./extra-repos";
+import { checkoutPath, checkoutOf, extraReposOf } from "./session-files";
 import { baseBlobScript, parseBaseBlob } from "./session-changes";
 import { sliceStream } from "@/lib/polar/workbench/file-kind";
 
@@ -29,9 +30,12 @@ export async function openSessionBytes(
     /** The file as it was at the base instead of as it is now. */
     base?: { compare?: string }
 ): Promise<RawFile> {
-    const path = checkoutPath(rawPath);
+    const beside = rawPath.startsWith(EXTRA_MARK)
+        ? splitExtraPath(rawPath, await extraReposOf(sessionId))
+        : null;
+    const path = checkoutPath(beside?.path ?? rawPath);
     if (!path) return { kind: "missing" };
-    const container = await checkoutOf(sessionId);
+    const container = await checkoutOf(sessionId, beside?.dir);
     if (!container) return { kind: "unavailable" };
     const ports = await container.open();
     const release = () => void Promise.resolve(ports.dispose?.()).catch(() => undefined);
@@ -47,7 +51,7 @@ export async function openSessionBytes(
                 "-c",
                 baseBlobScript({
                     workdir: container.workdir,
-                    baseRef: row?.baseRef ?? "",
+                    baseRef: beside ? "" : (row?.baseRef ?? ""),
                     path,
                     compare: base.compare
                 })

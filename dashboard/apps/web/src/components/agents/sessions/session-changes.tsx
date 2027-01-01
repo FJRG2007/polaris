@@ -9,6 +9,7 @@
  * up front - a session that touched two hundred files is two hundred reads.
  */
 
+import { EXTRA_MARK, shownPath } from "@/lib/agents/extra-repos";
 import { useAsked } from "@/lib/polar/workbench/ui-requests";
 import * as core from "@polaris/core";
 import { useRouter } from "next/navigation";
@@ -589,7 +590,7 @@ export function SessionChanges({
             // Reverting puts a file back as the branch started, so it is only
             // offered while that is what is on screen.
             actions:
-                over || !file || compare
+                over || !file || compare || file.path.startsWith(EXTRA_MARK)
                     ? null
                     : {
                           accepted: isAccepted(file),
@@ -609,7 +610,7 @@ export function SessionChanges({
             // not cut into the hunks a revert would apply.
             byHunk: !options.ignoreSpace && !options.full,
             emptyText: options.ignoreSpace ? t("session.changes.onlySpace") : null,
-            review: over
+            review: over || file?.path.startsWith(EXTRA_MARK)
                 ? null
                 : {
                       on: reviewing,
@@ -757,7 +758,7 @@ export function SessionChanges({
                                     <button
                                         type="button"
                                         onClick={() => pick(file.path)}
-                                        title={file.path}
+                                        title={shownPath(file.path)}
                                         className={cn(
                                             "flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-start text-xs hover:bg-muted [@media(pointer:coarse)]:min-h-11",
                                             selected === file.path && "bg-muted",
@@ -781,9 +782,9 @@ export function SessionChanges({
                                         ) : null}
                                         <span
                                             className="min-w-0 flex-1 truncate font-mono"
-                                            title={file.path}
+                                            title={shownPath(file.path)}
                                         >
-                                            {file.path}
+                                            {shownPath(file.path)}
                                         </span>
                                         {file.added === null ? (
                                             <span

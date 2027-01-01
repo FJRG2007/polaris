@@ -8,6 +8,7 @@
  * through its desktop, which takes no writes, and says so.
  */
 
+import { EXTRA_MARK } from "./extra-repos";
 import * as core from "@polaris/core";
 import { machineOf, sessionPushSetting } from "./session-review";
 import { writeFile } from "./session-machine";
@@ -117,6 +118,8 @@ export function checkedPaths(paths: readonly string[]): string[] | null {
     if (paths.length === 0 || paths.length > scripts.MAX_PATHS) return null;
     const checked: string[] = [];
     for (const each of paths) {
+        // Another repository of the session is read here and changed by its agent.
+        if (each.startsWith(EXTRA_MARK)) return null;
         const path = checkoutPath(each)?.replace(/\/+$/, "");
         if (
             !path ||

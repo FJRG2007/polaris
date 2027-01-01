@@ -2905,7 +2905,13 @@
                 "folder": "Claude Code solo la reabre desde {folder}. Copia el comando y ejecútalo allí."
             }
         },
-        "showEarlier": "Ver mensajes anteriores"
+        "showEarlier": "Ver mensajes anteriores",
+        "extraRepos": {
+            "add": "Más repositorios",
+            "some": "{count} repositorios más",
+            "hint": "Se clonan junto al primero. Los cambia su agente; tú los lees en Archivos y Cambios.",
+            "none": "Conecta otro repositorio para añadirlo."
+        }
     },
     "compare": {
         "open": "Preguntar a varios",

@@ -271,7 +271,9 @@
             "notResumable": "Esta sesión aún no tiene una conversación que reabrir.",
             "stillRunning": "El agente sigue en marcha, así que no hay nada que reanudar.",
             "permissionGone": "Esa petición ya no espera respuesta.",
-            "permissionAnswered": "Esa petición ya tiene respuesta."
+            "permissionAnswered": "Esa petición ya tiene respuesta.",
+            "extraRepos": "Los repositorios extra necesitan uno principal, en Polaris o un servidor.",
+            "extraRepoSignIn": "Conecta tu cuenta de GitHub para clonar {name}."
         },
         "taskNote": "Entregada a un agente. Está trabajando en `{branch}` en {repo}: [la sesión]({href}).",
         "taskNoteWorkspace": "Pasada a un agente: [la sesión]({href}).",

@@ -271,7 +271,9 @@
             "notResumable": "There is no conversation to reopen for this session yet.",
             "stillRunning": "The agent is still running, so there is nothing to resume.",
             "permissionGone": "That prompt is no longer waiting for an answer.",
-            "permissionAnswered": "That prompt was already answered."
+            "permissionAnswered": "That prompt was already answered.",
+            "extraRepos": "Extra repositories need a repository, on Polaris or a server.",
+            "extraRepoSignIn": "Connect your own GitHub account to clone {name}."
         },
         "taskNote": "Handed to an agent. It is working on `{branch}` in {repo}: [the session]({href}).",
         "taskNoteWorkspace": "Handed to an agent: [the session]({href}).",

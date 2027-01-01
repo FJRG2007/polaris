@@ -18,6 +18,8 @@
  * anything able to list processes can read.
  */
 
+import { extraCloneLines } from "./extra-repos";
+import { githubTokenForUser } from "@/lib/github-access";
 import { carryOnAfterReopen } from "@/lib/agents/carry-on";
 import { savedImageFor } from "./machine/saved-image";
 import { pausedSessionIds } from "./machine/db";
@@ -254,6 +256,8 @@ interface Bootstrap {
     /** The worker browser's stdio MCP server (session-browser-mcp.ts), or
      *  empty where the session is not a container Polaris can dial. */
     readonly browserServer: string;
+    /** Lines for the other repositories to clone, or empty. */
+    readonly extraClones?: string;
     readonly cloneHeader: string;
     /** The credential helper script, or empty for a workspace. */
     readonly gitCredential: string;
@@ -667,6 +671,7 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
         // Empty for a workspace, which clones nothing. A header built around an
         // empty token is a header git would send.
         cloneHeader: githubToken ? (cloneAuthHeader(githubToken) ?? "") : "",
+        extraClones: await extraClones(session),
         // Not a token: a script that asks for one. The agent's environment holds
         // no GitHub credential at all.
         gitCredential: session.repoFullName ? gitCredentialScript(credential, token) : "",
@@ -1131,6 +1136,22 @@ function asFile(contents: string): string {
     return Buffer.from(contents, "utf8").toString("base64");
 }
 
+/** The other repositories, each with the starter's own sign-in and no other:
+ *  one they cannot reach is left out and said so by the boot log. */
+async function extraClones(session: SessionView): Promise<string> {
+    const userId = session.startedById;
+    if (!userId || !session.extraRepos?.length) return "";
+    const found = await Promise.all(
+        session.extraRepos.map(async (each) => {
+            const owner = each.repo.split("/")[0]!;
+            const token = await githubTokenForUser(userId, owner).catch(() => null);
+            const header = token ? cloneAuthHeader(token) : null;
+            return header ? [{ ...each, header }] : [];
+        })
+    );
+    return extraCloneLines(found.flat());
+}
+
 /**
  * The environment the boot script reads. One place, so the container and the
  * server are handed the same names for the same things.
@@ -1165,6 +1186,7 @@ function bootEnv(boot: Bootstrap): Record<string, string> {
         ...environmentEnv(boot.environment),
         GITHUB_REPOSITORY: boot.repoFullName,
         GIT_AUTH_HEADER: boot.cloneHeader,
+        POLARIS_EXTRA_REPOS: boot.extraClones ? asFile(boot.extraClones) : "",
         POLARIS_WORKDIR: boot.workdir,
         POLARIS_STATE_DIR: boot.stateDir,
         POLARIS_AGENT_CONFIG: boot.agentConfig,

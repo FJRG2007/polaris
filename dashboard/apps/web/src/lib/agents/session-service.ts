@@ -11,6 +11,7 @@
  * second answer to "may I" here that could drift from the first.
  */
 
+import { storedExtraRepos, type ExtraRepo } from "./extra-repos";
 import type { PermissionRule } from "@/lib/polar/agents/permissions";
 import { prisma, Prisma } from "@polaris/db";
 import { applyTaskTool, storedTodos } from "@/lib/agents/session-asks";
@@ -140,6 +141,8 @@ export interface SessionView {
     readonly detail: string;
     readonly branch: string;
     readonly baseRef: string;
+    /** Repositories cloned beside its own checkout. */
+    readonly extraRepos?: readonly ExtraRepo[];
     /** A folder the person chose on their own computer, for a session there; empty otherwise. */
     readonly localFolder: string;
     readonly taskId: string | null;
@@ -247,6 +250,7 @@ const VIEW_SELECT = {
     detail: true,
     branch: true,
     baseRef: true,
+    extraRepos: true,
     localFolder: true,
     taskId: true,
     error: true,
@@ -374,6 +378,7 @@ function toView(record: SessionRecord): SessionView {
         detail: record.detail,
         branch: record.branch,
         baseRef: record.baseRef,
+        extraRepos: storedExtraRepos(record.extraRepos),
         localFolder: record.localFolder,
         taskId: record.taskId,
         error: record.error,
@@ -522,6 +527,8 @@ export async function sharedSession(
 }
 
 export interface SessionCreateInput {
+    /** Repositories cloned beside its own checkout. */
+    readonly extraRepos?: readonly ExtraRepo[];
     /** The repository, or null for a workspace with nothing checked out. */
     readonly repoId: string | null;
     readonly startedById: string;
@@ -610,6 +617,9 @@ export async function createSession(
                     ? (input.localFolder ?? "").slice(0, 1000)
                     : "",
             baseRef: input.baseRef,
+            ...(input.extraRepos?.length
+                ? { extraRepos: input.extraRepos.map(({ repo, dir }) => ({ repo, dir })) }
+                : {}),
             branch: createdSessionBranch(id, input.repoId, input.title, prefix),
             taskId: input.taskId,
             enigma: input.enigma ? JSON.stringify(input.enigma) : null,

@@ -21,6 +21,7 @@
  * somebody who can only read sessions can follow them but not start one.
  */
 
+import { CodeExtraRepos } from "./code-extra-repos";
 import { useKeptDraft } from "@/components/polar/use-kept-draft";
 import { keptFetch, onPhone } from "@/lib/polar/phone/kept";
 import { newClientKey } from "@/lib/offline/outbox";
@@ -1356,6 +1357,7 @@ function CodeStart({
     };
     // What the task starts from besides the words: an issue of the repository
     // (dropped when the repository changes) and one of the person's skills.
+    const [extraRepoIds, setExtraRepoIds] = useState<readonly string[]>([]);
     const [issuePick, setIssue] = useState<{ repoId: string; issue: PickedIssue } | null>(null);
     const issue = issuePick?.repoId === repoId ? issuePick.issue : null;
     const [skill, setSkill] = useState<string | null>(null);
@@ -1571,6 +1573,10 @@ function CodeStart({
                         {
                             // A folder on this computer is the checkout itself.
                             repoId: workspace || localFolder ? null : repoId,
+                            extraRepoIds:
+                                workspace || localFolder || computerId
+                                    ? []
+                                    : extraRepoIds.filter((id) => id !== repoId),
                             title: titleFromPrompt(
                                 text || (issue ? `#${issue.number} ${issue.title}` : "")
                             ),
@@ -1786,6 +1792,16 @@ function CodeStart({
                         disabled={busy || pending || connecting}
                         pendingRepo={connecting ? pendingRepo : null}
                     />
+                    {repoId && repoId !== NO_REPO && !computerId && !localFolder ? (
+                        <CodeExtraRepos
+                            repos={(choices?.repos ?? []).filter(
+                                (repo) => repo.id !== repoId && !githubRepoOf(repo.id)
+                            )}
+                            value={extraRepoIds}
+                            onChange={setExtraRepoIds}
+                            disabled={busy || pending}
+                        />
+                    ) : null}
                     {!polar && !computerId && !localFolder ? (
                         <CodeEnvironmentPicker
                             environments={environments}

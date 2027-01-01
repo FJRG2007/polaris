@@ -10,6 +10,7 @@
  * itself may have ended.
  */
 
+import { EXTRA_REPOS_MAX, extraReposFor, type ExtraRepo } from "@/lib/agents/extra-repos";
 import { THREAD_PAGE, THREAD_PAGES_MAX } from "@/lib/polar/thread-depth";
 import { PULL_CHANGES, changePull } from "@/lib/agents/pull-lifecycle";
 import { pausedSessionIds } from "@/lib/agents/machine/db";
@@ -186,6 +187,10 @@ export async function sessionDetailAction(
     return { session, events, messages, tools };
 }
 
+const extraReposInput = z.object({
+    extraRepoIds: z.array(z.string().uuid()).max(EXTRA_REPOS_MAX).catch([]).default([])
+});
+
 /**
  * Start a session.
  *
@@ -224,7 +229,8 @@ export async function startSessionAction(
         t,
         null,
         permissionRulesSchema.catch([]).parse(rules),
-        shelf.orgId
+        shelf.orgId,
+        extraReposInput.parse(input).extraRepoIds
     );
 }
 
@@ -244,7 +250,9 @@ async function startParsed(
     } | null,
     agentPermission: PermissionRule[] = [],
     /** The workspace shelf it starts on; absent for a fork, which stays on its parent's. */
-    orgId?: string | null
+    orgId?: string | null,
+    /** Other connected repositories to clone beside the first. */
+    extraRepoIds: readonly string[] = []
 ): Promise<{
     id?: string;
     error?: string;
@@ -272,6 +280,30 @@ async function startParsed(
             const message = installGapMessage(gap, repo.repoFullName);
             return { error: t(message.key, message.values), githubGap: gap };
         }
+    }
+
+    let extraRepos: ExtraRepo[] = [];
+    if (extraRepoIds.length) {
+        if (!repoFullName || value.place === "computer")
+            return { error: t("sessions.errors.extraRepos") };
+        const rows = await prisma.agentRepo.findMany({
+            where: { id: { in: [...extraRepoIds] }, ownerId: user.id },
+            select: { repoFullName: true }
+        });
+        if (rows.length !== new Set(extraRepoIds).size)
+            return { error: t("sessions.errors.repoNotConnected") };
+        // Each is cloned with the person's own sign-in, so each needs one now.
+        for (const row of rows) {
+            const owner = row.repoFullName.split("/")[0]!;
+            if (!(await githubTokenForUser(user.id, owner).catch(() => null)))
+                return {
+                    error: t("sessions.errors.extraRepoSignIn", { name: row.repoFullName })
+                };
+        }
+        extraRepos = extraReposFor(
+            repoFullName,
+            rows.map((row) => row.repoFullName)
+        );
     }
 
     // The machine everybody shares only exists where an administrator said so.
@@ -362,6 +394,7 @@ async function startParsed(
     try {
         admission = await queue.admitSession(
             {
+                extraRepos,
                 repoId: value.repoId,
                 startedById: user.id,
                 agentPermission,

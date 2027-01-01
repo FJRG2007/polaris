@@ -9,6 +9,7 @@
  * there is anything here to read, and the page says so in those terms.
  */
 
+import { EXTRA_MARK, extraPath, siblingDir, splitExtraPath } from "./extra-repos";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import * as changes from "./session-changes";
@@ -83,12 +84,48 @@ export async function listSessionChanges(
         });
         const result = await runInSession(session.id, script, { evenIfFinished: true });
         const listing = changes.parseChangesList(result.output);
-        if (listing) return { kind: "listing", listing };
+        if (listing) {
+            if (listing.kind !== "ok" || offset > 0 || !session.extraRepos?.length)
+                return { kind: "listing", listing };
+            return {
+                kind: "listing",
+                listing: await withExtraChanges(session, machine.workdir, listing, compare)
+            };
+        }
         console.error(`polaris: listing the changes of session ${session.id} said nothing usable`);
     } catch (error) {
         console.error(`polaris: could not read the changes of session ${session.id}:`, error);
     }
     return { kind: "unreachable" };
+}
+
+/** The first page of each other repository's changes, after the checkout's. */
+async function withExtraChanges(
+    session: SessionView,
+    workdir: string,
+    own: Extract<changes.ChangesListing, { kind: "ok" }>,
+    compare?: string
+): Promise<changes.ChangesListing> {
+    const files = [...own.files];
+    let total = own.total;
+    // Only "what is not committed" means the same in another repository.
+    const each = compare === changes.UNCOMMITTED ? compare : undefined;
+    for (const { dir } of session.extraRepos ?? []) {
+        const script = changes.listChangesScript({
+            workdir: siblingDir(workdir, dir),
+            baseRef: "",
+            offset: 0,
+            compare: each
+        });
+        const result = await runInSession(session.id, script, { evenIfFinished: true });
+        const listing = changes.parseChangesList(result.output);
+        if (listing?.kind !== "ok") continue;
+        total += listing.total;
+        files.push(
+            ...listing.files.map((file) => ({ ...file, path: extraPath(dir, file.path) }))
+        );
+    }
+    return { ...own, files, total };
 }
 
 export type DiffAnswer =
@@ -119,14 +156,17 @@ export async function sessionFileDiff(
     const machine = await machineOf(session.id);
     const unavailable = changesUnavailable(session, machine.hasMachine);
     if (unavailable) return { kind: "unavailable", reason: unavailable };
+    const beside = splitExtraPath(path, session.extraRepos ?? []);
+    const compare = !beside || options.compare === changes.UNCOMMITTED ? options.compare : undefined;
     try {
         const diff = await changes.readFileDiff(async (offset) => {
             const script = changes.fileDiffScript({
-                workdir: machine.workdir,
-                baseRef: session.baseRef,
-                path,
+                workdir: beside ? siblingDir(machine.workdir, beside.dir) : machine.workdir,
+                baseRef: beside ? "" : session.baseRef,
+                path: beside?.path ?? path,
                 offset,
-                ...options
+                ...options,
+                compare
             });
             return (await runInSession(session.id, script, { evenIfFinished: true })).output;
         });
@@ -233,6 +273,8 @@ export async function revertSessionChange(
     const machine = await machineOf(session.id);
     const unavailable = changesUnavailable(session, machine.hasMachine);
     if (unavailable) return { kind: "unavailable", reason: unavailable };
+    // Another repository of the session is its agent's to change.
+    if (input.path.startsWith(EXTRA_MARK)) return { kind: "unreachable" };
     const run = async (script: string) =>
         (await runInSession(session.id, script, { evenIfFinished: true })).output;
     try {

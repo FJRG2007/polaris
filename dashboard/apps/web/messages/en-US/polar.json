@@ -2905,7 +2905,13 @@
                 "folder": "Claude Code only reopens this from {folder}. Copy the command and run it there."
             }
         },
-        "showEarlier": "Show earlier messages"
+        "showEarlier": "Show earlier messages",
+        "extraRepos": {
+            "add": "More repositories",
+            "some": "{count} more repositories",
+            "hint": "Cloned beside the first. Its agent changes them; you read them in Files and Changes.",
+            "none": "Connect another repository to add it."
+        }
     },
     "compare": {
         "open": "Ask several models",
