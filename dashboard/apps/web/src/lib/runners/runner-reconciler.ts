@@ -82,6 +82,9 @@ let running = false;
 
 type PoolRow = Awaited<ReturnType<typeof loadPools>>[number];
 type JobRow = PoolRow["jobs"][number];
+
+/** How long a working runner is asked what its job is. */
+const FACTS_WINDOW_MS = 5 * 60_000;
 type StoredTarget = Awaited<ReturnType<typeof syncPoolTargets>>["targets"][number];
 
 function loadPools() {
@@ -289,18 +292,23 @@ async function settleJob(
             });
             job.state = state;
         }
+        // What it is working on, while it works: the record is printed before the
+        // first step, and a long job's log rotates it away. Only looked for in the
+        // first minutes, so a runner that printed none is not read for ever.
+        if (state === "busy" && !job.workflow && Date.now() - (job.busyAt?.getTime() ?? Date.now()) < FACTS_WINDOW_MS) {
+            const facts = await machine.facts(job.name, handle).catch(() => null);
+            if (facts) await prisma.runnerJob.update({ where: { id: job.id }, data: factsColumns(facts) });
+        }
         return true;
     }
 
     const remains = handle
         ? await machine.reap(job.name, handle).catch(() => ({ log: "", facts: null }))
         : { log: "", facts: null };
-    // "starting" means it never showed up in a GitHub listing, so it never
-    // connected: this one did not run a job, it fell over. A runner the guard
-    // refused is the exception - it was given a job and turned it down, which is
-    // a finished runner with something to say rather than a broken one.
-    const refused = remains.facts?.refused ?? null;
-    const failed = job.state === "starting" && !refused;
+    // "starting" means no pass saw it in a GitHub listing. With no record of a job
+    // either, it never connected: it fell over. With one it was given a job, and
+    // ran it or turned it down between two passes.
+    const failed = job.state === "starting" && !remains.facts;
     await prisma.runnerJob.update({
         where: { id: job.id },
         data: {

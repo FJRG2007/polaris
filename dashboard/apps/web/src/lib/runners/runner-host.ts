@@ -33,6 +33,7 @@ import { getHostConnection, type HostConnection } from "@/lib/host-service";
 import {
     factsFromLog,
     JOB_FACTS_FILE,
+    JOB_FACTS_MARKER,
     parseJobFacts,
     RUNNER_FENCE_DNS,
     RUNNER_FENCE_IMAGE,
@@ -50,6 +51,7 @@ import {
     VM_PROBE_SCRIPT,
     VM_SETUP_FAILED,
     RUNNER_PIDS_LIMIT,
+    type JobFacts,
     type RunnerIsolation
 } from "@polaris/core";
 import {
@@ -444,6 +446,14 @@ printf '%s' "$!"`;
         return /^\d+$/.test(result.stdout) ? Number(result.stdout) : null;
     }
 
+    public async facts(name: string, runner: RunnerHandle): Promise<JobFacts | null> {
+        if (runner.isolation === "container") return factsFromLog((await this.run(recordLine(runner.handle))).stdout);
+        // A virtual machine is only read when it is put away.
+        if (runner.isolation === "vm") return null;
+        const file = `${ROOT}/live/${quoteArg(name)}/${quoteArg(JOB_FACTS_FILE)}`;
+        return parseJobFacts((await this.run(`cat ${file} 2>/dev/null || true`)).stdout);
+    }
+
     /**
      * Take a finished runner off the machine and report what it left behind.
      *
@@ -462,7 +472,8 @@ printf '%s' "$!"`;
             // is not somewhere a file can be read from without more privilege than
             // this needs.
             const result = await this.run(
-                `docker logs --tail 200 ${quoteArg(runner.handle)} 2>&1 | tail -c 8000 || true
+                `${recordLine(runner.handle)}
+docker logs --tail 200 ${quoteArg(runner.handle)} 2>&1 | tail -c 8000 || true
 docker rm -f ${quoteArg(runner.handle)} >/dev/null 2>&1 || true`
             );
             return { log: tailLines(result.stdout), facts: factsFromLog(result.stdout) };
@@ -587,6 +598,12 @@ function splitRemains(output: string): RunnerRemains {
         log: tailLines(`${parts[0] ?? ""}${parts.slice(2).join(FACTS_BOUNDARY)}`),
         facts: parseJobFacts(parts[1] ?? "")
     };
+}
+
+/** Print the line a container's guard recorded its job on. Looked for in the whole
+ *  log: it is printed before the job's first step, thousands of lines from the end. */
+function recordLine(container: string): string {
+    return `docker logs ${quoteArg(container)} 2>&1 | grep -F ${quoteArg(JOB_FACTS_MARKER)} | tail -n 1 || true`;
 }
 
 /** The last of a log, which is the part that says why. */

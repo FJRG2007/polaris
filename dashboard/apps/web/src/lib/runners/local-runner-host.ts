@@ -20,7 +20,7 @@ import { HostdClient } from "@polaris/hostd-client";
 import { HostdPorts } from "@/lib/deploy/ports-hostd";
 import type { RunnerRelease } from "./runner-release";
 import { parseLoad1, parseMemAvailable } from "./host-load";
-import { factsFromLog, RUNNER_FENCE_WAIT, RUNNER_LOW_PRIORITY, type MachineResources, type RunnerIsolation } from "@polaris/core";
+import { factsFromLog, JOB_FACTS_MARKER, RUNNER_FENCE_WAIT, RUNNER_LOW_PRIORITY, type JobFacts, type MachineResources, type RunnerIsolation } from "@polaris/core";
 import {
     CONTAINER_RUNNER_ROOT,
     type RunnerHandle,
@@ -39,9 +39,7 @@ const RUNNER_LABEL = `${RUNNER_LABEL_KEY}=1`;
  *  it gave up, bounded so a chatty runner cannot be answered with a megabyte. */
 const MAX_LOG = 2000;
 
-/** How much of it is read before that. The record of what the job was is printed
- *  early and the runner keeps talking afterwards, so the search for it needs more
- *  room than the excerpt that is kept. */
+/** How much of its end is held while it is read. */
 const MAX_READ = 16_000;
 
 /** Only a runner Polaris named is ever removed by a sweep. */
@@ -247,6 +245,10 @@ export class LocalRunnerHost implements RunnerMachine {
         return { log: log.slice(-2000), facts: factsFromLog(log) };
     }
 
+    public async facts(_name: string, runner: RunnerHandle): Promise<JobFacts | null> {
+        return factsFromLog(await this.logs(runner.handle));
+    }
+
     public async sweep(live: readonly string[]): Promise<void> {
         const keep = new Set(live);
         const stale = (await this.runnerContainers()).filter((name) => !keep.has(name) && RUNNER_NAME.test(name));
@@ -294,17 +296,23 @@ export class LocalRunnerHost implements RunnerMachine {
      * the runner is talkative afterwards, so a short tail would routinely lose it.
      */
     private async logs(container: string): Promise<string> {
-        let collected = "";
+        // All of it goes by and two parts are kept: the record, printed once before
+        // the job's first step and thousands of lines from the end, and the end.
+        let record = "";
+        let rest = "";
         await this.ports
-            .logs(
-                container,
-                (chunk) => {
-                    if (collected.length < MAX_READ) collected += chunk.toString("utf8");
-                },
-                { tail: 200 }
-            )
+            .logs(container, (chunk) => {
+                rest += chunk.toString("utf8");
+                const at = rest.lastIndexOf(JOB_FACTS_MARKER);
+                const end = at === -1 ? -1 : rest.indexOf("\n", at);
+                if (end !== -1) {
+                    record = rest.slice(at, end + 1);
+                    rest = rest.slice(0, at) + rest.slice(end + 1);
+                }
+                if (rest.length > 2 * MAX_READ) rest = rest.slice(-MAX_READ);
+            })
             .catch(() => undefined);
-        return collected.slice(0, MAX_READ).trim();
+        return `${record}${rest.slice(-MAX_READ)}`.trim();
     }
 }
 
