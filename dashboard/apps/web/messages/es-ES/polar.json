@@ -7462,6 +7462,9 @@
         "previous": "Resultado anterior",
         "next": "Resultado siguiente",
         "close": "Cerrar búsqueda",
-        "quote": "Citar"
+        "quote": "Citar",
+        "changed": "{count, plural, one {# archivo cambiado} other {# archivos cambiados}}",
+        "review": "Revisar cambios",
+        "more": "{count, plural, one {# archivo más} other {# archivos más}}"
     }
 }

@@ -203,6 +203,8 @@ import { CodeSubagents } from "@/components/polar/polar-code-subagents";
 import { ThreadFindBar } from "@/components/polar/thread-find-bar";
 import { SelectionQuote } from "@/components/polar/selection-quote";
 import { withQuote } from "@/lib/polar/quote";
+import { turnChanges } from "@/lib/polar/turn-changes";
+import { TurnChangesCard } from "@/components/polar/turn-changes-card";
 import type { PolarCodeTask } from "@/lib/polar/code-task";
 import type {
     PolarCodeAccess,
@@ -3030,6 +3032,8 @@ function CodeThread({
         </div>
     );
 
+    const changed = turnChanges(blocks, turning || pending);
+
     const sessionBar = (
         <>
             {session && !pane ? (
@@ -3158,6 +3162,12 @@ function CodeThread({
                                     subagents={thread.subagents ?? []}
                                 />
                             )}
+                            {changed.has(index) ? (
+                                <TurnChangesCard
+                                    files={changed.get(index)!}
+                                    onReview={thread.canManage ? () => openPane("changes") : null}
+                                />
+                            ) : null}
                             </div>
                         ))}
                         {/* A thread cached before subagents were read has none. */}

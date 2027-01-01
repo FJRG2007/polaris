@@ -7462,6 +7462,9 @@
         "previous": "Previous match",
         "next": "Next match",
         "close": "Close find",
-        "quote": "Quote"
+        "quote": "Quote",
+        "changed": "{count, plural, one {# file changed} other {# files changed}}",
+        "review": "Review changes",
+        "more": "{count, plural, one {# more file} other {# more files}}"
     }
 }
