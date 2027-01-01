@@ -1100,6 +1100,24 @@
                 "postDeployCiToken": {
                     "summary": "Exchange a pipeline's identity for a key",
                     "description": "The identity GitHub Actions or GitLab CI signed for the job, addressed to polaris-deploy: and the project's id. The repository has to be trusted in the project's tokens. The key deploys that project for half an hour. No API key is needed."
+                },
+                "getApps": {
+                    "summary": "List AI apps",
+                    "description": "This account's apps with their rules and limits. Needs polar.apps; a key that belongs to an app is refused."
+                },
+                "postApps": {
+                    "summary": "Create an AI app",
+                    "description": "rules sets which connections and models the app may use, in what order, its model names and limits. Connection ids come from /api/v1/apps/connections. Needs polar.apps."
+                },
+                "putAppsById": {
+                    "summary": "Change an AI app",
+                    "description": "A field left out keeps what is stored. Needs polar.apps.",
+                    "params": {
+                        "id": "An app id"
+                    }
+                },
+                "getAppsConnections": {
+                    "summary": "List what an AI app may use"
                 }
             }
         },

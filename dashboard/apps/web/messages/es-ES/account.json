@@ -1100,6 +1100,24 @@
                 "postDeployCiToken": {
                     "summary": "Cambiar la identidad de un pipeline por una clave",
                     "description": "La identidad que GitHub Actions o GitLab CI firmó para el trabajo, dirigida a polaris-deploy: y el id del proyecto. El repositorio tiene que ser de confianza en los tokens del proyecto. La clave despliega ese proyecto durante media hora. No hace falta clave de API."
+                },
+                "getApps": {
+                    "summary": "Listar apps de IA",
+                    "description": "Las apps de esta cuenta con sus reglas y límites. Necesita polar.apps; se rechaza una clave que sea de una app."
+                },
+                "postApps": {
+                    "summary": "Crear una app de IA",
+                    "description": "rules fija qué conexiones y modelos puede usar la app, en qué orden, sus nombres de modelo y sus límites. Los ids salen de /api/v1/apps/connections. Necesita polar.apps."
+                },
+                "putAppsById": {
+                    "summary": "Cambiar una app de IA",
+                    "description": "Un campo omitido conserva lo guardado. Necesita polar.apps.",
+                    "params": {
+                        "id": "El id de una app"
+                    }
+                },
+                "getAppsConnections": {
+                    "summary": "Listar lo que puede usar una app de IA"
                 }
             }
         },

@@ -3485,6 +3485,7 @@
             },
             "polar": {
                 "use": "Talk to Polar",
+                "apps": "Manage AI apps",
                 "spend": "Run Polar on this deployment's keys",
                 "servers": "Use the models on this deployment's servers"
             },
