@@ -1139,7 +1139,7 @@ function RecipientRow({
     const drawn = all || !long ? people : people.slice(0, SHOWN_RECIPIENTS);
     const hidden = people.length - drawn.length;
     return (
-        <>
+        <div className="contents">
             <span className="whitespace-nowrap text-foreground-subtle/70">{label}</span>
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-1">
                 {people.length === 0 && empty ? <span>{empty}</span> : null}
@@ -1160,7 +1160,7 @@ function RecipientRow({
                     </button>
                 ) : null}
             </div>
-        </>
+        </div>
     );
 }
 
