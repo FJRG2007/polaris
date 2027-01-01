@@ -3029,7 +3029,8 @@
             "envVar": "Variable",
             "defaultModel": "Modelo base",
             "probe": "URL de prueba",
-            "docsUrl": "URL de docs"
+            "docsUrl": "URL de docs",
+            "keyless": "No necesita clave"
         },
         "wire": {
             "openai": "Compatible OpenAI (Authorization: Bearer)",
@@ -3091,7 +3092,8 @@
             "envTaken": "Otro proveedor ya lee esta variable.",
             "invalid": "Revisa los valores y reinténtalo.",
             "failed": "No se pudo guardar. Inténtalo otra vez."
-        }
+        },
+        "keylessHint": "Todos aquí pueden usar sus modelos, sin añadir nada."
     },
     "sessionLimits": {
         "title": "Sesiones y dispositivos",

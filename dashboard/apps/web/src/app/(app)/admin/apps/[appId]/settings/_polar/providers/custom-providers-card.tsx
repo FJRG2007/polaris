@@ -57,7 +57,8 @@ export function CustomProvidersCard({ initial }: { initial: CustomProviderView[]
             wire: values.wire === "anthropic" ? "anthropic" : "openai",
             envVar: values.envVar.trim().toUpperCase(),
             defaultModel: values.defaultModel.trim(),
-            keys: 0
+            keys: 0,
+            keyless: values.keyless === "yes"
         };
         const previous = rows;
         setRows([...rows, optimistic]);
@@ -148,7 +149,8 @@ export function CustomProvidersCard({ initial }: { initial: CustomProviderView[]
                                         className={cn(settingType.hint, "truncate")}
                                         title={row.baseUrl}
                                     >
-                                        {row.baseUrl} - {row.envVar}
+                                        {row.baseUrl} -{" "}
+                                        {row.keyless ? t("admin.providers.custom.noKey") : row.envVar}
                                         {row.keys > 0
                                             ? ` - ${t("admin.providers.custom.keys", { count: row.keys })}`
                                             : ""}
