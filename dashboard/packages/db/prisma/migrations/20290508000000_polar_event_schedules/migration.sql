@@ -28,7 +28,7 @@ BEGIN
         SELECT 1 FROM information_schema.columns
         WHERE table_schema = current_schema() AND table_name = 'AgentSessionScheduleRun' AND column_name = 'seenAt'
     ) THEN
-        ALTER TABLE "AgentSessionScheduleRun" ADD COLUMN "seenAt" TIMESTAMP(3);
+        ALTER TABLE "AgentSessionScheduleRun" ADD COLUMN IF NOT EXISTS "seenAt" TIMESTAMP(3);
         UPDATE "AgentSessionScheduleRun" SET "seenAt" = CURRENT_TIMESTAMP;
     END IF;
 END $$;
