@@ -108,6 +108,17 @@ describe("a race match", () => {
         expect(seat("brisca", 3)).toBeNull();
     });
 
+    it("gives a person who arrives a computer's seat, even once the game is on", () => {
+        let match = engine.createMatch("parchis", { rules: parseRules("parchis", { players: "2" })! });
+        match = engine.joinMatch(match, { id: "0", name: "Ana" })!;
+        match = engine.joinMatch(match, { id: "bot", name: "Computer", computer: true })!;
+        expect(match.phase).toBe("playing");
+        const joined = engine.joinMatch(match, { id: "1", name: "Ben" })!;
+        expect(joined.players[1]).toMatchObject({ id: "1", name: "Ben", computer: false });
+        expect(joined.phase).toBe("playing");
+        expect(engine.joinMatch(joined, { id: "2", name: "Cy" })).toBeNull();
+    });
+
     it("is not started by its host alone", () => {
         let match = engine.createMatch("parchis");
         match = engine.joinMatch(match, { id: "0", name: "P0" })!;

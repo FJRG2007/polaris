@@ -308,6 +308,20 @@ export function joinMatch(
     player: { id: string; name: string; computer?: boolean; color?: ColorWish },
     now = Date.now()
 ): Match | null {
+    const taken = player.name.toLocaleLowerCase();
+    if (match.players.some((other) => other.name.toLocaleLowerCase() === taken)) return null;
+    // A person who arrives takes over a computer's seat, in the lobby or during
+    // the game, rather than being told every seat is taken
+    const closed =
+        match.players.length >= maxPlayers(match) ||
+        (!isAsking(match.kind) && match.kind !== "draw" && match.phase !== "lobby");
+    const bot = match.players.map((other) => other.computer).lastIndexOf(true);
+    if (closed && bot >= 0 && !player.computer && !isAsking(match.kind) && match.phase !== "over") {
+        const next = copy(match);
+        const seat = next.players[bot]!;
+        next.players[bot] = { ...seat, id: player.id, name: player.name, computer: false };
+        return next;
+    }
     if (match.players.length >= maxPlayers(match) || match.phase === "over") return null;
     // A drawing game is joined at any time, from the turn under way
     if (!isAsking(match.kind) && match.kind !== "draw" && match.phase !== "lobby") return null;
