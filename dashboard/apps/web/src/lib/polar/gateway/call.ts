@@ -9,6 +9,7 @@
 
 import type { ModelMessage } from "ai";
 import { rateLimit } from "@/lib/rate-limit-service";
+import { appAdmission } from "@/lib/polar/gateway/app-admission";
 import type { CompatCaller } from "@/lib/polar/compat/auth";
 import { compatError, type CompatError } from "@/lib/polar/compat/errors";
 import type { GatewayUsageClient } from "@/lib/polar/usage";
@@ -88,6 +89,10 @@ export async function gatewayAdmission(
         if (!key.ok) return limited(key.retryAfterMs, "Too many requests with this key. Try again shortly.");
     }
     const profile = caller.profile;
+    if (profile?.app) {
+        const over = await appAdmission(profile.id, profile.app);
+        if (over) return over;
+    }
     if (profile && isCapped(profile)) {
         let reached: ReturnType<typeof capReached>;
         try {
