@@ -92,6 +92,22 @@ describe("a race match", () => {
         }
     });
 
+    it("lets any table start with the players there, never one its rules have no count for", () => {
+        const seat = (kind: "shed" | "chinchon" | "dominoes" | "brisca", count: number) => {
+            let match = engine.createMatch(kind, { rules: parseRules(kind, { players: kind === "shed" || kind === "chinchon" ? 4 : "4" })! });
+            for (let index = 0; index < count; index++)
+                match = engine.joinMatch(match, { id: String(index), name: `P${index}` })!;
+            return engine.act(match, { host: true, playerId: "0" }, { type: "start" }, 0);
+        };
+        for (const kind of ["shed", "chinchon", "dominoes", "brisca"] as const) {
+            const started = seat(kind, 2)!;
+            expect(started.phase).toBe("playing");
+            expect(engine.maxPlayers(started)).toBe(2);
+        }
+        // Brisca is played by two or by four, never by three
+        expect(seat("brisca", 3)).toBeNull();
+    });
+
     it("is not started by its host alone", () => {
         let match = engine.createMatch("parchis");
         match = engine.joinMatch(match, { id: "0", name: "P0" })!;

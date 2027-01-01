@@ -36,7 +36,7 @@ import type { ChessState } from "./chess/game";
 import { parseChessRules } from "./chess/options";
 import type { Action, PartyKind, Quiz } from "./schema";
 import { MAX_LOCAL_PLAYERS, MAX_QUIZ_PLAYERS } from "./schema";
-import { defaultRules } from "./house-rules";
+import { defaultRules, gameOptions } from "./house-rules";
 import { armsFor, colorOf } from "./race/parchis";
 import { assignColors, colorCount, type ColorWish } from "./colors";
 
@@ -182,9 +182,20 @@ export const isTableKind = (kind: PartyKind): kind is "bingo" | "dominoes" =>
 /** The players a table needs before its host may start it short of full, or 0
  *  for a game that only starts full. */
 export function fewestToStart(kind: PartyKind): number {
-    if (kind === "bingo") return 1;
-    if (race.isRaceKind(kind)) return 2;
-    return kind === "shed" || kind === "chinchon" || kind === "dominoes" || kind === "draw" ? 2 : 0;
+    if (kind === "bingo" || isPuzzleKind(kind)) return 1;
+    return race.isRaceKind(kind) || isCardKind(kind) || isTableKind(kind) || kind === "draw" ? 2 : 0;
+}
+
+/** The rules for a table started with `count` players short of its seats: the
+ *  game is played for those there, or null where its rules have no such count. */
+function seatedFor(kind: PartyKind, rules: HouseRules, count: number): HouseRules | null {
+    const option = gameOptions(kind).players;
+    // A bingo hall keeps its seats open: players still walk in
+    if (!option || kind === "bingo") return rules;
+    if (option.type === "number")
+        return count >= option.min && count <= option.max ? { ...rules, players: count } : rules;
+    if (option.type !== "choice") return rules;
+    return option.values.includes(String(count)) ? { ...rules, players: String(count) } : null;
 }
 
 export function shapeOf(kind: PartyKind, rules?: HouseRules): grid.GridShape {
@@ -890,9 +901,13 @@ export function act(
             if (fewest) {
                 if (match.players.length < fewest) return null;
                 const dealt = copy(match);
-                // A race short of its seats is played on the board for those here
-                if (race.isRaceKind(dealt.kind) && dealt.players.length < maxPlayers(dealt))
-                    dealt.rules = { ...dealt.rules, players: String(dealt.players.length) };
+                // A game short of its seats is played for those here: no chair has to
+                // be filled with a computer
+                if (dealt.players.length < maxPlayers(dealt)) {
+                    const rules = seatedFor(dealt.kind, dealt.rules, dealt.players.length);
+                    if (!rules) return null;
+                    dealt.rules = rules;
+                }
                 beginRound(dealt, now);
                 return dealt;
             }
