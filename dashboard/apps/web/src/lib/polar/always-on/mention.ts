@@ -6,6 +6,9 @@
 
 import { alwaysOnDb } from "./db";
 import { notesPrompt } from "./memory";
+import { mentionsName } from "@/lib/polar/agents/group";
+
+export { mentionsName };
 import { sharedAgentLevels } from "./access";
 import { rulesOf } from "@/lib/polar/agents/permissions";
 import { withAgentRules } from "@/lib/polar/agents/chat-permissions";
@@ -18,12 +21,6 @@ export interface NamedAgent {
     brief: string;
     /** The toolkit without what the agent's rules deny whole. */
     narrow: (kit: MentionToolkit | null) => MentionToolkit | null;
-}
-
-/** Whether `body` names `name` with an @, as a whole word. Pure. */
-export function mentionsName(body: string, name: string): boolean {
-    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
-    return new RegExp(`(^|[^\\w@])@${escaped}(?![\\w-])`, "iu").test(body);
 }
 
 export async function mentionedAgent(userId: string, body: string): Promise<NamedAgent | null> {

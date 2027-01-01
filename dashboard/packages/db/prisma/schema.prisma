@@ -20937,6 +20937,8 @@ model PolarThread {
     project     PolarProject?     @relation(fields: [projectId], references: [id], onDelete: SetNull)
     // The custom agent the chat was started with: its instructions, skills,
     // connectors and model answer every turn. Null for plain Polar.
+    // The other agents of a group chat (lib/polar/agents/group.ts).
+    memberAgentIds String[] @default([]) @db.Uuid
     agentId     String?           @db.Uuid
     agent       PolarAgent?       @relation(fields: [agentId], references: [id], onDelete: SetNull)
     // A temporary chat: out of every list and search, never read or written to

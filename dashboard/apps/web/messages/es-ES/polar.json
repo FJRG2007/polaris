@@ -3144,7 +3144,10 @@
     "agentBar": {
         "banner": "Chateando con {name}",
         "edit": "Editar agentes",
-        "end": "Volver a Polar"
+        "end": "Volver a Polar",
+        "group": "Grupo: {names}. Responde {lead} salvo que uses @ con otro.",
+        "members": "Añadir agentes a este chat",
+        "joined": "En este chat"
     },
     "subagents": {
         "title": "Subagentes",

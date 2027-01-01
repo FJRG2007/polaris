@@ -2879,7 +2879,12 @@ export function PolarChat({
             ) : null}
             {agent?.name ? (
                 <div className="pb-2">
-                    <AgentBar agent={agent} onEnd={() => startNew()} />
+                    <AgentBar
+                        agent={agent}
+                        threadId={threadId}
+                        stored={chat.messages.length > 0}
+                        onEnd={() => startNew()}
+                    />
                 </div>
             ) : null}
             {temporary && trialSkill ? (
@@ -3841,6 +3846,7 @@ function MessageView({
     const from = mine ? "user" : "assistant";
     const meta = (message.metadata ?? {}) as {
         fellBackFrom?: string | null;
+        speaker?: unknown;
         fellBackWhy?: "not_allowed";
         /** The model Automatic picked that was refused, when another answered. */
         standInFor?: string;
@@ -4459,6 +4465,10 @@ function MessageView({
             typeof meta.model === "string" &&
             !(streaming && showsNothingYet(message.parts as never)) ? (
                 <p className="text-xs text-foreground-subtle">
+                    {/* Who spoke, in a chat with more than one agent. */}
+                    {typeof meta.speaker === "string" ? (
+                        <span className="me-1.5 font-medium text-foreground">{meta.speaker}</span>
+                    ) : null}
                     {t(meta.automatic ? "picker.autoPicked" : "picker.answeredBy", {
                         model: meta.model
                     })}

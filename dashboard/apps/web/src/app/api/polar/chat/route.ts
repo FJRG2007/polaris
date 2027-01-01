@@ -95,6 +95,7 @@ import { trimEarlierResults, withCachedHistory } from "@/lib/polar/history-trim"
 import { namedApps } from "@/lib/mcp/search-intent";
 import { POLAR_REFINES, polarSystemPrompt, refineLine, timeZoneLine } from "@/lib/polar/prompt";
 import { agentSkills, enabledSkills } from "@/lib/polar/skills/store";
+import { groupTurn } from "@/lib/polar/agents/group-service";
 import { listAgents, polarThreadAgent } from "@/lib/polar/agents/store";
 import { agentAllows, agentApproval, withAgentRules } from "@/lib/polar/agents/chat-permissions";
 import type { DomainRule } from "@/lib/polar/permission-mode";
@@ -383,7 +384,17 @@ export async function POST(request: Request): Promise<Response> {
     );
     // The chat's custom agent (`lib/polar/agents`): the one it was started with,
     // read again on every turn so an edit to the agent reaches it at once.
-    const agent = await polarThreadAgent(user.id, body.data.threadId, body.data.agentId, org);
+    const lead = await polarThreadAgent(user.id, body.data.threadId, body.data.agentId, org);
+    // In a chat with more than one agent, the one named answers; else the lead.
+    const group = lead
+        ? await groupTurn(
+              user.id,
+              body.data.threadId,
+              lead,
+              firstText(body.data.messages.at(-1) as UIMessage | undefined)
+          )
+        : null;
+    const agent = group?.agent ?? null;
     // Lockdown mode keeps the web, connectors and the person's own scripts out
     // of the turn, so a page or file with hidden instructions has nowhere to
     // send what it read.
@@ -1160,6 +1171,7 @@ export async function POST(request: Request): Promise<Response> {
             polarSystemPrompt(user.name, instructions, memories, web),
             timeZoneLine(await zoneRead),
             agent ? agentPrompt(agent) : "",
+            group?.brief ?? "",
             agentKnowledge,
             connectorsPrompt(connectorSet, offeredConnectors),
             lockedDown ? LOCKDOWN_PROMPT : "",
@@ -1322,6 +1334,7 @@ export async function POST(request: Request): Promise<Response> {
             return part.type === "start"
                 ? {
                       model: resolved.option.name,
+                      ...(group?.speaker ? { speaker: group.speaker } : {}),
                       provider: resolved.option.providerName,
                       payer: resolved.credential.source,
                       automatic: !!resolved.automatic,
