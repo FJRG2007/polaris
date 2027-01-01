@@ -8,6 +8,7 @@ import { wrapLanguageModel, type LanguageModel, type LanguageModelMiddleware } f
 import { createOpenAI } from "@ai-sdk/openai";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import { statelessResponses } from "@/lib/polar/cloud-gateways";
 import { providerRequestFetch } from "@/lib/polar/quality/provider-request";
 import type { ChatCredential } from "@/lib/agents/model-keys";
 import {
@@ -132,5 +133,7 @@ export function gitlabModel(credential: ChatCredential, model: string): Language
         return createAnthropic({ authToken: "gitlab-duo", baseURL: GITLAB_ANTHROPIC_BASE, fetch })(upstream.model);
     }
     const openai = createOpenAI({ apiKey: "gitlab-duo", baseURL: GITLAB_OPENAI_BASE, fetch });
-    return upstream.api === "openai-chat" ? openai.chat(upstream.model) : openai.responses(upstream.model);
+    return upstream.api === "openai-chat"
+        ? openai.chat(upstream.model)
+        : statelessResponses(openai.responses(upstream.model));
 }

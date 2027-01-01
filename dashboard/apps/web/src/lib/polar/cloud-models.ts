@@ -155,7 +155,9 @@ function azureModel(credential: Azure, deployment: string): LanguageModel {
         name: "azure",
         baseURL: `${credential.endpoint}/openai/v1`,
         apiKey: "azure",
-        fetch: azureFetch(credential)
+        // A deployment is named freely, so a reasoning model is only known by
+        // the refusal that asks for `max_completion_tokens`.
+        fetch: providerRequestFetch("azure", azureFetch(credential))
     }).chat(deployment);
 }
 

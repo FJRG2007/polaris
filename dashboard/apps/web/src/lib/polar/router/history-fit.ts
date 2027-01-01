@@ -60,6 +60,8 @@ function replaysReasoning(provider: string, model: string): boolean {
     // DeepSeek and Moonshot require their own reasoning back with tools, and
     // Z.AI asks for it unchanged (`quality/provider-request.ts` fills the rest).
     if (provider === "google-ai" || provider === "deepseek" || provider === "moonshot" || provider === "zai") return true;
+    // A ChatGPT plan answers with its reasoning encrypted, to be sent back.
+    if (provider.startsWith("chatgpt-plan")) return true;
     return (provider === "amazon-bedrock" || provider === "google-vertex") && /claude|anthropic|gemini/i.test(model);
 }
 

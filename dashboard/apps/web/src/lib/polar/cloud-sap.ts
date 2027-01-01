@@ -13,6 +13,7 @@
  * Server-only.
  */
 
+import { providerRequestFetch } from "@/lib/polar/quality/provider-request";
 import { z } from "zod";
 import type { LanguageModel } from "ai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
@@ -217,6 +218,6 @@ export function sapModel(credential: SapAiCore, model: string, request?: typeof 
     return createOpenAICompatible({
         name: "sap-ai-core",
         baseURL: sapApiBase(credential.serviceKey),
-        fetch: sapFetch(credential, request)
+        fetch: providerRequestFetch("sap-ai-core", sapFetch(credential, request))
     })(model);
 }

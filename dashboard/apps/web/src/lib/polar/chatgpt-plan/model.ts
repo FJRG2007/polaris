@@ -23,6 +23,7 @@ import { planAccess } from "@/lib/agents/chatgpt-plan-credential";
 import type { NativeModel } from "@/lib/agents/native-models";
 import { planCredential } from "@/lib/agents/plan-models";
 import { configuredFetch } from "@/lib/safe-fetch";
+import { statelessResponses } from "@/lib/polar/cloud-gateways";
 import type { PolarProviderOption } from "@/lib/polar/models";
 import {
     CHATGPT_PLAN_PROVIDER,
@@ -176,11 +177,14 @@ export function chatgptPlanFetch(userId: string, account?: string): typeof fetch
 /** A model on one of the person's ChatGPT accounts (`account` is its row id;
  *  absent, the first by priority). */
 export function chatgptPlanLanguageModel(userId: string, model: string, account?: string): LanguageModel {
-    return createOpenAI({
+    // Stateless from the client on: the backend stores nothing, so an earlier
+    // answer goes back whole, never as a reference to a stored item.
+    const client = createOpenAI({
         name: CHATGPT_PLAN_PROVIDER,
         baseURL: CODEX_BASE_URL,
         // The real token is set per request above; this satisfies the client's own check.
         apiKey: "chatgpt-plan",
         fetch: chatgptPlanFetch(userId, account)
-    }).responses(model);
+    });
+    return statelessResponses(client.responses(model));
 }
