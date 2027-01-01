@@ -6,10 +6,17 @@
 
 export interface Stop {
     readonly name: string;
-    /** `{thread}` and `{session}` are filled with the ones the behavior tests made. */
+    /** `{thread}` and `{session}` are filled with the ones the behavior tests
+     *  made, `{agent}` with the one the tour makes before its first stop. */
     readonly path: string;
-    /** A catalog key under `polar` of the control that opens the screen. */
-    readonly press?: string;
+    /** A catalog key under `polar` of the control that opens the screen, or
+     *  the controls to press in turn. Only the last must be there: an earlier
+     *  one opens something that may already be open. */
+    readonly press?: string | readonly string[];
+    /** What a phone presses instead, where its layout differs. */
+    readonly phonePress?: readonly string[];
+    /** A catalog key under `polar` of words to scroll to before the picture. */
+    readonly reveal?: string;
     /** That control is behind the session's fold in its tab's strip. */
     readonly folded?: true;
     /** On a phone the screen is behind this tab of the bottom bar (a catalog
@@ -33,7 +40,9 @@ const SETTINGS = [
     "local-models",
     "routing",
     "display",
-    "data"
+    "data",
+    "hooks",
+    "marketplace"
 ];
 
 export const STOPS: readonly Stop[] = [
@@ -52,5 +61,28 @@ export const STOPS: readonly Stop[] = [
     { name: "review-boards", path: "/polar/reviews" },
     { name: "code-review", path: "/polar/code-review" },
     { name: "media-library", path: "/polar/artifacts" },
-    ...SETTINGS.map((section) => ({ name: `settings-${section}`, path: `/polar/settings/${section}` }))
+    ...SETTINGS.map((section) => ({ name: `settings-${section}`, path: `/polar/settings/${section}` })),
+    { name: "settings-editor", path: "/polar/settings/coding-tools", reveal: "routing.editors.title" },
+    { name: "settings-api", path: "/polar/settings/api", reveal: "gatewayApi.title" },
+    { name: "agent-page", path: "/polar?agentPage={agent}" },
+    {
+        name: "code-session-machine",
+        path: "/polar?session={session}",
+        press: "sessionLifecycle.details.open",
+        folded: true,
+        reveal: "machine.title"
+    },
+    // These two leave the side panel open, so they come last.
+    {
+        name: "code-changes",
+        path: "/polar?session={session}",
+        press: ["bench.dock.show", "code.pane.changes"],
+        phonePress: ["code.pane.changes"]
+    },
+    {
+        name: "code-source-control",
+        path: "/polar?session={session}",
+        press: ["bench.dock.show", "code.pane.git"],
+        phonePress: ["code.pane.changes"]
+    }
 ];

@@ -40,6 +40,7 @@ let page: Page;
 let userId = "";
 let thread = "";
 let session = "";
+let agent = "";
 const errors: string[] = [];
 const shots: { stop: string; variant: string; file: string }[] = [];
 
@@ -123,6 +124,20 @@ async function theme(id: "dark" | "light"): Promise<void> {
     await prisma.user.update({ where: { id: userId }, data: { displayPrefs: JSON.stringify({ theme: id }) } });
 }
 
+/** The agent whose page the tour opens: made once, or the one already there. */
+async function makeAgent(target: Page): Promise<string> {
+    const url = `${code.BASE_URL}/api/polar/always-on`;
+    const made = await target.request.post(url, {
+        headers: { origin: code.BASE_URL },
+        data: { name: "Tour agent", instructions: "Summarize what changed today." }
+    });
+    if (made.ok()) return ((await made.json()) as { id: string }).id;
+    const listed = (await (await target.request.get(url)).json()) as { agents?: { id: string }[] };
+    const first = listed.agents?.[0]?.id;
+    if (!first) throw new Error(`making an agent answered ${made.status()}`);
+    return first;
+}
+
 /** Start a Code session. Queued or not, it opens as a tab. */
 async function startSession(prompt: string): Promise<string> {
     const response = await fetch(`${code.BASE_URL}/api/v1/sessions`, {
@@ -142,6 +157,7 @@ beforeAll(async () => {
     browser = await chromium.launch({ headless: true, args: code.browserArgs() });
     ({ context, page } = await open("en-US", "tour", DESKTOP));
     await context.tracing.start({ screenshots: true, snapshots: true });
+    agent = await makeAgent(page);
 });
 
 afterEach(async (test) => {
@@ -344,7 +360,7 @@ async function visit(target: Page, stop: Stop, variant: (typeof VARIANTS)[number
     const own = variant.user === "tour";
     const needsOwn = stop.path.includes("{");
     const path = own
-        ? stop.path.replace("{thread}", thread).replace("{session}", session)
+        ? stop.path.replace("{thread}", thread).replace("{session}", session).replace("{agent}", agent)
         : needsOwn
           ? "/polar"
           : stop.path;
@@ -359,24 +375,43 @@ async function visit(target: Page, stop: Stop, variant: (typeof VARIANTS)[number
             .click({ timeout: 10_000 });
         await settled(target);
     }
-    if (stop.press && (own || !needsOwn)) {
-        const name = word(stop.press, variant.locale);
+    const phone = variant.viewport.width < 500;
+    const presses = (phone ? stop.phonePress : undefined) ?? [stop.press ?? []].flat();
+    if (own || !needsOwn) {
         if (stop.folded) await unfold(target, variant.locale);
-        const control = target
-            .getByRole("button", { name })
-            .or(target.locator(`button[title="${name}"]`))
-            .filter({ visible: true })
-            .last();
-        // A control the phone layout keeps elsewhere is reported, not a crash.
-        const pressed = await control.click({ timeout: 10_000 }).then(
-            () => true,
-            () => false
-        );
-        expect.soft(pressed, `${label}: "${name}" can be pressed`).toBe(true);
-        await settled(target);
+        for (const [at, key] of presses.entries()) {
+            const name = word(key, variant.locale);
+            const control = target
+                .getByRole("button", { name })
+                .or(target.locator(`button[title="${name}"]`))
+                .filter({ visible: true })
+                .last();
+            const last = at === presses.length - 1;
+            if (!last && (await control.count()) === 0) continue;
+            // A control the phone layout keeps elsewhere is reported, not a crash.
+            const pressed = await control.click({ timeout: 10_000 }).then(
+                () => true,
+                () => false
+            );
+            expect.soft(pressed, `${label}: "${name}" can be pressed`).toBe(true);
+            await settled(target);
+        }
+        if (stop.reveal) {
+            const words = word(stop.reveal, variant.locale);
+            const shown = await target
+                .getByText(words, { exact: true })
+                .filter({ visible: true })
+                .first()
+                .scrollIntoViewIfNeeded({ timeout: 10_000 })
+                .then(
+                    () => true,
+                    () => false
+                );
+            expect.soft(shown, `${label}: "${words}" is on the screen`).toBe(true);
+        }
     }
     await shoot(target, stop.name, variant.name);
-    const found = await checks.controls(target, variant.viewport.width < 500);
+    const found = await checks.controls(target, phone);
     expect.soft(await checks.rawKeys(target), `${label}: raw translation keys`).toEqual([]);
     expect.soft(await checks.overflow(target), `${label}: wider than the window`).toEqual([]);
     expect.soft(found.unnamed, `${label}: controls with no name`).toEqual([]);
