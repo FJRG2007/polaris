@@ -5960,8 +5960,19 @@
                 "usage": "Plan usage",
                 "ports": "Ports",
                 "asking": "Waiting for you",
-                "working": "Working"
+                "working": "Working",
+                "terminal": "Floating terminal"
             }
+        },
+        "float": {
+            "title": "Floating terminal",
+            "move": "Move with the arrow keys",
+            "resize": "Resize",
+            "hide": "Hide and keep it running",
+            "full": "Fill the window",
+            "restore": "Restore its size",
+            "close": "Close and end the shell",
+            "noShell": "This task runs where no second shell can be opened."
         }
     },
     "planUsage": {

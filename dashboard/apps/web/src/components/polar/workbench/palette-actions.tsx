@@ -43,6 +43,7 @@ export function paletteActions({
     waiting,
     startNew,
     findInFiles,
+    floatTerminal,
     openWaiting
 }: {
     t: (key: string) => string;
@@ -58,6 +59,7 @@ export function paletteActions({
     waiting: number;
     startNew: (mode: "chat" | "code") => void;
     findInFiles: () => void;
+    floatTerminal: () => void;
     openWaiting: () => void;
 }): PaletteAction[] {
     const why = (reason: string) => t(`bench.palette.why.${reason}`);
@@ -125,6 +127,13 @@ export function paletteActions({
                     ),
                 noCode ?? (session ? null : "noTask")
             )
+        ),
+        action(
+            "float",
+            t("bench.float.title"),
+            SquareTerminal,
+            floatTerminal,
+            noCode ?? narrow ?? (session ? null : "noTask")
         ),
         action(
             "find",

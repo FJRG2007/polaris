@@ -5960,8 +5960,19 @@
                 "usage": "Uso del plan",
                 "ports": "Puertos",
                 "asking": "Te esperan",
-                "working": "Trabajando"
+                "working": "Trabajando",
+                "terminal": "Terminal flotante"
             }
+        },
+        "float": {
+            "title": "Terminal flotante",
+            "move": "Mover con las flechas",
+            "resize": "Redimensionar",
+            "hide": "Ocultar y dejarla activa",
+            "full": "Llenar la ventana",
+            "restore": "Restaurar su tamaño",
+            "close": "Cerrar y terminar la shell",
+            "noShell": "Esta tarea corre donde no se puede abrir otra shell."
         }
     },
     "planUsage": {

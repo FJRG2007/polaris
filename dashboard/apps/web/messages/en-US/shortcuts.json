@@ -197,6 +197,7 @@
             "previousPane": "Previous pane",
             "goTo": "Go to a file, session or chat",
             "findInFiles": "Search in files",
+            "floatingTerminal": "Show or hide the floating terminal",
             "sourceControl": "Open source control",
             "switchTab": "Switch between recent tabs",
             "goToTab": "Go to a tab by its position"

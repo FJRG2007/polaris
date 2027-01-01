@@ -197,6 +197,7 @@
             "previousPane": "Panel anterior",
             "goTo": "Ir a un archivo, sesión o chat",
             "findInFiles": "Buscar en archivos",
+            "floatingTerminal": "Mostrar u ocultar la terminal flotante",
             "sourceControl": "Abrir control de código",
             "switchTab": "Cambiar entre pestañas recientes",
             "goToTab": "Ir a una pestaña por su posición"

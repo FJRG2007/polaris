@@ -7,6 +7,7 @@
  * server (`lib/polar/workbench/store`), so it is there on the next visit.
  */
 
+import dynamic from "next/dynamic";
 import * as ui from "@polaris/ui";
 import { useLayout } from "./use-layout";
 import { usePhone } from "@/components/use-phone";
@@ -107,6 +108,11 @@ function sizeOf(key: string, size: { first: number; min: number; max: number }):
     const kept = Number(readStored(key));
     return kept ? Math.min(size.max, Math.max(size.min, kept)) : size.first;
 }
+
+const FloatingTerminal = dynamic(
+    () => import("./floating-terminal").then((module) => module.FloatingTerminal),
+    { ssr: false }
+);
 
 /** Marks a drag that is a sidebar session rather than a tab. */
 const DRAGGED_SESSION = "session:";
@@ -589,6 +595,7 @@ export function PolarWorkbench({
         "code.toggleHistory": toggleSidebar,
         "code.toggleWorkspace": () => showDock(dock ? null : "files"),
         "code.goTo": () => setPalette(true),
+        "code.floatingTerminal": toggleFloat,
         "code.findInFiles": () => (wide ? showDock("find") : false),
         "code.sourceControl": () => (wide ? showDock("git") : false),
         "code.newTab": () => startNew("chat"),
@@ -614,6 +621,14 @@ export function PolarWorkbench({
             change((now) => bench.activateAt(now, position));
         }
     });
+    // A shell that floats over the tabs, on the task it was opened for.
+    const [float, setFloat] = useState<{ sessionId: string; shown: boolean } | null>(null);
+    const toggleFloat = () => {
+        if (!wide || !codeOpen || (!float && !session)) return false;
+        setFloat((now) =>
+            now ? { ...now, shown: !now.shown } : { sessionId: session!, shown: true }
+        );
+    };
     const waitingRows = (rows ?? []).filter((row) => row.state === "waiting");
     const openWaiting = () => {
         const row = waitingRows.at(-1);
@@ -745,6 +760,7 @@ export function PolarWorkbench({
                               waiting: waitingRows.length,
                               startNew: (mode) => startNew(mode),
                               findInFiles: () => showDock("find"),
+                              floatTerminal: toggleFloat,
                               openWaiting
                           })
                         : NO_ACTIONS
@@ -1011,6 +1027,7 @@ export function PolarWorkbench({
                     working={(rows ?? []).filter((row) => row.state === "working").length}
                     asking={waitingRows.length}
                     onAsking={openWaiting}
+                    onTerminal={codeOpen && (session || float) ? toggleFloat : null}
                     onPreview={
                         codeOpen && session
                             ? () =>
@@ -1020,6 +1037,15 @@ export function PolarWorkbench({
                                   )
                             : null
                     }
+                />
+            ) : null}
+            {float && wide && codeOpen ? (
+                <FloatingTerminal
+                    key={float.sessionId}
+                    sessionId={float.sessionId}
+                    shown={float.shown}
+                    onHide={() => setFloat({ ...float, shown: false })}
+                    onClose={() => setFloat(null)}
                 />
             ) : null}
             {drag ? (

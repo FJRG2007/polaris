@@ -24,7 +24,8 @@ import {
     Layers,
     LoaderCircle,
     MessageCircleQuestion,
-    Settings2
+    Settings2,
+    SquareTerminal
 } from "lucide-react";
 
 const LINKS = [
@@ -172,7 +173,8 @@ export function StatusBar({
     working,
     asking,
     onAsking,
-    onPreview
+    onPreview,
+    onTerminal
 }: {
     sessionId: string | null;
     working: number;
@@ -181,6 +183,8 @@ export function StatusBar({
     onAsking: () => void;
     /** Opens the preview of the session on screen; absent when Code is not theirs. */
     onPreview: (() => void) | null;
+    /** Shows or hides the floating terminal; absent where there is none. */
+    onTerminal: (() => void) | null;
 }) {
     const t = useTranslations("polar");
     const [hidden, setHidden] = useState<readonly status.StatusItem[]>([]);
@@ -198,6 +202,16 @@ export function StatusBar({
                     {shown("usage") ? <PlanUsagePopover sessionId={sessionId} bar /> : null}
                     {shown("ports") && sessionId && onPreview ? (
                         <StatusPorts key={sessionId} sessionId={sessionId} onPreview={onPreview} />
+                    ) : null}
+                    {shown("terminal") && onTerminal ? (
+                        <button
+                            type="button"
+                            onClick={onTerminal}
+                            className="flex h-6 shrink-0 items-center gap-1 rounded px-1 hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                        >
+                            <SquareTerminal className="size-3" aria-hidden />
+                            {t("bench.float.title")}
+                        </button>
                     ) : null}
                     <span className="flex-1" />
                     {shown("asking") && asking > 0 ? (
