@@ -701,6 +701,14 @@ class PlayerController {
     return out;
   }
 
+  /** A bicycle or helicopter run into something at `into` metres a second: hurt by it, and stopped short. */
+  crash(vehicle, into) {
+    const damage = impactDamage(into);
+    if (!damage) return;
+    hurtVehicle(vehicle, damage);
+    vehicle.speed *= 0.4;
+  }
+
   resolveHorizontalCollision(pos, radius, carEntity = null, entity = carEntity) {
     // The detailed island (the helicopter may roam out over the harbour & the boroughs)
     const heli = this.activeMode === 'helicopter';
@@ -735,6 +743,8 @@ class PlayerController {
         const into = -((sinH * carEntity.speed + (carEntity.vx || 0)) * contact.nx + (cosH * carEntity.speed + (carEntity.vz || 0)) * contact.nz);
         hurtVehicle(carEntity, impactDamage(into));
         carEntity.speed *= 0.6;
+      } else if (entity?.speed) {
+        this.crash(entity, -((Math.sin(entity.heading) * entity.speed) * contact.nx + (Math.cos(entity.heading) * entity.speed) * contact.nz));
       }
     }
     let gx = pos.x;
@@ -746,6 +756,11 @@ class PlayerController {
         const { nx, nz, depth } = contact;
         pos.x += nx * depth;
         pos.z += nz * depth;
+
+        // A bicycle or a helicopter takes its knocks too (a car's are counted below)
+        if (!carEntity && entity?.speed) {
+          this.crash(entity, -((Math.sin(entity.heading) * entity.speed) * nx + (Math.cos(entity.heading) * entity.speed) * nz));
+        }
 
         if (this._collisionListener && entity && entity.type !== 'person') {
           const sin = carEntity ? sinH : Math.sin(entity.heading);
@@ -1234,7 +1249,9 @@ class PlayerController {
 
     const floor = this.getGroundHeight(h.position.x, h.position.z) + 0.25;
     if (h.position.y < floor) {
+      hurtVehicle(h, impactDamage(-h.verticalSpeed));
       this.reportCollision(h, groundCollider, 'ground', h.position.x, floor, h.position.z, 0, 1, 0, -h.verticalSpeed);
+      h.verticalSpeed = 0;
     }
     h.position.y = Math.max(floor, Math.min(380, h.position.y));
     this.resolveHorizontalCollision(h.position, 4.5, null, h);
