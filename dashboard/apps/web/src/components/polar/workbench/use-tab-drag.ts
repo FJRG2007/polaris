@@ -18,7 +18,16 @@ import {
 
 export type TabDrop =
     | { readonly kind: "strip"; readonly group: string; readonly index: number }
-    | { readonly kind: "body"; readonly group: string; readonly zone: DropZone };
+    | { readonly kind: "body"; readonly group: string; readonly zone: DropZone }
+    /** Between two rows of a sidebar list: a task placed by hand. `ids` is that
+     *  list as drawn, and `line` where the gap is on screen. */
+    | {
+          readonly kind: "list";
+          readonly ids: readonly string[];
+          readonly target: string;
+          readonly after: boolean;
+          readonly line: { readonly x: number; readonly y: number; readonly width: number };
+      };
 
 export interface TabDrag {
     readonly tabId: string;
@@ -45,6 +54,22 @@ function dropAt(root: HTMLElement, x: number, y: number): TabDrop | null {
             kind: "strip",
             group: strip.dataset.tabStrip!,
             index: before < 0 ? tabs.length : before
+        };
+    }
+    for (const row of root.querySelectorAll<HTMLElement>("[data-session-id]")) {
+        const box = row.getBoundingClientRect();
+        if (x < box.left || x > box.right || y < box.top || y > box.bottom) continue;
+        const list = row.closest<HTMLElement>("[data-session-list]");
+        if (!list) return null;
+        const after = y > box.top + box.height / 2;
+        return {
+            kind: "list",
+            ids: [...list.querySelectorAll<HTMLElement>("[data-session-id]")].map(
+                (each) => each.dataset.sessionId!
+            ),
+            target: row.dataset.sessionId!,
+            after,
+            line: { x: box.left, y: after ? box.bottom : box.top, width: box.width }
         };
     }
     for (const body of root.querySelectorAll<HTMLElement>("[data-pane-body]")) {

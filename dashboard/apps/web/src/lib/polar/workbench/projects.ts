@@ -282,6 +282,23 @@ export function treeGroups(
 /** The most sessions kept in the person's own order. */
 export const ORDER_MOST = 1000;
 
+/** The order with one session of `shown` put before or after another of the
+ *  same list; null when either is not in it or nothing would move. */
+export function placedInOrder(
+    order: readonly string[],
+    shown: readonly string[],
+    id: string,
+    target: string,
+    after: boolean
+): string[] | null {
+    if (id === target || !shown.includes(id) || !shown.includes(target)) return null;
+    const next = shown.filter((each) => each !== id);
+    next.splice(next.indexOf(target) + (after ? 1 : 0), 0, id);
+    if (next.every((each, index) => each === shown[index])) return null;
+    const listed = new Set(next);
+    return [...next, ...order.filter((each) => !listed.has(each))].slice(0, ORDER_MOST);
+}
+
 /** The order with one session of `shown` moved a place; null at the end of it. */
 export function movedInOrder(
     order: readonly string[],

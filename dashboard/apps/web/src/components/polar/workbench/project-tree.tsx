@@ -16,7 +16,7 @@ import * as pick from "@/components/polar/thread-selection";
 import { readStored, writeStored } from "@/lib/polar/stored";
 import { Archive, FolderPlus, Pin, Plus, Trash2, X } from "lucide-react";
 import { ProjectHeading, type ProjectSlot } from "./project-heading";
-import { SIDE_ACTION, SideHeading, type OpenFromList } from "./side";
+import { sessionPlacer, SIDE_ACTION, SideHeading, type OpenFromList } from "./side";
 import { SidebarKept } from "./sidebar-kept";
 import { SessionCard, type SessionActions } from "./session-card";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -191,6 +191,18 @@ export function ProjectTree({
         if (view.sort !== "manual") change({ sort: "manual" });
     };
     const placing: SessionActions = { ...actions, move };
+    useEffect(() => {
+        if (!kept) return;
+        sessionPlacer.current = (id, shown, target, after) => {
+            const next = tree.placedInOrder(kept.order, shown, id, target, after);
+            if (!next) return;
+            kept.setOrder(next);
+            if (view.sort !== "manual") change({ sort: "manual" });
+        };
+        return () => {
+            sessionPlacer.current = null;
+        };
+    });
 
     const onKey = (event: KeyboardEvent<HTMLElement>) => {
         const target = event.target as HTMLElement;
@@ -379,6 +391,7 @@ export function ProjectTree({
                             key={group.key}
                             role="group"
                             aria-label={name}
+                            data-session-list
                             onDragOver={(event) => {
                                 if (!files || !slot.drags(event.dataTransfer)) return;
                                 event.preventDefault();

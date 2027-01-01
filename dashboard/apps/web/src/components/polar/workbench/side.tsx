@@ -29,3 +29,8 @@ export function SideHeading({ children, actions }: { children: ReactNode; action
         </div>
     );
 }
+
+/** What the list on screen does with a row let go between two of its rows. */
+export const sessionPlacer: {
+    current: null | ((id: string, shown: readonly string[], target: string, after: boolean) => void);
+} = { current: null };

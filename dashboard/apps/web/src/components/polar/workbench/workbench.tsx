@@ -41,7 +41,7 @@ import { usePageNavDrawer } from "@/components/page-nav-drawer";
 import { PolarContext } from "@/components/polar/polar-state";
 import { REPLY_PARAM } from "@/lib/notifications/view-subject";
 import { PolarThreads } from "@/components/polar/polar-threads";
-import { type OpenFromList, SessionDrag } from "./side";
+import { type OpenFromList, SessionDrag, sessionPlacer } from "./side";
 import { ProjectTree } from "./project-tree";
 import { SidebarKept } from "./sidebar-kept";
 import { BenchAgents } from "@/components/polar/agents-bench/bench-agents";
@@ -477,7 +477,17 @@ export function PolarWorkbench({
         if (waiting && !talks) startNew("chat");
     }, [waiting, talks]);
 
-    const drop = (tabId: string, to: TabDrop) =>
+    const drop = (tabId: string, to: TabDrop) => {
+        if (to.kind === "list") {
+            if (tabId.startsWith(DRAGGED_SESSION))
+                sessionPlacer.current?.(
+                    tabId.slice(DRAGGED_SESSION.length),
+                    to.ids,
+                    to.target,
+                    to.after
+                );
+            return;
+        }
         change((now) =>
             tabId.startsWith(DRAGGED_SESSION)
                 ? bench.dropNew(
@@ -490,6 +500,7 @@ export function PolarWorkbench({
                 ? bench.moveTab(now, tabId, to.group, to.index)
                 : bench.dropTab(now, tabId, to.group, wide ? to.zone : "center")
         );
+    };
     const { drag, start, dragged } = useTabDrag(root, drop);
     const sessionDrag = useMemo(
         () => ({
@@ -1240,6 +1251,17 @@ export function PolarWorkbench({
                 // would take the pointer and the drag would stop there.
                 <>
                     <div className="fixed inset-x-0 bottom-0 top-[var(--window-controls-height)] z-50 cursor-grabbing" />
+                    {drag.drop?.kind === "list" ? (
+                        <span
+                            aria-hidden
+                            className="pointer-events-none fixed z-50 h-0.5 bg-primary"
+                            style={{
+                                left: drag.drop.line.x,
+                                top: drag.drop.line.y - 1,
+                                width: drag.drop.line.width
+                            }}
+                        />
+                    ) : null}
                     <span
                         aria-hidden
                         className="pointer-events-none fixed z-50 max-w-[220px] truncate rounded-lg border border-border bg-elevated px-2 py-1 text-[0.8125rem] text-foreground shadow-lg"
