@@ -5,6 +5,7 @@
  * Server-only.
  */
 
+import { attachedKnowledge, attachedNote } from "@/lib/polar/knowledge/service";
 import { allowsAgentsFeature } from "@/lib/polar/company/rules";
 import * as tell from "./notify";
 import { triggersOf } from "./shared";
@@ -194,7 +195,17 @@ export async function runChat(agent: AgentRecord, run: RunRecord, signal: AbortS
         maxRetries: 0,
         maxOutputTokens: ANSWER_TOKENS,
         abortSignal: signal,
-        system: systemPrompt(agent, user.name, await notesPrompt(agent.id, run.userId)),
+        system: systemPrompt(
+            agent,
+            user.name,
+            [
+                await notesPrompt(agent.id, run.userId),
+                // Only what whoever this run is for may read.
+                attachedNote(await attachedKnowledge(run.userId, [{ agentId: agent.id }]).catch(() => []))
+            ]
+                .filter(Boolean)
+                .join("\n\n")
+        ),
         messages: [...asModelMessages([...history, opener]), ...resumed],
         tools,
         activeTools: activeFor(new Set()),

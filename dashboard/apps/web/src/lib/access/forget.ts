@@ -59,6 +59,7 @@ export const SUBJECT_TABLES = {
     "telemetry.project": "TelemetryProject",
     "backup.plan": "BackupPlan",
     "data.connection": "DataConnection",
+    "polar.knowledge": "PolarKnowledge",
     "note.note": "Note",
     "dns.filter": null,
     "agents.session": "AgentSession",

@@ -19,6 +19,7 @@
  * the actions are `usePolarSidebar`'s.
  */
 
+import { KnowledgeAttach } from "./knowledge/attach";
 import { readPoll } from "@/lib/poll-fetch";
 import { SIDE_ACTION, SideHeading } from "@/components/polar/workbench/side";
 import type { ProjectRef, ProjectSlot } from "@/components/polar/workbench/project-heading";
@@ -2555,6 +2556,7 @@ function ProjectDialog({
                             {t("history.projectHint")}
                         </p>
                     </div>
+                    {project ? <KnowledgeAttach target={{ projectId: project.id }} /> : null}
                     <DialogFooter>
                         <Button type="button" variant="ghost" onClick={onClose}>
                             {t("history.cancel")}

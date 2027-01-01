@@ -183,6 +183,7 @@ import {
     recordPolarToolUse,
     routeRecord
 } from "@/lib/polar/usage";
+import { attachedKnowledge, attachedNote } from "@/lib/polar/knowledge/service";
 import { ensurePolarThread, polarThreadInstructions, savePolarMessages } from "@/lib/polar/threads";
 import {
     answeredBy,
@@ -1127,12 +1128,18 @@ export async function POST(request: Request): Promise<Response> {
     // One breakpoint after the tools and the system prompt: Anthropic caches
     // that prefix (docs.anthropic.com prompt caching); OpenAI and Gemini
     // cache a byte-identical prefix on their own.
+    const agentKnowledge = agent
+        ? await attachedKnowledge(user.id, [{ agentId: agent.id }])
+              .then(attachedNote)
+              .catch(() => "")
+        : "";
     const system: SystemModelMessage = {
         role: "system",
         content: [
             polarSystemPrompt(user.name, instructions, memories, web),
             timeZoneLine(await zoneRead),
             agent ? agentPrompt(agent) : "",
+            agentKnowledge,
             connectorsPrompt(connectorSet, offeredConnectors),
             lockedDown ? LOCKDOWN_PROMPT : "",
             codeTaskPrompt(body.data.code),

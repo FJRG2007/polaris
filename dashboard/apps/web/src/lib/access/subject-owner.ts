@@ -53,6 +53,7 @@ const READERS: Partial<Record<core.CoreGrantSubject, OwnerReader>> = {
     "telemetry.project": byColumn("telemetryProject", "ownerId"),
     "backup.plan": byColumn("backupPlan", "ownerId"),
     "data.connection": byColumn("dataConnection", "ownerId"),
+    "polar.knowledge": byColumn("polarKnowledge", "ownerId"),
     "polar.project": byColumn("polarProject", "ownerId"),
     "mail.mailbox": byColumn("mailAccount", "userId"),
     // A folder and a task belong to whoever owns the space they sit in.
