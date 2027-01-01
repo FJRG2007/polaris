@@ -54,7 +54,7 @@ beforeEach(() => {
     fetched.mockReset();
     vi.stubGlobal("EventSource", FakeSource);
     vi.stubGlobal("fetch", fetched);
-    sessionStorage.clear();
+    localStorage.clear();
     window.history.replaceState(null, "", "/play");
 });
 afterEach(() => {
@@ -117,7 +117,7 @@ describe("joining from a phone", () => {
         await settle();
         expect(String(fetched.mock.calls.at(-1)![1]!.body)).toContain('"leave"');
         expect(screen.getByRole("button", { name: "party.join" })).toBeTruthy();
-        expect(sessionStorage).toHaveLength(0);
+        expect(localStorage).toHaveLength(0);
     });
 
     it("goes straight to signing in, and comes back to this game", async () => {
