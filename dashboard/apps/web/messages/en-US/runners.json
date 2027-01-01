@@ -470,7 +470,13 @@
             "event": "Event",
             "everyEvent": "Every event",
             "status": "Status",
-            "everyStatus": "Every status"
+            "everyStatus": "Every status",
+            "actor": "Author",
+            "from": "From",
+            "to": "To",
+            "text": "Search runs",
+            "waiting": "Waiting",
+            "needsApproval": "Needs approval"
         },
         "list": {
             "search": "Find a repository",
@@ -484,11 +490,17 @@
             "openPools": "Open pools",
             "previous": "Previous",
             "next": "Next",
-            "page": "Page {page} of {pages}"
+            "page": "Page {page} of {pages}",
+            "loadMore": "Load more",
+            "allRuns": "All runs",
+            "on": "Active",
+            "pin": "Pin",
+            "unpin": "Unpin"
         },
         "tabs": {
             "runs": "All runs",
             "workflows": "Workflows",
+            "caches": "Caches",
             "insight": "Insight",
             "tests": "Tests",
             "settings": "Settings"
@@ -501,7 +513,17 @@
             "zoomIn": "Zoom in",
             "zoomOut": "Zoom out",
             "fit": "Fit all",
-            "more": "{count} more"
+            "more": "{count} more",
+            "annotations": "Annotations",
+            "notice": "Notice",
+            "artifacts": "Artifacts",
+            "expired": "Expired",
+            "expires": "Expires {date}",
+            "calls": "Calls {file}",
+            "attempt": "Attempt",
+            "attemptOf": "Attempt {number}",
+            "waitingFor": "Waiting for run #{number}",
+            "workflowFile": "Workflow file"
         },
         "log": {
             "title": "Job log",
@@ -525,16 +547,23 @@
             "deleteLogs": "Delete run logs",
             "delete": "Delete run",
             "kind": "workflow run",
-            "refused": "GitHub would not do that to this run."
+            "refused": "GitHub would not do that to this run.",
+            "rerunDebug": "Run again with debug",
+            "rerunFailedDebug": "Re-run failed with debug",
+            "forceCancel": "Force cancel",
+            "rerunJob": "Re-run job",
+            "rerunJobDebug": "Re-run with debug"
         },
         "confirm": {
             "cancel": "Stop run #{number}? Its unfinished jobs are lost.",
             "deleteLogs": "Delete the logs of run #{number}? They cannot be recovered.",
-            "delete": "Delete run #{number} from GitHub? It cannot be recovered."
+            "delete": "Delete run #{number} from GitHub? It cannot be recovered.",
+            "forceCancel": "Force run #{number} to stop? Cleanup steps will not run."
         },
         "locked": {
             "permission": "The GitHub App lacks Actions: read and write here, so runs can only be read.",
-            "notCi": "These actions need a contained or virtual-machine pool with a polaris label on this repository."
+            "notCi": "These actions need a contained or virtual-machine pool with a polaris label on this repository.",
+            "deployments": "The GitHub App lacks Deployments: read and write here."
         },
         "settings": {
             "shared": "One setting for the {count} pools that serve this repository.",
@@ -543,6 +572,72 @@
         "failed": {
             "summary": "The runner stopped with an error.",
             "details": "Details"
+        },
+        "manage": {
+            "refused": "GitHub would not do that.",
+            "deleteArtifact": "Delete artifact",
+            "artifactKind": "artifact",
+            "run": "Run workflow",
+            "runTitle": "Run {name}",
+            "started": "Run requested. It appears in the list in a few seconds.",
+            "notByHand": "This workflow cannot be run by hand on this branch.",
+            "input": {
+                "required": "Required",
+                "number": "Enter a number",
+                "boolean": "Choose on or off",
+                "choice": "Choose one of the options",
+                "unknown": "Not an input of this workflow"
+            },
+            "enable": "Turn on",
+            "disable": "Turn off",
+            "disableQuestion": "Turn off {name}? Nothing starts it until it is turned on again.",
+            "viewFile": "View file",
+            "badge": "Copy badge"
+        },
+        "bulk": {
+            "label": "Chosen runs",
+            "pick": "Choose run #{number}",
+            "cancel": "Cancel",
+            "rerun": "Run again",
+            "delete": "Delete",
+            "confirmCancel": "Cancel {count, plural, one {# run} other {# runs}}? Their unfinished jobs are lost.",
+            "confirmRerun": "Run {count, plural, one {# run} other {# runs}} again?",
+            "confirmDelete": "Delete {count, plural, one {# run} other {# runs}} from GitHub? They cannot be recovered.",
+            "results": "Results",
+            "done": "Done",
+            "close": "Close",
+            "tooMany": "Choose at most {count} runs."
+        },
+        "caches": {
+            "used": "Last used",
+            "created": "Created",
+            "size": "Size",
+            "sort": "Sort by",
+            "order": "Order",
+            "descending": "Descending",
+            "ascending": "Ascending",
+            "usage": "{size} in {count, plural, one {# cache} other {# caches}}",
+            "none": "No caches.",
+            "chosen": "Chosen caches",
+            "pick": "Choose cache {key}",
+            "delete": "Delete cache",
+            "kind": "cache",
+            "confirmOne": "Delete the cache {key}? The next job that needs it builds it again.",
+            "confirm": "Delete {count} caches? The next jobs that need them build them again.",
+            "failed": "{count, plural, one {# cache was} other {# caches were}} not deleted."
+        },
+        "approvals": {
+            "outside": "This code comes from outside the repository, from {fork}. Approving lets its workflows run. Your machines still refuse its jobs.",
+            "forksAllowed": "A machine here may still accept forks, so approving could run outside code on it. Turn off fork pull requests in Settings, then try again in a minute.",
+            "approveRun": "Approve run",
+            "confirmFork": "Run code from {fork}, which is outside this repository?",
+            "deployment": "Waiting for a review to deploy to {names}.",
+            "notReviewer": "GitHub takes this answer only from a listed reviewer. Answer it on GitHub.",
+            "comment": "Comment",
+            "approve": "Approve",
+            "reject": "Reject",
+            "confirmApprove": "Approve the deployment to {names}?",
+            "confirmReject": "Reject the deployment to {names}? Its jobs do not run."
         }
     },
     "insight": {

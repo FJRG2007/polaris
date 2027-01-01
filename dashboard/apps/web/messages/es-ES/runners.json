@@ -464,13 +464,19 @@
             "github": "No se pudo contactar con GitHub."
         },
         "filters": {
-            "workflow": "Flujo",
-            "everyWorkflow": "Todo flujo",
+            "workflow": "Workflow",
+            "everyWorkflow": "Todo workflow",
             "branch": "Rama",
             "event": "Evento",
             "everyEvent": "Todo evento",
             "status": "Estado",
-            "everyStatus": "Todo estado"
+            "everyStatus": "Todo estado",
+            "actor": "Autor",
+            "from": "Desde",
+            "to": "Hasta",
+            "text": "Buscar",
+            "waiting": "En espera",
+            "needsApproval": "Por aprobar"
         },
         "list": {
             "search": "Buscar repositorio",
@@ -478,17 +484,23 @@
             "idle": "Nada en curso",
             "queued": "{count} en espera",
             "noRuns": "Ninguna",
-            "noWorkflows": "Este repositorio no tiene flujos.",
+            "noWorkflows": "Este repositorio no tiene workflows.",
             "off": "Parado",
             "seeRuns": "Ver ejecuciones",
             "openPools": "Abrir grupos",
             "previous": "Anterior",
             "next": "Después",
-            "page": "Página {page} de {pages}"
+            "page": "Página {page} de {pages}",
+            "loadMore": "Cargar más",
+            "allRuns": "Ejecuciones",
+            "on": "Activo",
+            "pin": "Fijar",
+            "unpin": "Soltar"
         },
         "tabs": {
             "runs": "Ejecuciones",
-            "workflows": "Flujos",
+            "workflows": "Workflows",
+            "caches": "Cachés",
             "insight": "Análisis",
             "tests": "Tests",
             "settings": "Ajustes"
@@ -501,7 +513,17 @@
             "zoomIn": "Acercar",
             "zoomOut": "Alejar",
             "fit": "Ajustar",
-            "more": "{count} más"
+            "more": "{count} más",
+            "annotations": "Anotaciones",
+            "notice": "Aviso",
+            "artifacts": "Artefactos",
+            "expired": "Caducado",
+            "expires": "Caduca el {date}",
+            "calls": "Llama a {file}",
+            "attempt": "Intento",
+            "attemptOf": "Intento {number}",
+            "waitingFor": "Esperando a la ejecución #{number}",
+            "workflowFile": "Archivo"
         },
         "log": {
             "title": "Registro",
@@ -525,16 +547,23 @@
             "deleteLogs": "Borrar registros",
             "delete": "Borrar",
             "kind": "ejecución",
-            "refused": "GitHub no permite hacer eso con esta ejecución."
+            "refused": "GitHub no permite hacer eso con esta ejecución.",
+            "rerunDebug": "Repetir con depuración",
+            "rerunFailedDebug": "Repetir fallidos con registro",
+            "forceCancel": "Forzar cancelar",
+            "rerunJob": "Repetir tarea",
+            "rerunJobDebug": "Repetir con depuración"
         },
         "confirm": {
             "cancel": "¿Detener la ejecución #{number}? Los trabajos sin terminar se pierden.",
             "deleteLogs": "¿Borrar los registros de la ejecución #{number}? No se pueden recuperar.",
-            "delete": "¿Borrar la ejecución #{number} de GitHub? No se puede recuperar."
+            "delete": "¿Borrar la ejecución #{number} de GitHub? No se puede recuperar.",
+            "forceCancel": "¿Forzar la parada de la ejecución #{number}? Los pasos de limpieza no se ejecutarán."
         },
         "locked": {
             "permission": "A la GitHub App le falta Actions: lectura y escritura, así que las ejecuciones solo se pueden leer.",
-            "notCi": "Estas acciones requieren un grupo aislado o de máquina virtual con etiqueta polaris en este repositorio."
+            "notCi": "Estas acciones requieren un grupo aislado o de máquina virtual con etiqueta polaris en este repositorio.",
+            "deployments": "La GitHub App no tiene Deployments: lectura y escritura aquí."
         },
         "settings": {
             "shared": "Un solo ajuste para los {count} grupos que atienden este repositorio.",
@@ -543,6 +572,72 @@
         "failed": {
             "summary": "El runner se detuvo con un error.",
             "details": "Detalles"
+        },
+        "manage": {
+            "refused": "GitHub no lo permitió.",
+            "deleteArtifact": "Eliminar",
+            "artifactKind": "artefacto",
+            "run": "Ejecutar",
+            "runTitle": "Ejecutar {name}",
+            "started": "Ejecución pedida. Aparece en la lista en unos segundos.",
+            "notByHand": "Este flujo no se puede ejecutar a mano en esta rama.",
+            "input": {
+                "required": "Obligatorio",
+                "number": "Escribe un número",
+                "boolean": "Elige sí o no",
+                "choice": "Elige una de las opciones",
+                "unknown": "No es una entrada de este flujo"
+            },
+            "enable": "Activar",
+            "disable": "Desactivar",
+            "disableQuestion": "¿Desactivar {name}? Nada lo inicia hasta que se vuelva a activar.",
+            "viewFile": "Ver archivo",
+            "badge": "Copiar estado"
+        },
+        "bulk": {
+            "label": "Elegidas",
+            "pick": "Elegir la ejecución #{number}",
+            "cancel": "Cancelar",
+            "rerun": "Repetir",
+            "delete": "Eliminar",
+            "confirmCancel": "¿Cancelar {count, plural, one {# ejecución} other {# ejecuciones}}? Se pierden los trabajos sin terminar.",
+            "confirmRerun": "¿Repetir {count, plural, one {# ejecución} other {# ejecuciones}}?",
+            "confirmDelete": "¿Eliminar {count, plural, one {# ejecución} other {# ejecuciones}} de GitHub? No se pueden recuperar.",
+            "results": "Resultados",
+            "done": "Hecho",
+            "close": "Cerrar",
+            "tooMany": "Elige como máximo {count} ejecuciones."
+        },
+        "caches": {
+            "used": "Último uso",
+            "created": "Creada",
+            "size": "Tamaño",
+            "sort": "Ordenar",
+            "order": "Orden",
+            "descending": "Descendente",
+            "ascending": "Ascendente",
+            "usage": "{size} en {count, plural, one {# caché} other {# cachés}}",
+            "none": "Sin cachés.",
+            "chosen": "Cachés elegidas",
+            "pick": "Elegir la caché {key}",
+            "delete": "Eliminar",
+            "kind": "caché",
+            "confirmOne": "¿Eliminar la caché {key}? El siguiente trabajo que la necesite la creará de nuevo.",
+            "confirm": "¿Eliminar {count} cachés? Los siguientes trabajos que las necesiten las crearán de nuevo.",
+            "failed": "{count, plural, one {No se eliminó # caché.} other {No se eliminaron # cachés.}}"
+        },
+        "approvals": {
+            "outside": "Este código viene de fuera del repositorio, de {fork}. Al aprobar se ejecutan sus flujos. Tus máquinas siguen rechazando sus trabajos.",
+            "forksAllowed": "Una máquina aún puede aceptar forks, así que aprobar podría ejecutar código ajeno en ella. Desactiva las pull requests de forks en Ajustes y prueba en un minuto.",
+            "approveRun": "Aprobar",
+            "confirmFork": "¿Ejecutar código de {fork}, que es ajeno a este repositorio?",
+            "deployment": "Esperando una revisión para desplegar en {names}.",
+            "notReviewer": "GitHub solo acepta esta respuesta de un revisor de la lista. Respóndela en GitHub.",
+            "comment": "Comentario",
+            "approve": "Aprobar",
+            "reject": "Rechazar",
+            "confirmApprove": "¿Aprobar el despliegue en {names}?",
+            "confirmReject": "¿Rechazar el despliegue en {names}? Sus trabajos no se ejecutan."
         }
     },
     "insight": {

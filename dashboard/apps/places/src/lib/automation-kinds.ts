@@ -325,6 +325,33 @@ export function settingMissing(step: { do: string; setting?: { action: string } 
     return !step.setting || step.setting.action !== step.do;
 }
 
+/** The fields a setting carries inside `setting`. */
+const SETTING_FIELDS = ["mode", "target", "fan", "speed", "option", "on", "axis", "position", "key", "app"];
+
+/**
+ * A device step whose setting was written beside `do` instead of inside
+ * `setting` - {do: "set-option", option: "light", on: false} - with those
+ * fields moved inside it, the one form a step is stored and run in. Steps saved
+ * that way by Polar ran and published as nothing at all. Only moves what is
+ * there: a step that names none of a setting's fields is left as it was, and
+ * `settingMissing` still refuses it.
+ */
+export function liftSetting(step: unknown): unknown {
+    if (!step || typeof step !== "object" || Array.isArray(step)) return step;
+    const value = step as Record<string, unknown>;
+    if (value.setting !== undefined) return step;
+    if (!(SETTING_STEP_ACTIONS as readonly unknown[]).includes(value.do)) return step;
+    const present = SETTING_FIELDS.filter((field) => field in value);
+    if (present.length === 0) return step;
+    const rest = { ...value };
+    const setting: Record<string, unknown> = { action: value.do };
+    for (const field of present) {
+        setting[field] = value[field];
+        delete rest[field];
+    }
+    return { ...rest, setting };
+}
+
 export const STEP_DEVICE_ACTIONS = [
     ...kinds.DEVICE_ACTIONS,
     TOGGLE,
@@ -1443,7 +1470,7 @@ const CLOCK_FIELDS = ["at", "from", "to"];
 
 function normalizeNode(node: unknown, clocks: boolean): unknown {
     if (!node || typeof node !== "object" || Array.isArray(node)) return node;
-    const value = { ...(node as Record<string, unknown>) };
+    const value = { ...(liftSetting(node) as Record<string, unknown>) };
     for (const field of WORD_FIELDS) if (field in value) value[field] = trimmed(value[field]);
     if (clocks)
         for (const field of CLOCK_FIELDS)

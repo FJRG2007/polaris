@@ -328,12 +328,12 @@ describe("arranging and running several from a room", () => {
         draw();
         const names = () =>
             screen
-                .getAllByRole("button", { name: /^Move / })
+                .getAllByRole("button", { name: /arrow keys/ })
                 .map((handle) => handle.getAttribute("aria-label")!);
         await screen.findByText("Reading lamp");
         expect(names()[0]).toContain("Desk lamp");
         await act(async () => {
-            fireEvent.keyDown(screen.getByRole("button", { name: /^Move Desk lamp/ }), {
+            fireEvent.keyDown(screen.getByRole("button", { name: /^Open Desk lamp/ }), {
                 key: "ArrowRight"
             });
         });

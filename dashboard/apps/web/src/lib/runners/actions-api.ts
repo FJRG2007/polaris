@@ -26,7 +26,8 @@ interface Held {
     next: number | null;
 }
 
-const MAX_HELD = 500;
+/** A page of jobs is hundreds of kilobytes, so this is tens of megabytes at most. */
+const MAX_HELD = 100;
 const held = new Map<string, Held>();
 const asking = new Map<string, Promise<Read<Held>>>();
 
@@ -34,7 +35,7 @@ export function forgetReads(repo: Repo): void {
     for (const key of held.keys()) if (key.startsWith(`${repo.owner}/${repo.repo}/`)) held.delete(key);
 }
 
-function problemOf(res: Response): Problem {
+export function problemOf(res: Response): Problem {
     if (res.status === 429 || res.headers.get("x-ratelimit-remaining") === "0" || res.headers.has("retry-after")) {
         return "limited";
     }
@@ -83,7 +84,7 @@ async function ask(key: string, repo: Repo, path: string, raw: boolean): Promise
     return { data: entry };
 }
 
-async function read(repo: Repo, path: string, freshMs: number, raw = false): Promise<Read<Held>> {
+export async function read(repo: Repo, path: string, freshMs: number, raw = false): Promise<Read<Held>> {
     const key = `${repo.owner}/${repo.repo}${path}`;
     const last = held.get(key);
     if (last && Date.now() - last.at < freshMs) return { data: last };
@@ -95,7 +96,7 @@ async function read(repo: Repo, path: string, freshMs: number, raw = false): Pro
     return pending;
 }
 
-function shaped<S extends z.ZodTypeAny, T>(
+export function shaped<S extends z.ZodTypeAny, T>(
     answer: Read<Held>,
     schema: S,
     map: (body: z.output<S>, next: number | null) => T
@@ -125,7 +126,9 @@ const runSchema = z.object({
     head_commit: z.object({ message: z.string() }).nullish(),
     created_at: z.string(),
     run_started_at: text,
-    updated_at: z.string()
+    updated_at: z.string(),
+    head_repository: z.object({ full_name: z.string() }).nullish(),
+    referenced_workflows: z.array(z.object({ path: z.string(), sha: z.string() })).nullish()
 });
 
 export interface RunView {
@@ -145,6 +148,10 @@ export interface RunView {
     conclusion: string | null;
     startedAt: string;
     finishedAt: string | null;
+    /** "owner/repo" the run's code comes from, when GitHub says. */
+    headRepo: string | null;
+    /** Reusable workflows the run called. */
+    calls: Array<{ path: string; sha: string }>;
 }
 
 function toRun(run: z.infer<typeof runSchema>): RunView {
@@ -163,7 +170,9 @@ function toRun(run: z.infer<typeof runSchema>): RunView {
         status: run.status ?? "queued",
         conclusion: run.conclusion ?? null,
         startedAt: run.run_started_at ?? run.created_at,
-        finishedAt: run.status === "completed" ? run.updated_at : null
+        finishedAt: run.status === "completed" ? run.updated_at : null,
+        headRepo: run.head_repository?.full_name ?? null,
+        calls: run.referenced_workflows ?? []
     };
 }
 
@@ -172,6 +181,10 @@ export interface RunFilter {
     branch?: string;
     event?: string;
     status?: string;
+    actor?: string;
+    /** Days, `YYYY-MM-DD`, both included. */
+    from?: string;
+    to?: string;
     /** The cursor a page handed back. */
     page?: number;
     perPage?: number;
@@ -184,10 +197,12 @@ export interface RunPage {
 
 export async function listRuns(repo: Repo, filter: RunFilter = {}, freshMs = 5_000): Promise<Read<RunPage>> {
     const query = new URLSearchParams({ per_page: String(filter.perPage ?? 30), page: String(filter.page ?? 1) });
-    for (const name of ["branch", "event", "status"] as const) {
+    for (const name of ["branch", "event", "status", "actor"] as const) {
         const value = filter[name];
         if (value) query.set(name, value);
     }
+    const { from, to } = filter;
+    if (from || to) query.set("created", from && to ? `${from}..${to}` : from ? `>=${from}` : `<=${to}`);
     const scope = filter.workflow ? `/actions/workflows/${filter.workflow}` : "/actions";
     return shaped(
         await read(repo, `${scope}/runs?${query}`, freshMs),
@@ -196,8 +211,10 @@ export async function listRuns(repo: Repo, filter: RunFilter = {}, freshMs = 5_0
     );
 }
 
-export async function getRun(repo: Repo, runId: number): Promise<Read<RunView>> {
-    return shaped(await read(repo, `/actions/runs/${runId}`, 4_000), runSchema, toRun);
+export async function getRun(repo: Repo, runId: number, attempt?: number): Promise<Read<RunView>> {
+    const path = `/actions/runs/${runId}${attempt ? `/attempts/${attempt}` : ""}`;
+    // An attempt that has been replaced never changes again.
+    return shaped(await read(repo, path, attempt ? 60_000 : 4_000), runSchema, toRun);
 }
 
 const jobSchema = z.object({
@@ -269,13 +286,13 @@ export async function getJob(repo: Repo, jobId: number): Promise<Read<JobView>> 
 /** 500 jobs: past that the run is not something a screen can be read from. */
 const MAX_JOB_PAGES = 5;
 
-export async function listJobs(repo: Repo, runId: number): Promise<Read<JobView[]>> {
+export async function listJobs(repo: Repo, runId: number, attempt?: number): Promise<Read<JobView[]>> {
     const jobs: JobView[] = [];
     let page: number | null = 1;
     let problem: Problem | undefined;
     for (let asked = 0; page !== null && asked < MAX_JOB_PAGES; asked += 1) {
         const answer: Read<{ jobs: JobView[]; next: number | null }> = shaped(
-            await read(repo, `/actions/runs/${runId}/jobs?per_page=100&page=${page}`, 4_000),
+            await read(repo, `/actions/runs/${runId}${attempt ? `/attempts/${attempt}` : ""}/jobs?per_page=100&page=${page}`, 4_000),
             z.object({ jobs: z.array(jobSchema) }),
             (body, next) => ({ next, jobs: body.jobs.map(toJob) })
         );
@@ -307,6 +324,12 @@ export async function listRepoWorkflows(repo: Repo): Promise<Read<WorkflowView[]
 /** A workflow file's jobs at a commit, or on the default branch without one.
  *  Only a file directly under `.github/workflows` is ever asked for. */
 export async function workflowJobs(repo: Repo, path: string, sha?: string): Promise<WorkflowJobDef[] | null> {
+    const text = await workflowFile(repo, path, sha);
+    return text === null ? null : parseWorkflowJobs(text);
+}
+
+/** A workflow file's text at a commit or branch, or on the default branch. */
+export async function workflowFile(repo: Repo, path: string, ref?: string): Promise<string | null> {
     const parts = path.split("/");
     const file = parts[2] ?? "";
     if (parts.length !== 3 || parts[0] !== ".github" || parts[1] !== "workflows" || !/^[\w.-]+\.ya?ml$/.test(file)) {
@@ -315,11 +338,12 @@ export async function workflowJobs(repo: Repo, path: string, sha?: string): Prom
     // A commit's file never changes, so it is held for as long as it is held.
     const answer = await read(
         repo,
-        `/contents/.github/workflows/${encodeURIComponent(file)}${sha ? `?ref=${encodeURIComponent(sha)}` : ""}`,
-        sha ? Number.POSITIVE_INFINITY : 60_000,
+        `/contents/.github/workflows/${encodeURIComponent(file)}${ref ? `?ref=${encodeURIComponent(ref)}` : ""}`,
+        // A commit's file never changes; a branch's does.
+        ref && /^[0-9a-f]{40}$/.test(ref) ? Number.POSITIVE_INFINITY : 60_000,
         true
     );
-    return typeof answer.data?.data === "string" ? parseWorkflowJobs(answer.data.data) : null;
+    return typeof answer.data?.data === "string" ? answer.data.data : null;
 }
 
 const MAX_CALLED = 20;

@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { RunsTab } from "./runs-tab";
 import { TestsTab } from "./tests-tab";
 import { InsightTab } from "./insight-tab";
+import { RunList } from "@/app/(app)/apps/runners/run-list";
+import { CachesTab } from "./caches-tab";
 import { WorkflowsTab } from "./workflows-tab";
 import { cn, PageHeader, Skeleton } from "@polaris/ui";
 import { requirePermission } from "@/lib/session";
@@ -14,7 +15,7 @@ import { RepoSettings } from "@/app/(app)/apps/runners/repo-settings";
 
 export const dynamic = "force-dynamic";
 
-const TABS = ["runs", "workflows", "insight", "tests", "settings"] as const;
+const TABS = ["runs", "workflows", "caches", "insight", "tests", "settings"] as const;
 
 export default async function RunnerRepoPage({
     params,
@@ -37,14 +38,14 @@ export default async function RunnerRepoPage({
                 {t("page.title")}
             </Link>
             <PageHeader title={key} />
-            <nav className="mb-4 flex gap-1 border-b border-border">
+            <nav className="mb-4 flex gap-1 overflow-x-auto border-b border-border">
                 {TABS.map((entry) => (
                     <Link
                         key={entry}
                         href={`/apps/runners/repos/${key}?tab=${entry}`}
                         aria-current={entry === tab ? "page" : undefined}
                         className={cn(
-                            "border-b-2 px-3 py-2 text-sm",
+                            "shrink-0 border-b-2 px-3 py-2 text-sm",
                             entry === tab ? "border-primary" : "border-transparent text-muted-foreground"
                         )}
                     >
@@ -53,9 +54,11 @@ export default async function RunnerRepoPage({
                 ))}
             </nav>
             {tab === "runs" ? (
-                <RunsTab key={key} repo={key} />
+                <RunList key={key} repo={key} />
             ) : tab === "workflows" ? (
                 <WorkflowsTab key={key} repo={key} />
+            ) : tab === "caches" ? (
+                <CachesTab key={key} repo={key} />
             ) : tab === "insight" ? (
                 <InsightTab key={key} repo={key} />
             ) : tab === "tests" ? (
