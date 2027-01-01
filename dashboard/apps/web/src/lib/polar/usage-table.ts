@@ -15,10 +15,16 @@ export interface UsageTableRow {
 
 export type UsageSortKey = "name" | "answers" | "inputTokens" | "outputTokens" | "costUsd";
 
-export function sortRows<R extends UsageTableRow>(rows: readonly R[], key: UsageSortKey, ascending: boolean): R[] {
+export function sortRows<R extends UsageTableRow>(
+    rows: readonly R[],
+    key: UsageSortKey,
+    ascending: boolean
+): R[] {
     const way = ascending ? 1 : -1;
     return [...rows].sort((a, b) =>
-        key === "name" ? way * a.name.localeCompare(b.name) : way * (a[key] - b[key]) || a.name.localeCompare(b.name)
+        key === "name"
+            ? way * a.name.localeCompare(b.name)
+            : way * (a[key] - b[key]) || a.name.localeCompare(b.name)
     );
 }
 
@@ -31,7 +37,16 @@ function field(value: string | number): string {
 }
 
 export function toCsv(header: readonly string[], rows: readonly UsageTableRow[]): string {
-    return [header, ...rows.map((row) => [row.name, row.answers, row.inputTokens, row.outputTokens, row.costUsd])]
+    return [
+        header,
+        ...rows.map((row) => [
+            row.name,
+            row.answers,
+            row.inputTokens,
+            row.outputTokens,
+            row.costUsd
+        ])
+    ]
         .map((line) => line.map(field).join(","))
         .join("\r\n");
 }

@@ -58,13 +58,17 @@ describe("mergeStep", () => {
     });
 
     it("brings a branch that fell behind up to date", () => {
-        expect(finishes.mergeStep(opened(), green({ mergeState: "behind" }), LATER, NOW)).toBe("update");
+        expect(finishes.mergeStep(opened(), green({ mergeState: "behind" }), LATER, NOW)).toBe(
+            "update"
+        );
     });
 
     it("says a person has to approve only once blocked for a while", () => {
         const blocked = green({ mergeState: "blocked" });
         expect(finishes.mergeStep(opened(NOW - 5 * 60_000), blocked, LATER, NOW)).toBe("wait");
-        expect(finishes.mergeStep(opened(NOW - 20 * 60_000), blocked, LATER, NOW)).toBe("protected");
+        expect(finishes.mergeStep(opened(NOW - 20 * 60_000), blocked, LATER, NOW)).toBe(
+            "protected"
+        );
     });
 
     it("gives up at the deadline, and still merges one that is ready then", () => {
@@ -83,7 +87,13 @@ describe("the goal of a task left on its own", () => {
         const alone = goals.newGoal("g1", "x", NOW, "pull");
         expect(alone.deadline - NOW).toBe(24 * 60 * 60_000);
         expect(alone.maxTurns).toBe(100);
-        expect(alone.finish).toEqual({ mode: "pull", status: "working", number: null, at: NOW, reason: null });
+        expect(alone.finish).toEqual({
+            mode: "pull",
+            status: "working",
+            number: null,
+            at: NOW,
+            reason: null
+        });
         const typed = goals.newGoal("g2", "x", NOW);
         expect(typed.deadline - NOW).toBe(60 * 60_000);
         expect("finish" in typed).toBe(false);
@@ -104,16 +114,26 @@ describe("the goal of a task left on its own", () => {
     });
 
     it("tells the agent nobody is there, only when nobody is", () => {
-        expect(goals.continuationText(goals.newGoal("g1", "x", NOW, "pull"))).toContain("Nobody is there");
-        expect(goals.continuationText(goals.newGoal("g2", "x", NOW))).not.toContain("Nobody is there");
+        expect(goals.continuationText(goals.newGoal("g1", "x", NOW, "pull"))).toContain(
+            "Nobody is there"
+        );
+        expect(goals.continuationText(goals.newGoal("g2", "x", NOW))).not.toContain(
+            "Nobody is there"
+        );
     });
 });
 
 describe("saysDone", () => {
-    it.each(["TASK COMPLETE", "All tests pass.\n\n**TASK COMPLETE**", "TASK COMPLETE.\n"])("reads %j", (text) => {
-        expect(finishes.saysDone(text)).toBe(true);
-    });
-    it.each(["", "I will say TASK COMPLETE once done", "TASK COMPLETE\n1\n2\n3\n4"])("ignores %j", (text) => {
-        expect(finishes.saysDone(text)).toBe(false);
-    });
+    it.each(["TASK COMPLETE", "All tests pass.\n\n**TASK COMPLETE**", "TASK COMPLETE.\n"])(
+        "reads %j",
+        (text) => {
+            expect(finishes.saysDone(text)).toBe(true);
+        }
+    );
+    it.each(["", "I will say TASK COMPLETE once done", "TASK COMPLETE\n1\n2\n3\n4"])(
+        "ignores %j",
+        (text) => {
+            expect(finishes.saysDone(text)).toBe(false);
+        }
+    );
 });

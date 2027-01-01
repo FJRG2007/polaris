@@ -58,17 +58,19 @@ const STEPS: Record<string, (request: Request) => Promise<Response>> = {
     ),
     folder: step({ path }, (session, input) => checkout.makeSessionFolder(session, input.path)),
     move: step({ from: path, to: path, copy: z.boolean() }, checkout.moveSessionPath),
-    delete: step(
-        { paths },
-        (session, input) => checkout.deleteSessionPaths(session, input.paths),
-        { maxBody: PATHS_BODY }
-    ),
+    delete: step({ paths }, (session, input) => checkout.deleteSessionPaths(session, input.paths), {
+        maxBody: PATHS_BODY
+    }),
     committed: step({ path }, (session, input) => readCommittedFile(session.id, input.path), {
         read: true
     }),
     search: step(
         {
-            text: z.string().min(1).max(500).refine((text) => !/[\n\0]/.test(text)),
+            text: z
+                .string()
+                .min(1)
+                .max(500)
+                .refine((text) => !/[\n\0]/.test(text)),
             where: z.string().max(500),
             matchCase: z.boolean(),
             word: z.boolean(),

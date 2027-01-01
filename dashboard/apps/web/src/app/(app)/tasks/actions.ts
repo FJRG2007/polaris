@@ -2213,7 +2213,10 @@ export async function handTaskToAgentAction(
     const body = handoffBodySchema.safeParse(input ?? {});
     if (!body.success) return startSessionAction(input);
     const { finish: rawFinish, ...asked } = body.data;
-    const finish = finishModeSchema.nullable().catch(null).parse(rawFinish ?? null);
+    const finish = finishModeSchema
+        .nullable()
+        .catch(null)
+        .parse(rawFinish ?? null);
     const resolved = await resolvedStart(user, asked);
     if ("error" in resolved) return { error: resolved.error };
     const started = await startSessionAction(resolved.input);

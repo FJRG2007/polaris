@@ -96,7 +96,10 @@ export function useSteps(
     exists: (tab: string) => boolean,
     go: (tab: string) => void
 ): { back: (() => void) | null; forward: (() => void) | null } {
-    const [trail, setTrail] = useState<{ list: readonly string[]; at: number }>({ list: [], at: -1 });
+    const [trail, setTrail] = useState<{ list: readonly string[]; at: number }>({
+        list: [],
+        at: -1
+    });
     const going = useRef<string | null>(null);
     useEffect(() => {
         if (!current) return;

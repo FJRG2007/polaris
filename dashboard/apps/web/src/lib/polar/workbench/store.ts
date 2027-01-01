@@ -6,7 +6,12 @@
 
 import { prisma, type Prisma } from "@polaris/db";
 import type { StoredLayout } from "@/lib/polar/workbench/layout-keeper";
-import { emptyLayout, openTab, parseLayout, type WorkbenchLayout } from "@/lib/polar/workbench/layout";
+import {
+    emptyLayout,
+    openTab,
+    parseLayout,
+    type WorkbenchLayout
+} from "@/lib/polar/workbench/layout";
 
 /** What Polar opens on: what was left open, or a new conversation. */
 export async function readWorkbench(userId: string): Promise<StoredLayout> {

@@ -325,7 +325,8 @@ describe("a GitLab review", () => {
 });
 
 describe("a review a restart interrupted", () => {
-    const left = () => mocks.calls.map(([, args]) => (args as { data: { state: string } }).data.state);
+    const left = () =>
+        mocks.calls.map(([, args]) => (args as { data: { state: string } }).data.state);
 
     it("is ended on its commit without waiting for another delivery", async () => {
         await sweepStaleGitlabReviews();

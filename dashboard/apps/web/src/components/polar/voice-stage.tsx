@@ -44,7 +44,12 @@ export interface VoiceStageProps {
     detail?: string | null;
     /** What went wrong, and the button or link that fixes it. */
     error?: { text: string; action?: ReactNode } | null;
-    captions?: { on: boolean; onToggle: () => void; heard: string | null; said: string | null } | null;
+    captions?: {
+        on: boolean;
+        onToggle: () => void;
+        heard: string | null;
+        said: string | null;
+    } | null;
     muted: boolean;
     onMute: () => void;
     /** Push to talk: the microphone is open only while the button is held. */
@@ -70,7 +75,15 @@ function useElapsed(): number {
     return seconds;
 }
 
-function Preview({ stream, mirrored, label }: { stream: MediaStream; mirrored: boolean; label: string }) {
+function Preview({
+    stream,
+    mirrored,
+    label
+}: {
+    stream: MediaStream;
+    mirrored: boolean;
+    label: string;
+}) {
     const video = useRef<HTMLVideoElement>(null);
     useEffect(() => {
         if (video.current) video.current.srcObject = stream;
@@ -82,7 +95,10 @@ function Preview({ stream, mirrored, label }: { stream: MediaStream; mirrored: b
             muted
             playsInline
             aria-label={label}
-            className={cn("h-full w-full rounded-xl bg-muted object-contain", mirrored && "-scale-x-100")}
+            className={cn(
+                "h-full w-full rounded-xl bg-muted object-contain",
+                mirrored && "-scale-x-100"
+            )}
         />
     );
 }
@@ -154,17 +170,31 @@ export function VoiceStage(props: VoiceStageProps) {
             >
                 <VoiceOrb state={props.orb} level={props.level} className="size-9 [&>div]:size-6" />
                 <span className="min-w-0">
-                    <span className="block truncate text-xs font-medium text-foreground" title={props.status ?? undefined}>
+                    <span
+                        className="block truncate text-xs font-medium text-foreground"
+                        title={props.status ?? undefined}
+                    >
                         {props.error?.text ?? props.status}
                     </span>
-                    <span className="block text-xs tabular-nums text-muted-foreground">{spokenLength(elapsed)}</span>
+                    <span className="block text-xs tabular-nums text-muted-foreground">
+                        {spokenLength(elapsed)}
+                    </span>
                 </span>
                 {vision?.state.source ? (
-                    <IconButton label={t("voice.stage.stopSharing")} pressed onClick={vision.state.stop}>
+                    <IconButton
+                        label={t("voice.stage.stopSharing")}
+                        pressed
+                        onClick={vision.state.stop}
+                    >
                         {vision.state.source.kind === "camera" ? <Video /> : <MonitorUp />}
                     </IconButton>
                 ) : null}
-                <IconButton innerRef={first} label={muteLabel} pressed={props.muted} onClick={props.onMute}>
+                <IconButton
+                    innerRef={first}
+                    label={muteLabel}
+                    pressed={props.muted}
+                    onClick={props.onMute}
+                >
                     {props.muted ? <MicOff /> : <Mic />}
                 </IconButton>
                 <IconButton label={t("voice.stage.expand")} onClick={() => props.onMinimize(false)}>
@@ -185,7 +215,8 @@ export function VoiceStage(props: VoiceStageProps) {
             data-voice-call=""
             onKeyDown={(event) => {
                 const typing =
-                    event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
+                    event.target instanceof HTMLInputElement ||
+                    event.target instanceof HTMLTextAreaElement;
                 if (typing || event.ctrlKey || event.metaKey || event.altKey) return;
                 if (event.key.toLowerCase() !== "m") return;
                 event.preventDefault();
@@ -199,8 +230,13 @@ export function VoiceStage(props: VoiceStageProps) {
             )}
         >
             <header className="flex h-12 shrink-0 items-center gap-2 px-3">
-                <span className="text-xs tabular-nums text-muted-foreground">{spokenLength(elapsed)}</span>
-                <span className="min-w-0 flex-1 truncate text-center text-xs text-muted-foreground" title={props.model ?? undefined}>
+                <span className="text-xs tabular-nums text-muted-foreground">
+                    {spokenLength(elapsed)}
+                </span>
+                <span
+                    className="min-w-0 flex-1 truncate text-center text-xs text-muted-foreground"
+                    title={props.model ?? undefined}
+                >
                     {props.model}
                 </span>
                 {host ? (
@@ -223,35 +259,65 @@ export function VoiceStage(props: VoiceStageProps) {
                 )}
             >
                 {source && vision?.state.stream ? (
-                    <div className={cn("relative w-full max-w-3xl shrink-0", full ? "h-[45%] min-h-48" : "h-40")}>
+                    <div
+                        className={cn(
+                            "relative w-full max-w-3xl shrink-0",
+                            full ? "h-[45%] min-h-48" : "h-40"
+                        )}
+                    >
                         <Preview
                             stream={vision.state.stream}
                             mirrored={false}
-                            label={t(source.kind === "camera" ? "voice.stage.sharingCamera" : "voice.stage.sharingScreen")}
+                            label={t(
+                                source.kind === "camera"
+                                    ? "voice.stage.sharingCamera"
+                                    : "voice.stage.sharingScreen"
+                            )}
                         />
                         <span className="absolute start-2 top-2 flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-full bg-card px-2.5 py-1 text-xs font-medium text-foreground shadow-sm">
                             <span aria-hidden className="size-2 shrink-0 rounded-full bg-danger" />
                             <span className="truncate">
-                                {t(source.kind === "camera" ? "voice.stage.sharingCamera" : "voice.stage.sharingScreen")}
+                                {t(
+                                    source.kind === "camera"
+                                        ? "voice.stage.sharingCamera"
+                                        : "voice.stage.sharingScreen"
+                                )}
                             </span>
                         </span>
                         <span className="absolute bottom-2 end-2 flex gap-1.5">
                             {source.kind === "camera" ? (
-                                <IconButton label={t("voice.stage.flip")} onClick={() => void vision.state.flip()}>
+                                <IconButton
+                                    label={t("voice.stage.flip")}
+                                    onClick={() => void vision.state.flip()}
+                                >
                                     <SwitchCamera />
                                 </IconButton>
                             ) : null}
-                            <IconButton label={t("voice.stage.snapshot")} onClick={vision.onSnapshot}>
+                            <IconButton
+                                label={t("voice.stage.snapshot")}
+                                onClick={vision.onSnapshot}
+                            >
                                 <ImagePlus />
                             </IconButton>
                         </span>
                     </div>
                 ) : null}
-                <div className={cn("flex w-full flex-col items-center justify-center gap-3", full && !source && "flex-1")}>
+                <div
+                    className={cn(
+                        "flex w-full flex-col items-center justify-center gap-3",
+                        full && !source && "flex-1"
+                    )}
+                >
                     <VoiceOrb
                         state={props.orb}
                         level={props.level}
-                        className={source ? "size-16 [&>div]:size-10" : full ? "size-40 [&>div]:size-28" : "size-20"}
+                        className={
+                            source
+                                ? "size-16 [&>div]:size-10"
+                                : full
+                                  ? "size-40 [&>div]:size-28"
+                                  : "size-20"
+                        }
                     />
                     <div className="flex w-full min-w-0 flex-col items-center gap-1 text-center">
                         {props.status ? (
@@ -261,29 +327,47 @@ export function VoiceStage(props: VoiceStageProps) {
                         ) : null}
                         {props.error ? (
                             <>
-                                <p role="alert" className="max-w-md break-words text-xs text-danger-ink">
+                                <p
+                                    role="alert"
+                                    className="max-w-md break-words text-xs text-danger-ink"
+                                >
                                     {props.error.text}
                                 </p>
                                 {props.error.action}
                             </>
                         ) : props.detail ? (
-                            <p className="max-w-full truncate text-xs text-muted-foreground" title={props.detail}>
+                            <p
+                                className="max-w-full truncate text-xs text-muted-foreground"
+                                title={props.detail}
+                            >
                                 {props.detail}
                             </p>
                         ) : null}
                         {vision?.state.error ? (
-                            <p role="alert" className="max-w-md break-words text-xs text-danger-ink">
-                                {t(vision.state.error === "denied" ? "voice.stage.shareDenied" : "voice.stage.shareFailed")}
+                            <p
+                                role="alert"
+                                className="max-w-md break-words text-xs text-danger-ink"
+                            >
+                                {t(
+                                    vision.state.error === "denied"
+                                        ? "voice.stage.shareDenied"
+                                        : "voice.stage.shareFailed"
+                                )}
                             </p>
                         ) : null}
                     </div>
                 </div>
                 {heard || said ? (
-                    <div aria-live="polite" className="flex max-h-32 w-full max-w-2xl shrink-0 flex-col-reverse overflow-y-auto overscroll-contain text-sm">
+                    <div
+                        aria-live="polite"
+                        className="flex max-h-32 w-full max-w-2xl shrink-0 flex-col-reverse overflow-y-auto overscroll-contain text-sm"
+                    >
                         <div className="flex flex-col gap-1">
                             {heard ? (
                                 <p className="min-w-0 break-words text-muted-foreground">
-                                    <span className="font-medium text-foreground">{t("voice.live.you")}: </span>
+                                    <span className="font-medium text-foreground">
+                                        {t("voice.live.you")}:{" "}
+                                    </span>
                                     {heard}
                                 </p>
                             ) : null}
@@ -296,7 +380,11 @@ export function VoiceStage(props: VoiceStageProps) {
                         </div>
                     </div>
                 ) : null}
-                {props.children ? <div className="flex w-full max-w-2xl shrink-0 flex-col items-center gap-2">{props.children}</div> : null}
+                {props.children ? (
+                    <div className="flex w-full max-w-2xl shrink-0 flex-col items-center gap-2">
+                        {props.children}
+                    </div>
+                ) : null}
             </div>
             <footer className="flex shrink-0 flex-col items-center gap-2 px-2 pb-3 pt-1">
                 {props.hold ? (
@@ -317,36 +405,60 @@ export function VoiceStage(props: VoiceStageProps) {
                             }
                         }}
                         onKeyUp={(event) => {
-                            if (event.key === " " || event.key === "Enter") props.hold?.onHold(false);
+                            if (event.key === " " || event.key === "Enter")
+                                props.hold?.onHold(false);
                         }}
                         onBlur={() => props.hold?.onHold(false)}
                     >
                         <Mic />
-                        <span className="truncate">{t(props.muted ? "voice.stage.holdToTalk" : "voice.stage.release")}</span>
+                        <span className="truncate">
+                            {t(props.muted ? "voice.stage.holdToTalk" : "voice.stage.release")}
+                        </span>
                     </Button>
                 ) : null}
                 <div className="flex max-w-full flex-wrap items-center justify-center gap-1.5 sm:gap-2">
                     {props.hold ? null : (
-                        <IconButton innerRef={first} label={muteLabel} pressed={props.muted} onClick={props.onMute}>
+                        <IconButton
+                            innerRef={first}
+                            label={muteLabel}
+                            pressed={props.muted}
+                            onClick={props.onMute}
+                        >
                             {props.muted ? <MicOff /> : <Mic />}
                         </IconButton>
                     )}
                     {vision ? (
                         <>
                             <IconButton
-                                label={t(source?.kind === "camera" ? "voice.stage.stopCamera" : "voice.stage.camera")}
+                                label={t(
+                                    source?.kind === "camera"
+                                        ? "voice.stage.stopCamera"
+                                        : "voice.stage.camera"
+                                )}
                                 pressed={source?.kind === "camera"}
                                 disabled={source?.kind === "camera" ? null : vision.refusal}
-                                onClick={() => (source?.kind === "camera" ? vision.state.stop() : void vision.state.camera())}
+                                onClick={() =>
+                                    source?.kind === "camera"
+                                        ? vision.state.stop()
+                                        : void vision.state.camera()
+                                }
                             >
                                 {source?.kind === "camera" ? <VideoOff /> : <Video />}
                             </IconButton>
                             {vision.state.screenAvailable ? (
                                 <IconButton
-                                    label={t(source?.kind === "screen" ? "voice.stage.stopScreen" : "voice.stage.screen")}
+                                    label={t(
+                                        source?.kind === "screen"
+                                            ? "voice.stage.stopScreen"
+                                            : "voice.stage.screen"
+                                    )}
                                     pressed={source?.kind === "screen"}
                                     disabled={source?.kind === "screen" ? null : vision.refusal}
-                                    onClick={() => (source?.kind === "screen" ? vision.state.stop() : void vision.state.screen())}
+                                    onClick={() =>
+                                        source?.kind === "screen"
+                                            ? vision.state.stop()
+                                            : void vision.state.screen()
+                                    }
                                 >
                                     {source?.kind === "screen" ? <MonitorX /> : <MonitorUp />}
                                 </IconButton>
@@ -355,7 +467,9 @@ export function VoiceStage(props: VoiceStageProps) {
                     ) : null}
                     {captions ? (
                         <IconButton
-                            label={t(captions.on ? "voice.stage.captionsOff" : "voice.stage.captionsOn")}
+                            label={t(
+                                captions.on ? "voice.stage.captionsOff" : "voice.stage.captionsOn"
+                            )}
                             onClick={captions.onToggle}
                         >
                             {captions.on ? <Captions /> : <CaptionsOff />}

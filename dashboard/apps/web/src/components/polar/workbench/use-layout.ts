@@ -9,7 +9,11 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { WorkbenchLayout } from "@/lib/polar/workbench/layout";
-import { layoutKeeper, type ChangeLayout, type StoredLayout } from "@/lib/polar/workbench/layout-keeper";
+import {
+    layoutKeeper,
+    type ChangeLayout,
+    type StoredLayout
+} from "@/lib/polar/workbench/layout-keeper";
 
 export function useLayout(
     userId: string,

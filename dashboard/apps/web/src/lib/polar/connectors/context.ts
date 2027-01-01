@@ -67,7 +67,9 @@ const resourceSchema = z.object({
     description: text(300)
 });
 
-const templateSchema = resourceSchema.omit({ uri: true }).extend({ uriTemplate: z.string().min(1).max(2000) });
+const templateSchema = resourceSchema
+    .omit({ uri: true })
+    .extend({ uriTemplate: z.string().min(1).max(2000) });
 
 /** Reads every page of a list method, within the page and entry budgets. */
 export async function readPages(
@@ -116,7 +118,9 @@ export function expandTemplate(template: string, values: Record<string, string>)
         const given = names.filter((name) => values[name]);
         if (given.length === 0) return "";
         if (op === "?" || op === "&") {
-            return op + given.map((name) => `${name}=${encodeURIComponent(values[name]!)}`).join("&");
+            return (
+                op + given.map((name) => `${name}=${encodeURIComponent(values[name]!)}`).join("&")
+            );
         }
         const joiner = op === "/" ? "/" : op === "." ? "." : op === ";" ? ";" : ",";
         const lead = op === "+" ? "" : op;
@@ -163,7 +167,11 @@ const contentSchema = z.object({
     mimeType: z.string().optional(),
     blob: z.string().optional(),
     resource: z
-        .object({ uri: z.string().optional(), text: z.string().optional(), mimeType: z.string().optional() })
+        .object({
+            uri: z.string().optional(),
+            text: z.string().optional(),
+            mimeType: z.string().optional()
+        })
         .optional()
 });
 

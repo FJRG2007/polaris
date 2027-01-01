@@ -33,7 +33,8 @@ export async function POST(request: Request): Promise<Response> {
     const user = await polarCaller();
     if (user instanceof NextResponse) return user;
     if (user.viewingAs) return refuse("view_as", 403);
-    if (!(await rateLimit(`polar-voice-usage:${user.id}`, 30, 60_000)).ok) return refuse("rate_limited", 429);
+    if (!(await rateLimit(`polar-voice-usage:${user.id}`, 30, 60_000)).ok)
+        return refuse("rate_limited", 429);
     const body = bodySchema.safeParse(await request.json().catch(() => null));
     if (!body.success) return refuse("invalid", 400);
     const model = voiceModel(body.data.model);
@@ -41,7 +42,10 @@ export async function POST(request: Request): Promise<Response> {
     const { seconds, inputTokens, outputTokens, threadId } = body.data;
     if (!seconds && !inputTokens && !outputTokens) return NextResponse.json({ ok: true });
     // A chat the call never wrote to has no row to hang it from.
-    const thread = await prisma.polarThread.findUnique({ where: { id: threadId }, select: { userId: true } });
+    const thread = await prisma.polarThread.findUnique({
+        where: { id: threadId },
+        select: { userId: true }
+    });
     await recordPolarUsage({
         userId: user.id,
         threadId: thread?.userId === user.id ? threadId : null,

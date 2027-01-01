@@ -137,38 +137,44 @@ export const PromptInputTextarea = forwardRef<
                 </div>
             ) : null}
             <textarea
-            ref={(node) => {
-                own.current = node;
-                if (typeof forwarded === "function") forwarded(node);
-                else if (forwarded) forwarded.current = node;
-            }}
-            rows={2}
-            onKeyDown={(event) => {
-                onKeyDown?.(event);
-                if (event.defaultPrevented) return;
-                // Enter sends, Shift+Enter is a new line, and a key held to
-                // compose an accented letter is never a send. A phone has no
-                // shift, so there Enter is the new line and the button sends.
-                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && !enterBreaksLine()) {
-                    event.preventDefault();
-                    onSubmitKey();
-                }
-            }}
-            onInput={(event) => {
-                fit();
-                onInput?.(event);
-            }}
-            onScroll={(event) => {
-                if (backdrop.current) backdrop.current.scrollTop = event.currentTarget.scrollTop;
-                onScroll?.(event);
-            }}
-            className={cn(
-                "relative w-full resize-none bg-transparent text-sm text-foreground outline-none placeholder:text-foreground-subtle",
-                className
-            )}
-            {...props}
-            title={marked[0]?.title ?? props.title}
-        />
+                ref={(node) => {
+                    own.current = node;
+                    if (typeof forwarded === "function") forwarded(node);
+                    else if (forwarded) forwarded.current = node;
+                }}
+                rows={2}
+                onKeyDown={(event) => {
+                    onKeyDown?.(event);
+                    if (event.defaultPrevented) return;
+                    // Enter sends, Shift+Enter is a new line, and a key held to
+                    // compose an accented letter is never a send. A phone has no
+                    // shift, so there Enter is the new line and the button sends.
+                    if (
+                        event.key === "Enter" &&
+                        !event.shiftKey &&
+                        !event.nativeEvent.isComposing &&
+                        !enterBreaksLine()
+                    ) {
+                        event.preventDefault();
+                        onSubmitKey();
+                    }
+                }}
+                onInput={(event) => {
+                    fit();
+                    onInput?.(event);
+                }}
+                onScroll={(event) => {
+                    if (backdrop.current)
+                        backdrop.current.scrollTop = event.currentTarget.scrollTop;
+                    onScroll?.(event);
+                }}
+                className={cn(
+                    "relative w-full resize-none bg-transparent text-sm text-foreground outline-none placeholder:text-foreground-subtle",
+                    className
+                )}
+                {...props}
+                title={marked[0]?.title ?? props.title}
+            />
         </div>
     );
 });
@@ -178,7 +184,15 @@ export function PromptInputFooter({ className, ...props }: HTMLAttributes<HTMLDi
 }
 
 export function PromptInputTools({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-    return <div className={cn("flex min-w-0 flex-1 flex-wrap items-center gap-x-1 gap-y-0.5", className)} {...props} />;
+    return (
+        <div
+            className={cn(
+                "flex min-w-0 flex-1 flex-wrap items-center gap-x-1 gap-y-0.5",
+                className
+            )}
+            {...props}
+        />
+    );
 }
 
 export function PromptInputButton({ label, ...props }: ButtonProps & { label: string }) {
@@ -254,7 +268,15 @@ export function PromptInputSubmit({
     if (busy && stopping) {
         const label = stoppingLabel ?? stopLabel;
         return (
-            <Button type="button" variant="secondary" size="icon-sm" aria-label={label} title={label} aria-busy disabled>
+            <Button
+                type="button"
+                variant="secondary"
+                size="icon-sm"
+                aria-label={label}
+                title={label}
+                aria-busy
+                disabled
+            >
                 <Loader2 className="animate-spin" />
             </Button>
         );

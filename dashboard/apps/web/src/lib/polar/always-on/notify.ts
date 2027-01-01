@@ -38,7 +38,8 @@ async function send(
 export const waiting = (userId: string, agent: AgentRecord, title: string) =>
     send(userId, agent, "agent.approval", "waiting", "warning", title);
 
-export const stopped = (agent: AgentRecord) => send(agent.ownerId, agent, "agent.schedule", "stopped", "danger");
+export const stopped = (agent: AgentRecord) =>
+    send(agent.ownerId, agent, "agent.schedule", "stopped", "danger");
 
 export const finished = (agent: AgentRecord, run: RunRecord, ok: boolean) =>
     send(run.userId, agent, "agent.schedule", ok ? "done" : "failed", ok ? "info" : "warning");

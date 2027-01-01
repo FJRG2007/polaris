@@ -59,7 +59,10 @@ export class StepBudget {
 const isDigit: Test = (c) => c >= 48 && c <= 57;
 const isWord: Test = (c) => isDigit(c) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95;
 const isSpace: Test = (c) => /\s/.test(String.fromCharCode(c));
-const not = (test: Test): Test => (c) => !test(c);
+const not =
+    (test: Test): Test =>
+    (c) =>
+        !test(c);
 const CLASSES: Record<string, Test> = {
     d: isDigit,
     D: not(isDigit),
@@ -128,7 +131,11 @@ function parse(source: string, ignoreCase: boolean): Node {
                     ignoreCase
                         ? (c) => {
                               const s = String.fromCharCode(c);
-                              return inside(c) || inside(s.toLowerCase().charCodeAt(0)) || inside(s.toUpperCase().charCodeAt(0));
+                              return (
+                                  inside(c) ||
+                                  inside(s.toLowerCase().charCodeAt(0)) ||
+                                  inside(s.toUpperCase().charCodeAt(0))
+                              );
                           }
                         : inside
                 );
@@ -151,7 +158,8 @@ function parse(source: string, ignoreCase: boolean): Node {
         const ch = source[at++]!;
         if (ch === "(") {
             if (source[at] === "?") {
-                if (source[at + 1] !== ":") return fail("lookarounds and named groups are not supported");
+                if (source[at + 1] !== ":")
+                    return fail("lookarounds and named groups are not supported");
                 at += 2;
             }
             if (++depth > 20) return fail("too deeply nested");
@@ -169,7 +177,10 @@ function parse(source: string, ignoreCase: boolean): Node {
                 return { kind: "assert", type: source[at++] === "b" ? "word" : "notword" };
             }
             const item = escaped();
-            return { kind: "char", test: typeof item === "string" ? literal(item, ignoreCase) : item };
+            return {
+                kind: "char",
+                test: typeof item === "string" ? literal(item, ignoreCase) : item
+            };
         }
         if (ch === "*" || ch === "+" || ch === "?") return fail("nothing to repeat");
         return { kind: "char", test: literal(ch, ignoreCase) };
@@ -189,7 +200,10 @@ function parse(source: string, ignoreCase: boolean): Node {
                     if (!bounds) break;
                     min = Number(bounds[1]);
                     max = bounds[2] === undefined ? min : bounds[3] ? Number(bounds[3]) : Infinity;
-                    if (min > REPEAT_MOST || (max !== Infinity && (max > REPEAT_MOST || max < min))) {
+                    if (
+                        min > REPEAT_MOST ||
+                        (max !== Infinity && (max > REPEAT_MOST || max < min))
+                    ) {
                         return fail("bad repeat count");
                     }
                     at += bounds[0].length - 1;
@@ -276,7 +290,14 @@ export class SafeRegex {
 
     /** Follows every step that reads nothing from `pc`. `open` collects the
      *  start of a thread waiting on what comes after the text. */
-    private add(list: Threads, pc: number, start: number, text: string, at: number, open?: number[]): void {
+    private add(
+        list: Threads,
+        pc: number,
+        start: number,
+        text: string,
+        at: number,
+        open?: number[]
+    ): void {
         const stack = [pc];
         while (stack.length) {
             const here = stack.pop()!;
@@ -321,7 +342,10 @@ export class SafeRegex {
                 if (best && start > best.start) continue;
                 const inst = this.program[current.pcs[i]!]!;
                 if (inst.op === "match") {
-                    if (at > start && (!best || start < best.start || (start === best.start && at > best.end))) {
+                    if (
+                        at > start &&
+                        (!best || start < best.start || (start === best.start && at > best.end))
+                    ) {
                         best = { start, end: at };
                     }
                 } else if (inst.op === "char" && code >= 0 && inst.test(code)) {
@@ -339,7 +363,7 @@ export class SafeRegex {
     matches(text: string, budget = new StepBudget(), most = 1000): Span[] {
         this.budget = budget;
         const found: Span[] = [];
-        for (let from = 0; from < text.length && found.length < most; ) {
+        for (let from = 0; from < text.length && found.length < most;) {
             const span = this.search(text, from);
             if (!span) break;
             found.push(span);
@@ -383,7 +407,8 @@ export class SafeRegex {
         }
         let from = text.length;
         for (let i = 0; i < current.pcs.length; i++) {
-            if (this.program[current.pcs[i]!]!.op === "char") from = Math.min(from, current.starts[i]!);
+            if (this.program[current.pcs[i]!]!.op === "char")
+                from = Math.min(from, current.starts[i]!);
         }
         for (const start of open) from = Math.min(from, start);
         return from;

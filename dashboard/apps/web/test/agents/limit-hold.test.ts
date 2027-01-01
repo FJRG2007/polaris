@@ -289,7 +289,9 @@ describe("Try now", () => {
 describe("a run that already posted its review", () => {
     it("is not held to post it again", async () => {
         const run = add({ state: "running" });
-        Object.assign(run, { report: JSON.stringify({ review: { reviewId: 1, hasFindings: false } }) });
+        Object.assign(run, {
+            report: JSON.stringify({ review: { reviewId: 1, hasFindings: false } })
+        });
         expect(await holdRefusedRun(run.id, { error: REFUSAL }, NOW)).toBe(false);
         expect(run.state).toBe("running");
     });

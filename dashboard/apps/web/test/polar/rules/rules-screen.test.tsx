@@ -38,7 +38,12 @@ const broken = (mode: Rule["mode"] = "on"): Rule => ({
     unreadable: true
 });
 const show = (locale: "en-US" | "es-ES" = "en-US") =>
-    render(withMessages(<RulesScreen scopes={[{ level: "user", ownerId: "me", name: "" }]} readOnly={false} />, locale));
+    render(
+        withMessages(
+            <RulesScreen scopes={[{ level: "user", ownerId: "me", name: "" }]} readOnly={false} />,
+            locale
+        )
+    );
 
 beforeEach(() => {
     vi.clearAllMocks();
@@ -75,7 +80,11 @@ describe("a rule that cannot be read, in the list", () => {
         fireEvent.click(await screen.findByLabelText("Edit Old rule"));
         expect(state.editing.mock.lastCall![0]).toMatchObject({
             existing: { id: "broken", version: 1 },
-            initial: { name: "Old rule", mode: "monitor", definition: { who, when: { conditions: [] } } }
+            initial: {
+                name: "Old rule",
+                mode: "monitor",
+                definition: { who, when: { conditions: [] } }
+            }
         });
     });
 
@@ -84,6 +93,8 @@ describe("a rule that cannot be read, in the list", () => {
         fireEvent.click(await screen.findByLabelText("Delete Old rule"));
         const dialog = await screen.findByRole("dialog");
         fireEvent.click(within(dialog).getByRole("button", { name: /^Delete/ }));
-        await waitFor(() => expect(state.deleted).toHaveBeenCalledWith({ level: "user" }, "broken"));
+        await waitFor(() =>
+            expect(state.deleted).toHaveBeenCalledWith({ level: "user" }, "broken")
+        );
     });
 });

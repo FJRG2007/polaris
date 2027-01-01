@@ -88,7 +88,10 @@ function ChartValues({ view, label }: { view: ChartView; label: string }) {
 function ChartPicture({ view, label }: { view: ChartView; label: string }) {
     const numberLocale = useDisplayFormat().numberLocale;
     const times = useMemo(() => timesOf(view), [view]);
-    if (view.type === "pie") return <Pie labels={view.categories} values={view.series[0]?.values ?? []} unit={view.unit} />;
+    if (view.type === "pie")
+        return (
+            <Pie labels={view.categories} values={view.series[0]?.values ?? []} unit={view.unit} />
+        );
     if (times) {
         return (
             <MultiSeriesChart
@@ -120,8 +123,12 @@ function CategoryChart({ view, label }: { view: ChartView; label: string }) {
     const stacked = view.type === "stacked";
     const drawn = view.type === "line" || view.type === "area";
     const values = stacked
-        ? view.categories.map((_, index) => view.series.reduce((sum, line) => sum + (line.values[index] ?? 0), 0))
-        : view.series.flatMap((line) => line.values.filter((value): value is number => value !== null));
+        ? view.categories.map((_, index) =>
+              view.series.reduce((sum, line) => sum + (line.values[index] ?? 0), 0)
+          )
+        : view.series.flatMap((line) =>
+              line.values.filter((value): value is number => value !== null)
+          );
     const top = Math.max(0, ...values);
     const bottom = Math.min(0, ...values);
     const span = top - bottom || 1;
@@ -169,7 +176,11 @@ function CategoryChart({ view, label }: { view: ChartView; label: string }) {
                     aria-hidden
                 >
                     <span>{format(numberLocale, top, undefined)}</span>
-                    {bottom < 0 ? <span>{format(numberLocale, bottom, undefined)}</span> : <span>0</span>}
+                    {bottom < 0 ? (
+                        <span>{format(numberLocale, bottom, undefined)}</span>
+                    ) : (
+                        <span>0</span>
+                    )}
                 </div>
                 <div className="relative min-w-0 flex-1" style={{ height: HEIGHT }}>
                     <div
@@ -231,7 +242,10 @@ function CategoryChart({ view, label }: { view: ChartView; label: string }) {
                                                         className="w-full shrink-0 rounded-sm"
                                                         style={{
                                                             height: `calc(${(line.values[index]! / span) * 100}% - 1px)`,
-                                                            background: SERIES_COLORS[series % SERIES_COLORS.length]
+                                                            background:
+                                                                SERIES_COLORS[
+                                                                    series % SERIES_COLORS.length
+                                                                ]
                                                         }}
                                                     />
                                                 ) : null
@@ -243,7 +257,10 @@ function CategoryChart({ view, label }: { view: ChartView; label: string }) {
                                               const value = line.values[index];
                                               if (value === null || value === undefined) {
                                                   return (
-                                                      <span key={series} className="min-w-0 flex-1" />
+                                                      <span
+                                                          key={series}
+                                                          className="min-w-0 flex-1"
+                                                      />
                                                   );
                                               }
                                               const from = Math.min(at(value), zero);
@@ -294,15 +311,31 @@ function CategoryChart({ view, label }: { view: ChartView; label: string }) {
 }
 
 /** A share of a whole: a ring with a legend beside it. */
-export function Pie({ labels, values, unit }: { labels: readonly string[]; values: readonly (number | null)[]; unit?: string }) {
+export function Pie({
+    labels,
+    values,
+    unit
+}: {
+    labels: readonly string[];
+    values: readonly (number | null)[];
+    unit?: string;
+}) {
     const { numberLocale } = useDisplayFormat();
-    const shares = labels.map((label, index) => ({ label, value: Math.max(0, values[index] ?? 0) }));
+    const shares = labels.map((label, index) => ({
+        label,
+        value: Math.max(0, values[index] ?? 0)
+    }));
     const total = shares.reduce((sum, share) => sum + share.value, 0);
     const radius = 15.915;
     let offset = 0;
     return (
         <div className="flex min-w-0 flex-wrap items-center gap-4">
-            <svg viewBox="0 0 42 42" className="size-32 shrink-0 -rotate-90" role="img" aria-label={labels.join(", ")}>
+            <svg
+                viewBox="0 0 42 42"
+                className="size-32 shrink-0 -rotate-90"
+                role="img"
+                aria-label={labels.join(", ")}
+            >
                 {total > 0
                     ? shares.map((share, index) => {
                           const length = (share.value / total) * 100;
@@ -332,7 +365,10 @@ export function Pie({ labels, values, unit }: { labels: readonly string[]; value
                             style={{ background: SERIES_COLORS[index % SERIES_COLORS.length] }}
                             aria-hidden
                         />
-                        <span className={cn("min-w-0 flex-1 truncate text-foreground")} title={share.label}>
+                        <span
+                            className={cn("min-w-0 flex-1 truncate text-foreground")}
+                            title={share.label}
+                        >
                             {share.label}
                         </span>
                         <span className="shrink-0 tabular-nums text-muted-foreground">
@@ -370,7 +406,10 @@ function areaPath(values: readonly (number | null)[], at: (value: number) => num
         if (value === null) return;
         const x = (index + 0.5).toFixed(2);
         const y = (at(value) * 100).toFixed(2);
-        d += last === index - 1 && last >= 0 ? `L${x} ${y} ` : `${last >= 0 ? `L${(last + 0.5).toFixed(2)} ${floor} Z ` : ""}M${x} ${floor} L${x} ${y} `;
+        d +=
+            last === index - 1 && last >= 0
+                ? `L${x} ${y} `
+                : `${last >= 0 ? `L${(last + 0.5).toFixed(2)} ${floor} Z ` : ""}M${x} ${floor} L${x} ${y} `;
         last = index;
     });
     return last < 0 ? "" : `${d}L${(last + 0.5).toFixed(2)} ${floor} Z`;

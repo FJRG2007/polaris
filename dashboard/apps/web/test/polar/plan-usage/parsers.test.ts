@@ -11,7 +11,12 @@ describe("provider answers", () => {
             five_hour: { utilization: 42, resets_at: RESET },
             seven_day: { utilization: 130, resets_at: 1_798_800_000 },
             limits: [
-                { kind: "weekly_scoped", percent: 7, resets_at: RESET, scope: { model: { display_name: "Fable" } } },
+                {
+                    kind: "weekly_scoped",
+                    percent: 7,
+                    resets_at: RESET,
+                    scope: { model: { display_name: "Fable" } }
+                },
                 { kind: "something-new" }
             ],
             seven_day_fable: { utilization: 99 },
@@ -22,7 +27,9 @@ describe("provider answers", () => {
                 enabled: true
             }
         })!;
-        expect(parsed.windows.map((window) => [window.kind, window.label, window.usedPercent])).toEqual([
+        expect(
+            parsed.windows.map((window) => [window.kind, window.label, window.usedPercent])
+        ).toEqual([
             ["session", null, 42],
             ["weekly", null, 100],
             ["model-weekly", "Fable", 7]
@@ -33,31 +40,52 @@ describe("provider answers", () => {
     });
 
     it("keeps what parses when a field is wrong, and bounds a seat by its spend cap", () => {
-        expect(parsers.parseClaudeUsage({ five_hour: "nope", extra_usage: { monthly_limit: 2000, used_credits: 500 } })!.windows).toEqual([
-            { kind: "monthly", label: null, usedPercent: 25, resetsAt: null }
-        ]);
+        expect(
+            parsers.parseClaudeUsage({
+                five_hour: "nope",
+                extra_usage: { monthly_limit: 2000, used_credits: 500 }
+            })!.windows
+        ).toEqual([{ kind: "monthly", label: null, usedPercent: 25, resetsAt: null }]);
         expect(parsers.parseClaudeUsage("<html>")).toBeNull();
     });
 
     it("reads Claude Code's status line and rate event", () => {
         expect(
-            parsers.parseClaudeStatusLine({ rate_limits: { five_hour: { used_percentage: 33.5, resets_at: 1_798_800_000 } } })
-        ).toEqual([{ kind: "session", label: null, usedPercent: 33.5, resetsAt: 1_798_800_000_000 }]);
+            parsers.parseClaudeStatusLine({
+                rate_limits: { five_hour: { used_percentage: 33.5, resets_at: 1_798_800_000 } }
+            })
+        ).toEqual([
+            { kind: "session", label: null, usedPercent: 33.5, resetsAt: 1_798_800_000_000 }
+        ]);
         expect(parsers.parseClaudeStatusLine({ model: {} })).toEqual([]);
         expect(
-            parsers.parseClaudeRateEvent({ status: "allowed_warning", rateLimitType: "seven_day", utilization: 0.85 })
+            parsers.parseClaudeRateEvent({
+                status: "allowed_warning",
+                rateLimitType: "seven_day",
+                utilization: 0.85
+            })
         ).toMatchObject({ kind: "weekly", usedPercent: 85 });
         expect(
-            parsers.parseClaudeRateEvent({ status: "rejected", rateLimitType: "five_hour", resetsAt: 1_798_800_000 })
+            parsers.parseClaudeRateEvent({
+                status: "rejected",
+                rateLimitType: "five_hour",
+                resetsAt: 1_798_800_000
+            })
         ).toMatchObject({ kind: "session", usedPercent: 100 });
-        expect(parsers.parseClaudeRateEvent({ status: "allowed", rateLimitType: "overage" })).toBeNull();
+        expect(
+            parsers.parseClaudeRateEvent({ status: "allowed", rateLimitType: "overage" })
+        ).toBeNull();
     });
 
     it("classes Codex windows by their length and reads credits and resets", () => {
         const parsed = parsers.parseCodexUsage({
             plan_type: "plus",
             rate_limit: {
-                primary_window: { used_percent: 10, limit_window_seconds: 604_800, reset_at: 1_798_800_000 },
+                primary_window: {
+                    used_percent: 10,
+                    limit_window_seconds: 604_800,
+                    reset_at: 1_798_800_000
+                },
                 secondary_window: null
             },
             credits: { has_credits: true, balance: "12.5" },
@@ -70,7 +98,9 @@ describe("provider answers", () => {
             }
         })!;
         expect(parsed.plan).toBe("plus");
-        expect(parsed.windows).toEqual([{ kind: "weekly", label: null, usedPercent: 10, resetsAt: 1_798_800_000_000 }]);
+        expect(parsed.windows).toEqual([
+            { kind: "weekly", label: null, usedPercent: 10, resetsAt: 1_798_800_000_000 }
+        ]);
         expect(parsed.balances[0]).toMatchObject({ amount: 12.5, currency: null });
         expect(parsed.resetCredits).toEqual({
             available: 1,
@@ -90,15 +120,29 @@ describe("provider answers", () => {
             }
         })!;
         expect(copilot.windows).toEqual([
-            { kind: "monthly", label: "premium", usedPercent: 60, resetsAt: Date.parse("2027-02-01") }
+            {
+                kind: "monthly",
+                label: "premium",
+                usedPercent: 60,
+                resetsAt: Date.parse("2027-02-01")
+            }
         ]);
         expect(
             parsers.parseDeepSeekBalance({
-                balance_infos: [{ currency: "usd", total_balance: "5.00", granted_balance: "1.00", topped_up_balance: "4.00" }]
+                balance_infos: [
+                    {
+                        currency: "usd",
+                        total_balance: "5.00",
+                        granted_balance: "1.00",
+                        topped_up_balance: "4.00"
+                    }
+                ]
             })!.balances
         ).toEqual([{ currency: "USD", amount: 5, granted: 1, toppedUp: 4, unlimited: false }]);
         expect(
-            parsers.parseMistralBudget({ vibe_budget: { usage_percentage: 12, initial_budget: 10 } })!.windows
+            parsers.parseMistralBudget({
+                vibe_budget: { usage_percentage: 12, initial_budget: 10 }
+            })!.windows
         ).toHaveLength(1);
         expect(parsers.parseMistralBudget({ vibe_budget: null })!.windows).toEqual([]);
     });
@@ -112,7 +156,10 @@ describe("the holiday offer", () => {
     it("runs from its first instant to just before its last, whatever the reader's zone", () => {
         expect(promotionsFor("claude", "max", start - 1)).toEqual([]);
         expect(promotionsFor("claude", "max", start)).toHaveLength(1);
-        expect(promotionsFor("claude", "max", end - 1)[0]).toMatchObject({ multiplier: 2, planUnknown: false });
+        expect(promotionsFor("claude", "max", end - 1)[0]).toMatchObject({
+            multiplier: 2,
+            planUnknown: false
+        });
         expect(promotionsFor("claude", "max", end)).toEqual([]);
     });
 
@@ -127,7 +174,12 @@ describe("the holiday offer", () => {
 
 describe("meter rules", () => {
     it("tones on the rounded figure", () => {
-        expect([79.4, 79.5, 99.4, 99.5].map(shape.toneOf)).toEqual(["success", "warning", "warning", "danger"]);
+        expect([79.4, 79.5, 99.4, 99.5].map(shape.toneOf)).toEqual([
+            "success",
+            "warning",
+            "warning",
+            "danger"
+        ]);
         expect(shape.shownPercent(79.5, "left")).toBe(20);
     });
 
@@ -139,6 +191,10 @@ describe("meter rules", () => {
         ];
         expect(shape.tightestWindow(windows, 500)?.kind).toBe("session");
         expect(shape.tightestWindow(windows, 2000)?.kind).toBe("weekly");
-        expect(shape.countdown(2 * 3_600_000 + 5 * 60_000, 0)).toEqual({ days: 0, hours: 2, minutes: 5 });
+        expect(shape.countdown(2 * 3_600_000 + 5 * 60_000, 0)).toEqual({
+            days: 0,
+            hours: 2,
+            minutes: 5
+        });
     });
 });

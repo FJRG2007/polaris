@@ -8,7 +8,13 @@
  */
 
 import { dropZone, type DropZone } from "@/lib/polar/workbench/layout";
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import {
+    useCallback,
+    useEffect,
+    useRef,
+    useState,
+    type PointerEvent as ReactPointerEvent
+} from "react";
 
 export type TabDrop =
     | { readonly kind: "strip"; readonly group: string; readonly index: number }

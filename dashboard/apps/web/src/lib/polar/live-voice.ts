@@ -88,7 +88,10 @@ export const liveBodySchema = z
         /** What was said before, for a call that opens or reopens mid-chat. */
         history: z.array(historyLineSchema).max(HISTORY_MOST).default([]),
         /** The browser's WebRTC offer, for a model reached through the server. */
-        sdp: z.string().max(64 * 1024).optional()
+        sdp: z
+            .string()
+            .max(64 * 1024)
+            .optional()
     })
     .strict();
 
@@ -105,7 +108,13 @@ export type LiveGrant =
     /** The socket address with its one-conversation signature, and what the
      *  call overrides on the stored agent: its instructions, and its language
      *  (an ISO 639-1 code) when the locale names one. */
-    | { provider: "elevenlabs"; signedUrl: string; prompt: string; language: string | null; expiresAt: number };
+    | {
+          provider: "elevenlabs";
+          signedUrl: string;
+          prompt: string;
+          language: string | null;
+          expiresAt: number;
+      };
 
 /** Longest line of a live call saved into the thread. */
 export const LIVE_LINE_MAX = 8_000;
@@ -187,22 +196,34 @@ export function ledgerStep(
         if (!text) return { ledger, exchange: null };
         if (ledger.skipNext) return { ledger: { ...ledger, skipNext: false }, exchange: null };
         if (ledger.said !== null) {
-            return { ledger: { heard: [], said: null, skipNext: false }, exchange: exchangeOf(text, ledger.said) };
+            return {
+                ledger: { heard: [], said: null, skipNext: false },
+                exchange: exchangeOf(text, ledger.said)
+            };
         }
         return { ledger: { ...ledger, heard: [...ledger.heard, text] }, exchange: null };
     }
     if (event.via === "reading") return { ledger, exchange: null };
     if (event.via === "call") {
         // What was heard is the request; one still being written is skipped.
-        return { ledger: { heard: [], said: null, skipNext: ledger.heard.length === 0 }, exchange: null };
+        return {
+            ledger: { heard: [], said: null, skipNext: ledger.heard.length === 0 },
+            exchange: null
+        };
     }
     if (!text) return { ledger, exchange: null };
     if (ledger.heard.length > 0) {
-        return { ledger: { heard: [], said: null, skipNext: false }, exchange: exchangeOf(ledger.heard.join(" "), text) };
+        return {
+            ledger: { heard: [], said: null, skipNext: false },
+            exchange: exchangeOf(ledger.heard.join(" "), text)
+        };
     }
     // Said before anything was heard: kept for the transcript on its way, or
     // joined to the reply before it when the model spoke twice.
-    return { ledger: { ...ledger, said: ledger.said ? `${ledger.said} ${text}` : text }, exchange: null };
+    return {
+        ledger: { ...ledger, said: ledger.said ? `${ledger.said} ${text}` : text },
+        exchange: null
+    };
 }
 
 /**
@@ -211,7 +232,10 @@ export function ledgerStep(
  * Two exchanges saved before a render would otherwise both hang from the same
  * message and fork the thread. Pure.
  */
-export function liveParentId(messages: readonly { id: string }[], lastSaved: string | null): string | null {
+export function liveParentId(
+    messages: readonly { id: string }[],
+    lastSaved: string | null
+): string | null {
     if (lastSaved && !messages.some((message) => message.id === lastSaved)) return lastSaved;
     return messages.at(-1)?.id ?? null;
 }

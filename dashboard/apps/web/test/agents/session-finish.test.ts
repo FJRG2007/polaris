@@ -19,7 +19,10 @@ const world = vi.hoisted(() => ({
     checks: [] as { name: string; status: string; conclusion: string | null }[],
     mergeableState: "clean",
     review: null as { state: string; verdict: string | null } | null,
-    ship: { kind: "opened", pull: { number: 7, url: "u", title: "t", state: "open", draft: false } } as any,
+    ship: {
+        kind: "opened",
+        pull: { number: 7, url: "u", title: "t", state: "open", draft: false }
+    } as any,
     merge: vi.fn(),
     update: vi.fn(async () => "updated"),
     idle: [] as { id: string }[],
@@ -42,7 +45,10 @@ vi.mock("@polaris/db", () => ({
             updateMany: async ({ where, data }: any) => {
                 const goal = world.row?.goal;
                 for (const clause of where.AND ?? (where.goal ? [{ goal: where.goal }] : [])) {
-                    const at = clause.goal.path.reduce((value: any, key: string) => value?.[key], goal);
+                    const at = clause.goal.path.reduce(
+                        (value: any, key: string) => value?.[key],
+                        goal
+                    );
                     if (at !== clause.goal.equals) return { count: 0 };
                 }
                 world.row!.goal = data.goal;
@@ -63,7 +69,12 @@ vi.mock("@/lib/agents/session-goal", () => ({
     })
 }));
 vi.mock("@/lib/agents/session-service", () => ({
-    sessionViewById: async () => ({ id: SESSION, title: "Login", repoFullName: "acme/app", branch: "polaris/x" })
+    sessionViewById: async () => ({
+        id: SESSION,
+        title: "Login",
+        repoFullName: "acme/app",
+        branch: "polaris/x"
+    })
 }));
 vi.mock("@/lib/agents/session-review", () => ({
     shipDeps: { push: world.push },
@@ -81,7 +92,11 @@ vi.mock("@/lib/notifications/notice-words", () => ({ wordsFor: async () => (key:
 vi.mock("@/lib/domain-service", () => ({ appBaseUrl: async () => "https://polaris.example" }));
 vi.mock("@/lib/github-service", () => ({
     readPullRequest: async () => world.pull,
-    pullRequestChecks: async () => ({ sha: "abc", checks: world.checks, mergeableState: world.mergeableState }),
+    pullRequestChecks: async () => ({
+        sha: "abc",
+        checks: world.checks,
+        mergeableState: world.mergeableState
+    }),
     mergePullRequest: world.merge,
     updatePullRequestBranch: world.update
 }));
@@ -95,7 +110,14 @@ function given(mode: FinishMode, over: Partial<goals.PolarGoal> = {}, state = "i
 const met = { status: "met" as const, verdict: "met" as const, endedAt: 1 };
 const openedAt = (mode: FinishMode, minutesAgo: number) => ({
     ...met,
-    finish: { mode, status: "opened" as const, number: 7, at: Date.now() - minutesAgo * 60_000, reason: null, head: "abc" }
+    finish: {
+        mode,
+        status: "opened" as const,
+        number: 7,
+        at: Date.now() - minutesAgo * 60_000,
+        reason: null,
+        head: "abc"
+    }
 });
 const now = () => world.row!.goal.finish;
 
@@ -110,7 +132,10 @@ beforeEach(() => {
     world.setting = "enabled";
     world.idle = [{ id: SESSION }];
     world.update.mockResolvedValue("updated");
-    world.open.mockResolvedValue({ kind: "opened", pull: { number: 7, url: "u", title: "t", state: "open", draft: false } });
+    world.open.mockResolvedValue({
+        kind: "opened",
+        pull: { number: 7, url: "u", title: "t", state: "open", draft: false }
+    });
     world.merge.mockResolvedValue({ ok: true });
 });
 
@@ -144,7 +169,10 @@ describe("settleTurn", () => {
         await finish.settleTurn(SESSION);
         expect(world.open.mock.calls[0]![2].body).toContain("two tests fail");
         expect(now()).toMatchObject({ status: "stopped", reason: "limit", number: 7 });
-        expect(world.notice).toHaveBeenCalledWith(SESSION, "stopped", { reason: "limit", number: 7 });
+        expect(world.notice).toHaveBeenCalledWith(SESSION, "stopped", {
+            reason: "limit",
+            number: 7
+        });
         await finish.followFinish(SESSION, "acme/app");
         expect(world.merge).not.toHaveBeenCalled();
     });
@@ -161,15 +189,18 @@ describe("settleTurn", () => {
     it.each([
         [0, 1],
         [1, 0]
-    ])("with nothing to change and %i always-on runs behind it, gives %i notices", async (runs, notices) => {
-        given("pull", met);
-        world.judged = world.row!.goal;
-        world.agentRuns = runs;
-        world.open.mockResolvedValue({ kind: "refused", reason: "noChanges" });
-        await finish.settleTurn(SESSION);
-        expect(now()).toMatchObject({ status: "stopped", reason: "noChanges" });
-        expect(world.notice).toHaveBeenCalledTimes(notices);
-    });
+    ])(
+        "with nothing to change and %i always-on runs behind it, gives %i notices",
+        async (runs, notices) => {
+            given("pull", met);
+            world.judged = world.row!.goal;
+            world.agentRuns = runs;
+            world.open.mockResolvedValue({ kind: "refused", reason: "noChanges" });
+            await finish.settleTurn(SESSION);
+            expect(now()).toMatchObject({ status: "stopped", reason: "noChanges" });
+            expect(world.notice).toHaveBeenCalledTimes(notices);
+        }
+    );
 
     it("only pushes the branch when that was what was asked", async () => {
         given("branch", met);
@@ -185,7 +216,10 @@ describe("settleTurn", () => {
         world.judged = world.row!.goal;
         world.open.mockResolvedValue({ kind: "refused", reason: "push", pushReason: "rejected" });
         await finish.settleTurn(SESSION);
-        expect(world.notice).toHaveBeenCalledWith(SESSION, "stopped", { reason: "push", number: null });
+        expect(world.notice).toHaveBeenCalledWith(SESSION, "stopped", {
+            reason: "push",
+            number: null
+        });
     });
 });
 
@@ -194,7 +228,13 @@ describe("followFinish", () => {
         given("merge", openedAt("merge", 10));
         await finish.followFinish(SESSION, "acme/app");
         expect(world.merge).toHaveBeenCalledOnce();
-        expect(world.merge).toHaveBeenCalledWith("acme", "app", 7, { method: "squash", sha: "abc" }, `token-of-${OWNER}`);
+        expect(world.merge).toHaveBeenCalledWith(
+            "acme",
+            "app",
+            7,
+            { method: "squash", sha: "abc" },
+            `token-of-${OWNER}`
+        );
         expect(now().status).toBe("merged");
     });
 
@@ -205,9 +245,15 @@ describe("followFinish", () => {
     });
 
     it.each([
-        ["a failing check", () => (world.checks = [{ name: "t", status: "completed", conclusion: "failure" }])],
+        [
+            "a failing check",
+            () => (world.checks = [{ name: "t", status: "completed", conclusion: "failure" }])
+        ],
         ["the agent working", () => (world.row!.state = "working")],
-        ["a review asking for changes", () => (world.review = { state: "complete", verdict: "changes_requested" })],
+        [
+            "a review asking for changes",
+            () => (world.review = { state: "complete", verdict: "changes_requested" })
+        ],
         ["a review still running", () => (world.review = { state: "running", verdict: null })]
     ])("does not merge over %s", async (_, change) => {
         given("merge", openedAt("merge", 10));
@@ -219,7 +265,11 @@ describe("followFinish", () => {
 
     it("tries the ways a repository allows, in order", async () => {
         given("merge", openedAt("merge", 10));
-        world.merge.mockResolvedValueOnce({ ok: false, reason: "notMergeable", message: "Squash merges are not allowed" });
+        world.merge.mockResolvedValueOnce({
+            ok: false,
+            reason: "notMergeable",
+            message: "Squash merges are not allowed"
+        });
         await finish.followFinish(SESSION, "acme/app");
         expect(world.merge.mock.calls.map((call) => call[3].method)).toEqual(["squash", "merge"]);
         expect(now().status).toBe("merged");
@@ -266,7 +316,10 @@ describe("followFinish", () => {
         world.update.mockResolvedValue("refused");
         await finish.followFinish(SESSION, "acme/app");
         expect(now()).toMatchObject({ status: "stopped", reason: "behind" });
-        expect(world.notice).toHaveBeenCalledWith(SESSION, "stopped", { reason: "behind", number: 7 });
+        expect(world.notice).toHaveBeenCalledWith(SESSION, "stopped", {
+            reason: "behind",
+            number: 7
+        });
     });
 
     it("tries again later when the update got no answer", async () => {
@@ -320,9 +373,14 @@ describe("sweepFinishes", () => {
 describe("unattendedAnswer", () => {
     it("answers while nobody is there, and leaves the question to the person otherwise", async () => {
         given("merge");
-        expect((await finish.unattendedAnswer(SESSION, "questions"))?.answer.feedback).toContain("Nobody");
+        expect((await finish.unattendedAnswer(SESSION, "questions"))?.answer.feedback).toContain(
+            "Nobody"
+        );
         expect((await finish.unattendedAnswer(SESSION, "plan"))?.status).toBe("allow");
-        given("merge", { ...met, finish: { mode: "merge", status: "merged", number: 7, at: 1, reason: null } });
+        given("merge", {
+            ...met,
+            finish: { mode: "merge", status: "merged", number: 7, at: 1, reason: null }
+        });
         expect(await finish.unattendedAnswer(SESSION, "questions")).toBeNull();
         world.row!.goal = null;
         expect(await finish.unattendedAnswer(SESSION, "questions")).toBeNull();
@@ -333,7 +391,11 @@ describe("changeFinish", () => {
     it("changes the end of work under way without losing its place", async () => {
         given("pull", { turns: 4 });
         await finish.changeFinish(SESSION, "merge");
-        expect(world.row!.goal).toMatchObject({ id: "g1", turns: 4, finish: { mode: "merge", status: "working" } });
+        expect(world.row!.goal).toMatchObject({
+            id: "g1",
+            turns: 4,
+            finish: { mode: "merge", status: "working" }
+        });
     });
 
     it("hands it back, so nothing is opened or merged", async () => {

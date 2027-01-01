@@ -60,7 +60,9 @@ const TAB_COLOR: Record<bench.TabColor, number> = {
     purple: 7,
     gray: 8
 };
-const tabColor = (color: bench.TabColor) => ({ backgroundColor: ui.SUGGESTED_COLORS[TAB_COLOR[color]] });
+const tabColor = (color: bench.TabColor) => ({
+    backgroundColor: ui.SUGGESTED_COLORS[TAB_COLOR[color]]
+});
 
 /** Icon buttons on the strip; full-size targets on a touch screen. */
 export const STRIP_BUTTON =
@@ -108,7 +110,8 @@ export function TabStrip({
         (slot: HTMLElement | null) => onSlot(group.id, slot),
         [onSlot, group.id]
     );
-    const at = drag?.drop?.kind === "strip" && drag.drop.group === group.id ? drag.drop.index : null;
+    const at =
+        drag?.drop?.kind === "strip" && drag.drop.group === group.id ? drag.drop.index : null;
 
     // The tab on screen is never scrolled out of its strip.
     useEffect(() => {
@@ -156,7 +159,11 @@ export function TabStrip({
             onDoubleClick={(event) => {
                 if ((event.target as Element).closest("[data-tab-id],button")) return;
                 change((now) =>
-                    bench.openTab(now, { kind: "new", mode: "chat" }, { group: group.id, again: true })
+                    bench.openTab(
+                        now,
+                        { kind: "new", mode: "chat" },
+                        { group: group.id, again: true }
+                    )
                 );
             }}
         >
@@ -167,7 +174,8 @@ export function TabStrip({
                 aria-label={t("bench.tabs")}
                 className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                 onWheel={(event) => {
-                    if (event.deltaY && !event.deltaX) event.currentTarget.scrollLeft += event.deltaY;
+                    if (event.deltaY && !event.deltaX)
+                        event.currentTarget.scrollLeft += event.deltaY;
                 }}
             >
                 {group.tabs.map((tab, index) => {
@@ -187,7 +195,8 @@ export function TabStrip({
                                 data-active={active || undefined}
                                 title={face.full}
                                 onPointerDown={(event) => {
-                                    if ((event.target as Element).closest("[data-close],input")) return;
+                                    if ((event.target as Element).closest("[data-close],input"))
+                                        return;
                                     onDragStart(tab.id, event);
                                 }}
                                 onAuxClick={(event) => {
@@ -222,7 +231,9 @@ export function TabStrip({
                                             setRenaming(null);
                                             if (name !== null)
                                                 change((now) =>
-                                                    bench.editTab(now, tab.id, { name: name || null })
+                                                    bench.editTab(now, tab.id, {
+                                                        name: name || null
+                                                    })
                                                 );
                                         }}
                                     />
@@ -234,7 +245,8 @@ export function TabStrip({
                                         tabIndex={active ? 0 : -1}
                                         aria-label={tab.pinned ? face.title : undefined}
                                         onClick={() => {
-                                            if (!dragged()) change((now) => bench.activate(now, tab.id));
+                                            if (!dragged())
+                                                change((now) => bench.activate(now, tab.id));
                                         }}
                                         onDoubleClick={() => setRenaming(tab.id)}
                                         onKeyDown={(event) => onKey(event, index)}
@@ -255,12 +267,17 @@ export function TabStrip({
                                         </span>
                                         {tab.pinned ? null : (
                                             <span
-                                                className={ui.cn("min-w-0 truncate", tab.preview && "italic")}
+                                                className={ui.cn(
+                                                    "min-w-0 truncate",
+                                                    tab.preview && "italic"
+                                                )}
                                             >
                                                 {tab.name || face.title}
                                             </span>
                                         )}
-                                        {face.state && face.state !== "off" && face.state !== "done" ? (
+                                        {face.state &&
+                                        face.state !== "off" &&
+                                        face.state !== "done" ? (
                                             <StateMark state={face.state} />
                                         ) : null}
                                         {face.unsaved ? (
@@ -278,8 +295,12 @@ export function TabStrip({
                                         type="button"
                                         data-close
                                         tabIndex={-1}
-                                        aria-label={t("bench.closeNamed", { name: tab.name || face.title })}
-                                        onClick={() => change((now) => bench.closeTabs(now, [tab.id]))}
+                                        aria-label={t("bench.closeNamed", {
+                                            name: tab.name || face.title
+                                        })}
+                                        onClick={() =>
+                                            change((now) => bench.closeTabs(now, [tab.id]))
+                                        }
                                         className={ui.cn(
                                             "absolute end-1 flex size-[18px] items-center justify-center rounded text-muted-foreground transition-opacity duration-fast hover:bg-foreground/10 hover:text-foreground group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 [@media(pointer:coarse)]:size-8",
                                             active ? "opacity-100" : "pointer-events-none opacity-0"
@@ -294,7 +315,10 @@ export function TabStrip({
                 })}
                 <NewTabButton group={group.id} change={change} codeOpen={codeOpen} />
             </div>
-            <div data-strip-actions className="flex shrink-0 items-center gap-0.5 transition-opacity">
+            <div
+                data-strip-actions
+                className="flex shrink-0 items-center gap-0.5 transition-opacity"
+            >
                 <div
                     ref={slotRef}
                     className="flex min-w-0 shrink-0 items-center gap-0.5 text-xs text-muted-foreground empty:hidden"
@@ -413,7 +437,9 @@ function GroupMenu({
 }) {
     const t = useTranslations("polar");
     const split = (zone: "right" | "down") =>
-        change((now) => bench.splitWith(now, group.id, zone, { target: { kind: "new", mode: "chat" } }));
+        change((now) =>
+            bench.splitWith(now, group.id, zone, { target: { kind: "new", mode: "chat" } })
+        );
     const several = layout.groups.length > 1;
     return (
         <ui.DropdownMenu>
@@ -447,7 +473,9 @@ function GroupMenu({
                     </ui.DropdownMenuItem>
                 ) : null}
                 {several ? (
-                    <ui.DropdownMenuItem onSelect={() => change((now) => bench.mergeGroup(now, group.id))}>
+                    <ui.DropdownMenuItem
+                        onSelect={() => change((now) => bench.mergeGroup(now, group.id))}
+                    >
                         <PanelRight />
                         {t("bench.merge")}
                     </ui.DropdownMenuItem>
@@ -522,7 +550,9 @@ function TabMenu({
                 }}
             >
                 <ui.ContextMenuItem
-                    onSelect={() => change((now) => bench.editTab(now, tab.id, { pinned: !tab.pinned }))}
+                    onSelect={() =>
+                        change((now) => bench.editTab(now, tab.id, { pinned: !tab.pinned }))
+                    }
                 >
                     {tab.pinned ? <PinOff /> : <Pin />}
                     {t(tab.pinned ? "bench.unpin" : "bench.pin")}
@@ -573,7 +603,9 @@ function TabMenu({
                     </>
                 ) : null}
                 <ui.ContextMenuSeparator />
-                <ui.ContextMenuItem onSelect={() => change((now) => bench.closeTabs(now, [tab.id]))}>
+                <ui.ContextMenuItem
+                    onSelect={() => change((now) => bench.closeTabs(now, [tab.id]))}
+                >
                     <X />
                     {t("bench.close")}
                 </ui.ContextMenuItem>

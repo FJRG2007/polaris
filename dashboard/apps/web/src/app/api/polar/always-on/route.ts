@@ -13,7 +13,10 @@ export const dynamic = "force-dynamic";
 export async function GET(): Promise<Response> {
     const user = await polarCaller();
     if (user instanceof NextResponse) return user;
-    const [agents, switchable] = await Promise.all([listAlwaysOn(user.id), switchableAgents(user.id)]);
+    const [agents, switchable] = await Promise.all([
+        listAlwaysOn(user.id),
+        switchableAgents(user.id)
+    ]);
     return NextResponse.json({ agents, switchable });
 }
 

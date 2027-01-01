@@ -33,7 +33,10 @@ import { useCheckoutWake } from "@/components/polar/use-checkout-wake";
 import { SessionPullTab } from "@/components/agents/sessions/session-pr-tab";
 import { SessionArtifacts } from "@/components/agents/sessions/session-artifacts";
 import { BrowserPane } from "@/components/polar/polar-code-browser";
-import { openAgentInterfaceAction, startSessionPreviewAction } from "@/components/agents/sessions/actions";
+import {
+    openAgentInterfaceAction,
+    startSessionPreviewAction
+} from "@/components/agents/sessions/actions";
 import {
     Crosshair,
     FileBox,
@@ -134,7 +137,8 @@ export function PolarCodeWorkspace({
                 .sessionPreview(session.id, controller.signal)
                 .then((result) => {
                     const answer = result?.answer;
-                    if (!chosen.current && answer?.kind === "ports" && answer.open.length > 0) setPane("preview");
+                    if (!chosen.current && answer?.kind === "ports" && answer.open.length > 0)
+                        setPane("preview");
                 })
                 .catch(() => undefined);
         };
@@ -175,7 +179,9 @@ export function PolarCodeWorkspace({
                                 label: (
                                     <span className="flex items-center gap-1.5">
                                         <FolderTree className="size-4" />
-                                        <span className="max-sm:sr-only">{t("code.pane.files")}</span>
+                                        <span className="max-sm:sr-only">
+                                            {t("code.pane.files")}
+                                        </span>
                                     </span>
                                 )
                             },
@@ -184,7 +190,9 @@ export function PolarCodeWorkspace({
                                 label: (
                                     <span className="flex items-center gap-1.5">
                                         <FileBox className="size-4" />
-                                        <span className="max-sm:sr-only">{t("code.pane.artifacts")}</span>
+                                        <span className="max-sm:sr-only">
+                                            {t("code.pane.artifacts")}
+                                        </span>
                                     </span>
                                 )
                             },
@@ -193,7 +201,9 @@ export function PolarCodeWorkspace({
                                 label: (
                                     <span className="flex items-center gap-1.5">
                                         <Globe className="size-4" />
-                                        <span className="max-sm:sr-only">{t("code.pane.preview")}</span>
+                                        <span className="max-sm:sr-only">
+                                            {t("code.pane.preview")}
+                                        </span>
                                     </span>
                                 )
                             },
@@ -216,7 +226,9 @@ export function PolarCodeWorkspace({
                                 label: (
                                     <span className="flex items-center gap-1.5">
                                         <GitCompare className="size-4" />
-                                        <span className="max-sm:sr-only">{t("code.pane.changes")}</span>
+                                        <span className="max-sm:sr-only">
+                                            {t("code.pane.changes")}
+                                        </span>
                                     </span>
                                 )
                             },
@@ -227,7 +239,9 @@ export function PolarCodeWorkspace({
                                           label: (
                                               <span className="flex items-center gap-1.5">
                                                   <GitPullRequest className="size-4" />
-                                                  <span className="max-sm:sr-only">{t("code.pane.pull")}</span>
+                                                  <span className="max-sm:sr-only">
+                                                      {t("code.pane.pull")}
+                                                  </span>
                                               </span>
                                           )
                                       }
@@ -238,7 +252,9 @@ export function PolarCodeWorkspace({
                                 label: (
                                     <span className="flex items-center gap-1.5">
                                         <SquareTerminal className="size-4" />
-                                        <span className="max-sm:sr-only">{t("code.pane.terminal")}</span>
+                                        <span className="max-sm:sr-only">
+                                            {t("code.pane.terminal")}
+                                        </span>
                                     </span>
                                 )
                             }
@@ -281,67 +297,70 @@ export function SessionPane({
     onPick?: (element: PickedElement) => void;
 }) {
     const t = useTranslations("polar");
-    const wake = useCheckoutWake({ sessionId: session.id, active: active && live, lastEdit, lastTool });
+    const wake = useCheckoutWake({
+        sessionId: session.id,
+        active: active && live,
+        lastEdit,
+        lastTool
+    });
     // Bumped after an undo or redo moved the files, so the changes read again.
     const [stepped, setStepped] = useState(0);
-    return (
-        pane === "files" ? (
-            <FilesPane sessionId={session.id} live={live} active={active} />
-        ) : pane === "artifacts" ? (
-            // A Markdown deliverable draws with the Drive viewer's words.
+    return pane === "files" ? (
+        <FilesPane sessionId={session.id} live={live} active={active} />
+    ) : pane === "artifacts" ? (
+        // A Markdown deliverable draws with the Drive viewer's words.
+        <ClientMessages
+            namespaces={["driveViewer"]}
+            fallback={<ui.Skeleton className="h-24 w-full" />}
+        >
+            <SessionArtifacts sessionId={session.id} live={live} />
+        </ClientMessages>
+    ) : pane === "preview" ? (
+        <PreviewPane
+            sessionId={session.id}
+            place={session.place}
+            repoId={session.repoId}
+            live={live}
+            active={active}
+            lastEdit={wake}
+            onPick={onPick}
+        />
+    ) : pane === "browser" ? (
+        <BrowserPane sessionId={session.id} live={live} active={active} />
+    ) : pane === "changes" ? (
+        <div className="h-full overflow-y-auto overscroll-contain">
+            {/* Code lives under Polar, whose routes hand down no Agents catalog. */}
             <ClientMessages
-                namespaces={["driveViewer"]}
+                namespaces={["agents"]}
                 fallback={<ui.Skeleton className="h-24 w-full" />}
             >
-                <SessionArtifacts sessionId={session.id} live={live} />
+                <SessionTurns session={session} onStepped={() => setStepped((n) => n + 1)} />
+                <SessionChanges
+                    session={session}
+                    wake={stepped ? `${wake ?? ""}#${stepped}` : wake}
+                    active={active}
+                />
             </ClientMessages>
-        ) : pane === "preview" ? (
-            <PreviewPane
-                sessionId={session.id}
-                place={session.place}
-                repoId={session.repoId}
-                live={live}
-                active={active}
-                lastEdit={wake}
-                onPick={onPick}
-            />
-        ) : pane === "browser" ? (
-            <BrowserPane sessionId={session.id} live={live} active={active} />
-        ) : pane === "changes" ? (
-            <div className="h-full overflow-y-auto overscroll-contain">
-                {/* Code lives under Polar, whose routes hand down no Agents catalog. */}
-                <ClientMessages
-                    namespaces={["agents"]}
-                    fallback={<ui.Skeleton className="h-24 w-full" />}
-                >
-                    <SessionTurns session={session} onStepped={() => setStepped((n) => n + 1)} />
-                    <SessionChanges
-                        session={session}
-                        wake={stepped ? `${wake ?? ""}#${stepped}` : wake}
-                        active={active}
-                    />
-                </ClientMessages>
-            </div>
-        ) : pane === "pull" ? (
-            <div className="h-full overflow-y-auto overscroll-contain">
-                <ClientMessages
-                    namespaces={["agents"]}
-                    fallback={<ui.Skeleton className="h-24 w-full" />}
-                >
-                    <SessionPullTab session={session} active={active} />
-                </ClientMessages>
-            </div>
-        ) : live ? (
-            <div className="flex h-full min-h-0 flex-col gap-2">
-                <InterfaceButton sessionId={session.id} />
-                <SessionTerminal session={session} />
-            </div>
-        ) : (
-            <ui.EmptyState
-                icon={<SquareTerminal className="size-5" />}
-                title={t("code.pane.terminalEnded")}
-            />
-        )
+        </div>
+    ) : pane === "pull" ? (
+        <div className="h-full overflow-y-auto overscroll-contain">
+            <ClientMessages
+                namespaces={["agents"]}
+                fallback={<ui.Skeleton className="h-24 w-full" />}
+            >
+                <SessionPullTab session={session} active={active} />
+            </ClientMessages>
+        </div>
+    ) : live ? (
+        <div className="flex h-full min-h-0 flex-col gap-2">
+            <InterfaceButton sessionId={session.id} />
+            <SessionTerminal session={session} />
+        </div>
+    ) : (
+        <ui.EmptyState
+            icon={<SquareTerminal className="size-5" />}
+            title={t("code.pane.terminalEnded")}
+        />
     );
 }
 
@@ -352,10 +371,14 @@ export function SessionPane({
 function PreviewStart({ sessionId, command }: { sessionId: string; command: string }) {
     const t = useTranslations("polar");
     const [pending, startTransition] = useTransition();
-    const [state, setState] = useState<{ kind: "idle" | "started" } | { kind: "error"; text: string }>({ kind: "idle" });
+    const [state, setState] = useState<
+        { kind: "idle" | "started" } | { kind: "error"; text: string }
+    >({ kind: "idle" });
     const start = () =>
         startTransition(async () => {
-            const result = await startSessionPreviewAction(sessionId).catch(() => ({ error: t("code.preview.startFailed") }));
+            const result = await startSessionPreviewAction(sessionId).catch(() => ({
+                error: t("code.preview.startFailed")
+            }));
             setState(result.error ? { kind: "error", text: result.error } : { kind: "started" });
         });
     return (
@@ -364,13 +387,20 @@ function PreviewStart({ sessionId, command }: { sessionId: string; command: stri
                 <SquareTerminal className="size-4 shrink-0" />
                 {t("code.preview.start")}
             </ui.Button>
-            <code className="min-w-0 max-w-full truncate text-xs text-muted-foreground" title={command}>
+            <code
+                className="min-w-0 max-w-full truncate text-xs text-muted-foreground"
+                title={command}
+            >
                 {command}
             </code>
             {state.kind === "started" ? (
-                <p className="text-xs text-muted-foreground" role="status">{t("code.preview.starting")}</p>
+                <p className="text-xs text-muted-foreground" role="status">
+                    {t("code.preview.starting")}
+                </p>
             ) : state.kind === "error" ? (
-                <p className="text-xs text-danger" role="alert">{state.text}</p>
+                <p className="text-xs text-danger" role="alert">
+                    {state.text}
+                </p>
             ) : null}
         </div>
     );
@@ -389,12 +419,18 @@ function SessionTerminal({ session }: { session: SessionView }) {
     const tabClass = (on: boolean) =>
         ui.cn(
             "inline-flex min-w-0 shrink-0 items-center gap-1 rounded-md px-2 py-1 text-sm",
-            on ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+            on
+                ? "bg-muted text-foreground"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground"
         );
     return (
         <div className="flex min-h-0 flex-1 flex-col gap-2">
             {session.place === "local" ? (
-                <div role="tablist" aria-label={t("code.shells.tabs")} className="flex min-w-0 items-center gap-1 overflow-x-auto">
+                <div
+                    role="tablist"
+                    aria-label={t("code.shells.tabs")}
+                    className="flex min-w-0 items-center gap-1 overflow-x-auto"
+                >
                     <button
                         type="button"
                         role="tab"
@@ -420,7 +456,9 @@ function SessionTerminal({ session }: { session: SessionView }) {
                                 className="rounded hover:text-foreground"
                                 aria-label={t("code.shells.close", { number: shell })}
                                 title={t("code.shells.close", { number: shell })}
-                                onClick={() => setTabs((now) => shellTabs.closeShellTab(now, shell))}
+                                onClick={() =>
+                                    setTabs((now) => shellTabs.closeShellTab(now, shell))
+                                }
                             >
                                 <X className="size-3.5 shrink-0" />
                             </button>
@@ -431,14 +469,23 @@ function SessionTerminal({ session }: { session: SessionView }) {
                         className={tabClass(false)}
                         disabled={!canOpen}
                         aria-label={t("code.shells.open")}
-                        title={canOpen ? t("code.shells.open") : t("code.shells.full", { count: shellTabs.SHELL_TABS_MAX })}
+                        title={
+                            canOpen
+                                ? t("code.shells.open")
+                                : t("code.shells.full", { count: shellTabs.SHELL_TABS_MAX })
+                        }
                         onClick={() => setTabs(shellTabs.openShellTab)}
                     >
                         <Plus className="size-4 shrink-0" />
                     </button>
                 </div>
             ) : null}
-            <div className={ui.cn("min-h-0 flex-1", tabs.active === "agent" ? "flex flex-col" : "hidden")}>
+            <div
+                className={ui.cn(
+                    "min-h-0 flex-1",
+                    tabs.active === "agent" ? "flex flex-col" : "hidden"
+                )}
+            >
                 <TerminalPanel
                     target={{ kind: "agent", sessionId: session.id }}
                     label={session.title}
@@ -446,7 +493,13 @@ function SessionTerminal({ session }: { session: SessionView }) {
                 />
             </div>
             {tabs.shells.map((shell) => (
-                <div key={shell} className={ui.cn("min-h-0 flex-1", tabs.active === shell ? "flex flex-col" : "hidden")}>
+                <div
+                    key={shell}
+                    className={ui.cn(
+                        "min-h-0 flex-1",
+                        tabs.active === shell ? "flex flex-col" : "hidden"
+                    )}
+                >
                     <TerminalPanel
                         target={{ kind: "agent", sessionId: session.id, shell }}
                         label={t("code.shells.shell", { number: shell })}
@@ -479,7 +532,14 @@ function InterfaceButton({ sessionId }: { sessionId: string }) {
         });
     return (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <ui.Button type="button" size="sm" variant="outline" className={TOUCH_TARGET} onClick={open} disabled={busy}>
+            <ui.Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className={TOUCH_TARGET}
+                onClick={open}
+                disabled={busy}
+            >
                 <SquareTerminal className="size-4 shrink-0" aria-hidden />
                 {t("code.pane.openInterface")}
             </ui.Button>
@@ -492,7 +552,15 @@ function InterfaceButton({ sessionId }: { sessionId: string }) {
     );
 }
 
-function FilesPane({ sessionId, live, active }: { sessionId: string; live: boolean; active: boolean }) {
+function FilesPane({
+    sessionId,
+    live,
+    active
+}: {
+    sessionId: string;
+    live: boolean;
+    active: boolean;
+}) {
     const t = useTranslations("polar");
     const [list, setList] = useState<FilesAnswer | null>(null);
     const [failed, setFailed] = useState(false);
@@ -540,7 +608,12 @@ function FilesPane({ sessionId, live, active }: { sessionId: string; live: boole
     }, [list, query]);
 
     if (list?.kind === "unavailable") {
-        return <ui.EmptyState icon={<FolderTree className="size-5" />} title={t("code.pane.filesUnavailable")} />;
+        return (
+            <ui.EmptyState
+                icon={<FolderTree className="size-5" />}
+                title={t("code.pane.filesUnavailable")}
+            />
+        );
     }
 
     return (
@@ -618,7 +691,10 @@ function FilesPane({ sessionId, live, active }: { sessionId: string; live: boole
                 {picked ? (
                     <FileView key={picked} sessionId={sessionId} path={picked} />
                 ) : (
-                    <ui.EmptyState icon={<FileCode2 className="size-5" />} title={t("code.pane.pick")} />
+                    <ui.EmptyState
+                        icon={<FileCode2 className="size-5" />}
+                        title={t("code.pane.pick")}
+                    />
                 )}
             </div>
         </div>
@@ -703,9 +779,17 @@ function PreviewPane({
         if (port === null || !open.includes(port)) setPort(open[0]!);
     }, [open, port]);
 
-    if (!live) return <ui.EmptyState icon={<Globe className="size-5" />} title={t("code.preview.ended")} />;
+    if (!live)
+        return (
+            <ui.EmptyState icon={<Globe className="size-5" />} title={t("code.preview.ended")} />
+        );
     if (!contained || answer?.kind === "unavailable") {
-        return <ui.EmptyState icon={<Globe className="size-5" />} title={t("code.preview.unavailable")} />;
+        return (
+            <ui.EmptyState
+                icon={<Globe className="size-5" />}
+                title={t("code.preview.unavailable")}
+            />
+        );
     }
     if (!answer) {
         return failed ? (
@@ -735,7 +819,8 @@ function PreviewPane({
                     description={t("code.preview.noneHint")}
                 />
                 {/* The same facts the start action checks: never a button it refuses. */}
-                {previewStartBlock({ over: !live, place, repoId, command: answer.command }) === null ? (
+                {previewStartBlock({ over: !live, place, repoId, command: answer.command }) ===
+                null ? (
                     <PreviewStart sessionId={sessionId} command={answer.command} />
                 ) : null}
                 {inside}
@@ -801,7 +886,10 @@ function PreviewPane({
                         title: t(`code.preview.${one}`),
                         label:
                             one === "phone" ? (
-                                <Smartphone className="size-4" aria-label={t("code.preview.phone")} />
+                                <Smartphone
+                                    className="size-4"
+                                    aria-label={t("code.preview.phone")}
+                                />
                             ) : one === "tablet" ? (
                                 <Tablet className="size-4" aria-label={t("code.preview.tablet")} />
                             ) : (
@@ -844,7 +932,11 @@ function PreviewPane({
             </div>
             {/* A label, so the words toggle it too: the switch alone is small for a finger. */}
             <label className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground [@media(pointer:coarse)]:min-h-11">
-                <ui.Switch checked={follow} onChange={setFollow} aria-label={t("code.preview.follow")} />
+                <ui.Switch
+                    checked={follow}
+                    onChange={setFollow}
+                    aria-label={t("code.preview.follow")}
+                />
                 <span className="min-w-0 truncate" title={t("code.preview.follow")}>
                     {t("code.preview.follow")}
                 </span>
@@ -875,7 +967,10 @@ export function FileView({ sessionId, path }: { sessionId: string; path: string 
     if (file?.kind === "text") {
         return (
             <div className="flex h-full min-h-0 flex-col">
-                <p className="truncate border-b border-border px-3 py-2 font-mono text-xs" title={path}>
+                <p
+                    className="truncate border-b border-border px-3 py-2 font-mono text-xs"
+                    title={path}
+                >
                     {path}
                 </p>
                 <div className="min-h-0 flex-1 overflow-auto overscroll-contain">
@@ -899,7 +994,14 @@ export function FileView({ sessionId, path }: { sessionId: string; path: string 
                 : file?.kind === "missing"
                   ? t("code.pane.missing")
                   : null;
-    if (reason) return <ui.EmptyState icon={<FileCode2 className="size-5" />} title={reason} description={path} />;
+    if (reason)
+        return (
+            <ui.EmptyState
+                icon={<FileCode2 className="size-5" />}
+                title={reason}
+                description={path}
+            />
+        );
     return (
         <div className="space-y-2 p-3" aria-busy>
             {[0, 1, 2, 3, 4, 5].map((key) => (

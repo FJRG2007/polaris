@@ -14,7 +14,13 @@ import { randomUUID } from "node:crypto";
 import { agentToolkit } from "./toolkit";
 import { withHeldApproval } from "./approval-gate";
 import { alwaysOnDb, type AgentRecord, type RunRecord } from "./db";
-import { generateText, stepCountIs, type LanguageModelUsage, type ModelMessage, type UIMessage } from "ai";
+import {
+    generateText,
+    stepCountIs,
+    type LanguageModelUsage,
+    type ModelMessage,
+    type UIMessage
+} from "ai";
 
 const STEPS = 16;
 const ANSWER_TOKENS = 4_096;
@@ -34,7 +40,9 @@ const TRIGGER_LINE: Record<string, string> = {
 
 /** The message that opens a run. */
 export function runPrompt(agent: AgentRecord, run: RunRecord): string {
-    const task = run.input.trim() || (run.trigger === "message" ? "" : triggersOf(agent.triggers).task.trim());
+    const task =
+        run.input.trim() ||
+        (run.trigger === "message" ? "" : triggersOf(agent.triggers).task.trim());
     return [TRIGGER_LINE[run.trigger] ?? "", task].filter(Boolean).join("\n\n") || "Do your work.";
 }
 
@@ -80,7 +88,12 @@ export function asModelMessages(messages: readonly UIMessage[]): ModelMessage[] 
 export function partsOfSteps(
     steps: ReadonlyArray<{
         text: string;
-        toolResults?: ReadonlyArray<{ toolCallId: string; toolName: string; input: unknown; output: unknown }>;
+        toolResults?: ReadonlyArray<{
+            toolCallId: string;
+            toolName: string;
+            input: unknown;
+            output: unknown;
+        }>;
     }>
 ): Parts {
     return steps.flatMap((step) => [
@@ -119,7 +132,11 @@ export function usageOfSteps(steps: readonly LanguageModelUsage[]): LanguageMode
     };
 }
 
-export async function runChat(agent: AgentRecord, run: RunRecord, signal: AbortSignal): Promise<Outcome> {
+export async function runChat(
+    agent: AgentRecord,
+    run: RunRecord,
+    signal: AbortSignal
+): Promise<Outcome> {
     const [{ actingUser }, { polarAccessFor }, plan, agents, store, threads, usage, relevance] =
         await Promise.all([
             import("@/lib/mcp/acting-user"),
@@ -138,9 +155,16 @@ export async function runChat(agent: AgentRecord, run: RunRecord, signal: AbortS
     // The agent's models as this person may use them, then their own.
     const view = await store.agentFor(run.userId, agent.id);
     if (!view) return { ok: false, error: "no_access" };
-    const messagesSoFar = run.threadId ? ((await threads.getPolarThread(run.userId, run.threadId))?.messages ?? []) : [];
+    const messagesSoFar = run.threadId
+        ? ((await threads.getPolarThread(run.userId, run.threadId))?.messages ?? [])
+        : [];
     const prompt = runPrompt(agent, run);
-    const signals = { ...PLAIN_TURN, contextChars: agent.instructions.length + prompt.length, lastChars: prompt.length, agentic: true };
+    const signals = {
+        ...PLAIN_TURN,
+        contextChars: agent.instructions.length + prompt.length,
+        lastChars: prompt.length,
+        agentic: true
+    };
     let resolved = null;
     for (const choice of agents.agentTurnChoices(view, await plan.lastPolarChoice(run.userId))) {
         const planned = await plan.planPolarTurn(run.userId, choice, signals, access, view);
@@ -158,17 +182,33 @@ export async function runChat(agent: AgentRecord, run: RunRecord, signal: AbortS
     const db = alwaysOnDb();
     const threadId = run.threadId ?? randomUUID();
     const automatic = run.trigger !== "message" && run.trigger !== "manual";
-    const thread = await threads.ensurePolarThread(run.userId, threadId, prompt, null, null, false, null, agent.id);
+    const thread = await threads.ensurePolarThread(
+        run.userId,
+        threadId,
+        prompt,
+        null,
+        null,
+        false,
+        null,
+        agent.id
+    );
     if (!thread) return { ok: false, error: "no_access" };
     await db.polarAgentRun.updateMany({ where: { id: run.id }, data: { threadId } });
     // Runs nobody started stay out of the chat list; the agent's page opens them.
-    if (automatic && !run.threadId) await threads.changePolarThread(run.userId, threadId, { archived: true });
+    if (automatic && !run.threadId)
+        await threads.changePolarThread(run.userId, threadId, { archived: true });
 
     const openerId = `run-${run.id}`;
     const answerId = `run-${run.id}-answer`;
-    const opener: UIMessage = { id: openerId, role: "user", parts: [{ type: "text", text: prompt }] };
+    const opener: UIMessage = {
+        id: openerId,
+        role: "user",
+        parts: [{ type: "text", text: prompt }]
+    };
     const already = messagesSoFar.find((message) => message.id === answerId)?.parts ?? [];
-    const history = messagesSoFar.filter((message) => message.id !== answerId && message.id !== openerId);
+    const history = messagesSoFar.filter(
+        (message) => message.id !== answerId && message.id !== openerId
+    );
     const last = history.at(-1)?.id ?? null;
     await threads.savePolarMessages(run.userId, threadId, [opener], () => last);
 
@@ -183,16 +223,29 @@ export async function runChat(agent: AgentRecord, run: RunRecord, signal: AbortS
                 take: PENDING_MAX
             });
             const same = JSON.stringify(input ?? {});
-            if (pending.length >= PENDING_MAX || pending.some((row) => row.tool === name && JSON.stringify(row.input) === same)) return;
+            if (
+                pending.length >= PENDING_MAX ||
+                pending.some((row) => row.tool === name && JSON.stringify(row.input) === same)
+            )
+                return;
             await db.polarAgentApproval.create({
-                data: { agentId: agent.id, runId: run.id, userId: run.userId, tool: name, title, input: (input ?? {}) as object, status: "pending" }
+                data: {
+                    agentId: agent.id,
+                    runId: run.id,
+                    userId: run.userId,
+                    tool: name,
+                    title,
+                    input: (input ?? {}) as object,
+                    status: "pending"
+                }
             });
             held.push(title);
             await tell.waiting(run.userId, agent, title);
         })
     };
     const always = [relevance.FIND_TOOLS, ...toolkit.always];
-    const activeFor = (found: ReadonlySet<string>) => relevance.activeToolNames(toolkit.catalog, always, found);
+    const activeFor = (found: ReadonlySet<string>) =>
+        relevance.activeToolNames(toolkit.catalog, always, found);
 
     const done: Parameters<typeof partsOfSteps>[0][number][] = [];
     const saveAnswer = () =>
@@ -206,8 +259,17 @@ export async function runChat(agent: AgentRecord, run: RunRecord, signal: AbortS
     const resumed =
         already.length > 0
             ? [
-                  { role: "assistant" as const, content: asModelMessages([{ id: answerId, role: "assistant", parts: already }])[0]?.content as string ?? "" },
-                  { role: "user" as const, content: "You were interrupted. Check what is already done above and carry on; do not repeat a change." }
+                  {
+                      role: "assistant" as const,
+                      content:
+                          (asModelMessages([{ id: answerId, role: "assistant", parts: already }])[0]
+                              ?.content as string) ?? ""
+                  },
+                  {
+                      role: "user" as const,
+                      content:
+                          "You were interrupted. Check what is already done above and carry on; do not repeat a change."
+                  }
               ]
             : [];
     const charge = async (used: LanguageModelUsage): Promise<number> => {
@@ -223,7 +285,9 @@ export async function runChat(agent: AgentRecord, run: RunRecord, signal: AbortS
                 usage: spent,
                 ...usage.routeRecord(resolved)
             })
-            .catch((error: unknown) => console.error(`polar: could not record the usage of the run ${run.id}:`, error));
+            .catch((error: unknown) =>
+                console.error(`polar: could not record the usage of the run ${run.id}:`, error)
+            );
         return spent.costUsd ?? 0;
     };
     const paid: LanguageModelUsage[] = [];
@@ -236,7 +300,8 @@ export async function runChat(agent: AgentRecord, run: RunRecord, signal: AbortS
         messages: [...asModelMessages([...history, opener]), ...resumed],
         tools,
         activeTools: activeFor(new Set()),
-        prepareStep: ({ stepNumber, steps }) => relevance.nextStep(stepNumber, STEPS, steps as never, activeFor),
+        prepareStep: ({ stepNumber, steps }) =>
+            relevance.nextStep(stepNumber, STEPS, steps as never, activeFor),
         stopWhen: stepCountIs(STEPS),
         onStepFinish: async (step) => {
             paid.push(step.usage);
@@ -249,10 +314,15 @@ export async function runChat(agent: AgentRecord, run: RunRecord, signal: AbortS
     });
     // The steps before a failure were paid for, and count towards the limits.
     if (!answer) {
-        return { ok: false, error: "failed", costUsd: paid.length > 0 ? await charge(usageOfSteps(paid)) : 0 };
+        return {
+            ok: false,
+            error: "failed",
+            costUsd: paid.length > 0 ? await charge(usageOfSteps(paid)) : 0
+        };
     }
 
     const costUsd = await charge(answer.totalUsage);
-    if (held.length > 0) await db.polarAgentRun.updateMany({ where: { id: run.id }, data: { seenAt: null } });
+    if (held.length > 0)
+        await db.polarAgentRun.updateMany({ where: { id: run.id }, data: { seenAt: null } });
     return { ok: true, summary: answer.text.trim().slice(0, 500), costUsd };
 }

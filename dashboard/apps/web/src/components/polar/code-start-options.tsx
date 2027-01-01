@@ -35,7 +35,10 @@ import {
 
 export interface CodeStartOptionsProps {
     /** Null when the tool takes no permission mode. */
-    mode: { value: core.SessionPermissionMode; onChange: (mode: core.SessionPermissionMode) => void } | null;
+    mode: {
+        value: core.SessionPermissionMode;
+        onChange: (mode: core.SessionPermissionMode) => void;
+    } | null;
     /** Null when the work has no repository to end up in. */
     finish?: { value: FinishMode | null; onChange: (mode: FinishMode | null) => void } | null;
     /** Null when the agent cannot be driven in Chat. */
@@ -58,7 +61,14 @@ export interface CodeStartOptionsProps {
     disabled: boolean;
 }
 
-export function CodeStartOptions({ mode, finish = null, surface, engine, place, disabled }: CodeStartOptionsProps) {
+export function CodeStartOptions({
+    mode,
+    finish = null,
+    surface,
+    engine,
+    place,
+    disabled
+}: CodeStartOptionsProps) {
     const t = useTranslations("polar");
     if (!mode && !finish && !surface && !engine && !place) return null;
     const machine = place?.value
@@ -112,13 +122,17 @@ export function CodeStartOptions({ mode, finish = null, surface, engine, place, 
                     onChange={engine.onChange}
                     place={
                         place?.value
-                            ? (place.computers?.find((computer) => computer.id === place.value)?.kind ?? "computer") === "server"
+                            ? (place.computers?.find((computer) => computer.id === place.value)
+                                  ?.kind ?? "computer") === "server"
                                 ? "host"
                                 : "computer"
                             : null
                     }
                     computerNative={
-                        place?.value ? (place.computers?.find((computer) => computer.id === place.value)?.native ?? false) : false
+                        place?.value
+                            ? (place.computers?.find((computer) => computer.id === place.value)
+                                  ?.native ?? false)
+                            : false
                     }
                 />
             </div>
@@ -126,7 +140,11 @@ export function CodeStartOptions({ mode, finish = null, surface, engine, place, 
         place ? (
             <div key="place" role="group" aria-label={t("code.place.label")}>
                 <SheetMenuLabel>{t("code.place.label")}</SheetMenuLabel>
-                <CodePlaceItems computers={place.computers} value={place.value} onChange={place.onChange} />
+                <CodePlaceItems
+                    computers={place.computers}
+                    value={place.value}
+                    onChange={place.onChange}
+                />
             </div>
         ) : null
     ].filter((section) => section !== null);

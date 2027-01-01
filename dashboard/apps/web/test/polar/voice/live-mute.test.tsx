@@ -15,7 +15,14 @@ const links = vi.hoisted(() => [] as Fake[]);
 vi.mock("@/components/polar/voice-stage", () => ({ VoiceStage: () => null }));
 vi.mock("@/lib/polar/live-link", () => ({
     openLiveLink: () => {
-        let snapshot = { phase: "live", muted: false, busy: false, caption: null, heard: null, error: null };
+        let snapshot = {
+            phase: "live",
+            muted: false,
+            busy: false,
+            caption: null,
+            heard: null,
+            error: null
+        };
         const link = {
             snapshot: () => snapshot,
             subscribe: () => () => undefined,

@@ -25,7 +25,8 @@ const DAY = 86_400_000;
 /** How often an account being watched is read again. */
 export const READ_EVERY_MS = 15 * MINUTE;
 /** The closest two reads of one account may be, asked for by hand included. */
-export const floorOf = (provider: shape.PlanProvider): number => (provider === "claude" ? 5 * MINUTE : 30 * SECOND);
+export const floorOf = (provider: shape.PlanProvider): number =>
+    provider === "claude" ? 5 * MINUTE : 30 * SECOND;
 /** A sign-in that may not read usage is asked again once a day. */
 export const NO_ACCESS_WAIT_MS = DAY;
 /** An account nobody looked at or used for this long is left alone. */
@@ -41,7 +42,10 @@ export function waitAfter(
 ): number {
     if (outcome.ok) return READ_EVERY_MS;
     if (outcome.status === "no-access") return NO_ACCESS_WAIT_MS;
-    const backoff = Math.min(READ_EVERY_MS, 30 * SECOND * 2 ** Math.min(Math.max(0, failures - 1), 10));
+    const backoff = Math.min(
+        READ_EVERY_MS,
+        30 * SECOND * 2 ** Math.min(Math.max(0, failures - 1), 10)
+    );
     return Math.max(floorOf(provider), backoff, outcome.retryAfterMs ?? 0);
 }
 
@@ -84,18 +88,27 @@ export async function refreshAccount(
     const since = row.checkedAt ? now - row.checkedAt.getTime() : Number.POSITIVE_INFINITY;
     // A refresh by hand never cuts short a wait the provider asked for.
     const held = store.readingOf(row).status === "rate-limited" && row.nextReadAt.getTime() > now;
-    const due = force ? !held && since >= floorOf(account.provider) : row.nextReadAt.getTime() <= now;
+    const due = force
+        ? !held && since >= floorOf(account.provider)
+        : row.nextReadAt.getTime() <= now;
     if (!due) return row;
     return inFlight.run(account.id, async () => {
         const claim = await store.planRows().updateMany({
             where: { keyId: account.id, nextReadAt: row.nextReadAt },
-            data: { nextReadAt: new Date(now + floorOf(account.provider)), checkedAt: new Date(now) }
+            data: {
+                nextReadAt: new Date(now + floorOf(account.provider)),
+                checkedAt: new Date(now)
+            }
         });
         if (claim.count === 0) return store.planRows().findUnique({ where: { keyId: account.id } });
         const credential = await account.credential().catch(() => "unreachable" as const);
         const outcome: readers.ReadOutcome =
             typeof credential === "string"
-                ? { ok: false, status: credential === "signed-out" ? "signed-out" : "error", retryAfterMs: null }
+                ? {
+                      ok: false,
+                      status: credential === "signed-out" ? "signed-out" : "error",
+                      retryAfterMs: null
+                  }
                 : await readers.readUsage(credential, request, now);
         // Read again: a running session may have written while we waited.
         const latest = (await store.planRows().findUnique({ where: { keyId: account.id } })) ?? row;
@@ -103,7 +116,9 @@ export async function refreshAccount(
         const failures = outcome.ok ? 0 : latest.failures + 1;
         const next = {
             reading,
-            history: outcome.ok ? store.addSample(store.historyOf(latest), reading.windows, now) : store.historyOf(latest),
+            history: outcome.ok
+                ? store.addSample(store.historyOf(latest), reading.windows, now)
+                : store.historyOf(latest),
             failures,
             checkedAt: new Date(now),
             nextReadAt: new Date(now + waitAfter(account.provider, outcome, failures))
@@ -113,7 +128,12 @@ export async function refreshAccount(
     });
 }
 
-async function rowFor(account: PlanAccountRef, userId: string, row: store.PlanRow | undefined, now: number) {
+async function rowFor(
+    account: PlanAccountRef,
+    userId: string,
+    row: store.PlanRow | undefined,
+    now: number
+) {
     if (row && now - row.viewedAt.getTime() < VIEW_EVERY_MS) return row;
     const view = {
         where: { keyId: account.id },
@@ -137,19 +157,30 @@ async function rowFor(account: PlanAccountRef, userId: string, row: store.PlanRo
 /** A person's own accounts and what was last read of each, reading those due. */
 export async function planUsageFor(
     userId: string,
-    { force = false, request, now = Date.now() }: { force?: boolean; request?: readers.UsageRequest; now?: number } = {}
+    {
+        force = false,
+        request,
+        now = Date.now()
+    }: { force?: boolean; request?: readers.UsageRequest; now?: number } = {}
 ): Promise<shape.PlanAccountUsage[]> {
     const accounts = await planAccountsOf(userId);
     if (accounts.length === 0) return [];
-    const rows = await store.planRows().findMany({ where: { keyId: { in: accounts.map((account) => account.id) } } });
+    const rows = await store
+        .planRows()
+        .findMany({ where: { keyId: { in: accounts.map((account) => account.id) } } });
     const byId = new Map(rows.map((row) => [row.keyId, row]));
     return Promise.all(
         accounts.map(async (account) => {
             const row = await rowFor(account, userId, byId.get(account.id), now);
-            const fresh = await refreshAccount(account, row, { force, request, now }).catch((error: unknown) => {
-                console.warn("[plan-usage] read failed:", error instanceof Error ? error.message : "unknown");
-                return row;
-            });
+            const fresh = await refreshAccount(account, row, { force, request, now }).catch(
+                (error: unknown) => {
+                    console.warn(
+                        "[plan-usage] read failed:",
+                        error instanceof Error ? error.message : "unknown"
+                    );
+                    return row;
+                }
+            );
             const reading = store.readingOf(fresh);
             return {
                 id: account.id,
@@ -163,9 +194,15 @@ export async function planUsageFor(
 }
 
 /** The scheduled pass: the accounts due that somebody watched or used lately. */
-export async function sweepPlanUsage(now = Date.now(), request?: readers.UsageRequest): Promise<number> {
+export async function sweepPlanUsage(
+    now = Date.now(),
+    request?: readers.UsageRequest
+): Promise<number> {
     const due = await store.planRows().findMany({
-        where: { nextReadAt: { lte: new Date(now) }, viewedAt: { gte: new Date(now - WATCHED_MS) } },
+        where: {
+            nextReadAt: { lte: new Date(now) },
+            viewedAt: { gte: new Date(now - WATCHED_MS) }
+        },
         orderBy: { nextReadAt: "asc" },
         take: SWEEP_ROWS
     });
@@ -204,7 +241,9 @@ export function mergeWindows(
         const before = merged.get(shape.windowKey(window));
         // An event that names no figure keeps the one of the same period.
         const samePeriod =
-            before?.resetsAt != null && window.resetsAt != null && Math.abs(before.resetsAt - window.resetsAt) < MINUTE;
+            before?.resetsAt != null &&
+            window.resetsAt != null &&
+            Math.abs(before.resetsAt - window.resetsAt) < MINUTE;
         merged.set(shape.windowKey(window), {
             ...window,
             usedPercent: window.usedPercent ?? (samePeriod ? (before?.usedPercent ?? null) : null)
@@ -230,19 +269,33 @@ export async function noteClaudeWindows(
     const row = await rowFor(account, userId, undefined, now);
     const before = store.readingOf(row);
     const windows = mergeWindows(before.windows, live);
-    if (before.readAt && now - before.readAt < LIVE_EVERY_MS && JSON.stringify(windows) === JSON.stringify(before.windows))
+    if (
+        before.readAt &&
+        now - before.readAt < LIVE_EVERY_MS &&
+        JSON.stringify(windows) === JSON.stringify(before.windows)
+    )
         return;
     await store.planRows().updateMany({
         where: { keyId: account.id },
         data: {
-            reading: { ...before, windows, status: "ok", plan: before.plan ?? account.plan, readAt: now },
+            reading: {
+                ...before,
+                windows,
+                status: "ok",
+                plan: before.plan ?? account.plan,
+                readAt: now
+            },
             history: store.addSample(store.historyOf(row), windows, now)
         }
     });
 }
 
 /** A `rate_limit_event` of a server turn. Best effort. */
-export async function noteClaudeRateEvent(userId: string, accountId: string | undefined, info: unknown): Promise<void> {
+export async function noteClaudeRateEvent(
+    userId: string,
+    accountId: string | undefined,
+    info: unknown
+): Promise<void> {
     const window = parseClaudeRateEvent(info);
     if (window) await noteClaudeWindows(userId, accountId, [window]);
 }
@@ -251,7 +304,11 @@ const linesSeen = new Map<string, { figures: string; at: number }>();
 const LINES_MOST = 1000;
 
 /** The status line of a Code session on a stored Claude account. Best effort. */
-export async function noteSessionStatusLine(sessionId: string, payload: unknown, now = Date.now()): Promise<void> {
+export async function noteSessionStatusLine(
+    sessionId: string,
+    payload: unknown,
+    now = Date.now()
+): Promise<void> {
     const windows = parseClaudeStatusLine(payload);
     if (windows.length === 0) return;
     // A status line runs on every message: the same figures are not stored twice.
@@ -292,7 +349,11 @@ export async function redeemCodexReset(
         if (!outcome) return "failed";
         const row = await rowFor(account, userId, undefined, now);
         // Past the floor on purpose: the figures just changed.
-        await refreshAccount(account, { ...row, checkedAt: null }, { force: true, request, now }).catch(() => null);
+        await refreshAccount(
+            account,
+            { ...row, checkedAt: null },
+            { force: true, request, now }
+        ).catch(() => null);
         return outcome;
     });
 }

@@ -22,14 +22,23 @@ describe("the status line that reports plan usage", () => {
             chmodSync(join(dir, "curl"), 0o755);
             writeFileSync(
                 join(dir, "hook.sh"),
-                hookScript("https://example.invalid/events", "fake", "https://example.invalid/permission", {
-                    guardUrl: "https://example.invalid/guard"
-                })
+                hookScript(
+                    "https://example.invalid/events",
+                    "fake",
+                    "https://example.invalid/permission",
+                    {
+                        guardUrl: "https://example.invalid/guard"
+                    }
+                )
             );
-            const printed = execFileSync("sh", ["-c", 'PATH="$(pwd):$PATH" POLARIS_HOOK_EVENT=StatusLine sh hook.sh'], {
-                cwd: dir,
-                input: '{"rate_limits":{"five_hour":{"used_percentage":12}}}'
-            });
+            const printed = execFileSync(
+                "sh",
+                ["-c", 'PATH="$(pwd):$PATH" POLARIS_HOOK_EVENT=StatusLine sh hook.sh'],
+                {
+                    cwd: dir,
+                    input: '{"rate_limits":{"five_hour":{"used_percentage":12}}}'
+                }
+            );
             expect(printed.toString()).toBe("");
             expect(JSON.parse(readFileSync(sent, "utf8"))).toEqual({
                 rate_limits: { five_hour: { used_percentage: 12 } },

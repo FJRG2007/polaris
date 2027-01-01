@@ -43,12 +43,19 @@ function scripted(steps: Step[], headers: Record<string, string> = {}) {
             return {
                 content: parts.map((part, index) =>
                     part.type === "call"
-                        ? { type: "tool-call" as const, toolCallId: `c-${at}-${index}`, toolName: part.name, input: JSON.stringify(part.input) }
+                        ? {
+                              type: "tool-call" as const,
+                              toolCallId: `c-${at}-${index}`,
+                              toolName: part.name,
+                              input: JSON.stringify(part.input)
+                          }
                         : part.type === "reasoning"
                           ? { type: "reasoning" as const, text: part.text }
                           : { type: "text" as const, text: part.text }
                 ),
-                finishReason: toolCalls.length ? { unified: "tool-calls" as const, raw: "tool_use" } : { unified: "stop" as const, raw: "stop" },
+                finishReason: toolCalls.length
+                    ? { unified: "tool-calls" as const, raw: "tool_use" }
+                    : { unified: "stop" as const, raw: "stop" },
                 usage: USAGE,
                 response: { headers },
                 warnings: []
@@ -60,7 +67,9 @@ function scripted(steps: Step[], headers: Record<string, string> = {}) {
 
 const sink: HookSink = {
     event: async () => undefined,
-    decide: async () => ({ hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "allow" } } })
+    decide: async () => ({
+        hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "allow" } }
+    })
 };
 
 let root: string;
@@ -73,7 +82,10 @@ afterEach(async () => {
     await fs.rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
-function session(model: MockLanguageModelV4, extra: Partial<ConstructorParameters<typeof NativeSession>[0]> = {}) {
+function session(
+    model: MockLanguageModelV4,
+    extra: Partial<ConstructorParameters<typeof NativeSession>[0]> = {}
+) {
     return new NativeSession({
         sessionId: "s-1",
         ws: nodeWorkspace(root),
@@ -82,7 +94,15 @@ function session(model: MockLanguageModelV4, extra: Partial<ConstructorParameter
         hooks: sink,
         writeTranscript: (line) => lines.push(line),
         transcriptPath: path.join(root, ".t.jsonl"),
-        environment: { platform: "linux", shell: "sh", branch: null, repository: null, place: "container", date: "2026-11-30", memory: [] },
+        environment: {
+            platform: "linux",
+            shell: "sh",
+            branch: null,
+            repository: null,
+            place: "container",
+            date: "2026-11-30",
+            memory: []
+        },
         mode: "bypassPermissions",
         ...extra
     });
@@ -98,15 +118,24 @@ describe("tool calls", () => {
         const { model, calls } = scripted([
             [
                 { type: "call", name: "Read", input: { file_path: path.join(root, "a.txt") } },
-                { type: "call", name: "Write", input: { file_path: path.join(root, "c.txt"), content: "CCC" } },
+                {
+                    type: "call",
+                    name: "Write",
+                    input: { file_path: path.join(root, "c.txt"), content: "CCC" }
+                },
                 { type: "call", name: "Read", input: { file_path: path.join(root, "b.txt") } },
                 { type: "call", name: "Glob", input: { pattern: "*.txt" } }
             ],
             [{ type: "text", text: "ok" }]
         ]);
         await session(model).turn("go", signal());
-        const second = calls[1]!.prompt as { role: string; content: { type: string; output?: { value: string } }[] }[];
-        const results = second.find((message) => message.role === "tool")!.content.map((part) => part.output?.value ?? "");
+        const second = calls[1]!.prompt as {
+            role: string;
+            content: { type: string; output?: { value: string } }[];
+        }[];
+        const results = second
+            .find((message) => message.role === "tool")!
+            .content.map((part) => part.output?.value ?? "");
         expect(results[0]).toContain("AAA");
         expect(results[1]).toContain("Created");
         expect(results[2]).toContain("BBB");
@@ -135,10 +164,17 @@ describe("subagents", () => {
         const answer = (parts: Part[]) => ({
             content: parts.map((part, index) =>
                 part.type === "call"
-                    ? { type: "tool-call" as const, toolCallId: `p-${parentCalls}-${index}`, toolName: part.name, input: JSON.stringify(part.input) }
+                    ? {
+                          type: "tool-call" as const,
+                          toolCallId: `p-${parentCalls}-${index}`,
+                          toolName: part.name,
+                          input: JSON.stringify(part.input)
+                      }
                     : { type: "text" as const, text: (part as { text: string }).text }
             ),
-            finishReason: parts.some((part) => part.type === "call") ? { unified: "tool-calls" as const, raw: "tool_use" } : { unified: "stop" as const, raw: "stop" },
+            finishReason: parts.some((part) => part.type === "call")
+                ? { unified: "tool-calls" as const, raw: "tool_use" }
+                : { unified: "stop" as const, raw: "stop" },
             usage: USAGE,
             warnings: []
         });
@@ -151,7 +187,17 @@ describe("subagents", () => {
                 }
                 parentCalls += 1;
                 return parentCalls === 1
-                    ? answer([{ type: "call", name: "Agent", input: { description: "slow job", prompt: "work", run_in_background: true } }])
+                    ? answer([
+                          {
+                              type: "call",
+                              name: "Agent",
+                              input: {
+                                  description: "slow job",
+                                  prompt: "work",
+                                  run_in_background: true
+                              }
+                          }
+                      ])
                     : answer([{ type: "text", text: "Started it." }]);
             }
         });
@@ -160,7 +206,8 @@ describe("subagents", () => {
         expect(result.text).toBe("Started it.");
         expect(native.backgroundRunning()).toBe(true);
         release();
-        for (let attempt = 0; attempt < 100 && native.backgroundRunning(); attempt++) await new Promise((resolve) => setTimeout(resolve, 20));
+        for (let attempt = 0; attempt < 100 && native.backgroundRunning(); attempt++)
+            await new Promise((resolve) => setTimeout(resolve, 20));
         const note = native.idleNotifications();
         expect(note).toContain('The background agent "slow job"');
         expect(note).toContain("child report");
@@ -173,8 +220,14 @@ describe("subagents", () => {
 describe("what is sent to the model", () => {
     it("keeps this turn's reasoning between tool calls and drops the earlier turns'", async () => {
         const { model, calls } = scripted([
-            [{ type: "reasoning", text: "FIRST-THOUGHT" }, { type: "text", text: "one" }],
-            [{ type: "reasoning", text: "SECOND-THOUGHT" }, { type: "call", name: "Glob", input: { pattern: "*" } }],
+            [
+                { type: "reasoning", text: "FIRST-THOUGHT" },
+                { type: "text", text: "one" }
+            ],
+            [
+                { type: "reasoning", text: "SECOND-THOUGHT" },
+                { type: "call", name: "Glob", input: { pattern: "*" } }
+            ],
             [{ type: "text", text: "two" }]
         ]);
         const native = session(model);
@@ -190,8 +243,13 @@ describe("what is sent to the model", () => {
         const native = session(model, { wire: "anthropic", effort: "high" });
         await native.turn("hello", signal());
         const prompt = calls[0]!.prompt as { role: string; providerOptions?: unknown }[];
-        expect(prompt[0]).toMatchObject({ role: "system", providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } } });
-        expect(prompt.at(-1)!.providerOptions).toEqual({ anthropic: { cacheControl: { type: "ephemeral" } } });
+        expect(prompt[0]).toMatchObject({
+            role: "system",
+            providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } }
+        });
+        expect(prompt.at(-1)!.providerOptions).toEqual({
+            anthropic: { cacheControl: { type: "ephemeral" } }
+        });
         expect(calls[0]!.providerOptions).toEqual({ anthropic: { effort: "high" } });
         native.setEffort("low");
         await native.turn("again", signal());
@@ -200,7 +258,10 @@ describe("what is sent to the model", () => {
 
     it("on the OpenAI-compatible wire sends no cache markers and the effort as reasoning_effort", async () => {
         const { model, calls } = scripted([[{ type: "text", text: "ok" }]]);
-        await session(model, { wire: "openai-compatible", effort: "medium" }).turn("hello", signal());
+        await session(model, { wire: "openai-compatible", effort: "medium" }).turn(
+            "hello",
+            signal()
+        );
         expect(promptText(calls[0]!.prompt)).not.toContain("cacheControl");
         expect(calls[0]!.providerOptions).toEqual({ polaris: { reasoningEffort: "medium" } });
     });
@@ -221,7 +282,11 @@ describe("what is sent to the model", () => {
     });
 
     it("compacts by tokens once a known window is mostly full", async () => {
-        const { model, calls } = scripted([[{ type: "text", text: "one" }], [{ type: "text", text: "SUMMARY" }], [{ type: "text", text: "two" }]]);
+        const { model, calls } = scripted([
+            [{ type: "text", text: "one" }],
+            [{ type: "text", text: "SUMMARY" }],
+            [{ type: "text", text: "two" }]
+        ]);
         const native = session(model, { contextWindow: 110 });
         await native.turn("first", signal());
         await native.turn("second", signal());
@@ -230,7 +295,11 @@ describe("what is sent to the model", () => {
 
     it("learns the window from the answer, so a routed model is compacted in time too", async () => {
         const { model, calls } = scripted(
-            [[{ type: "text", text: "one" }], [{ type: "text", text: "side" }], [{ type: "text", text: "SUMMARY" }]],
+            [
+                [{ type: "text", text: "one" }],
+                [{ type: "text", text: "side" }],
+                [{ type: "text", text: "SUMMARY" }]
+            ],
             { "x-context-window": "110" }
         );
         const native = session(model, { contextWindow: null });
@@ -249,13 +318,21 @@ describe("checkpoints", () => {
         const { model } = scripted([
             [{ type: "call", name: "Read", input: { file_path: target } }],
             [{ type: "call", name: "Write", input: { file_path: target, content: "changed" } }],
-            [{ type: "call", name: "Write", input: { file_path: path.join(root, "new.md"), content: "made" } }],
+            [
+                {
+                    type: "call",
+                    name: "Write",
+                    input: { file_path: path.join(root, "new.md"), content: "made" }
+                }
+            ],
             [{ type: "text", text: "done" }]
         ]);
         const native = session(model);
         await native.turn("change the notes", signal());
         expect(await fs.readFile(target, "utf8")).toBe("changed");
-        expect(native.rewindPoints()).toEqual([expect.objectContaining({ index: 0, prompt: "change the notes", files: 2 })]);
+        expect(native.rewindPoints()).toEqual([
+            expect.objectContaining({ index: 0, prompt: "change the notes", files: 2 })
+        ]);
         const result = await native.rewind(0, { code: true, conversation: true });
         expect(result.restored.sort()).toEqual([path.join(root, "new.md"), target].sort());
         expect(await fs.readFile(target, "utf8")).toBe("original");
@@ -273,12 +350,18 @@ function host(native: NativeSession, extra: Partial<CommandHost> = {}): CommandH
         conversationId: "conv-1",
         transcriptPath: path.join(root, ".t.jsonl"),
         memory: [],
-        skills: [{ name: "pdf", description: "Read PDFs", dir: root, file: path.join(root, "SKILL.md") }],
+        skills: [
+            { name: "pdf", description: "Read PDFs", dir: root, file: path.join(root, "SKILL.md") }
+        ],
         commands: [],
-        outputStyles: [{ name: "default", description: "Default", prompt: "" }, { name: "explanatory", description: "Explains", prompt: "EXPLAIN-STYLE" }],
+        outputStyles: [
+            { name: "default", description: "Default", prompt: "" },
+            { name: "explanatory", description: "Explains", prompt: "EXPLAIN-STYLE" }
+        ],
         mcpServers: [{ name: "github", tools: 12 }],
         hooks: () => "No hooks are set for this session.",
-        setModel: (id) => (id === "bad" ? "that is not a model id" : (native.setModel(native as never, id), null)),
+        setModel: (id) =>
+            id === "bad" ? "that is not a model id" : (native.setModel(native as never, id), null),
         setOutputStyle: (style) => native.setOutputStyle(style),
         outputStyle: () => "default",
         conversations: async () => [{ id: "old-1", at: 0, first: "fix the bug" }],
@@ -320,7 +403,9 @@ describe("slash commands the agent answers itself", () => {
         const native = session(model, { mode: "default" });
         await runCommand("/effort xhigh", host(native), signal());
         expect(native.currentEffort).toBe("xhigh");
-        expect(((await runCommand("/effort turbo", host(native), signal())) as { text: string }).text).toContain("not an effort level");
+        expect(
+            ((await runCommand("/effort turbo", host(native), signal())) as { text: string }).text
+        ).toContain("not an effort level");
         await runCommand("/config mode=acceptEdits", host(native), signal());
         expect(native.state.mode).toBe("acceptEdits");
         await runCommand("/output-style explanatory", host(native), signal());
@@ -345,7 +430,10 @@ describe("slash commands the agent answers itself", () => {
         const native = session(model);
         await native.turn("remember 42", signal());
         const before = native.history().length;
-        expect(await runCommand("/btw what number?", host(native), signal())).toEqual({ kind: "done", text: "SIDE ANSWER" });
+        expect(await runCommand("/btw what number?", host(native), signal())).toEqual({
+            kind: "done",
+            text: "SIDE ANSWER"
+        });
         expect(promptText(calls[1]!.prompt)).toContain("remember 42");
         expect(native.history()).toHaveLength(before);
         await runCommand("/compact keep the number", host(native), signal());
@@ -358,13 +446,27 @@ describe("slash commands the agent answers itself", () => {
         const { model } = scripted([[{ type: "text", text: "ok" }]]);
         const native = session(model);
         await native.turn("hello there", signal());
-        expect(((await runCommand("/init", host(native), signal())) as { text: string }).text).toContain("AGENTS.md");
-        expect(((await runCommand("/review 123", host(native), signal())) as { text: string }).text).toContain("Review this: 123");
-        expect(((await runCommand("/pdf report.pdf", host(native), signal())) as { text: string }).text).toContain('Load the skill "pdf"');
+        expect(
+            ((await runCommand("/init", host(native), signal())) as { text: string }).text
+        ).toContain("AGENTS.md");
+        expect(
+            ((await runCommand("/review 123", host(native), signal())) as { text: string }).text
+        ).toContain("Review this: 123");
+        expect(
+            ((await runCommand("/pdf report.pdf", host(native), signal())) as { text: string }).text
+        ).toContain('Load the skill "pdf"');
         await runCommand("/export out.txt", host(native), signal());
         expect(await fs.readFile(path.join(root, "out.txt"), "utf8")).toContain("> hello there");
-        expect(((await runCommand("/export out.txt", host(native), signal())) as { text: string }).text).toContain("already exists");
-        expect(((await runCommand("/export ../../escape.txt", host(native), signal())) as { text: string }).text).toContain("outside the folders");
+        expect(
+            ((await runCommand("/export out.txt", host(native), signal())) as { text: string }).text
+        ).toContain("already exists");
+        expect(
+            (
+                (await runCommand("/export ../../escape.txt", host(native), signal())) as {
+                    text: string;
+                }
+            ).text
+        ).toContain("outside the folders");
         expect(conversationText(native.history())).toContain("ok");
         expect(await runCommand("/exit", host(native), signal())).toEqual({ kind: "exit" });
     });
@@ -377,11 +479,17 @@ describe("slash commands the agent answers itself", () => {
         ]);
         const native = session(model);
         await native.turn("make f", signal());
-        expect(((await runCommand("/rewind", host(native), signal())) as { text: string }).text).toContain("1. ");
-        const back = (await runCommand("/rewind 1 code", host(native), signal())) as { text: string };
+        expect(
+            ((await runCommand("/rewind", host(native), signal())) as { text: string }).text
+        ).toContain("1. ");
+        const back = (await runCommand("/rewind 1 code", host(native), signal())) as {
+            text: string;
+        };
         expect(back.text).toContain(`Restored: ${target}`);
         await expect(fs.stat(target)).rejects.toThrow();
         expect(native.history().length).toBeGreaterThan(0);
-        expect(((await runCommand("/rewind 9", host(native), signal())) as { text: string }).text).toContain("no checkpoint 9");
+        expect(
+            ((await runCommand("/rewind 9", host(native), signal())) as { text: string }).text
+        ).toContain("no checkpoint 9");
     });
 });

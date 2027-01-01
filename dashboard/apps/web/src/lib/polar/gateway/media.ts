@@ -63,7 +63,9 @@ export function catalogMatches<T extends { provider: string; model: string }>(
         const same = usable.filter((entry) => entry.provider === retired[1]);
         return same.length > 0 ? same : usable;
     }
-    const exact = usable.filter((entry) => `${entry.provider}/${entry.model}` === id || entry.model === id);
+    const exact = usable.filter(
+        (entry) => `${entry.provider}/${entry.model}` === id || entry.model === id
+    );
     if (exact.length > 0) return exact;
     // A `provider/model` the catalog does not list, on a provider it does.
     const slash = id.indexOf("/");
@@ -78,7 +80,10 @@ export function catalogMatches<T extends { provider: string; model: string }>(
 const XAI_BASE = "https://api.x.ai/v1";
 
 /** The AI SDK image model for an entry on one key, or null. */
-export function imageModelFor(entry: ImageCatalogEntry, credential: ChatCredential): ImageModel | null {
+export function imageModelFor(
+    entry: ImageCatalogEntry,
+    credential: ChatCredential
+): ImageModel | null {
     const apiKey = credential.secret;
     switch (entry.provider) {
         case "openai":
@@ -88,13 +93,17 @@ export function imageModelFor(entry: ImageCatalogEntry, credential: ChatCredenti
         case "fal":
             return createFal({ apiKey }).image(entry.model);
         case "xai":
-            return createOpenAICompatible({ name: "xai", baseURL: XAI_BASE, apiKey }).imageModel(entry.model);
+            return createOpenAICompatible({ name: "xai", baseURL: XAI_BASE, apiKey }).imageModel(
+                entry.model
+            );
         default: {
             const endpoint = PROVIDER_ENDPOINTS[entry.provider];
             if (endpoint?.api !== "openai") return null;
-            return createOpenAICompatible({ name: entry.provider, baseURL: endpoint.baseUrl, apiKey }).imageModel(
-                entry.model
-            );
+            return createOpenAICompatible({
+                name: entry.provider,
+                baseURL: endpoint.baseUrl,
+                apiKey
+            }).imageModel(entry.model);
         }
     }
 }
@@ -147,15 +156,21 @@ export function speechOrder(
     const usable = VOICE_PROVIDERS.filter((provider) => held.has(provider.slug));
     const id = asked?.trim() ?? "";
     if (OPENAI_SPEECH_IDS.has(id)) {
-        return usable.filter((provider) => provider.slug === "openai").map((provider) => ({ provider, model: id }));
+        return usable
+            .filter((provider) => provider.slug === "openai")
+            .map((provider) => ({ provider, model: id }));
     }
     if (id.startsWith("eleven_")) {
-        return usable.filter((provider) => provider.slug === "elevenlabs").map((provider) => ({ provider, model: id }));
+        return usable
+            .filter((provider) => provider.slug === "elevenlabs")
+            .map((provider) => ({ provider, model: id }));
     }
     const slash = id.indexOf("/");
     if (slash > 0) {
         const slug = id.slice(0, slash);
-        return usable.filter((provider) => provider.slug === slug).map((provider) => ({ provider, model: id.slice(slash + 1) }));
+        return usable
+            .filter((provider) => provider.slug === slug)
+            .map((provider) => ({ provider, model: id.slice(slash + 1) }));
     }
     return usable.map((provider) => ({ provider, model: null }));
 }
@@ -173,7 +188,10 @@ export interface ResolvedSpeech extends ResolvedMedia<SpeechModel> {
 }
 
 /** The voice a request asked for on this provider, or the provider's own. Pure. */
-export function voiceFor(provider: Pick<VoiceProvider, "slug" | "voice">, asked: string | null | undefined): string {
+export function voiceFor(
+    provider: Pick<VoiceProvider, "slug" | "voice">,
+    asked: string | null | undefined
+): string {
     const voice = asked?.trim();
     if (!voice) return provider.voice;
     if (provider.slug === "openai") return OPENAI_VOICES.has(voice) ? voice : provider.voice;

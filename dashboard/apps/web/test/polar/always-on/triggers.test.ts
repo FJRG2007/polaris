@@ -40,7 +40,10 @@ vi.mock("@polaris/db", () => ({
 import { wakeAgentsForEvent } from "@/lib/polar/always-on/triggers";
 
 const agents = (count: number, owner: (index: number) => string): Agent[] =>
-    Array.from({ length: count }, (_, index) => ({ id: String(index).padStart(6, "0"), ownerId: owner(index) }));
+    Array.from({ length: count }, (_, index) => ({
+        id: String(index).padStart(6, "0"),
+        ownerId: owner(index)
+    }));
 
 beforeEach(() => {
     vi.clearAllMocks();
@@ -50,7 +53,13 @@ beforeEach(() => {
 describe("an event agents listen for", () => {
     it("wakes every one of them, past a page", async () => {
         state.agents = agents(1050, (index) => `owner-${index}`);
-        expect(await wakeAgentsForEvent("mail.received", {}, { key: "1", mayReceive: async () => true })).toBe(1050);
+        expect(
+            await wakeAgentsForEvent(
+                "mail.received",
+                {},
+                { key: "1", mayReceive: async () => true }
+            )
+        ).toBe(1050);
         expect(new Set(state.wake.mock.calls.map(([each]) => each.agentId)).size).toBe(1050);
         expect(Math.max(...state.reads)).toBeLessThan(1050);
         expect(state.kick).toHaveBeenCalledOnce();

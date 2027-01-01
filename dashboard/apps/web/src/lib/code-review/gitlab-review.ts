@@ -21,7 +21,11 @@ import { Prisma, prisma } from "@polaris/db";
 import { publicAppUrl } from "@/lib/domain-service";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { ownReviewDefaults } from "@/lib/agents/agent-defaults-service";
-import { reportGitlabStatus, runGitlabReview, STALE_MESSAGE } from "@/lib/code-review/gitlab-review-run";
+import {
+    reportGitlabStatus,
+    runGitlabReview,
+    STALE_MESSAGE
+} from "@/lib/code-review/gitlab-review-run";
 import {
     addGitlabHook,
     gitlabCompare,
@@ -355,7 +359,10 @@ const STATUS_RETRY_MS = 24 * 60 * 60_000;
 /** Interrupted reviews closed in one pass. */
 const STALE_TAKE = 50;
 
-const staleBefore = (now: number) => ({ state: "running", createdAt: { lt: new Date(now - GITLAB_STALE_MS) } });
+const staleBefore = (now: number) => ({
+    state: "running",
+    createdAt: { lt: new Date(now - GITLAB_STALE_MS) }
+});
 
 /** Close interrupted reviews and say so on their commits. A commit GitLab would
  *  not take the status for is left for the next pass, for a day. */
@@ -412,7 +419,8 @@ export async function sweepStaleGitlabReviews(now = Date.now()): Promise<void> {
     const tokens = new Map<string, string | null>();
     for (const run of stale) {
         const { ownerId, projectId } = run.repo;
-        if (!tokens.has(ownerId)) tokens.set(ownerId, await gitlabTokenForUser(ownerId).catch(() => null));
+        if (!tokens.has(ownerId))
+            tokens.set(ownerId, await gitlabTokenForUser(ownerId).catch(() => null));
         await closeRuns([run], tokens.get(ownerId) ?? null, projectId, now);
     }
 }

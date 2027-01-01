@@ -43,10 +43,19 @@ export function BrowserPane({
         let retry: number | undefined;
         const connect = async () => {
             try {
-                const response = await fetch(endpoint, { signal: controller.signal, cache: "no-store" });
+                const response = await fetch(endpoint, {
+                    signal: controller.signal,
+                    cache: "no-store"
+                });
                 if (!response.ok || !response.body) {
-                    const body = (await response.json().catch(() => ({}))) as { error?: string; failure?: string };
-                    setProblem({ message: body.error ?? t("code.browser.failed"), failure: body.failure ?? "" });
+                    const body = (await response.json().catch(() => ({}))) as {
+                        error?: string;
+                        failure?: string;
+                    };
+                    setProblem({
+                        message: body.error ?? t("code.browser.failed"),
+                        failure: body.failure ?? ""
+                    });
                     if (response.status === 401 || body.failure === "gone") return;
                 } else {
                     setProblem(null);
@@ -108,20 +117,32 @@ export function BrowserPane({
         const box = canvas.current?.getBoundingClientRect();
         if (!box || box.width === 0 || box.height === 0) return null;
         const clamp = (value: number) => Math.min(1, Math.max(0, value));
-        return { x: clamp((event.clientX - box.left) / box.width), y: clamp((event.clientY - box.top) / box.height) };
+        return {
+            x: clamp((event.clientX - box.left) / box.width),
+            y: clamp((event.clientY - box.top) / box.height)
+        };
     };
-    const buttonOf = (button: number) => (button === 1 ? "middle" : button === 2 ? "right" : "left");
+    const buttonOf = (button: number) =>
+        button === 1 ? "middle" : button === 2 ? "right" : "left";
     const lastMove = useRef(0);
     const driving = state?.agentDriving ?? false;
     const usable = state?.status === "ready" && !driving;
 
-    if (!live) return <ui.EmptyState icon={<MousePointer2 className="size-5" />} title={t("code.browser.ended")} />;
+    if (!live)
+        return (
+            <ui.EmptyState
+                icon={<MousePointer2 className="size-5" />}
+                title={t("code.browser.ended")}
+            />
+        );
     if (problem && !state) {
         return (
             <ui.EmptyState
                 icon={<MousePointer2 className="size-5" />}
                 title={problem.message}
-                description={problem.failure === "closed" ? t("code.browser.closedHint") : undefined}
+                description={
+                    problem.failure === "closed" ? t("code.browser.closedHint") : undefined
+                }
             />
         );
     }
@@ -144,16 +165,34 @@ export function BrowserPane({
                     void send({ kind: "navigate", action: "open", url: address });
                 }}
             >
-                <ui.Button type="button" size="icon" variant="ghost" disabled={!usable} aria-label={t("code.browser.back")}
-                    onClick={() => void send({ kind: "navigate", action: "back" })}>
+                <ui.Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    disabled={!usable}
+                    aria-label={t("code.browser.back")}
+                    onClick={() => void send({ kind: "navigate", action: "back" })}
+                >
                     <ArrowLeft className="size-4 shrink-0" />
                 </ui.Button>
-                <ui.Button type="button" size="icon" variant="ghost" disabled={!usable} aria-label={t("code.browser.forward")}
-                    onClick={() => void send({ kind: "navigate", action: "forward" })}>
+                <ui.Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    disabled={!usable}
+                    aria-label={t("code.browser.forward")}
+                    onClick={() => void send({ kind: "navigate", action: "forward" })}
+                >
                     <ArrowRight className="size-4 shrink-0" />
                 </ui.Button>
-                <ui.Button type="button" size="icon" variant="ghost" disabled={!usable} aria-label={t("code.browser.reload")}
-                    onClick={() => void send({ kind: "navigate", action: "reload" })}>
+                <ui.Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    disabled={!usable}
+                    aria-label={t("code.browser.reload")}
+                    onClick={() => void send({ kind: "navigate", action: "reload" })}
+                >
                     <RotateCw className="size-4 shrink-0" />
                 </ui.Button>
                 <ui.Input
@@ -201,11 +240,23 @@ export function BrowserPane({
                     onPointerDown={(event) => {
                         event.currentTarget.focus();
                         const at = point(event);
-                        if (usable && at) void send({ kind: "pointer", phase: "down", button: buttonOf(event.button), ...at });
+                        if (usable && at)
+                            void send({
+                                kind: "pointer",
+                                phase: "down",
+                                button: buttonOf(event.button),
+                                ...at
+                            });
                     }}
                     onPointerUp={(event) => {
                         const at = point(event);
-                        if (usable && at) void send({ kind: "pointer", phase: "up", button: buttonOf(event.button), ...at });
+                        if (usable && at)
+                            void send({
+                                kind: "pointer",
+                                phase: "up",
+                                button: buttonOf(event.button),
+                                ...at
+                            });
                     }}
                     onPointerMove={(event) => {
                         // Hover only matters a few times a second; each one is a request.
@@ -213,11 +264,18 @@ export function BrowserPane({
                         if (!usable || now - lastMove.current < 100) return;
                         lastMove.current = now;
                         const at = point(event);
-                        if (at) void send({ kind: "pointer", phase: "move", button: "left", ...at });
+                        if (at)
+                            void send({ kind: "pointer", phase: "move", button: "left", ...at });
                     }}
                     onWheel={(event) => {
                         const at = point(event);
-                        if (usable && at) void send({ kind: "wheel", deltaX: event.deltaX, deltaY: event.deltaY, ...at });
+                        if (usable && at)
+                            void send({
+                                kind: "wheel",
+                                deltaX: event.deltaX,
+                                deltaY: event.deltaY,
+                                ...at
+                            });
                     }}
                     onKeyDown={(event) => {
                         if (!usable) return;
@@ -228,19 +286,35 @@ export function BrowserPane({
                             ...(event.altKey ? ["alt" as const] : []),
                             ...(event.metaKey ? ["meta" as const] : [])
                         ];
-                        void send({ kind: "key", phase: "down", key: event.key, code: event.code, modifiers });
+                        void send({
+                            kind: "key",
+                            phase: "down",
+                            key: event.key,
+                            code: event.code,
+                            modifiers
+                        });
                     }}
                     onKeyUp={(event) => {
                         if (!usable) return;
                         event.preventDefault();
-                        void send({ kind: "key", phase: "up", key: event.key, code: event.code, modifiers: [] });
+                        void send({
+                            kind: "key",
+                            phase: "up",
+                            key: event.key,
+                            code: event.code,
+                            modifiers: []
+                        });
                     }}
                 />
                 {!painted ? (
                     <div className="absolute inset-0 flex items-center justify-center p-4">
                         <ui.EmptyState
                             icon={<MousePointer2 className="size-5" />}
-                            title={state.status === "installing" ? t("code.browser.installing") : t("code.browser.idle")}
+                            title={
+                                state.status === "installing"
+                                    ? t("code.browser.installing")
+                                    : t("code.browser.idle")
+                            }
                             description={t("code.browser.idleHint")}
                         />
                     </div>

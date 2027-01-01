@@ -23,7 +23,11 @@ export type ScopeInput = z.infer<typeof scopeSchema>;
 export class RulesAccessError extends Error {}
 
 /** The list asked for, or a refusal. */
-export async function rulesScope(user: SessionUser, input: unknown, write: boolean): Promise<Scope> {
+export async function rulesScope(
+    user: SessionUser,
+    input: unknown,
+    write: boolean
+): Promise<Scope> {
     const parsed = scopeSchema.safeParse(input);
     if (!parsed.success || !(await polarAccessFor(user.id)).use) throw new RulesAccessError();
     if (write && user.viewingAs) throw new RulesAccessError();
@@ -49,10 +53,20 @@ export interface ScopeChoice {
 /** The lists this person may open, their own first. */
 export async function scopeChoices(user: SessionUser): Promise<ScopeChoice[]> {
     const [memberships, owned] = await Promise.all([
-        prisma.organizationMember.findMany({ where: { userId: user.id }, select: { orgId: true }, take: 50 }),
-        prisma.organization.findMany({ where: { ownerId: user.id }, select: { id: true }, take: 50 })
+        prisma.organizationMember.findMany({
+            where: { userId: user.id },
+            select: { orgId: true },
+            take: 50
+        }),
+        prisma.organization.findMany({
+            where: { ownerId: user.id },
+            select: { id: true },
+            take: 50
+        })
     ]);
-    const ids = [...new Set([...memberships.map((row) => row.orgId), ...owned.map((row) => row.id)])];
+    const ids = [
+        ...new Set([...memberships.map((row) => row.orgId), ...owned.map((row) => row.id)])
+    ];
     const managed: ScopeChoice[] = [];
     for (const id of ids) {
         const allowed = await requireOrgPermission(user, id, "polar.manage").then(

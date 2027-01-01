@@ -9,7 +9,11 @@ import { vi } from "vitest";
 vi.mock("@/lib/polar/rules/store", async (actual) => ({
     ...(await actual<Record<string, unknown>>()),
     activeRules: async () => [],
-    subjectOfCall: async (userId: string | null, apiKeyId: string | null, agentId: string | null) => ({
+    subjectOfCall: async (
+        userId: string | null,
+        apiKeyId: string | null,
+        agentId: string | null
+    ) => ({
         userId,
         apiKeyId,
         agentId,

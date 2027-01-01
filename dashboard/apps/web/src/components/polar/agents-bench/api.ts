@@ -23,7 +23,9 @@ export async function request<T = unknown>(
     try {
         const response = await fetch(url, {
             method,
-            ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+            ...(body === undefined
+                ? {}
+                : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
         });
         const json = (await response.json().catch(() => null)) as (T & { error?: string }) | null;
         if (!response.ok) return { data: null, error: json?.error ?? "failed" };

@@ -50,7 +50,9 @@ export function pathspecs(where: string): string[] {
         return [`:(glob${out ? ",exclude" : ""})${anywhere}`];
     });
     // Only things to leave out leaves out of nothing.
-    return specs.length > 0 && specs.every((spec) => spec.startsWith(":(glob,exclude)")) ? [".", ...specs] : specs;
+    return specs.length > 0 && specs.every((spec) => spec.startsWith(":(glob,exclude)"))
+        ? [".", ...specs]
+        : specs;
 }
 
 /** Where a match ends: git says only where it starts. A pattern written in a

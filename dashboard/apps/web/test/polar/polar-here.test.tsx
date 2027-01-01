@@ -79,14 +79,19 @@ describe("Polar on the record a screen shows", () => {
         const field = await screen.findByRole("textbox");
         fireEvent.change(field, { target: { value: "improve it" } });
         fireEvent.click(screen.getByRole("button", { name: "Send" }));
-        await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toHaveProperty("disabled", false));
+        await waitFor(() =>
+            expect(screen.getByRole("button", { name: "Send" })).toHaveProperty("disabled", false)
+        );
         expect(askAbout).not.toHaveBeenCalled();
         expect((field as HTMLTextAreaElement).value).toBe("improve it");
     });
 
     it("has words for every ask, in both languages, naming the record", () => {
         for (const catalog of [english, spanish]) {
-            const asks = catalog.here.asks as Record<string, Record<string, { label: string; draft: string }>>;
+            const asks = catalog.here.asks as Record<
+                string,
+                Record<string, { label: string; draft: string }>
+            >;
             for (const [group, entries] of Object.entries(SCREEN_ASKS))
                 for (const { key } of entries) {
                     expect(asks[group]?.[key]?.label, `${group}.${key}`).toBeTruthy();

@@ -64,7 +64,13 @@ describe("the chats of pruned runs", () => {
         state.archived = ["a", "b", "c"];
         state.written = ["b"];
         state.kept = ["c"];
-        await dropRunThreads([run("a"), run("b"), run("c"), run("unarchived"), run("d", "message")]);
+        await dropRunThreads([
+            run("a"),
+            run("b"),
+            run("c"),
+            run("unarchived"),
+            run("d", "message")
+        ]);
         expect(state.remove.mock.calls).toEqual([["owner", ["a"]]]);
     });
 

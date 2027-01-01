@@ -15,9 +15,16 @@ import { polarCatalogue } from "@/lib/polar/models";
 import { grantRuleAsk } from "@/lib/polar/rules/guard";
 import { ruleInputSchema, type Rule } from "@/lib/polar/rules/schema";
 import { trySchema, tryRules, type TryResult } from "@/lib/polar/rules/try";
-import { rulesScope, scopeChoices, RulesAccessError, type ScopeChoice } from "@/lib/polar/rules/access";
+import {
+    rulesScope,
+    scopeChoices,
+    RulesAccessError,
+    type ScopeChoice
+} from "@/lib/polar/rules/access";
 
-export type RulesResult<T> = { ok: true; value: T } | { ok: false; error: "refused" | "invalid" | "stale" | "full" | "failed" };
+export type RulesResult<T> =
+    | { ok: true; value: T }
+    | { ok: false; error: "refused" | "invalid" | "stale" | "full" | "failed" };
 
 type Refusal = Extract<RulesResult<never>, { ok: false }>["error"];
 const fail = (error: Refusal): { ok: false; error: Refusal } => ({ ok: false, error });
@@ -70,9 +77,17 @@ export async function saveRuleAction(
         const scope = await rulesScope(user, input, true);
         const parsed = ruleInputSchema.parse(rule);
         if (!existing) {
-            return (await store.createRule(scope, parsed, user)) === "full" ? fail("full") : done(null);
+            return (await store.createRule(scope, parsed, user)) === "full"
+                ? fail("full")
+                : done(null);
         }
-        const saved = await store.updateRule(scope, id.parse(existing.id), z.number().int().parse(existing.version), parsed, user);
+        const saved = await store.updateRule(
+            scope,
+            id.parse(existing.id),
+            z.number().int().parse(existing.version),
+            parsed,
+            user
+        );
         return saved === "ok" ? done(null) : fail("stale");
     });
 }
@@ -85,7 +100,10 @@ export async function deleteRuleAction(input: unknown, ruleId: string): Promise<
     });
 }
 
-export async function reorderRulesAction(input: unknown, ids: string[]): Promise<RulesResult<null>> {
+export async function reorderRulesAction(
+    input: unknown,
+    ids: string[]
+): Promise<RulesResult<null>> {
     return guarded(async () => {
         const scope = await rulesScope(await requireUser(), input, true);
         await store.reorderRules(scope, z.array(id).max(1000).parse(ids));
@@ -93,18 +111,30 @@ export async function reorderRulesAction(input: unknown, ids: string[]): Promise
     });
 }
 
-export async function ruleVersionsAction(input: unknown, ruleId: string): Promise<RulesResult<store.VersionView[]>> {
+export async function ruleVersionsAction(
+    input: unknown,
+    ruleId: string
+): Promise<RulesResult<store.VersionView[]>> {
     return guarded(async () => {
         const scope = await rulesScope(await requireUser(), input, false);
         return done(await store.ruleVersions(scope, id.parse(ruleId)));
     });
 }
 
-export async function restoreRuleAction(input: unknown, ruleId: string, version: number): Promise<RulesResult<null>> {
+export async function restoreRuleAction(
+    input: unknown,
+    ruleId: string,
+    version: number
+): Promise<RulesResult<null>> {
     return guarded(async () => {
         const user = await requireUser();
         const scope = await rulesScope(user, input, true);
-        const restored = await store.restoreVersion(scope, id.parse(ruleId), z.number().int().min(1).parse(version), user);
+        const restored = await store.restoreVersion(
+            scope,
+            id.parse(ruleId),
+            z.number().int().min(1).parse(version),
+            user
+        );
         return restored ? done(null) : fail("stale");
     });
 }
@@ -141,7 +171,16 @@ export async function tryRulesAction(
             : null;
         // The rule being written is tried alone, before it is saved.
         const rules: Rule[] = editing
-            ? [{ ...editing.rule, id: editing.id, level: scope.level, ownerId: scope.ownerId, position: 1, version: 1 }]
+            ? [
+                  {
+                      ...editing.rule,
+                      id: editing.id,
+                      level: scope.level,
+                      ownerId: scope.ownerId,
+                      position: 1,
+                      version: 1
+                  }
+              ]
             : stored;
         const subject = {
             userId: scope.level === "user" ? scope.ownerId : null,
@@ -169,7 +208,10 @@ export interface RuleSubjects {
 const MOST = 200;
 
 /** What a rule of this list can name. */
-export async function ruleSubjectsAction(input: unknown, search: string): Promise<RulesResult<RuleSubjects>> {
+export async function ruleSubjectsAction(
+    input: unknown,
+    search: string
+): Promise<RulesResult<RuleSubjects>> {
     return guarded(async () => {
         const user = await requireUser();
         const scope = await rulesScope(user, input, false);
@@ -191,7 +233,12 @@ export async function ruleSubjectsAction(input: unknown, search: string): Promis
                       where: {
                           ...named,
                           ...(org
-                              ? { OR: [{ orgMemberships: { some: { orgId: org } } }, { ownedOrgs: { some: { id: org } } }] }
+                              ? {
+                                    OR: [
+                                        { orgMemberships: { some: { orgId: org } } },
+                                        { ownedOrgs: { some: { id: org } } }
+                                    ]
+                                }
                               : {})
                       },
                       select: { id: true, name: true },
@@ -215,7 +262,8 @@ export async function ruleSubjectsAction(input: unknown, search: string): Promis
             }),
             polarCatalogue(user.id, await polarAccessFor(user.id))
         ]);
-        const shape = (rows: Array<{ id: string; name: string }>) => rows.map((row) => ({ id: row.id, label: row.name }));
+        const shape = (rows: Array<{ id: string; name: string }>) =>
+            rows.map((row) => ({ id: row.id, label: row.name }));
         return done({
             teams: shape(teams),
             users: shape(users),
@@ -235,7 +283,13 @@ export async function grantRuleAskAction(ask: string): Promise<RulesResult<null>
     return guarded(async () => {
         const user = await requireUser();
         if (user.viewingAs || !(await polarAccessFor(user.id)).use) return fail("refused");
-        await grantRuleAsk(user.id, z.string().regex(/^[0-9a-f]{64}$/).parse(ask));
+        await grantRuleAsk(
+            user.id,
+            z
+                .string()
+                .regex(/^[0-9a-f]{64}$/)
+                .parse(ask)
+        );
         return done(null);
     });
 }

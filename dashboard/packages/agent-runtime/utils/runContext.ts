@@ -4,10 +4,10 @@ import { apiFetch } from "./apiFetch.ts";
 import type { RepoContext } from "./github.ts";
 
 export interface Mode {
-  id: string;
-  name: string;
-  description: string;
-  prompt: string;
+    id: string;
+    name: string;
+    description: string;
+    prompt: string;
 }
 
 /**
@@ -20,10 +20,10 @@ export interface Mode {
  * means typecheck can't enforce shape equality across both sides.
  */
 export interface LearningsHeading {
-  depth: 1 | 2 | 3 | 4 | 5 | 6;
-  title: string;
-  startLine: number;
-  endLine: number;
+    depth: 1 | 2 | 3 | 4 | 5 | 6;
+    title: string;
+    startLine: number;
+    endLine: number;
 }
 
 /**
@@ -32,66 +32,66 @@ export interface LearningsHeading {
  * driving it. Null when the instance turned it off.
  */
 export interface EnigmaSettings {
-  /** npm version spec, pinned by Polaris so two runs of one repository work to
-   *  the same standards. */
-  version: string;
-  /** The install as one shell script. Absent from a Polaris that predates it. */
-  install?: string;
+    /** npm version spec, pinned by Polaris so two runs of one repository work to
+     *  the same standards. */
+    version: string;
+    /** The install as one shell script. Absent from a Polaris that predates it. */
+    install?: string;
 }
 
 export interface RepoSettings {
-  model: string | null;
-  // reasoning-effort position on [0,1], landed on the running model's own
-  // published ladder at resolve time. see action/effort.ts.
-  effort: number | null;
-  modes: Mode[];
-  setupScript: string | null;
-  postCheckoutScript: string | null;
-  prepushScript: string | null;
-  stopScript: string | null;
-  // Polaris departure. see EnigmaSettings.
-  enigma: EnigmaSettings | null;
-  push: PushPermission;
-  shell: ShellPermission;
-  prApproveEnabled: boolean;
-  // already globally-gated server-side (run-context ANDs the per-repo toggle with
-  // the `isAutonomousMaintenanceEnabled()` kill switch), so the runtime treats it
-  // as the final "may auto-merge" verdict. see autoMergeAfterApprove.
-  autoMergeEnabled: boolean;
-  signedCommits: boolean;
-  repoIntelligence: boolean;
-  // false suppresses the "Working on it..." comment (server-side, before
-  // dispatch) and the live task-list updates. see mcp/comment.ts reportProgress.
-  progressComments: boolean;
-  // false suppresses the `polaris` run-lifecycle check-run (server-side at dispatch,
-  // action-side at run end). see utils/runStatusCheck.ts.
-  statusChecks: boolean;
-  // true posts the `polaris-agent-approval` verdict check. off by default - it is a merge
-  // gate, so it must never turn itself on.
-  approvalCheck: boolean;
-  modeInstructions: Record<string, string>;
-  learnings: string | null;
-  learningsHeadings: LearningsHeading[];
-  envAllowlist: string | null;
-  // org-level cross-repo context (only used on --xrepo runs). xrepoBrief is
-  // operator-authored (never agent-edited); xrepoLearnings is agent-curated
-  // across runs (org-level analogue of `learnings`).
-  xrepoBrief: string | null;
-  xrepoLearnings: string | null;
-  xrepoLearningsHeadings: LearningsHeading[];
-  // a Polaris field: the repositories the operator linked to this one, as the
-  // cross-repo access a run gets when its payload carries none. null keeps the
-  // run single-repo, which is also what an older control plane sends.
-  xrepo: XrepoConfig | null;
-  // a Polaris field: findings are proven against the code before they are
-  // posted. on unless the operator turned it off.
-  verifyFindings: boolean;
-  // Polaris fields: which review this run is and where the last one stopped,
-  // the findings not to raise again, and the ones allowed again although a
-  // thumbs down is still on them. absent from an older control plane.
-  reviewScope?: ReviewScope | null | undefined;
-  dismissedFindings?: string[] | undefined;
-  allowedFindings?: string[] | undefined;
+    model: string | null;
+    // reasoning-effort position on [0,1], landed on the running model's own
+    // published ladder at resolve time. see action/effort.ts.
+    effort: number | null;
+    modes: Mode[];
+    setupScript: string | null;
+    postCheckoutScript: string | null;
+    prepushScript: string | null;
+    stopScript: string | null;
+    // Polaris departure. see EnigmaSettings.
+    enigma: EnigmaSettings | null;
+    push: PushPermission;
+    shell: ShellPermission;
+    prApproveEnabled: boolean;
+    // already globally-gated server-side (run-context ANDs the per-repo toggle with
+    // the `isAutonomousMaintenanceEnabled()` kill switch), so the runtime treats it
+    // as the final "may auto-merge" verdict. see autoMergeAfterApprove.
+    autoMergeEnabled: boolean;
+    signedCommits: boolean;
+    repoIntelligence: boolean;
+    // false suppresses the "Working on it..." comment (server-side, before
+    // dispatch) and the live task-list updates. see mcp/comment.ts reportProgress.
+    progressComments: boolean;
+    // false suppresses the `polaris` run-lifecycle check-run (server-side at dispatch,
+    // action-side at run end). see utils/runStatusCheck.ts.
+    statusChecks: boolean;
+    // true posts the `polaris-agent-approval` verdict check. off by default - it is a merge
+    // gate, so it must never turn itself on.
+    approvalCheck: boolean;
+    modeInstructions: Record<string, string>;
+    learnings: string | null;
+    learningsHeadings: LearningsHeading[];
+    envAllowlist: string | null;
+    // org-level cross-repo context (only used on --xrepo runs). xrepoBrief is
+    // operator-authored (never agent-edited); xrepoLearnings is agent-curated
+    // across runs (org-level analogue of `learnings`).
+    xrepoBrief: string | null;
+    xrepoLearnings: string | null;
+    xrepoLearningsHeadings: LearningsHeading[];
+    // a Polaris field: the repositories the operator linked to this one, as the
+    // cross-repo access a run gets when its payload carries none. null keeps the
+    // run single-repo, which is also what an older control plane sends.
+    xrepo: XrepoConfig | null;
+    // a Polaris field: findings are proven against the code before they are
+    // posted. on unless the operator turned it off.
+    verifyFindings: boolean;
+    // Polaris fields: which review this run is and where the last one stopped,
+    // the findings not to raise again, and the ones allowed again although a
+    // thumbs down is still on them. absent from an older control plane.
+    reviewScope?: ReviewScope | null | undefined;
+    dismissedFindings?: string[] | undefined;
+    allowedFindings?: string[] | undefined;
 }
 
 /**
@@ -112,56 +112,56 @@ export type AccountPlan = "none" | "payg";
 export type CommercialRefusal = "commercial" | "subscription_unpaid";
 
 export interface RunContext {
-  settings: RepoSettings;
-  apiToken: string;
-  oss: boolean;
-  plan: AccountPlan;
-  proxyModel?: string | undefined;
-  dbSecrets?: Record<string, string> | undefined;
-  commercialRefused?: CommercialRefusal | undefined;
-  /**
-   * the server tried and failed to materialize Polaris-stored secrets (or we
-   * never got a usable response at all). distinct from an absent `dbSecrets`,
-   * which legitimately means the user has none stored - without the
-   * distinction a transient failure renders as "you have no API key".
-   */
-  secretsUnavailable?: boolean | undefined;
+    settings: RepoSettings;
+    apiToken: string;
+    oss: boolean;
+    plan: AccountPlan;
+    proxyModel?: string | undefined;
+    dbSecrets?: Record<string, string> | undefined;
+    commercialRefused?: CommercialRefusal | undefined;
+    /**
+     * the server tried and failed to materialize Polaris-stored secrets (or we
+     * never got a usable response at all). distinct from an absent `dbSecrets`,
+     * which legitimately means the user has none stored - without the
+     * distinction a transient failure renders as "you have no API key".
+     */
+    secretsUnavailable?: boolean | undefined;
 }
 
 const defaultSettings: RepoSettings = {
-  model: null,
-  effort: null,
-  modes: [],
-  setupScript: null,
-  postCheckoutScript: null,
-  prepushScript: null,
-  stopScript: null,
-  enigma: null,
-  push: "restricted",
-  shell: "restricted",
-  prApproveEnabled: false,
-  autoMergeEnabled: false,
-  signedCommits: false,
-  repoIntelligence: false,
-  progressComments: true,
-  statusChecks: true,
-  approvalCheck: false,
-  modeInstructions: {},
-  learnings: null,
-  learningsHeadings: [],
-  envAllowlist: null,
-  xrepoBrief: null,
-  xrepoLearnings: null,
-  xrepoLearningsHeadings: [],
-  xrepo: null,
-  verifyFindings: true,
+    model: null,
+    effort: null,
+    modes: [],
+    setupScript: null,
+    postCheckoutScript: null,
+    prepushScript: null,
+    stopScript: null,
+    enigma: null,
+    push: "restricted",
+    shell: "restricted",
+    prApproveEnabled: false,
+    autoMergeEnabled: false,
+    signedCommits: false,
+    repoIntelligence: false,
+    progressComments: true,
+    statusChecks: true,
+    approvalCheck: false,
+    modeInstructions: {},
+    learnings: null,
+    learningsHeadings: [],
+    envAllowlist: null,
+    xrepoBrief: null,
+    xrepoLearnings: null,
+    xrepoLearningsHeadings: [],
+    xrepo: null,
+    verifyFindings: true
 };
 
 const defaultRunContext: RunContext = {
-  settings: defaultSettings,
-  apiToken: "",
-  oss: false,
-  plan: "none",
+    settings: defaultSettings,
+    apiToken: "",
+    oss: false,
+    plan: "none"
 };
 
 /**
@@ -172,8 +172,8 @@ const defaultRunContext: RunContext = {
  * than the missing-key copy it replaces.
  */
 const unknownSecretsRunContext: RunContext = {
-  ...defaultRunContext,
-  secretsUnavailable: true,
+    ...defaultRunContext,
+    secretsUnavailable: true
 };
 
 /**
@@ -182,93 +182,93 @@ const unknownSecretsRunContext: RunContext = {
  * returns defaults if fetch fails
  */
 export async function fetchRunContext(params: {
-  token: string;
-  repoContext: RepoContext;
-  oidcToken?: string | undefined;
+    token: string;
+    repoContext: RepoContext;
+    oidcToken?: string | undefined;
 }): Promise<RunContext> {
-  const timeoutMs = 30000;
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+    const timeoutMs = 30000;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
-  try {
-    const headers: Record<string, string> = {
-      Authorization: `Bearer ${params.token}`,
-    };
-    if (params.oidcToken) {
-      headers["X-GitHub-OIDC-Token"] = params.oidcToken;
+    try {
+        const headers: Record<string, string> = {
+            Authorization: `Bearer ${params.token}`
+        };
+        if (params.oidcToken) {
+            headers["X-GitHub-OIDC-Token"] = params.oidcToken;
+        }
+
+        const response = await apiFetch({
+            path: `/api/repo/${params.repoContext.owner}/${params.repoContext.name}/run-context`,
+            headers,
+            signal: controller.signal
+        });
+
+        clearTimeout(timeoutId);
+
+        // commercial gate refusal (billing model v2): a 402 means the org's Pro
+        // plan is paused/unpaid. Surface it so main.ts stops the run - every
+        // other non-ok still degrades to defaults (transient server blip must not
+        // block runs).
+        if (response.status === 402) {
+            const body: unknown = await response.json().catch(() => null);
+            const reason: CommercialRefusal =
+                typeof body === "object" &&
+                body !== null &&
+                "reason" in body &&
+                body.reason === "subscription_unpaid"
+                    ? "subscription_unpaid"
+                    : "commercial";
+            return { ...defaultRunContext, commercialRefused: reason };
+        }
+
+        if (!response.ok) {
+            // 404 (repo not found / app not installed) and 403 (token rejected) are
+            // definitive; only 5xx leaves the secret state genuinely unknown.
+            return response.status >= 500 ? unknownSecretsRunContext : defaultRunContext;
+        }
+
+        const data = (await response.json()) as {
+            settings: RepoSettings | null;
+            apiToken: string;
+            oss?: boolean;
+            plan?: AccountPlan;
+            proxyModel?: string;
+            dbSecrets?: Record<string, string>;
+            secretsUnavailable?: boolean;
+        } | null;
+
+        if (data === null) {
+            return defaultRunContext;
+        }
+
+        return {
+            settings: {
+                ...defaultSettings,
+                ...data.settings,
+                modes: data.settings?.modes ?? [],
+                setupScript: data.settings?.setupScript ?? null,
+                postCheckoutScript: data.settings?.postCheckoutScript ?? null,
+                prepushScript: data.settings?.prepushScript ?? null,
+                stopScript: data.settings?.stopScript ?? null,
+                enigma: data.settings?.enigma ?? null,
+                learningsHeadings: data.settings?.learningsHeadings ?? [],
+                xrepoBrief: data.settings?.xrepoBrief ?? null,
+                xrepoLearnings: data.settings?.xrepoLearnings ?? null,
+                xrepoLearningsHeadings: data.settings?.xrepoLearningsHeadings ?? [],
+                xrepo: data.settings?.xrepo ?? null
+            },
+            apiToken: data.apiToken,
+            oss: data.oss ?? false,
+            plan: data.plan ?? "none",
+            proxyModel: data.proxyModel,
+            dbSecrets: data.dbSecrets,
+            secretsUnavailable: data.secretsUnavailable
+        };
+    } catch {
+        // network drop, abort at the 30s timeout, or an unparseable body - we never
+        // learned anything about this repo's stored secrets.
+        clearTimeout(timeoutId);
+        return unknownSecretsRunContext;
     }
-
-    const response = await apiFetch({
-      path: `/api/repo/${params.repoContext.owner}/${params.repoContext.name}/run-context`,
-      headers,
-      signal: controller.signal,
-    });
-
-    clearTimeout(timeoutId);
-
-    // commercial gate refusal (billing model v2): a 402 means the org's Pro
-    // plan is paused/unpaid. Surface it so main.ts stops the run - every
-    // other non-ok still degrades to defaults (transient server blip must not
-    // block runs).
-    if (response.status === 402) {
-      const body: unknown = await response.json().catch(() => null);
-      const reason: CommercialRefusal =
-        typeof body === "object" &&
-        body !== null &&
-        "reason" in body &&
-        body.reason === "subscription_unpaid"
-          ? "subscription_unpaid"
-          : "commercial";
-      return { ...defaultRunContext, commercialRefused: reason };
-    }
-
-    if (!response.ok) {
-      // 404 (repo not found / app not installed) and 403 (token rejected) are
-      // definitive; only 5xx leaves the secret state genuinely unknown.
-      return response.status >= 500 ? unknownSecretsRunContext : defaultRunContext;
-    }
-
-    const data = (await response.json()) as {
-      settings: RepoSettings | null;
-      apiToken: string;
-      oss?: boolean;
-      plan?: AccountPlan;
-      proxyModel?: string;
-      dbSecrets?: Record<string, string>;
-      secretsUnavailable?: boolean;
-    } | null;
-
-    if (data === null) {
-      return defaultRunContext;
-    }
-
-    return {
-      settings: {
-        ...defaultSettings,
-        ...data.settings,
-        modes: data.settings?.modes ?? [],
-        setupScript: data.settings?.setupScript ?? null,
-        postCheckoutScript: data.settings?.postCheckoutScript ?? null,
-        prepushScript: data.settings?.prepushScript ?? null,
-        stopScript: data.settings?.stopScript ?? null,
-        enigma: data.settings?.enigma ?? null,
-        learningsHeadings: data.settings?.learningsHeadings ?? [],
-        xrepoBrief: data.settings?.xrepoBrief ?? null,
-        xrepoLearnings: data.settings?.xrepoLearnings ?? null,
-        xrepoLearningsHeadings: data.settings?.xrepoLearningsHeadings ?? [],
-        xrepo: data.settings?.xrepo ?? null,
-      },
-      apiToken: data.apiToken,
-      oss: data.oss ?? false,
-      plan: data.plan ?? "none",
-      proxyModel: data.proxyModel,
-      dbSecrets: data.dbSecrets,
-      secretsUnavailable: data.secretsUnavailable,
-    };
-  } catch {
-    // network drop, abort at the 30s timeout, or an unparseable body - we never
-    // learned anything about this repo's stored secrets.
-    clearTimeout(timeoutId);
-    return unknownSecretsRunContext;
-  }
 }
