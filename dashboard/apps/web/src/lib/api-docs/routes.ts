@@ -979,6 +979,29 @@ export const DOCUMENTED_ROUTES: readonly DocumentedRoute[] = [
         responses: { 200: ok(sdk.promptedSchema, false) }
     },
     {
+        method: "GET",
+        path: "/api/v1/sessions/{id}/permission",
+        file: "api/v1/sessions/[id]/permission/route.ts",
+        tag: "Polar",
+        summary: "Read what a session is waiting on",
+        description: "A tool call to allow, a plan or questions; request is null when nothing waits. Needs agents.read.",
+        changes: false,
+        params: sessionParam,
+        responses: { 200: ok(sdk.sessionPermissionSchema, false) }
+    },
+    {
+        method: "POST",
+        path: "/api/v1/sessions/{id}/permission",
+        file: "api/v1/sessions/[id]/permission/route.ts",
+        tag: "Polar",
+        summary: "Answer what a session is waiting on",
+        description: "Allow, deny or always allow; a question takes its answers. Needs agents.manage.",
+        changes: true,
+        params: sessionParam,
+        body: sdk.answerPermissionBody,
+        responses: { 200: ok(sdk.answeredPermissionSchema, false) }
+    },
+    {
         method: "POST",
         path: "/api/v1/sessions/{id}/abort",
         file: "api/v1/sessions/[id]/abort/route.ts",

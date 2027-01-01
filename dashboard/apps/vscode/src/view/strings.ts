@@ -1,0 +1,63 @@
+/** Every text the sidebar shows, in the editor's language. */
+
+import * as vscode from "vscode";
+
+export function viewStrings() {
+    const t = vscode.l10n.t;
+    return {
+        tabs: t("Views"),
+        chat: t("Chat"),
+        code: t("Code"),
+        signedOut: t("Sign in to your Polaris to chat with Polar and follow its agents."),
+        signIn: t("Sign in"),
+        model: t("Model"),
+        newChat: t("New chat"),
+        empty: t("Ask Polar anything. Add files with @, or right-click code in the editor."),
+        messages: t("Conversation"),
+        placeholder: t("Ask Polar"),
+        send: t("Send"),
+        stop: t("Stop"),
+        retry: t("Try again"),
+        copy: t("Copy"),
+        insert: t("Insert at cursor"),
+        openFile: t("Open as a file"),
+        you: t("You"),
+        polar: "Polar",
+        answering: t("Answering"),
+        addContext: t("Add context"),
+        remove: t("Remove"),
+        suggestions: t("Files"),
+        proposed: t("Proposed changes"),
+        review: t("Review"),
+        accept: t("Accept"),
+        reject: t("Reject"),
+        acceptAll: t("Accept all"),
+        rejectAll: t("Reject all"),
+        accepted: t("Accepted"),
+        rejected: t("Rejected"),
+        refused: t("Not applied"),
+        pending: t("Pending"),
+        needsYou: t("Needs you"),
+        working: t("Working"),
+        done: t("Done"),
+        noSessions: t("No sessions yet."),
+        startPlaceholder: t("What should a new session do on this folder?"),
+        start: t("Start session"),
+        refresh: t("Refresh"),
+        back: t("All sessions"),
+        browse: t("Open in browser"),
+        stopSession: t("Stop session"),
+        sayPlaceholder: t("Send a message to this session"),
+        transcript: t("Transcript"),
+        over: t("This session has ended."),
+        allow: t("Allow"),
+        allowAlways: t("Always allow"),
+        deny: t("Deny"),
+        answer: t("Answer"),
+        asking: t("The agent is waiting for you"),
+        changes: t("Changed files"),
+        noChanges: t("No files changed."),
+        loading: t("Loading")
+    };
+}
+export type ViewStrings = ReturnType<typeof viewStrings>;
