@@ -12,7 +12,7 @@ import { sessionContainerName } from "../session-commands";
 export async function machineStarted(sessionId: string): Promise<void> {
     await machineDb().agentMachine?.updateMany({
         where: { sessionId },
-        data: { pausedAt: null, pausedBy: null, removedAt: null }
+        data: { pausedAt: null, pausedBy: null }
     });
 }
 

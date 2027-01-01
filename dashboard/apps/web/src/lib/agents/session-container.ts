@@ -8,6 +8,7 @@
  * or the name the rest of the runtime finds the container by.
  */
 
+import { savedImageFor } from "./machine/saved-image";
 import { machineStarted } from "./machine/fit";
 import { sessionShape } from "./machine/shape";
 import * as commands from "./session-commands";
@@ -97,14 +98,15 @@ export async function startContainer(
     const name = commands.sessionContainerName(target.id);
     const limits = await sessionShape(target.id);
     const hostId = target.hostId;
+    // One saved on another server is not there to start from.
+    const chosen = await savedImageFor(target.id);
+    const saved = chosen && chosen.hostId === hostId ? chosen : null;
     const up = (open: string[]) => {
         const layout = containerNetworks(target, policy, open);
         // Unsealed with network secrets: the proxy on the session's own
         // networks (or the project's default one), reached by name.
         const proxyNetworks = layout.proxy ?? (injection.length > 0 ? open : null);
-        return (
-        upWithSessionImage(
-            (image, pullPolicy) =>
+        const compose = (image: string, pullPolicy: ComposePullPolicy) =>
                 withContainerPorts(hostId, (ports) =>
                     ports.composeUp({
                         project: name,
@@ -171,12 +173,16 @@ export async function startContainer(
                         volumes: [],
                         networks: layout.project
                     })
-                ),
+                );
+        // A saved machine exists only where it was saved, so it is never pulled.
+        if (saved) return compose(saved.image, "never");
+        return upWithSessionImage(
+            compose,
             (image) => withContainerPorts(hostId, (ports) => ports.pull(image)),
             { machine: commands.SESSION_MACHINE_IMAGE, fallback: commands.SESSION_IMAGE },
             Date.now,
             hostId ?? undefined
-        ));
+        );
     };
     const networks = sessionNetworks(target);
     try {

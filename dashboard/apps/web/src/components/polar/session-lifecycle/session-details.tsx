@@ -10,6 +10,8 @@
  * a notification to see what a session is doing and steer it.
  */
 
+import { MachineConsole } from "@/components/polar/machine/machine-console";
+import { SavedMachines } from "@/components/polar/machine/saved-machines";
 import { MachineSection } from "@/components/polar/machine/machine-section";
 import Link from "next/link";
 import * as ui from "@polaris/ui";
@@ -112,7 +114,14 @@ function SessionDetails({ session, onClose }: { session: SessionView; onClose: (
                     {session.title}
                 </ui.DialogTitle>
 
-                <MachineSection sessionId={session.id} />
+                <MachineSection sessionId={session.id}>
+                    {(can) => (
+                        <>
+                            {can.save ? <SavedMachines sessionId={session.id} /> : null}
+                            <MachineConsole sessionId={session.id} />
+                        </>
+                    )}
+                </MachineSection>
 
                 <Section title={t("sessionLifecycle.tags.label")}>
                     <TagEditor sessionId={session.id} tags={tags} onChange={setTags} />

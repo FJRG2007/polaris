@@ -8,6 +8,14 @@
  * Server-only.
  */
 
+import { machineConsole } from "@/lib/agents/machine/console";
+import { noteStartedFrom, startingFrom } from "@/lib/agents/machine/saved-image";
+import { forkSessionAction } from "@/components/agents/sessions/actions";
+import { rebuildSessionMachine } from "@/lib/agents/session-runtime";
+import { addSessionMessage } from "@/lib/agents/session-service";
+import { polarCodeStartLike } from "@/lib/polar/code";
+import * as saved from "@/lib/agents/machine/saved";
+import { after } from "next/server";
 import { pausedSessionIds } from "@/lib/agents/machine/db";
 import { z } from "zod";
 import { prisma } from "@polaris/db";
@@ -24,7 +32,7 @@ import { machineTarget, pauseMachine, wakeMachine } from "@/lib/agents/machine/p
 export const machineQuerySchema = z.object({
     sessionId: z.string().uuid(),
     /** Only whether it is paused, for the line above the workspace. */
-    only: z.enum(["paused"]).optional()
+    only: z.enum(["paused", "saved", "console"]).optional()
 });
 
 const id = z.string().uuid();
@@ -32,7 +40,16 @@ const id = z.string().uuid();
 export const machineActionSchema = z.discriminatedUnion("action", [
     z.object({ action: z.literal("pause"), sessionId: id }),
     z.object({ action: z.literal("resume"), sessionId: id }),
-    z.object({ action: z.literal("resize"), sessionId: id, size: sizeSchema })
+    z.object({ action: z.literal("resize"), sessionId: id, size: sizeSchema }),
+    z.object({
+        action: z.literal("save"),
+        sessionId: id,
+        name: z.string().trim().min(1).max(saved.SAVED_NAME_MAX)
+    }),
+    z.object({ action: z.literal("restore"), sessionId: id, savedId: id }),
+    z.object({ action: z.literal("forget"), sessionId: id, savedId: id }),
+    z.object({ action: z.literal("start"), sessionId: id, savedId: id }),
+    z.object({ action: z.literal("copy"), sessionId: id, count: z.number().int().min(1).max(5) })
 ]);
 
 export type MachineAction = z.infer<typeof machineActionSchema>;
@@ -49,7 +66,7 @@ async function allowed(user: SessionUser, level: "read" | "manage", sessionId: s
 export async function codeMachineRead(
     user: SessionUser,
     raw: unknown
-): Promise<MachineAnswer | { paused: boolean } | { error: string }> {
+): Promise<MachineAnswer | { paused: boolean } | { saved: saved.SavedMachineView[] } | { console: string } | { error: string }> {
     const t = await getTranslations("polar");
     const parsed = machineQuerySchema.safeParse(raw);
     if (!parsed.success) return { error: t("machine.errors.invalid") };
@@ -57,6 +74,11 @@ export async function codeMachineRead(
     try {
         if (parsed.data.only === "paused")
             return { paused: (await pausedSessionIds([parsed.data.sessionId])).size > 0 };
+        if (parsed.data.only === "console") return { console: await machineConsole(parsed.data.sessionId) };
+        if (parsed.data.only === "saved") {
+            const target = await machineTarget(parsed.data.sessionId);
+            return { saved: await saved.listSaved(user.id, target?.hostId ?? null) };
+        }
         return await machineView(parsed.data.sessionId);
     } catch (error) {
         console.error(`[agent-machine] ${parsed.data.sessionId}: could not be read:`, error);
@@ -64,15 +86,26 @@ export async function codeMachineRead(
     }
 }
 
-export async function codeMachineAction(user: SessionUser, raw: unknown): Promise<{ error?: string }> {
+export async function codeMachineAction(
+    user: SessionUser,
+    raw: unknown
+): Promise<{ error?: string; id?: string }> {
     const t = await getTranslations("polar");
     const parsed = machineActionSchema.safeParse(raw);
     if (!parsed.success) return { error: t("machine.errors.invalid") };
     const input = parsed.data;
     if (!(await allowed(user, "manage", input.sessionId))) return { error: t("machine.errors.notYours") };
+    let made: string | undefined;
     try {
-        const refused = await run(input);
-        if (refused) return { error: t(`machine.errors.${refused}`) };
+        if (input.action === "start") {
+            const started = await startFromSaved(user, input.sessionId, input.savedId);
+            if (started.error || !started.id)
+                return { error: started.error ?? t("machine.errors.failed") };
+            made = started.id;
+        } else {
+            const refused = await run(user, input);
+            if (refused) return { error: t(`machine.errors.${refused}`) };
+        }
     } catch (error) {
         console.error(`[agent-machine] ${input.sessionId}: ${input.action} failed:`, error);
         return { error: t("machine.errors.failed") };
@@ -82,7 +115,22 @@ export async function codeMachineAction(user: SessionUser, raw: unknown): Promis
         action: `agents.machine.${input.action}`,
         metadata: { sessionId: input.sessionId }
     });
-    return {};
+    return made ? { id: made } : {};
+}
+
+/** A new session like this one, on a machine saved earlier. */
+async function startFromSaved(
+    user: SessionUser,
+    sessionId: string,
+    savedId: string
+): Promise<{ id?: string; error?: string }> {
+    const t = await getTranslations("polar");
+    const mine = await saved.listSaved(user.id, null);
+    const chosen = mine.find((entry) => entry.id === savedId && entry.ready);
+    if (!chosen) return { error: t("machine.errors.noSaved") };
+    return startingFrom(savedId, () =>
+        polarCodeStartLike(user, { from: sessionId, title: chosen.name, repository: null })
+    );
 }
 
 type Refusal =
@@ -92,9 +140,82 @@ type Refusal =
     | "background"
     | "terminal"
     | "unsupported"
-    | "gone";
+    | "gone"
+    | "full"
+    | "duplicate"
+    | "noSaved"
+    | "elsewhere"
+    | "noRepo";
 
-async function run(input: MachineAction): Promise<Refusal | null> {
+/** Put this session back to a saved machine, which must be on its server. */
+async function restore(user: SessionUser, sessionId: string, savedId: string): Promise<Refusal | null> {
+    const session = await prisma.agentSession.findUnique({
+        where: { id: sessionId },
+        select: { state: true }
+    });
+    if (session?.state !== "idle") return "running";
+    const target = await machineTarget(sessionId);
+    if (!target) return "gone";
+    const chosen = (await saved.listSaved(user.id, target.hostId)).find(
+        (entry) => entry.id === savedId && entry.ready
+    );
+    if (!chosen) return "noSaved";
+    if (!chosen.sameServer) return "elsewhere";
+    const before = await machineDb().agentMachine.findUnique({ where: { sessionId } });
+    await noteStartedFrom(sessionId, savedId);
+    try {
+        if (!(await rebuildSessionMachine(sessionId))) return "gone";
+    } catch (error) {
+        // Left with no machine otherwise: back to the one it had.
+        await machineDb().agentMachine.updateMany({
+            where: { sessionId },
+            data: { startedFromId: before?.startedFromId ?? null }
+        });
+        await rebuildSessionMachine(sessionId).catch(() => false);
+        throw error;
+    }
+    return null;
+}
+
+/**
+ * Up to five sessions that carry this one on, each on its own branch and on a
+ * copy of its machine. Made after the answer: saving and starting take minutes.
+ */
+async function copy(user: SessionUser, sessionId: string, count: number): Promise<Refusal | null> {
+    const session = await prisma.agentSession.findUnique({
+        where: { id: sessionId },
+        select: { repoId: true }
+    });
+    if (!session?.repoId) return "noRepo";
+    const prepared = await saved.prepareSave(user.id, sessionId, "copy", true);
+    if ("refusal" in prepared) return prepared.refusal;
+    after(async () => {
+        const t = await getTranslations("polar");
+        const say = (text: string) =>
+            addSessionMessage(sessionId, "system", text).catch(() => undefined);
+        if (!(await prepared.run())) return say(t("machine.copies.failed"));
+        for (let made = 0; made < count; made += 1) {
+            const answer = await startingFrom(prepared.id, () =>
+                forkSessionAction(sessionId, undefined, { carry: "restore" })
+            ).catch(() => ({ error: t("machine.errors.failed") }));
+            // Said where it was asked for, or a copy that never came is silence.
+            if (answer.error) await say(t("machine.copies.one", { reason: answer.error }));
+        }
+    });
+    return null;
+}
+
+async function run(user: SessionUser, input: Exclude<MachineAction, { action: "start" }>): Promise<Refusal | null> {
+    if (input.action === "restore") return restore(user, input.sessionId, input.savedId);
+    if (input.action === "copy") return copy(user, input.sessionId, input.count);
+    if (input.action === "forget")
+        return (await saved.deleteSaved(user.id, input.savedId)) ? null : "noSaved";
+    if (input.action === "save") {
+        const prepared = await saved.prepareSave(user.id, input.sessionId, input.name);
+        if ("refusal" in prepared) return prepared.refusal;
+        after(() => prepared.run());
+        return null;
+    }
     if (input.action === "pause") return pauseMachine(input.sessionId, "person");
     if (input.action === "resume") {
         await wakeMachine(input.sessionId);

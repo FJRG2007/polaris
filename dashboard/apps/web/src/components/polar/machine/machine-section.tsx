@@ -111,7 +111,8 @@ function Meter({ label, value, percent }: { label: string; value: string; percen
                 </span>
             </div>
             <ui.ProgressBar
-                value={percent}
+                // Nothing measured draws empty, not as work in progress.
+                value={percent ?? 0}
                 animated={false}
                 tone={percent !== null && percent > 90 ? "warning" : undefined}
                 aria-label={label}
@@ -120,7 +121,14 @@ function Meter({ label, value, percent }: { label: string; value: string; percen
     );
 }
 
-export function MachineSection({ sessionId, children }: { sessionId: string; children?: ReactNode }) {
+export function MachineSection({
+    sessionId,
+    children
+}: {
+    sessionId: string;
+    /** More buttons beside pause, told what this machine can do. */
+    children?: (can: MachineView["can"]) => ReactNode;
+}) {
     const t = useTranslations("polar");
     const { answer, error, refresh } = useMachine(sessionId);
     const { busy, run } = useMachineAction(refresh);
@@ -135,7 +143,7 @@ export function MachineSection({ sessionId, children }: { sessionId: string; chi
                     </ui.Badge>
                 ) : null}
             </div>
-            {error ? <p className="text-xs text-destructive">{error}</p> : null}
+            {error ? <p className="text-xs text-danger">{error}</p> : null}
             {!answer ? (
                 error ? null : (
                     <div className="flex flex-col gap-2" aria-busy="true" aria-label={t("machine.loading")}>
@@ -178,7 +186,7 @@ export function MachineSection({ sessionId, children }: { sessionId: string; chi
                                 {t("machine.pause")}
                             </ui.Button>
                         ) : null}
-                        {children}
+                        {children?.(answer.machine.can)}
                     </div>
                     {answer.machine.state === "paused" ? (
                         <p className="text-xs text-muted-foreground">{t("machine.pausedHint")}</p>

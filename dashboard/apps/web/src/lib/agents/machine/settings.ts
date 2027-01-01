@@ -6,7 +6,6 @@
 import { getSetting } from "@/lib/setting-store";
 
 export const IDLE_PAUSE_KEY = "agents.machines.idlePauseMinutes";
-export const SHARED_PREVIEWS_KEY = "agents.machines.sharedPreviews";
 export const SAVED_PER_PERSON_KEY = "agents.machines.savedPerPerson";
 
 export const DEFAULT_IDLE_PAUSE_MINUTES = 30;
@@ -30,9 +29,4 @@ export async function idlePauseMinutes(): Promise<number> {
 export async function savedPerPerson(): Promise<number> {
     const stored = await getSetting(SAVED_PER_PERSON_KEY).catch(() => null);
     return storedCount(stored, DEFAULT_SAVED_PER_PERSON, SAVED_PER_PERSON_MOST);
-}
-
-/** On until an administrator turns it off; off when the setting cannot be read. */
-export async function sharedPreviewsAllowed(): Promise<boolean> {
-    return (await getSetting(SHARED_PREVIEWS_KEY).catch(() => "false")) !== "false";
 }

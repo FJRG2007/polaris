@@ -11233,7 +11233,6 @@ model AgentSession {
     artifacts AgentSessionArtifact[]
     webhooks  AgentSessionWebhook[]
     machine   AgentMachine?
-    previewShares AgentPreviewShare[]
     // The Code environment it runs in (`lib/agents/environments`): its network
     // policy, variables, secrets and setup script, read again on every start,
     // so a change reaches the session the next time it starts. Null is none,
@@ -25656,8 +25655,6 @@ model AgentMachine {
     pausedSeconds Int          @default(0)
     usedAt        DateTime?
     startedFromId String?      @db.Uuid
-    warnedAt      DateTime?
-    removedAt     DateTime?
 
     @@index([pausedAt])
     @@index([startedFromId])
@@ -25671,8 +25668,6 @@ model AgentEnvironmentMachine {
     cpus               Float?
     memoryMb           Int?
     idlePauseMinutes   Int?
-    maxRunMinutes      Int?
-    deleteArchivedDays Int?
 }
 
 /// A machine a person saved from a session, kept on the server it was made on.
@@ -25690,20 +25685,4 @@ model AgentSavedMachine {
 
     @@index([ownerId, createdAt])
     @@index([state])
-}
-
-/// A link that shows one port of a session to somebody outside.
-model AgentPreviewShare {
-    id           String       @id @default(uuid(7)) @db.Uuid
-    sessionId    String       @db.Uuid
-    session      AgentSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-    createdById  String       @db.Uuid
-    port         Int
-    tokenHash    String       @unique
-    passwordHash String?
-    expiresAt    DateTime?
-    revokedAt    DateTime?
-    createdAt    DateTime     @default(now())
-
-    @@index([sessionId, createdAt])
 }

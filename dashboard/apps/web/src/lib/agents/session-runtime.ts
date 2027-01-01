@@ -18,6 +18,7 @@
  * anything able to list processes can read.
  */
 
+import { savedImageFor } from "./machine/saved-image";
 import { pausedSessionIds } from "./machine/db";
 import { wakeMachine } from "./machine/pause";
 import { fitMachine } from "./machine/fit";
@@ -1397,6 +1398,17 @@ async function startPlaced(session: SessionView, boot: Bootstrap): Promise<void>
             throw error;
         }
     };
+    // A session built from a saved machine runs where that one is. One already
+    // placed elsewhere stays with its checkout, on the standard machine.
+    const saved = await savedImageFor(session.id);
+    if (saved && (!session.hostId || session.hostId === saved.hostId)) {
+        if ((sealed || boxOnly) && saved.hostId)
+            throw new SessionRefusal("That saved machine is on a server this environment cannot run on.");
+        if (saved.hostId !== session.hostId)
+            await prisma.agentSession.update({ where: { id: session.id }, data: { hostId: saved.hostId } });
+        await startLocally({ ...session, hostId: saved.hostId }, boot);
+        return;
+    }
     const hostId = await place(session, []);
     try {
         await startLocally({ ...session, hostId }, boot);
@@ -1449,7 +1461,7 @@ async function startLocally(session: SessionView, boot: Bootstrap): Promise<void
     }
     // A spare started while the message was typed already runs under this
     // session's name, past the slow part of a boot. See `session-spares`.
-    if (await claimSpare(session, env)) {
+    if (!(await savedImageFor(session.id)) && (await claimSpare(session, env))) {
         // A spare was started before anybody picked a size.
         await fitMachine(session.id, session.hostId);
         return;
@@ -3228,6 +3240,26 @@ async function probeSession(
     } catch {
         return "unreachable";
     }
+}
+
+/**
+ * Take a running session's machine down and make it again, on the same
+ * checkout and conversation, from whatever it is now built from. False when it
+ * has no machine to remake or has ended.
+ */
+export async function rebuildSessionMachine(sessionId: string): Promise<boolean> {
+    await wakeMachine(sessionId);
+    const placement = await sessionPlacement(sessionId);
+    if (!placement || placement.place !== "local" || !placement.containerId) return false;
+    await syncFinalSessionHistory(sessionId);
+    const reissued = await reissueSessionToken(sessionId);
+    if (!reissued) return false;
+    const boot = await bootstrapFor(reissued.session, reissued.token);
+    await withContainerPorts(placement.hostId, (ports) =>
+        ports.composeDown(commands.sessionContainerName(sessionId))
+    );
+    await startLocally(reissued.session, boot);
+    return true;
 }
 
 /**

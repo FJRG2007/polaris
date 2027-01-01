@@ -14,6 +14,7 @@
  * or overfill a ceiling between them.
  */
 
+import { noteStartedFrom, startingFromId } from "./machine/saved-image";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import * as runtime from "@/lib/agents/session-runtime";
@@ -405,6 +406,8 @@ export async function admitSession(
             );
         }
         const { session } = await sessions.createSession({ ...input, queued: true });
+        const from = startingFromId();
+        if (from) await noteStartedFrom(session.id, from);
         if (prompt) await sessions.addSessionMessage(session.id, "user", prompt, input.startedById);
         return { session, queuedAt: (await queuePosition(session.id)) ?? 1 };
     }
@@ -415,12 +418,15 @@ export async function admitSession(
     // Nor a session in an environment: its variables, script and network are
     // the boot's, and a spare booted before anybody picked one.
     const spare =
-        input.agentPermission?.length || input.environmentId
+        input.agentPermission?.length || input.environmentId || startingFromId()
             ? null
             : await takeSpare(input.startedById, input);
     const { session, token } = await sessions.createSession(
         spare ? { ...input, id: spare.id, hostId: spare.hostId } : input
     );
+    // Before it starts: the start reads which machine to build from.
+    const from = startingFromId();
+    if (from) await noteStartedFrom(session.id, from);
     try {
         await runtime.startSession(session, token);
     } catch (startError) {

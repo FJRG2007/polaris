@@ -15,8 +15,6 @@ export interface MachineRow {
     pausedSeconds: number;
     usedAt: Date | null;
     startedFromId: string | null;
-    warnedAt: Date | null;
-    removedAt: Date | null;
 }
 
 export interface EnvironmentMachineRow {
@@ -25,8 +23,6 @@ export interface EnvironmentMachineRow {
     cpus: number | null;
     memoryMb: number | null;
     idlePauseMinutes: number | null;
-    maxRunMinutes: number | null;
-    deleteArchivedDays: number | null;
 }
 
 export interface SavedMachineRow {
@@ -39,18 +35,6 @@ export interface SavedMachineRow {
     state: string;
     sizeBytes: bigint | null;
     copy: boolean;
-    createdAt: Date;
-}
-
-export interface PreviewShareRow {
-    id: string;
-    sessionId: string;
-    createdById: string;
-    port: number;
-    tokenHash: string;
-    passwordHash: string | null;
-    expiresAt: Date | null;
-    revokedAt: Date | null;
     createdAt: Date;
 }
 
@@ -72,7 +56,6 @@ export interface MachineDb {
     agentMachine: Table<MachineRow>;
     agentEnvironmentMachine: Table<EnvironmentMachineRow>;
     agentSavedMachine: Table<SavedMachineRow>;
-    agentPreviewShare: Table<PreviewShareRow>;
 }
 
 export const machineDb = (): MachineDb => prisma as unknown as MachineDb;
