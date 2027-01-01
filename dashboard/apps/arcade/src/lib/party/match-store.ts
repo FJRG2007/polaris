@@ -510,6 +510,8 @@ export function openMatch(options: {
     color?: ColorWish;
     /** The computer takes every other seat at once: one person's own match. */
     computer?: { level: Level; name: string };
+    /** A level of the Twin cards path, which the opener plays alone. */
+    level?: number;
     record?: MatchRecorder;
 }): { code: string; token: string; screen: string } | null {
     const owned = [...matches.values()].filter((each) => each.ownerId === options.ownerId);
@@ -538,6 +540,7 @@ export function openMatch(options: {
             quiz: options.quiz,
             rules: options.rules,
             drawColors: true,
+            level: options.level,
             turns: Boolean(options.names),
             bank:
                 options.kind === "trivia"
@@ -573,9 +576,13 @@ export function openMatch(options: {
             color: options.color
         });
         if (joined) {
+            const before = entry.match;
             entry.match = joined;
             entry.players.set(entry.hostToken, id);
             entry.people.set(id, options.ownerId);
+            // A table of one starts as its opener sits down, so its round does too
+            const seats = { accounts: entry.people, computers: entry.computers };
+            entry.round = progress.follow(null, before, joined, seats, Date.now()).round;
         }
     }
     matches.set(entry.code, entry);
@@ -735,7 +742,8 @@ function seatComputer(
         return false;
     // A race and a card table have room for several; the other games take one
     const { kind } = entry.match;
-    if (entry.computers.size > 0 && !isRaceKind(kind) && kind !== "shed") return false;
+    const roomy = isRaceKind(kind) || kind === "shed" || engine.isTableKind(kind);
+    if (entry.computers.size > 0 && !roomy) return false;
     const id = token();
     const next = engine.joinMatch(entry.match, { id, name: action.name, computer: true });
     if (!next) return false;

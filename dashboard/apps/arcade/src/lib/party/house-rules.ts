@@ -19,6 +19,9 @@ import { GOMOKU_OPTIONS } from "./boards/gomoku";
 import { MANCALA_OPTIONS } from "./boards/mancala";
 import { REVERSI_OPTIONS } from "./boards/reversi";
 import { CHECKERS_OPTIONS } from "./boards/checkers";
+import { SHEET_OPTIONS } from "./dice-sheet/rules";
+import { BLUFF_OPTIONS } from "./bluff/rules";
+import { SOLITAIRE_OPTIONS } from "./solitaire/rules";
 import { offered, type HouseRules, type RuleOption, type RuleOptions } from "./rules/options";
 
 /** Read at the call, never at load: the engine and the schema import each other. */
@@ -39,7 +42,10 @@ export function gameOptions(kind: PartyKind): RuleOptions {
         chess: CHESS_OPTIONS,
         shed: SHED_OPTIONS,
         memory: MEMORY_OPTIONS,
-        mines: MINES_OPTIONS
+        mines: MINES_OPTIONS,
+        sheet: SHEET_OPTIONS,
+        bluff: BLUFF_OPTIONS,
+        solitaire: SOLITAIRE_OPTIONS
     };
     return all[kind];
 }

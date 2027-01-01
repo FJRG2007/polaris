@@ -166,11 +166,11 @@ describe("sea battle", () => {
         return act(match, "b", { type: "place", ships: fleet })!;
     }
 
-    it("lets a hit shoot again only where the rule is on", () => {
-        const again = act(atSea({ hitAgain: true }), "a", { type: "shoot", cell: 0 })!;
+    it("lets a hit shoot again, as standard, unless the rule is off", () => {
+        const again = act(atSea({}), "a", { type: "shoot", cell: 0 })!;
         expect(again.turn).toBe(0);
         expect(act(again, "a", { type: "shoot", cell: 99 })!.turn).toBe(1);
-        expect(act(atSea({}), "a", { type: "shoot", cell: 0 })!.turn).toBe(1);
+        expect(act(atSea({ hitAgain: false }), "a", { type: "shoot", cell: 0 })!.turn).toBe(1);
     });
 
     it("plays without the special weapons", () => {

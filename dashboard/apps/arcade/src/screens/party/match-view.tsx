@@ -29,6 +29,10 @@ import { RaceView } from "./race-view";
 import { ShedView } from "./shed-view";
 import { MemoryView } from "./memory/view";
 import { MinesView } from "./mines/view";
+import { BluffView } from "./bluff/view";
+import { isTableKind } from "../../lib/party/engine";
+import { DiceSheetView } from "./dice-sheet/view";
+import { SolitaireView } from "./solitaire/view";
 import { isPuzzleKind } from "../../lib/party/engine";
 import { Bot, GraduationCap, UserMinus, Users } from "lucide-react";
 import type { Level } from "../../lib/party/ai";
@@ -248,7 +252,8 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
                 !isAsking(view.kind) &&
                 view.kind !== "shed" &&
                 !isRaceKind(view.kind) &&
-                !isPuzzleKind(view.kind) && <ClockChoice view={view} send={send} />
+                !isPuzzleKind(view.kind) &&
+                !isTableKind(view.kind) && <ClockChoice view={view} send={send} />
             )}
             {host &&
                 !isAsking(view.kind) &&
@@ -256,13 +261,17 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
                 (isRaceKind(view.kind) ||
                     view.kind === "shed" ||
                     isPuzzleKind(view.kind) ||
+                    isTableKind(view.kind) ||
                     !view.players.some((player) => player.computer)) && (
                     <AddComputer
                         send={send}
                         // Chess sets its own strength with the rest of the match
                         levels={view.kind !== "chess"}
                         name={
-                            isRaceKind(view.kind) || view.kind === "shed" || isPuzzleKind(view.kind)
+                            isRaceKind(view.kind) ||
+                            view.kind === "shed" ||
+                            isPuzzleKind(view.kind) ||
+                            isTableKind(view.kind)
                                 ? freeName(t("party.computer"), view)
                                 : t("party.computer")
                         }
@@ -330,6 +339,12 @@ function Play({ view, send, shared, code, onTv, coach }: MatchProps & { code?: s
           ? MemoryView
           : view.kind === "mines"
           ? MinesView
+          : view.kind === "sheet"
+          ? DiceSheetView
+          : view.kind === "bluff"
+          ? BluffView
+          : view.kind === "solitaire"
+          ? SolitaireView
           : isAsking(view.kind)
           ? QuizView
           : view.kind === "chess"
@@ -342,7 +357,7 @@ function Play({ view, send, shared, code, onTv, coach }: MatchProps & { code?: s
             <Tones.Provider value={view.colors}>
                 <Game view={view} send={send} shared={shared} coach={coach} />
             </Tones.Provider>
-            {!coach && view.kind !== "chess" && changedRules(view.kind, view.rules).length > 0 && (
+            {!coach && view.kind !== "chess" && !view.memory?.level && changedRules(view.kind, view.rules).length > 0 && (
                 <RulesSummary kind={view.kind} rules={view.rules} />
             )}
             {code && view.you.host && !view.turns && <Seats view={view} send={send} />}

@@ -67,6 +67,27 @@ function asked(expected: Action, action: Action): boolean {
             );
         case "answer":
             return expected.type === "answer" && action.choice === expected.choice;
+        case "sheet":
+            return (
+                expected.type === "sheet" &&
+                action.do === expected.do &&
+                action.hold === expected.hold &&
+                action.category === expected.category
+            );
+        case "bluff":
+            return (
+                expected.type === "bluff" &&
+                action.do === expected.do &&
+                action.count === expected.count &&
+                action.face === expected.face
+            );
+        case "solitaire":
+            return (
+                expected.type === "solitaire" &&
+                action.do === expected.do &&
+                action.from === expected.from &&
+                action.to === expected.to
+            );
         default:
             return true;
     }

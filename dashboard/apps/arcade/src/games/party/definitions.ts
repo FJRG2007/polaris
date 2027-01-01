@@ -10,6 +10,9 @@ import {
     Bomb,
     Copy,
     Dices,
+    Dice5,
+    CupSoda,
+    Spade,
     Grid2x2Check,
     GalleryHorizontalEnd,
     Grid3x3,
@@ -146,5 +149,29 @@ export const PARTY_GAMES: readonly GameDefinition[] = [
         solo: true,
         genres: ["strategy"],
         party: "mines"
+    },
+    {
+        id: "five-dice",
+        icon: Dice5,
+        multiplayer: true,
+        solo: true,
+        genres: ["board"],
+        party: "sheet"
+    },
+    {
+        id: "bluff-dice",
+        icon: CupSoda,
+        multiplayer: true,
+        solo: true,
+        genres: ["strategy"],
+        party: "bluff"
+    },
+    {
+        id: "solitaire",
+        icon: Spade,
+        multiplayer: false,
+        solo: true,
+        genres: ["cards"],
+        party: "solitaire"
     }
 ];

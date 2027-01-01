@@ -80,7 +80,7 @@ function seated(
         rules: given,
         seed: "tutorial"
     });
-    const alone = engine.isAsking(kind) || rules?.players === 1;
+    const alone = engine.isAsking(kind) || kind === "solitaire" || rules?.players === 1;
     const names = alone ? [text.you] : [text.you, text.rival];
     for (const [index, name] of names.entries())
         match = engine.joinMatch(match, { id: String(index), name }, now) ?? match;
@@ -154,7 +154,9 @@ const place: Action = { type: "place", ships: [...TUTORIAL_FLEET] };
 
 /** The sea after the rival has placed, before the learner does. */
 function placing(text: TutorialText, now: number): engine.Match {
-    return engine.act(seated("sea", text, now), RIVAL, place, now)!;
+    // The steps are set out shot for shot, each side in turn: a hit never shoots again here.
+    const rules = { ...defaultRules("sea"), hitAgain: false };
+    return engine.act(seated("sea", text, now, rules), RIVAL, place, now)!;
 }
 
 const shot = (cell: number, weapon: sea.Weapon = "shot"): Action => ({
@@ -310,6 +312,51 @@ function field(open: readonly number[], flags: readonly number[] = []) {
     };
 }
 
+/** Five dice after the learner's throws of `faces`, each keeping `holds`. */
+function thrownDice(throws: readonly { faces: readonly number[]; hold: number }[]) {
+    return (text: TutorialText, now: number): engine.Match =>
+        throws.reduce(
+            (match, { faces, hold }) =>
+                engine.act(match, LEARNER, { type: "sheet", do: "roll", hold }, now, loaded(faces))!,
+            seated("sheet", text, now)
+        );
+}
+
+const SERVED = [5, 5, 5, 2, 1];
+
+/** Two cups set by hand, with the rival's bid standing where `bid` is given. */
+function cups(bid: { count: number; face: number } | null) {
+    return (text: TutorialText, now: number): engine.Match => {
+        const rules = { ...defaultRules("bluff"), players: 2 };
+        const match = seated("bluff", text, now, rules);
+        const dice = [
+            [2, 3, 3, 5, 6],
+            [1, 3, 4, 4, 6]
+        ];
+        const standing = bid && { seat: 1, ...bid };
+        return { ...match, bluff: { ...match.bluff!, dice, turn: 0, bid: standing } };
+    };
+}
+
+/** The same cups once the learner has called the rival's bid. */
+function called(text: TutorialText, now: number): engine.Match {
+    return engine.act(cups({ count: 6, face: 5 })(text, now), LEARNER, call, now)!;
+}
+
+const call: Action = { type: "bluff", do: "liar" };
+
+/** A solitaire laid by hand: an ace to send home and a red six to move. */
+function patience(text: TutorialText, now: number): engine.Match {
+    const rules = { ...defaultRules("solitaire"), winnable: false };
+    const match = seated("solitaire", text, now, rules);
+    const up = [[0], [18], [6], [35], [49], [24], [12]];
+    const used = new Set(up.flat());
+    const rest = Array.from({ length: 52 }, (_, card) => card).filter((card) => !used.has(card));
+    const down = up.map((_, column) => rest.splice(0, column));
+    const layout = { stock: rest, waste: [], found: [0, 0, 0, 0], down, up };
+    return { ...match, solitaire: { ...match.solitaire!, layout } };
+}
+
 const TUTORIAL_MINES: readonly number[] = [10, 8, 72, 80];
 const dig = (cell: number, what: "open" | "mark" | "chord"): Action => ({
     type: "dig",
@@ -421,6 +468,76 @@ export const TUTORIALS: Readonly<Partial<Record<PartyKind, readonly TutorialStep
             targets: ['[data-action="mark-mode"]', target(10)]
         },
         { id: "chord", setup: field([1], [10]), move: dig(1, "chord"), targets: [target(1)] }
+    ],
+    sheet: [
+        {
+            id: "roll",
+            setup: thrownDice([]),
+            move: { type: "sheet", do: "roll", hold: 0 },
+            targets: ['[data-action="roll"]'],
+            faces: SERVED
+        },
+        {
+            id: "keep",
+            setup: thrownDice([{ faces: SERVED, hold: 0 }]),
+            move: { type: "sheet", do: "roll", hold: 7 },
+            targets: [
+                '[data-target="die-0"]',
+                '[data-target="die-1"]',
+                '[data-target="die-2"]',
+                '[data-action="roll"]'
+            ],
+            faces: [1, 1, 1, 5, 3]
+        },
+        {
+            id: "score",
+            setup: thrownDice([
+                { faces: SERVED, hold: 0 },
+                { faces: [1, 1, 1, 5, 3], hold: 7 }
+            ]),
+            move: { type: "sheet", do: "score", category: 7 },
+            targets: ['[data-target="box-7"]']
+        }
+    ],
+    bluff: [
+        {
+            id: "bid",
+            setup: cups(null),
+            move: { type: "bluff", do: "bid", count: 1, face: 3 },
+            targets: ['[data-target="face-3"]', '[data-action="bid"]']
+        },
+        {
+            id: "liar",
+            setup: cups({ count: 6, face: 5 }),
+            move: call,
+            targets: ['[data-action="liar"]']
+        },
+        {
+            id: "next",
+            setup: called,
+            move: { type: "bluff", do: "next" },
+            targets: ['[data-action="next-round"]']
+        }
+    ],
+    solitaire: [
+        {
+            id: "draw",
+            setup: patience,
+            move: { type: "solitaire", do: "draw" },
+            targets: ['[data-target="stock"]']
+        },
+        {
+            id: "home",
+            setup: patience,
+            move: { type: "solitaire", do: "move", from: 6, to: 2, count: 1 },
+            targets: ['[data-target="card-0"]']
+        },
+        {
+            id: "column",
+            setup: patience,
+            move: { type: "solitaire", do: "move", from: 7, to: 8, count: 1 },
+            targets: ['[data-target="card-18"]']
+        }
     ],
     quiz: [
         {

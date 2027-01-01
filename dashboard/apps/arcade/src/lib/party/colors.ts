@@ -29,6 +29,8 @@ export const COLOR_NAMES: Partial<Record<PartyKind, readonly string[]>> = {
     goose: PAWNS,
     memory: PUZZLE,
     mines: PUZZLE,
+    sheet: ["blue", "orange", "green", "pink", "violet", "yellow"],
+    bluff: ["coral", "yellow", "green", "blue", "violet", "pink"],
     shed: [
         "coral",
         "yellow",

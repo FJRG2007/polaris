@@ -18,7 +18,10 @@ export const PARTY_KINDS = [
     ...BOARD_KINDS,
     ...RACE_KINDS,
     "memory",
-    "mines"
+    "mines",
+    "sheet",
+    "bluff",
+    "solitaire"
 ] as const;
 export type PartyKind = (typeof PARTY_KINDS)[number];
 
@@ -222,6 +225,34 @@ export const actionSchema = z.discriminatedUnion("type", [
             type: z.literal("computer"),
             level: z.enum(["easy", "hard"]),
             name: z.string().trim().min(1).max(40)
+        })
+        .strict(),
+    /** Throws the dice, keeping those in `hold` (a bit a die), or fills a box. */
+    z
+        .object({
+            type: z.literal("sheet"),
+            do: z.enum(["roll", "score"]),
+            hold: z.number().int().min(0).max(31).optional(),
+            category: z.number().int().min(0).max(15).optional()
+        })
+        .strict(),
+    /** Bids, calls a bid, or shakes the cups for the next round. */
+    z
+        .object({
+            type: z.literal("bluff"),
+            do: z.enum(["bid", "liar", "exact", "next"]),
+            count: z.number().int().min(1).max(30).optional(),
+            face: z.number().int().min(1).max(6).optional()
+        })
+        .strict(),
+    /** A move of the solitaire table, by pile number. */
+    z
+        .object({
+            type: z.literal("solitaire"),
+            do: z.enum(["draw", "move", "undo", "finish"]),
+            from: z.number().int().min(0).max(12).optional(),
+            to: z.number().int().min(0).max(12).optional(),
+            count: z.number().int().min(1).max(13).optional()
         })
         .strict()
 ]);

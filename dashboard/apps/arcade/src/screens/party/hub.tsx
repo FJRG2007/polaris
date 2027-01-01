@@ -10,10 +10,12 @@ import { KitStyles } from "../kit/styles";
 import { ACCENTS } from "../kit/palette";
 import { PartyCover } from "../party-covers";
 import { RemoteMatch } from "./remote-match";
+import { LevelMap, LevelNav } from "./memory/levels";
 import { ProgressPanel } from "../progress/progress-panel";
 import { GameStage, pressSound } from "../kit/stage";
 import { SoundControls } from "../kit/sound-controls";
 import { QuizLibrary } from "./quiz-library";
+import type { ReadyQuiz } from "../../lib/party/trivia/ready-options";
 import { OwnQuestions } from "./own-questions";
 import { LocalPlayers } from "./local-players";
 import { isAsking } from "../../lib/party/engine";
@@ -31,7 +33,7 @@ import { PlayOnTv, useHasTv } from "../play-on-tv";
 import { useGuestPolicy } from "../use-guest-policy";
 import { LocalMatch, type LocalOptions } from "./local-match";
 import { useHouseRules } from "./use-rules";
-import { isPuzzleKind } from "../../lib/party/engine";
+import { isPuzzleKind, isTableKind } from "../../lib/party/engine";
 import type { HouseRules } from "../../lib/party/rules/options";
 import { RulesSetup } from "../kit/party/rules-setup";
 import { ChessSetup, useChessRules } from "./chess/chess-setup";
@@ -47,8 +49,10 @@ const ICONS = { solo: User, screen: Tv, online: MonitorSmartphone, local: Users,
 /** The rules a puzzle starts with in each mode: alone is one seat, and one
  *  device has nowhere to hide a race's second board. */
 function seatedRules(kind: PartyKind, mode: Mode, rules: HouseRules): HouseRules {
+    if (kind === "solitaire") return rules;
     if (mode === "solo") return { ...rules, players: 1 };
     const players = Math.max(2, Number(rules.players));
+    if (kind === "sheet" || kind === "bluff") return { ...rules, players };
     const together = kind === "memory" ? "turns" : "coop";
     const hidden = mode === "local" && rules.mode === "race";
     return { ...rules, players, mode: hidden ? together : rules.mode! };
@@ -78,6 +82,9 @@ export function PartyHub({
     /** The server match is the reader against the computer alone. */
     const [solo, setSolo] = useState(false);
     const [localOver, setLocalOver] = useState(false);
+    /** The map of Twin cards levels is open, and the match is one of its levels. */
+    const [mapping, setMapping] = useState(false);
+    const [onPath, setOnPath] = useState(false);
     const [guests, setGuests] = useState(isAsking(kind));
     /** A quiz of theirs added to the trivia wheel. */
     const [ownQuiz, setOwnQuiz] = useState("");
@@ -126,7 +133,10 @@ export function PartyHub({
         play: boolean,
         quizId?: string,
         names?: string[],
-        against?: () => void
+        against?: () => void,
+        ready?: ReadyQuiz,
+        /** One person's own game, with no computer to seat. */
+        alone = false
     ) => {
         if (busy) return;
         dismissOffer();
@@ -135,14 +145,18 @@ export function PartyHub({
         const answer = await call<{ code: string; token: string }>("party", "POST", {
             kind,
             quizId,
+            ready,
             play,
             guests,
             // Against the computer a puzzle seats at least two
-            rules: against && isPuzzleKind(kind) ? seatedRules(kind, "computer", rules) : rules,
+            rules:
+                against && (isPuzzleKind(kind) || isTableKind(kind))
+                    ? seatedRules(kind, alone ? "solo" : "computer", rules)
+                    : rules,
             locale,
             names,
             color: color ?? undefined,
-            computer: against && { level, name: t("party.computer") }
+            computer: against && !alone ? { level, name: t("party.computer") } : undefined
         });
         setBusy(false);
         // The computer also plays on this device, where nothing is recorded
@@ -155,6 +169,45 @@ export function PartyHub({
         setNaming(false);
     };
 
+    /** Drops the server match this tab holds, if it holds one. */
+    const closeRemote = () => {
+        if (!remote) return;
+        void call(`party/${remote.code}`, "DELETE", { token: remote.token });
+        sessionStorage.removeItem(seatKey(remote.code));
+        address(null);
+        setRemote(null);
+        setLocalOver(false);
+    };
+
+    /** A level is always held by the server, which opens it only once earned. */
+    const playLevel = async (level: number) => {
+        if (busy) return;
+        dismissOffer();
+        setBusy(true);
+        setError(null);
+        const answer = await call<{ code: string; token: string }>("party", "POST", {
+            kind,
+            level,
+            play: true,
+            guests: false
+        });
+        setBusy(false);
+        if (!answer.ok) return setError(answer.error);
+        closeRemote();
+        sessionStorage.setItem(soloKey(answer.data.code), "1");
+        sessionStorage.setItem(seatKey(answer.data.code), answer.data.token);
+        address(answer.data.code);
+        setSolo(true);
+        setOnPath(true);
+        setRemote(answer.data);
+    };
+
+    const toMap = () => {
+        closeRemote();
+        setOnPath(false);
+        setMapping(true);
+    };
+
     /** Against the computer the server holds the match, so it counts. */
     const play = (mode: "local" | "computer") => {
         if (mode === "local") return startLocal(mode);
@@ -164,13 +217,16 @@ export function PartyHub({
     const startLocal = (mode: "solo" | "local" | "computer", quiz?: Quiz, names?: string[]) => {
         dismissOffer();
         const computer = mode === "computer";
-        const played = isPuzzleKind(kind) ? seatedRules(kind, mode, rules) : rules;
+        const seated = isPuzzleKind(kind) || isTableKind(kind);
+        const played = seated ? seatedRules(kind, mode, rules) : rules;
         const seats = isRaceKind(kind)
             ? raceSeats(house.rules)
             : kind === "shed"
               ? Number(house.rules.players)
-              : isPuzzleKind(kind)
-                ? Number(played.players)
+              : kind === "solitaire"
+                ? 1
+                : seated
+                  ? Number(played.players)
                 : 2;
         const numbers = Array.from({ length: seats }, (_, index) => index + 1);
         setLocal({
@@ -206,6 +262,8 @@ export function PartyHub({
             });
             if (!sure) return;
         }
+        // A level already over has nothing to lose
+        if (remote && onPath && localOver) return toMap();
         if (remote) {
             const sure = await confirm({
                 title: t(solo ? "party.leaveTitle" : "party.endTitle"),
@@ -221,12 +279,17 @@ export function PartyHub({
         setRemote(null);
         setLocal(null);
         setLocalOver(false);
+        if (onPath) setMapping(true);
+        setOnPath(false);
     };
 
     const choose = (mode: Mode) => {
         if (mode === "local" && kind === "trivia") setNaming(true);
         else if (mode === "screen" || mode === "online")
             void open(mode === "online", ownQuiz || undefined);
+        // The server holds a solitaire, so its wins and times are kept
+        else if (mode === "solo" && kind === "solitaire")
+            void open(true, undefined, undefined, () => startLocal(mode), undefined, true);
         else if (mode === "solo") startLocal(mode);
         else play(mode);
     };
@@ -234,7 +297,9 @@ export function PartyHub({
     const playing = remote !== null || local !== null;
     const modes: Mode[] = isAsking(kind)
         ? ["screen", "online", "local"]
-        : isPuzzleKind(kind)
+        : kind === "solitaire"
+          ? ["solo"]
+          : isPuzzleKind(kind) || kind === "sheet"
           ? ["solo", "screen", "online", "local", "computer"]
           : ["screen", "online", "local", "computer"];
 
@@ -281,7 +346,17 @@ export function PartyHub({
                         {error && t(`party.errors.${error}`)}
                     </p>
                     {remote && (
-                        <RemoteMatch code={remote.code} token={remote.token} solo={solo} />
+                        <LevelNav.Provider
+                            value={{ play: (level) => void playLevel(level), map: toMap }}
+                        >
+                            <RemoteMatch
+                                key={remote.code}
+                                code={remote.code}
+                                token={remote.token}
+                                solo={solo}
+                                onOver={setLocalOver}
+                            />
+                        </LevelNav.Provider>
                     )}
                     {local && <LocalMatch {...local} onOver={setLocalOver} />}
                 </GameStage>
@@ -336,6 +411,7 @@ export function PartyHub({
                         (isBoardKind(kind) ||
                             isRaceKind(kind) ||
                             isPuzzleKind(kind) ||
+                            isTableKind(kind) ||
                             kind === "chess" ||
                             kind === "shed") && (
                         <p className="mx-auto max-w-xl text-center text-sm text-muted-foreground">
@@ -347,9 +423,16 @@ export function PartyHub({
                     </p>
                 </>
             )}
-            {!playing && !learning && (
+            {!playing && !learning && mapping && (
+                <LevelMap
+                    busy={busy}
+                    onPlay={(level) => void playLevel(level)}
+                    onBack={() => setMapping(false)}
+                />
+            )}
+            {!playing && !learning && !mapping && (
                 <>
-                    {together ? (
+                    {kind === "solitaire" ? null : together ? (
                         policy === "host" && (
                         <label className="flex items-center gap-3 text-sm">
                             <Switch
@@ -380,7 +463,15 @@ export function PartyHub({
                         <QuizLibrary
                             together={together}
                             busy={busy}
-                            onOpen={(play, quizId) => void open(play, quizId)}
+                            onOpen={(play, source) =>
+                                void open(
+                                    play,
+                                    "quizId" in source ? source.quizId : undefined,
+                                    undefined,
+                                    undefined,
+                                    "ready" in source ? source.ready : undefined
+                                )
+                            }
                             onLocal={(quiz, names) => startLocal("local", quiz, names)}
                             onInside={setInside}
                         />
@@ -446,13 +537,24 @@ export function PartyHub({
                                                         ]}
                                                     />
                                                 )}
-                                                <Button
-                                                    size="lg"
-                                                    disabled={shared && (!together || busy)}
-                                                    onClick={() => choose(mode)}
-                                                >
-                                                    {t("play")}
-                                                </Button>
+                                                <div className="flex max-w-full flex-wrap gap-2">
+                                                    <Button
+                                                        size="lg"
+                                                        disabled={shared && (!together || busy)}
+                                                        onClick={() => choose(mode)}
+                                                    >
+                                                        {t("play")}
+                                                    </Button>
+                                                    {mode === "solo" && kind === "memory" && (
+                                                        <Button
+                                                            size="lg"
+                                                            variant="outline"
+                                                            onClick={() => setMapping(true)}
+                                                        >
+                                                            {t("party.memory.levels.title")}
+                                                        </Button>
+                                                    )}
+                                                </div>
                                             </CardBody>
                                         </Card>
                                     </li>
@@ -461,7 +563,7 @@ export function PartyHub({
                         </ul>
                         </>
                     )}
-                    {together && hasTv && (
+                    {together && hasTv && kind !== "solitaire" && (
                         <PlayOnTv
                             gameId={game}
                             party={kind}
