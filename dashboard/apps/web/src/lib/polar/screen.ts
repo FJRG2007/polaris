@@ -128,6 +128,7 @@ export const SCREEN_RECORDS: readonly ScreenRecord[] = [
     { route: "/mail/t/[threadId]", kind: "mail conversation", id: "threadId" },
     { route: "/mail/[view]", kind: null },
     { route: "/office/c/[id]", kind: "office canvas", id: "id" },
+    { route: "/terminals/[id]", kind: "terminal", id: "id" },
     { route: "/office/d/[id]", kind: "office document", id: "id" },
     { route: "/office/g/[id]", kind: "office diagram", id: "id" },
     { route: "/office/kind/[kind]", kind: null },

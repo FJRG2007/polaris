@@ -449,5 +449,96 @@
         "name": "Tag name",
         "taken": "Already tagged.",
         "cancel": "Cancel"
+    },
+    "source": {
+        "title": "Secret manager",
+        "intro": "{name} takes its values from here and keeps them up to date.",
+        "offer": "Keep these values in a secret manager? The group can follow it.",
+        "connect": "Connect",
+        "change": "Change",
+        "sync": "Update now",
+        "disconnect": "Disconnect",
+        "keeps": "{count, plural, one {keeps # variable} other {keeps # variables}}",
+        "disconnectTitle": "Disconnect the secret manager?",
+        "disconnectText": "The group keeps the values it has now, and nothing updates them any more.",
+        "byHand": "Left as they are, because they were added here by hand: {names}",
+        "unusable": "Not brought, because a variable cannot hold their value: {names}",
+        "kind": "Secret manager",
+        "kinds": {
+            "doppler": "Doppler",
+            "infisical": "Infisical",
+            "vault": "HashiCorp Vault",
+            "onepassword": "1Password Connect",
+            "aws": "AWS Secrets Manager"
+        },
+        "fields": {
+            "doppler": {
+                "secret": "Service token"
+            },
+            "infisical": {
+                "address": "Address",
+                "clientId": "Client ID",
+                "secret": "Client secret",
+                "project": "Project ID",
+                "environment": "Environment",
+                "path": "Folder"
+            },
+            "vault": {
+                "address": "Address",
+                "clientId": "Role ID",
+                "secret": "Token or secret ID",
+                "mount": "Secrets engine",
+                "path": "Path",
+                "namespace": "Namespace"
+            },
+            "onepassword": {
+                "address": "Connect server address",
+                "secret": "Access token",
+                "vaultName": "Vault",
+                "item": "Item"
+            },
+            "aws": {
+                "region": "Region",
+                "clientId": "Access key ID",
+                "secret": "Secret access key",
+                "item": "Secret name or ARN"
+            }
+        },
+        "hints": {
+            "doppler": {
+                "secret": "From the config's Access tab. It opens that config alone, so read access is enough."
+            },
+            "infisical": {
+                "address": "Use https://eu.infisical.com for the EU, or your own server.",
+                "clientId": "Of a machine identity with Universal Auth that can read the project.",
+                "environment": "Its short name, like prod.",
+                "path": "Leave it empty for the top folder."
+            },
+            "vault": {
+                "clientId": "Only to sign in with AppRole. Leave it empty to use a token.",
+                "mount": "Where the key/value engine is mounted.",
+                "path": "Of the secret inside the engine, like apps/shop."
+            },
+            "onepassword": {
+                "item": "Each field of the item becomes a variable."
+            },
+            "aws": {
+                "region": "Like eu-west-1.",
+                "clientId": "Of a user that may only read this secret."
+            }
+        },
+        "secretKept": "Leave it empty to keep the one saved.",
+        "invalid": "Check this value.",
+        "redeploy": "Restart services when a value changes",
+        "redeployHint": "Otherwise they get it on their next deploy.",
+        "problems": {
+            "denied": "It refused these credentials, or they may not read this.",
+            "missing": "Nothing was found there. Check the names.",
+            "unreachable": "It did not answer. The last values stay in use.",
+            "private": "That address is on a private network. An administrator has to connect it.",
+            "empty": "There are no values there. The last ones stay in use.",
+            "failed": "Its answer could not be read. The last values stay in use.",
+            "again": "Enter its secret again: it was saved for something else."
+        }
     }
 }

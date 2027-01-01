@@ -299,6 +299,8 @@ describe("the work Polaris runs on a schedule", () => {
             // Two passes racing to set up the first NAS plan would each create
             // their own destination and plan for the same administrator.
             "own-data-protection",
+            // Two passes would run two browsers for the same page.
+            "page-previews",
             // Two runners would probe the same stored keys twice, and race each
             // other's writes of what the provider said.
             "polar-key-budgets",
@@ -328,6 +330,8 @@ describe("the work Polaris runs on a schedule", () => {
             // A capture stores the lines after the newest one it has; two at once
             // would both read the same newest line and store what follows twice.
             "runtime-logs",
+            // Two passes would each restart the services a changed value reaches.
+            "secret-sources",
             // Two passes would each start a service moving off the same server.
             "server-emptying",
             // Two passes would write the same file on a server at once.
@@ -344,6 +348,8 @@ describe("the work Polaris runs on a schedule", () => {
             // Two passes would both stop the same container, and the one that
             // lost would fail on a container the other had already halted.
             "service-desired-state",
+            // Two passes would each count the same silence.
+            "service-servers",
             // Two passes would both stop, or both start, the same container.
             "service-sleep",
             "task-reminders",

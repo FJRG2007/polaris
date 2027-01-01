@@ -76,6 +76,7 @@ fn capabilities(config: &Config) -> serde_json::Value {
         // network of their own, and runs the forwarder that answers port 80 for
         // it. A dashboard newer than this daemon leaves both out until it updates.
         "privateNames": config.docker_socket.exists(),
+        "limitedNetworks": config.docker_socket.exists(),
         // Creates `polaris-net-i...` networks `--internal` and attaches only the
         // dashboard to them, so a Code session whose environment limits its
         // network can be sealed behind its egress proxy. A dashboard refuses to
@@ -2712,6 +2713,7 @@ mod tests {
         assert!(caps["privateNetworks"].is_boolean());
         assert!(caps["sealedNetworks"].is_boolean());
         assert!(caps["privateNames"].is_boolean());
+        assert!(caps["limitedNetworks"].is_boolean());
         assert_eq!(caps["countedRestart"], true);
         assert_eq!(caps["gpuDevices"], true);
         assert_eq!(caps["buildOptions"], true);

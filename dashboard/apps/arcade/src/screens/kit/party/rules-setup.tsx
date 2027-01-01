@@ -31,7 +31,11 @@ const valuesOf = (option: Exclude<RuleOption, { type: "boolean" }>): readonly Ru
         ? option.values
         : Array.from({ length: option.max - option.min + 1 }, (_, index) => option.min + index);
 
-export function RulesSetup({ kind, state }: { kind: PartyKind; state: RulesState }) {
+/** Where the rules are only changed, as in a lobby, there is nothing to save. */
+type Setup = Pick<RulesState, "rules" | "set" | "reset"> &
+    Partial<Pick<RulesState, "save" | "isSaved" | "failed">>;
+
+export function RulesSetup({ kind, state }: { kind: PartyKind; state: Setup }) {
     const t = useArcadeT();
     const text = useRuleText(kind);
     const { rules, set } = state;
@@ -113,9 +117,11 @@ export function RulesSetup({ kind, state }: { kind: PartyKind; state: RulesState
                 <Button variant="ghost" size="sm" disabled={!changed} onClick={state.reset}>
                     {t("party.house.reset")}
                 </Button>
-                <Button variant="outline" size="sm" disabled={state.isSaved} onClick={state.save}>
-                    {state.isSaved ? t("party.house.saved") : t("party.house.save")}
-                </Button>
+                {state.save && (
+                    <Button variant="outline" size="sm" disabled={state.isSaved} onClick={state.save}>
+                        {state.isSaved ? t("party.house.saved") : t("party.house.save")}
+                    </Button>
+                )}
             </div>
         </section>
     );

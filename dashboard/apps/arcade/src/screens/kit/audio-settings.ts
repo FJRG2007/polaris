@@ -4,6 +4,8 @@ export interface AudioSettings {
     readonly muted: boolean;
     /** 0 to 1. */
     readonly volume: number;
+    /** Whether the background music is off, with the effects still on. */
+    readonly quiet?: boolean;
 }
 
 export const AUDIO_KEY = "polaris.arcade.audio";
@@ -19,8 +21,9 @@ export function parseAudio(stored: string | null): AudioSettings {
     } catch {
         return DEFAULT_AUDIO;
     }
-    const { muted, volume } = (value ?? {}) as Record<string, unknown>;
+    const { muted, volume, quiet } = (value ?? {}) as Record<string, unknown>;
     return {
+        ...(quiet === true ? { quiet: true } : {}),
         muted: typeof muted === "boolean" ? muted : DEFAULT_AUDIO.muted,
         volume:
             typeof volume === "number" && Number.isFinite(volume)

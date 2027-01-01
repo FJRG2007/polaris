@@ -17,6 +17,7 @@ export type RaceEvent =
     | "move"
     | "leave"
     | "capture"
+    | "barrier"
     | "home"
     | "penalty"
     | "stuck"
@@ -56,9 +57,13 @@ export interface RaceState {
     readonly skips: readonly number[];
     /** The pawn moved last, by anyone. */
     readonly last: PawnRef | null;
+    /** The pawn the last move sent home, if it sent one. */
+    readonly captured?: PawnRef | null;
     /** The squares that pawn stepped through, its start first. */
     readonly trail: readonly number[];
     readonly winner: number | null;
+    /** The seats that have come in, first first, where all places are played for. */
+    readonly finished?: readonly number[];
     /** Everyone who won, where a team did. */
     readonly winners?: readonly number[];
     /** Throws made: tells two alike apart. */

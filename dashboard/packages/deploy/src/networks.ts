@@ -12,6 +12,8 @@
  * - `links` gives each service a network of its own, and a service joins the
  *   networks of the ones its canvas links point at - so only linked services can
  *   reach each other, and a link drawn on the board is a connection made.
+ * - `limited` is `environment` with no way out of the server but the environment's
+ *   outgoing proxy, which lets through the addresses its owner listed.
  *
  * In both private modes a service never joins the shared proxy network, routed
  * or not: a routed service on it was reachable by address from every other
@@ -34,7 +36,7 @@
 
 import { shortHash } from "./naming.js";
 
-export const NETWORK_MODES = ["shared", "environment", "links"] as const;
+export const NETWORK_MODES = ["shared", "environment", "links", "limited"] as const;
 export type NetworkMode = (typeof NETWORK_MODES)[number];
 
 /** The prefix every private network carries - the only names the daemon creates. */
@@ -65,15 +67,31 @@ export function crossLinkNetwork(linkId: string): string {
     return `${PRIVATE_NETWORK_PREFIX}x${shortHash(`link:${linkId}`, 10)}`;
 }
 
+/** The network the services of an environment that limits its outgoing
+ *  connections share: created with no route off the server. */
+export function limitedNetwork(environmentId: string): string {
+    return `${PRIVATE_NETWORK_PREFIX}c${shortHash(`limited:${environmentId}`, 10)}`;
+}
+
+/** The same environment's names network, with no route off the server either. */
+export function limitedNamesNetwork(environmentId: string): string {
+    return `${PRIVATE_NETWORK_PREFIX}m${shortHash(`limited-names:${environmentId}`, 10)}`;
+}
+
+/** Whether a network is created with no route off the server. */
+export function isRoutelessNetwork(name: string): boolean {
+    return /^polaris-net-[icm][a-f0-9]{10}$/.test(name);
+}
+
 /** Whether a name is one of these, in exactly the shape the daemon accepts. */
 export function isPrivateNetwork(name: string): boolean {
-    return /^polaris-net-[esnpx][a-f0-9]{10}$/.test(name);
+    return /^polaris-net-[esnpxcm][a-f0-9]{10}$/.test(name);
 }
 
 /** Whether a private network carries names a service's owner chose - the kind
  *  Polaris's own containers never join. */
 export function isNamesNetwork(name: string): boolean {
-    return /^polaris-net-[npx][a-f0-9]{10}$/.test(name);
+    return /^polaris-net-[npxm][a-f0-9]{10}$/.test(name);
 }
 
 /** A link on an environment's canvas, from one service to another. */
@@ -123,6 +141,12 @@ export interface NetworkPlanInput {
  * edge's routing is exactly as it was for every service that still needs it.
  */
 export function serviceNetworks(input: NetworkPlanInput): string[] {
+    // Nothing with a route out, a link to another project included.
+    if (input.mode === "limited")
+        return [
+            limitedNetwork(input.environmentId),
+            ...(input.names ? [limitedNamesNetwork(input.environmentId)] : [])
+        ];
     // The names networks go last, so the edge - which takes a service's first
     // network as the one it dials it on - never picks one it is not on.
     const names = input.names ? [...namesNetworksOf(input), ...(input.crossLinks ?? [])] : [];
@@ -166,6 +190,7 @@ function namesNetworksOf(
 export function ownNamesNetwork(
     input: Pick<NetworkPlanInput, "mode" | "environmentId" | "serviceId">
 ): string {
+    if (input.mode === "limited") return limitedNamesNetwork(input.environmentId);
     return input.mode === "links"
         ? serviceNamesNetwork(input.serviceId)
         : namesNetwork(input.environmentId);
@@ -232,7 +257,8 @@ export function ensurePrivateNetworksScript(names: readonly string[], swarm: boo
     const driver = swarm ? "--driver overlay --attachable" : "--driver bridge";
     const statements: string[] = [];
     for (const name of [...new Set(names)].filter(isPrivateNetwork)) {
-        const create = `docker network create --label ${PRIVATE_NETWORK_LABEL} ${driver}`;
+        const routeless = isRoutelessNetwork(name);
+        const create = `docker network create --label ${PRIVATE_NETWORK_LABEL} ${routeless ? "--internal " : ""}${driver}`;
         const ranges = Array.from({ length: SUBNET_ATTEMPTS }, (_, attempt) =>
             privateSubnet(name, attempt)
         );
@@ -248,6 +274,10 @@ export function ensurePrivateNetworksScript(names: readonly string[], swarm: boo
         statements.push(
             `if ! docker network inspect ${name} >/dev/null 2>&1; then ${missing.join("; ")}; fi`
         );
+        if (routeless)
+            statements.push(
+                `test "$(docker network inspect --format '{{.Internal}}' ${name})" = true || { echo "network ${name} has a route out of this server" >&2; exit 1; }`
+            );
         // The edge dials containers by the names Polaris gave them, so it never
         // joins a network that carries names somebody chose.
         if (!isNamesNetwork(name)) {

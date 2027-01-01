@@ -225,7 +225,7 @@ export const environmentNameSchema = z.object({
 
 /** How an environment's services see each other - the modes `@polaris/deploy`
  *  plans networks for. */
-export const ENVIRONMENT_NETWORK_MODES = ["shared", "environment", "links"] as const;
+export const ENVIRONMENT_NETWORK_MODES = ["shared", "environment", "links", "limited"] as const;
 export type EnvironmentNetworkMode = (typeof ENVIRONMENT_NETWORK_MODES)[number];
 
 export const environmentNetworkModeSchema = z.object({

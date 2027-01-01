@@ -15,6 +15,7 @@ const world = vi.hoisted(() => ({
     calls: [] as any[],
     moves: [] as any[],
     standbys: [] as any[],
+    others: [] as any[],
     running: new Map<string, any>(),
     log: [] as string[],
     /** Servers whose UDP ports nobody can dial. */
@@ -110,6 +111,7 @@ vi.mock("@polaris/db", () => ({
         },
         serverMove: { findMany: async () => world.moves },
         serverStandby: { findMany: async () => world.standbys },
+        serviceServer: { findMany: async () => world.others, groupBy: async () => world.others },
         privateLink: { findMany: async () => [] },
         application: {
             groupBy: async () => [
@@ -206,6 +208,7 @@ beforeEach(() => {
     world.calls = [];
     world.moves = [];
     world.standbys = [];
+    world.others = [];
     world.running.clear();
     world.log = [];
     world.closed.clear();
@@ -414,6 +417,15 @@ describe("the pass", () => {
 
     it("keeps one for the server a service would start on by itself", async () => {
         world.standbys = [{ applicationId: "web", targetId: "home" }];
+        await paths.sweepPrivatePaths();
+        expect(world.rows.map((row) => row.atTargetId).sort()).toEqual(["b", "home"]);
+    });
+
+    it("keeps one for every other server the service also runs on", async () => {
+        world.others = [
+            { applicationId: "web", targetId: "home" },
+            { applicationId: "web", targetId: "a" }
+        ];
         await paths.sweepPrivatePaths();
         expect(world.rows.map((row) => row.atTargetId).sort()).toEqual(["b", "home"]);
     });

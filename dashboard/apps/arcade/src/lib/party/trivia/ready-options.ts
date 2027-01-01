@@ -15,7 +15,9 @@ export const readySchema = z
             .max(CATEGORIES.length)
             .refine((all) => new Set(all).size === all.length),
         count: z.number().int().min(5).max(MAX_QUESTIONS),
-        title: z.string().trim().min(1).max(80)
+        title: z.string().trim().min(1).max(80),
+        /** The questions' language; the reader's where left out. */
+        language: z.enum(["en", "es"]).optional()
     })
     .strict();
 export type ReadyQuiz = z.infer<typeof readySchema>;

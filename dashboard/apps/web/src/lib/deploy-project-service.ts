@@ -21,6 +21,7 @@ import { getCapabilities, loadEnv } from "@polaris/config";
 import * as signed from "./notifications/outbound-hooks";
 import { bodyFor, sendWebhook, type WebhookPayload } from "./notifications/webhook-sender";
 import { networkModeOf } from "@/lib/deploy/service-networks";
+import { storedOutgoing } from "@/lib/deploy/outgoing-schema";
 import { decryptSecret, encryptSecret } from "@polaris/storage";
 import {
     defaultProjectFlags,
@@ -72,6 +73,8 @@ export interface ProjectEnvironmentView {
     previewUrl: string | null;
     /** How its services see each other: "shared", "environment" or "links". */
     networkMode: EnvironmentNetworkMode;
+    /** The addresses its services may connect to, once it limits them. */
+    outgoingHosts: string[];
     /** How many links its canvas holds - in "links" mode, the connections made. */
     linkCount: number;
     /** What it is for; an unmarked default environment reads as production. */
@@ -114,6 +117,7 @@ export async function getProjectSettings(projectId: string): Promise<ProjectSett
                     pullRequest: true,
                     previewRepo: true,
                     networkMode: true,
+                    outgoingHosts: true,
                     layout: true,
                     stage: true,
                     _count: {
@@ -146,6 +150,7 @@ export async function getProjectSettings(projectId: string): Promise<ProjectSett
                 ? pullUrl(environment.previewRepo, environment.pullRequest)
                 : null,
         networkMode: networkModeOf(environment.networkMode),
+        outgoingHosts: storedOutgoing(environment.outgoingHosts),
         linkCount: linksOfLayout(environment.layout).length,
         stage: effectiveStage(environment)
     }));

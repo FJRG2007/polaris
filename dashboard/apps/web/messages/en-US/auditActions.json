@@ -337,6 +337,8 @@
     "deploy.app.registry": "Changed an app's registry",
     "deploy.app.restart": "Restarted an app",
     "deploy.app.overloadPriority": "Changed whether an app may be restarted on overload",
+    "deploy.app.server.add": "Ran an app on one more server",
+    "deploy.app.server.remove": "Took an app off a server",
     "deploy.app.standby": "Changed an app's standby server",
     "deploy.app.releaseSteps": "Changed what an app runs around a deploy",
     "deploy.app.hardening": "Changed how closed an app's container is",
@@ -471,6 +473,9 @@
     "deploy.project.webhook.add": "Added a project webhook",
     "deploy.project.webhook.secret": "Renewed a project webhook's secret",
     "deploy.registry.delete": "Removed a registry",
+    "deploy.page-previews": "Changed whether sites are shown on project cards",
+    "deploy.secret-source.connect": "Connected a variable group to a secret manager",
+    "deploy.secret-source.disconnect": "Disconnected a variable group from its secret manager",
     "deploy.registry.mirror": "Changed the Docker Hub mirror",
     "deploy.registry.save": "Saved a registry",
     "deploy.share.open": "Opened a share link to an app",
@@ -1180,6 +1185,7 @@
     "deploy.variable.check": "Checked that a variable works",
     "outbound.block": "Cut off an outbound connection",
     "outbound.allow": "Allowed an outbound connection again",
+    "deploy.rules.change": "Changed what services may do on the servers",
     "runner.ci.adopt": "Opened a pull request moving workflows to Polaris runners",
     "runner.ci.mode": "Changed where a repository's CI runs"
 }

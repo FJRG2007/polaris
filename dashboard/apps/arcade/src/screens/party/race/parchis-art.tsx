@@ -100,12 +100,17 @@ function spot(arms: Arms) {
             const [dx, dy] = slots(arms)[pawn]!;
             return { x: yard.x + dx * UNIT, y: yard.y + dy * UNIT };
         }
+        // The long side of a square lies across its arm
+        const across = (arm: number) => (-arm * Math.PI * 2) / arms;
         // Those that arrived wait in their color's triangle of the middle
-        if (progress === board.goal) return on(arms, color, (pawn - 1.5) * 0.9, inner * 0.62);
-        if (progress > board.lastRing)
-            return on(arms, color, 0, outer - 0.5 - (progress - board.lastRing));
+        if (progress === board.goal)
+            return { ...on(arms, color, (pawn - 1.5) * 0.9, inner * 0.62), angle: across(color) };
+        if (progress > board.lastRing) {
+            const up = on(arms, color, 0, outer - 0.5 - (progress - board.lastRing));
+            return { ...up, angle: across(color) };
+        }
         const cell = ringCell(((color * ARM + 4 + progress) % board.ring) + 1, arms);
-        return on(arms, cell.color, cell.column * column, cell.out);
+        return { ...on(arms, cell.color, cell.column * column, cell.out), angle: across(cell.color) };
     };
 }
 

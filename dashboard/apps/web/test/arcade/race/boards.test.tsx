@@ -60,4 +60,9 @@ describe("the dice button", () => {
         const idle = screen.getByRole("button", { name: "Die showing 3, Die showing 4" });
         expect((idle as HTMLButtonElement).disabled).toBe(true);
     });
+
+    it("shows blank faces while a throw is due, never the last one", () => {
+        render(<DiceButton {...props} faces={[5]} ready waiting onRoll={vi.fn()} />);
+        expect(document.querySelector("[data-face]")).toBeNull();
+    });
 });
