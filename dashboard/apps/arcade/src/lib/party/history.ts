@@ -71,10 +71,11 @@ function lines(before: Match, after: Match, action: Action): Line[] {
     const seat = before.players.length === 2 && after.turn !== before.turn ? before.turn : null;
     if (table) {
         if (!prior || table === prior || action.type === "rematch") return [];
-        const events = after.dominoes ? [after.dominoes.last?.event] : (after.shed ?? after.brisca ?? after.chinchon)!.events;
-        const actor = after.dominoes
-            ? (after.dominoes.last?.seat ?? prior.turn)
-            : (after.shed ?? after.chinchon)?.actor ?? prior.turn;
+        const events: readonly (string | undefined)[] = after.dominoes
+            ? [after.dominoes.last?.event]
+            : (after.shed ?? after.brisca ?? after.chinchon)!.events;
+        // A tile is laid by whoever was to play; the card games say who acted
+        const actor = (after.shed ?? after.brisca ?? after.chinchon)?.actor ?? prior.turn;
         return events.flatMap((event) =>
             event && TABLE_EVENTS.has(event) ? [{ seat: actor, key: event }] : []
         );
