@@ -187,6 +187,15 @@
                     "bypass": "Bypass"
                 }
             }
+        },
+        "machines": {
+            "title": "Code machines",
+            "hint": "The most one session's machine can use, and when an unused one pauses. Leave a field empty for the default.",
+            "cpus": "CPU cores",
+            "memoryGb": "Memory (GB)",
+            "idlePauseMinutes": "Pause after (minutes, 0 never)",
+            "save": "Save",
+            "saved": "Machine settings saved"
         }
     },
     "billing": {

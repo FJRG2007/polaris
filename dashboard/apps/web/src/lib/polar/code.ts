@@ -12,6 +12,7 @@
  * not have to carry the whole Agents catalog onto every page.
  */
 
+import { pausedSessionIds } from "@/lib/agents/machine/db";
 import * as codeMessages from "@/lib/polar/code-messages";
 import { turnStop, type TurnStop } from "@/lib/polar/turn-stops";
 import * as search from "@/lib/agents/session-search";
@@ -340,9 +341,20 @@ export async function polarCodeOverview(
     ]);
     const page = list.slice(0, POLAR_CODE_PAGE);
     const last = page.at(-1);
+    const shown = [...page, ...kept];
+    // A machine asleep says so, in place of what its session was last doing.
+    const asleep = await pausedSessionIds(shown.map((session) => session.id));
+    const words = asleep.size > 0 ? await getTranslations("polar") : null;
     return {
         access,
-        sessions: dedupeCodeRows([...page, ...kept].map((session) => rowOf(t, session))),
+        sessions: dedupeCodeRows(
+            shown.map((session) => {
+                const row = rowOf(t, session);
+                return words && asleep.has(session.id)
+                    ? { ...row, stateLabel: words("machine.state.paused") }
+                    : row;
+            })
+        ),
         // The last session read, not the last one listed: a repeat dropped from
         // the page must not be read again on the next.
         next: list.length > POLAR_CODE_PAGE && last ? sessionCursor(last) : null

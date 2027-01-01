@@ -14,6 +14,7 @@ import { getTranslations } from "@/lib/i18n/request";
 import * as store from "@/lib/agents/environments/store";
 import type { EnvironmentIssue } from "@/lib/agents/environments/schema";
 import { mayWrite } from "@/lib/agents/environments/service";
+import { environmentMachineSchema, readEnvironmentMachineRow, saveEnvironmentMachineRow, type EnvironmentMachine } from "@/lib/agents/machine/environment";
 import { actorForUser } from "@/lib/agents/environments/actor";
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string; issues?: EnvironmentIssue[] };
@@ -72,5 +73,27 @@ export async function setDefaultEnvironment(id: unknown): Promise<Result<null>> 
     if (id !== null && (typeof id !== "string" || !UUID.test(id))) return refusal({ problem: "notFound" });
     const done = await store.setDefaultEnvironment(who.actor, id);
     if ("problem" in done) return refusal(done);
+    return { ok: true, value: null };
+}
+
+/** The machine of an environment this person may change; refused otherwise. */
+export async function readEnvironmentMachine(id: unknown): Promise<Result<EnvironmentMachine>> {
+    const who = await writer();
+    if ("error" in who) return { ok: false, error: who.error };
+    if (typeof id !== "string" || !UUID.test(id)) return refusal({ problem: "notFound" });
+    const refused = await store.environmentRefusal(who.actor, id);
+    if (refused) return refusal(refused);
+    return { ok: true, value: await readEnvironmentMachineRow(id) };
+}
+
+export async function saveEnvironmentMachine(id: unknown, input: unknown): Promise<Result<null>> {
+    const who = await writer();
+    if ("error" in who) return { ok: false, error: who.error };
+    if (typeof id !== "string" || !UUID.test(id)) return refusal({ problem: "notFound" });
+    const parsed = environmentMachineSchema.safeParse(input);
+    if (!parsed.success) return { ok: false, error: (await getTranslations("polar"))("machine.errors.invalid") };
+    const refused = await store.environmentRefusal(who.actor, id);
+    if (refused) return refusal(refused);
+    await saveEnvironmentMachineRow(id, parsed.data);
     return { ok: true, value: null };
 }

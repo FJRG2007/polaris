@@ -14,6 +14,8 @@
  * screens that sweep them lazily.
  */
 
+import { sweepSavedMachines } from "@/lib/agents/machine/saved";
+import { sweepIdleMachines } from "@/lib/agents/machine/pause";
 import { purgeRecycleBin } from "@/lib/deploy/recycle-bin";
 import { pruneOldRestorePoints } from "@/lib/restore-points/service";
 import { withLease } from "./lease";
@@ -1672,6 +1674,9 @@ async function sweepAgentLeftovers(): Promise<void> {
     await sweepSilentSessions().catch(() => 0);
     // Sessions that never came up, ended with the reason (BUG-0279).
     await sweepStalledStarts().catch(() => 0);
+    // Machines nobody has used for a while sleep, keeping their memory.
+    await sweepIdleMachines().catch(() => 0);
+    await sweepSavedMachines().catch(() => undefined);
     await sweepExpiredSignins().catch(() => 0);
     // Server runs whose container stopped, closed with what their log says,
     // then the waiting ones started into the slots that freed - also when no
