@@ -77,11 +77,27 @@ export const issueQuerySchema = z.object({
     state: z.enum(ISSUE_STATES).default("open"),
     q: z.string().trim().max(200).default(""),
     kind: z.enum(ISSUE_KINDS).default("issue"),
+    /** What is read of one pull request besides itself. */
+    part: z.enum(["files", "checks"]).optional(),
     page: z.coerce.number().int().min(1).max(100).default(1)
 });
 
 export const issueChangeSchema = z.discriminatedUnion("op", [
     z.object({ op: z.literal("create"), source, title, body: text }).strict(),
+    /** A comment on one line of a pull request, as it was (`before`) or is. */
+    z
+        .object({
+            op: z.literal("line"),
+            source,
+            number,
+            sha: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/i),
+            path: z.string().min(1).max(1024),
+            oldPath: z.string().min(1).max(1024),
+            before: z.number().int().min(1).nullable(),
+            after: z.number().int().min(1).nullable(),
+            body: text.trim().min(1)
+        })
+        .strict(),
     z
         .object({
             op: z.literal("comment"),

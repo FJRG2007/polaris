@@ -8245,7 +8245,20 @@
             "mergeDescription": "Fusiona {from} en {into} en {commit}, como {login} en {host}.",
             "draft": "Borrador",
             "merged": "Fusionada",
-            "taskPrompt": "Revisa la pull request #{number}: {title}\n{url}"
+            "taskPrompt": "Revisa la pull request #{number}: {title}\n{url}",
+            "files": "Archivos",
+            "checks": "Comprobaciones",
+            "unread": "No se pudo leer del servidor.",
+            "noChecks": "Nada se ha ejecutado en el último commit.",
+            "check": {
+                "passed": "Correcta",
+                "failed": "Fallida",
+                "running": "En curso"
+            },
+            "moreFiles": "Hay más archivos en el servidor.",
+            "noPatch": "No hay cambios de texto que ver.",
+            "cutPatch": "El resto del archivo está en el servidor.",
+            "commentLine": "Comentar la línea {line}"
         }
     }
 }

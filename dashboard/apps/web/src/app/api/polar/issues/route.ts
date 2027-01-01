@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 import { polarCaller } from "@/lib/polar/access";
 import { ForgeError } from "@/lib/forges/request";
+import * as pulls from "@/lib/polar/issues/pulls";
 import * as provider from "@/lib/polar/issues/provider";
 import { issueChangeSchema, issueQuerySchema } from "@/lib/polar/issues/shapes";
 
@@ -39,10 +40,14 @@ export async function GET(request: Request): Promise<Response> {
         const query = issueQuerySchema.safeParse(params);
         // i18n-ignore: a status body no screen shows
         if (!query.success) return NextResponse.json({ error: "invalid" }, { status: 400 });
-        const { number, source, kind } = query.data;
-        const answer = number
-            ? await provider.readIssueDetail(user.id, source, number, kind)
-            : await provider.listIssues(user.id, query.data);
+        const { number, source, kind, part } = query.data;
+        const answer = !number
+            ? await provider.listIssues(user.id, query.data)
+            : part === "files"
+              ? await pulls.pullPatches(user.id, source, number)
+              : part === "checks"
+                ? await pulls.pullChecks(user.id, source, number)
+                : await provider.readIssueDetail(user.id, source, number, kind);
         // i18n-ignore: a code the screen words
         return NextResponse.json(answer ?? { error: "notConnected" });
     } catch (error) {
@@ -59,7 +64,10 @@ export async function POST(request: Request): Promise<Response> {
     // i18n-ignore: a status body no screen shows
     if (!body.success) return NextResponse.json({ error: "invalid" }, { status: 400 });
     try {
-        const done = await provider.changeIssue(user.id, body.data);
+        const done =
+            body.data.op === "line"
+                ? await pulls.commentOnLine(user.id, body.data)
+                : await provider.changeIssue(user.id, body.data);
         // i18n-ignore: a code the screen words
         return NextResponse.json(done ?? { error: "notConnected" });
     } catch (error) {

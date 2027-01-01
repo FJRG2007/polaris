@@ -8245,7 +8245,20 @@
             "mergeDescription": "Merges {from} into {into} at {commit}, as {login} on {host}.",
             "draft": "Draft",
             "merged": "Merged",
-            "taskPrompt": "Review pull request #{number}: {title}\n{url}"
+            "taskPrompt": "Review pull request #{number}: {title}\n{url}",
+            "files": "Files",
+            "checks": "Checks",
+            "unread": "Could not read this from the host.",
+            "noChecks": "Nothing has run on the last commit.",
+            "check": {
+                "passed": "Passed",
+                "failed": "Failed",
+                "running": "Running"
+            },
+            "moreFiles": "More files are on the host.",
+            "noPatch": "No text changes to show.",
+            "cutPatch": "The rest of this file is on the host.",
+            "commentLine": "Comment on line {line}"
         }
     }
 }

@@ -10,6 +10,7 @@ import Link from "next/link";
 import * as ui from "@polaris/ui";
 import { useEffect, useState } from "react";
 import * as shapes from "@/lib/polar/issues/shapes";
+import { PullParts } from "./pull-files";
 import { readPoll, sendAction } from "@/lib/poll-fetch";
 import { useConfirm } from "@/components/confirm-dialog";
 import { RelativeTime } from "@/components/relative-time";
@@ -568,6 +569,17 @@ function Detail({
                 <p className="text-xs text-muted-foreground">{issue.labels.join(", ")}</p>
             ) : null}
             <Text body={issue.body || t("issues.noDescription")} />
+            {pull ? (
+                <PullParts
+                    source={source}
+                    number={number}
+                    sha={pull.sha}
+                    actsAs={login ? t("issues.actsAs", { login, host: where, name }) : null}
+                    onComment={(place, body) =>
+                        send({ op: "line", source, number, sha: pull.sha, body, ...place })
+                    }
+                />
+            ) : null}
             <ul className="space-y-2">
                 {issue.thread.map((comment, index) => (
                     <li key={index} className="rounded-lg border border-border p-2">

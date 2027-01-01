@@ -23,8 +23,10 @@ export class IssueError extends Error {
     }
 }
 
-interface Repo {
+export interface Repo {
     readonly source: shapes.IssueSource;
+    /** Set for a host that is not GitHub. */
+    readonly forge?: Forge;
     /** Asks the host; `sent` with a method makes a change. */
     readonly ask: <S extends z.ZodType>(
         path: string,
@@ -39,7 +41,7 @@ const githubName = (url: string): string | null =>
     /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(url)?.[1] ?? null;
 
 /** The repository behind an address, read as this person, or null. */
-async function repoFor(userId: string, url: string): Promise<Repo | null> {
+export async function repoFor(userId: string, url: string): Promise<Repo | null> {
     const name = githubName(url);
     if (name) {
         const [owner, repo] = name.split("/") as [string, string];
@@ -79,6 +81,7 @@ async function repoFor(userId: string, url: string): Promise<Repo | null> {
             name: found.path,
             login: found.login
         },
+        forge,
         root: gitlab
             ? `/projects/${encodeURIComponent(found.path)}`
             : `/repos/${found.path.split("/").map(encodeURIComponent).join("/")}`,
@@ -223,6 +226,8 @@ export async function changeIssue(
     userId: string,
     change: shapes.IssueChange
 ): Promise<{ number: number } | null> {
+    // A comment on a line is the pull request module's.
+    if (change.op === "line") return null;
     if (change.source.startsWith(trackers.TRACKER_SCHEME))
         return trackers.changeTrackerIssue(userId, change);
     const repo = await repoFor(userId, change.source);
