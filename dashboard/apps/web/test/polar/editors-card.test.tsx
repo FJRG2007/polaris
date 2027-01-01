@@ -53,6 +53,9 @@ describe("EditorsCard", () => {
         state.answer = async () => ({ use: true, keys: true });
         render(<EditorsCard />, { wrapper: MessagesWrapper });
         const create = await screen.findByText("Create a key");
+        // VS Code's chat asks for the key itself; its agent block carries it.
+        expect(document.body.textContent).not.toContain(ACP_KEY_PLACEHOLDER);
+        fireEvent.click(screen.getByText("Polar's agent"));
         expect(document.body.textContent).toContain(ACP_KEY_PLACEHOLDER);
         fireEvent.click(create);
         await waitFor(() => expect(document.body.textContent).toContain("pk_test_made_here_0123456789"));
@@ -71,6 +74,7 @@ describe("EditorsCard", () => {
         state.answer = async () => ({ use: true, keys: false });
         render(<EditorsCard />, { wrapper: MessagesWrapper });
         expect(await screen.findByText("Keys with the Polar permission are not available to your account.")).toBeTruthy();
+        fireEvent.click(screen.getByText("Zed"));
         expect(document.body.textContent).toContain(ACP_KEY_PLACEHOLDER);
         expect(screen.queryByText("Create a key")).toBeNull();
     });

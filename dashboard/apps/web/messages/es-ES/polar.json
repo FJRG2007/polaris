@@ -3072,6 +3072,16 @@
             "title": "Usa Polar en tu editor",
             "intro": "Polar funciona como agente en editores con Agent Client Protocol, con tus modelos y ajustes.",
             "pick": "Editor",
+            "vscode": {
+                "name": "VS Code",
+                "way": "Cómo usa VS Code a Polar",
+                "ways": {
+                    "models": "Modelos en su chat",
+                    "agent": "Agente de Polar"
+                },
+                "whereModels": "Ejecuta Chat: Manage Language Models, elige Add Models y Custom Endpoint. Pega esto en el archivo que abre. VS Code pide la clave.",
+                "whereAgent": "Instala <link>ACP Client</link>, ejecuta Preferences: Open User Settings (JSON) y añade este bloque."
+            },
             "zed": {
                 "name": "Zed",
                 "where": "Abre el archivo de ajustes de Zed y fusiona este bloque."
@@ -3082,12 +3092,13 @@
             },
             "other": {
                 "name": "Otros editores",
-                "where": "Para VS Code y otros clientes ACP: indica este comando, sus argumentos y su entorno."
+                "where": "Escribe este comando, sus argumentos y su entorno en cualquier otro cliente ACP."
             },
             "createKey": "Crear una clave",
             "keyName": "Polar en un editor",
             "keyFailed": "No se pudo crear la clave.",
             "keyMade": "Tu nueva clave está en el bloque. Cópiala ahora: no se volverá a mostrar.",
+            "keyOnce": "Cópiala ahora: no se vuelve a mostrar.",
             "keyHint": "O usa una de <link>Claves API</link> con el permiso de Polar.",
             "node": "Requiere Node.js 20 o posterior en este equipo. Polar se actualiza al iniciarlo el editor.",
             "noAccess": "Tu cuenta no tiene permiso para usar Polar.",
@@ -5870,8 +5881,17 @@
             "wrap": "Ajustar líneas",
             "showAgents": "Mostrar agentes",
             "cardShows": "Qué muestra la tarjeta",
-            "cardPart": {"agent": "Agente", "branch": "Rama", "pull": "Pull request", "activity": "Actividad"},
-            "note": {"menu": "Nota", "hint": "Algo que recordar", "save": "Guardar"},
+            "cardPart": {
+                "agent": "Agente",
+                "branch": "Rama",
+                "pull": "Pull request",
+                "activity": "Actividad"
+            },
+            "note": {
+                "menu": "Nota",
+                "hint": "Algo que recordar",
+                "save": "Guardar"
+            },
             "popOut": "Abrir en otra ventana",
             "popped": "Esta pestaña se cerró. Puedes cerrar la ventana.",
             "copyPath": "Copiar ruta",
@@ -6165,7 +6185,10 @@
             "rich": "Edición enriquecida",
             "richWouldChange": "El editor enriquecido reescribiría partes del archivo: edita el código",
             "delimiter": "Separador",
-            "cut": { "auto": "Auto", "tab": "Tabulador" },
+            "cut": {
+                "auto": "Auto",
+                "tab": "Tabulador"
+            },
             "contents": "Contenido",
             "previous": "Imagen anterior",
             "next": "Imagen siguiente",

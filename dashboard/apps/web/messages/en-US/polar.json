@@ -3072,6 +3072,16 @@
             "title": "Use Polar in your editor",
             "intro": "Polar runs as an agent in editors that speak the Agent Client Protocol, with your models and settings.",
             "pick": "Editor",
+            "vscode": {
+                "name": "VS Code",
+                "way": "How VS Code uses Polar",
+                "ways": {
+                    "models": "Models in its chat",
+                    "agent": "Polar's agent"
+                },
+                "whereModels": "Run Chat: Manage Language Models, pick Add Models and Custom Endpoint. In the file it opens, paste this. VS Code asks for the key.",
+                "whereAgent": "Install <link>ACP Client</link>, run Preferences: Open User Settings (JSON) and merge this block into it."
+            },
             "zed": {
                 "name": "Zed",
                 "where": "Open Zed's settings file and merge this block into it."
@@ -3082,12 +3092,13 @@
             },
             "other": {
                 "name": "Other editors",
-                "where": "For VS Code and other ACP clients: enter this command, its arguments and its environment."
+                "where": "Enter this command, its arguments and its environment in any other ACP client."
             },
             "createKey": "Create a key",
             "keyName": "Polar in an editor",
             "keyFailed": "The key could not be created.",
             "keyMade": "Your new key is in the block above. Copy it now: it is not shown again.",
+            "keyOnce": "Copy it now: it is not shown again.",
             "keyHint": "Or use one from <link>API keys</link> with the Polar permission.",
             "node": "Needs Node.js 20 or later on this computer. Polar updates itself each time the editor starts it.",
             "noAccess": "Your account is not allowed to use Polar.",
@@ -5870,8 +5881,17 @@
             "wrap": "Wrap long lines",
             "showAgents": "Show agents",
             "cardShows": "What a card shows",
-            "cardPart": {"agent": "Agent", "branch": "Branch", "pull": "Pull request", "activity": "Activity"},
-            "note": {"menu": "Note", "hint": "Something to remember", "save": "Save"},
+            "cardPart": {
+                "agent": "Agent",
+                "branch": "Branch",
+                "pull": "Pull request",
+                "activity": "Activity"
+            },
+            "note": {
+                "menu": "Note",
+                "hint": "Something to remember",
+                "save": "Save"
+            },
             "popOut": "Open in a new window",
             "popped": "This tab was closed. You can close the window.",
             "copyPath": "Copy path",
@@ -6165,7 +6185,10 @@
             "rich": "Rich editing",
             "richWouldChange": "The rich editor would rewrite parts of this file, so edit the source",
             "delimiter": "Delimiter",
-            "cut": { "auto": "Auto", "tab": "Tab" },
+            "cut": {
+                "auto": "Auto",
+                "tab": "Tab"
+            },
             "contents": "Contents",
             "previous": "Previous image",
             "next": "Next image",

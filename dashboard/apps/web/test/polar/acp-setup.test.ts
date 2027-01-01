@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { createApiKeySchema } from "@polaris/core";
 import { createServer, type Server } from "node:http";
 import { NATIVE_BUNDLE_ROUTE } from "@/lib/polar/native/bundle";
-import { ACP_BUNDLE_ROUTE, ACP_KEY_PLACEHOLDER, acpCommand, acpSnippet } from "@/lib/polar/acp-setup";
+import { ACP_BUNDLE_ROUTE, ACP_KEY_PLACEHOLDER, acpCommand, acpSnippet, vsCodeModelsSnippet } from "@/lib/polar/acp-setup";
 
 describe("editor setup for Polar over ACP", () => {
     it("downloads from the route the instance serves the bundle on", () => {
@@ -35,6 +35,27 @@ describe("editor setup for Polar over ACP", () => {
         const other = JSON.parse(acpSnippet("other", "https://polaris.example.test")) as { command: string; args: string[] };
         expect(other.command).toBe("node");
         expect(other.args).toHaveLength(3);
+    });
+
+    it("writes VS Code's chat models with no key in the file, and its ACP extension's agents", () => {
+        const [group] = JSON.parse(vsCodeModelsSnippet("https://polaris.example.test/")) as [
+            { models: { id: string; url: string; toolCalling: boolean }[] }
+        ];
+        expect(group).toMatchObject({
+            vendor: "customendpoint",
+            apiKey: "${input:polarisApiKey}",
+            apiType: "chat-completions"
+        });
+        expect(group.models[0]).toMatchObject({
+            id: "auto",
+            url: "https://polaris.example.test/api/v1/chat/completions",
+            toolCalling: true
+        });
+        const agent = JSON.parse(acpSnippet("vscode", "https://polaris.example.test", "pk_test_key")) as {
+            "acp.agents": Record<string, { command: string; env: Record<string, string> }>;
+        };
+        expect(agent["acp.agents"].Polar!.command).toBe("node");
+        expect(agent["acp.agents"].Polar!.env.POLARIS_API_KEY).toBe("pk_test_key");
     });
 
     it("the key the screen creates passes the key schema", () => {
