@@ -128,7 +128,7 @@ export function ModelAccessDialog({
                                     placeholder={t("localEngine.access.search")}
                                     onChange={(event) => setQuery(event.target.value)}
                                 />
-                                <ul className="flex max-h-56 min-w-0 flex-col overflow-y-auto rounded-md border border-border">
+                                <ul className="flex max-h-56 min-w-0 flex-col overflow-y-auto overscroll-contain rounded-md border border-border">
                                     {listed.length === 0 ? (
                                         <li className={`${settingType.hint} p-3`}>
                                             {t("localEngine.access.nobody")}
@@ -150,7 +150,7 @@ export function ModelAccessDialog({
                                                         }}
                                                     />
                                                     <span
-                                                        className="min-w-0 flex-1 truncate text-sm"
+                                                        className={`min-w-0 flex-1 truncate ${settingType.body}`}
                                                         title={entry.name}
                                                     >
                                                         {entry.name}

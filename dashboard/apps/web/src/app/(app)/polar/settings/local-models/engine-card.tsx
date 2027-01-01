@@ -67,7 +67,7 @@ export function EngineCard({ serverId }: { serverId: string }) {
         >
             <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <div className="min-w-0 flex-[1_1_14rem]">
-                    <h3 className="text-sm font-medium">{t("localEngine.title")}</h3>
+                    <h3 className={`font-medium ${settingType.body}`}>{t("localEngine.title")}</h3>
                     <p className={cn(settingType.hint, "break-words")}>
                         {t("localEngine.inUse", { build: view.current })}
                         {" · "}
@@ -116,7 +116,7 @@ export function EngineCard({ serverId }: { serverId: string }) {
                 <div className="flex min-w-0 flex-col gap-2 border-t border-border pt-2">
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                         <div className="min-w-0 flex-[1_1_14rem]">
-                            <h3 className="text-sm font-medium">Ollama</h3>
+                            <h3 className={`font-medium ${settingType.body}`}>Ollama</h3>
                             <p className={cn(settingType.hint, "break-words")}>
                                 {t("localEngine.ollama.inUse", { version: view.ollama.current })}
                                 {" · "}
@@ -162,7 +162,7 @@ export function EngineCard({ serverId }: { serverId: string }) {
                         return (
                             <li key={tag} className="flex min-w-0 flex-wrap items-center gap-2 py-2">
                                 <span
-                                    className="min-w-0 flex-[1_1_14rem] truncate text-sm"
+                                    className={`min-w-0 flex-[1_1_14rem] truncate ${settingType.body}`}
                                     title={tag}
                                 >
                                     {tag}
@@ -198,7 +198,7 @@ export function EngineCard({ serverId }: { serverId: string }) {
                 </ul>
             ) : null}
             {error ? (
-                <p role="alert" className="text-sm text-danger">
+                <p role="alert" className={settingType.error}>
                     {error}
                 </p>
             ) : null}

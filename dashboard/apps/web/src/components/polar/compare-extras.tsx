@@ -230,7 +230,7 @@ export function CompareSpecs({
                     <DialogTitle>{t("compareMore.specs")}</DialogTitle>
                     <DialogDescription>{t("compareMore.specsIntro")}</DialogDescription>
                 </DialogHeader>
-                <div className="min-h-0 overflow-auto">
+                <div className="min-h-0 overflow-auto overscroll-contain">
                     <table className="w-full text-sm">
                         <thead>
                             <tr>

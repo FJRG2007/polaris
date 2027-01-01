@@ -294,6 +294,7 @@ export function AskSeveral({
                 disabled={!choice}
                 onClick={() => {
                     setChoices(seedChoices(choice, providers));
+                    setBlind(false);
                     setPrompts([]);
                     setWriting(null);
                     setNotice(null);

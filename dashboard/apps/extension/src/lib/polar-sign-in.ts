@@ -194,7 +194,7 @@ export function maskUser(value: string | null): string {
 }
 
 /** An item's name, with anything secret somebody put in it taken out. */
-function safeName(login: SignInLogin): string {
+function shownName(login: SignInLogin): string {
     let name = login.name;
     for (const value of [login.password, login.totp, login.username, login.email]) {
         if (value && value.length >= 3) name = name.split(value).join("***");
@@ -256,7 +256,7 @@ export async function signIn(
             state: "choose",
             choices: matching.slice(0, 20).map((one) => ({
                 login: context.ids.of(one.id),
-                name: safeName(one),
+                name: shownName(one),
                 user: maskUser(one.username || one.email)
             }))
         });
