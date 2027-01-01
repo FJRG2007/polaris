@@ -72,6 +72,7 @@ export async function polarAsker(
         : (agent?.choice ?? polarShared.automaticChoice());
     const resolved = await models.resolvePolarModel(user.id, choice, auto.PLAIN_TURN, access);
     if (resolved === "unknown_model") throw new StepError("polarModelGone");
+    if (resolved === "group_limit") throw new StepError("polarLimit");
     if (typeof resolved === "string") throw new StepError("polarNoKey");
 
     return {

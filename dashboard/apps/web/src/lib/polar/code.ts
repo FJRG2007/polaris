@@ -16,6 +16,7 @@ import { continuationText } from "@/lib/polar/goals";
 import { ownsSavedMachine, startingFrom } from "@/lib/agents/machine/saved-image";
 import { sendOnce } from "@/lib/polar/sent-once";
 import { pausedSessionIds } from "@/lib/agents/machine/db";
+import { MODEL_GROUP_PROVIDER } from "@/lib/polar/groups/shared";
 import * as codeMessages from "@/lib/polar/code-messages";
 import { turnStop, type TurnStop } from "@/lib/polar/turn-stops";
 import * as search from "@/lib/agents/session-search";
@@ -942,7 +943,8 @@ async function startCodeSession(
     // signs in with its own account, so there is no key to resolve for it.
     const cli = (input as { cli?: unknown } | null)?.cli;
     const keyed = typeof cli === "string" && core.MODEL_CHOICE_AGENT_CLIS.includes(cli);
-    if (keyed && choice.success && choice.data) {
+    // A model group holds no key: the call resolves it member by member.
+    if (keyed && choice.success && choice.data && choice.data.provider !== MODEL_GROUP_PROVIDER) {
         const credential = await polarCredentialFor(
             user.id,
             choice.data.provider,

@@ -64,6 +64,9 @@ import { ANTHROPIC_HEADERS_ENV } from "@/lib/agents/agent-providers";
 import { chatCredentialFor, secretForAccount, sessionSecretsFor } from "@/lib/agents/model-keys";
 import { machineLoginChosen } from "@/lib/agents/machine-logins";
 import { opencodeModelEnv } from "@/lib/agents/opencode-model";
+import { GATEWAY_SLUG } from "@/lib/agents/agent-providers";
+import { sessionGroupToken } from "@/lib/agents/session-group-key";
+import { MODEL_GROUP_PROVIDER } from "@/lib/polar/groups/shared";
 import { nativeLaunchEnv, nativeModelId } from "@/lib/agents/native-launch";
 import { readerWords } from "@/lib/i18n/reader-words";
 import * as attachments from "@/lib/agents/session-attachments";
@@ -966,6 +969,17 @@ async function modelEnvFor(session: SessionView): Promise<Record<string, string>
     if (core.agentCliById(session.cli)?.model?.env)
         return core.agentModelEnv(session.cli, choice.model);
     if (!core.MODEL_CHOICE_AGENT_CLIS.includes(session.cli)) return {};
+    // A model group has no key of its own: the tool calls Polaris, which picks
+    // the member, with a key good for this session and this group only.
+    if (choice.provider === MODEL_GROUP_PROVIDER) {
+        return opencodeModelEnv({
+            provider: GATEWAY_SLUG,
+            model: `${MODEL_GROUP_PROVIDER}/${choice.model}`,
+            secret: sessionGroupToken(session.id),
+            baseUrl: `${(await appBaseUrl()).replace(/\/+$/, "")}/api/v1`,
+            gatewayModel: null
+        });
+    }
     const credential = session.ownerId
         ? await chatCredentialFor(session.ownerId, choice.provider, choice.payer)
         : null;

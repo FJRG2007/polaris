@@ -20,7 +20,7 @@ import { PolarUsageSettings } from "./polar-usage";
 import { AccountProvidersPanel } from "./providers/account-panel";
 import { AccountMarket } from "./marketplace/account-market";
 import { MarketSkeleton } from "@/components/polar/model-market-skeleton";
-import { polarAccessFor } from "@/lib/polar/access";
+import { polarAccessFor, type PolarAccess } from "@/lib/polar/access";
 import { PolarConnectors } from "./polar-connectors";
 import { getTranslations } from "@/lib/i18n/request";
 import { listGrants } from "@/lib/polar/tool-grants";
@@ -63,6 +63,8 @@ import { agentOptionsFor } from "@/lib/agents/agent-readiness";
 import { agentDefaultsFor } from "@/lib/polar/agents/defaults";
 import { agentEnginesFor } from "@/lib/polar/agents/composer-agents";
 import { polarModelOptions } from "@/lib/polar/models";
+import { withModelGroups } from "@/lib/polar/groups/store";
+import { PolarModelGroups } from "./polar-model-groups";
 import { connectorPolicy, listConnectorViews } from "@/lib/polar/connectors/store";
 import { DisplaySettings } from "@/components/polar/polar-display";
 import { OpeningSettings } from "@/components/polar/polar-open-settings";
@@ -102,11 +104,19 @@ export async function sectionMetadata(id: PolarSettingsSection): Promise<Metadat
         "coding-tools": t("settings.nav.codingTools"),
         environments: t("environments.nav"),
         providers: t("settings.nav.providers"),
+        "model-groups": t("modelGroups.title"),
         marketplace: t("settings.nav.marketplace"),
         usage: t("settings.nav.usage"),
         data: t("settings.data.title")
     };
     return { title: `${names[id]} - ${t("settings.title")}` };
+}
+
+/** The models a setting may name, the person's model groups among them. */
+async function pickableModels(userId: string, access: PolarAccess) {
+    const t = await getTranslations("polar");
+    const options = await polarModelOptions(userId, access).catch(() => []);
+    return withModelGroups(userId, options, t("modelGroups.title"));
 }
 
 /** The list, once the grants and the tool titles are read. */
@@ -149,7 +159,7 @@ async function QualitySection({ userId, readOnly }: { userId: string; readOnly: 
     const access = await polarAccessFor(userId);
     const [initial, providers] = await Promise.all([
         qualitySettings(userId),
-        polarModelOptions(userId, access).catch(() => [])
+        pickableModels(userId, access)
     ]);
     const models = providers
         .flatMap((provider) =>
@@ -279,7 +289,7 @@ async function AgentsSection({
         listAgents(userId, org),
         listSkills(userId, org),
         access.connectors ? listConnectorViews(userId) : Promise.resolve([]),
-        polarModelOptions(userId, access).catch(() => []),
+        pickableModels(userId, access),
         agentOptionsFor(userId)
             .then(agentEnginesFor)
             .catch(() => []),
@@ -523,6 +533,8 @@ export async function SettingsSectionPage({
             );
         case "providers":
             return <ProvidersSection user={user} />;
+        case "model-groups":
+            return <PolarModelGroups readOnly={Boolean(user.viewingAs)} />;
         case "marketplace":
             return (
                 <Suspense fallback={<MarketSkeleton />}>

@@ -3906,7 +3906,8 @@
             "unsupported_kind": "This model can't answer side questions. Pick another one.",
             "usage_limit": "You've reached Polar's usage limit for now.",
             "rate_limited": "Too many side questions at once. Wait a moment.",
-            "invalid": "That question is too long to send."
+            "invalid": "That question is too long to send.",
+            "group_limit": "This model group reached its monthly limit."
         }
     },
     "tips": {
@@ -4229,7 +4230,8 @@
             "no_vision_model": "None of the models this can go to can read images. Add one that can, or send the message without the image.",
             "model_not_allowed": "Your organization does not allow this model. Pick another one.",
             "spend_limit": "A spending limit set by your organization is reached.",
-            "feature_off": "Your organization has turned this off for your account."
+            "feature_off": "Your organization has turned this off for your account.",
+            "group_limit": "This model group reached its monthly limit. Raise it or pick another model."
         },
         "errors": {
             "profileName": "Use a name with letters or digits that is not a strategy word like fast or cheap.",
@@ -7898,6 +7900,43 @@
             "open": "See it larger",
             "title": "What Polar sees",
             "menu": "Computer"
+        }
+    },
+    "modelGroups": {
+        "title": "Model groups",
+        "intro": "Pick a group wherever you pick a model.",
+        "new": "New group",
+        "editTitle": "Edit group",
+        "empty": "No groups yet.",
+        "name": "Name",
+        "mode": "Mode",
+        "modes": {
+            "fallback": "Fallback",
+            "rotation": "Rotation"
+        },
+        "modeHints": {
+            "fallback": "In order. The next one answers when one is refused.",
+            "rotation": "Runs take turns. Refused models are skipped."
+        },
+        "models": "Models",
+        "add": "Add",
+        "count": "{count, plural, one {# model} other {# models}}",
+        "usdLimit": "Monthly limit (USD)",
+        "tokenLimit": "Monthly token limit",
+        "limitHint": "Plan models have no price. Use a token limit for them.",
+        "limitReached": "Limit reached",
+        "of": "{used} of {limit}",
+        "tokens": "{count} tokens",
+        "edit": "Edit {name}",
+        "delete": "Delete",
+        "deleteTitle": "Delete {name}?",
+        "deleteBody": "Anything set to this group will need another model.",
+        "retry": "Try again",
+        "errors": {
+            "failed": "That did not work. Try again.",
+            "invalid": "Add a name, at least one model and positive limits.",
+            "gone": "That group no longer exists.",
+            "tooMany": "You have the most groups allowed."
         }
     }
 }

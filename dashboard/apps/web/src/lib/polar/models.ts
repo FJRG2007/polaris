@@ -34,6 +34,9 @@ import {
 import { isCloudProvider, readCloudSecret } from "@/lib/agents/cloud-credentials";
 import { wrapLanguageModel, type LanguageModel } from "ai";
 import { pickedStandsIn } from "@/lib/polar/turn-fallback";
+import { nextTurn } from "@/lib/polar/router/distribution";
+import { MODEL_GROUP_PROVIDER, groupCapReached, rotated } from "@/lib/polar/groups/shared";
+import { findModelGroup, groupSpend, withModelGroups } from "@/lib/polar/groups/store";
 import { createGoogle } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createAnthropic } from "@ai-sdk/anthropic";
@@ -288,6 +291,7 @@ export async function withSubscription(
         servers?: string;
         plan?: string;
         planNote?: string;
+        groups?: string;
     },
     access?: Pick<PolarAccess, "use" | "servers" | "company">
 ): Promise<PolarProviderOption[]> {
@@ -333,8 +337,9 @@ export async function withSubscription(
 }
 
 /** Every model this person can use in Polar, whatever pays for it: their
- *  keys, then the plans and computers and servers they connected. What the
- *  picker, Code's session start and the gateway all list, from one place. */
+ *  keys, then the plans and computers and servers they connected, then their
+ *  model groups. What the picker, Code's session start and the gateway all
+ *  list, from one place. */
 export async function polarCatalogue(
     userId: string,
     access?: PolarAccess,
@@ -343,7 +348,7 @@ export async function polarCatalogue(
 ): Promise<PolarProviderOption[]> {
     const granted = access ?? (await polarAccessFor(userId));
     const keyed = await polarModelOptions(userId, granted, options);
-    return withSubscription(userId, keyed, words, granted);
+    return withModelGroups(userId, await withSubscription(userId, keyed, words, granted), words?.groups);
 }
 
 /**
@@ -914,6 +919,8 @@ export type ModelRefusal =
     | "unknown_profile"
     /** The call sends tools and no model it may land on calls them. */
     | "no_tool_model"
+    /** The model group picked has used its monthly limit. */
+    | "group_limit"
     /** The call sends images and no model it may land on reads them. */
     | "no_vision_model"
     /** The company rules do not let this person use the model. */
@@ -1201,6 +1208,9 @@ export async function resolvePolarModel(
             options.fusion
         );
     }
+    if (choice.provider === MODEL_GROUP_PROVIDER) {
+        return resolveGroup(userId, choice.model, granted, options);
+    }
     if (!allowsModel(granted.company ?? UNRESTRICTED, choice.provider, choice.model)) return "model_not_allowed";
     const listed = await polarModelOptions(userId, granted);
     // The subscription is planned like any model, as the first step or a
@@ -1464,6 +1474,11 @@ async function fallbackEntries(
 ): Promise<PlanEntry[]> {
     const entries: PlanEntry[] = [];
     for (const target of targets) {
+        // A group on a routing list is its members, while its limit leaves room.
+        if (target.provider === MODEL_GROUP_PROVIDER) {
+            entries.push(...(await groupEntries(userId, target.model, options, keysOf, needs)));
+            continue;
+        }
         const provider = planProviderFor(options, target.provider, target.model);
         const option = options
             .find((entry) => entry.provider === provider)
@@ -1475,6 +1490,72 @@ async function fallbackEntries(
         entries.push(entryOf(userId, option, credentials, options, target.reasoning));
     }
     return entries;
+}
+
+/**
+ * A group's members as plan entries, in the order written, each marked with the
+ * group so what it spends counts against the group's limit. Empty when the
+ * group is gone or its limit is used up.
+ */
+async function groupEntries(
+    userId: string,
+    groupId: string,
+    options: readonly PolarProviderOption[],
+    keysOf: (provider: string) => Promise<ChatCredential[]>,
+    needs: CallNeeds
+): Promise<PlanEntry[]> {
+    const group = await findModelGroup(userId, groupId);
+    if (!group || groupCapReached(group, await groupSpend(group.id))) return [];
+    const entries = await fallbackEntries(userId, group.members, options, keysOf, needs);
+    return entries.map((entry) => ({ ...entry, groupId: group.id }));
+}
+
+/**
+ * A model group picked as the model (`groups/shared.ts`): its members and
+ * nothing else - no routing list and no free stand-in, so its limit is the
+ * most it can cost. The router walks past a refused member and passes over one
+ * still cooling down. In `rotation` each new conversation, and each run, starts
+ * one key further along, and stays there while the conversation is sticky.
+ */
+async function resolveGroup(
+    userId: string,
+    groupId: string,
+    access: PolarAccess,
+    resolve: ResolveOptions
+): Promise<ResolvedModel | ModelRefusal> {
+    const group = await findModelGroup(userId, groupId);
+    if (!group) return "unknown_model";
+    if (groupCapReached(group, await groupSpend(group.id))) return "group_limit";
+    const [listed] = await Promise.all([polarModelOptions(userId, access), hydrateCooldowns(userId)]);
+    const catalogue = await withSubscription(userId, listed, undefined, access);
+    const keysOf = credentialCache(userId, access);
+    const needs = resolve.ask?.needs ?? NO_NEEDS;
+    const members = await fallbackEntries(userId, group.members, catalogue, keysOf, needs);
+    if (members.length === 0) return "no_key";
+    const permitted = await companyEntries(userId, members, access);
+    if (typeof permitted === "string") return permitted;
+    const routing = await polarRouting(userId);
+    const { previous } = await conversationModels(userId, routing, resolve.ask?.conversation);
+    let entries = permitted;
+    if (group.mode === "rotation") {
+        const each = permitted.flatMap((entry) =>
+            entry.credentials.map((credential) => ({ ...entry, credentials: [credential] }))
+        );
+        const kept = each.findIndex(
+            (entry) => entry.option.provider === previous?.provider && entry.option.model === previous.model
+        );
+        entries = rotated(each, kept >= 0 ? kept : nextTurn(userId, `${MODEL_GROUP_PROVIDER}:${group.id}`));
+    }
+    const steps = await planSteps(
+        entries.map((entry) => ({ ...entry, groupId: group.id })),
+        async () => !(await polarLimitReached(userId))
+    );
+    return resolvedOf(
+        steps,
+        (kind, slug, model) => rememberRefusal(userId, slug, kind, model),
+        true,
+        routeContext(userId, resolve.ask, previous)
+    );
 }
 
 /**

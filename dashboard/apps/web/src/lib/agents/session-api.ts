@@ -19,6 +19,7 @@ import * as runtime from "@/lib/agents/session-runtime";
 import * as sessions from "@/lib/agents/session-service";
 import { promptTitle } from "@/lib/agents/session-title-text";
 import { planProviderFor } from "@/lib/polar/chatgpt-plan/accounts";
+import { MODEL_GROUP_PROVIDER } from "@/lib/polar/groups/shared";
 
 export interface KeyCaller {
     readonly userId: string;
@@ -151,8 +152,10 @@ export async function startModel(
             policy.models.length === 0 ||
             policy.models.some((entry) => entry.provider === wantedProvider && entry.model === asked.model);
         if (!listed || !kept) throw unavailable();
-        // A plan, computer or server answers with no key to pin.
-        if (models.onComputer(wantedProvider)) return { provider: wantedProvider, model: asked.model, payer: "own" };
+        // A plan, computer, server or model group answers with no key to pin.
+        if (models.onComputer(wantedProvider) || wantedProvider === MODEL_GROUP_PROVIDER) {
+            return { provider: wantedProvider, model: asked.model, payer: "own" };
+        }
         const credential = await access.polarCredentialFor(userId, wantedProvider, null);
         if (!credential) throw unavailable();
         // Pinned to the key Polar resolved, so the session spends that one.

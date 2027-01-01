@@ -444,6 +444,7 @@
             "continueFailed": "No se pudo abrir en un chat. Inténtalo otra vez.",
             "theProvider": "El proveedor",
             "errors": {
+                "group_limit": "El grupo llegó a su tope mensual.",
                 "no_key": "Aún no tienes un modelo de IA. Conecta un proveedor en los ajustes de Polar.",
                 "unknown_model": "El modelo elegido en Polar ya no está disponible. Elige otro en sus ajustes.",
                 "rate_limited": "Demasiadas preguntas en un minuto. Espera un momento y reintenta.",

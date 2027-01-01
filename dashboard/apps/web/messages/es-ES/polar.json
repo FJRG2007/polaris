@@ -3906,7 +3906,8 @@
             "unsupported_kind": "Este modelo no responde preguntas aparte. Elige otro.",
             "usage_limit": "Has llegado al límite de uso de Polar por ahora.",
             "rate_limited": "Demasiadas preguntas a la vez. Espera un momento.",
-            "invalid": "La pregunta es demasiado larga para enviarla."
+            "invalid": "La pregunta es demasiado larga para enviarla.",
+            "group_limit": "El grupo llegó a su tope mensual."
         }
     },
     "tips": {
@@ -4229,7 +4230,8 @@
             "no_vision_model": "Ninguno de los modelos a los que puede ir esto lee imágenes. Añade uno que pueda o envía el mensaje sin la imagen.",
             "model_not_allowed": "Tu organización no permite este modelo. Elige otro.",
             "spend_limit": "Has llegado a un límite de gasto de tu organización.",
-            "feature_off": "Tu organización ha desactivado esto para tu cuenta."
+            "feature_off": "Tu organización ha desactivado esto para tu cuenta.",
+            "group_limit": "El grupo llegó a su tope mensual. Súbelo o elige otro modelo."
         },
         "errors": {
             "profileName": "Usa un nombre con letras o números que no sea una palabra de estrategia como fast o cheap.",
@@ -7898,6 +7900,43 @@
             "open": "Ver en grande",
             "title": "Lo que ve Polar",
             "menu": "Equipo"
+        }
+    },
+    "modelGroups": {
+        "title": "Grupos",
+        "intro": "Elige un grupo donde elijas modelo.",
+        "new": "Crear",
+        "editTitle": "Editar",
+        "empty": "Sin grupos.",
+        "name": "Nombre",
+        "mode": "Modo",
+        "modes": {
+            "fallback": "Respaldo",
+            "rotation": "Rotación"
+        },
+        "modeHints": {
+            "fallback": "En orden. Si uno falla, responde el siguiente.",
+            "rotation": "Se turnan. Los rechazados se saltan."
+        },
+        "models": "Modelos",
+        "add": "Más",
+        "count": "{count, plural, one {# modelo} other {# modelos}}",
+        "usdLimit": "Tope mensual (USD)",
+        "tokenLimit": "Tope de tokens/mes",
+        "limitHint": "Los planes no tienen precio. Limítalos por tokens.",
+        "limitReached": "Tope lleno",
+        "of": "{used} de {limit}",
+        "tokens": "{count} tokens",
+        "edit": "Ver {name}",
+        "delete": "Borrar",
+        "deleteTitle": "Borrar {name}?",
+        "deleteBody": "Lo que use este grupo pedirá otro modelo.",
+        "retry": "Reintentar",
+        "errors": {
+            "failed": "No funcionó. Reintenta.",
+            "invalid": "Pon nombre, algún modelo y topes positivos.",
+            "gone": "Ese grupo ya no existe.",
+            "tooMany": "Ya tienes el máximo de grupos."
         }
     }
 }

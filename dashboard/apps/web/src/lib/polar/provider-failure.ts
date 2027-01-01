@@ -636,6 +636,7 @@ export const ROUTE_REFUSALS = [
     "unknown_profile",
     "no_tool_model",
     "no_vision_model",
+    "group_limit",
     "model_not_allowed",
     "spend_limit",
     "feature_off"

@@ -48,6 +48,7 @@ model User {
     polarKnowledge    PolarKnowledge[]
     polarCommands     PolarCommand[]
     polarUsage        PolarUsage[]
+    polarModelGroups  PolarModelGroup[]
     polarRouteOutcomes PolarRouteOutcome[]
     polarGatewayProfiles PolarGatewayProfile[]
     polarGatewayKeys     PolarGatewayKey[]
@@ -22037,6 +22038,9 @@ model PolarUsage {
     apiKeyId     String?  @db.Uuid
     urlTokenId   String?  @db.Uuid
     profileId    String?  @db.Uuid
+    // The model group the call was made through, for its monthly cap. Not a
+    // relation: usage outlives the group.
+    groupId      String?  @db.Uuid
     // Answered from the gateway's response cache: no provider was called and
     // the row records no tokens.
     cached       Boolean  @default(false)
@@ -22051,8 +22055,29 @@ model PolarUsage {
     @@index([profileId, createdAt])
     @@index([apiKeyId, createdAt])
     @@index([urlTokenId, createdAt])
+    // A model group's month, for its limit.
+    @@index([groupId, createdAt])
     // The deployment-wide usage report reads a window across every account.
     @@index([createdAt])
+}
+
+// A named, ordered list of models picked like one model (lib/polar/groups).
+// `mode` is "fallback" or "rotation"; `members` are route targets (provider,
+// model, effort, stored key id) and never a credential. The monthly limits are
+// checked against PolarUsage.groupId.
+model PolarModelGroup {
+    id            String   @id @default(uuid(7)) @db.Uuid
+    userId        String   @db.Uuid
+    user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+    name          String
+    mode          String   @default("fallback")
+    members       Json
+    monthlyUsd    Float?
+    monthlyTokens Int?
+    createdAt     DateTime @default(now())
+    updatedAt     DateTime @updatedAt
+
+    @@index([userId])
 }
 
 // How each model answered on each provider, deployment-wide, rolled up per
