@@ -412,6 +412,21 @@ describe("a task nobody watches", () => {
         for (const session of [slow, ...quick]) await neverAskedFor(session.id);
     });
 
+    it.each([
+        ["codex", null],
+        ["polaris-native", "enigma/e2e-model"]
+    ])("N23: %s does the whole task alone too", { timeout: 15 * MINUTE }, async (agent, model) => {
+        const name = agent === "codex" ? "N23C" : "N23P";
+        const id = await s.startSession(`NIGHT-${name}: add a line to README.md and commit it.`, agent, model, {
+            repo: REPO,
+            finish: "merge"
+        });
+        watched.push(id);
+        const { branch } = await prisma.agentSession.findUniqueOrThrow({ where: { id }, select: { branch: true } });
+        await mergedOvernight(name, { id, branch });
+        expect(await filesOn("main")).toContain(`notes/${name}.txt`);
+    });
+
     it("N17: a check that fails once is fixed and the pull request merged", { timeout: 15 * MINUTE }, async () => {
         const session = await handOver("N17", "merge");
         const record = await mergedOvernight("N17", session);

@@ -204,6 +204,12 @@ const startInput = z.object({
         .default("")
         .describe(
             'A Code environment by id or name, or "none". Empty takes the one kept for the repository, else the default. Started from a session, it always runs in that session\'s environment.'
+        ),
+    finish: z
+        .enum(["branch", "pull", "merge"])
+        .optional()
+        .describe(
+            "Only when the person asked for the work to be finished without them: it never stops to ask, goes on until it is done, then pushes its branch, opens a pull request, or merges that once its checks pass."
         )
 });
 

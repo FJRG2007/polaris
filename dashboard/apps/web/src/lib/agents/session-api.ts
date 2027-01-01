@@ -14,6 +14,7 @@ import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { environmentForStart } from "@/lib/agents/environments/store";
 import type * as sdk from "@polaris/sdk";
+import type { FinishMode } from "@/lib/polar/finish";
 import * as queue from "@/lib/agents/session-queue";
 import * as runtime from "@/lib/agents/session-runtime";
 import * as sessions from "@/lib/agents/session-service";
@@ -57,6 +58,13 @@ export async function startPlace(
     repoName: string,
     caller: KeyCaller
 ): Promise<{ repoId: string | null; place: core.AgentSessionPlace; hostId: string | null }> {
+    if (repoName.length > 0 && !caller.sessionId) {
+        // The person's own key: whatever their GitHub reaches, as the pickers list it.
+        const { connectPickedRepo } = await import("@/lib/agents/pick-repo");
+        const repo = await connectPickedRepo(caller.userId, repoName);
+        if ("error" in repo) throw new sessions.SessionRefusal(repo.error);
+        return { repoId: repo.id, place: "local", hostId: null };
+    }
     if (repoName.length > 0) {
         const repo = await prisma.agentRepo.findFirst({
             where: { ownerId: caller.userId, repoFullName: repoName, enabled: true },
@@ -93,6 +101,25 @@ export interface StartRequest {
     /** A Code environment by id or name, "none", or empty (or absent) for
      *  whichever applies (`environments/store.ts`). */
     readonly environment?: string;
+    /** What it does with its work when nobody is there (`session-finish.ts`). */
+    readonly finish?: FinishMode;
+}
+
+/**
+ * Whether this caller may leave a session to end its work this way. A session
+ * starting another never widens what its own person asked for: only one that
+ * was itself left to merge may start one that merges.
+ */
+async function checkFinish(caller: KeyCaller, repoId: string | null, finish: FinishMode): Promise<void> {
+    if (!repoId)
+        throw new sessions.SessionRefusal("Finishing on its own needs a repository: that is where the work goes.");
+    if (finish !== "merge" || !caller.sessionId) return;
+    const { sessionGoal } = await import("@/lib/agents/session-goal");
+    const parent = await sessionGoal(caller.sessionId);
+    if (parent?.finish?.mode !== "merge")
+        throw new sessions.SessionRefusal(
+            "This session was not asked to merge, so one it starts cannot either. Ask for a pull request instead."
+        );
 }
 
 /** A model asked for by name, split; null when it is not "provider/model". */
@@ -196,6 +223,7 @@ export async function startAgentSession(
         startPlace(request.repo, caller),
         startModel(caller.userId, agent.data, request.model ?? "")
     ]);
+    if (request.finish) await checkFinish(caller, where.repoId, request.finish);
     const environmentId = await startEnvironment(caller, where, request.environment ?? "", request.repo);
     const admission = await queue.admitSession(
         {
@@ -237,6 +265,10 @@ export async function startAgentSession(
         throw new sessions.SessionRefusal(
             sessions.readableFailure(admission.startError, `starting ${session.id}`)
         );
+    if (request.finish) {
+        const { startFinish } = await import("@/lib/agents/session-finish");
+        await startFinish(session.id, request.finish, request.prompt);
+    }
     // After the answer, not before it: the container is still cloning and
     // installing. The delivery waits for the agent's terminal and records what
     // happened on the session either way. A queued one gets it when it starts.

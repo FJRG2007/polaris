@@ -49,7 +49,12 @@ export const createSessionBody = z
         model: z.string().trim().max(265).default(""),
         /** The Code environment, by id or name. Empty takes the one kept for the
          *  repository, else the key owner's default; "none" runs in none. */
-        environment: z.string().trim().max(80).default("")
+        environment: z.string().trim().max(80).default(""),
+        /** What happens with the work when nobody follows the session: it never
+         *  stops to ask, and when it is done it pushes its branch, opens a pull
+         *  request, or merges that with the person's account once its checks
+         *  pass. Needs `repo`. Left out, the session waits for the person. */
+        finish: z.enum(["branch", "pull", "merge"]).optional()
     })
     .strict();
 export type CreateSessionBody = z.input<typeof createSessionBody>;

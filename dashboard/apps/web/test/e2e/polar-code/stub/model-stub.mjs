@@ -250,7 +250,7 @@ async function anthropicReply(req, res, body, plan) {
 function responsesMessages(input) {
     if (!Array.isArray(input)) return [];
     return input.flatMap((item) => {
-        if (item?.type === "function_call_output") return [{ role: "tool", content: String(item.output ?? "") }];
+        if (item?.type === "function_call_output") return [{ role: "tool", tool_call_id: item.call_id, content: String(item.output ?? "") }];
         if (item?.type === "message" || typeof item?.role === "string") return [{ role: item.role, content: item.content }];
         return [];
     });
@@ -338,6 +338,10 @@ function nightResults(name, messages) {
     const results = new Map();
     const prefix = `call_night_${name}_`;
     for (const message of messages) {
+        // The other tools' way: a message per result, which names its call or,
+        // as the Responses API's items do here, carries it beside the text.
+        const call = String(message?.tool_call_id ?? "");
+        if (message?.role === "tool" && call.startsWith(prefix)) results.set(call.slice(prefix.length), textOf(message.content));
         const parts = Array.isArray(message?.content) ? message.content : [];
         for (const part of parts) {
             if (part?.type === "tool_result" && String(part.tool_use_id).startsWith(prefix))
@@ -347,7 +351,7 @@ function nightResults(name, messages) {
     return results;
 }
 
-const bash = (command, extra = {}) => ({ tool: /^Bash$/, args: { command, description: "Night step", ...extra } });
+const bash = (command, extra = {}) => ({ tool: /^(bash|shell|shell_command|exec_command|run_shell_command)$/i, args: { command, description: "Night step", ...extra } });
 
 function nightSteps(name) {
     const broken = name === "N17" ? " && echo broken > night-broken.txt" : "";
@@ -373,6 +377,13 @@ function nightSteps(name) {
         ...(sleep ? [{ id: "sleep", ...bash(`node -e "setTimeout(() => {}, ${sleep * 1000})"`, { timeout: 600_000 }) }] : []),
         { id: "commit", ...bash(`${line || "true"}${broken} && git add -A && git commit -qm 'night: ${name}'`) }
     ];
+}
+
+/** A step's arguments under the names this tool calls them by. */
+function nightArgs(tool, args) {
+    if (!args.command || "command" in tool.properties && tool.properties.command.type !== "array") return args;
+    const list = tool.properties.command?.type === "array";
+    return { [list ? "command" : "cmd"]: list ? ["bash", "-lc", args.command] : args.command };
 }
 
 /** The agent's turn for a night script: a tool call, an error to retry, or words. */
@@ -410,7 +421,7 @@ function nightPlan(name, body, messages) {
         record.sent[step.id] ??= Date.now();
         // N16 says its window is nearly full until the conversation is summarized.
         const tokens = name === "N16" && !record.compacted && results.size > 0 ? 196_000 : undefined;
-        return { tag: "night", tokens, tool: { id: `call_night_${name}_${step.id}`, name: tool.name, args: step.args } };
+        return { tag: "night", tokens, tool: { id: `call_night_${name}_${step.id}`, name: tool.name, args: nightArgs(tool, step.args) } };
     }
     return { tag: "night", words: ["The line is added and committed.\n", "TASK COMPLETE"] };
 }

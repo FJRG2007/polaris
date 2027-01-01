@@ -81,6 +81,29 @@ describe("plr run", () => {
         expect(seen.some((call) => call.url.endsWith(`/${ID}/stop`))).toBe(true);
     });
 
+    it("leaves a session to finish on its own and does not wait for it", async () => {
+        const { fetch, seen } = server([]);
+        const { context, stderr } = await testContext({ fetch, env });
+        await run(["run", "Fix the build", "--repo", "acme/shop", "--finish", "merge"], context, clean);
+        const create = seen.find((call) => call.method === "POST" && call.url.endsWith("/api/v1/sessions"))!;
+        expect(create.body).toMatchObject({ repo: "acme/shop", finish: "merge" });
+        expect(seen.some((call) => call.url.includes("/events") || call.url.endsWith("/stop"))).toBe(false);
+        expect(stderr()).toContain("finishes on its own");
+    });
+
+    it("refuses to finish alone without a repository, with --stop, or in a way it does not know", async () => {
+        for (const extra of [[], ["--repo", "acme/shop", "--stop"], ["--repo", "acme/shop", "--continue", ID]]) {
+            const { fetch, seen } = server([]);
+            const { context } = await testContext({ fetch, env });
+            await expect(run(["run", "go", "--finish", "pull", ...extra], context, clean)).rejects.toThrow(/--finish/);
+            expect(seen).toEqual([]);
+        }
+        const { context } = await testContext({ fetch: server([]).fetch, env });
+        await expect(run(["run", "go", "--repo", "acme/shop", "--finish", "push"], context, clean)).rejects.toThrow(
+            /--finish takes/
+        );
+    });
+
     it("exits 1 when the turn fails", async () => {
         const { fetch } = server([["session", session("working")], ["event", event("turn.failed")]]);
         const { context } = await testContext({ fetch, env });
