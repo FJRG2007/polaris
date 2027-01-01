@@ -24,6 +24,7 @@ A new folder is for a subject with several reports, never for one. A report left
 | ID | Title | Category | Area | Status | Location | Reported |
 | -- | ----- | -------- | ---- | ------ | -------- | -------- |
 | [BUG-0001](calls/BUG-0001-screen-share-low-quality-by-default.md) | A shared screen goes out at low quality on a line that can carry the source | calls | Calls | Fixed, watching (regression fixed in BUG-0036) | dashboard/apps/web/src/app/(app)/chat/call-quality.ts | 2026-11-21 |
+| [BUG-0527](chat/BUG-0527-large-link-covers-dropped.md) | A shared TikTok shows no picture when its cover is over 2 MB | chat | Chat | Fixed | dashboard/apps/web/src/lib/chat/link-preview.ts | 2026-12-31 |
 | [BUG-0002](chat/BUG-0002-chat-scrolls-up-on-its-own.md) | A conversation scrolls up into older messages on its own | chat | Chat | Fixed, watching | dashboard/apps/web/src/app/(app)/chat/channel-view.tsx | 2026-11-21 |
 | [BUG-0003](chat/BUG-0003-polar-shown-as-somebody-who-left.md) | Polar's messages are named "somebody who has left", and its delete preview has no face or AI tag | chat | Chat | Fixed, watching | dashboard/apps/web/src/lib/chat/author-name.ts | 2026-11-21 |
 | [BUG-0004](polar/BUG-0004-polar-posts-tool-call-markup.md) | Polar answers a mention with its tool call written out as text | polar | Polar | Fixed, watching | dashboard/apps/web/src/lib/polar/mention-answer.ts | 2026-11-21 |
