@@ -72,6 +72,7 @@ import {
     onSealingChanged,
     sealedChatActive,
     sealedUnreadHere,
+    setConversationKept,
     sealsSendsIn
 } from "@/lib/chat/e2ee/sealed-chat";
 import { readableUpTo, unreadSealed } from "./sealed-receipts";
@@ -1026,7 +1027,10 @@ export function ChannelView({
     // while the gate is up opens it again.
     const lockedNow = channel ? channel.locked : null;
     useEffect(() => {
-        if (lockedNow === true) chatCache.forgetCachedMessages(channelId);
+        if (lockedNow === true) {
+            chatCache.forgetCachedMessages(channelId);
+            setConversationKept(channelId, false);
+        }
         if (lockedNow === true && !needsCode && !unlockProofFor(channelId)) {
             setNeedsCode(true);
             setThread(null);

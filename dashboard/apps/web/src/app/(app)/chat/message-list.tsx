@@ -25,10 +25,13 @@ import {
     openedContent,
     sealedChatActive,
     sealedKeyMissingHere,
-    sealedStuckHere
+    sealedStuckHere,
+    onSealedWaiting,
+    sealedWaitingHere
 } from "@/lib/chat/e2ee/sealed-chat";
 import { sealedCryptoAvailable } from "@/lib/chat/e2ee/secure-origin";
 import { sealedRowShell } from "./sealed-receipts";
+import { useAfter } from "./use-after";
 import { prefetchMedia } from "./media-download";
 import { rewritable } from "./rewritable";
 import { fittedSize, placeholderUrl } from "@/lib/chat/media-shape";
@@ -276,7 +279,8 @@ import {
     DropdownMenuTrigger,
     keepFocusOnClose,
     useToast,
-    matchShortcut
+    matchShortcut,
+    Skeleton
 } from "@polaris/ui";
 import {
     Check,
@@ -1294,6 +1298,17 @@ const Message = memo(function Message({
         stuckHere,
         !sealedCryptoAvailable()
     );
+    // A row that opens in a moment never flashes a placeholder; one that did not open is said at once.
+    const waitingForKey = useSyncExternalStore(
+        onSealedWaiting,
+        () => sealedWaitingHere(message.id, message.sealedEditedAt),
+        () => false
+    );
+    const sealedSettled =
+        sealedShell === "insecure" ||
+        message.sealedUnopened === true ||
+        openedContent(message.id, message.sealedEditedAt) === null;
+    const sealedSlow = useAfter(sealedShell !== null && !sealedSettled);
     const sealedWords = {
         waiting: "messageList.sealedWaiting",
         unopened: "messageList.sealedUnopened",
@@ -1301,7 +1316,17 @@ const Message = memo(function Message({
         stuck: "messageList.sealedStuck",
         insecure: "sealedHere.insecureRow"
     } as const;
-    const bodyText = sealedShell ? (
+    const bodyText = sealedShell && !sealedSettled && !sealedSlow ? (
+        // The line it will take, held empty.
+        <p aria-hidden className={cn("text-sm", captionBelow && "mt-1")}>
+            &nbsp;
+        </p>
+    ) : sealedShell === "waiting" && !waitingForKey ? (
+        // Still opening, not waiting on anybody: a bar, never the waiting words.
+        <p aria-busy="true" className={cn("flex h-5 items-center", captionBelow && "mt-1")}>
+            <Skeleton className="h-3 w-40 max-w-full" />
+        </p>
+    ) : sealedShell ? (
         <p
             className={cn(
                 "flex items-center gap-1.5 text-sm italic text-muted-foreground",

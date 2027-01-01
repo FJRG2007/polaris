@@ -304,6 +304,7 @@ export const mlsBody = z.discriminatedUnion("op", [
     // The session's own device leaves: its account signed out of this browser.
     z.object({ op: z.literal("retire-device"), device: deviceId }),
     z.object({ op: z.literal("group"), channelId }),
+    z.object({ op: z.literal("sealed-conversations") }),
     z.object({ op: z.literal("create-group"), channelId, groupId: base64Url(16, 256), ciphersuite, groupInfo: mlsBytes }),
     z.object({
         op: z.literal("commit"),

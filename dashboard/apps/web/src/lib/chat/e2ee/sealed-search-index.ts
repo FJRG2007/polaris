@@ -25,12 +25,11 @@
  * account no longer reaches) is dropped when a search finds it.
  */
 
+import { openSealedDatabase, sealedDatabaseName, requested, committed } from "./sealed-database";
+
 const PREFIX = "polaris-mls-search/";
-const WRAP = "wrap";
 const ENTRIES = "entries";
-const WRAP_RECORD = "wrap";
 const LABEL = "polaris/chat-e2ee/search-index/v1";
-const MAX_DEVICE_LENGTH = 200;
 /** How many opened messages one device keeps searchable. */
 export const INDEX_LIMIT = 20_000;
 /**
@@ -55,27 +54,6 @@ interface StoredEntry {
      *  version already kept is not sealed again on every page that opens it.
      *  The server holds the same time for the row. */
     readonly version: string;
-}
-
-function databaseName(device: string): string {
-    if (typeof device !== "string" || !device.trim() || device.length > MAX_DEVICE_LENGTH)
-        throw new TypeError(`the device id must be a non-empty string of at most ${MAX_DEVICE_LENGTH} characters`);
-    return `${PREFIX}${device}`;
-}
-
-function done<T>(request: IDBRequest<T>): Promise<T> {
-    return new Promise((resolve, reject) => {
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-    });
-}
-
-function finished(transaction: IDBTransaction): Promise<void> {
-    return new Promise((resolve, reject) => {
-        transaction.oncomplete = () => resolve();
-        transaction.onerror = () => reject(transaction.error);
-        transaction.onabort = () => reject(transaction.error);
-    });
 }
 
 /** How a body and a term are compared: case and composition folded, as the server's insensitive match does. */
@@ -112,28 +90,13 @@ export class SealedSearchIndex {
 
     /** Open the device's index, making its key on first use. */
     static async open(device: string, factory: IDBFactory = globalThis.indexedDB): Promise<SealedSearchIndex> {
-        const request = factory.open(databaseName(device), 1);
-        request.onupgradeneeded = () => {
-            const db = request.result;
-            if (!db.objectStoreNames.contains(WRAP)) db.createObjectStore(WRAP);
-            if (!db.objectStoreNames.contains(ENTRIES)) db.createObjectStore(ENTRIES);
-        };
-        const db = await done(request);
-        const known = (await done(db.transaction(WRAP, "readonly").objectStore(WRAP).get(WRAP_RECORD))) as CryptoKey | undefined;
-        if (known) return new SealedSearchIndex(db, device, known);
-        const made = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
-        const write = db.transaction(WRAP, "readwrite", { durability: "strict" });
-        // `add`: a second tab that made its own key first keeps it, and this one reads it back.
-        write.objectStore(WRAP).add(made, WRAP_RECORD);
-        await finished(write).catch(() => undefined);
-        const settled = (await done(db.transaction(WRAP, "readonly").objectStore(WRAP).get(WRAP_RECORD))) as CryptoKey | undefined;
-        if (!settled) throw new Error("the search index could not keep its key");
-        return new SealedSearchIndex(db, device, settled);
+        const { db, wrap } = await openSealedDatabase(PREFIX, device, factory, (database) => database.createObjectStore(ENTRIES));
+        return new SealedSearchIndex(db, device, wrap);
     }
 
     /** Delete a device's index and everything in it. */
     static async destroy(device: string, factory: IDBFactory = globalThis.indexedDB): Promise<void> {
-        await done(factory.deleteDatabase(databaseName(device)));
+        await requested(factory.deleteDatabase(sealedDatabaseName(PREFIX, device)));
     }
 
     /** Keep an opened message searchable; an older version than the one kept is ignored. */
@@ -142,7 +105,7 @@ export class SealedSearchIndex {
         const kept = this.entries.get(entry.id);
         if (kept && (kept.editedAt === entry.editedAt || !newerOrSame(entry.editedAt, kept.editedAt))) return;
         if (!kept) {
-            const stored = (await done(this.db.transaction(ENTRIES, "readonly").objectStore(ENTRIES).get(entry.id))) as StoredEntry | undefined;
+            const stored = (await requested(this.db.transaction(ENTRIES, "readonly").objectStore(ENTRIES).get(entry.id))) as StoredEntry | undefined;
             const version = typeof stored?.version === "string" ? stored.version || undefined : null;
             // This version, or a newer one, is already kept: read with the rest when a search loads them.
             if (stored && version !== null && (version === entry.editedAt || !newerOrSame(entry.editedAt, version))) return;
@@ -156,7 +119,7 @@ export class SealedSearchIndex {
         if (this.closed) return;
         const transaction = this.db.transaction(ENTRIES, "readwrite");
         transaction.objectStore(ENTRIES).put({ iv, sealed, version: entry.editedAt ?? "" } satisfies StoredEntry, entry.id);
-        await finished(transaction);
+        await committed(transaction);
         if (this.loading && this.entries.size > INDEX_LIMIT) await this.trim();
     }
 
@@ -200,7 +163,7 @@ export class SealedSearchIndex {
         const transaction = this.db.transaction(ENTRIES, "readwrite");
         const store = transaction.objectStore(ENTRIES);
         for (const id of ids) store.delete(id);
-        await finished(transaction);
+        await committed(transaction);
     }
 
     close(): void {
@@ -218,7 +181,7 @@ export class SealedSearchIndex {
         this.loading ??= (async () => {
             const transaction = this.db.transaction(ENTRIES, "readonly");
             const store = transaction.objectStore(ENTRIES);
-            const [keys, values] = await Promise.all([done(store.getAllKeys()), done(store.getAll())]);
+            const [keys, values] = await Promise.all([requested(store.getAllKeys()), requested(store.getAll())]);
             const unreadable: string[] = [];
             for (let index = 0; index < keys.length; index += 1) {
                 const id = String(keys[index]);

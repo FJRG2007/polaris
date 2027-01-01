@@ -32,6 +32,9 @@ export const LAST_RETRY_MS = 5_000;
 /** How many times it tries again by itself; keys arriving always try again. */
 export const LAST_RETRIES = 5;
 
+/** How many sealed rows are asked to open together. */
+const OPEN_BATCH = 50;
+
 /** As much of an opened body as a list row shows (as `last-messages.ts` cuts a plain one). */
 const PREVIEW_CHARS = 160;
 
@@ -288,17 +291,32 @@ export function useOpenedSealed(
         const wanted = unopened(messages);
         if (!wanted.size) return;
         let live = true;
-        for (const [channelId, ids] of wanted)
-            sealedChat
-                .openSealed(channelId, ids)
-                .then(() => {
-                    if (live) setVersion((current) => current + 1);
-                })
-                .catch((caught: unknown) => console.warn("polaris: sealed messages could not be opened here:", caught));
+        // Newest first, a screenful at a time and all at once: each batch draws as it lands.
+        for (const [channelId, ids] of wanted) {
+            const newest = [...ids].reverse();
+            for (let at = 0; at < newest.length; at += OPEN_BATCH)
+                sealedChat
+                    .openSealed(channelId, newest.slice(at, at + OPEN_BATCH))
+                    .then(() => {
+                        if (live) setVersion((current) => current + 1);
+                    })
+                    .catch((caught: unknown) => console.warn("polaris: sealed messages could not be opened here:", caught));
+        }
         return () => {
             live = false;
         };
     }, [active, messages, keyed]);
+    // What opened is kept on this device, so it draws at once the next time; a deleted row's copy goes.
+    useEffect(() => {
+        if (!active) return;
+        sealedChat.forgetOpenedRows(messages.filter((message) => message.deleted && message.sealed).map((message) => message.id));
+        sealedChat.keepOpenedRows(
+            messages
+                // A view-once file's key is never written down.
+                .filter((message) => message.sealed && !message.deleted && !message.changeWaiting && !message.attachments?.some((file) => file.viewOnce))
+                .map((message) => ({ id: message.id, channelId: message.channelId, editedAt: message.sealedEditedAt, expiresAt: message.expiresAt }))
+        );
+    }, [active, messages, version]);
     // The files of opened messages, fetched and opened once each; a row draws one when it lands.
     useEffect(() => {
         if (!active) return;
