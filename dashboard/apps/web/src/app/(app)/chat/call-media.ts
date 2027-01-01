@@ -482,6 +482,11 @@ export interface CallStaging {
      *  something else was asked for by name - the game is kept running out of
      *  sight then, never closed, so it does not load again. */
     readonly activity: boolean;
+    /** What has the big place: a stream's key, the game's or a face's. One at a
+     *  time; null with nothing to watch. */
+    readonly main: string | null;
+    /** The shared screens that are not on the big place, offered beside it. */
+    readonly others: readonly CallStage[];
 }
 
 /** The key a game played in the call has among the stage's pictures. */
@@ -495,30 +500,40 @@ export const ACTIVITY_KEY = "activity";
  * with the room: a face enlarged with nobody sharing got no more room, and a
  * screen hidden behind an enlarged face held room it was not using.
  *
- * A game played in the call is one more picture on the stage, the way a shared
- * screen is: it takes the big place with the faces a strip under it, it can be
- * asked for by name (`ACTIVITY_KEY`) to take the panel whole, and it steps
- * aside for a screen or a face asked for by name.
+ * One picture has the big place and everything else is a strip beside it: a
+ * stream or the game takes the room, and the others wait in the strip until one
+ * is pressed. A game played in the call is one of those pictures.
  *
  * @param live The key somebody asked to see bigger, already checked against
  *  what is in the room. A key naming nothing leaves the room as it was.
  * @param playing Whether this reader is playing a game in the call.
+ * @param picked The picture last chosen in the strip; ignored once it is gone.
  */
 export function stagingOf(
     stages: readonly CallStage[],
     live: string | null,
-    playing = false
+    playing = false,
+    picked: string | null = null
 ): CallStaging {
     // A face and a screen take the same place, so only one of them can have it.
     const camera = live !== null && live.startsWith("camera:");
-    const showing = camera ? [] : stages.filter((stage) => live === null || live === stage.key);
-    const activity = playing && !camera && (live === null || live === ACTIVITY_KEY);
-    const pictures = showing.length + (activity ? 1 : 0);
+    const here = (key: string | null): key is string =>
+        key !== null &&
+        ((playing && key === ACTIVITY_KEY) || stages.some((stage) => stage.key === key));
+    // Unasked, the game being played comes first, then somebody else's screen
+    // before this browser's own
+    const first = playing
+        ? ACTIVITY_KEY
+        : ((stages.find((stage) => stage.key !== LOCAL_SCREEN_KEY) ?? stages[0])?.key ?? null);
+    const main = camera ? live : here(live) ? live : here(picked) ? picked : first;
+    const showing = stages.filter((stage) => stage.key === main);
     return {
         showing,
-        staged: pictures > 0 || camera,
-        enlarged: !camera && live !== null && pictures > 0,
-        activity
+        others: stages.filter((stage) => stage.key !== main),
+        staged: main !== null,
+        enlarged: !camera && here(live),
+        activity: main === ACTIVITY_KEY,
+        main
     };
 }
 

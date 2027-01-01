@@ -327,6 +327,10 @@ export interface MachineResources {
     readonly memoryBytes: number;
     /** Free bytes where the runner would work. Null when it could not be read. */
     readonly diskFreeBytes: number | null;
+    /** Memory that could be had right now. Null or absent when not measured. */
+    readonly memoryAvailableBytes?: number | null;
+    /** One-minute load average. Null or absent when not measured. */
+    readonly load1?: number | null;
 }
 
 export interface RunnerCapacity {
@@ -447,15 +451,81 @@ export interface RunnerContainerLimits {
     readonly memoryMb: number;
 }
 
+/** What an operator fixed for each runner. Null or absent is decided from the
+ *  machine. */
+export interface RunnerLimitChoice {
+    readonly cpus?: number | null;
+    readonly memoryMb?: number | null;
+}
+
+/** `low` always yields to whatever else runs on the server. */
+export const RUNNER_PRIORITIES = ["low", "normal"] as const;
+export type RunnerPriority = (typeof RUNNER_PRIORITIES)[number];
+
+/** The scheduling weights of a low priority runner: the smallest CPU and disk
+ *  shares the engine takes, and first in line when memory runs out. */
+export const RUNNER_LOW_PRIORITY = { cpuShares: 2, blkioWeight: 10, oomScoreAdj: 500 } as const;
+
+export const RUNNER_BUSY_LOAD_PERCENT = 80;
+export const RUNNER_BUSY_FREE_MEMORY_PERCENT = 15;
+
+/** How far under the thresholds a busy server has to fall before runners start
+ *  again, so a reading that hovers at the line does not register and remove
+ *  runners on every pass. */
+const BUSY_LOAD_MARGIN = 10;
+const BUSY_MEMORY_MARGIN = 5;
+
+export interface RunnerBusyThresholds {
+    readonly busyLoadPercent: number;
+    readonly freeMemoryPercent: number;
+}
+
+/** Whether the server is too busy for another job. A reading the machine did not
+ *  give never counts against it. */
+export function runnerHostBusy(
+    resources: MachineResources,
+    thresholds: RunnerBusyThresholds,
+    wasBusy = false
+): boolean {
+    const { cpus, load1, memoryBytes, memoryAvailableBytes } = resources;
+    const loadLimit = thresholds.busyLoadPercent - (wasBusy ? BUSY_LOAD_MARGIN : 0);
+    const freeLimit = thresholds.freeMemoryPercent + (wasBusy ? BUSY_MEMORY_MARGIN : 0);
+    if (cpus > 0 && typeof load1 === "number" && (load1 / cpus) * 100 > loadLimit) return true;
+    return (
+        memoryBytes > 0 &&
+        typeof memoryAvailableBytes === "number" &&
+        (memoryAvailableBytes / memoryBytes) * 100 < freeLimit
+    );
+}
+
+/** The memory all of a pool's runners may share when nobody fixed it: at most
+ *  half the machine, and never what is already in use or the last 15%. */
+export function runnerMemoryBudget(resources: MachineResources): number {
+    const half = resources.memoryBytes * 0.5;
+    const available = resources.memoryAvailableBytes;
+    if (typeof available !== "number") return half;
+    const spare = available - resources.memoryBytes * (RUNNER_BUSY_FREE_MEMORY_PERCENT / 100);
+    return Math.max(0, Math.min(half, spare));
+}
+
 /**
- * What each contained runner of a pool may take. One core and two fifths of the
- * memory are left to the machine whatever the pool asks for, so a full pool does
- * not starve what else runs there; an unmeasured machine gets a small fixed share.
+ * What each contained runner of a pool may take. Unless fixed, the pool gets at
+ * most half the processors and half the memory between all its runners; an
+ * unmeasured machine gets a small fixed share.
  */
-export function runnerContainerLimits(resources: MachineResources, maxConcurrent: number): RunnerContainerLimits {
+export function runnerContainerLimits(
+    resources: MachineResources,
+    maxConcurrent: number,
+    chosen: RunnerLimitChoice = {}
+): RunnerContainerLimits {
     const slots = Math.max(1, maxConcurrent);
-    const cpus = resources.cpus > 0 ? Math.min(4, Math.max(1, Math.floor((resources.cpus - 1) / slots))) : 2;
-    const share = Math.floor((resources.memoryBytes * 0.6) / slots / (1024 * 1024));
-    const memoryMb = resources.memoryBytes > 0 ? Math.min(8192, Math.max(2048, share)) : 4096;
-    return { cpus, memoryMb };
+    const autoCpus = resources.cpus > 0 ? Math.min(4, Math.max(1, Math.floor(resources.cpus / 2 / slots))) : 2;
+    const share = Math.floor(runnerMemoryBudget(resources) / slots / (1024 * 1024));
+    const autoMemory = resources.memoryBytes > 0 ? Math.min(8192, Math.max(2048, share)) : 4096;
+    // A fixed value past what the machine has is refused by the engine.
+    const total = Math.floor(resources.memoryBytes / (1024 * 1024));
+    return {
+        cpus: chosen.cpus ? Math.min(chosen.cpus, resources.cpus || chosen.cpus) : autoCpus,
+        memoryMb: chosen.memoryMb ? Math.min(chosen.memoryMb, total || chosen.memoryMb) : autoMemory
+    };
 }

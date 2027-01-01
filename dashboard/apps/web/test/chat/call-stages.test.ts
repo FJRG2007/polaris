@@ -167,9 +167,10 @@ describe("how the room is laid out around them", () => {
         expect(staging.enlarged).toBe(false);
     });
 
-    it("shows every screen at once until somebody asks for one", () => {
+    it("shows one screen at a time, the others waiting beside it", () => {
         const staging = stagingOf([mine, theirs], null);
-        expect(staging.showing).toEqual([mine, theirs]);
+        expect(staging.showing).toEqual([theirs]);
+        expect(staging.others).toEqual([mine]);
         expect(staging.staged).toBe(true);
         // Nothing was asked for, so nothing has been enlarged: the faces stay,
         // as a strip.

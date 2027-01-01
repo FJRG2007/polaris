@@ -75,6 +75,9 @@ describe("the event -> switch table", () => {
             shareOff: "streamEnd",
             viewerJoin: "viewerJoin",
             viewerLeave: "viewerLeave",
+            activityStart: "streamStart",
+            activityJoin: "viewerJoin",
+            activityLeave: "viewerLeave",
             handUp: "handUp"
         });
         for (const cue of prefs.CALL_CUES) expect(ALL_ON[cue]).toBe(true);
@@ -197,5 +200,23 @@ describe("viewers of this browser's screen", () => {
         expect(cues.readWatching(undefined)).toEqual([]);
         const many = Array.from({ length: 1_000 }, (_, i) => `s${i}`).join(",");
         expect(cues.readWatching(many)).toHaveLength(256);
+    });
+});
+
+describe("the sounds of a game in a call", () => {
+    const seen = (entries: [string, string][]) => new Map(entries);
+
+    it("tells a start from a join and a leave", () => {
+        const none = seen([]);
+        const one = seen([["a", "checkers"]]);
+        const two = seen([
+            ["a", "checkers"],
+            ["b", "checkers"]
+        ]);
+        expect(cues.activityCue(none, one, "a")).toBe("activityStart");
+        expect(cues.activityCue(one, two, "b")).toBe("activityJoin");
+        expect(cues.activityCue(two, one, "b")).toBe("activityLeave");
+        // A pass renewed is the same game: silent
+        expect(cues.activityCue(one, one, "a")).toBeNull();
     });
 });

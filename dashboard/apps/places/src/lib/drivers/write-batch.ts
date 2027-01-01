@@ -34,6 +34,27 @@ export async function asOne(count: number, request: () => Promise<unknown>): Pro
     return Array.from({ length: count }, () => result!);
 }
 
+/** The work waiting on each device, by key; gone once nothing waits. */
+const waiting = new Map<string, Promise<unknown>>();
+
+/**
+ * Run `work` after whatever else is under way for the same device, a read as
+ * much as a write: for hardware whose reference library asks it one thing at a
+ * time. `work` must not ask for the same key again.
+ */
+export function inTurnFor<T>(key: string, work: () => Promise<T>): Promise<T> {
+    const running = (waiting.get(key) ?? Promise.resolve()).then(work, work);
+    const settled = running.then(
+        () => undefined,
+        () => undefined
+    );
+    waiting.set(key, settled);
+    void settled.then(() => {
+        if (waiting.get(key) === settled) waiting.delete(key);
+    });
+    return running;
+}
+
 /** The writes' positions, by what `keyOf` says they share. */
 export function positionsBy<T>(writes: readonly T[], keyOf: (write: T) => string): number[][] {
     const groups = new Map<string, number[]>();
