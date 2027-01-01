@@ -34,7 +34,7 @@ class AsyncStream:
     async def _read(self) -> AsyncIterator[Part]:
         parts = iter(self._stream)
         while True:
-            part = await asyncio.to_thread(next, parts, None)
+            part = await asyncio.to_thread(lambda: next(parts, None))
             if part is None:
                 return
             yield part
