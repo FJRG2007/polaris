@@ -72,16 +72,32 @@ export function TrackBoard({
     art: RaceArt;
     pawns: readonly TrackPawn[];
     /** The pawn moved last and the progresses it stepped through. */
-    moved: { seat: number; pawn: number; trail: readonly number[]; stamp: string } | null;
+    moved: {
+        seat: number;
+        pawn: number;
+        trail: readonly number[];
+        stamp: string;
+        /** The pawn it captured, which stays on the square until it is reached. */
+        captured?: { seat: number; pawn: number } | null;
+    } | null;
     label: string;
 }) {
     const trail = moved?.trail ?? [];
     const at = useWalk(moved?.stamp ?? "", trail.length);
+    const arriving = trail.length > 0 && at < trail.length - 1;
+    const mover = moved && pawns.find((each) => each.seat === moved.seat && each.pawn === moved.pawn);
     const placed = spread(
         art,
         pawns.map((each) => {
             const walking = moved?.seat === each.seat && moved.pawn === each.pawn && trail.length > 0;
             const progress = walking ? trail[at]! : each.progress;
+            // A captured pawn waits on the square until the capturer lands on it
+            const victim =
+                arriving &&
+                mover &&
+                moved?.captured?.seat === each.seat &&
+                moved.captured.pawn === each.pawn;
+            if (victim) return { ...each, ...art.spot(mover.color, mover.pawn, trail.at(-1)!) };
             return { ...each, ...art.spot(each.color, each.pawn, progress) };
         })
     );

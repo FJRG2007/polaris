@@ -121,7 +121,8 @@ export function DiceButton({
                 {faces.map((face, index) => (
                     <Die
                         key={index}
-                        value={face}
+                        // A throw that is due shows blank faces: the last one is told above
+                        value={ready ? null : face}
                         rollKey={rollKey}
                         label={face === null ? rollLabel : faceLabel(face)}
                     />

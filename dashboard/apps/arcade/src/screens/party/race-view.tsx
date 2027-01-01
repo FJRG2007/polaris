@@ -142,6 +142,7 @@ function Race({ view, send, shared, race }: MatchProps & { race: RaceState }) {
                     race.last && {
                         ...race.last,
                         trail: race.trail,
+                        captured: race.captured ?? null,
                         stamp: `${race.ply}`
                     }
                 }

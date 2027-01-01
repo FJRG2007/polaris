@@ -309,6 +309,7 @@ function apply(state: base.RaceState, move: number, rules: HouseRules): base.Rac
         pending,
         bonus,
         last: { seat, pawn: found.pawn },
+        captured: found.capture,
         trail: from === HOME ? [HOME, 0] : trail(from, found.value, goal, "refuse")!,
         ply: state.ply + 1,
         actor,
