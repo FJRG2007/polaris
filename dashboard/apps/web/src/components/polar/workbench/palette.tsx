@@ -14,22 +14,43 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode 
 /** As many as a glance takes in; typing narrows it. */
 const SHOWN = 50;
 
-export interface PaletteEntry {
+export interface PaletteTarget {
     readonly target: TabTarget;
     readonly title: string;
     readonly note?: string;
     readonly icon: ReactNode;
 }
 
-type Kind = "file" | "session" | "chat";
-const kindOf = ({ target }: PaletteEntry): Kind =>
-    target.kind === "file" ? "file" : target.kind === "chat" ? "chat" : "session";
+export interface PaletteAction {
+    readonly action: string;
+    readonly title: string;
+    readonly icon: ReactNode;
+    readonly run: () => void;
+    /** Why it cannot run now. */
+    readonly why?: string;
+}
+
+export type PaletteEntry = PaletteTarget | PaletteAction;
+
+/** With nothing typed: this many of the latest, then everything that can be done. */
+const RECENT = 8;
+
+type Kind = "file" | "session" | "chat" | "action";
+const kindOf = (entry: PaletteEntry): Kind =>
+    "action" in entry
+        ? "action"
+        : entry.target.kind === "file"
+          ? "file"
+          : entry.target.kind === "chat"
+            ? "chat"
+            : "session";
 
 export function WorkbenchPalette({
     open,
     onOpenChange,
     sessionId,
     entries,
+    actions,
     onChoose
 }: {
     open: boolean;
@@ -37,8 +58,9 @@ export function WorkbenchPalette({
     /** Whose files are listed; null lists none. */
     sessionId: string | null;
     /** The sessions and chats, most recent first. */
-    entries: readonly PaletteEntry[];
-    onChoose: (entry: PaletteEntry, beside: boolean) => void;
+    entries: readonly PaletteTarget[];
+    actions: readonly PaletteAction[];
+    onChoose: (entry: PaletteTarget, beside: boolean) => void;
 }) {
     const t = useTranslations("polar");
     const [query, setQuery] = useState("");
@@ -70,11 +92,11 @@ export function WorkbenchPalette({
         list.current?.querySelector(`[data-index="${at}"]`)?.scrollIntoView({ block: "nearest" });
     }, [at]);
 
-    const hits = useMemo(() => {
+    const hits = useMemo((): PaletteEntry[] => {
         if (!open) return [];
-        if (!term) return entries.slice(0, SHOWN);
+        if (!term) return [...entries.slice(0, RECENT), ...actions];
         const scored: { entry: PaletteEntry; score: number }[] = [];
-        for (const entry of entries) {
+        for (const entry of [...entries, ...actions]) {
             const match = rankMatch(term, entry.title);
             if (match) scored.push({ entry, score: match.score });
         }
@@ -101,13 +123,14 @@ export function WorkbenchPalette({
             .sort((a, b) => a.score - b.score)
             .slice(0, SHOWN)
             .map(({ entry }) => entry);
-    }, [open, entries, files, sessionId, term]);
+    }, [open, entries, actions, files, sessionId, term]);
 
     const choose = (index: number, beside: boolean) => {
         const entry = hits[index];
-        if (!entry) return;
+        if (!entry || ("action" in entry && entry.why)) return;
         onOpenChange(false);
-        onChoose(entry, beside);
+        if ("action" in entry) entry.run();
+        else onChoose(entry, beside);
     };
     return (
         <ui.Dialog open={open} onOpenChange={onOpenChange}>
@@ -154,17 +177,25 @@ export function WorkbenchPalette({
                 >
                     {hits.map((entry, index) => (
                         <li
-                            key={JSON.stringify(entry.target)}
+                            key={"action" in entry ? entry.action : JSON.stringify(entry.target)}
                             id={`bench-palette-${index}`}
                             data-index={index}
                             role="option"
                             aria-selected={index === at}
-                            title={entry.target.kind === "file" ? entry.target.path : entry.title}
+                            title={
+                                "action" in entry
+                                    ? entry.why
+                                    : entry.target.kind === "file"
+                                      ? entry.target.path
+                                      : entry.title
+                            }
+                            aria-disabled={("action" in entry && !!entry.why) || undefined}
                             onMouseMove={() => setAt(index)}
                             onClick={(event) => choose(index, event.ctrlKey || event.metaKey)}
                             className={ui.cn(
                                 "flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-[0.8125rem] [@media(pointer:coarse)]:h-11",
-                                index === at && "bg-foreground/[0.08]"
+                                index === at && "bg-foreground/[0.08]",
+                                "action" in entry && entry.why && "cursor-default opacity-60"
                             )}
                         >
                             <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-4">
@@ -175,9 +206,9 @@ export function WorkbenchPalette({
                             </span>
                             <span
                                 className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
-                                title={entry.note}
+                                title={"action" in entry ? entry.why : entry.note}
                             >
-                                {entry.note}
+                                {"action" in entry ? entry.why : entry.note}
                             </span>
                             <span className="shrink-0 text-[0.6875rem] text-muted-foreground">
                                 {t(`bench.palette.${kindOf(entry)}`)}

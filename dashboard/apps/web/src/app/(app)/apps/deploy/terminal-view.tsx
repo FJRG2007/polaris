@@ -27,6 +27,10 @@ import {
 } from "@polaris/ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
+    AArrowDown,
+    AArrowUp,
+    Columns2,
+    RotateCcw,
     ArrowDown,
     ArrowLeft,
     ArrowRight,
@@ -47,6 +51,7 @@ import { copyText, readClipboard } from "@/lib/context-menu/editing";
 import { usePolarOptional, type PolarServerBinding } from "@/components/polar/polar-state";
 import { FIND_HIGHLIGHT_LIMIT, TerminalFindBar, type TerminalSearch } from "./terminal-find-bar";
 import * as keys from "@/lib/terminal-keys";
+import { fileRefsIn, linksIn, localAddress } from "@/lib/terminal-links";
 import { usePhone } from "@/components/use-phone";
 import * as phoneTerm from "@/lib/polar/phone/terminal";
 import { PhoneTerminalBar } from "@/components/terminal/phone-terminal-bar";
@@ -142,6 +147,57 @@ function useCoarsePointer(): boolean {
     return coarse;
 }
 
+/** Where this terminal's output leads, when it is not the reader's browser. */
+export interface TerminalLinks {
+    /** A server on the terminal's own machine. */
+    readonly local?: (port: number, path: string) => void;
+    /** A file of the terminal's checkout, at a line. */
+    readonly file?: (path: string, line: number) => void;
+    /** Takes files dropped or pasted onto the terminal and answers the text to
+     *  type for them, empty when they did not arrive. */
+    readonly upload?: (files: readonly File[]) => Promise<string>;
+    /** Opens a second shell beside this one. */
+    readonly split?: () => void;
+}
+
+/** In a tab of its own that cannot reach back into this one. */
+function openLink(url: string, links?: TerminalLinks): void {
+    for (const link of linksIn(url).slice(0, 1)) {
+        const local = links?.local ? localAddress(link.url) : null;
+        if (local) links!.local!(local.port, local.path);
+        else window.open(link.url, "_blank", "noopener,noreferrer");
+    }
+}
+
+/** The links touching one row of the screen, an address that wrapped included. */
+function linksOn(term: Terminal, row: number, links: { current: TerminalLinks | undefined }) {
+    const buffer = term.buffer.active;
+    let first = row - 1;
+    while (first > 0 && buffer.getLine(first)?.isWrapped) first -= 1;
+    let text = "";
+    for (let at = first; at < buffer.length; at += 1) {
+        const line = buffer.getLine(at);
+        if (!line || (at > first && !line.isWrapped)) break;
+        text += line.translateToString(false);
+    }
+    const cell = (offset: number) => ({
+        x: (offset % term.cols) + 1,
+        y: first + Math.floor(offset / term.cols) + 1
+    });
+    const addresses = linksIn(text).map(({ start, end, url }) => ({
+        text: url,
+        range: { start: cell(start), end: cell(end - 1) },
+        activate: () => openLink(url, links.current)
+    }));
+    if (!links.current?.file) return addresses;
+    const files = fileRefsIn(text).map(({ start, end, path, line }) => ({
+        text: text.slice(start, end),
+        range: { start: cell(start), end: cell(end - 1) },
+        activate: () => links.current?.file?.(path, line)
+    }));
+    return [...addresses, ...files];
+}
+
 export function TerminalView({
     transport,
     transportKey,
@@ -154,6 +210,7 @@ export function TerminalView({
     fill = false,
     menuContainer,
     height = "h-80",
+    links: linkTargets,
     children
 }: {
     transport: TerminalTransport;
@@ -178,6 +235,7 @@ export function TerminalView({
      *  when there is one, or nothing would be seen of it. */
     menuContainer?: HTMLElement | null;
     height?: string;
+    links?: TerminalLinks;
     /** Shown under the terminal: a failure note, a line to send. */
     children?: ReactNode;
 }) {
@@ -185,6 +243,9 @@ export function TerminalView({
     const polar = usePolarOptional();
     const coarse = useCoarsePointer();
     const { layout, change } = useTerminalLayout();
+    const font = layout.font ?? keys.TERMINAL_FONT.first;
+    const fontRef = useRef(font);
+    fontRef.current = font;
     const keysShown = !readOnly && (layout.keys ?? coarse);
     const phone = usePhone();
     const inset = useKeyboardInset();
@@ -209,6 +270,8 @@ export function TerminalView({
     const mountRef = useRef<HTMLDivElement>(null);
     const transportRef = useRef(transport);
     transportRef.current = transport;
+    const linksRef = useRef(linkTargets);
+    linksRef.current = linkTargets;
     // The key bar's and the menu's way into the live session, and the bar's
     // Ctrl and Alt held for the next key.
     const live = useRef<LiveTerminal | null>(null);
@@ -247,7 +310,7 @@ export function TerminalView({
 
             if (phoneRef.current) prefsRef.current = phoneTerm.readPrefs();
             const term = new XTerm({
-                fontSize: phoneRef.current ? prefsRef.current.font : 13,
+                fontSize: phoneRef.current ? prefsRef.current.font : fontRef.current,
                 cursorBlink: !readOnly,
                 disableStdin: readOnly,
                 scrollback: 5000,
@@ -258,9 +321,16 @@ export function TerminalView({
                 theme: { background: "#0b0e14" },
                 // The search addon draws its match highlights as decorations,
                 // which xterm only offers behind this flag.
-                allowProposedApi: true
+                allowProposedApi: true,
+                // Links a program marks itself. Without this xterm asks with
+                // the browser's own confirm box.
+                linkHandler: { activate: (_event, url) => openLink(url, linksRef.current) }
             });
             undo.push(() => term.dispose());
+            const provider = term.registerLinkProvider({
+                provideLinks: (row, done) => done(linksOn(term, row, linksRef))
+            });
+            undo.push(() => provider.dispose());
             const fit = new FitAddon();
             term.loadAddon(fit);
             const finder = new SearchAddon({ highlightLimit: FIND_HIGHLIGHT_LIMIT });
@@ -272,7 +342,8 @@ export function TerminalView({
             const refit = (): void => {
                 try {
                     const mine = phoneRef.current ? prefsRef.current : null;
-                    if (mine && term.options.fontSize !== mine.font) term.options.fontSize = mine.font;
+                    const size = mine ? mine.font : fontRef.current;
+                    if (term.options.fontSize !== size) term.options.fontSize = size;
                     mount.style.width = "";
                     fit.fit();
                     // 80 columns kept: drawn wider than the screen and panned.
@@ -392,6 +463,20 @@ export function TerminalView({
     }, [transportKey, readOnly]);
 
     const focus = (): void => live.current?.term.focus();
+
+    useEffect(() => live.current?.resize(), [font]);
+
+    /** True when the files were taken, so the browser does nothing with them. */
+    const takeFiles = (data: DataTransfer | null): boolean => {
+        const upload = linksRef.current?.upload;
+        const files = [...(data?.files ?? [])];
+        if (readOnly || !upload || files.length === 0) return false;
+        void upload(files).then((text) => {
+            if (text) live.current?.term.paste(text);
+            focus();
+        });
+        return true;
+    };
 
     const closeFind = (): void => {
         setFinding(false);
@@ -521,6 +606,20 @@ export function TerminalView({
                 wheel but could not be dragged. */}
             <div
                 className={`${fill ? "min-h-40 flex-1" : height} w-full min-w-0 ${phone && prefs.wide ? "overflow-x-auto overflow-y-hidden overscroll-x-contain" : "overflow-hidden"} rounded-md bg-[#0b0e14] p-2`}
+                onDragOver={(event) => {
+                    if (linkTargets?.upload && event.dataTransfer.types.includes("Files"))
+                        event.preventDefault();
+                }}
+                onDrop={(event) => {
+                    if (takeFiles(event.dataTransfer)) event.preventDefault();
+                }}
+                // Ahead of xterm, which would paste nothing for a picture.
+                onPasteCapture={(event) => {
+                    if (event.clipboardData.getData("text") || !takeFiles(event.clipboardData))
+                        return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                }}
                 onContextMenu={(event) => {
                     // The terminal's own menu: Polaris's global one would see
                     // only xterm's hidden input, when the click landed on it.
@@ -589,6 +688,34 @@ export function TerminalView({
                             <Eraser />
                             {t("terminal.menu.clear")}
                         </DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => live.current?.term.reset()}>
+                            <RotateCcw />
+                            {t("terminal.menu.reset")}
+                        </DropdownMenuItem>
+                        {phone ? null : (
+                            <>
+                                <DropdownMenuItem
+                                    disabled={font >= keys.TERMINAL_FONT.max}
+                                    onSelect={() => change({ font: keys.terminalFont(font + 1) })}
+                                >
+                                    <AArrowUp />
+                                    {t("terminal.menu.larger")}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                    disabled={font <= keys.TERMINAL_FONT.min}
+                                    onSelect={() => change({ font: keys.terminalFont(font - 1) })}
+                                >
+                                    <AArrowDown />
+                                    {t("terminal.menu.smaller")}
+                                </DropdownMenuItem>
+                            </>
+                        )}
+                        {linkTargets?.split ? (
+                            <DropdownMenuItem onSelect={() => linksRef.current?.split?.()}>
+                                <Columns2 />
+                                {t("terminal.menu.split")}
+                            </DropdownMenuItem>
+                        ) : null}
                         {polar?.allowed ? (
                             <>
                                 <DropdownMenuSeparator />

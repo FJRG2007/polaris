@@ -13,6 +13,7 @@
  * one by one when the turn ends - stopping a turn keeps them.
  */
 
+import { useKeptDraft } from "@/components/polar/use-kept-draft";
 import { keptFetch } from "@/lib/polar/phone/kept";
 import { readProblems, type SourceProblem } from "@/lib/polar/source-problems";
 import { CHAT_MODEL_PARAM, modelFromAddress } from "@/lib/polar/chat-link";
@@ -1635,6 +1636,20 @@ export function PolarChat({
         if (chatScope) keepScope(threadKey);
     }, [threadId, temporary, chat.messages.length]);
 
+    // Only in the workbench, where a tab says which chat it holds before that
+    // chat is read. A private chat leaves nothing behind.
+    useKeptDraft(
+        !pane || temporary
+            ? null
+            : tabThread
+              ? `chat:${tabThread}`
+              : chat.messages.length === 0
+                ? "chat-new"
+                : `chat:${threadId}`,
+        input,
+        setInput
+    );
+
     // The tab names what is on screen. A new chat becomes that chat with its
     // first message; a temporary one stays "new", with nothing to come back to.
     const started = chat.messages.length > 0;
@@ -2937,6 +2952,7 @@ export function PolarChat({
                     }
                 }}
                 onSubmit={() => submit()}
+                sent={chat.messages.filter((message) => message.role === "user").map(textOf)}
                 header={
                     <>
                         {menu.fields}

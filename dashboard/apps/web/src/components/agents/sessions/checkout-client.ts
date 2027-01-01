@@ -3,9 +3,10 @@
 
 import { sendAction } from "@/lib/poll-fetch";
 import type * as checkout from "@/lib/agents/session-checkout";
+import type { CommitMessageAnswer } from "@/lib/polar/commit-message";
 import type { SearchInput } from "@/lib/agents/checkout-search";
 import type { CommittedFile } from "@/lib/agents/session-files";
-import type { GitStep, SyncStep } from "@/lib/agents/checkout-scripts";
+import type { GitStep, SyncStep, HalfwayStep } from "@/lib/agents/checkout-scripts";
 
 /** The session is not this account's, or is gone. */
 type Missing = { readonly ok: false; readonly problem: "missing" };
@@ -35,6 +36,23 @@ export const makeFile = (sessionId: string, path: string) =>
 export const makeFolder = (sessionId: string, path: string): Promise<Done> =>
     ask("folder", sessionId, { path });
 
+/** One file off this device; the browser says how long it is. */
+export async function uploadFile(
+    sessionId: string,
+    path: string,
+    file: File,
+    replace: boolean
+): Promise<StepAnswer> {
+    const query = new URLSearchParams({ sessionId, path, replace: replace ? "1" : "0" });
+    const response = await fetch(`/api/agents/sessions/upload?${query}`, {
+        method: "PUT",
+        headers: { "content-type": "application/octet-stream" },
+        body: file
+    });
+    if (!response.ok) throw new Error(`upload answered ${response.status}`);
+    return (await response.json()) as StepAnswer;
+}
+
 export const movePath = (
     sessionId: string,
     input: { from: string; to: string; copy: boolean }
@@ -62,6 +80,34 @@ export const commit = (
     sessionId: string,
     input: { message: string; all: boolean; amend: boolean }
 ) => ask<checkout.CommitAnswer>("commit", sessionId, input);
+
+export const writeMessage = (sessionId: string, input: { all: boolean; amend: boolean }) =>
+    ask<CommitMessageAnswer>("message", sessionId, input);
+
+export const branches = (sessionId: string, signal?: AbortSignal) =>
+    ask<Awaited<ReturnType<typeof checkout.sessionBranches>>>("branches", sessionId, {}, signal);
+
+export const switchBranch = (sessionId: string, name: string, create: boolean): Promise<Done> =>
+    ask("switch", sessionId, { name, create });
+
+export const history = (sessionId: string, skip: number, signal?: AbortSignal) =>
+    ask<Awaited<ReturnType<typeof checkout.sessionHistory>>>(
+        "history",
+        sessionId,
+        { skip },
+        signal
+    );
+
+export const showCommit = (sessionId: string, commit: string, signal?: AbortSignal) =>
+    ask<Awaited<ReturnType<typeof checkout.sessionCommit>>>(
+        "show",
+        sessionId,
+        { commit },
+        signal
+    );
+
+export const halfway = (sessionId: string, step: HalfwayStep) =>
+    ask<Awaited<ReturnType<typeof checkout.halfwaySession>>>("halfway", sessionId, { step });
 
 export const sync = (sessionId: string, step: SyncStep): Promise<Done> =>
     ask("sync", sessionId, { step });

@@ -83,7 +83,27 @@ interface SessionSubject {
     ownerId: string | null;
 }
 
-async function sessionSubject(sessionId: string): Promise<SessionSubject | null> {
+/** Muted from the workbench, which keeps the list with the owner's layout. */
+async function mutedBy(userId: string, sessionId: string): Promise<boolean> {
+    try {
+        const row = await prisma.polarWorkbench.findUnique({
+            where: { userId },
+            select: { layout: true }
+        });
+        const muted = (row?.layout as { muted?: unknown } | null)?.muted;
+        return Array.isArray(muted) && muted.includes(sessionId);
+    } catch {
+        // Unread, the notice goes: silence is what somebody has to ask for.
+        return false;
+    }
+}
+
+/** `mutable` is a notice muting the session silences: not one about work or
+ *  machines that would be lost unheard. */
+async function sessionSubject(
+    sessionId: string,
+    mutable = false
+): Promise<SessionSubject | null> {
     const row = await prisma.agentSession.findUnique({
         where: { id: sessionId },
         select: {
@@ -97,6 +117,7 @@ async function sessionSubject(sessionId: string): Promise<SessionSubject | null>
     // The person who started it first: a repository's owner may be an account
     // that never opened this session, and the one waiting is whoever did.
     const ownerId = row.startedById ?? row.repo?.ownerId ?? null;
+    if (mutable && ownerId && (await mutedBy(ownerId, row.id))) return null;
     return { id: row.id, title: row.title, ownerId };
 }
 
@@ -118,7 +139,7 @@ export async function noticeSessionWaiting(sessionId: string): Promise<void> {
             data: { waitingNotifiedAt: new Date() }
         });
         if (claimed.count === 0) return;
-        const subject = await sessionSubject(sessionId);
+        const subject = await sessionSubject(sessionId, true);
         if (!subject?.ownerId) return;
         const t = await wordsFor(subject.ownerId, "notices");
         await notify({
@@ -194,7 +215,7 @@ export async function pushPermissionRequest(
     buttons = true
 ): Promise<void> {
     try {
-        const subject = await sessionSubject(sessionId);
+        const subject = await sessionSubject(sessionId, true);
         if (!subject?.ownerId) return;
         // The same never / in background / always their bell follows.
         const read = await import("@/lib/polar/notice-choice-read");
@@ -230,7 +251,7 @@ const ENDED_BODY = {
 
 export async function noticeSessionEnded(sessionId: string, reason: EndedReason): Promise<void> {
     try {
-        const subject = await sessionSubject(sessionId);
+        const subject = await sessionSubject(sessionId, true);
         if (!subject?.ownerId) return;
         const t = await wordsFor(subject.ownerId, "notices");
         await notify({
@@ -287,7 +308,7 @@ export async function noticeSessionPull(
     detail: { prNumber: number; headSha?: string | null }
 ): Promise<void> {
     try {
-        const subject = await sessionSubject(sessionId);
+        const subject = await sessionSubject(sessionId, true);
         if (!subject?.ownerId) return;
         const words = PULL_NOTICES[kind];
         const t = await wordsFor(subject.ownerId, "notices");
@@ -319,7 +340,7 @@ export async function noticeSessionFinish(
     detail: { reason: FinishReason | null; number: number | null }
 ): Promise<void> {
     try {
-        const subject = await sessionSubject(sessionId);
+        const subject = await sessionSubject(sessionId, true);
         if (!subject?.ownerId) return;
         const t = await wordsFor(subject.ownerId, "notices");
         const why = detail.reason ? t(`agents.finish.${detail.reason}`) : t("agents.finish.saved");

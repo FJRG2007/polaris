@@ -7,6 +7,7 @@
  * server (`lib/polar/workbench/store`), so it is there on the next visit.
  */
 
+import dynamic from "next/dynamic";
 import * as ui from "@polaris/ui";
 import { useLayout } from "./use-layout";
 import { usePhone } from "@/components/use-phone";
@@ -27,27 +28,32 @@ import * as bench from "@/lib/polar/workbench/layout";
 import { useTabDrag, type TabDrop } from "./use-tab-drag";
 import type { StoredLayout } from "@/lib/polar/workbench/layout-keeper";
 import { chatTabState, sessionTabState } from "./tab-state";
+import { TabSwitcher } from "./tab-switcher";
+import { paletteActions } from "./palette-actions";
+import { sessionDetails } from "./session-info";
 import { usePolarCode } from "@/components/polar/polar-code";
 import { usePolarRuns } from "@/components/polar/polar-runs";
 import { usePageNavDrawer } from "@/components/page-nav-drawer";
 import { PolarContext } from "@/components/polar/polar-state";
 import { REPLY_PARAM } from "@/lib/notifications/view-subject";
 import { PolarThreads } from "@/components/polar/polar-threads";
-import { type OpenFromList } from "./side";
+import { type OpenFromList, SessionDrag } from "./side";
 import { ProjectTree } from "./project-tree";
+import { SidebarKept } from "./sidebar-kept";
 import { BenchAgents } from "@/components/polar/agents-bench/bench-agents";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { DOCK_VIEWS, WorkbenchDock, type DockView } from "./dock";
 import { handTo, PolarPaneProvider, type PolarPane } from "./pane";
 import { UnsavedDialog, useUnsavedGuard } from "./unsaved";
-import { WorkbenchPalette, type PaletteEntry } from "./palette";
+import { WorkbenchPalette, type PaletteTarget } from "./palette";
 import { STRIP_BUTTON, TabStrip, type TabFace } from "./tab-strip";
 import { fileKey, moveDrafts } from "@/lib/polar/workbench/file-drafts";
 import { usePolarSidebar } from "@/components/polar/use-polar-sidebar";
 import { tryProviderOf } from "@/lib/polar/try-provider";
 import { trialFromAddress } from "@/components/polar/polar-skill-trial";
 import { CHAT_MODEL_PARAM, modelFromAddress } from "@/lib/polar/chat-link";
-import { readStored, REPLY_TO_KEY, SIDEBAR_KEY, writeStored } from "@/lib/polar/stored";
+import { readStored, REPLY_TO_KEY, SIDEBAR_KEY, takeStored, writeStored } from "@/lib/polar/stored";
+import { parseCommands, withDeviceCommands, type QuickCommand } from "@/lib/polar/workbench/quick-commands";
 import {
     Bot,
     Code2,
@@ -76,6 +82,9 @@ import {
     type PointerEvent as ReactPointerEvent
 } from "react";
 
+const DEVICE_COMMANDS_KEY = "polar-quick-commands";
+const NO_COMMANDS: readonly QuickCommand[] = [];
+const NO_ORDER: readonly string[] = [];
 const DOCK_KEY = "polar.bench.dock";
 const DOCK_WIDTH_KEY = "polar.bench.dockWidth";
 const SIDE_WIDTH_KEY = "polar.bench.sideWidth";
@@ -88,6 +97,7 @@ const DOCK = { first: 350, min: 220, max: 720 };
 const KEPT_WARM = 12;
 /** The longest text a page can hand over through the address. */
 const MAX_HANDED_PROMPT = 6_000;
+const NO_ACTIONS: readonly never[] = [];
 
 const VIEW_ICONS = {
     files: FolderTree,
@@ -103,6 +113,19 @@ function sizeOf(key: string, size: { first: number; min: number; max: number }):
     const kept = Number(readStored(key));
     return kept ? Math.min(size.max, Math.max(size.min, kept)) : size.first;
 }
+
+const FloatingTerminal = dynamic(
+    () => import("./floating-terminal").then((module) => module.FloatingTerminal),
+    { ssr: false }
+);
+
+interface FloatShell {
+    readonly sessionId: string;
+    readonly run?: { readonly command: string; readonly id: number };
+}
+
+/** Marks a drag that is a sidebar session rather than a tab. */
+const DRAGGED_SESSION = "session:";
 
 /** The session a tab is about, whichever way it shows it. */
 function sessionOf(tab: bench.Tab | null): string | null {
@@ -129,6 +152,26 @@ export function PolarWorkbench({
     const keyboard = useKeyboardInset();
     const [layout, setLayout] = useLayout(userId, first, saves);
     const { change, unsaved, leaving, settle } = useUnsavedGuard(layout, setLayout);
+    const sidebarKept = useMemo(
+        () => ({
+            muted: new Set(layout.muted),
+            setMuted: (sessionId: string, on: boolean) =>
+                change((now) => bench.setMuted(now, sessionId, on)),
+            order: layout.order ?? NO_ORDER,
+            setOrder: (order: readonly string[]) =>
+                change((now) => ({ ...now, order: [...order] })),
+            agentsFirst: layout.agentsFirst ?? false,
+            setAgentsFirst: (agentsFirst: boolean) =>
+                change((now) => ({ ...now, agentsFirst }))
+        }),
+        [layout.muted, layout.order, layout.agentsFirst, change]
+    );
+    // Commands saved on this device before they were kept with the layout.
+    useEffect(() => {
+        if (!saves) return;
+        const device = parseCommands(takeStored(DEVICE_COMMANDS_KEY));
+        if (device.length > 0) setLayout((now) => withDeviceCommands(now, device));
+    }, [saves, setLayout]);
     const root = useRef<HTMLDivElement>(null);
     const [slots, setSlots] = useState<Readonly<Record<string, HTMLElement | null>>>({});
     const onSlot = useCallback(
@@ -388,11 +431,27 @@ export function PolarWorkbench({
 
     const drop = (tabId: string, to: TabDrop) =>
         change((now) =>
-            to.kind === "strip"
+            tabId.startsWith(DRAGGED_SESSION)
+                ? bench.dropNew(
+                      now,
+                      { kind: "session", sessionId: tabId.slice(DRAGGED_SESSION.length) },
+                      "",
+                      wide || to.kind === "strip" ? to : { ...to, zone: "center" }
+                  )
+                : to.kind === "strip"
                 ? bench.moveTab(now, tabId, to.group, to.index)
                 : bench.dropTab(now, tabId, to.group, wide ? to.zone : "center")
         );
     const { drag, start, dragged } = useTabDrag(root, drop);
+    const sessionDrag = useMemo(
+        () => ({
+            start: (sessionId: string, event: ReactPointerEvent) =>
+                start(DRAGGED_SESSION + sessionId, event),
+            dragged
+        }),
+        // `dragged` reads a ref, so the first one stays good.
+        [start]
+    );
 
     // How each tab is named and marked, from the lists.
     const byRow = useMemo(() => new Map((rows ?? []).map((row) => [row.id, row])), [rows]);
@@ -431,13 +490,18 @@ export function PolarWorkbench({
                 ),
                 title: session,
                 full: row?.repo ? `${session} - ${row.repo}` : session,
-                state: row ? sessionTabState(row.state, unread.has(row.id)) : null
+                info: row ? sessionDetails(row, session) : undefined,
+                state: row ? sessionTabState(row.state, unread.has(row.id), row.asleep) : null
             };
         if (target.kind === "file")
             return {
                 icon: <FileCode2 />,
                 title: target.path.split("/").at(-1) ?? target.path,
                 full: target.path,
+                info: {
+                    title: target.path.split("/").at(-1) ?? target.path,
+                    lines: [{ text: target.path, code: true }, { text: session }]
+                },
                 state: null,
                 unsaved: unsaved.has(fileKey(target.sessionId, target.path))
             };
@@ -496,9 +560,10 @@ export function PolarWorkbench({
             bench={{
                 steps: <StepButtons {...steps} />,
                 repos: code.access !== null && code.access !== "none",
-                projects: (slot) => (
-                    <>
+                projects: (slot) => {
+                    const projects = (
                         <ProjectTree
+                            key="projects"
                             history={code.access === "none" ? null : shared}
                             slot={slot}
                             canManage={codeOpen}
@@ -509,7 +574,10 @@ export function PolarWorkbench({
                             onNew={(repo) => startNew("code", null, repo)}
                             onUnread={markUnread}
                         />
+                    );
+                    const agents = (
                         <BenchAgents
+                            key="agents"
                             current={
                                 focusedTab?.target.kind === "agent"
                                     ? focusedTab.target.agentId
@@ -517,8 +585,9 @@ export function PolarWorkbench({
                             }
                             onOpen={fromList}
                         />
-                    </>
-                )
+                    );
+                    return layout.agentsFirst ? [agents, projects] : [projects, agents];
+                }
             }}
         />
     );
@@ -528,7 +597,8 @@ export function PolarWorkbench({
         (tab) => change((now) => bench.activate(now, tab))
     );
     const [palette, setPalette] = useState(false);
-    const paletteEntries = useMemo<PaletteEntry[]>(
+    const [switching, setSwitching] = useState<number | null>(null);
+    const paletteEntries = useMemo<PaletteTarget[]>(
         () => [
             ...(rows ?? []).map((row) => ({
                 target: { kind: "session" as const, sessionId: row.id },
@@ -560,6 +630,7 @@ export function PolarWorkbench({
         "code.toggleHistory": toggleSidebar,
         "code.toggleWorkspace": () => showDock(dock ? null : "files"),
         "code.goTo": () => setPalette(true),
+        "code.floatingTerminal": toggleFloat,
         "code.findInFiles": () => (wide ? showDock("find") : false),
         "code.sourceControl": () => (wide ? showDock("git") : false),
         "code.newTab": () => startNew("chat"),
@@ -573,9 +644,52 @@ export function PolarWorkbench({
         "code.splitRight": () => splitHere("right"),
         "code.splitDown": () => splitHere("down"),
         "code.nextPane": () => change((now) => bench.cycleGroup(now, 1)),
-        "code.previousPane": () => change((now) => bench.cycleGroup(now, -1))
+        "code.previousPane": () => change((now) => bench.cycleGroup(now, -1)),
+        "code.switchTab": () => {
+            const count = bench.switcherTabs(layout).length;
+            if (count < 2) return false;
+            setSwitching((at) => ((at ?? 0) + 1) % count);
+        },
+        "code.goToSession": (event) => {
+            const row = (rows ?? [])[Number(event.code.replace("Digit", "")) - 1];
+            if (!row) return false;
+            open({ kind: "session", sessionId: row.id }, { title: row.title });
+        },
+        "code.goToTab": (event) => {
+            const position = Number(event.code.replace("Digit", ""));
+            if (!(position >= 1 && position <= 9)) return false;
+            change((now) => bench.activateAt(now, position));
+        }
     });
+    // Shells that float over the tabs, one to a task, one of them on screen.
+    // Opening another task's leaves the others running.
+    const [floats, setFloats] = useState<readonly FloatShell[]>([]);
+    const [floating, setFloating] = useState<string | null>(null);
+    const openFloat = (sessionId: string, run?: FloatShell["run"]) => {
+        setFloats((now) =>
+            now.some((entry) => entry.sessionId === sessionId)
+                ? now.map((entry) =>
+                      entry.sessionId === sessionId && run ? { ...entry, run } : entry
+                  )
+                : [...now, { sessionId, run }]
+        );
+        setFloating(sessionId);
+    };
+    const toggleFloat = () => {
+        if (!wide || !codeOpen) return false;
+        // With no task on screen, the last one opened comes back.
+        const target = session ?? floats.at(-1)?.sessionId;
+        if (floating && (!session || floating === session)) setFloating(null);
+        else if (target) openFloat(target);
+        else return false;
+    };
+    // A saved command goes to the shell of the task on screen.
+    const runSaved = (command: string) => openFloat(session!, { command, id: Date.now() });
     const waitingRows = (rows ?? []).filter((row) => row.state === "waiting");
+    const openWaiting = () => {
+        const row = waitingRows.at(-1);
+        if (row) open({ kind: "session", sessionId: row.id }, { title: row.title });
+    };
     const rail = (
         <WorkbenchRail
             code={code.access !== null && code.access !== "none"}
@@ -671,11 +785,42 @@ export function PolarWorkbench({
                 />
             ) : null}
             <UnsavedDialog leaving={leaving} settle={settle} />
+            <TabSwitcher
+                entries={
+                    switching === null
+                        ? []
+                        : bench.switcherTabs(layout).map((tab) => {
+                              const face = faceOf(tab);
+                              return { id: tab.id, icon: face.icon, title: tab.name || face.title };
+                          })
+                }
+                at={switching}
+                onAt={setSwitching}
+                onChoose={(id) => change((now) => bench.activate(now, id))}
+            />
             <WorkbenchPalette
                 open={palette}
                 onOpenChange={setPalette}
                 sessionId={codeOpen ? session : null}
                 entries={paletteEntries}
+                actions={
+                    palette
+                        ? paletteActions({
+                              t,
+                              layout,
+                              change,
+                              wide,
+                              codeOpen,
+                              session,
+                              focused: focusedTab,
+                              waiting: waitingRows.length,
+                              startNew: (mode) => startNew(mode),
+                              findInFiles: () => showDock("find"),
+                              floatTerminal: toggleFloat,
+                              openWaiting
+                          })
+                        : NO_ACTIONS
+                }
                 onChoose={({ target, title }, beside) =>
                     fromList(target, { title: target.kind === "file" ? "" : title, beside })
                 }
@@ -688,11 +833,15 @@ export function PolarWorkbench({
                             style={{ width: sideWidth }}
                             className="flex min-h-0 shrink-0 flex-col bg-muted"
                         >
-                            {list({
-                                label: t("history.hide"),
-                                icon: PanelLeftClose,
-                                onClick: () => showSide(false)
-                            })}
+                            <SessionDrag.Provider value={wide ? sessionDrag : null}>
+                                <SidebarKept.Provider value={sidebarKept}>
+                                    {list({
+                                        label: t("history.hide"),
+                                        icon: PanelLeftClose,
+                                        onClick: () => showSide(false)
+                                    })}
+                                </SidebarKept.Provider>
+                            </SessionDrag.Provider>
                         </aside>
                         <ui.ResizeHandle
                             axis="x"
@@ -772,6 +921,15 @@ export function PolarWorkbench({
                                     dragged={dragged}
                                     onSlot={onSlot}
                                     codeOpen={codeOpen}
+                                    session={
+                                        codeOpen
+                                            ? sessionOf(
+                                                  group.tabs.find(
+                                                      (tab) => tab.id === group.active
+                                                  ) ?? null
+                                              )
+                                            : null
+                                    }
                                     splits={wide}
                                     lead={
                                         wide && sideHidden && atLeft ? (
@@ -926,12 +1084,41 @@ export function PolarWorkbench({
                     sessionId={session}
                     working={(rows ?? []).filter((row) => row.state === "working").length}
                     asking={waitingRows.length}
-                    onAsking={() => {
-                        const row = waitingRows.at(-1);
-                        if (row) open({ kind: "session", sessionId: row.id }, { title: row.title });
-                    }}
+                    onAsking={openWaiting}
+                    onTerminal={codeOpen && (session || floats.length > 0) ? toggleFloat : null}
+                    repo={(session && byRow.get(session)?.repo) || null}
+                    onRun={codeOpen && session ? runSaved : null}
+                    commands={layout.commands ?? NO_COMMANDS}
+                    onCommands={change}
+                    onPreview={
+                        codeOpen && session
+                            ? () =>
+                                  open(
+                                      { kind: "view", view: "preview", sessionId: session },
+                                      { beside: true }
+                                  )
+                            : null
+                    }
                 />
             ) : null}
+            {codeOpen
+                ? floats.map((entry) => (
+                      <FloatingTerminal
+                          key={entry.sessionId}
+                          sessionId={entry.sessionId}
+                          shown={wide && floating === entry.sessionId}
+                          run={entry.run}
+                          onOpen={open}
+                          onHide={() => setFloating(null)}
+                          onClose={() => {
+                              setFloating(null);
+                              setFloats((now) =>
+                                  now.filter((other) => other.sessionId !== entry.sessionId)
+                              );
+                          }}
+                      />
+                  ))
+                : null}
             {drag ? (
                 // Over everything while a tab is dragged, or a preview's frame
                 // would take the pointer and the drag would stop there.
@@ -943,6 +1130,10 @@ export function PolarWorkbench({
                         style={{ left: drag.x + 10, top: drag.y + 10 }}
                     >
                         {(() => {
+                            if (drag.tabId.startsWith(DRAGGED_SESSION)) {
+                                const id = drag.tabId.slice(DRAGGED_SESSION.length);
+                                return byRow.get(id)?.title || t("board.untitled");
+                            }
                             const tab = bench.findTab(layout, drag.tabId)?.tab;
                             return tab ? tab.name || faceOf(tab).title : null;
                         })()}

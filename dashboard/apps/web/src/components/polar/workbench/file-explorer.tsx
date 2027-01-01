@@ -10,7 +10,10 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import * as tree from "@/lib/polar/workbench/file-tree";
 import * as gitView from "@/lib/polar/workbench/git-view";
 import { copyText } from "@/lib/context-menu/editing";
+import { carriesFiles } from "@/components/file-drop";
+import { useChooseFiles } from "@/components/file-picker/use-choose-files";
 import { useConfirm } from "@/components/confirm-dialog";
+import { keepFiles } from "@/lib/polar/phone/undo";
 import type { FilesAnswer } from "@/lib/agents/session-files";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import * as polls from "@/components/agents/sessions/sessions-polls";
@@ -37,13 +40,23 @@ import {
     Pencil,
     RefreshCw,
     Search,
-    Trash2
+    Trash2,
+    Undo2,
+    Upload
 } from "lucide-react";
 
 const FILES_MS = 20_000;
 const ROW_PX = 24;
 const FOUND_MOST = 300;
 const DRAGGED = "application/x-polaris-path";
+/** How many steps can be taken back. */
+const UNDO_STEPS = 20;
+
+/** A step done to the files, and how to take it back. */
+interface Undoable {
+    readonly said: string;
+    readonly back: () => Promise<void>;
+}
 
 /** The name being typed: of something new in `folder`, or of `path`. */
 type Naming =
@@ -84,6 +97,9 @@ export function FileExplorer({
     const [over, setOver] = useState<string | null>(null);
     const [problem, setProblem] = useState<string | null>(null);
     const [confirm, confirmDialog] = useConfirm();
+    const [choose, chooser] = useChooseFiles();
+    const [steps, setSteps] = useState<readonly Undoable[]>([]);
+    const [uploading, setUploading] = useState<{ at: number; of: number } | null>(null);
     const scroller = useRef<HTMLDivElement>(null);
     const turn = useRef(0);
 
@@ -180,7 +196,38 @@ export function FileExplorer({
         void refreshGit(sessionId);
         return answer.ok;
     };
-    const move = async (from: string, to: string) => {
+    const did = (said: string, back: () => Promise<void>) =>
+        setSteps((now) => [...now.slice(1 - UNDO_STEPS), { said, back }]);
+    const undo = () => {
+        const last = steps.at(-1);
+        if (!last) return;
+        setSteps(steps.slice(0, -1));
+        void last.back();
+    };
+    /** Takes away what a step here made; one written in since is asked about. */
+    const unmake = async (path: string, folder: boolean) => {
+        if (!folder) {
+            const now = await polls.sessionFile({ sessionId, path }).catch(() => null);
+            const file = now?.answer;
+            if (file?.kind === "text" && file.text !== "") {
+                const ok = await confirm({
+                    title: t("bench.files.deleteTitle", { name: path }),
+                    description: t("bench.files.deleteFile"),
+                    confirmLabel: t("bench.files.delete"),
+                    danger: true
+                });
+                if (!ok) return;
+            }
+        }
+        const done = await run(
+            (now) => gitView.withMoved(now, path, null),
+            () => checkout.deletePaths(sessionId, [path])
+        );
+        if (!done) return;
+        setMade((now) => gitView.withMoved(now, path, null));
+        onMoved(path, null);
+    };
+    const move = async (from: string, to: string, undone = false) => {
         if (from === to) return;
         const done = await run(
             (now) => gitView.withMoved(now, from, to),
@@ -189,6 +236,7 @@ export function FileExplorer({
         if (!done) return;
         setMade((now) => gitView.withMoved(now, from, to));
         onMoved(from, to);
+        if (!undone) did(t("bench.files.moved", { name: to }), () => move(to, from, true));
     };
     const name = async (typed: string) => {
         const what = naming;
@@ -203,14 +251,17 @@ export function FileExplorer({
                 (now) => [...now],
                 () => checkout.makeFolder(sessionId, path)
             );
-            if (!done) setMade((now) => now.filter((each) => each !== path));
+            if (!done) return setMade((now) => now.filter((each) => each !== path));
+            did(t("bench.files.created", { name: path }), () => unmake(path, true));
             return;
         }
         const done = await run(
             (now) => (now.includes(path) ? [...now] : [...now, path]),
             () => checkout.makeFile(sessionId, path)
         );
-        if (done) onOpen(path, { keep: true });
+        if (!done) return;
+        did(t("bench.files.created", { name: path }), () => unmake(path, false));
+        onOpen(path, { keep: true });
     };
     const duplicate = (row: tree.TreeRow) => {
         const taken = (path: string) =>
@@ -226,7 +277,10 @@ export function FileExplorer({
                 )
             ],
             () => checkout.movePath(sessionId, { from: row.path, to, copy: true })
-        );
+        ).then((done) => {
+            if (done)
+                did(t("bench.files.created", { name: to }), () => unmake(to, row.folder));
+        });
     };
     const remove = async (row: tree.TreeRow) => {
         const ok = await confirm({
@@ -236,6 +290,8 @@ export function FileExplorer({
             danger: true
         });
         if (!ok) return;
+        // Only a file readable as text can be kept; a folder cannot.
+        const kept = row.folder ? null : await keepFiles(sessionId, [row.path]);
         const done = await run(
             (now) => gitView.withMoved(now, row.path, null),
             () => checkout.deletePaths(sessionId, [row.path])
@@ -243,6 +299,12 @@ export function FileExplorer({
         if (!done) return;
         setMade((now) => gitView.withMoved(now, row.path, null));
         onMoved(row.path, null);
+        if (kept)
+            did(t("bench.files.deleted", { name: row.path }), async () => {
+                if (!(await kept())) setProblem(t("bench.problem.failed"));
+                void read();
+                void refreshGit(sessionId);
+            });
     };
     const add = (kind: "file" | "folder", folder: string) => {
         setQuery("");
@@ -256,11 +318,45 @@ export function FileExplorer({
         if (!from || folder === from || folder.startsWith(`${from}/`)) return;
         void move(from, inside(folder, from.slice(from.lastIndexOf("/") + 1)));
     };
+    /** One file at a time, asking before anything is replaced. */
+    const upload = async (folder: string, files: readonly File[]) => {
+        setOver(null);
+        if (uploading || files.length === 0) return;
+        setProblem(null);
+        for (const [index, file] of files.entries()) {
+            setUploading({ at: index + 1, of: files.length });
+            const path = inside(folder, file.name);
+            const send = (replace: boolean) =>
+                checkout
+                    .uploadFile(sessionId, path, file, replace)
+                    .catch((): checkout.StepAnswer => ({ ok: false, problem: "offline" }));
+            let answer = await send(false);
+            if (answer.problem === "exists") {
+                const ok = await confirm({
+                    title: t("bench.files.replaceTitle", { name: file.name }),
+                    description: t("bench.files.replaceBody"),
+                    confirmLabel: t("bench.files.replace"),
+                    danger: true
+                });
+                if (!ok) continue;
+                answer = await send(true);
+            }
+            if (!answer.ok) {
+                setProblem(`${file.name}: ${t(`bench.problem.${answer.problem ?? "failed"}`)}`);
+                break;
+            }
+        }
+        setUploading(null);
+        if (folder) setOpen((now) => new Set(now).add(folder));
+        void read();
+        void refreshGit(sessionId);
+    };
+    const pick = async (folder: string) => upload(folder, await choose({ multiple: true }));
     const dropsOn = (folder: string) =>
         live
             ? {
                   onDragOver: (event: React.DragEvent) => {
-                      if (!event.dataTransfer.types.includes(DRAGGED)) return;
+                      if (!event.dataTransfer.types.includes(DRAGGED) && !carriesFiles(event)) return;
                       event.preventDefault();
                       event.stopPropagation();
                       setOver(folder);
@@ -268,7 +364,14 @@ export function FileExplorer({
                   onDrop: (event: React.DragEvent) => {
                       event.preventDefault();
                       event.stopPropagation();
-                      drop(event.dataTransfer.getData(DRAGGED), folder);
+                      if (!carriesFiles(event))
+                          return drop(event.dataTransfer.getData(DRAGGED), folder);
+                      // A dropped folder cannot be read as one file: left out.
+                      const dropped = Array.from(event.dataTransfer.items)
+                          .filter((item) => item.webkitGetAsEntry?.()?.isDirectory !== true)
+                          .map((item) => item.getAsFile())
+                          .filter((file): file is File => file !== null);
+                      void upload(folder, dropped);
                   }
               }
             : {};
@@ -301,6 +404,7 @@ export function FileExplorer({
         else if (event.key === " " && row) press(row, false);
         else if (event.key === "F2" && row && live) setNaming({ kind: "rename", path: row.path });
         else if (event.key === "Delete" && row && live) void remove(row);
+        else if (event.key === "z" && (event.ctrlKey || event.metaKey) && live) undo();
         else return;
         event.preventDefault();
     };
@@ -326,6 +430,7 @@ export function FileExplorer({
     return (
         <div className="flex min-h-0 flex-1 flex-col">
             {confirmDialog}
+            {chooser}
             <div className="flex shrink-0 items-center gap-0.5 p-2">
                 <div className="relative me-1 min-w-0 flex-1">
                     <Search className="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -347,6 +452,11 @@ export function FileExplorer({
                           add("folder", "")
                       )
                     : null}
+                {live
+                    ? header(t("bench.files.upload"), <Upload className="size-3.5" />, () =>
+                          void pick("")
+                      )
+                    : null}
                 {header(t("bench.files.collapse"), <ChevronsDownUp className="size-3.5" />, () =>
                     setOpen(new Set())
                 )}
@@ -355,6 +465,28 @@ export function FileExplorer({
                     void refreshGit(sessionId);
                 })}
             </div>
+            {uploading ? (
+                <p role="status" className="shrink-0 px-3 pb-2 text-xs text-muted-foreground">
+                    {t("bench.files.uploading", uploading)}
+                </p>
+            ) : null}
+            {steps.length > 0 ? (
+                <div
+                    role="status"
+                    className="mx-2 mb-2 flex shrink-0 items-center gap-2 rounded-lg bg-muted ps-3 text-xs"
+                >
+                    <span className="min-w-0 flex-1 truncate">{steps.at(-1)!.said}</span>
+                    <ui.Button
+                        variant="ghost"
+                        size="sm"
+                        className="shrink-0 [@media(pointer:coarse)]:h-11"
+                        onClick={undo}
+                    >
+                        <Undo2 className="size-3.5" />
+                        {t("bench.files.undo")}
+                    </ui.Button>
+                </div>
+            ) : null}
             {problem ? (
                 <p role="alert" className="shrink-0 px-3 pb-2 text-xs text-danger-ink">
                     {problem}
@@ -508,6 +640,7 @@ export function FileExplorer({
                                     onNew={(kind) => add(kind, parent)}
                                     onRename={() => setNaming({ kind: "rename", path: row.path })}
                                     onDuplicate={() => duplicate(row)}
+                                    onUpload={() => void pick(parent)}
                                     onDelete={() => void remove(row)}
                                 >
                                     {line}
@@ -575,6 +708,7 @@ function RowMenu({
     onNew,
     onRename,
     onDuplicate,
+    onUpload,
     onDelete,
     children
 }: {
@@ -585,6 +719,7 @@ function RowMenu({
     onNew: (kind: "file" | "folder") => void;
     onRename: () => void;
     onDuplicate: () => void;
+    onUpload: () => void;
     onDelete: () => void;
     children: ReactNode;
 }) {
@@ -629,6 +764,10 @@ function RowMenu({
                         <ui.ContextMenuItem onSelect={naming(() => onNew("folder"))}>
                             <FolderPlus />
                             {t("bench.files.newFolder")}
+                        </ui.ContextMenuItem>
+                        <ui.ContextMenuItem onSelect={onUpload}>
+                            <Upload />
+                            {t("bench.files.upload")}
                         </ui.ContextMenuItem>
                         <ui.ContextMenuSeparator />
                     </>

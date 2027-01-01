@@ -347,7 +347,8 @@
             "use": "Usar sugerencia: {text}"
         },
         "agentBudget": "Polar usará como máximo {count} agentes",
-        "agentBudgetNone": "Polar no usará agentes"
+        "agentBudgetNone": "Polar no usará agentes",
+        "pastedText": "Texto pegado {n}"
     },
     "picker": {
         "tryUnavailable": "Este proveedor no tiene ninguna clave que puedas probar aquí.",
@@ -1686,6 +1687,10 @@
                 "context": "Añadido para el modelo: {text}",
                 "failed": "No ha contado: {text}"
             }
+        },
+        "sendKey": {
+            "label": "Enviar con Ctrl+Intro",
+            "hint": "Intro pasa a la línea siguiente. Cmd+Intro en Mac. Solo este navegador."
         }
     },
     "temporary": {
@@ -4330,6 +4335,12 @@
         }
     },
     "sessionLifecycle": {
+        "keepGoing": {
+            "title": "Seguir mientras no estás",
+            "on": "Tras un límite de uso, reenvía el turno en cuanto el plan lo permite.",
+            "off": "Tras un límite de uso, te espera.",
+            "waiting": "Esperando hasta {time}."
+        },
         "backToPolar": "Volver a Polar",
         "cancel": "Cancelar",
         "save": "Guardar",
@@ -5665,6 +5676,17 @@
         }
     },
     "bench": {
+        "history": {
+            "title": "Historial",
+            "empty": "Aún no hay commits.",
+            "older": "Ver commits anteriores"
+        },
+        "branch": {
+            "switch": "Rama {branch}. Cambiar o crear",
+            "title": "Cambiar de rama",
+            "find": "Busca o nombra una rama",
+            "create": "Crear {name}"
+        },
         "tabs": "Pestañas",
         "pane": "Panel",
         "chat": "Chat",
@@ -5686,7 +5708,7 @@
         "splitRight": "Dividir a la derecha",
         "splitDown": "Dividir abajo",
         "moveRight": "Mover a un panel derecho",
-        "moveDown": "Mover a un panel inferior",
+        "moveDown": "Bajar",
         "equalize": "Igualar paneles",
         "merge": "Unir con el siguiente",
         "resize": "Ajustar paneles",
@@ -5700,7 +5722,8 @@
         "sort": {
             "recent": "Más recientes",
             "attention": "Pendientes de ti",
-            "name": "Por nombre"
+            "name": "Por nombre",
+            "manual": "Mi orden"
         },
         "state": {
             "working": "En curso",
@@ -5708,7 +5731,9 @@
             "failed": "Falló",
             "unread": "Terminada, sin ver",
             "done": "Lista",
-            "off": "Parada"
+            "off": "Parada",
+            "queued": "Esperando un hueco libre",
+            "asleep": "Dormida"
         },
         "colors": {
             "none": "Sin color",
@@ -5774,7 +5799,10 @@
             "takeTheirs": "Descartar lo mío",
             "keepMine": "Guardar lo mío",
             "revert": "Deshacer cambio",
-            "addToChat": "Añadir al chat"
+            "addToChat": "Añadir al chat",
+            "previousChange": "Cambio anterior",
+            "nextChange": "Cambio siguiente",
+            "autoSave": "Autoguardado"
         },
         "unsaved": {
             "title": "{count, plural, one {¿Guardar archivo?} other {¿Guardar # archivos?}}",
@@ -5784,6 +5812,15 @@
             "save": "Guardar"
         },
         "files": {
+            "undo": "Deshacer",
+            "created": "Creado: {name}",
+            "moved": "Movido a {name}",
+            "deleted": "Eliminado: {name}",
+            "upload": "Subir archivos",
+            "uploading": "Subiendo {at} de {of}...",
+            "replaceTitle": "¿Reemplazar {name}?",
+            "replaceBody": "Se sobrescribe el archivo que hay.",
+            "replace": "Reemplazar",
             "open": "Abrir",
             "newFile": "Crear archivo",
             "newFolder": "Crear carpeta",
@@ -5797,6 +5834,19 @@
             "deleteFolder": "Se borra todo su contenido. Lo que nunca se confirmó no se puede recuperar."
         },
         "git": {
+            "continue": "Continuar",
+            "abort": "Abortar",
+            "abortTitle": "¿Abortar y volver atrás?",
+            "abortBody": "La rama vuelve a como estaba y se pierde lo que resolviste.",
+            "paused": "Detenido en el siguiente conflicto.",
+            "write": {
+                "button": "Redactar mensaje",
+                "writing": "Redactando...",
+                "busy": "Demasiados en un minuto. Espera un poco.",
+                "limit": "Has llegado al límite de uso de Polar.",
+                "no_model": "No hay ningún modelo para redactarlo.",
+                "off": "Tu cuenta no tiene acceso a Polar."
+            },
             "stage": "Preparar",
             "unstage": "Retirar",
             "discard": "Descartar",
@@ -5842,6 +5892,10 @@
             }
         },
         "problem": {
+            "badBranch": "Ese nombre de rama no sirve.",
+            "halfway": "Termina antes el merge o el rebase.",
+            "unreferenced": "Estos commits no están en ninguna rama. Crea una antes.",
+            "elsewhere": "Esa rama está abierta en otra carpeta.",
             "over": "Esta sesión está parada. Iníciala para trabajar con sus archivos.",
             "computer": "Los archivos de tu ordenador aquí solo se pueden leer.",
             "unreachable": "La máquina de la sesión no respondió. Reintenta.",
@@ -5887,7 +5941,19 @@
             "none": "Nada con ese nombre.",
             "file": "Archivo",
             "session": "Sesión",
-            "chat": "Chat"
+            "chat": "Chat",
+            "action": "Acción",
+            "waiting": "Ir a la tarea que te espera",
+            "findInFiles": "Buscar en archivos",
+            "why": {
+                "code": "Tu cuenta no tiene acceso a Code",
+                "waiting": "Nada está esperando",
+                "narrow": "Necesita más pantalla",
+                "onePane": "Solo hay un panel",
+                "nothingClosed": "No has cerrado ninguna",
+                "noTab": "No hay pestañas",
+                "noTask": "Abre antes una tarea"
+            }
         },
         "listOptions": "Opciones",
         "groupBy": "Agrupar por",
@@ -5928,7 +5994,73 @@
         "deleteMany": "¿Eliminar {count} sesiones?",
         "deleteManyQuestion": "Las que sigan en curso se paran y todas salen de la lista.",
         "noProjects": "Sin proyectos aún.",
-        "projectEmpty": "Aún no hay nada."
+        "projectEmpty": "Aún no hay nada.",
+        "moveTabLeft": "Mover a la izquierda",
+        "moveTabRight": "Mover a la derecha",
+        "copyPath": "Copiar ruta",
+        "copyTabId": "Copiar ID",
+        "copied": "Copiado",
+        "closeFiles": "Cerrar archivos",
+        "duplicate": "Duplicar",
+        "inSession": "En esta tarea",
+        "switcher": "Pestañas recientes",
+        "statusBar": {
+            "ports": "Puertos",
+            "noPorts": "Nada está escuchando",
+            "show": "Mostrar en la barra",
+            "on": "Visible",
+            "off": "Oculto",
+            "item": {
+                "usage": "Uso del plan",
+                "ports": "Puertos",
+                "asking": "Te esperan",
+                "working": "Trabajando",
+                "terminal": "Terminal flotante",
+                "commands": "Comandos guardados",
+                "resources": "CPU y memoria"
+            },
+            "usedBy": "CPU {cpu}% - {memory}",
+            "machine": "La máquina de esta sesión"
+        },
+        "float": {
+            "title": "Terminal flotante",
+            "move": "Mover con las flechas",
+            "resize": "Redimensionar",
+            "hide": "Ocultar y dejarla activa",
+            "full": "Llenar la ventana",
+            "restore": "Restaurar su tamaño",
+            "close": "Cerrar y terminar la shell",
+            "noShell": "Esta tarea corre donde no se puede abrir otra shell."
+        },
+        "commands": {
+            "title": "Comandos",
+            "empty": "Aún no hay comandos.",
+            "new": "Nuevo comando",
+            "save": "Guardar",
+            "onlyRepo": "Solo para {repo}",
+            "run": "Ejecutar {command} en la terminal",
+            "ask": "Enviar {command} al agente",
+            "remove": "Eliminar {command}",
+            "sent": "Enviado al agente"
+        },
+        "copyLink": "Copiar enlace",
+        "linkCopied": "Enlace copiado",
+        "drop": {
+            "failed": "Los archivos no llegaron a la sesión. Reinténtalo.",
+            "tooMany": "Suelta hasta {most} archivos a la vez."
+        },
+        "sleep": "Dormir ahora",
+        "slept": "La sesión está dormida.",
+        "sleepFailed": "No se pudo dormir la sesión. Reinténtalo.",
+        "mute": "Silenciar avisos",
+        "unmute": "Reactivar avisos",
+        "muted": "Avisos silenciados",
+        "scrollBack": "Pestañas anteriores",
+        "scrollForward": "Pestañas siguientes",
+        "moveUp": "Subir",
+        "hideAsleep": "Ocultar dormidas",
+        "compact": "Tarjetas compactas",
+        "agentsFirst": "Agentes sobre proyectos"
     },
     "planUsage": {
         "title": "Uso del plan",
@@ -7428,5 +7560,17 @@
             "tasks": "lista de tareas",
             "background": "comandos en segundo plano"
         }
+    },
+    "find": {
+        "label": "Buscar en la conversación",
+        "none": "Sin resultados",
+        "count": "{at} de {total}",
+        "previous": "Resultado anterior",
+        "next": "Resultado siguiente",
+        "close": "Cerrar búsqueda",
+        "quote": "Citar",
+        "changed": "{count, plural, one {# archivo cambiado} other {# archivos cambiados}}",
+        "review": "Revisar cambios",
+        "more": "{count, plural, one {# archivo más} other {# archivos más}}"
     }
 }

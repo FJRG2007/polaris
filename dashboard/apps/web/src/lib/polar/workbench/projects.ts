@@ -9,7 +9,7 @@
 import type { PolarCodeRow } from "@/lib/polar/code";
 import type { PolarProjectRow } from "@/lib/polar/shared";
 
-export const SORTS = ["recent", "attention", "name"] as const;
+export const SORTS = ["recent", "attention", "name", "manual"] as const;
 export type SessionSort = (typeof SORTS)[number];
 
 export const GROUPINGS = ["project", "status", "none"] as const;
@@ -25,6 +25,10 @@ export interface TreeView {
     readonly sort: SessionSort;
     /** Leave out what already ended. */
     readonly hideEnded: boolean;
+    /** Leave out sessions whose machine is asleep. */
+    readonly hideAsleep: boolean;
+    /** One line a session. */
+    readonly compact: boolean;
     /** Only one agent's sessions; empty for every one. */
     readonly agent: string;
     /** Projects kept off the list, by group key. */
@@ -35,6 +39,8 @@ export const FIRST_VIEW: TreeView = {
     group: "project",
     sort: "recent",
     hideEnded: false,
+    hideAsleep: false,
+    compact: false,
     agent: "",
     hidden: []
 };
@@ -55,6 +61,8 @@ export function readView(stored: string | null): TreeView {
         group: one(GROUPINGS, kept.group, FIRST_VIEW.group),
         sort: one(SORTS, kept.sort, FIRST_VIEW.sort),
         hideEnded: kept.hideEnded === true,
+        hideAsleep: kept.hideAsleep === true,
+        compact: kept.compact === true,
         agent: typeof kept.agent === "string" ? kept.agent.slice(0, 80) : "",
         hidden: Array.isArray(kept.hidden)
             ? kept.hidden.filter((key): key is string => typeof key === "string").slice(0, 500)
@@ -96,8 +104,15 @@ function attention(row: PolarCodeRow, unread: boolean): number {
     return statusOf(row, false) === "working" ? 3 : 4;
 }
 
-function comparing(sort: SessionSort, unread: ReadonlySet<string>) {
+function comparing(sort: SessionSort, unread: ReadonlySet<string>, order: readonly string[] = []) {
+    const placed = new Map(order.map((id, index) => [id, index]));
     return (a: PolarCodeRow, b: PolarCodeRow): number => {
+        // One nobody placed yet is new, and goes on top.
+        if (sort === "manual")
+            return (
+                (placed.get(a.id) ?? -1) - (placed.get(b.id) ?? -1) ||
+                lastOf(b).localeCompare(lastOf(a))
+            );
         if (sort === "name") return a.title.localeCompare(b.title);
         const by =
             sort === "attention"
@@ -117,7 +132,9 @@ export function shownRows(
     return rows.filter(
         (row) =>
             (!view.agent || row.cli === view.agent) &&
-            (!view.hideEnded || statusOf(row, unread.has(row.id)) !== "ended")
+            (!view.hideEnded || statusOf(row, unread.has(row.id)) !== "ended") &&
+            // One that waits for a person stays, asleep or not.
+            (!view.hideAsleep || !row.asleep || statusOf(row, unread.has(row.id)) === "needs")
     );
 }
 
@@ -149,9 +166,12 @@ export function treeGroups(
     rows: readonly PolarCodeRow[],
     projects: readonly PolarProjectRow[],
     view: TreeView,
-    unread: ReadonlySet<string> = new Set()
+    unread: ReadonlySet<string> = new Set(),
+    order: readonly string[] = []
 ): TreeGroup[] {
-    const compare = comparing(view.sort, unread);
+    const compare = comparing(view.sort, unread, order);
+    // Placing sessions by hand does not shuffle the projects around them.
+    const byGroup = view.sort === "manual" ? comparing("recent", unread) : compare;
     const shown = shownRows(rows, view, unread).filter((row) => !row.pinnedAt);
     /** A project by itself: its chats, with no session of its own under it. */
     const folder = (project: PolarProjectRow): TreeGroup => ({
@@ -233,8 +253,27 @@ export function treeGroups(
         .sort((a, b) => {
             if (view.sort === "name") return a.group.label.localeCompare(b.group.label);
             const [first, second] = [a.group.rows[0], b.group.rows[0]];
-            if (first && second) return compare(first, second);
+            if (first && second) return byGroup(first, second);
             return Number(Boolean(second)) - Number(Boolean(first)) || a.index - b.index;
         })
         .map(({ group }) => group);
+}
+
+/** The most sessions kept in the person's own order. */
+export const ORDER_MOST = 1000;
+
+/** The order with one session of `shown` moved a place; null at the end of it. */
+export function movedInOrder(
+    order: readonly string[],
+    shown: readonly string[],
+    id: string,
+    way: -1 | 1
+): string[] | null {
+    const at = shown.indexOf(id);
+    const to = at + way;
+    if (at === -1 || to < 0 || to >= shown.length) return null;
+    const next = [...shown];
+    [next[at], next[to]] = [next[to]!, next[at]!];
+    const listed = new Set(next);
+    return [...next, ...order.filter((each) => !listed.has(each))].slice(0, ORDER_MOST);
 }

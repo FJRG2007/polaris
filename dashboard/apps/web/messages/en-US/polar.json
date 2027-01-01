@@ -347,7 +347,8 @@
             "use": "Use suggestion: {text}"
         },
         "agentBudget": "Polar will use at most {count} agents",
-        "agentBudgetNone": "Polar will use no agents"
+        "agentBudgetNone": "Polar will use no agents",
+        "pastedText": "Pasted text {n}"
     },
     "picker": {
         "tryUnavailable": "This provider has no key you can test here.",
@@ -1686,6 +1687,10 @@
                 "context": "Added for the model: {text}",
                 "failed": "Did not count: {text}"
             }
+        },
+        "sendKey": {
+            "label": "Send with Ctrl+Enter",
+            "hint": "Enter adds a new line instead. Cmd+Enter on a Mac. This browser only."
         }
     },
     "temporary": {
@@ -4330,6 +4335,12 @@
         }
     },
     "sessionLifecycle": {
+        "keepGoing": {
+            "title": "Keep going while you are away",
+            "on": "After a usage limit, it sends the turn again once the plan allows.",
+            "off": "After a usage limit, it waits for you.",
+            "waiting": "Waiting until {time}."
+        },
         "backToPolar": "Back to Polar",
         "cancel": "Cancel",
         "save": "Save",
@@ -5665,6 +5676,17 @@
         }
     },
     "bench": {
+        "history": {
+            "title": "History",
+            "empty": "No commits yet.",
+            "older": "Show older commits"
+        },
+        "branch": {
+            "switch": "Branch {branch}. Switch or create",
+            "title": "Switch branch",
+            "find": "Find or name a branch",
+            "create": "Create {name}"
+        },
         "tabs": "Open tabs",
         "pane": "Pane",
         "chat": "Chat",
@@ -5686,7 +5708,7 @@
         "splitRight": "Split to the right",
         "splitDown": "Split down",
         "moveRight": "Move to a pane on the right",
-        "moveDown": "Move to a pane below",
+        "moveDown": "Move down",
         "equalize": "Make panes equal",
         "merge": "Merge with the next pane",
         "resize": "Resize panes",
@@ -5700,7 +5722,8 @@
         "sort": {
             "recent": "Most recent",
             "attention": "Needs attention first",
-            "name": "By name"
+            "name": "By name",
+            "manual": "My order"
         },
         "state": {
             "working": "Working",
@@ -5708,7 +5731,9 @@
             "failed": "Failed",
             "unread": "Finished, not seen yet",
             "done": "Ready",
-            "off": "Stopped"
+            "off": "Stopped",
+            "queued": "Waiting for a free slot",
+            "asleep": "Asleep"
         },
         "colors": {
             "none": "No color",
@@ -5774,7 +5799,10 @@
             "takeTheirs": "Drop my changes",
             "keepMine": "Save mine anyway",
             "revert": "Undo this change",
-            "addToChat": "Add to chat"
+            "addToChat": "Add to chat",
+            "previousChange": "Previous change",
+            "nextChange": "Next change",
+            "autoSave": "Auto save"
         },
         "unsaved": {
             "title": "{count, plural, one {Save this file?} other {Save # files?}}",
@@ -5784,6 +5812,15 @@
             "save": "Save"
         },
         "files": {
+            "undo": "Undo",
+            "created": "Created {name}",
+            "moved": "Moved to {name}",
+            "deleted": "Deleted {name}",
+            "upload": "Upload files",
+            "uploading": "Uploading {at} of {of}...",
+            "replaceTitle": "Replace {name}?",
+            "replaceBody": "The file that is there is overwritten.",
+            "replace": "Replace",
             "open": "Open",
             "newFile": "Create file",
             "newFolder": "Create folder",
@@ -5797,6 +5834,19 @@
             "deleteFolder": "Everything in it goes too. What was never committed cannot be brought back."
         },
         "git": {
+            "continue": "Continue",
+            "abort": "Abort",
+            "abortTitle": "Abort and go back?",
+            "abortBody": "The branch returns to how it was, and conflicts you resolved are lost.",
+            "paused": "Stopped at the next conflict.",
+            "write": {
+                "button": "Write message",
+                "writing": "Writing...",
+                "busy": "Too many in a minute. Try again shortly.",
+                "limit": "Your Polar usage limit is reached.",
+                "no_model": "No model is set up to write it.",
+                "off": "Polar is not available to your account."
+            },
             "stage": "Stage",
             "unstage": "Unstage",
             "discard": "Discard",
@@ -5842,6 +5892,10 @@
             }
         },
         "problem": {
+            "badBranch": "That branch name cannot be used.",
+            "halfway": "Finish the merge or rebase first.",
+            "unreferenced": "These commits are on no branch. Create one first.",
+            "elsewhere": "That branch is open in another folder.",
             "over": "This session has stopped. Start it again to work on its files.",
             "computer": "Files on your own computer can only be read here.",
             "unreachable": "The session's machine did not answer. Try again.",
@@ -5887,7 +5941,19 @@
             "none": "Nothing with that name.",
             "file": "File",
             "session": "Session",
-            "chat": "Chat"
+            "chat": "Chat",
+            "action": "Action",
+            "waiting": "Go to the task waiting for you",
+            "findInFiles": "Search in files",
+            "why": {
+                "code": "Code is not open to your account",
+                "waiting": "Nothing is waiting",
+                "narrow": "Needs a wider screen",
+                "onePane": "There is only one pane",
+                "nothingClosed": "No tab was closed",
+                "noTab": "No tab is open",
+                "noTask": "Open a task first"
+            }
         },
         "listOptions": "List options",
         "groupBy": "Group by",
@@ -5928,7 +5994,73 @@
         "deleteMany": "Delete {count} sessions?",
         "deleteManyQuestion": "Any still running are stopped, and all of them leave the list.",
         "noProjects": "No projects yet.",
-        "projectEmpty": "Nothing here yet."
+        "projectEmpty": "Nothing here yet.",
+        "moveTabLeft": "Move left",
+        "moveTabRight": "Move right",
+        "copyPath": "Copy path",
+        "copyTabId": "Copy ID",
+        "copied": "Copied",
+        "closeFiles": "Close all files",
+        "duplicate": "Duplicate",
+        "inSession": "In this task",
+        "switcher": "Recent tabs",
+        "statusBar": {
+            "ports": "Ports",
+            "noPorts": "Nothing is listening",
+            "show": "Show in the bar",
+            "on": "Shown",
+            "off": "Hidden",
+            "item": {
+                "usage": "Plan usage",
+                "ports": "Ports",
+                "asking": "Waiting for you",
+                "working": "Working",
+                "terminal": "Floating terminal",
+                "commands": "Saved commands",
+                "resources": "CPU and memory"
+            },
+            "usedBy": "CPU {cpu}% - {memory}",
+            "machine": "This session's machine"
+        },
+        "float": {
+            "title": "Floating terminal",
+            "move": "Move with the arrow keys",
+            "resize": "Resize",
+            "hide": "Hide and keep it running",
+            "full": "Fill the window",
+            "restore": "Restore its size",
+            "close": "Close and end the shell",
+            "noShell": "This task runs where no second shell can be opened."
+        },
+        "commands": {
+            "title": "Commands",
+            "empty": "No saved commands yet.",
+            "new": "New command",
+            "save": "Save",
+            "onlyRepo": "Only for {repo}",
+            "run": "Run {command} in the terminal",
+            "ask": "Send {command} to the agent",
+            "remove": "Delete {command}",
+            "sent": "Sent to the agent"
+        },
+        "copyLink": "Copy link",
+        "linkCopied": "Link copied",
+        "drop": {
+            "failed": "The files didn't reach the session. Try again.",
+            "tooMany": "Drop up to {most} files at a time."
+        },
+        "sleep": "Sleep now",
+        "slept": "The session is asleep.",
+        "sleepFailed": "The session couldn't be put to sleep. Try again.",
+        "mute": "Mute notifications",
+        "unmute": "Unmute notifications",
+        "muted": "Notifications muted",
+        "scrollBack": "Earlier tabs",
+        "scrollForward": "Later tabs",
+        "moveUp": "Move up",
+        "hideAsleep": "Hide asleep",
+        "compact": "Compact cards",
+        "agentsFirst": "Agents above projects"
     },
     "planUsage": {
         "title": "Plan usage",
@@ -7428,5 +7560,17 @@
             "tasks": "task list",
             "background": "background commands"
         }
+    },
+    "find": {
+        "label": "Find in conversation",
+        "none": "No matches",
+        "count": "{at} of {total}",
+        "previous": "Previous match",
+        "next": "Next match",
+        "close": "Close find",
+        "quote": "Quote",
+        "changed": "{count, plural, one {# file changed} other {# files changed}}",
+        "review": "Review changes",
+        "more": "{count, plural, one {# more file} other {# more files}}"
     }
 }

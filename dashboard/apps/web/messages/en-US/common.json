@@ -240,7 +240,11 @@
             "copied": "Copied",
             "copyFailed": "Could not copy",
             "pasteBlocked": "The browser blocked reading the clipboard. Press Ctrl+V in the terminal instead.",
-            "find": "Find"
+            "find": "Find",
+            "split": "Split terminal",
+            "reset": "Reset",
+            "larger": "Larger text",
+            "smaller": "Smaller text"
         },
         "polar": {
             "aboutSelection": "This is from my terminal on {place}. What does it mean, and what should I do?",
@@ -250,6 +254,8 @@
         "find": {
             "label": "Find in terminal",
             "placeholder": "Find",
+            "wholeWord": "Whole word",
+            "regex": "Regular expression",
             "matchCase": "Match case",
             "previous": "Previous match",
             "next": "Next match",

@@ -173,3 +173,43 @@ describe("a stored layout", () => {
         expect(bench.parseLayout(JSON.parse(JSON.stringify(layout)))).toEqual(layout);
     });
 });
+
+describe("moving and picking tabs by position", () => {
+    it("moves one place and stops at the ends", () => {
+        const layout = withTabs("a", "b", "c");
+        expect(names(bench.shiftTab(layout, idOf(layout, "c"), -1))).toEqual([["a", "c", "b"]]);
+        expect(bench.shiftTab(layout, idOf(layout, "a"), -1)).toBe(layout);
+        expect(bench.shiftTab(layout, idOf(layout, "c"), 1)).toBe(layout);
+    });
+
+    it("goes to a position, nine being the last", () => {
+        const layout = withTabs("a", "b", "c");
+        expect(bench.activateAt(layout, 1).groups[0]!.active).toBe(idOf(layout, "a"));
+        expect(bench.activateAt(layout, 9).groups[0]!.active).toBe(idOf(layout, "c"));
+        expect(bench.activateAt(layout, 5)).toBe(layout);
+    });
+
+    it("lists the tabs as they were last looked at", () => {
+        let layout = withTabs("a", "b", "c");
+        layout = bench.activate(layout, idOf(layout, "a"));
+        expect(bench.switcherTabs(layout).map((tab) => tab.id)).toEqual(
+            ["a", "c", "b"].map((id) => idOf(layout, id))
+        );
+    });
+});
+
+describe("a session dragged in from the list", () => {
+    const target: bench.TabTarget = { kind: "session", sessionId: "dragged" };
+
+    it("splits the edge it was let go on, and is never open twice", () => {
+        const start = withTabs("a");
+        const group = start.focused;
+        const edge = { kind: "body", group, zone: "right" } as const;
+        const split = bench.dropNew(start, target, "Fix it", edge);
+        expect(split.groups).toHaveLength(2);
+        const again = bench.dropNew(split, target, "Fix it", { kind: "strip", group, index: 0 });
+        const tabs = again.groups.flatMap((entry) => entry.tabs);
+        expect(tabs.filter((tab) => tab.target.kind === "session")).toHaveLength(1);
+        expect(again.groups.find((entry) => entry.id === group)!.tabs[0]!.target).toEqual(target);
+    });
+});

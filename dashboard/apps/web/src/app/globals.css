@@ -1441,6 +1441,17 @@ dialog.pdfSlick-dialog .dialogButton {
     animation: polaris-ai-mark 1.6s ease-in-out infinite;
 }
 
+/* Find in a Polar Code conversation: every hit, and the block being shown. */
+::highlight(polar-find) {
+    background-color: hsl(var(--primary) / 0.3);
+}
+
+[data-find-current] > * {
+    outline: 2px solid hsl(var(--primary) / 0.6);
+    outline-offset: 4px;
+    border-radius: 0.5rem;
+}
+
 ::highlight(ai-rewriting) {
     background-color: var(--ai-rewriting-mark);
 }

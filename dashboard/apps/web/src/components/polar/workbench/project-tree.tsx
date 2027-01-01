@@ -17,6 +17,7 @@ import { readStored, writeStored } from "@/lib/polar/stored";
 import { Archive, FolderPlus, Pin, Plus, Trash2, X } from "lucide-react";
 import { ProjectHeading, type ProjectSlot } from "./project-heading";
 import { SIDE_ACTION, SideHeading, type OpenFromList } from "./side";
+import { SidebarKept } from "./sidebar-kept";
 import { SessionCard, type SessionActions } from "./session-card";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { PolarCodeHistory } from "@/components/polar/polar-code";
@@ -66,6 +67,7 @@ export function ProjectTree({
     const t = useTranslations("polar");
     const toast = ui.useToast();
     const rows = history ? history.rows : NO_ROWS;
+    const kept = useContext(SidebarKept);
     const [view, setView] = useState<tree.TreeView>(tree.FIRST_VIEW);
     const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
     const [whole, setWhole] = useState<ReadonlySet<string>>(new Set());
@@ -86,8 +88,8 @@ export function ProjectTree({
     };
 
     const all = useMemo(
-        () => tree.treeGroups(rows ?? [], slot.projects, view, unread),
-        [rows, slot.projects, view, unread]
+        () => tree.treeGroups(rows ?? [], slot.projects, view, unread, kept?.order),
+        [rows, slot.projects, view, unread, kept?.order]
     );
     const hidden = new Set(view.hidden);
     const groups = all.filter((group) => !hidden.has(group.key));
@@ -174,6 +176,21 @@ export function ProjectTree({
         archive: (row) => act("archive", [row]),
         remove: (row) => askDelete([row])
     };
+    /** Places a session by hand, which is also what the list is sorted by from
+     *  then on. */
+    const move = (row: PolarCodeRow, way: -1 | 1) => {
+        const among = groups.find((group) => group.rows.some((each) => each.id === row.id));
+        const next = tree.movedInOrder(
+            kept?.order ?? [],
+            among?.rows.map((each) => each.id) ?? [],
+            row.id,
+            way
+        );
+        if (!next) return;
+        kept?.setOrder(next);
+        if (view.sort !== "manual") change({ sort: "manual" });
+    };
+    const placing: SessionActions = { ...actions, move };
 
     const onKey = (event: KeyboardEvent<HTMLElement>) => {
         const target = event.target as HTMLElement;
@@ -226,7 +243,8 @@ export function ProjectTree({
                     if (!ok) toast.show({ title: t("history.renameFailed") });
                 });
             }}
-            actions={actions}
+            actions={kept && !row.pinnedAt ? placing : actions}
+            compact={view.compact}
         />
     );
     const nameOf = (group: tree.TreeGroup) =>
@@ -316,12 +334,12 @@ export function ProjectTree({
                 </div>
             ) : groups.length === 0 ? (
                 <p className="px-2 py-1.5 text-[0.8125rem] leading-5 text-muted-foreground">
-                    {view.agent !== "" || view.hideEnded ? (
+                    {view.agent !== "" || view.hideEnded || view.hideAsleep ? (
                         <>
                             {t("bench.noMatch")}{" "}
                             <button
                                 type="button"
-                                onClick={() => change({ agent: "", hideEnded: false })}
+                                onClick={() => change({ agent: "", hideEnded: false, hideAsleep: false })}
                                 className="text-foreground underline underline-offset-2 hover:no-underline"
                             >
                                 {t("bench.clearFilters")}

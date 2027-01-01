@@ -2,7 +2,7 @@
 
 /** What every section of the workbench's sidebar is built from. */
 
-import type { ReactNode } from "react";
+import { createContext, type PointerEvent, type ReactNode } from "react";
 import type { TabTarget } from "@/lib/polar/workbench/layout";
 
 export const SIDE_ACTION =
@@ -11,6 +11,14 @@ export const SIDE_ACTION =
 export interface OpenFromList {
     (target: TabTarget, how: { title: string; preview?: boolean; beside?: boolean }): void;
 }
+
+/** What a sidebar row does to be dragged onto a pane; null where nothing can
+ *  be dropped. */
+export const SessionDrag = createContext<{
+    readonly start: (sessionId: string, event: PointerEvent) => void;
+    /** True right after a drag, so its release is not also a press. */
+    readonly dragged: () => boolean;
+} | null>(null);
 
 /** A sidebar section's heading, which stays in view while its rows scroll. */
 export function SideHeading({ children, actions }: { children: ReactNode; actions?: ReactNode }) {

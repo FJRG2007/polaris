@@ -13,11 +13,13 @@ import { runAction } from "@/lib/run-action";
 import { useState, type ReactNode } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
 import * as gitView from "@/lib/polar/workbench/git-view";
+import { History } from "./history";
+import { BranchSwitch } from "./branch-switch";
 import { drawGit, refreshGit, useGitFeed } from "./git-feed";
 import type { TabTarget } from "@/lib/polar/workbench/layout";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { CheckoutStatus } from "@/lib/agents/checkout-status";
-import type { GitStep, SyncStep } from "@/lib/agents/checkout-scripts";
+import type { GitStep, SyncStep, HalfwayStep } from "@/lib/agents/checkout-scripts";
 import { fileKey, showChanges } from "@/lib/polar/workbench/file-drafts";
 import { useCommitDraft, writeCommitDraft } from "@/lib/polar/workbench/commit-draft";
 import * as checkout from "@/components/agents/sessions/checkout-client";
@@ -29,6 +31,7 @@ import {
     Minus,
     Plus,
     RefreshCw,
+    Sparkles,
     Undo2
 } from "lucide-react";
 
@@ -171,6 +174,43 @@ export function GitPanel({
         writeCommitDraft(sessionId, { message: "", amend: false });
         setSaid({ error: false, text: t("bench.git.committed") });
     };
+    /** Written into the box, to be read and changed before it is committed. */
+    const write = async () => {
+        if (busy || (!count && !amend)) return;
+        setBusy("write");
+        setSaid(null);
+        const answer = await checkout
+            .writeMessage(sessionId, { all: everything, amend })
+            .catch(() => ({ ok: false as const, problem: "offline" as const }));
+        setBusy(null);
+        if (answer.ok) writeCommitDraft(sessionId, { message: answer.message });
+        else if (
+            answer.problem === "busy" ||
+            answer.problem === "limit" ||
+            answer.problem === "no_model" ||
+            answer.problem === "off"
+        )
+            setSaid({ error: true, text: t(`bench.git.write.${answer.problem}`) });
+        else setSaid({ error: true, text: t(`bench.problem.${answer.problem}`) });
+    };
+    const finish = async (step: HalfwayStep) => {
+        if (step === "abort") {
+            const ok = await confirm({
+                title: t("bench.git.abortTitle"),
+                description: t("bench.git.abortBody"),
+                confirmLabel: t("bench.git.abort"),
+                danger: true
+            });
+            if (!ok) return;
+        }
+        let paused = false;
+        const done = await run("halfway", async () => {
+            const answer = await checkout.halfway(sessionId, step);
+            paused = answer.ok && answer.paused;
+            return answer;
+        });
+        if (done && paused) setSaid({ error: false, text: t("bench.git.paused") });
+    };
     const sync = (step: SyncStep) => void run(step, () => checkout.sync(sessionId, step));
     const askAgent = () =>
         void runAction(
@@ -225,12 +265,13 @@ export function GitPanel({
         <div className="flex min-h-0 flex-1 flex-col">
             {confirmDialog}
             <div className="flex h-8 shrink-0 items-center gap-0.5 px-3">
+                <BranchSwitch sessionId={sessionId} branch={status.branch} />
                 <span
                     className="me-auto min-w-0 truncate text-xs text-muted-foreground"
                     role="status"
                 >
                     {status.branch === null
-                        ? t("bench.problem.detached")
+                        ? ""
                         : !status.hasRemote
                           ? t("bench.git.noRemote")
                           : !status.upstream
@@ -271,6 +312,16 @@ export function GitPanel({
                         />
                         {t("bench.git.amend")}
                     </label>
+                    <ui.Button
+                        size="sm"
+                        variant="ghost"
+                        className="ms-auto max-sm:h-11"
+                        disabled={busy !== null || (!count && !amend)}
+                        onClick={() => void write()}
+                    >
+                        <Sparkles className="size-3.5" />
+                        {t(busy === "write" ? "bench.git.write.writing" : "bench.git.write.button")}
+                    </ui.Button>
                     <ui.Button
                         size="sm"
                         aria-disabled={blocked !== null || busy !== null}
@@ -314,9 +365,31 @@ export function GitPanel({
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pb-3">
                 {status.doing ? (
-                    <p className="px-2 py-1.5 text-xs text-warning-ink">
-                        {t(`bench.git.doing.${status.doing}`)}
-                    </p>
+                    <div className="space-y-1 px-2 py-1.5">
+                        <p className="text-xs text-warning-ink">
+                            {t(`bench.git.doing.${status.doing}`)}
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                            <ui.Button
+                                size="sm"
+                                variant="outline"
+                                className="max-sm:h-11"
+                                disabled={busy !== null || status.conflicts.length > 0}
+                                onClick={() => void finish("continue")}
+                            >
+                                {t("bench.git.continue")}
+                            </ui.Button>
+                            <ui.Button
+                                size="sm"
+                                variant="ghost"
+                                className="text-danger-ink max-sm:h-11"
+                                disabled={busy !== null}
+                                onClick={() => void finish("abort")}
+                            >
+                                {t("bench.git.abort")}
+                            </ui.Button>
+                        </div>
+                    </div>
                 ) : null}
                 {section(
                     t("bench.git.conflicts"),
@@ -355,6 +428,10 @@ export function GitPanel({
                     </p>
                 ) : null}
                 {extra}
+                <History
+                    sessionId={sessionId}
+                    head={`${status.branch} ${status.ahead} ${status.behind} ${stamp}`}
+                />
                 {status.truncated ? (
                     <p className="px-2 py-1.5 text-[0.6875rem] text-muted-foreground">
                         {t("bench.git.cut")}

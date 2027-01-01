@@ -10,6 +10,8 @@
  */
 
 import { z } from "zod";
+import { ORDER_MOST } from "./projects";
+import { commandSchema, QUICK_MAX } from "./quick-commands";
 
 /** The most tabs one layout keeps open. */
 export const MAX_TABS = 200;
@@ -17,6 +19,8 @@ export const MAX_TABS = 200;
 const MAX_DEPTH = 12;
 /** How far one side of a split can be squeezed. */
 export const MIN_RATIO = 0.15;
+/** Sessions that can be muted at once; the longest muted gives way. */
+const MAX_MUTED = 500;
 /** Closed tabs kept to be reopened. */
 const MAX_CLOSED = 30;
 
@@ -113,7 +117,15 @@ const rawLayoutSchema = z.object({
     focused: id,
     /** The tabs as they were last looked at, the latest first. */
     recent: z.array(id).max(MAX_TABS),
-    closed: z.array(closedSchema).max(MAX_CLOSED)
+    closed: z.array(closedSchema).max(MAX_CLOSED),
+    /** Saved commands, for every task or one repository's. */
+    commands: z.array(commandSchema).max(QUICK_MAX).optional(),
+    /** Sessions that raise no notifications (`lib/agents/agent-notices`). */
+    muted: z.array(id).max(MAX_MUTED).optional(),
+    /** Sessions in the order the person placed them. */
+    order: z.array(id).max(ORDER_MOST).optional(),
+    /** The sidebar's agents section above its projects. */
+    agentsFirst: z.boolean().optional()
 });
 export type WorkbenchLayout = z.infer<typeof rawLayoutSchema>;
 
@@ -201,7 +213,14 @@ function settled(layout: WorkbenchLayout): WorkbenchLayout {
     let root = pruned(layout.root, (group) => full.has(group));
     if (!root) {
         const last = groups.find((group) => group.id === layout.focused) ?? groups[0];
-        if (!last) return { ...emptyLayout(), closed: layout.closed };
+        if (!last) return {
+            ...emptyLayout(),
+            closed: layout.closed,
+            commands: layout.commands,
+            muted: layout.muted,
+            order: layout.order,
+            agentsFirst: layout.agentsFirst
+        };
         root = { type: "group", group: last.id };
     }
     const order = groupsOf(root);
@@ -607,6 +626,31 @@ export function dropTab(
 }
 
 /** Every tab of a group into the group beside it. */
+/**
+ * Something dragged in from a list, put where it was let go: on a strip at that
+ * place, in a pane's middle, or split off one of its edges. One already open is
+ * moved there rather than opened twice.
+ */
+export function dropNew(
+    layout: WorkbenchLayout,
+    target: TabTarget,
+    title: string,
+    to:
+        | { readonly kind: "strip"; readonly group: string; readonly index: number }
+        | { readonly kind: "body"; readonly group: string; readonly zone: DropZone }
+): WorkbenchLayout {
+    const open = findTarget(layout, target);
+    if (open)
+        return to.kind === "strip"
+            ? moveTab(layout, open.tab.id, to.group, to.index)
+            : dropTab(layout, open.tab.id, to.group, to.zone);
+    if (to.kind === "body" && to.zone !== "center")
+        return splitWith(layout, to.group, to.zone, { target, title });
+    const added = openTab(layout, target, { group: to.group, title });
+    const tab = findTarget(added, target);
+    return to.kind === "strip" && tab ? moveTab(added, tab.tab.id, to.group, to.index) : added;
+}
+
 export function mergeGroup(layout: WorkbenchLayout, groupId: string): WorkbenchLayout {
     const order = groupsOf(layout.root);
     const at = order.indexOf(groupId);
@@ -672,6 +716,38 @@ export function editTab(
         // Something done to a preview by hand keeps it open.
         ...(change.name || change.color || change.pinned ? { preview: false } : {})
     }));
+}
+
+/** One place along its own strip, stopping at the ends. */
+export function shiftTab(layout: WorkbenchLayout, tabId: string, step: 1 | -1): WorkbenchLayout {
+    const found = findTab(layout, tabId);
+    const to = found ? found.index + step : -1;
+    if (!found || to < 0 || to >= found.group.tabs.length) return layout;
+    return mapGroup(layout, found.group.id, (group) => {
+        const tabs = [...group.tabs];
+        tabs.splice(found.index, 1);
+        tabs.splice(to, 0, found.tab);
+        return { ...group, tabs };
+    });
+}
+
+/** The tab at a position of the focused strip; 9 is the last one, as in a browser. */
+export function activateAt(layout: WorkbenchLayout, position: number): WorkbenchLayout {
+    const group = layout.groups.find((entry) => entry.id === layout.focused);
+    const tab = position === 9 ? group?.tabs.at(-1) : group?.tabs[position - 1];
+    return tab ? activate(layout, tab.id) : layout;
+}
+
+/** Every open tab for the switcher: the one on screen, then as last looked at. */
+export function switcherTabs(layout: WorkbenchLayout): Tab[] {
+    const all = new Map(
+        layout.groups.flatMap((group) => group.tabs.map((tab) => [tab.id, tab] as const))
+    );
+    const ids = [
+        ...layout.recent.filter((id) => all.has(id)),
+        ...[...all.keys()].filter((id) => !layout.recent.includes(id))
+    ];
+    return ids.map((id) => all.get(id)!);
 }
 
 /** The next tab along the strip, round the ends. */
@@ -751,4 +827,16 @@ export function dropZone(
     if (y < 0.2) return "up";
     if (y > 0.8) return "down";
     return "center";
+}
+
+/** Mutes a session's notifications, or lets them through again. */
+export function setMuted(layout: WorkbenchLayout, sessionId: string, on: boolean): WorkbenchLayout {
+    const muted = layout.muted ?? [];
+    if (muted.includes(sessionId) === on) return layout;
+    return {
+        ...layout,
+        muted: on
+            ? [...muted, sessionId].slice(-MAX_MUTED)
+            : muted.filter((each) => each !== sessionId)
+    };
 }

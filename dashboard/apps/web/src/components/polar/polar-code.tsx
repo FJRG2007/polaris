@@ -21,6 +21,7 @@
  * somebody who can only read sessions can follow them but not start one.
  */
 
+import { useKeptDraft } from "@/components/polar/use-kept-draft";
 import { keptFetch, onPhone } from "@/lib/polar/phone/kept";
 import { newClientKey } from "@/lib/offline/outbox";
 import { keepPrompt } from "@/lib/polar/phone/offline-sends";
@@ -199,6 +200,11 @@ import { githubRepoOf } from "@/lib/agents/repo-ref";
 import type { PendingPermission } from "@/lib/agents/session-permissions";
 import { CodeAskCard, CodeTodos } from "@/components/polar/polar-code-asks";
 import { CodeSubagents } from "@/components/polar/polar-code-subagents";
+import { ThreadFindBar } from "@/components/polar/thread-find-bar";
+import { SelectionQuote } from "@/components/polar/selection-quote";
+import { withQuote } from "@/lib/polar/quote";
+import { turnChanges } from "@/lib/polar/turn-changes";
+import { TurnChangesCard } from "@/components/polar/turn-changes-card";
 import type { PolarCodeTask } from "@/lib/polar/code-task";
 import type {
     PolarCodeAccess,
@@ -225,6 +231,7 @@ import {
     PanelRight,
     Pencil,
     Reply,
+    Search,
     RotateCcw,
     RotateCw,
     ShieldCheck,
@@ -1435,6 +1442,7 @@ function CodeStart({
         prompt,
         setPrompt
     );
+    useKeptDraft(draft ? null : "code-new", prompt, setPrompt);
     const slash = useCodeSlash({
         menu: {
             slashGroups: START_SLASH_GROUPS,
@@ -1986,6 +1994,7 @@ function CodeThread({
     // A running session has its skill already; Code's commands and the
     // person's own apply.
     const [mentions, setMentions] = useDraftMentions(`code:${sessionId}`, reply, setReply);
+    useKeptDraft(`code:${sessionId}`, reply, setReply);
     const slash = useCodeSlash({
         menu: {
             // Claude Code and Polaris's own agent read commands from the
@@ -2175,7 +2184,9 @@ function CodeThread({
                 // Refused: the message goes back where it was typed.
                 if (!result || result.error) {
                     setSent(null);
-                    setReply(goal ? `/goal ${text}` : text);
+                    // Something typed since then stays: both are kept.
+                    const refused = goal ? `/goal ${text}` : text;
+                    setReply((typed) => (typed ? `${refused}\n\n${typed}` : refused));
                     if (carried.length > 0) setPicks(carried);
                     if (result?.error) setError(result.error);
                     return;
@@ -2339,7 +2350,16 @@ function CodeThread({
 
     // Stopping is steering the session, not starting one: whoever manages it may.
     const canStop = live && (thread?.canManage ?? false);
+    // Find in the conversation, over the words of every block of the thread.
+    const [finding, setFinding] = useState(false);
+    const findInput = useRef<HTMLInputElement | null>(null);
+    useEffect(() => setFinding(false), [sessionId]);
+    const openFind = () => {
+        setFinding(true);
+        findInput.current?.select();
+    };
     useCodeKeys(keysRoot, fullPage && (pane?.focused ?? true), {
+        "code.find": openFind,
         // One press, as Claude Code's "esc to interrupt"; idle, Escape is left alone.
         "code.interrupt": () => {
             // A stop already on its way is not asked for again.
@@ -2501,6 +2521,24 @@ function CodeThread({
     const hasSteps = useMemo(
         () => (thread?.entries ?? []).some((entry) => entry.type === "tool"),
         [thread]
+    );
+    const blockTexts = useMemo(
+        () =>
+            finding
+                ? blocks.map((block) =>
+                      block.kind === "message"
+                          ? block.entry.text
+                          : block.entries
+                                .flatMap((entry) => [
+                                    entry.text,
+                                    entry.detail,
+                                    entry.step?.input,
+                                    entry.step?.output
+                                ])
+                                .join("\n")
+                  )
+                : [],
+        [finding, blocks]
     );
     // The places a stopped session can be continued on, read once it stopped.
     const places = useCodeComputers(!live && !!thread?.canManage && canPrompt);
@@ -2867,6 +2905,7 @@ function CodeThread({
                     disabled={busy}
                     maxLength={PROMPT_MAX}
                     onSubmit={send}
+                    sent={said > 0 ? userWords(thread?.entries ?? []) : undefined}
                     views={
                         thread?.canManage
                             ? (
@@ -2995,6 +3034,8 @@ function CodeThread({
         </div>
     );
 
+    const changed = turnChanges(blocks, turning || pending);
+
     const sessionBar = (
         <>
             {session && !pane ? (
@@ -3004,6 +3045,17 @@ function CodeThread({
                 </span>
             ) : null}
             {hasSteps ? <StepsToggle view={stepView} /> : null}
+            {blocks.length > 0 ? (
+                <button
+                    type="button"
+                    onClick={openFind}
+                    aria-label={t("find.label")}
+                    title={t("find.label")}
+                    className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-card-hover hover:text-foreground [@media(pointer:coarse)]:size-11"
+                >
+                    <Search className="size-4" />
+                </button>
+            ) : null}
             {thread?.canManage && !pane ? (
                 <button
                     type="button"
@@ -3059,17 +3111,39 @@ function CodeThread({
                 ) : (
                     <>
                         {hasSteps && stepsPick === null && thread.canManage ? <StepsOffer /> : null}
-                        {blocks.map((block, index) =>
-                            block.kind === "message" ? (
+                        {canPrompt ? (
+                            <SelectionQuote
+                                onQuote={(text) => {
+                                    setReply((current) => withQuote(current, text));
+                                    focusInput(inputId);
+                                }}
+                            />
+                        ) : null}
+                        {finding ? (
+                            <ThreadFindBar
+                                texts={blockTexts}
+                                inputRef={findInput}
+                                onClose={() => setFinding(false)}
+                            />
+                        ) : null}
+                        {blocks.map((block, index) => (
+                            <div
+                                // A thread cached before entries had ids has none.
+                                key={
+                                    block.kind === "message"
+                                        ? block.entry.id || `${block.entry.at}-${index}`
+                                        : `${block.entries[0]?.at}-${index}`
+                                }
+                                className="contents"
+                                data-find={index}
+                            >
+                            {block.kind === "message" ? (
                                 <CodeMessage
-                                    // A thread cached before entries had ids has none.
-                                    key={block.entry.id || `${block.entry.at}-${index}`}
                                     entry={block.entry}
                                     actions={messageActions(block.entry)}
                                 />
                             ) : (
                                 <CodeActions
-                                    key={`${block.entries[0]?.at}-${index}`}
                                     entries={block.entries}
                                     detailed={stepView === "detailed"}
                                     // A message sent mid-turn leaves the running steps
@@ -3089,8 +3163,15 @@ function CodeThread({
                                     }
                                     subagents={thread.subagents ?? []}
                                 />
-                            )
-                        )}
+                            )}
+                            {changed.has(index) ? (
+                                <TurnChangesCard
+                                    files={changed.get(index)!}
+                                    onReview={thread.canManage ? () => openPane("changes") : null}
+                                />
+                            ) : null}
+                            </div>
+                        ))}
                         {/* A thread cached before subagents were read has none. */}
                         <CodeSubagents
                             sessionId={sessionId}
@@ -3640,6 +3721,18 @@ function SentBy({ id, title }: { id: string; title: string }) {
             {content}
         </Link>
     );
+}
+
+/** What the person sent in a session, oldest first, as they wrote it. */
+function userWords(entries: readonly PolarCodeEntry[]): string[] {
+    return entries
+        .filter((entry) => entry.type === "message" && entry.role === "user")
+        .map(
+            (entry) =>
+                readSessionMessage(entry.text)?.text ??
+                parseVoiceDelegation(entry.text) ??
+                entry.text
+        );
 }
 
 /** A message quoted at the head of a reply, as Markdown, its first 200 characters. */

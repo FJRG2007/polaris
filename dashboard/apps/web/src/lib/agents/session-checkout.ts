@@ -10,12 +10,14 @@
 
 import * as core from "@polaris/core";
 import { machineOf, sessionPushSetting } from "./session-review";
+import { writeFile } from "./session-machine";
 import { touchSession } from "./session-live";
 import * as scripts from "./checkout-scripts";
 import { checkoutPath } from "./session-files";
 import { runInSession } from "./session-runtime";
 import { constants, gunzipSync } from "node:zlib";
 import type { SessionView } from "./session-service";
+import { parseHistory, type Commit } from "@/lib/polar/workbench/history-graph";
 import { parseStatus, type CheckoutStatus } from "./checkout-status";
 import { parseSearch, pathspecs, type FoundFile, type SearchInput } from "./checkout-search";
 
@@ -35,6 +37,10 @@ export const CHECKOUT_PROBLEMS = [
     "conflicts",
     "nothing",
     "detached",
+    "badBranch",
+    "halfway",
+    "unreferenced",
+    "elsewhere",
     "behind",
     "diverged",
     "dirty",
@@ -149,6 +155,37 @@ export async function makeSessionFolder(session: SessionView, rawPath: string) {
     return path ? step(session, (workdir) => scripts.makeFolderScript(workdir, path)) : no("path");
 }
 
+/** The most one file sent from the browser may be. */
+export const UPLOAD_LIMIT = 100 * 1024 * 1024;
+
+/** Puts a file from the reader's device into the checkout, its bytes as they
+ *  are, replacing what is there only once they have all arrived. */
+export async function uploadToSession(
+    session: SessionView,
+    input: { path: string; replace: boolean },
+    body: ReadableStream<Uint8Array> | null,
+    size: number
+): Promise<CheckoutAnswer<object>> {
+    const [path] = checkedPaths([input.path]) ?? [];
+    if (!path) return no("path");
+    if (size > UPLOAD_LIMIT) return no("tooLarge");
+    const ran = await run(
+        session,
+        (workdir) => scripts.uploadCheckScript(workdir, path, input.replace),
+        false
+    );
+    if ("problem" in ran) return no(ran.problem);
+    if (ran.said.word !== "done") return no(problemOf(ran.said.word));
+    try {
+        await writeFile(session.id, path, body, size);
+    } catch (error) {
+        console.error(`polaris: could not upload into session ${session.id}:`, error);
+        return no("failed");
+    }
+    touchSession(session.id);
+    return { ok: true };
+}
+
 export async function moveSessionPath(
     session: SessionView,
     input: { from: string; to: string; copy: boolean }
@@ -219,6 +256,22 @@ export async function gitPaths(
         : no("path");
 }
 
+/** What a commit would take, for a message to be written from. */
+export async function sessionDiff(
+    session: SessionView,
+    input: { all: boolean; amend: boolean }
+): Promise<CheckoutAnswer<{ diff: string }>> {
+    const ran = await run(session, (workdir) => scripts.diffScript(workdir, input), false);
+    if ("problem" in ran) return no(ran.problem);
+    const { word, after } = ran.said;
+    if (word !== "diff") return no(problemOf(word));
+    try {
+        return { ok: true, diff: unpacked(after).toString("utf8") };
+    } catch {
+        return no("unreachable");
+    }
+}
+
 export async function commitSession(
     session: SessionView,
     input: { message: string; all: boolean; amend: boolean }
@@ -227,6 +280,97 @@ export async function commitSession(
     if ("problem" in ran) return no(ran.problem);
     const { word, rest, after } = ran.said;
     if (word === "done") return { ok: true, commit: rest };
+    if (word === "refused") return { ok: false, problem: "refused", said: after };
+    return no(problemOf(word));
+}
+
+export async function sessionBranches(
+    session: SessionView
+): Promise<CheckoutAnswer<{ current: string | null; branches: string[] }>> {
+    const ran = await run(session, scripts.branchesScript, false);
+    if ("problem" in ran) return no(ran.problem);
+    const { word, rest, after } = ran.said;
+    if (word !== "branches") return no(problemOf(word));
+    try {
+        return {
+            ok: true,
+            current: rest || null,
+            branches: branchNames(unpacked(after).toString("utf8"))
+        };
+    } catch {
+        return no("unreachable");
+    }
+}
+
+/** Full ref names as branch names, each once: one the remote also has is the
+ *  local one. Pure. */
+export function branchNames(refs: string): string[] {
+    const names = new Set<string>();
+    for (const ref of refs.split("\n")) {
+        const name = /^refs\/(?:heads|remotes\/origin)\/(.+)$/.exec(ref.trim())?.[1];
+        if (name && name !== "HEAD") names.add(name);
+    }
+    return [...names];
+}
+
+export async function switchSessionBranch(
+    session: SessionView,
+    input: { name: string; create: boolean }
+) {
+    return step(session, (workdir) => scripts.switchScript(workdir, input.name, input.create));
+}
+
+/** One page of the history, and whether there is an older one. */
+export async function sessionHistory(
+    session: SessionView,
+    skip: number
+): Promise<CheckoutAnswer<{ commits: Commit[]; more: boolean }>> {
+    const ran = await run(session, (workdir) => scripts.historyScript(workdir, skip), false);
+    if ("problem" in ran) return no(ran.problem);
+    const { word, after } = ran.said;
+    if (word !== "history") return no(problemOf(word));
+    try {
+        const commits = after ? parseHistory(unpacked(after).toString("utf8")) : [];
+        return {
+            ok: true,
+            commits: commits.slice(0, scripts.HISTORY_PAGE),
+            more: commits.length > scripts.HISTORY_PAGE
+        };
+    } catch {
+        return no("unreachable");
+    }
+}
+
+export async function sessionCommit(
+    session: SessionView,
+    commit: string
+): Promise<CheckoutAnswer<{ text: string }>> {
+    const ran = await run(
+        session,
+        (workdir) => scripts.commitShowScript(workdir, commit),
+        false
+    );
+    if ("problem" in ran) return no(ran.problem);
+    const { word, after } = ran.said;
+    if (word !== "diff") return no(problemOf(word));
+    try {
+        return { ok: true, text: unpacked(after).toString("utf8") };
+    } catch {
+        return no("unreachable");
+    }
+}
+
+export async function halfwaySession(
+    session: SessionView,
+    which: scripts.HalfwayStep
+): Promise<
+    | CheckoutAnswer<{ paused: boolean }>
+    | { readonly ok: false; readonly problem: "refused"; readonly said: string }
+> {
+    const ran = await run(session, (workdir) => scripts.halfwayScript(workdir, which));
+    if ("problem" in ran) return no(ran.problem);
+    const { word, after } = ran.said;
+    if (word === "done" || word === "paused") return { ok: true, paused: word === "paused" };
     if (word === "refused") return { ok: false, problem: "refused", said: after };
     return no(problemOf(word));
 }

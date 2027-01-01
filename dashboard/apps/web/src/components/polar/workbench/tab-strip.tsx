@@ -8,6 +8,8 @@
 
 import * as ui from "@polaris/ui";
 import type { TabDrag } from "./use-tab-drag";
+import { copyText } from "@/lib/context-menu/editing";
+import { HoverInfo, type HoverDetails } from "./hover-info";
 import type { ChangeLayout } from "@/lib/polar/workbench/layout-keeper";
 import * as bench from "@/lib/polar/workbench/layout";
 import { StateMark, type TabState } from "./tab-state";
@@ -19,11 +21,26 @@ import {
     useState,
     type KeyboardEvent,
     type PointerEvent as ReactPointerEvent,
-    type ReactNode
+    type ReactNode,
+    type RefObject
 } from "react";
 import {
+    ArrowLeft,
+    ArrowRight,
+    ChevronLeft,
+    ChevronRight,
     Code2,
     Columns2,
+    Copy,
+    CopyPlus,
+    FileCode2,
+    FileX2,
+    Fingerprint,
+    Globe,
+    FolderTree,
+    GitCompare,
+    Monitor,
+    SquareTerminal,
     Ellipsis,
     MessageSquare,
     PanelRight,
@@ -46,6 +63,8 @@ export interface TabFace {
     readonly state: TabState | null;
     /** Something typed in it is not saved. */
     readonly unsaved?: boolean;
+    /** What the card under the resting pointer says. */
+    readonly info?: HoverDetails;
 }
 
 /** Where each color a tab can be given is among the ones Polaris suggests everywhere. */
@@ -68,6 +87,34 @@ const tabColor = (color: bench.TabColor) => ({
 export const STRIP_BUTTON =
     "inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [@media(pointer:coarse)]:size-11 [&_svg]:size-4 [&_svg]:shrink-0";
 
+/** Whether the tabs do not fit, and which way there are more. */
+function useOverflow(row: RefObject<HTMLDivElement | null>, count: number) {
+    const [more, setMore] = useState({ over: false, back: false, forward: false });
+    useEffect(() => {
+        const list = row.current;
+        if (!list) return;
+        const measure = () => {
+            const hidden = list.scrollWidth - list.clientWidth;
+            const at = Math.abs(list.scrollLeft);
+            const next = { over: hidden > 1, back: at > 1, forward: at < hidden - 1 };
+            setMore((now) =>
+                now.over === next.over && now.back === next.back && now.forward === next.forward
+                    ? now
+                    : next
+            );
+        };
+        measure();
+        list.addEventListener("scroll", measure, { passive: true });
+        const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+        observer?.observe(list);
+        return () => {
+            list.removeEventListener("scroll", measure);
+            observer?.disconnect();
+        };
+    }, [row, count]);
+    return more;
+}
+
 export function TabStrip({
     layout,
     group,
@@ -78,6 +125,7 @@ export function TabStrip({
     dragged,
     onSlot,
     codeOpen,
+    session,
     splits,
     lead,
     trail
@@ -93,6 +141,8 @@ export function TabStrip({
     onSlot: (group: string, slot: HTMLElement | null) => void;
     /** Whether Code tasks can be started here. */
     codeOpen: boolean;
+    /** The Code task the tab on screen belongs to, if it belongs to one. */
+    session: string | null;
     /** Whether the screen holds more than one pane. */
     splits: boolean;
     /** The buttons that bring a hidden sidebar back, at the strip's ends. */
@@ -104,6 +154,9 @@ export function TabStrip({
     const split = layout.groups.length > 1;
     const [renaming, setRenaming] = useState<string | null>(null);
     const row = useRef<HTMLDivElement>(null);
+    const more = useOverflow(row, group.tabs.length);
+    const step = (way: -1 | 1) =>
+        row.current?.scrollBy({ left: way * row.current.clientWidth * 0.8, behavior: "smooth" });
     // One function for good: a new one each render would let go of the slot and
     // take it again, and every tab drawn into it with it.
     const slotRef = useCallback(
@@ -168,6 +221,17 @@ export function TabStrip({
             }}
         >
             {lead}
+            {more.over ? (
+                <button
+                    type="button"
+                    className={ui.cn(STRIP_BUTTON, "disabled:opacity-40")}
+                    aria-label={t("bench.scrollBack")}
+                    disabled={!more.back}
+                    onClick={() => step(-1)}
+                >
+                    <ChevronLeft className="rtl:rotate-180" />
+                </button>
+            ) : null}
             <div
                 ref={row}
                 role="tablist"
@@ -190,10 +254,11 @@ export function TabStrip({
                             splits={splits}
                             onRename={() => setRenaming(tab.id)}
                         >
-                            <div
+                            <HoverInfo
+                                info={drag || renaming ? null : (face.info ?? null)}
                                 data-tab-id={tab.id}
                                 data-active={active || undefined}
-                                title={face.full}
+                                title={face.info ? undefined : face.full}
                                 onPointerDown={(event) => {
                                     if ((event.target as Element).closest("[data-close],input"))
                                         return;
@@ -309,12 +374,28 @@ export function TabStrip({
                                         <X className="size-3.5" />
                                     </button>
                                 )}
-                            </div>
+                            </HoverInfo>
                         </TabMenu>
                     );
                 })}
-                <NewTabButton group={group.id} change={change} codeOpen={codeOpen} />
+                <NewTabButton
+                    group={group.id}
+                    change={change}
+                    codeOpen={codeOpen}
+                    session={session}
+                />
             </div>
+            {more.over ? (
+                <button
+                    type="button"
+                    className={ui.cn(STRIP_BUTTON, "disabled:opacity-40")}
+                    aria-label={t("bench.scrollForward")}
+                    disabled={!more.forward}
+                    onClick={() => step(1)}
+                >
+                    <ChevronRight className="rtl:rotate-180" />
+                </button>
+            ) : null}
             <div
                 data-strip-actions
                 className="flex shrink-0 items-center gap-0.5 transition-opacity"
@@ -376,11 +457,13 @@ function RenameTab({ title, onDone }: { title: string; onDone: (name: string | n
 function NewTabButton({
     group,
     change,
-    codeOpen
+    codeOpen,
+    session
 }: {
     group: string;
     change: ChangeLayout;
     codeOpen: boolean;
+    session: string | null;
 }) {
     const t = useTranslations("polar");
     const add = (mode: "chat" | "code") =>
@@ -418,10 +501,43 @@ function NewTabButton({
                     <Code2 />
                     {t("bench.newTask")}
                 </ui.DropdownMenuItem>
+                {session ? (
+                    <>
+                        <ui.DropdownMenuSeparator />
+                        <ui.DropdownMenuLabel>{t("bench.inSession")}</ui.DropdownMenuLabel>
+                        {SESSION_VIEWS.map(([view, Icon]) => (
+                            <ui.DropdownMenuItem
+                                key={view}
+                                onSelect={() =>
+                                    change((now) =>
+                                        bench.openTab(
+                                            now,
+                                            { kind: "view", sessionId: session, view },
+                                            { group }
+                                        )
+                                    )
+                                }
+                            >
+                                <Icon />
+                                {t(`code.pane.${view}`)}
+                            </ui.DropdownMenuItem>
+                        ))}
+                    </>
+                ) : null}
             </ui.DropdownMenuContent>
         </ui.DropdownMenu>
     );
 }
+
+/** What a task's checkout can be opened as, beside its conversation. */
+const SESSION_VIEWS = [
+    ["terminal", SquareTerminal],
+    ["files", FolderTree],
+    ["changes", GitCompare],
+    ["preview", Monitor],
+    ["browser", Globe],
+    ["artifacts", FileCode2]
+] as const;
 
 /** The group's own menu: split it, join it, close what is in it. */
 function GroupMenu({
@@ -537,6 +653,22 @@ function TabMenu({
     // Renaming draws a field that takes the focus the closing menu would give
     // back to the tab.
     const renames = useRef(false);
+    const toast = ui.useToast();
+    const copy = (value: string) =>
+        void copyText(value).then((copied) => {
+            if (copied) toast.show({ title: t("bench.copied") });
+        });
+    const found = bench.findTab(layout, tab.id);
+    const { target } = tab;
+    const shownId =
+        target.kind === "chat"
+            ? target.threadId
+            : target.kind === "session" || target.kind === "view" || target.kind === "file"
+              ? target.sessionId
+              : null;
+    const files = (found?.group.tabs ?? [])
+        .filter((each) => each.target.kind === "file" && !each.pinned)
+        .map((each) => each.id);
     return (
         <ui.ContextMenu>
             <ui.ContextMenuTrigger asChild>{children}</ui.ContextMenuTrigger>
@@ -589,6 +721,45 @@ function TabMenu({
                         </ui.ContextMenuItem>
                     ))}
                 </div>
+                <ui.ContextMenuItem
+                    disabled={!found || found.index === 0}
+                    onSelect={() => change((now) => bench.shiftTab(now, tab.id, -1))}
+                >
+                    <ArrowLeft className="rtl:rotate-180" />
+                    {t("bench.moveTabLeft")}
+                </ui.ContextMenuItem>
+                <ui.ContextMenuItem
+                    disabled={!found || found.index === found.group.tabs.length - 1}
+                    onSelect={() => change((now) => bench.shiftTab(now, tab.id, 1))}
+                >
+                    <ArrowRight className="rtl:rotate-180" />
+                    {t("bench.moveTabRight")}
+                </ui.ContextMenuItem>
+                {target.kind === "view" &&
+                (target.view === "terminal" || target.view === "browser") ? (
+                    <ui.ContextMenuItem
+                        onSelect={() =>
+                            change((now) =>
+                                bench.openTab(now, { ...target, at: bench.newId("v") })
+                            )
+                        }
+                    >
+                        <CopyPlus />
+                        {t("bench.duplicate")}
+                    </ui.ContextMenuItem>
+                ) : null}
+                {target.kind === "file" ? (
+                    <ui.ContextMenuItem onSelect={() => copy(target.path)}>
+                        <Copy />
+                        {t("bench.copyPath")}
+                    </ui.ContextMenuItem>
+                ) : null}
+                {shownId ? (
+                    <ui.ContextMenuItem onSelect={() => copy(shownId)}>
+                        <Fingerprint />
+                        {t("bench.copyTabId")}
+                    </ui.ContextMenuItem>
+                ) : null}
                 {splits ? (
                     <>
                         <ui.ContextMenuSeparator />
@@ -621,6 +792,15 @@ function TabMenu({
                 <ui.ContextMenuItem className="ps-8" {...close("all")}>
                     {t("bench.closeAll")}
                 </ui.ContextMenuItem>
+                {target.kind === "file" ? (
+                    <ui.ContextMenuItem
+                        disabled={files.length === 0}
+                        onSelect={() => change((now) => bench.closeTabs(now, files))}
+                    >
+                        <FileX2 />
+                        {t("bench.closeFiles")}
+                    </ui.ContextMenuItem>
+                ) : null}
             </ui.ContextMenuContent>
         </ui.ContextMenu>
     );

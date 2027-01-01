@@ -26,6 +26,9 @@ class FakeTerminal {
     }
     parent: HTMLElement | null = null;
     loadAddon() {}
+    registerLinkProvider() {
+        return { dispose: () => undefined };
+    }
     open(parent: HTMLElement) {
         this.parent = parent;
     }

@@ -6,7 +6,8 @@
 import Link from "next/link";
 import * as ui from "@polaris/ui";
 import { SIDE_ACTION } from "./side";
-import type { ReactNode } from "react";
+import { SidebarKept } from "./sidebar-kept";
+import { useContext, type ReactNode } from "react";
 import { agentCliById } from "@polaris/core";
 import { AgentLogo } from "@/components/logos";
 import * as tree from "@/lib/polar/workbench/projects";
@@ -39,7 +40,21 @@ export function TreeMenu({
     onOpenAll: (open: boolean) => void;
 }) {
     const t = useTranslations("polar");
-    const filtered = view.agent !== "" || view.hideEnded;
+    const filtered = view.agent !== "" || view.hideEnded || view.hideAsleep;
+    const kept = useContext(SidebarKept);
+    const toggle = (words: string, on: boolean, onSelect: () => void) => (
+        <ui.DropdownMenuItem
+            role="menuitemcheckbox"
+            aria-checked={on}
+            onSelect={(event) => {
+                event.preventDefault();
+                onSelect();
+            }}
+        >
+            <span className="min-w-0 flex-1 truncate">{words}</span>
+            {on ? <Check className="ms-auto size-3.5 shrink-0 text-foreground" /> : null}
+        </ui.DropdownMenuItem>
+    );
     const choice = (key: string, on: boolean, words: ReactNode, onSelect: () => void) => (
         <ui.DropdownMenuItem
             key={key}
@@ -102,19 +117,20 @@ export function TreeMenu({
                 <ui.DropdownMenuSeparator />
                 {agents ? (
                     <>
-                        <ui.DropdownMenuItem
-                            role="menuitemcheckbox"
-                            aria-checked={view.hideEnded}
-                            onSelect={(event) => {
-                                event.preventDefault();
-                                onView({ hideEnded: !view.hideEnded });
-                            }}
-                        >
-                            <span className="min-w-0 flex-1 truncate">{t("bench.hideEnded")}</span>
-                            {view.hideEnded ? (
-                                <Check className="ms-auto size-3.5 shrink-0 text-foreground" />
-                            ) : null}
-                        </ui.DropdownMenuItem>
+                        {toggle(t("bench.hideEnded"), view.hideEnded, () =>
+                            onView({ hideEnded: !view.hideEnded })
+                        )}
+                        {toggle(t("bench.hideAsleep"), view.hideAsleep, () =>
+                            onView({ hideAsleep: !view.hideAsleep })
+                        )}
+                        {toggle(t("bench.compact"), view.compact, () =>
+                            onView({ compact: !view.compact })
+                        )}
+                        {kept
+                            ? toggle(t("bench.agentsFirst"), kept.agentsFirst, () =>
+                                  kept.setAgentsFirst(!kept.agentsFirst)
+                              )
+                            : null}
                         {agents.length > 1 || view.agent ? (
                             <ui.DropdownMenuSub>
                                 <ui.DropdownMenuSubTrigger>

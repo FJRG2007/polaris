@@ -209,6 +209,14 @@ export const TERMINAL_LAYOUT_KEY = "polaris:terminal-layout";
 export interface TerminalLayout {
     readonly maximized: boolean;
     readonly keys: boolean | null;
+    /** The text size, when somebody changed it. */
+    readonly font?: number;
+}
+
+export const TERMINAL_FONT = { first: 13, min: 9, max: 24 } as const;
+
+export function terminalFont(size: number): number {
+    return Math.min(TERMINAL_FONT.max, Math.max(TERMINAL_FONT.min, Math.round(size)));
 }
 
 export const DEFAULT_TERMINAL_LAYOUT: TerminalLayout = { maximized: false, keys: null };
@@ -217,8 +225,9 @@ export const DEFAULT_TERMINAL_LAYOUT: TerminalLayout = { maximized: false, keys:
 export function parseTerminalLayout(raw: string | null): TerminalLayout {
     if (!raw) return DEFAULT_TERMINAL_LAYOUT;
     try {
-        const value = JSON.parse(raw) as { maximized?: unknown; keys?: unknown };
+        const value = JSON.parse(raw) as { maximized?: unknown; keys?: unknown; font?: unknown };
         return {
+            ...(typeof value.font === "number" ? { font: terminalFont(value.font) } : null),
             maximized: value.maximized === true,
             keys: typeof value.keys === "boolean" ? value.keys : null
         };

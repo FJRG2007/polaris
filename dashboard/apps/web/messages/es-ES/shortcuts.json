@@ -197,7 +197,12 @@
             "previousPane": "Panel anterior",
             "goTo": "Ir a un archivo, sesión o chat",
             "findInFiles": "Buscar en archivos",
-            "sourceControl": "Abrir control de código"
+            "floatingTerminal": "Mostrar u ocultar la terminal flotante",
+            "sourceControl": "Abrir control de código",
+            "switchTab": "Cambiar entre pestañas recientes",
+            "goToSession": "Ir a una sesión por su posición",
+            "goToTab": "Ir a una pestaña por su posición",
+            "find": "Buscar en la conversación"
         },
         "notes": {
             "switcher": "Ir a una nota",
