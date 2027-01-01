@@ -32,6 +32,19 @@ Until the app is on TestFlight, a Mac with Xcode installs it on your own iPhone 
 A free Apple ID signs the app for 7 days; press Run again to renew it. A paid Apple Developer account removes that
 limit and allows TestFlight.
 
+## Polar on your watch
+
+Agents waiting for you, their answers, Allow and Deny, new tasks by voice, talking with Polar and plan usage.
+Add it under **Account > Watch**: type the code the watch shows, or press the button there inside the phone app.
+Remove it in the same place.
+
+- **Wear OS**: install `polaris-wear.apk` from the newest `android-v*` release. Adding it from the phone needs the
+  GitHub or Google Play build of the phone app; with the F-Droid build, use the code.
+- **Apple Watch** (watchOS 10): installed with the iPhone app from Xcode or TestFlight. SideStore and AltStore
+  cannot install watch apps, so the published IPA leaves it out.
+
+The watch needs an address with a certificate it already trusts, or a local one over http.
+
 ## Calls with the app closed
 
 On Android a call rings like a phone call with nothing to set up: the ringtone, the answer screen over the lock
