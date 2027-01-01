@@ -2602,7 +2602,8 @@
             "historyClear": "Clear this list",
             "type": "Type into the page",
             "typeText": "Text to type in the page",
-            "typeSend": "Type it"
+            "typeSend": "Type it",
+            "stopAgent": "Stop agent"
         },
         "shells": {
             "tabs": "Terminal tabs",

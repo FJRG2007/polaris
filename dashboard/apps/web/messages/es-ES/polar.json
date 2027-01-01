@@ -2602,7 +2602,8 @@
             "historyClear": "Vaciar esta lista",
             "type": "Escribir en la página",
             "typeText": "Texto que escribir en la página",
-            "typeSend": "Escribirlo"
+            "typeSend": "Escribirlo",
+            "stopAgent": "Parar agente"
         },
         "shells": {
             "tabs": "Pestañas",
