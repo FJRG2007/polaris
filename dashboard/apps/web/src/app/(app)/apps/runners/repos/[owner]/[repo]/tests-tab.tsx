@@ -171,6 +171,9 @@ function FlakyList({ rows, onPick }: { rows: TestsView["flaky"]; onPick: (test: 
     );
 }
 
+/** A test picked in a list above opens its past below it, maybe off the screen. */
+const reveal = (section: HTMLElement | null) => section?.scrollIntoView?.({ block: "nearest" });
+
 function History({ repo, test }: { repo: string; test: Picked }) {
     const t = useTranslations("runners");
     const format = useDisplayFormat();
@@ -181,7 +184,7 @@ function History({ repo, test }: { repo: string; test: Picked }) {
         () => null
     );
     return (
-        <section className="flex flex-col gap-1">
+        <section ref={reveal} className="flex flex-col gap-1">
             <h2 className="truncate text-sm font-medium" title={test.name}>
                 {t("tests.historyOf", { name: test.name })}
             </h2>

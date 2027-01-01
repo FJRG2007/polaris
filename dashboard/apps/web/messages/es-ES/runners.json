@@ -570,7 +570,7 @@
             "wait": "Espera"
         },
         "successRate": "Tasa de éxito",
-        "waitP50": "Espera media",
+        "waitP50": "Mediana espera",
         "waitP95": "Espera P95",
         "ownMinutes": "Minutos propios",
         "githubMinutes": "Minutos GitHub",
