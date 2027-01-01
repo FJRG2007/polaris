@@ -13,10 +13,15 @@ export { RUN_ACTIONS, type RunAction };
 
 export type RunActionResult = "done" | "refused" | "github";
 
-const CALLS: Record<RunAction, { method: "POST" | "DELETE"; path: string; ok: number }> = {
+const DEBUG = JSON.stringify({ enable_debug_logging: true });
+
+const CALLS: Record<RunAction, { method: "POST" | "DELETE"; path: string; ok: number; body?: string }> = {
     rerun: { method: "POST", path: "/rerun", ok: 201 },
     rerunFailed: { method: "POST", path: "/rerun-failed-jobs", ok: 201 },
+    rerunDebug: { method: "POST", path: "/rerun", ok: 201, body: DEBUG },
+    rerunFailedDebug: { method: "POST", path: "/rerun-failed-jobs", ok: 201, body: DEBUG },
     cancel: { method: "POST", path: "/cancel", ok: 202 },
+    forceCancel: { method: "POST", path: "/force-cancel", ok: 202 },
     deleteLogs: { method: "DELETE", path: "/logs", ok: 204 },
     delete: { method: "DELETE", path: "", ok: 204 }
 };
@@ -27,6 +32,7 @@ export async function actOnRun(actorId: string, repo: Repo, runId: number, actio
     try {
         const res = await github(repo, `/actions/runs/${runId}${call.path}`, {
             method: call.method,
+            body: call.body,
             signal: AbortSignal.timeout(15_000)
         });
         status = res.status;

@@ -89,7 +89,12 @@ export async function findServedRepo(ownerId: string, key: string): Promise<(Ser
  *  owner. A token's permissions cannot be read, so it is offered and GitHub has
  *  the last word. */
 export async function canWriteActions(owner: string): Promise<boolean> {
+    return canWrite(owner, "actions");
+}
+
+/** The same question for any permission the App asks for. */
+export async function canWrite(owner: string, permission: "actions" | "deployments"): Promise<boolean> {
     if ((await getGithubStatus()).method !== "app") return true;
     const install = (await listGithubInstallations()).find((entry) => entry.login.toLowerCase() === owner.toLowerCase());
-    return !install || install.permissions.actions === "write";
+    return !install || install.permissions[permission] === "write";
 }

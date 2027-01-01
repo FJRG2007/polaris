@@ -38,6 +38,11 @@ describe("reading test reports", () => {
         expect(parseJunit("<testsuite")).toEqual([]);
     });
 
+    it("keeps only text the database takes", () => {
+        const [one] = parseJunit(`<testsuite name="s"><testcase name="a\0${"x".repeat(298)}\u{1F600}"/></testsuite>`);
+        expect(one?.name).toBe(`a${"x".repeat(298)}`);
+    });
+
     it("keeps no more than the case limit", () => {
         const many = `<testsuite name="s">${'<testcase name="a"/>'.repeat(LIMITS.cases + 10)}</testsuite>`;
         expect(parseJunit(many)).toHaveLength(LIMITS.cases);

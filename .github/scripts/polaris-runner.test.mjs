@@ -138,6 +138,15 @@ const EXPRESSIONS = [
     /^\$\{\{ needs\.[\w-]+\.outputs\.(label|vm_label|web_runner) \|\| 'ubuntu-[a-z0-9.]+' \}\}$/
 ];
 
+// The steps before that answer, which carry the same rules themselves: word for
+// word, so none of the conditions can be dropped without failing here.
+const FIRST_STEPS =
+    "${{ github.event_name == 'pull_request'" +
+    " && github.event.pull_request.head.repo.full_name == github.repository" +
+    " && github.event.pull_request.user.type == 'User'" +
+    ` && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)` +
+    " && vars.POLARIS_QUICK || 'ubuntu-latest' }}";
+
 test("no workflow can send a fork's pull request to a self-hosted runner", () => {
     const folder = fileURLToPath(new URL("../workflows/", import.meta.url));
     for (const name of readdirSync(folder).filter((file) => /\.ya?ml$/.test(file))) {
@@ -145,7 +154,7 @@ test("no workflow can send a fork's pull request to a self-hosted runner", () =>
         const strangers = /^\s*pull_request_target:/m.test(text);
         for (const [, raw] of text.matchAll(/^\s*runs-on:(.*)$/gm)) {
             const value = raw.replace(/\s+#.*$/, "").trim();
-            const fine = HOSTED_LABEL.test(value) || (!strangers && EXPRESSIONS.some((form) => form.test(value)));
+            const fine = HOSTED_LABEL.test(value) || (!strangers && (value === FIRST_STEPS || EXPRESSIONS.some((form) => form.test(value))));
             assert.ok(fine, `${name}: runs-on "${value}" is not on the allowed list`);
             if (value.includes("outputs.")) assert.match(text, /uses: \.\/\.github\/actions\/polaris-runner/, name);
         }

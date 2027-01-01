@@ -71,6 +71,9 @@ export function thinqBaseUrl(country: string): string {
 export const THINQ_DEVICE_OFFLINE = "The appliance is not connected to LG ThinQ right now.";
 export const THINQ_DEVICE_GONE = "LG ThinQ no longer lists that appliance.";
 
+/** LG's 1207: the events were asked for before. */
+const THINQ_ALREADY_SUBSCRIBED = "LG ThinQ already sends that appliance's events.";
+
 /** LG's NOT_SUPPORTED_COUNTRY: the country sent is one ThinQ serves, but not
  *  the one the token's account belongs to. The picked country has to match the
  *  account, not the reader's whereabouts. */
@@ -129,6 +132,7 @@ function failureFor(code: string): DriverError {
             "unreachable"
         );
     }
+    if (code === "1207") return new DriverError(THINQ_ALREADY_SUBSCRIBED, "refused");
     if (DEVICE_OFF_CODES.has(code)) {
         return new DriverError(THINQ_DEVICE_OFFLINE, "unreachable");
     }
@@ -153,7 +157,7 @@ const envelopeSchema = z.object({
         .optional()
 });
 
-async function call(
+export async function thinqCall(
     credentials: ThinqCredentials,
     method: "GET" | "POST",
     path: string,
@@ -216,7 +220,7 @@ export type ThinqDevice = z.infer<typeof deviceSchema>;
 /** Every device on the account. Entries that are not shaped as a device are
  *  skipped rather than failing the whole list. */
 export async function thinqDevices(credentials: ThinqCredentials): Promise<ThinqDevice[]> {
-    const body = await call(credentials, "GET", "devices");
+    const body = await thinqCall(credentials, "GET", "devices");
     if (!Array.isArray(body)) {
         throw new DriverError("LG ThinQ answered with something unexpected.", "refused");
     }
@@ -227,11 +231,27 @@ export async function thinqDevices(credentials: ThinqCredentials): Promise<Thinq
 }
 
 export async function thinqProfile(credentials: ThinqCredentials, deviceId: string) {
-    return call(credentials, "GET", `devices/${encodeURIComponent(deviceId)}/profile`);
+    return thinqCall(credentials, "GET", `devices/${encodeURIComponent(deviceId)}/profile`);
 }
 
 export async function thinqState(credentials: ThinqCredentials, deviceId: string) {
-    return call(credentials, "GET", `devices/${encodeURIComponent(deviceId)}/state`);
+    return thinqCall(credentials, "GET", `devices/${encodeURIComponent(deviceId)}/state`);
+}
+
+/** Ask for an appliance's events (`async_post_event_subscribe`), for as long as
+ *  LG's SDK asks for them. Already asked for is as good. */
+export async function thinqEventSubscribe(
+    credentials: ThinqCredentials,
+    deviceId: string
+): Promise<void> {
+    try {
+        await thinqCall(credentials, "POST", `event/${encodeURIComponent(deviceId)}/subscribe`, {
+            expire: { unit: "HOUR", timer: 4464 }
+        });
+    } catch (caught) {
+        if (caught instanceof DriverError && caught.message === THINQ_ALREADY_SUBSCRIBED) return;
+        throw caught;
+    }
 }
 
 export async function thinqControl(
@@ -239,5 +259,5 @@ export async function thinqControl(
     deviceId: string,
     body: Record<string, unknown>
 ): Promise<void> {
-    await call(credentials, "POST", `devices/${encodeURIComponent(deviceId)}/control`, body);
+    await thinqCall(credentials, "POST", `devices/${encodeURIComponent(deviceId)}/control`, body);
 }

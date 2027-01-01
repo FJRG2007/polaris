@@ -10,6 +10,7 @@ vi.mock("next/navigation", () => ({
     useSearchParams: () => new URLSearchParams()
 }));
 vi.mock("@/app/(app)/apps/runners/run-actions", () => ({ runAction: vi.fn(async () => ({})) }));
+vi.mock("@/app/(app)/apps/runners/manage-actions", () => ({}));
 vi.mock("@/app/(app)/apps/runners/repos/actions", () => ({
     setRepoPolicyAction: vi.fn(async () => ({})),
     setForkApprovalAction: vi.fn(async () => ({}))
@@ -53,6 +54,9 @@ const ANSWERS: Record<string, unknown> = {
     "/api/runners/workflow-graph": {
         data: { nodes: [{ key: "build", label: "build", jobIds: [] }], edges: [] }
     },
+    "/api/runners/access": { data: { locked: "permission" } },
+    "/api/runners/annotations": { data: [] },
+    "/api/runners/artifacts": { data: [] },
     "/api/runners/run": {
         data: {
             run,
@@ -64,13 +68,18 @@ const ANSWERS: Record<string, unknown> = {
                 ],
                 edges: [{ from: "build", to: "test" }]
             },
-            locked: "permission"
+            locked: "permission",
+            latestAttempt: 1,
+            waitingFor: null,
+            fork: null,
+            deployments: [],
+            deploymentsLocked: "permission"
         }
     }
 };
 vi.mock("@/lib/poll-fetch", () => ({ readPoll: async (path: string) => ANSWERS[path] }));
 
-const { RunsTab } = await import("@/app/(app)/apps/runners/repos/[owner]/[repo]/runs-tab");
+const { RunList } = await import("@/app/(app)/apps/runners/run-list");
 const { WorkflowsTab } = await import("@/app/(app)/apps/runners/repos/[owner]/[repo]/workflows-tab");
 const { RunView } = await import("@/app/(app)/apps/runners/repos/[owner]/[repo]/runs/[runId]/run-view");
 const { RepoPolicyCard } = await import("@/app/(app)/apps/runners/repos/repos-view");
@@ -81,7 +90,7 @@ afterEach(cleanup);
 
 describe("the repository screens", () => {
     it("lists runs with their commit, pull request and a way into each", async () => {
-        show(<RunsTab repo="acme/site" />);
+        show(<RunList repo="acme/site" />);
         const link = await screen.findByRole("link", { name: "Fix the build" });
         expect(link.getAttribute("href")).toBe("/apps/runners/repos/acme/site/runs/7");
         expect(screen.getByRole("link", { name: "#12" })).toBeTruthy();
