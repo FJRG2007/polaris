@@ -20,6 +20,9 @@ export interface Seed {
     readonly userId: string;
     readonly modelKeyId: string;
     readonly cliToken: string;
+    /** The Spanish reader of the Polar tour, and their key to start sessions. */
+    readonly userIdEs?: string;
+    readonly cliTokenEs?: string;
 }
 
 export function readSeed(): Seed {

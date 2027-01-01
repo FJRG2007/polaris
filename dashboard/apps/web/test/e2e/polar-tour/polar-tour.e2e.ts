@@ -139,10 +139,10 @@ async function makeAgent(target: Page): Promise<string> {
 }
 
 /** Start a Code session. Queued or not, it opens as a tab. */
-async function startSession(prompt: string): Promise<string> {
+async function startSession(prompt: string, token = code.readSeed().cliToken): Promise<string> {
     const response = await fetch(`${code.BASE_URL}/api/v1/sessions`, {
         method: "POST",
-        headers: { authorization: `Bearer ${code.readSeed().cliToken}`, "content-type": "application/json" },
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
         body: JSON.stringify({ prompt, agent: code.AGENT })
     });
     const body = (await response.json().catch(() => null)) as { session?: { id?: string } } | null;
@@ -358,16 +358,42 @@ const VARIANTS = [
     { name: "es-ES-1440", locale: "es-ES", user: "gira", viewport: DESKTOP, theme: "dark" }
 ] as const;
 
+/** The Spanish reader's own chat, session and agent, so no Spanish stop
+ *  shoots an empty screen. */
+async function makeSpanish(target: Page): Promise<{ thread: string; session: string; agent: string }> {
+    const { userIdEs, cliTokenEs } = code.readSeed();
+    if (!userIdEs || !cliTokenEs) throw new Error("the seed has no Spanish reader: run seed.setup.ts again");
+    await target.goto("/polar?new=1");
+    const box = target.getByRole("textbox", { name: word("composer.label", "es-ES") }).last();
+    await box.waitFor({ timeout: WAIT });
+    await box.fill("TOUR-THINK ¿qué puedes hacer?");
+    await target.getByRole("button", { name: word("actions.send", "es-ES"), exact: true }).last().click();
+    await target.getByText("The tour answer is ready.").last().waitFor({ state: "visible", timeout: WAIT });
+    const row = await prisma.polarThread.findFirstOrThrow({
+        where: { userId: userIdEs },
+        orderBy: { createdAt: "desc" },
+        select: { id: true }
+    });
+    const mine = await startSession("E2E-TOOLS sesión de la gira", cliTokenEs);
+    await target.goto(`/polar?session=${mine}`);
+    await target
+        .getByRole("textbox", { name: word("code.reply", "es-ES") })
+        .first()
+        .waitFor({ timeout: 240_000 });
+    return { thread: row.id, session: mine, agent: await makeAgent(target) };
+}
+
 /** Go to a stop, open what it opens, take its picture and hold it to the checks. */
-async function visit(target: Page, stop: Stop, variant: (typeof VARIANTS)[number]): Promise<void> {
-    // The Spanish reader has no conversation or session of their own.
-    const own = variant.user === "tour";
-    const needsOwn = stop.path.includes("{");
-    const path = own
-        ? stop.path.replace("{thread}", thread).replace("{session}", session).replace("{agent}", agent)
-        : needsOwn
-          ? "/polar"
-          : stop.path;
+async function visit(
+    target: Page,
+    stop: Stop,
+    variant: (typeof VARIANTS)[number],
+    mine: { thread: string; session: string; agent: string }
+): Promise<void> {
+    const path = stop.path
+        .replace("{thread}", mine.thread)
+        .replace("{session}", mine.session)
+        .replace("{agent}", mine.agent);
     errors.length = 0;
     await target.goto(path);
     await settled(target);
@@ -381,38 +407,36 @@ async function visit(target: Page, stop: Stop, variant: (typeof VARIANTS)[number
     }
     const phone = variant.viewport.width < 500;
     const presses = (phone ? stop.phonePress : undefined) ?? [stop.press ?? []].flat();
-    if (own || !needsOwn) {
-        if (stop.folded) await unfold(target, variant.locale);
-        for (const [at, key] of presses.entries()) {
-            const name = word(key, variant.locale);
-            const control = target
-                .getByRole("button", { name })
-                .or(target.locator(`button[title="${name}"]`))
-                .filter({ visible: true })
-                .last();
-            const last = at === presses.length - 1;
-            if (!last && (await control.count()) === 0) continue;
-            // A control the phone layout keeps elsewhere is reported, not a crash.
-            const pressed = await control.click({ timeout: 10_000 }).then(
+    if (stop.folded) await unfold(target, variant.locale);
+    for (const [at, key] of presses.entries()) {
+        const name = word(key, variant.locale);
+        const control = target
+            .getByRole("button", { name })
+            .or(target.locator(`button[title="${name}"]`))
+            .filter({ visible: true })
+            .last();
+        const last = at === presses.length - 1;
+        if (!last && (await control.count()) === 0) continue;
+        // A control the phone layout keeps elsewhere is reported, not a crash.
+        const pressed = await control.click({ timeout: 10_000 }).then(
+            () => true,
+            () => false
+        );
+        expect.soft(pressed, `${label}: "${name}" can be pressed`).toBe(true);
+        await settled(target);
+    }
+    if (stop.reveal) {
+        const words = word(stop.reveal, variant.locale);
+        const shown = await target
+            .getByText(words, { exact: true })
+            .filter({ visible: true })
+            .first()
+            .scrollIntoViewIfNeeded({ timeout: 10_000 })
+            .then(
                 () => true,
                 () => false
             );
-            expect.soft(pressed, `${label}: "${name}" can be pressed`).toBe(true);
-            await settled(target);
-        }
-        if (stop.reveal) {
-            const words = word(stop.reveal, variant.locale);
-            const shown = await target
-                .getByText(words, { exact: true })
-                .filter({ visible: true })
-                .first()
-                .scrollIntoViewIfNeeded({ timeout: 10_000 })
-                .then(
-                    () => true,
-                    () => false
-                );
-            expect.soft(shown, `${label}: "${words}" is on the screen`).toBe(true);
-        }
+        expect.soft(shown, `${label}: "${words}" is on the screen`).toBe(true);
     }
     await shoot(target, stop.name, variant.name);
     const found = await checks.controls(target, phone);
@@ -432,17 +456,19 @@ async function visit(target: Page, stop: Stop, variant: (typeof VARIANTS)[number
 
 describe.each(VARIANTS)("every screen, $name", (variant) => {
     let own: { context: BrowserContext; page: Page };
+    let mine: { thread: string; session: string; agent: string };
 
     beforeAll(async () => {
         if (variant.user === "tour") await theme(variant.theme);
         own = await open(variant.locale, variant.user, variant.viewport);
-    });
+        mine = variant.user === "gira" ? await makeSpanish(own.page) : { thread, session, agent };
+    }, 360_000);
 
     afterAll(async () => {
         await own?.context.close();
     });
 
     it.each(STOPS)("$name", { timeout: 90_000 }, async (stop) => {
-        await visit(own.page, stop, variant);
+        await visit(own.page, stop, variant, mine);
     });
 });
