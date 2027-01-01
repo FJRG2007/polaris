@@ -1871,6 +1871,11 @@
         "withVideo": "Con vídeo",
         "show": "Mostrar"
     },
+    "callStageView": {
+        "show": "Ver {name}",
+        "hideStrip": "Ocultar personas",
+        "showStrip": "Mostrar personas"
+    },
     "callStage": {
         "calling": "{name} te está llamando",
         "incomingCall": "Llamada entrante",
