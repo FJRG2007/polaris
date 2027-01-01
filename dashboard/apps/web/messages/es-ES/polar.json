@@ -6321,7 +6321,7 @@
         },
         "borrow": "De la tarea de al lado",
         "sendMessage": "Enviar un mensaje",
-        "hideAutomated": "Ocultar automáticas",
+        "hideAutomated": "Sin automáticas",
         "machineFilter": "Equipo",
         "anyMachine": "Cualquiera",
         "myComputers": "Mis equipos"
