@@ -21,6 +21,7 @@ import {
     isValidElement,
     useContext,
     useState,
+    type KeyboardEvent,
     type ReactElement,
     type ReactNode
 } from "react";
@@ -182,6 +183,8 @@ export function SheetMenuItem({
     role,
     "aria-checked": checked,
     "aria-current": current,
+    "aria-expanded": expanded,
+    onKeyDown,
     children
 }: {
     onSelect?: (event: Event) => void;
@@ -190,6 +193,9 @@ export function SheetMenuItem({
     "aria-checked"?: boolean;
     /** The one of a list that is picked now, where the row is a plain option. */
     "aria-current"?: boolean;
+    /** For a row that opens further rows under itself. */
+    "aria-expanded"?: boolean;
+    onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void;
     asChild?: boolean;
     disabled?: boolean;
     title?: string;
@@ -210,6 +216,8 @@ export function SheetMenuItem({
                 // Radix names the row a menuitem; an absent role must not clear that.
                 {...(role ? { role, "aria-checked": checked } : {})}
                 {...(current ? { "aria-current": true } : {})}
+                {...(expanded === undefined ? {} : { "aria-expanded": expanded })}
+                onKeyDown={onKeyDown}
             >
                 {children}
             </DropdownMenuItem>
@@ -231,6 +239,8 @@ export function SheetMenuItem({
             title={title}
             aria-pressed={role ? checked : undefined}
             aria-current={current ? true : undefined}
+            aria-expanded={expanded}
+            onKeyDown={onKeyDown}
             className={tone}
             onClick={choose}
         >

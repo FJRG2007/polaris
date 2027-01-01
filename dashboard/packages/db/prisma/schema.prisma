@@ -21867,6 +21867,9 @@ model PolarPreference {
     favoriteModels String[] @default([])
     // The engine Polar Code sessions run on: a coding CLI's catalog id, or
     // "polaris-native". Null is Automatic (lib/polar/native/engine-choice.ts).
+    // What Polar may do with the person's computer (`lib/polar/computer-settings.ts`).
+    // Null is every default.
+    computerUse    Json?
     sessionEngine  String?
     // The colors Polar Code paints code and diffs in: one of CODE_THEMES
     // (apps/web/src/lib/polar/code-theme.ts). Null is the design system's own.

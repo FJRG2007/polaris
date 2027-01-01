@@ -288,7 +288,7 @@ export async function waitForSessions(
                     const last = row.working
                         ? null
                         : await prisma.agentSessionMessage.findFirst({
-                              where: { sessionId: row.id, role: "assistant", kind: "text" },
+                              where: { sessionId: row.id, role: "agent", kind: "text" },
                               orderBy: { createdAt: "desc" },
                               select: { body: true }
                           });
@@ -476,7 +476,7 @@ export async function askSession(
             ? await prisma.agentSessionMessage.findFirst({
                   where: {
                       sessionId: toId,
-                      role: "assistant",
+                      role: "agent",
                       kind: "text",
                       createdAt: { gte: delivered.createdAt }
                   },

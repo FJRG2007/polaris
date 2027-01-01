@@ -6,10 +6,11 @@
 
 import { z } from "zod";
 import { prisma } from "@polaris/db";
-import { apiPermission } from "@/lib/session";
+import { apiPermission } from "@/lib/api-session";
 import * as shells from "@/lib/agents/session-shells";
 import { readerWords } from "@/lib/i18n/reader-words";
-import { runInSession, wakeMachine } from "@/lib/agents/session-runtime";
+import { wakeMachine } from "@/lib/agents/machine/pause";
+import { runInSession } from "@/lib/agents/session-runtime";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

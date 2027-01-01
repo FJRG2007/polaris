@@ -10,7 +10,7 @@ import type { ReactNode } from "react";
 import { PAGE_BLEED, cn } from "@polaris/ui";
 import { usePathname } from "next/navigation";
 import { framedPage } from "@/lib/polar/framed-pages";
-import type { StoredLayout } from "@/lib/polar/workbench/store";
+import type { StoredLayout } from "@/lib/polar/workbench/layout-keeper";
 import { PolarSideFrame } from "@/components/polar/polar-side-frame";
 
 export function PolarSections({

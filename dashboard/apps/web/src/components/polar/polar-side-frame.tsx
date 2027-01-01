@@ -17,7 +17,7 @@ import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import * as bench from "@/lib/polar/workbench/layout";
 import { PolarThreads } from "@/components/polar/polar-threads";
 import { usePageNavDrawer } from "@/components/page-nav-drawer";
-import type { StoredLayout } from "@/lib/polar/workbench/store";
+import type { StoredLayout } from "@/lib/polar/workbench/layout-keeper";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { WorkbenchRail } from "@/components/polar/workbench/chrome";
 import type { OpenFromList } from "@/components/polar/workbench/side";
