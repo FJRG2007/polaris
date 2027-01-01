@@ -80,6 +80,15 @@ const THEME = view.EditorView.theme({
         color: color("muted-foreground"),
         border: "none"
     },
+    ".cm-blame .cm-gutterElement": {
+        width: "18ch",
+        overflow: "hidden",
+        whiteSpace: "nowrap",
+        textOverflow: "ellipsis",
+        padding: "0 8px",
+        cursor: "pointer",
+        opacity: "0.7"
+    },
     ".cm-lineNumbers .cm-gutterElement": { minWidth: "44px", padding: "0 8px 0 12px" },
     ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "hsl(var(--foreground) / 0.04)" },
     ".cm-activeLineGutter": { color: color("foreground") },
@@ -164,7 +173,43 @@ export interface CodeEditorProps {
     chunk?: { readonly step: 1 | -1; readonly turn: number } | null;
     /** The words the find panel uses, in the reader's language. */
     phrases?: Record<string, string>;
+    /** A note before each line, in line order; null for none. */
+    blame?: readonly string[] | null;
+    /** The note of a line was pressed. */
+    onBlame?: (line: number) => void;
     className?: string;
+}
+
+class Note extends view.GutterMarker {
+    constructor(readonly text: string) {
+        super();
+    }
+    override eq(other: Note): boolean {
+        return other.text === this.text;
+    }
+    override toDOM(): Node {
+        return document.createTextNode(this.text);
+    }
+}
+
+function noted(
+    notes: readonly string[] | null | undefined,
+    pressed: (line: number) => void
+): Extension {
+    if (!notes) return [];
+    return view.gutter({
+        class: "cm-blame",
+        lineMarker: (made, line) => {
+            const text = notes[made.state.doc.lineAt(line.from).number - 1];
+            return text ? new Note(text) : null;
+        },
+        domEventHandlers: {
+            click: (made, line) => {
+                pressed(made.state.doc.lineAt(line.from).number);
+                return true;
+            }
+        }
+    });
 }
 
 /** The text with what changed since `original` marked in it. */
@@ -197,6 +242,7 @@ export default function CodeEditor(props: CodeEditorProps) {
         goTo,
         chunk,
         phrases,
+        blame,
         className
     } = props;
     const host = useRef<HTMLDivElement>(null);
@@ -208,7 +254,8 @@ export default function CodeEditor(props: CodeEditorProps) {
         language: new Compartment(),
         readOnly: new Compartment(),
         wrap: new Compartment(),
-        compare: new Compartment()
+        compare: new Compartment(),
+        blame: new Compartment()
     });
     const locked = (on: boolean): Extension => [
         EditorState.readOnly.of(on),
@@ -217,7 +264,13 @@ export default function CodeEditor(props: CodeEditorProps) {
 
     useLayoutEffect(() => {
         if (!host.current) return;
-        const { language: grammar, readOnly: lock, wrap: wrapping, compare } = parts.current;
+        const {
+            language: grammar,
+            readOnly: lock,
+            wrap: wrapping,
+            compare,
+            blame: notes
+        } = parts.current;
         const extensions: Extension[] = [
             view.keymap.of([
                 {
@@ -238,6 +291,7 @@ export default function CodeEditor(props: CodeEditorProps) {
                 commands.indentWithTab,
                 ...commands.defaultKeymap
             ]),
+            notes.of(noted(latest.current.blame, (line) => latest.current.onBlame?.(line))),
             view.lineNumbers(),
             language.foldGutter(),
             view.highlightActiveLine(),
@@ -335,6 +389,14 @@ export default function CodeEditor(props: CodeEditorProps) {
             effects: parts.current.wrap.reconfigure(wrap ? view.EditorView.lineWrapping : [])
         });
     }, [wrap]);
+
+    useEffect(() => {
+        editor.current?.dispatch({
+            effects: parts.current.blame.reconfigure(
+                noted(blame, (line) => latest.current.onBlame?.(line))
+            )
+        });
+    }, [blame]);
 
     useEffect(() => {
         editor.current?.dispatch({

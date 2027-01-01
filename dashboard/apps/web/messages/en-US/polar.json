@@ -6071,6 +6071,10 @@
             "failed": "Couldn't open this file here",
             "notNotebook": "This file isn't a notebook Polaris can read.",
             "cellsLeft": "{count, plural, one {# more cell} other {# more cells}} not shown"
+        },
+        "blame": {
+            "show": "Who wrote each line",
+            "now": "Not committed yet"
         }
     },
     "planUsage": {

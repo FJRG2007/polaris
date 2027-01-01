@@ -104,6 +104,9 @@ const STEPS: Record<string, (request: Request) => Promise<Response>> = {
         { name: z.string().trim().min(1).max(255), create: z.boolean() },
         checkout.switchSessionBranch
     ),
+    blame: step({ path }, (session, input) => checkout.sessionBlame(session, input.path), {
+        read: true
+    }),
     history: step(
         { skip: z.number().int().min(0).max(1_000_000) },
         (session, input) => checkout.sessionHistory(session, input.skip),

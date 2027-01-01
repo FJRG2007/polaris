@@ -6071,6 +6071,10 @@
             "failed": "No se pudo abrir este archivo",
             "notNotebook": "Este archivo no es un cuaderno legible.",
             "cellsLeft": "{count, plural, one {# celda más} other {# celdas más}} sin mostrar"
+        },
+        "blame": {
+            "show": "Quién escribió cada línea",
+            "now": "Aún sin commit"
         }
     },
     "planUsage": {
