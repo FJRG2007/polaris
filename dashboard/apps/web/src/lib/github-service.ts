@@ -1948,7 +1948,10 @@ export async function listRepoTags(
                 cache: "no-store"
             });
             if (!res.ok) return null;
-            const data = (await res.json()) as Array<{ name?: unknown; commit?: { sha?: unknown } }>;
+            const data = (await res.json()) as Array<{
+                name?: unknown;
+                commit?: { sha?: unknown };
+            }>;
             if (!Array.isArray(data)) return null;
             for (const tag of data) {
                 if (typeof tag.name === "string" && typeof tag.commit?.sha === "string")
@@ -2324,6 +2327,37 @@ export async function mergePullRequest(
     }
 }
 
+/** Whether GitHub took a branch update; "later" is worth asking again. */
+export type BranchUpdate = "updated" | "refused" | "later";
+
+/** Bring a pull request's branch up to date with its base, only while its head
+ *  is still `sha`. PUT /repos/{o}/{r}/pulls/{n}/update-branch
+ *  (docs.github.com/en/rest/pulls/pulls#update-a-pull-request-branch). */
+export async function updatePullRequestBranch(
+    owner: string,
+    repo: string,
+    number: number,
+    sha: string,
+    token: string
+): Promise<BranchUpdate> {
+    try {
+        const res = await fetch(`${repoPath(owner, repo)}/pulls/${number}/update-branch`, {
+            method: "PUT",
+            headers: { ...apiHeaders(token), "Content-Type": "application/json" },
+            body: JSON.stringify({ expected_head_sha: sha }),
+            cache: "no-store"
+        });
+        if (res.ok) return "updated";
+        const limited =
+            res.headers.has("retry-after") || res.headers.get("x-ratelimit-remaining") === "0";
+        if (limited || res.status === 429 || res.status >= 500) return "later";
+        // A head that moved since it was read is decided on again, not refused.
+        return /head sha|head ref/i.test(await res.text()) ? "later" : "refused";
+    } catch {
+        return "later";
+    }
+}
+
 // --- Deployments -----------------------------------------------------------
 //
 // The deployment box GitHub renders on a commit and on a pull request, with a
@@ -2532,7 +2566,7 @@ export async function publishCheck(input: {
     name: string;
     status: "queued" | "in_progress" | "completed";
     /** Only on a completed one, and required there. */
-    conclusion?: "success" | "failure" | "cancelled";
+    conclusion?: "success" | "neutral" | "failure" | "cancelled";
     /** The sentence beside the name, which is the whole of what most people
      *  read: "Deployment has completed". */
     summary: string;
@@ -2546,6 +2580,8 @@ export async function publishCheck(input: {
     /** Update the one already on the commit, and write nothing when there is
      *  none - for closing a row an earlier state opened. */
     onlyExisting?: boolean;
+    /** Open a new one instead of writing over one already completed. */
+    freshWhenDone?: boolean;
 }): Promise<AnnounceResult> {
     try {
         const base = `${API}/repos/${input.owner}/${input.repo}/check-runs`;
@@ -2560,7 +2596,10 @@ export async function publishCheck(input: {
                   }
                 : { started_at: new Date().toISOString() }),
             ...(input.detailsUrl ? { details_url: input.detailsUrl } : {}),
-            output: { title: input.title ?? shortDescription(input.summary), summary: input.summary }
+            output: {
+                title: input.title ?? shortDescription(input.summary),
+                summary: input.summary
+            }
         };
 
         // The one already on this commit, if there is one.
@@ -2568,10 +2607,13 @@ export async function publishCheck(input: {
             `${API}/repos/${input.owner}/${input.repo}/commits/${encodeURIComponent(input.sha)}/check-runs?check_name=${encodeURIComponent(input.name)}&per_page=1`,
             { headers: apiHeaders(input.token), cache: "no-store" }
         ).catch(() => null);
-        const existing =
+        const listed =
             found?.ok === true
-                ? ((await found.json()) as { check_runs?: { id?: number }[] }).check_runs?.[0]?.id
+                ? ((await found.json()) as { check_runs?: { id?: number; status?: string }[] })
+                      .check_runs?.[0]
                 : undefined;
+        const existing =
+            input.freshWhenDone && listed?.status === "completed" ? undefined : listed?.id;
         if (input.onlyExisting && !existing) return { id: null, status: 204 };
 
         const res = await fetch(existing ? `${base}/${existing}` : base, {

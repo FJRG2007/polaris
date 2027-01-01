@@ -66,6 +66,18 @@ export const CLAUDE_HOOK_EVENTS = [
     { event: "SessionEnd", matcher: null }
 ] as const;
 
+/** Prints the status line command set in the checkout or by the person, the way
+ *  Claude Code ranks them: local, the repository's, the person's own. */
+const OWN_STATUS_LINE = [
+    'const fs=require("fs"),home=process.env.CLAUDE_CONFIG_DIR||(process.env.HOME||"")+"/.claude";',
+    'for(const file of [".claude/settings.local.json",".claude/settings.json",home+"/settings.json"]){',
+    'try{const line=JSON.parse(fs.readFileSync(file,"utf8")).statusLine;',
+    'if(line&&line.type==="command"&&typeof line.command==="string"){process.stdout.write(line.command);break}}catch{}}'
+].join("");
+
+/** The status line's payload, named for the ingest. */
+export const STATUS_LINE_EVENT = "StatusLine";
+
 /** How long a hook is given before the agent stops waiting for it. Deliberately
  *  short: this is on the agent's own hot path, and a Polaris that is slow to
  *  answer must show up as missing events rather than as a slow agent. */
@@ -93,7 +105,8 @@ export function claudeHookSettings(
         memoryDir = "",
         permissions = null,
         workflowSize = null,
-        userHooks = []
+        userHooks = [],
+        reportLimits = false
     }: {
         headless?: boolean;
         memoryDir?: string;
@@ -105,6 +118,8 @@ export function claudeHookSettings(
          *  account first: Claude Code merges hooks across settings files, so
          *  they run beside Polaris's own and the repository's. */
         userHooks?: readonly HooksConfig[];
+        /** Report the plan's usage through Claude Code's status line. */
+        reportLimits?: boolean;
     } = {}
 ): Record<string, unknown> {
     const hooks: Record<string, unknown[]> = {};
@@ -145,6 +160,17 @@ export function claudeHookSettings(
         // container can already reach, so it asks nothing either.
         permissions: { allow: [`mcp__${TOOLS_SERVER_NAME}`, `mcp__${BROWSER_SERVER_NAME}`] },
         skipDangerousModePermissionPrompt: true,
+        // The one place Claude Code states how much of the plan is used
+        // (https://code.claude.com/docs/en/statusline). The script then
+        // shows the line the person or the repository set, if any.
+        ...(reportLimits
+            ? {
+                  statusLine: {
+                      type: "command",
+                      command: `POLARIS_HOOK_EVENT=${STATUS_LINE_EVENT} sh ${shellQuote(scriptPath)}`
+                  }
+              }
+            : {}),
         ...(memoryDir ? { autoMemoryDirectory: memoryDir } : {}),
         // Claude Code's own key and values
         // (https://code.claude.com/docs/en/workflows#set-a-size-guideline);
@@ -153,7 +179,8 @@ export function claudeHookSettings(
         ...(workflowSize && (WORKFLOW_SIZE_GUIDELINES as readonly string[]).includes(workflowSize)
             ? { workflowSizeGuideline: workflowSize }
             : {}),
-        ...(permissions && permissions.allow.length + permissions.ask.length + permissions.deny.length > 0
+        ...(permissions &&
+        permissions.allow.length + permissions.ask.length + permissions.deny.length > 0
             ? { permissions }
             : {})
     };
@@ -248,11 +275,11 @@ export function hookScript(
         'case "$event" in *[!A-Za-z]*) event="" ;; esac',
         'if [ -n "$event" ]; then',
         '  payload="${payload%"${payload##*[![:space:]]}"}"',
-        "  inner=\"${payload#\\{}\"",
-        "  inner=\"${inner%\\}}\"",
-        "  case \"$inner\" in",
-        "    *[![:space:]]*) payload=\"{$inner,\\\"hook_event_name\\\":\\\"$event\\\"}\" ;;",
-        "    *) payload=\"{\\\"hook_event_name\\\":\\\"$event\\\"}\" ;;",
+        '  inner="${payload#\\{}"',
+        '  inner="${inner%\\}}"',
+        '  case "$inner" in',
+        '    *[![:space:]]*) payload="{$inner,\\"hook_event_name\\":\\"$event\\"}" ;;',
+        '    *) payload="{\\"hook_event_name\\":\\"$event\\"}" ;;',
         "  esac",
         "fi",
         // The agent's own id for the conversation, kept beside this script, so a
@@ -314,7 +341,14 @@ export function hookScript(
                   "fi"
               ]
             : []),
-        'if [ -n "$answer" ]; then printf %s "$answer"; else printf "{}"; fi',
+        // A status line shows what its command prints. Polaris's took the place of
+        // the one the person or the repository set, so that one is run and shown;
+        // with none set, nothing is.
+        'if [ "$event" = "StatusLine" ] && command -v node >/dev/null 2>&1; then',
+        `    line=$(node -e ${shellQuote(OWN_STATUS_LINE)} 2>/dev/null || true)`,
+        '    if [ -n "$line" ]; then printf %s "$payload" | sh -c "$line"; fi',
+        "fi",
+        'if [ -n "$answer" ]; then printf %s "$answer"; elif [ "$event" != "StatusLine" ]; then printf "{}"; fi',
         "exit 0",
         ""
     ].join("\n");
@@ -579,7 +613,12 @@ export function normalizeHookEvent(payload: unknown): NormalizedHookEvent | null
         return { kind, detail: clip(said || "The turn stopped on an error"), subject: "" };
     }
 
-    if (kind === "tool.start" || kind === "tool.end" || kind === "tool.failed" || kind === "permission") {
+    if (
+        kind === "tool.start" ||
+        kind === "tool.end" ||
+        kind === "tool.failed" ||
+        kind === "permission"
+    ) {
         const detail = toolDetail(tool, input);
         return { kind, detail: detail ? `${tool}: ${detail}` : tool, subject: tool };
     }

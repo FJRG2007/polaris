@@ -1326,18 +1326,13 @@
         "placeholderCreate": "When a website goes down, send me a notice",
         "placeholderNodes": "Then post the result in the team channel",
         "hint": "Polar builds a draft in the panel. You approve each change.",
-        "send": "Ask Polar",
+        "send": "Send",
         "cancel": "Cancel",
         "shelfPersonal": "my personal space",
         "shelfOrg": "the organization {name}",
         "draftCreate": "Create an automation in {shelf}, as a draft: {words}",
         "draftNodes": "Add steps: {words}",
-        "draftNodesAt": "Add steps here: {words}",
-        "menu": "Ask Polar about this automation",
-        "improve": "Improve it",
-        "fix": "Fix what went wrong",
-        "draftImprove": "Improve this automation",
-        "draftFix": "Find and fix what is wrong"
+        "draftNodesAt": "Add steps here: {words}"
     },
     "webhook": {
         "methods": "Methods",

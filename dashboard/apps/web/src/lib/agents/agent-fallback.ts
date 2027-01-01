@@ -23,6 +23,7 @@
 
 import { prisma } from "@polaris/db";
 import { providersFor } from "@/lib/agents/model-keys";
+import { parseReport } from "@/lib/agents/run-report";
 import { dispatchRun } from "@/lib/agents/agent-dispatch";
 import { providerForModel } from "@/lib/agents/agent-providers";
 import { resolveRepoModel } from "@/lib/agents/repo-model-resolve";
@@ -92,6 +93,7 @@ async function fallBack(runId: string): Promise<FallbackOutcome> {
             createdAt: true,
             parentRunId: true,
             prompt: true,
+            report: true,
             title: true,
             instructions: true,
             repo: {
@@ -110,6 +112,8 @@ async function fallBack(runId: string): Promise<FallbackOutcome> {
     });
     if (!run || run.state !== "failed" || !run.repo?.enabled) return {};
     if (!failureIsWorthRetrying(run.failureKind)) return {};
+    // Its review is on the pull request already: again would post it twice.
+    if (parseReport(run.report).review) return {};
 
     const { left, next } = await nextFallback(run.repo, run.attempt);
     if (!left) return { exhausted: true };

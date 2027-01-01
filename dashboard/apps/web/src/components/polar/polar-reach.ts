@@ -14,11 +14,18 @@
  */
 
 import { createContext, useContext } from "react";
+import type { PageContext } from "@/lib/polar/shared";
+
+/** What a request is about: the record on screen, and what is chosen in it. */
+export type PolarAbout = Pick<PageContext, "record" | "selection">;
 
 export interface PolarReach {
     readonly allowed: boolean;
     /** Quotes `text`, types `draft` under it, opens the panel; with `send`, sends it. */
     readonly ask: (text: string, draft?: string, send?: boolean) => void;
+    /** Types `draft` about `about`, which goes with that message whatever the
+     *  page says of itself by then and whether or not pages are shared. */
+    readonly askAbout: (about: PolarAbout, draft: string, send?: boolean) => void;
 }
 
 export const PolarReachContext = createContext<PolarReach | null>(null);

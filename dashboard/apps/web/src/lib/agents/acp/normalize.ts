@@ -20,6 +20,7 @@ import {
     type HistoryRow,
     type HistoryRole
 } from "../transcript-decoders";
+import { ThoughtDraft } from "../draft-frames";
 
 const MAX_SUBJECT_CHARS = 200;
 const MAX_ID_CHARS = 128;
@@ -33,7 +34,10 @@ function blockText(block: acp.ContentBlock | undefined): string {
 }
 
 /** A tool's result as text: its text content, else its raw output summarized. */
-function toolResultText(update: { content?: acp.ToolCallContent[] | null; rawOutput?: unknown }): string {
+function toolResultText(update: {
+    content?: acp.ToolCallContent[] | null;
+    rawOutput?: unknown;
+}): string {
     const parts: string[] = [];
     for (const item of update.content ?? []) {
         if (item.type === "content") parts.push(blockText(item.content));
@@ -63,6 +67,7 @@ interface Pending {
 export class AcpNormalizer {
     private pending: Pending | null = null;
     private segment = 0;
+    private readonly thought = new ThoughtDraft();
     private readonly calls = new Map<
         string,
         { title: string; body: string; announced: boolean; done: boolean }
@@ -79,24 +84,35 @@ export class AcpNormalizer {
         switch (update.sessionUpdate) {
             case "agent_message_chunk":
             case "user_message_chunk": {
-                const role: HistoryRole = update.sessionUpdate === "agent_message_chunk" ? "agent" : "user";
+                const role: HistoryRole =
+                    update.sessionUpdate === "agent_message_chunk" ? "agent" : "user";
                 const id = update.messageId ? clip(update.messageId, MAX_ID_CHARS) : null;
                 if (this.pending && (this.pending.role !== role || (id && this.pending.id !== id)))
                     rows.push(...this.flush());
                 if (!this.pending) {
                     this.segment += 1;
-                    this.pending = { role, id: id ?? `${this.sessionId}:${this.segment}`, text: "" };
+                    this.pending = {
+                        role,
+                        id: id ?? `${this.sessionId}:${this.segment}`,
+                        text: ""
+                    };
                 }
-                if (this.pending.text.length < MAX_TEXT_CHARS) this.pending.text += blockText(update.content);
+                this.thought.clear();
+                if (this.pending.text.length < MAX_TEXT_CHARS)
+                    this.pending.text += blockText(update.content);
                 return rows;
             }
             case "agent_thought_chunk":
+                // A message being written stays on screen until it is whole.
+                if (!this.pending) this.thought.add(blockText(update.content));
                 return rows;
             case "tool_call": {
+                this.thought.clear();
                 rows.push(...this.flush());
                 const ref = clip(update.toolCallId, MAX_ID_CHARS);
                 const known = this.calls.get(ref);
-                if (!known || !known.announced) rows.push(this.announce(ref, update.title, update.rawInput, known));
+                if (!known || !known.announced)
+                    rows.push(this.announce(ref, update.title, update.rawInput, known));
                 else rows.push(...this.revise(ref, known, update.title, update.rawInput));
                 if (update.status === "completed" || update.status === "failed")
                     rows.push(...this.resultRow(ref, update));
@@ -106,11 +122,13 @@ export class AcpNormalizer {
                 rows.push(...this.flush());
                 const ref = clip(update.toolCallId, MAX_ID_CHARS);
                 const known = this.calls.get(ref);
-                if (!known?.announced && update.title) rows.push(this.announce(ref, update.title, update.rawInput, known));
+                if (!known?.announced && update.title)
+                    rows.push(this.announce(ref, update.title, update.rawInput, known));
                 // An agent announces a call before it knows it ("Terminal") and
                 // names it in an update ("`npm test`" with its command): the
                 // row takes the update, so the step shows what really ran.
-                else if (known?.announced) rows.push(...this.revise(ref, known, update.title, update.rawInput));
+                else if (known?.announced)
+                    rows.push(...this.revise(ref, known, update.title, update.rawInput));
                 if (update.status === "completed" || update.status === "failed")
                     rows.push(...this.resultRow(ref, update));
                 return rows;
@@ -121,11 +139,13 @@ export class AcpNormalizer {
     }
 
     /** The agent's message being gathered, as far as it has come, under the id
-     *  its row will have; null while there is none or it is only whitespace.
+     *  its row will have; what it is thinking when it writes none; null while
+     *  there is neither or it is only whitespace.
      *  Never stored: the session page draws it until the row lands. */
     draft(): { id: string; text: string } | null {
         const pending = this.pending;
-        if (!pending || pending.role !== "agent") return null;
+        if (!pending) return this.thought.draft();
+        if (pending.role !== "agent") return null;
         const text = pending.text.trimStart();
         return text ? { id: `${pending.id}:0`, text } : null;
     }
@@ -133,6 +153,7 @@ export class AcpNormalizer {
     /** The end of a turn: the message being gathered is whole, and a canceled
      *  turn reads as one the person interrupted. */
     finish(stopReason?: acp.StopReason): HistoryRow[] {
+        this.thought.clear();
         const rows = this.flush();
         if (stopReason === "cancelled") {
             this.segment += 1;
@@ -175,7 +196,12 @@ export class AcpNormalizer {
         known: { done: boolean } | undefined
     ): HistoryRow {
         const row = this.callRow(ref, title, rawInput);
-        this.calls.set(ref, { title: row.subject, body: row.body, announced: true, done: known?.done ?? false });
+        this.calls.set(ref, {
+            title: row.subject,
+            body: row.body,
+            announced: true,
+            done: known?.done ?? false
+        });
         return row;
     }
 
@@ -187,7 +213,8 @@ export class AcpNormalizer {
         rawInput: unknown
     ): HistoryRow[] {
         const subject = title?.trim() ? clip(title.trim(), MAX_SUBJECT_CHARS) : known.title;
-        const body = rawInput !== undefined && rawInput !== null ? toolInputSummary(rawInput) : known.body;
+        const body =
+            rawInput !== undefined && rawInput !== null ? toolInputSummary(rawInput) : known.body;
         // Never trade what is known for nothing.
         const nextBody = body || known.body;
         if (subject === known.title && nextBody === known.body) return [];
@@ -215,7 +242,11 @@ export class AcpNormalizer {
 
     private resultRow(
         ref: string,
-        update: { status?: acp.ToolCallStatus | null; content?: acp.ToolCallContent[] | null; rawOutput?: unknown }
+        update: {
+            status?: acp.ToolCallStatus | null;
+            content?: acp.ToolCallContent[] | null;
+            rawOutput?: unknown;
+        }
     ): HistoryRow[] {
         const known = this.calls.get(ref);
         if (known?.done) return [];

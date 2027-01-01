@@ -158,6 +158,7 @@
         "limitStopped": "Un límite de uso detuvo esta ejecución.",
         "pausedStopped": "Las ejecuciones automáticas están pausadas.",
         "cancelled": "Cancelada desde Polaris.",
+        "superseded": "Sustituida por la revisión de un commit más reciente.",
         "stoppedReporting": "La ejecución dejó de informar y se cerró. Sus registros, si los hay, están en el trabajo con el que se ejecutó.",
         "workflowWrite": "No se pudo escribir el archivo de workflow",
         "workflowUnregistered": "GitHub aún no ha registrado el archivo de workflow. Se acaba de escribir, así que vuelve a intentarlo en un momento.",
@@ -449,7 +450,8 @@
             },
             "draftTitle": "Cambios de una sesión de agente",
             "draftAsked": "Lo que se le pidió al agente:",
-            "draftFrom": "Abierta desde la sesión de agente en Polaris: {url}"
+            "draftFrom": "Abierta desde la sesión de agente en Polaris: {url}",
+            "draftUnfinished": "El agente paró antes de terminar."
         },
         "history": {
             "loadOlder": "Cargar mensajes anteriores",
@@ -1162,6 +1164,7 @@
             "applyLabels": "Poner etiquetas",
             "suggestReviewers": "Sugerir revisores",
             "scanners": "Escáneres",
+            "verifyFindings": "Verificar hallazgos",
             "webSearch": "Buscar en la web"
         },
         "tone": "Tono",

@@ -3,6 +3,8 @@
  * line under a chat answer:
  *
  * - `X-Routed-Via: provider/model` - who answered.
+ * - `X-Context-Window: N` - the tokens that model takes, when known, so an
+ *   agent on this API summarizes in time whichever model answers it.
  * - `X-Fallback-Attempts: N` - how many steps were refused before it.
  * - `X-Fallback-Trail` - those steps, at most ten, as
  *   `provider/model key=<key>=<kind>` joined by `; `. A key is its name for
@@ -30,6 +32,8 @@ export interface TrailStep {
     latencyMs?: number | null;
 }
 
+export const WINDOW_HEADER = "x-context-window";
+
 /** Most hops the trail lists. */
 export const TRAIL_MOST = 10;
 /** Longest piece of text one hop shows. */
@@ -56,7 +60,10 @@ export function trailKey(step: Pick<TrailStep, "keyId" | "keyName" | "keySource"
 export function fallbackTrail(steps: readonly TrailStep[]): string {
     return steps
         .slice(0, TRAIL_MOST)
-        .map((step) => `${headerSafe(step.provider)}/${headerSafe(step.model)} key=${trailKey(step)}=${step.kind}`)
+        .map(
+            (step) =>
+                `${headerSafe(step.provider)}/${headerSafe(step.model)} key=${trailKey(step)}=${step.kind}`
+        )
         .join("; ");
 }
 
@@ -67,7 +74,9 @@ export function fallbackDetail(steps: readonly TrailStep[]): string {
         .map(
             (step, index) =>
                 `${index + 1}:${headerSafe(step.provider)}/${headerSafe(step.model)}:${step.kind}:${
-                    step.latencyMs === null || step.latencyMs === undefined ? "-" : `${Math.round(step.latencyMs)}ms`
+                    step.latencyMs === null || step.latencyMs === undefined
+                        ? "-"
+                        : `${Math.round(step.latencyMs)}ms`
                 }`
         )
         .join("; ");
@@ -75,7 +84,7 @@ export function fallbackDetail(steps: readonly TrailStep[]): string {
 
 /** Every routing header for a call answered by `via` after `refused`. Pure. */
 export function routingHeaders(
-    via: { provider: string; model: string } | null,
+    via: { provider: string; model: string; window?: number | null } | null,
     refused: readonly TrailStep[],
     detail = false
 ): Record<string, string> {
@@ -83,6 +92,7 @@ export function routingHeaders(
         "x-fallback-attempts": String(refused.length)
     };
     if (via) headers["x-routed-via"] = `${headerSafe(via.provider)}/${headerSafe(via.model, 200)}`;
+    if (via?.window) headers[WINDOW_HEADER] = String(via.window);
     if (refused.length > 0) {
         headers["x-fallback-trail"] = fallbackTrail(refused);
         if (detail) headers["x-fallback-detail"] = fallbackDetail(refused);

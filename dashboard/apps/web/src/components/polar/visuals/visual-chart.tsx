@@ -27,7 +27,7 @@ function format(numberLocale: string, value: number | null, unit?: string): stri
 
 /** The times of a line over dates, or null when it is not one the time chart draws. */
 function timesOf(view: ChartView): number[] | null {
-    if (view.type !== "line" || view.categories.length < 2) return null;
+    if ((view.type !== "line" && view.type !== "area") || view.categories.length < 2) return null;
     if (view.series.some((line) => line.values.some((value) => value !== null && value < 0)))
         return null;
     const times = view.categories.map((category) =>
@@ -88,6 +88,10 @@ function ChartValues({ view, label }: { view: ChartView; label: string }) {
 function ChartPicture({ view, label }: { view: ChartView; label: string }) {
     const numberLocale = useDisplayFormat().numberLocale;
     const times = useMemo(() => timesOf(view), [view]);
+    if (view.type === "pie")
+        return (
+            <Pie labels={view.categories} values={view.series[0]?.values ?? []} unit={view.unit} />
+        );
     if (times) {
         return (
             <MultiSeriesChart
@@ -116,9 +120,15 @@ function ChartPicture({ view, label }: { view: ChartView; label: string }) {
 function CategoryChart({ view, label }: { view: ChartView; label: string }) {
     const numberLocale = useDisplayFormat().numberLocale;
     const [hover, setHover] = useState<number | null>(null);
-    const values = view.series.flatMap((line) =>
-        line.values.filter((value): value is number => value !== null)
-    );
+    const stacked = view.type === "stacked";
+    const drawn = view.type === "line" || view.type === "area";
+    const values = stacked
+        ? view.categories.map((_, index) =>
+              view.series.reduce((sum, line) => sum + (line.values[index] ?? 0), 0)
+          )
+        : view.series.flatMap((line) =>
+              line.values.filter((value): value is number => value !== null)
+          );
     const top = Math.max(0, ...values);
     const bottom = Math.min(0, ...values);
     const span = top - bottom || 1;
@@ -166,7 +176,11 @@ function CategoryChart({ view, label }: { view: ChartView; label: string }) {
                     aria-hidden
                 >
                     <span>{format(numberLocale, top, undefined)}</span>
-                    {bottom < 0 ? <span>{format(numberLocale, bottom, undefined)}</span> : <span>0</span>}
+                    {bottom < 0 ? (
+                        <span>{format(numberLocale, bottom, undefined)}</span>
+                    ) : (
+                        <span>0</span>
+                    )}
                 </div>
                 <div className="relative min-w-0 flex-1" style={{ height: HEIGHT }}>
                     <div
@@ -174,13 +188,23 @@ function CategoryChart({ view, label }: { view: ChartView; label: string }) {
                         style={{ top: `${zero * 100}%` }}
                         aria-hidden
                     />
-                    {view.type === "line" ? (
+                    {drawn ? (
                         <svg
                             className="absolute inset-0 size-full overflow-visible"
                             viewBox={`0 0 ${count} 100`}
                             preserveAspectRatio="none"
                             aria-hidden
                         >
+                            {view.type === "area"
+                                ? view.series.map((line, index) => (
+                                      <path
+                                          key={`area-${index}`}
+                                          d={areaPath(line.values, at)}
+                                          fill={SERIES_COLORS[index % SERIES_COLORS.length]}
+                                          opacity={0.15}
+                                      />
+                                  ))
+                                : null}
                             {view.series.map((line, index) => (
                                 <path
                                     key={index}
@@ -199,7 +223,7 @@ function CategoryChart({ view, label }: { view: ChartView; label: string }) {
                             <div
                                 key={index}
                                 className={cn(
-                                    "relative flex h-full min-w-0 flex-1 justify-center gap-px px-[8%]",
+                                    "relative flex h-full min-w-0 flex-1 justify-center",
                                     hover === index && "bg-muted/60"
                                 )}
                                 onPointerEnter={() => setHover(index)}
@@ -208,36 +232,60 @@ function CategoryChart({ view, label }: { view: ChartView; label: string }) {
                                 }
                                 title={category}
                             >
-                                {view.type === "bar"
-                                    ? view.series.map((line, series) => {
-                                          const value = line.values[index];
-                                          if (value === null || value === undefined) {
+                                <span className="flex h-full w-4/5 min-w-0 max-w-24 gap-px">
+                                    {stacked ? (
+                                        <span className="flex min-w-0 flex-1 flex-col-reverse gap-px">
+                                            {view.series.map((line, series) =>
+                                                line.values[index] ? (
+                                                    <span
+                                                        key={series}
+                                                        className="w-full shrink-0 rounded-sm"
+                                                        style={{
+                                                            height: `calc(${(line.values[index]! / span) * 100}% - 1px)`,
+                                                            background:
+                                                                SERIES_COLORS[
+                                                                    series % SERIES_COLORS.length
+                                                                ]
+                                                        }}
+                                                    />
+                                                ) : null
+                                            )}
+                                        </span>
+                                    ) : null}
+                                    {view.type === "bar"
+                                        ? view.series.map((line, series) => {
+                                              const value = line.values[index];
+                                              if (value === null || value === undefined) {
+                                                  return (
+                                                      <span
+                                                          key={series}
+                                                          className="min-w-0 flex-1"
+                                                      />
+                                                  );
+                                              }
+                                              const from = Math.min(at(value), zero);
+                                              const to = Math.max(at(value), zero);
                                               return (
-                                                  <span key={series} className="min-w-0 flex-1" />
-                                              );
-                                          }
-                                          const from = Math.min(at(value), zero);
-                                          const to = Math.max(at(value), zero);
-                                          return (
-                                              <span
-                                                  key={series}
-                                                  className="relative min-w-0 flex-1"
-                                              >
                                                   <span
-                                                      className="absolute inset-x-0 rounded-sm"
-                                                      style={{
-                                                          top: `${from * 100}%`,
-                                                          height: `max(1px, ${(to - from) * 100}%)`,
-                                                          background:
-                                                              SERIES_COLORS[
-                                                                  series % SERIES_COLORS.length
-                                                              ]
-                                                      }}
-                                                  />
-                                              </span>
-                                          );
-                                      })
-                                    : null}
+                                                      key={series}
+                                                      className="relative min-w-0 flex-1"
+                                                  >
+                                                      <span
+                                                          className="absolute inset-x-0 rounded-sm"
+                                                          style={{
+                                                              top: `${from * 100}%`,
+                                                              height: `max(1px, ${(to - from) * 100}%)`,
+                                                              background:
+                                                                  SERIES_COLORS[
+                                                                      series % SERIES_COLORS.length
+                                                                  ]
+                                                          }}
+                                                      />
+                                                  </span>
+                                              );
+                                          })
+                                        : null}
+                                </span>
                             </div>
                         ))}
                     </div>
@@ -262,6 +310,78 @@ function CategoryChart({ view, label }: { view: ChartView; label: string }) {
     );
 }
 
+/** A share of a whole: a ring with a legend beside it. */
+export function Pie({
+    labels,
+    values,
+    unit
+}: {
+    labels: readonly string[];
+    values: readonly (number | null)[];
+    unit?: string;
+}) {
+    const { numberLocale } = useDisplayFormat();
+    const shares = labels.map((label, index) => ({
+        label,
+        value: Math.max(0, values[index] ?? 0)
+    }));
+    const total = shares.reduce((sum, share) => sum + share.value, 0);
+    const radius = 15.915;
+    let offset = 0;
+    return (
+        <div className="flex min-w-0 flex-wrap items-center gap-4">
+            <svg
+                viewBox="0 0 42 42"
+                className="size-32 shrink-0 -rotate-90"
+                role="img"
+                aria-label={labels.join(", ")}
+            >
+                {total > 0
+                    ? shares.map((share, index) => {
+                          const length = (share.value / total) * 100;
+                          const ring = (
+                              <circle
+                                  key={index}
+                                  cx="21"
+                                  cy="21"
+                                  r={radius}
+                                  fill="none"
+                                  strokeWidth="6"
+                                  stroke={SERIES_COLORS[index % SERIES_COLORS.length]}
+                                  strokeDasharray={`${length} ${100 - length}`}
+                                  strokeDashoffset={-offset}
+                              />
+                          );
+                          offset += length;
+                          return ring;
+                      })
+                    : null}
+            </svg>
+            <ul className="flex min-w-0 flex-1 basis-40 flex-col gap-1 text-sm">
+                {shares.map((share, index) => (
+                    <li key={index} className="flex min-w-0 items-center gap-2">
+                        <span
+                            className="size-2.5 shrink-0 rounded-full"
+                            style={{ background: SERIES_COLORS[index % SERIES_COLORS.length] }}
+                            aria-hidden
+                        />
+                        <span
+                            className={cn("min-w-0 flex-1 truncate text-foreground")}
+                            title={share.label}
+                        >
+                            {share.label}
+                        </span>
+                        <span className="shrink-0 tabular-nums text-muted-foreground">
+                            {new Intl.NumberFormat(numberLocale).format(share.value)}
+                            {unit ? ` ${unit}` : ""}
+                        </span>
+                    </li>
+                ))}
+            </ul>
+        </div>
+    );
+}
+
 /** One series as a path through the middle of each column; a missing value breaks it. */
 function linePath(values: readonly (number | null)[], at: (value: number) => number): string {
     let d = "";
@@ -275,4 +395,22 @@ function linePath(values: readonly (number | null)[], at: (value: number) => num
         open = true;
     });
     return d.trim();
+}
+
+/** The room under one series, each unbroken run down to zero. */
+function areaPath(values: readonly (number | null)[], at: (value: number) => number): string {
+    const floor = (at(0) * 100).toFixed(2);
+    let d = "";
+    let last = -1;
+    values.forEach((value, index) => {
+        if (value === null) return;
+        const x = (index + 0.5).toFixed(2);
+        const y = (at(value) * 100).toFixed(2);
+        d +=
+            last === index - 1 && last >= 0
+                ? `L${x} ${y} `
+                : `${last >= 0 ? `L${(last + 0.5).toFixed(2)} ${floor} Z ` : ""}M${x} ${floor} L${x} ${y} `;
+        last = index;
+    });
+    return last < 0 ? "" : `${d}L${(last + 0.5).toFixed(2)} ${floor} Z`;
 }

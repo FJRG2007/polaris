@@ -97,6 +97,11 @@ export function sendableMessages<T extends MessageLike>(messages: readonly T[]):
     return [marker, ...(start > 0 ? tail.slice(start) : tail)];
 }
 
+/** Whether another message would leave the oldest ones out of the turn. */
+export function outgrownSend(messages: readonly MessageLike[]): boolean {
+    return messages.length - Math.max(0, lastCompaction(messages)) >= POLAR_SEND_MOST;
+}
+
 /**
  * What the model reads of a path: the newest marker's summary, and the
  * messages it kept plus every message after it. No marker: everything, and
@@ -366,7 +371,9 @@ export function needsAutoCompact(
 
 /**
  * Sends a turn, compacting the chat first when this turn would cross the
- * auto-compact threshold and the person has it on. A compaction that fails
+ * auto-compact threshold and the person has it on, or when the chat holds more
+ * messages than a turn carries (`outgrown`): then leaving it alone would lose
+ * the first ones, not keep them. A compaction that fails
  * does not hold the turn back: it goes as it is, and the provider's own answer
  * says if it no longer fits. True when the chat was compacted.
  */
@@ -375,12 +382,14 @@ export async function compactBeforeSending(turn: {
     draft: number;
     window: number | null;
     enabled: boolean;
+    outgrown?: boolean;
     compact: () => Promise<boolean>;
     send: () => unknown;
 }): Promise<boolean> {
-    const compacted = needsAutoCompact(turn.used, turn.draft, turn.window, turn.enabled)
-        ? await turn.compact()
-        : false;
+    const compacted =
+        turn.outgrown || needsAutoCompact(turn.used, turn.draft, turn.window, turn.enabled)
+            ? await turn.compact()
+            : false;
     await turn.send();
     return compacted;
 }

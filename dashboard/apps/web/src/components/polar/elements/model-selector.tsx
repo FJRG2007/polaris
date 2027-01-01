@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * ModelSelector: provider and model, who pays, and how hard it thinks (an
- * Effort submenu, for a model that offers one).
+ * ModelSelector: provider and model, who pays, and how hard it thinks. The menu
+ * itself is `model-picker-menu.tsx`, which Code's picker opens too.
  *
  * Ported from AI Elements (github.com/vercel/ai-elements,
  * packages/elements/src/model-selector.tsx at ca8be60), Apache-2.0 - see the
@@ -18,36 +18,27 @@
  * "Automatic" sits above every provider: Polar picks the model per message.
  */
 
+import * as core from "@polaris/core";
 import Fuse, { type FuseResult } from "fuse.js";
-import Link from "next/link";
-import { MARKETPLACE_PATH } from "@/lib/marketplace/address";
-import { ArrowDownUp, Check, History, Shuffle } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { IntegrationLogo } from "@/components/logos";
-import { isModelId } from "@/lib/polar/model-id";
+import { modelFacts } from "@/lib/polar/model-facts";
 import { distinctNames } from "@/lib/agents/model-names";
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuLabel,
-    DropdownMenuSeparator,
-    DropdownMenuSub,
-    DropdownMenuSubContent,
-    DropdownMenuSubTrigger,
-    DropdownMenuTrigger,
-    MenuSearch
-} from "@polaris/ui";
-import { SheetMenuItem } from "@/components/polar/elements/sheet-menu";
-import { SourceProblemNotes } from "@/components/polar/elements/source-problem-notes";
+import { useCallback, useMemo, type ReactNode } from "react";
+import type { RouteAliasEntry } from "@/lib/polar/routing";
+import type { NamespaceTranslator } from "@/lib/i18n/types";
+import { cleanModelId, isModelId } from "@/lib/polar/model-id";
 import type { SourceProblem } from "@/lib/polar/source-problems";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import type { NamespaceTranslator } from "@/lib/i18n/types";
-import type { RouteAliasEntry } from "@/lib/polar/routing";
-import { CLAUDE_PLAN_PROVIDER, isChatgptPlanProvider, isClaudePlanProvider } from "@/lib/polar/chatgpt-plan/accounts";
-import { applyOrder, polarSourceKey } from "@/lib/polar/picker-order";
+import { hasIntegrationLogo, IntegrationLogo } from "@/components/logos";
+import { applyOrder, favoriteKey, polarSourceKey } from "@/lib/polar/picker-order";
 import { usePickerPrefs } from "@/components/polar/elements/use-picker-prefs";
-import { SourceOrderList } from "@/components/polar/elements/source-order";
+import { SheetMenuItem, SheetMenuLabel } from "@/components/polar/elements/sheet-menu";
+import { isChatgptPlanProvider, isClaudePlanProvider } from "@/lib/polar/chatgpt-plan/accounts";
+import {
+    ModelPickerMenu,
+    type PickerGroup,
+    type PickerPanel,
+    type PickerRow
+} from "@/components/polar/elements/model-picker-menu";
 import {
     automaticChoice,
     isAutomatic,
@@ -56,6 +47,8 @@ import {
     type ModelChoice,
     type Payer
 } from "@/lib/polar/shared";
+
+type Words = NamespaceTranslator<"polar">;
 
 export interface ModelSelectorProvider {
     provider: string;
@@ -73,15 +66,13 @@ export interface ModelSelectorProvider {
         name: string;
         reasoning: boolean;
         attachment?: boolean;
+        inputs?: string[];
+        contextTokens?: number;
+        providerContextTokens?: number | null;
+        costInput?: number | null;
+        costOutput?: number | null;
+        releaseDate?: string | null;
     }>;
-}
-
-/** The mark a provider draws: the free tier is OpenCode Zen's. */
-function logoSlug(provider: string): string {
-    if (isChatgptPlanProvider(provider)) return "openai";
-    // Every Claude account draws the one Claude mark.
-    if (isClaudePlanProvider(provider)) return CLAUDE_PLAN_PROVIDER;
-    return provider === ZEN_FREE_SLUG ? "opencode" : provider;
 }
 
 /** The first model on offer, for an agent that needs one and has none yet. */
@@ -148,7 +139,9 @@ const FAMILY_MAKER: ReadonlyArray<[RegExp, string]> = [
     [/^(?:qwen|qwq)/, "alibaba"],
     [/^(?:ergo|nova|titan)/, "amazon"],
     [/^command/, "cohere"],
-    [/^kimi/, "moonshotai"]
+    [/^kimi/, "moonshotai"],
+    [/^glm/, "zai"],
+    [/^minimax/, "minimax"]
 ];
 
 /**
@@ -158,8 +151,9 @@ const FAMILY_MAKER: ReadonlyArray<[RegExp, string]> = [
  */
 export function modelMaker(model: string): string | null {
     const id = model.toLowerCase().replace(REGION_PREFIX, "");
-    const cut = id.search(/[./]/);
-    if (cut > 0) return id.slice(0, cut);
+    // A dot after a dash or a family name is a version ("gpt-5.5", "glm-5.2").
+    const vendor = /^([^/]+)\//.exec(id) ?? /^([a-z][a-z0-9]*)\.[a-z]/.exec(id);
+    if (vendor) return vendor[1]!;
     return FAMILY_MAKER.find(([family]) => family.test(id))?.[1] ?? null;
 }
 
@@ -235,9 +229,15 @@ export function searchModels(
     const first = exact.map((hit) => {
         const taken = new Set(hit.models.map((model) => model.model));
         const others = ranked.find((entry) => entry.provider === hit.provider)?.models ?? [];
-        return { ...hit, models: [...hit.models, ...others.filter((model) => !taken.has(model.model))] };
+        return {
+            ...hit,
+            models: [...hit.models, ...others.filter((model) => !taken.has(model.model))]
+        };
     });
-    return [...first, ...ranked.filter((entry) => !exact.some((hit) => hit.provider === entry.provider))];
+    return [
+        ...first,
+        ...ranked.filter((entry) => !exact.some((hit) => hit.provider === entry.provider))
+    ];
 }
 
 /** The fuzzy half of `searchModels`: providers ranked, models best first. */
@@ -297,78 +297,11 @@ export function modelIndex(providers: ModelSelectorProvider[]): Fuse<ModelEntry>
 }
 
 /** The picker's button on the composer's tool row; Code's agent picker wears it too. */
-/** Model rows drawn at first, and added each time the end of the list comes
- *  into view: a catalog of every provider is thousands of rows, and a menu
- *  only ever shows a screenful of them. */
-export const MODELS_PAGE = 60;
-
-/** The providers, cut to the first `limit` models in their order. */
-export function firstModels<T extends { models: readonly unknown[] }>(
-    providers: readonly T[],
-    limit: number
-): { shown: T[]; more: boolean } {
-    const shown: T[] = [];
-    let left = limit;
-    for (const entry of providers) {
-        if (left <= 0) return { shown, more: true };
-        if (entry.models.length <= left) {
-            shown.push(entry);
-            left -= entry.models.length;
-        } else {
-            shown.push({ ...entry, models: entry.models.slice(0, left) });
-            return { shown, more: true };
-        }
-    }
-    return { shown, more: false };
-}
-
-/** The foot of the list: draws the next page once it comes near the view, and
- *  stays an item for whoever moves with the keyboard. */
-export function MoreModels({ onMore, label }: { onMore: () => void; label: string }) {
-    const ref = useRef<HTMLDivElement | null>(null);
-    const latest = useRef(onMore);
-    latest.current = onMore;
-    useEffect(() => {
-        const node = ref.current;
-        if (!node || typeof IntersectionObserver === "undefined") return;
-        const observer = new IntersectionObserver(
-            (entries) => {
-                if (entries.some((entry) => entry.isIntersecting)) latest.current();
-            },
-            { rootMargin: "200px 0px" }
-        );
-        observer.observe(node);
-        return () => observer.disconnect();
-    }, []);
-    return (
-        <div ref={ref}>
-            <SheetMenuItem
-                onSelect={(event) => {
-                    // Stays open: the next rows land right here.
-                    event.preventDefault();
-                    onMore();
-                }}
-                className="justify-center text-xs text-muted-foreground"
-            >
-                {label}
-            </SheetMenuItem>
-        </div>
-    );
-}
-
 export const MODEL_TRIGGER =
     "inline-flex h-7 min-w-0 max-w-[60%] items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-card-hover hover:text-foreground [@media(pointer:coarse)]:h-11";
 
-function Mark({ on }: { on: boolean }) {
-    return (
-        <Check
-            className={on ? "ms-auto h-3.5 w-3.5 text-primary" : "ms-auto h-3.5 w-3.5 opacity-0"}
-        />
-    );
-}
-
-/** How hard the picked model thinks, offered inside the picker as a submenu
- *  (as Claude's own model menu does) instead of as a second button. */
+/** How hard the picked model thinks, offered inside the picker's own menu
+ *  instead of as a second button. */
 export interface ModelEffort<T extends string = string> {
     /** The steps the picked model offers, ascending. */
     readonly levels: readonly T[];
@@ -379,47 +312,30 @@ export interface ModelEffort<T extends string = string> {
     readonly recommended?: T;
 }
 
-function EffortSubmenu<T extends string>({ effort }: { effort: ModelEffort<T> }) {
-    const t = useTranslations("polar");
+/** The effort steps as a panel of the picker's menu. */
+export function effortPanel(effort: ModelEffort | null, t: Words): PickerPanel[] {
+    if (!effort) return [];
     const top = effort.levels.length > 2 ? effort.levels.at(-1) : undefined;
-    const current = effort.value === null ? t("effort.default") : effort.labelOf(effort.value);
-    return (
-        <DropdownMenuSub>
-            <DropdownMenuSubTrigger>
-                <span className="min-w-0 flex-1 truncate">{t("effort.title")}</span>
-                <span className="min-w-0 truncate text-xs text-muted-foreground" title={current}>
-                    {current}
-                </span>
-            </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="w-64 max-w-[calc(100vw-2rem)]">
-                <p className="px-2 pt-1.5 pb-2 text-xs text-muted-foreground">
-                    {t("effort.intro")}
-                </p>
-                {effort.levels.map((level) => (
-                    <DropdownMenuItem
-                        key={level}
-                        role="menuitemradio"
-                        aria-checked={level === effort.value}
-                        onSelect={() => effort.onChange(level)}
-                    >
-                        <span className="min-w-0 truncate" title={effort.labelOf(level)}>
-                            {effort.labelOf(level)}
-                        </span>
-                        {level === effort.recommended ? (
-                            <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary">
-                                {t("effort.recommended")}
-                            </span>
-                        ) : level === top ? (
-                            <span className="shrink-0 rounded bg-warning-soft px-1.5 py-0.5 text-[10px] text-warning">
-                                {t("effort.moreUsage")}
-                            </span>
-                        ) : null}
-                        <Mark on={level === effort.value} />
-                    </DropdownMenuItem>
-                ))}
-            </DropdownMenuSubContent>
-        </DropdownMenuSub>
-    );
+    return [
+        {
+            key: "effort",
+            title: t("effort.title"),
+            intro: t("effort.intro"),
+            current: effort.value === null ? t("effort.default") : effort.labelOf(effort.value),
+            options: effort.levels.map((level) => ({
+                key: level,
+                label: effort.labelOf(level),
+                badge:
+                    level === effort.recommended
+                        ? { text: t("effort.recommended"), tone: "primary" }
+                        : level === top
+                          ? { text: t("effort.moreUsage"), tone: "warning" }
+                          : undefined,
+                picked: level === effort.value,
+                onPick: () => effort.onChange(level)
+            }))
+        }
+    ];
 }
 
 /** What the picker calls a routing alias: a strategy in the reader's words,
@@ -430,6 +346,52 @@ export function routeAliasLabel(alias: RouteAliasEntry, t: NamespaceTranslator<"
     if (alias.kind === "profile")
         return t("gatewayRouting.picker.profile", { name: alias.name ?? alias.id });
     return t("picker.automatic");
+}
+
+/** The most providers a typed model id is offered with. */
+const TYPED_PROVIDERS = 5;
+
+interface ChatRow extends PickerRow {
+    readonly provider: string;
+}
+
+/** A chat provider as the picker's menu lists it. */
+function chatGroup(entry: ModelSelectorProvider, t: Words): PickerGroup<ChatRow> {
+    const source = polarSourceKey(entry.provider);
+    const free = entry.provider === ZEN_FREE_SLUG;
+    const note = free
+        ? t("picker.zenFreeNote")
+        : (entry.note ?? (entry.listUnreadable ? t("picker.bedrockListUnreadable") : null));
+    return {
+        key: source,
+        title: free ? t("picker.zenFree") : entry.name,
+        detail: !free && entry.payers[0] === "instance" ? t("picker.instance") : null,
+        mark: (className) => (
+            <IntegrationLogo slug={entry.provider} name={entry.name} className={className} />
+        ),
+        notes: note ? [note] : [],
+        included: isChatgptPlanProvider(entry.provider) || isClaudePlanProvider(entry.provider),
+        models: entry.models.map((option) => ({
+            source,
+            provider: option.provider,
+            model: option.model,
+            name: option.name,
+            facts: modelFacts(option),
+            mark: () => (
+                <IntegrationLogo
+                    slug={makerLogo(option.model) ?? option.provider}
+                    name={entry.name}
+                    className="size-3.5 shrink-0"
+                />
+            )
+        }))
+    };
+}
+
+/** The mark of who made a model, where its id says and the mark is known. */
+export function makerLogo(id: string): string | null {
+    const maker = modelMaker(id);
+    return maker && hasIntegrationLogo(maker) ? maker : null;
 }
 
 export function ModelSelector({
@@ -476,8 +438,7 @@ export function ModelSelector({
     onFocusClear?: () => void;
 }) {
     const t = useTranslations("polar");
-    const { prefs, setOrder } = usePickerPrefs();
-    const [ordering, setOrdering] = useState(false);
+    const { prefs } = usePickerPrefs();
     // The person's own order, in the list and in the search results alike.
     const providers = useMemo(
         () =>
@@ -486,338 +447,147 @@ export function ModelSelector({
             ),
         [given, prefs.order]
     );
-    const recent = useMemo(
-        () =>
-            prefs.recent.flatMap((pick) => {
-                const owner = providers.find(
-                    (entry) => polarSourceKey(entry.provider) === pick.source
-                );
-                const found = owner?.models.find((model) => model.model === pick.model);
-                return owner && found ? [{ owner, model: found }] : [];
-            }),
-        [prefs.recent, providers]
-    );
     const provider = providers.find((entry) => entry.provider === choice?.provider);
     const model = provider?.models.find((entry) => entry.model === choice?.model);
     const automatic = isAutomatic(choice);
     const route = automatic
         ? routes.find((entry) => entry.id === choice?.model.toLowerCase())
         : undefined;
-    const automaticLabel = route ? routeAliasLabel(route, t) : t("picker.automatic");
-    const [query, setQuery] = useState("");
+    // A model typed by hand is not in any list: its id is its name.
+    const label = automatic
+        ? route
+            ? routeAliasLabel(route, t)
+            : t("picker.automatic")
+        : (model?.name ?? (provider && choice?.model ? choice.model : t("picker.none")));
     const focusedEntry = focus ? providers.find((entry) => entry.provider === focus) : undefined;
     const focused = useMemo(
         () => (focusedEntry ? [focusedEntry] : providers),
         [focusedEntry, providers]
     );
     const index = useMemo(() => modelIndex(focused), [focused]);
-    const searching = query.trim().length > 0;
-    const narrowed = searching || focusedEntry !== undefined;
-    const found = useMemo(() => searchModels(focused, index, query), [focused, index, query]);
-    const [limit, setLimit] = useState(MODELS_PAGE);
-    // A new search starts again at the top of its results.
-    useEffect(() => setLimit(MODELS_PAGE), [query]);
-    const { shown, more } = useMemo(() => firstModels(found, limit), [found, limit]);
+    const groupOf = useCallback((entry: ModelSelectorProvider) => chatGroup(entry, t), [t]);
+    const groups = useMemo(() => focused.map(groupOf), [focused, groupOf]);
+    const find = useCallback(
+        (query: string) => searchModels(focused, index, query).map(groupOf),
+        [focused, index, groupOf]
+    );
+    const pick = (from: string, id: string) =>
+        onChoice({
+            kind: "language",
+            provider: from,
+            model: id,
+            intelligence: choice?.intelligence ?? "balanced",
+            payer: null
+        });
+    const payers =
+        automatic || provider?.provider === ZEN_FREE_SLUG ? [] : (provider?.payers ?? []);
+    const paying = choice?.payer ?? payers[0];
+    const panels: PickerPanel[] = [
+        ...effortPanel(effort, t),
+        ...(choice && payers.length > 1 && paying
+            ? [
+                  {
+                      key: "payer",
+                      title: t("picker.payer"),
+                      current: t(`picker.${paying}`),
+                      options: payers.map((payer) => ({
+                          key: payer,
+                          label: t(`picker.${payer}`),
+                          picked: payer === paying,
+                          onPick: () => onChoice({ ...withoutKeyOwner(choice), payer })
+                      }))
+                  }
+              ]
+            : [])
+    ];
+    /** A model id nobody lists, sent as it is to a provider that takes one. */
+    const typed = (query: string): ReactNode => {
+        const id = cleanModelId(query);
+        if (!core.SAFE_MODEL_ID.test(id)) return null;
+        if (
+            focused.some((entry) =>
+                entry.models.some((row) => isModelId(query, row.provider, row.model))
+            )
+        )
+            return null;
+        const takers = focused.filter((entry) => entry.typedModels).slice(0, TYPED_PROVIDERS);
+        if (takers.length === 0) return null;
+        return (
+            <div data-typed-model>
+                <SheetMenuLabel>{t("picker.typed")}</SheetMenuLabel>
+                {takers.map((entry) => (
+                    <SheetMenuItem key={entry.provider} onSelect={() => pick(entry.provider, id)}>
+                        <IntegrationLogo
+                            slug={entry.provider}
+                            name={entry.name}
+                            className="size-3.5 shrink-0"
+                        />
+                        <span className="min-w-0 truncate" title={id}>
+                            {t("picker.useTyped", { model: id })}
+                        </span>
+                        <span className="min-w-0 shrink truncate text-xs text-muted-foreground">
+                            {entry.name}
+                        </span>
+                    </SheetMenuItem>
+                ))}
+            </div>
+        );
+    };
     return (
-        <DropdownMenu
+        <ModelPickerMenu
+            title={t("code.model")}
             open={open}
-            onOpenChange={(next) => {
-                if (!next) {
-                    setQuery("");
-                    setOrdering(false);
-                    setLimit(MODELS_PAGE);
-                }
-                onOpenChange?.(next);
-            }}
-        >
-            <DropdownMenuTrigger asChild>
+            onOpenChange={onOpenChange}
+            groups={groups}
+            find={find}
+            picked={
+                choice && !automatic
+                    ? favoriteKey(polarSourceKey(choice.provider), choice.model)
+                    : null
+            }
+            onPick={(row) => pick(row.provider, row.model ?? "")}
+            extra={typed}
+            problems={problems}
+            panels={panels}
+            only={focusedEntry ? { name: focusedEntry.name, onClear: onFocusClear } : null}
+            automatic={
+                forCode || providers.length === 0
+                    ? null
+                    : {
+                          picked: automatic && !route,
+                          hint: t("picker.automaticHint"),
+                          onPick: () => onChoice(automaticChoice(choice?.intelligence)),
+                          routes: routes.map((entry) => ({
+                              key: entry.id,
+                              label: routeAliasLabel(entry, t),
+                              picked: route?.id === entry.id,
+                              onPick: () =>
+                                  onChoice({
+                                      ...automaticChoice(choice?.intelligence),
+                                      model: entry.id
+                                  })
+                          }))
+                      }
+            }
+            trigger={
                 <button
                     type="button"
-                    title={
-                        triggerClassName ? (model?.name ?? t("picker.title")) : t("picker.title")
-                    }
-                    aria-label={
-                        triggerLabel
-                            ? `${triggerLabel}: ${automatic ? automaticLabel : (model?.name ?? t("picker.none"))}`
-                            : undefined
-                    }
+                    title={triggerClassName ? label : t("picker.title")}
+                    aria-label={triggerLabel ? `${triggerLabel}: ${label}` : undefined}
                     className={triggerClassName ?? MODEL_TRIGGER}
                 >
                     {!triggerContent && provider && !automatic ? (
                         <IntegrationLogo
-                            slug={logoSlug(provider.provider)}
+                            slug={provider.provider}
                             name={provider.name}
                             className="size-3.5 shrink-0"
                         />
                     ) : null}
                     {triggerContent ?? (
-                        <span className="min-w-0 truncate text-foreground">
-                            {automatic ? automaticLabel : (model?.name ?? t("picker.none"))}
-                        </span>
+                        <span className="min-w-0 truncate text-foreground">{label}</span>
                     )}
                 </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-                align="start"
-                className="max-h-[min(24rem,var(--radix-dropdown-menu-content-available-height))] w-72 overflow-y-auto overscroll-contain pt-2"
-                // Escape empties a search first and closes the menu only once
-                // there is nothing left to clear.
-                onEscapeKeyDown={(event) => {
-                    if (!query) return;
-                    event.preventDefault();
-                    setQuery("");
-                }}
-            >
-                {ordering ? (
-                    <>
-                        <DropdownMenuLabel>{t("picker.order")}</DropdownMenuLabel>
-                        <SourceOrderList
-                            entries={providers.map((entry) => ({
-                                key: polarSourceKey(entry.provider),
-                                name: entry.name,
-                                icon: (
-                                    <IntegrationLogo
-                                        slug={logoSlug(entry.provider)}
-                                        name={entry.name}
-                                        className="size-3.5 shrink-0"
-                                    />
-                                )
-                            }))}
-                            order={prefs.order}
-                            onOrder={setOrder}
-                        />
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                            onSelect={(event) => {
-                                event.preventDefault();
-                                setOrdering(false);
-                            }}
-                        >
-                            {t("picker.orderDone")}
-                        </DropdownMenuItem>
-                    </>
-                ) : null}
-                {!ordering && providers.length > 0 ? (
-                    <MenuSearch
-                        value={query}
-                        onChange={setQuery}
-                        placeholder={t("picker.search")}
-                    />
-                ) : null}
-                {!ordering && focusedEntry ? (
-                    <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-2 py-1.5 text-xs text-muted-foreground">
-                        <span className="min-w-0 truncate" title={focusedEntry.name}>
-                            {t("picker.onlyProvider", { name: focusedEntry.name })}
-                        </span>
-                        {onFocusClear ? (
-                            <button
-                                type="button"
-                                className="shrink-0 rounded text-primary hover:underline"
-                                onClick={(event) => {
-                                    event.preventDefault();
-                                    onFocusClear();
-                                }}
-                            >
-                                {t("picker.showAll")}
-                            </button>
-                        ) : null}
-                    </div>
-                ) : null}
-                {!ordering && !narrowed && recent.length > 0 ? (
-                    <>
-                        <DropdownMenuLabel className="flex items-center gap-1.5">
-                            <History className="size-3.5 shrink-0" aria-hidden />
-                            {t("picker.recent")}
-                        </DropdownMenuLabel>
-                        {recent.map(({ owner, model: option }) => (
-                            <DropdownMenuItem
-                                key={`recent-${owner.provider}-${option.model}`}
-                                onSelect={() =>
-                                    onChoice({
-                                        kind: "language",
-                                        provider: option.provider,
-                                        model: option.model,
-                                        intelligence: choice?.intelligence ?? "balanced",
-                                        payer: null
-                                    })
-                                }
-                            >
-                                <IntegrationLogo
-                                    slug={logoSlug(owner.provider)}
-                                    name={owner.name}
-                                    className="size-3.5 shrink-0"
-                                />
-                                <span
-                                    className="min-w-0 truncate"
-                                    title={`${option.name} - ${owner.name}`}
-                                >
-                                    {option.name}
-                                </span>
-                                <span className="shrink-0 text-xs text-muted-foreground">
-                                    {owner.name}
-                                </span>
-                            </DropdownMenuItem>
-                        ))}
-                        <DropdownMenuSeparator />
-                    </>
-                ) : null}
-                {!ordering && !searching ? <SourceProblemNotes problems={problems} /> : null}
-                {!ordering && searching && found.length === 0 ? (
-                    <p className="px-2 py-3 text-center text-xs text-muted-foreground">
-                        {t("picker.noMatch")}
-                    </p>
-                ) : null}
-                {!ordering && providers.length > 0 && !narrowed && !forCode ? (
-                    <>
-                        <DropdownMenuItem
-                            onSelect={() => onChoice(automaticChoice(choice?.intelligence))}
-                            className="items-start"
-                        >
-                            <Shuffle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
-                            <span className="flex min-w-0 flex-col">
-                                <span className="truncate">{t("picker.automatic")}</span>
-                                <span className="text-xs text-muted-foreground">
-                                    {t("picker.automaticHint")}
-                                </span>
-                            </span>
-                            <Mark on={automatic && !route} />
-                        </DropdownMenuItem>
-                        {routes.map((entry) => (
-                            <DropdownMenuItem
-                                key={entry.id}
-                                onSelect={() =>
-                                    onChoice({
-                                        ...automaticChoice(choice?.intelligence),
-                                        model: entry.id
-                                    })
-                                }
-                                className="ps-7"
-                            >
-                                <span className="min-w-0 truncate" title={entry.id}>
-                                    {routeAliasLabel(entry, t)}
-                                </span>
-                                <Mark on={route?.id === entry.id} />
-                            </DropdownMenuItem>
-                        ))}
-                        <DropdownMenuSeparator />
-                    </>
-                ) : null}
-                {(ordering ? [] : shown).map((entry) => (
-                    <div key={entry.provider}>
-                        <DropdownMenuLabel className="flex min-w-0 items-center gap-1.5">
-                            <IntegrationLogo
-                                slug={logoSlug(entry.provider)}
-                                name={entry.name}
-                                className="size-3.5 shrink-0"
-                            />
-                            <span className="min-w-0 truncate">
-                                {entry.provider === ZEN_FREE_SLUG
-                                    ? t("picker.zenFree")
-                                    : entry.name}
-                            </span>
-                        </DropdownMenuLabel>
-                        {entry.provider === ZEN_FREE_SLUG ? (
-                            <p className="text-muted-foreground px-2 pb-1 text-xs">
-                                {t("picker.zenFreeNote")}
-                            </p>
-                        ) : entry.note ? (
-                            <p className="text-muted-foreground px-2 pb-1 text-xs">{entry.note}</p>
-                        ) : entry.listUnreadable ? (
-                            <p className="text-muted-foreground px-2 pb-1 text-xs">
-                                {t("picker.bedrockListUnreadable")}
-                            </p>
-                        ) : null}
-                        {entry.models.map((option) => (
-                            <DropdownMenuItem
-                                key={option.model}
-                                onSelect={() =>
-                                    onChoice({
-                                        kind: "language",
-                                        provider: option.provider,
-                                        model: option.model,
-                                        intelligence: choice?.intelligence ?? "balanced",
-                                        payer: null
-                                    })
-                                }
-                            >
-                                <IntegrationLogo
-                                    slug={logoSlug(option.provider)}
-                                    className="size-3.5 shrink-0"
-                                />
-                                <span className="min-w-0 truncate" title={option.name}>
-                                    {option.name}
-                                </span>
-                                <Mark
-                                    on={
-                                        option.provider === choice?.provider &&
-                                        option.model === choice?.model
-                                    }
-                                />
-                            </DropdownMenuItem>
-                        ))}
-                    </div>
-                ))}
-                {effort && !searching && !ordering ? (
-                    <>
-                        <DropdownMenuSeparator />
-                        <EffortSubmenu effort={effort} />
-                    </>
-                ) : null}
-                {more && !ordering ? (
-                    <MoreModels
-                        onMore={() => setLimit((current) => current + MODELS_PAGE)}
-                        label={t("picker.more")}
-                    />
-                ) : null}
-                {choice && !searching && !ordering ? (
-                    <>
-                        {automatic ? null : (
-                            <>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuLabel>{t("picker.payer")}</DropdownMenuLabel>
-                            </>
-                        )}
-                        {(provider?.provider === ZEN_FREE_SLUG ? [] : (provider?.payers ?? [])).map(
-                            (payer) => (
-                                <DropdownMenuItem
-                                    key={payer}
-                                    onSelect={() => onChoice({ ...withoutKeyOwner(choice), payer })}
-                                >
-                                    {t(`picker.${payer}`)}
-                                    <Mark on={(choice.payer ?? provider?.payers[0]) === payer} />
-                                </DropdownMenuItem>
-                            )
-                        )}
-                        {automatic ? null : (
-                            <DropdownMenuItem disabled title={t("picker.signinReason")}>
-                                <span className="text-foreground-subtle">{t("picker.signin")}</span>
-                            </DropdownMenuItem>
-                        )}
-                    </>
-                ) : null}
-                {searching || ordering ? null : (
-                    <>
-                        <DropdownMenuSeparator />
-                        {providers.length > 1 ? (
-                            <DropdownMenuItem
-                                onSelect={(event) => {
-                                    event.preventDefault();
-                                    setOrdering(true);
-                                }}
-                            >
-                                <ArrowDownUp className="size-3.5 shrink-0" aria-hidden />
-                                {t("picker.order")}
-                            </DropdownMenuItem>
-                        ) : null}
-                        <DropdownMenuItem asChild>
-                            <Link href={MARKETPLACE_PATH}>{t("picker.browse")}</Link>
-                        </DropdownMenuItem>
-                        <DropdownMenuItem asChild>
-                            <Link href="/polar/settings/providers">{t("picker.manage")}</Link>
-                        </DropdownMenuItem>
-                    </>
-                )}
-            </DropdownMenuContent>
-        </DropdownMenu>
+            }
+        />
     );
 }

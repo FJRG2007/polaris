@@ -26,6 +26,9 @@
  * widgets cannot take apart falls through to the model as usual.
  */
 
+import { withRuleApproval } from "@/lib/polar/rules/approval";
+import { enterRuleScope } from "@/lib/polar/rules/scope";
+import { ruleStopOf } from "@/lib/polar/rules/errors";
 import { polarCustomTools } from "@/lib/polar/custom-tools/runtime";
 import { dispatchPluginEvent } from "@/lib/polar/custom-tools/plugins";
 import { chatHooks, withChatHooks } from "@/lib/polar/user-hooks/chat";
@@ -57,6 +60,7 @@ import {
     safeValidateUIMessages,
     streamText,
     type SystemModelMessage,
+    type ToolSet,
     type UIMessage,
     type UIMessageChunk
 } from "ai";
@@ -121,7 +125,13 @@ import {
     readTrialSkill,
     skillsPrompt
 } from "@/lib/polar/skills/tools";
-import { polarVisualTools } from "@/lib/polar/visual-tool";
+import { POLAR_CARD_TOOL, wantsCard } from "@/lib/polar/visual-extras";
+import {
+    POLAR_CARD_ENTRY,
+    polarCardTools,
+    polarDrawTools,
+    polarVisualTools
+} from "@/lib/polar/visual-tool";
 import { polarWeatherTools } from "@/lib/polar/weather";
 import { polarRepoTools } from "@/lib/polar/code-host-tools";
 import { BROWSER_TOOL, isBrowserTool } from "@/lib/polar/browser-steps";
@@ -135,7 +145,11 @@ import {
     withoutPastProviderSearches
 } from "@/lib/polar/web";
 import { readCappedBody } from "@/lib/request-body";
+import { mediaPickSchema, POLAR_IMAGE_TOOL, POLAR_VIDEO_TOOL } from "@/lib/polar/media/shared";
+import { offeredMediaTools, polarMediaTools } from "@/lib/polar/media/tool";
 import { rateLimit } from "@/lib/rate-limit-service";
+import { chatMentions, withMentionNotes } from "@/lib/polar/menu/chat";
+import { refusalSentence } from "@/lib/polar/menu/refusal";
 import { inlinePolarFiles, type UnreadableFile } from "@/lib/polar/attachments";
 import {
     MEMORY_APPROVAL,
@@ -160,6 +174,7 @@ import {
     toolMarkupIn,
     turnSignals
 } from "@/lib/polar/automatic";
+import { withCallFrame } from "@/lib/polar/call-frame";
 import { compressForChat } from "@/lib/polar/quality/summarizer";
 import {
     answerUsage,
@@ -210,6 +225,7 @@ import {
 import {
     modelChoiceSchema,
     pageContextSchema,
+    POLAR_SEND_MOST,
     storedScreen,
     withScreenNotes
 } from "@/lib/polar/shared";
@@ -231,14 +247,12 @@ const LOCKDOWN_PROMPT =
 
 /** Biggest request accepted: a conversation plus a few pictures. */
 const BODY_MAX = 12 * 1024 * 1024;
-/** Most messages one request may carry. */
-const MESSAGE_MAX = 400;
 /** Most tool steps one turn may take before it has to answer. */
 const STEP_MAX = 12;
 
 const bodySchema = z.object({
     threadId: z.string().uuid(),
-    messages: z.array(z.unknown()).min(1).max(MESSAGE_MAX),
+    messages: z.array(z.unknown()).min(1).max(POLAR_SEND_MOST),
     choice: modelChoiceSchema,
     context: pageContextSchema.nullable().default(null),
     /** The message the newest one follows: its parent, for edit versions. */
@@ -270,6 +284,17 @@ const bodySchema = z.object({
     /** The server the chat was asked from (its terminal's Ask Polar): what
      *  server_run_command targets when the model names none. */
     server: serverBindingSchema.nullable().default(null),
+    /** What a voice call's camera or shared screen showed as this message was
+     *  said: the model reads it, the chat does not keep it. */
+    frame: z
+        .string()
+        .max(512 * 1024)
+        .regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/)
+        .nullable()
+        .default(null),
+    /** "Create an image" or "Create a video" picked in the composer for this
+     *  message: the model is made to call that tool, on that model. */
+    make: mediaPickSchema.nullable().default(null),
     /** The browser's own time zone, for a person whose preference is the
      *  automatic one: the server cannot see their clock. An unknown name is
      *  dropped rather than refusing the turn. */
@@ -391,13 +416,30 @@ export async function POST(request: Request): Promise<Response> {
         }
     }
     const web = access.web && body.data.web && (agent?.web ?? true) && !lockedDown;
-    const visualTools = polarVisualTools();
+    const visualTools = { ...polarVisualTools(), ...polarDrawTools() };
+    const cardTools = polarCardTools();
+    // Pictures and videos, only the kinds this person has a model for.
+    const mediaTools = await offeredMediaTools({
+        userId: user.id,
+        access,
+        threadId: body.data.threadId,
+        pick: body.data.make
+    }).catch((error: unknown) => {
+        console.error("polar: could not read the media models", error);
+        return {} as ToolSet;
+    });
+    const made = body.data.make
+        ? body.data.make.kind === "image"
+            ? POLAR_IMAGE_TOOL
+            : POLAR_VIDEO_TOOL
+        : null;
     const weatherTools = polarWeatherTools();
     // What discovery searches and loads from: Polaris's tools, the cards a turn
     // may start without, and the connectors' while they are on for this turn.
     const catalog = [
         ...toolset.catalog,
         RENDER_UI_ENTRY,
+        POLAR_CARD_ENTRY,
         ...toolEntries({ ...visualTools, ...(web ? weatherTools : {}) }),
         ...(body.data.connectors && !lockedDown ? connectorSet.catalog : [])
     ].filter((entry) => !off.has(entry.name));
@@ -434,6 +476,14 @@ export async function POST(request: Request): Promise<Response> {
             ...screenTools,
             ...memoryTools,
             ...visualTools,
+            ...cardTools,
+            // Every turn knows their names, so an older answer still validates.
+            ...polarMediaTools({
+                userId: user.id,
+                access,
+                threadId: body.data.threadId,
+                pick: null
+            }),
             ...uiTools,
             ...weatherTools,
             ...repoTools,
@@ -456,7 +506,18 @@ export async function POST(request: Request): Promise<Response> {
     if (!replied) return refuse("invalid", 400);
     // A question the person moved past without answering is settled as such
     // (`ask.ts`), so no call reaches the model without a result.
-    const messages = settleUnansweredAsks(replied).map((message, index, list) =>
+    // What the newest question points at with "@", read as this person now.
+    const pointed = await chatMentions(user, body.data.threadId, replied);
+    if (!pointed.ok) {
+        return NextResponse.json(
+            {
+                error: "mention_refused",
+                message: await refusalSentence(pointed.code, pointed.label)
+            },
+            { status: 409 }
+        );
+    }
+    const messages = settleUnansweredAsks(pointed.messages).map((message, index, list) =>
         // The newest question carries the screen it was asked on, stored with
         // it; older ones keep what they were saved with.
         index === list.length - 1 && message.role === "user"
@@ -489,13 +550,20 @@ export async function POST(request: Request): Promise<Response> {
     const signals = { ...turnSignals(messages), agentic: true, ...(building && { builds: true }) };
     // The thread stays on the model that answered it (`router/sticky.ts`), and
     // an image sent goes only to a model that reads images.
+    // Rules that name this agent follow it into every call of the turn.
+    enterRuleScope({ agentId: agent?.id ?? null });
     const planned = await planPolarTurn(user.id, body.data.choice, signals, access, agent, {
         conversation: threadConversation(body.data.threadId),
-        needs: { tools: false, vision: sendsImageFiles(messages.at(-1)) },
+        needs: {
+            tools: false,
+            vision: body.data.frame !== null || sendsImageFiles(messages.at(-1))
+        },
         surface: "chat"
     });
     if (typeof planned === "string") return refuse(planned, 409);
     let { resolved } = planned;
+    // This chat can show a rule's question and send again.
+    if (resolved.routed) resolved.routed.context.canAsk = true;
     const { choice, fellBackFrom, keptToPick } = planned;
     turnModel.current = { provider: resolved.option.provider, model: resolved.option.model };
 
@@ -716,6 +784,7 @@ export async function POST(request: Request): Promise<Response> {
             ...Object.fromEntries(Object.entries(toolset.tools).filter(([name]) => !off.has(name))),
             ...(remembers ? memoryTools : {}),
             ...visualTools,
+            ...cardTools,
             ...uiTools,
             ...webTools,
             // The forecast is fetched from outside the instance: the web switch.
@@ -749,7 +818,7 @@ export async function POST(request: Request): Promise<Response> {
         ...toolset.described,
         ...connectorSet.described
     };
-    const approvalRules = agentApproval(
+    const toolRules = agentApproval(
         gateApproval(
             {
                 ...toolset.approval,
@@ -771,6 +840,18 @@ export async function POST(request: Request): Promise<Response> {
                 .filter(([, described]) => described.grantable === false)
                 .map(([name]) => name)
         )
+    );
+    const approvalRules = withRuleApproval(
+        toolRules,
+        [...Object.keys(tools), ...(mayRunCommands ? Object.keys(serverTools) : [])],
+        () => ({
+            userId: user.id,
+            surface: "chat",
+            canAsk: true,
+            provider: resolved.option.provider,
+            model: resolved.option.model,
+            costInput: resolved.option.costInput
+        })
     );
     const ownAgents = await listAgents(user.id, org).catch((error: unknown) => {
         console.error("polar: could not read the agents for subagents", error);
@@ -802,7 +883,16 @@ export async function POST(request: Request): Promise<Response> {
         },
         signal: parentStop.signal,
         depth: 0,
-        types: subagentTypes(ownAgents),
+        types: subagentTypes([
+            // One asked for by "@" is offered whatever its own settings say
+            // about being picked by name.
+            ...ownAgents.filter((own) => !pointed.agents.some((one) => one.id === own.id)),
+            ...pointed.agents.map((one) => ({
+                ...one,
+                mode: "all" as const,
+                description: one.description || one.name
+            }))
+        ]),
         spent: async (child, usage) => {
             const answered = answeredBy(child);
             await recordPolarUsage({
@@ -831,8 +921,10 @@ export async function POST(request: Request): Promise<Response> {
         // and their schemas are thousands of tokens a step: find_tools loads
         // them when the conversation moves on.
         ...(automationChat ? [] : Object.keys(visualTools)),
+        ...(automationChat ? [] : Object.keys(mediaTools).filter((name) => !off.has(name))),
         // The layout tool only for a question a layout helps; any other finds it.
         ...(wantsLayout(firstText(messages.at(-1))) ? [RENDER_UI_TOOL] : []),
+        ...(!automationChat && wantsCard(firstText(messages.at(-1))) ? [POLAR_CARD_TOOL] : []),
         ...Object.keys(remembers ? memoryTools : {}),
         ...Object.keys(webTools),
         ...Object.keys(web && !automationChat ? weatherTools : {}),
@@ -863,6 +955,8 @@ export async function POST(request: Request): Promise<Response> {
     }
     const activeFor = (found: ReadonlySet<string>) => {
         const loaded = boundedLoad(found, used);
+        // A tool the person asked for is in reach from the first step.
+        for (const name of pointed.tools) if (!off.has(name)) loaded.add(name);
         if (automationChat) for (const name of AUTOMATION_TOOLS) loaded.add(name);
         return activeToolNames(catalog, always, loaded).filter(
             (name) => !(building && ACTING_TOOLS.has(name)) && !(noSearch && SEARCH_TOOLS.has(name))
@@ -884,6 +978,13 @@ export async function POST(request: Request): Promise<Response> {
                     ...tools,
                     ...taskTools,
                     ...askTools,
+                    // Not in `tools`: a subagent's picture would be seen by nobody.
+                    ...withAgentRules(
+                        Object.fromEntries(
+                            Object.entries(mediaTools).filter(([name]) => !off.has(name))
+                        ),
+                        agentRules
+                    ),
                     ...(mayRunCommands ? withAgentRules(serverTools, agentRules) : {})
                 },
                 gate,
@@ -944,12 +1045,14 @@ export async function POST(request: Request): Promise<Response> {
     // answered as interrupted: the SDK and every provider refuse it otherwise,
     // on this turn and every later one (`tool-pairing.ts`).
     // Compressed first when the person turned that on (`quality/summarizer.ts`).
-    const modelMessages = await compressForChat(
+    const compressed = await compressForChat(
         user.id,
         trimEarlierResults(
             withPairedToolCalls(
                 await convertToModelMessages(
-                    withScreenNotes(withoutEarlierReasoning(withoutFailures(sendable))),
+                    withScreenNotes(
+                        withMentionNotes(withoutEarlierReasoning(withoutFailures(sendable)))
+                    ),
                     // Polaris's tools say how their results read to a model.
                     { tools: { ...toolset.tools, ...subagentTasks.taskToolStandIn() } }
                 )
@@ -958,6 +1061,7 @@ export async function POST(request: Request): Promise<Response> {
         resolved,
         request.signal
     );
+    const modelMessages = withCallFrame(compressed, body.data.frame);
     // "Always for this site" answered on a card in this turn: stored for the
     // person now, from the call's own address, and honored from this step on.
     for (const grant of domainGrantsIn(modelMessages as never)) {
@@ -1056,6 +1160,10 @@ export async function POST(request: Request): Promise<Response> {
         // last step has to answer.
         prepareStep: ({ stepNumber, steps, messages: sent }) => ({
             ...nextStep(stepNumber, STEP_MAX, steps as never, activeFor),
+            // Asked for in the composer: the first step makes it.
+            ...(stepNumber === 0 && made && made in turnTools
+                ? { toolChoice: { type: "tool" as const, toolName: made }, activeTools: [made] }
+                : {}),
             messages: withCachedHistory(sent)
         }),
         toolApproval: approvalRules,
@@ -1115,6 +1223,21 @@ export async function POST(request: Request): Promise<Response> {
         }
         // The person's own Claude subscription said why, in its own words
         // (`claude-subscription/model.ts`); no provider is held to it.
+        const stop = ruleStopOf(error);
+        if (stop) {
+            return JSON.stringify({
+                code: "rule",
+                reason:
+                    stop.code === "rule_ask"
+                        ? "ask"
+                        : stop.code === "rule_blocked"
+                          ? "blocked"
+                          : "unavailable",
+                rule: stop.rule?.name ?? "",
+                message: stop.rule?.message ?? "",
+                ...(stop.ask ? { ask: stop.ask } : {})
+            });
+        }
         const subscription = subscriptionFailureOf(error);
         if (subscription) return JSON.stringify({ code: "subscription", reason: subscription });
         // A model on the person's own computer, in words about that server.

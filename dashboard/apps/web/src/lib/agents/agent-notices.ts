@@ -12,6 +12,7 @@
  * report or a Stop must not fail because the bell did.
  */
 
+import type { FinishReason } from "@/lib/polar/finish";
 import { prisma } from "@polaris/db";
 import { notify, pushNotice } from "@/lib/notifications/dispatch";
 import { wordsFor } from "@/lib/notifications/notice-words";
@@ -301,6 +302,41 @@ export async function noticeSessionPull(
         });
     } catch (error) {
         quietly(`session ${sessionId} pull request`, error);
+    }
+}
+
+/**
+ * Work left to finish on its own ended without a pull request to announce it:
+ * the branch is up, or it stopped and needs its person (`session-finish.ts`).
+ */
+export async function noticeSessionFinish(
+    sessionId: string,
+    outcome: "saved" | "stopped",
+    detail: { reason: FinishReason | null; number: number | null }
+): Promise<void> {
+    try {
+        const subject = await sessionSubject(sessionId);
+        if (!subject?.ownerId) return;
+        const t = await wordsFor(subject.ownerId, "notices");
+        const why = detail.reason ? t(`agents.finish.${detail.reason}`) : t("agents.finish.saved");
+        const opened = detail.number ? t("agents.finish.opened", { number: detail.number }) : "";
+        await notify({
+            userId: subject.ownerId,
+            event: "agent.ended",
+            title: t(
+                outcome === "saved" ? "agents.finish.savedTitle" : "agents.finish.stoppedTitle",
+                {
+                    session: subject.title
+                }
+            ),
+            body: [why, opened].filter(Boolean).join(" "),
+            href: polarSessionHref(subject.id),
+            level: outcome === "saved" ? "success" : "warning",
+            metadata: { sessionId: subject.id, reason: detail.reason },
+            push: { tag: sessionPushTag(subject.id) }
+        });
+    } catch (error) {
+        quietly(`session ${sessionId} finish`, error);
     }
 }
 

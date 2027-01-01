@@ -1,0 +1,754 @@
+/**
+ * What is open in Polar's workbench: tabs, the groups they sit in and how the
+ * groups split the screen. Pure - every change is a function from one layout to
+ * the next - so the server can validate what it stores and a test can walk any
+ * sequence of drags without a browser.
+ *
+ * A layout is never invalid: a group with no tabs is removed with its split
+ * (unless it is the last one), every tab is in exactly one group, and the
+ * active and focused ids always name something that exists.
+ */
+
+import { z } from "zod";
+
+/** The most tabs one layout keeps open. */
+export const MAX_TABS = 200;
+/** The deepest a split nests: 2^6 groups is past any screen. */
+const MAX_DEPTH = 12;
+/** How far one side of a split can be squeezed. */
+export const MIN_RATIO = 0.15;
+/** Closed tabs kept to be reopened. */
+const MAX_CLOSED = 30;
+
+export const TAB_COLORS = [
+    "blue",
+    "purple",
+    "pink",
+    "red",
+    "orange",
+    "yellow",
+    "green",
+    "teal",
+    "gray"
+] as const;
+export type TabColor = (typeof TAB_COLORS)[number];
+
+const id = z.string().min(1).max(100);
+
+/**
+ * What a tab shows. `session` tabs are Code sessions; the ones that name a
+ * session and a view are that session's checkout seen another way.
+ */
+export const tabTargetSchema = z.discriminatedUnion("kind", [
+    /** A new task or chat, before its first message. */
+    z.object({
+        kind: z.literal("new"),
+        mode: z.enum(["chat", "code"]),
+        projectId: id.nullish(),
+        /** The repository a new task starts on, by `owner/name`. */
+        repo: z.string().max(200).nullish()
+    }),
+    z.object({ kind: z.literal("chat"), threadId: id }),
+    /** An always-on agent's page. */
+    z.object({ kind: z.literal("agent"), agentId: id }),
+    z.object({ kind: z.literal("session"), sessionId: id }),
+    z.object({
+        kind: z.literal("view"),
+        sessionId: id,
+        view: z.enum(["files", "changes", "terminal", "preview", "browser", "artifacts", "pull"]),
+        /** Two terminals of one session are two tabs. */
+        at: z.string().max(100).nullish()
+    }),
+    z.object({ kind: z.literal("file"), sessionId: id, path: z.string().min(1).max(4096) })
+]);
+export type TabTarget = z.infer<typeof tabTargetSchema>;
+
+export const tabSchema = z.object({
+    id,
+    target: tabTargetSchema,
+    /** The name it was given by hand; otherwise what it shows names it. */
+    name: z.string().max(200).nullish(),
+    /** The last name known for what it shows, drawn until that is read. */
+    title: z.string().max(300).nullish(),
+    color: z.enum(TAB_COLORS).nullish(),
+    pinned: z.boolean().optional(),
+    /** Opened by a single press and replaced by the next one, until kept. */
+    preview: z.boolean().optional()
+});
+export type Tab = z.infer<typeof tabSchema>;
+
+const groupSchema = z.object({ id, tabs: z.array(tabSchema).max(MAX_TABS), active: id.nullable() });
+export type TabGroup = z.infer<typeof groupSchema>;
+
+export type SplitDirection = "row" | "column";
+export type LayoutNode =
+    | { readonly type: "group"; readonly group: string }
+    | {
+          readonly type: "split";
+          readonly direction: SplitDirection;
+          readonly ratio: number;
+          readonly first: LayoutNode;
+          readonly second: LayoutNode;
+      };
+
+const nodeSchema: z.ZodType<LayoutNode> = z.lazy(() =>
+    z.union([
+        z.object({ type: z.literal("group"), group: id }),
+        z.object({
+            type: z.literal("split"),
+            direction: z.enum(["row", "column"]),
+            ratio: z.number().min(0).max(1),
+            first: nodeSchema,
+            second: nodeSchema
+        })
+    ])
+);
+
+const closedSchema = z.object({ tab: tabSchema, group: id, index: z.number().int().min(0) });
+
+const rawLayoutSchema = z.object({
+    version: z.literal(1),
+    root: nodeSchema,
+    groups: z.array(groupSchema).min(1).max(MAX_TABS),
+    focused: id,
+    /** The tabs as they were last looked at, the latest first. */
+    recent: z.array(id).max(MAX_TABS),
+    closed: z.array(closedSchema).max(MAX_CLOSED)
+});
+export type WorkbenchLayout = z.infer<typeof rawLayoutSchema>;
+
+export type DropZone = "center" | "left" | "right" | "up" | "down";
+
+let counter = 0;
+let given: { readonly ids: string[]; at: number } | null = null;
+/** An id of its own; unique in a layout, not a secret. */
+export function newId(prefix: string): string {
+    const again = given?.ids[given.at];
+    if (given && again?.startsWith(`${prefix}-`)) {
+        given.at += 1;
+        return again;
+    }
+    counter += 1;
+    const fresh = `${prefix}-${Date.now().toString(36)}${counter.toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+    if (given) given.ids.splice(given.at++, 0, fresh);
+    return fresh;
+}
+
+/** Runs a change handing out the ids it was given the last time, and writes
+ *  down in `ids` the ones it needs new. */
+export function sameIds<T>(ids: string[], run: () => T): T {
+    const outer = given;
+    given = { ids, at: 0 };
+    try {
+        return run();
+    } finally {
+        given = outer;
+    }
+}
+
+export function emptyLayout(): WorkbenchLayout {
+    const group = newId("g");
+    return {
+        version: 1,
+        root: { type: "group", group },
+        groups: [{ id: group, tabs: [], active: null }],
+        focused: group,
+        recent: [],
+        closed: []
+    };
+}
+
+/** The groups a node holds, first to last as they are read on screen. */
+export function groupsOf(node: LayoutNode): string[] {
+    return node.type === "group"
+        ? [node.group]
+        : [...groupsOf(node.first), ...groupsOf(node.second)];
+}
+
+function depthOf(node: LayoutNode): number {
+    return node.type === "group" ? 1 : 1 + Math.max(depthOf(node.first), depthOf(node.second));
+}
+
+/** `node` without the groups `keep` refuses, or null when none is left. */
+function pruned(node: LayoutNode, keep: (group: string) => boolean): LayoutNode | null {
+    if (node.type === "group") return keep(node.group) ? node : null;
+    const first = pruned(node.first, keep);
+    const second = pruned(node.second, keep);
+    if (!first || !second) return first ?? second;
+    return first === node.first && second === node.second ? node : { ...node, first, second };
+}
+
+/** Pinned tabs come first, whatever was asked. */
+function pinnedFirst(tabs: readonly Tab[]): Tab[] {
+    return [...tabs.filter((tab) => tab.pinned), ...tabs.filter((tab) => !tab.pinned)];
+}
+
+/** Put every promise at the top of this file back after a change. */
+function settled(layout: WorkbenchLayout): WorkbenchLayout {
+    const seen = new Set<string>();
+    let groups = layout.groups.map((group) => {
+        const tabs = pinnedFirst(group.tabs).filter((tab) => !seen.has(tab.id) && seen.add(tab.id));
+        const active = tabs.some((tab) => tab.id === group.active)
+            ? group.active
+            : (layout.recent.find((recent) => tabs.some((tab) => tab.id === recent)) ??
+              tabs.at(-1)?.id ??
+              null);
+        return { ...group, tabs, active };
+    });
+    const inTree = new Set(groupsOf(layout.root));
+    groups = groups.filter((group) => inTree.has(group.id));
+    const full = new Set(groups.filter((group) => group.tabs.length > 0).map((group) => group.id));
+    let root = pruned(layout.root, (group) => full.has(group));
+    if (!root) {
+        const last = groups.find((group) => group.id === layout.focused) ?? groups[0];
+        if (!last) return { ...emptyLayout(), closed: layout.closed };
+        root = { type: "group", group: last.id };
+    }
+    const order = groupsOf(root);
+    groups = order.map((group) => groups.find((entry) => entry.id === group)!);
+    return {
+        ...layout,
+        root,
+        groups,
+        focused: order.includes(layout.focused)
+            ? layout.focused
+            : (groupOfRecent(groups, layout.recent) ?? order[0]!),
+        recent: [...new Set(layout.recent)].filter((entry) => seen.has(entry)),
+        closed: layout.closed.slice(0, MAX_CLOSED)
+    };
+}
+
+function groupOfRecent(groups: readonly TabGroup[], recent: readonly string[]): string | null {
+    for (const tab of recent) {
+        const group = groups.find((entry) => entry.tabs.some((each) => each.id === tab));
+        if (group) return group.id;
+    }
+    return null;
+}
+
+/** A stored layout read back, or null when it is not one. A layout whose parts
+ *  disagree - written by another build, cut short - is mended, not refused. */
+export function parseLayout(raw: unknown): WorkbenchLayout | null {
+    const parsed = rawLayoutSchema.safeParse(raw);
+    if (!parsed.success) return null;
+    const { root, groups } = parsed.data;
+    const named = groupsOf(root);
+    if (new Set(named).size !== named.length || depthOf(root) > MAX_DEPTH) return null;
+    if (!named.every((group) => groups.some((entry) => entry.id === group))) return null;
+    return settled(parsed.data);
+}
+
+/** A session's file or folder went from one place to another, or with `to` null
+ *  away: the tabs showing it follow, and cannot be reopened where they were. */
+export function movePaths(
+    layout: WorkbenchLayout,
+    sessionId: string,
+    from: string,
+    to: string | null
+): WorkbenchLayout {
+    const moved = ({ target }: Tab): string | null =>
+        target.kind === "file" &&
+        target.sessionId === sessionId &&
+        (target.path === from || target.path.startsWith(`${from}/`))
+            ? target.path
+            : null;
+    const tabs = layout.groups.flatMap((group) => group.tabs).filter((tab) => moved(tab) !== null);
+    let next = layout;
+    if (to === null) for (const tab of tabs) next = closeTabs(next, [tab.id]);
+    else
+        for (const tab of tabs)
+            next = mapTab(next, tab.id, (each) => ({
+                ...each,
+                target: { kind: "file", sessionId, path: to + moved(each)!.slice(from.length) }
+            }));
+    const closed = next.closed.filter(({ tab }) => moved(tab) === null);
+    return closed.length === next.closed.length ? next : { ...next, closed };
+}
+
+/** One string per thing a tab can show, so opening it twice finds the first. */
+export function targetKey(target: TabTarget): string {
+    switch (target.kind) {
+        case "new":
+            return `new:${target.mode}:${target.projectId ?? target.repo ?? ""}`;
+        case "chat":
+            return `chat:${target.threadId}`;
+        case "agent":
+            return `agent:${target.agentId}`;
+        case "session":
+            return `session:${target.sessionId}`;
+        case "view":
+            return `view:${target.sessionId}:${target.view}:${target.at ?? ""}`;
+        case "file":
+            return `file:${target.sessionId}:${target.path}`;
+    }
+}
+
+export function findTab(
+    layout: WorkbenchLayout,
+    tabId: string
+): { tab: Tab; group: TabGroup; index: number } | null {
+    for (const group of layout.groups) {
+        const index = group.tabs.findIndex((tab) => tab.id === tabId);
+        if (index >= 0) return { tab: group.tabs[index]!, group, index };
+    }
+    return null;
+}
+
+/** The tab already showing `target`, the focused group's first. */
+export function findTarget(
+    layout: WorkbenchLayout,
+    target: TabTarget
+): { tab: Tab; group: TabGroup } | null {
+    const key = targetKey(target);
+    const order = [...layout.groups].sort(
+        (a, b) => Number(b.id === layout.focused) - Number(a.id === layout.focused)
+    );
+    for (const group of order) {
+        const tab = group.tabs.find((each) => targetKey(each.target) === key);
+        if (tab) return { tab, group };
+    }
+    return null;
+}
+
+function mapGroup(
+    layout: WorkbenchLayout,
+    groupId: string,
+    change: (group: TabGroup) => TabGroup
+): WorkbenchLayout {
+    return {
+        ...layout,
+        groups: layout.groups.map((group) => (group.id === groupId ? change(group) : group))
+    };
+}
+
+function mapTab(
+    layout: WorkbenchLayout,
+    tabId: string,
+    change: (tab: Tab) => Tab
+): WorkbenchLayout {
+    const found = findTab(layout, tabId);
+    if (!found) return layout;
+    return settled(
+        mapGroup(layout, found.group.id, (group) => ({
+            ...group,
+            tabs: group.tabs.map((tab) => (tab.id === tabId ? change(tab) : tab))
+        }))
+    );
+}
+
+/** Show a tab: active in its group, its group focused, first in the recents. */
+export function activate(layout: WorkbenchLayout, tabId: string): WorkbenchLayout {
+    const found = findTab(layout, tabId);
+    if (!found) return layout;
+    if (
+        found.group.active === tabId &&
+        layout.focused === found.group.id &&
+        layout.recent[0] === tabId
+    )
+        return layout;
+    return {
+        ...mapGroup(layout, found.group.id, (group) => ({ ...group, active: tabId })),
+        focused: found.group.id,
+        recent: [tabId, ...layout.recent.filter((entry) => entry !== tabId)]
+    };
+}
+
+export function focusGroup(layout: WorkbenchLayout, groupId: string): WorkbenchLayout {
+    if (layout.focused === groupId || !layout.groups.some((group) => group.id === groupId))
+        return layout;
+    const active = layout.groups.find((group) => group.id === groupId)?.active;
+    return active ? activate(layout, active) : { ...layout, focused: groupId };
+}
+
+export interface OpenOptions {
+    readonly title?: string | null;
+    /** The group to open in; the focused one otherwise. */
+    readonly group?: string;
+    readonly index?: number;
+    /** Open even when the same thing is open already. */
+    readonly again?: boolean;
+    /** Replace the group's tab that is only a preview. */
+    readonly preview?: boolean;
+    /** Leave what is on screen where it is. */
+    readonly background?: boolean;
+}
+
+/** Open `target`, or show the tab that already has it. */
+export function openTab(
+    layout: WorkbenchLayout,
+    target: TabTarget,
+    options: OpenOptions = {}
+): WorkbenchLayout {
+    const open = options.again ? null : findTarget(layout, target);
+    if (open) {
+        const kept =
+            open.tab.preview && !options.preview
+                ? mapTab(layout, open.tab.id, (tab) => ({ ...tab, preview: false }))
+                : layout;
+        return options.background ? kept : activate(kept, open.tab.id);
+    }
+    if (layout.groups.reduce((sum, group) => sum + group.tabs.length, 0) >= MAX_TABS) return layout;
+    const groupId = layout.groups.some((group) => group.id === options.group)
+        ? options.group!
+        : layout.focused;
+    const tab: Tab = {
+        id: newId("t"),
+        target,
+        title: options.title ?? null,
+        ...(options.preview ? { preview: true } : {})
+    };
+    const next = mapGroup(layout, groupId, (group) => {
+        const replaced = options.preview ? group.tabs.findIndex((each) => each.preview) : -1;
+        const tabs = group.tabs.filter((_, index) => index !== replaced);
+        // Beside the tab it was opened from, as every editor and browser does.
+        const beside = tabs.findIndex((each) => each.id === group.active) + 1 || tabs.length;
+        const at = replaced >= 0 ? replaced : (options.index ?? beside);
+        tabs.splice(Math.min(at, tabs.length), 0, tab);
+        return { ...group, tabs, active: group.active ?? tab.id };
+    });
+    return options.background ? settled(next) : activate(settled(next), tab.id);
+}
+
+/** Point a tab at something else in place: a new chat that got its first
+ *  message, a session continued as another. Keeps its name, color and pin. */
+export function retarget(
+    layout: WorkbenchLayout,
+    tabId: string,
+    target: TabTarget,
+    title?: string | null
+): WorkbenchLayout {
+    return mapTab(layout, tabId, (tab) =>
+        targetKey(tab.target) === targetKey(target) && (title === undefined || title === tab.title)
+            ? tab
+            : { ...tab, target, title: title === undefined ? tab.title : title, preview: false }
+    );
+}
+
+/** Close tabs together. A pinned one closes only when it is named by itself. */
+export function closeTabs(layout: WorkbenchLayout, tabIds: readonly string[]): WorkbenchLayout {
+    const alone = tabIds.length === 1;
+    const going = new Set(
+        tabIds.filter((tabId) => {
+            const found = findTab(layout, tabId);
+            return found !== null && (alone || !found.tab.pinned);
+        })
+    );
+    if (going.size === 0) return layout;
+    const closed = layout.groups.flatMap((group) =>
+        group.tabs.flatMap((tab, index) =>
+            // An untouched "new" tab has nothing to come back to.
+            going.has(tab.id) && tab.target.kind !== "new" ? [{ tab, group: group.id, index }] : []
+        )
+    );
+    return settled({
+        ...layout,
+        groups: layout.groups.map((group) => {
+            const tabs = group.tabs.filter((tab) => !going.has(tab.id));
+            if (tabs.length === group.tabs.length) return group;
+            if (group.active === null || !going.has(group.active)) return { ...group, tabs };
+            // The neighbor takes its place: the next one, else the one before.
+            const at = group.tabs.findIndex((tab) => tab.id === group.active);
+            const next =
+                group.tabs.slice(at + 1).find((tab) => !going.has(tab.id)) ??
+                group.tabs
+                    .slice(0, at)
+                    .reverse()
+                    .find((tab) => !going.has(tab.id));
+            return { ...group, tabs, active: next?.id ?? null };
+        }),
+        recent: layout.recent.filter((entry) => !going.has(entry)),
+        closed: [...closed.reverse(), ...layout.closed]
+    });
+}
+
+export type CloseScope = "others" | "left" | "right" | "all";
+
+/** The tabs a "Close ..." of one tab's menu names, pinned ones left out. */
+export function closeScope(layout: WorkbenchLayout, tabId: string, scope: CloseScope): string[] {
+    const found = findTab(layout, tabId);
+    if (!found) return [];
+    return found.group.tabs
+        .filter((tab, index) => {
+            if (tab.pinned) return false;
+            if (scope === "others") return tab.id !== tabId;
+            if (scope === "left") return index < found.index;
+            if (scope === "right") return index > found.index;
+            return true;
+        })
+        .map((tab) => tab.id);
+}
+
+/** Bring back the tab closed last, where it was when its group is still there. */
+export function reopenClosed(layout: WorkbenchLayout): WorkbenchLayout {
+    const [last, ...closed] = layout.closed;
+    if (!last) return layout;
+    const without = { ...layout, closed };
+    if (findTarget(layout, last.tab.target)) return openTab(without, last.tab.target);
+    const groupId = layout.groups.some((group) => group.id === last.group)
+        ? last.group
+        : layout.focused;
+    return activate(
+        settled(
+            mapGroup(without, groupId, (group) => {
+                const tabs = [...group.tabs];
+                tabs.splice(Math.min(last.index, tabs.length), 0, last.tab);
+                return { ...group, tabs };
+            })
+        ),
+        last.tab.id
+    );
+}
+
+/** Move a tab to a place in a group, its own or another. `index` counts the
+ *  group's tabs as they are drawn, the moved one included. */
+export function moveTab(
+    layout: WorkbenchLayout,
+    tabId: string,
+    groupId: string,
+    index: number
+): WorkbenchLayout {
+    const found = findTab(layout, tabId);
+    if (!found || !layout.groups.some((group) => group.id === groupId)) return layout;
+    const at = found.group.id === groupId && found.index < index ? index - 1 : index;
+    if (found.group.id === groupId && at === found.index) return activate(layout, tabId);
+    const taken = mapGroup(layout, found.group.id, (group) => ({
+        ...group,
+        tabs: group.tabs.filter((tab) => tab.id !== tabId)
+    }));
+    return activate(
+        settled(
+            mapGroup(taken, groupId, (group) => {
+                const tabs = [...group.tabs];
+                tabs.splice(Math.max(0, Math.min(at, tabs.length)), 0, {
+                    ...found.tab,
+                    preview: false
+                });
+                return { ...group, tabs };
+            })
+        ),
+        tabId
+    );
+}
+
+function splitNode(
+    node: LayoutNode,
+    groupId: string,
+    zone: Exclude<DropZone, "center">,
+    added: string
+): LayoutNode {
+    if (node.type === "split")
+        return {
+            ...node,
+            first: splitNode(node.first, groupId, zone, added),
+            second: splitNode(node.second, groupId, zone, added)
+        };
+    if (node.group !== groupId) return node;
+    const fresh: LayoutNode = { type: "group", group: added };
+    const before = zone === "left" || zone === "up";
+    return {
+        type: "split",
+        direction: zone === "left" || zone === "right" ? "row" : "column",
+        ratio: 0.5,
+        first: before ? fresh : node,
+        second: before ? node : fresh
+    };
+}
+
+/** Split `groupId` on one side and put a tab there: one already open, moved, or
+ *  a new one. Splitting a group off its only tab changes nothing. */
+export function splitWith(
+    layout: WorkbenchLayout,
+    groupId: string,
+    zone: Exclude<DropZone, "center">,
+    what:
+        { readonly tabId: string } | { readonly target: TabTarget; readonly title?: string | null }
+): WorkbenchLayout {
+    const group = layout.groups.find((entry) => entry.id === groupId);
+    if (!group || depthOf(layout.root) >= MAX_DEPTH) return layout;
+    const moved = "tabId" in what ? findTab(layout, what.tabId) : null;
+    if ("tabId" in what && !moved) return layout;
+    if (moved && moved.group.id === groupId && group.tabs.length === 1) return layout;
+    const tab: Tab = moved
+        ? { ...moved.tab, preview: false }
+        : {
+              id: newId("t"),
+              target: (what as { target: TabTarget }).target,
+              title: (what as { title?: string | null }).title ?? null
+          };
+    const added = newId("g");
+    return activate(
+        settled({
+            ...layout,
+            root: splitNode(layout.root, groupId, zone, added),
+            groups: [
+                ...layout.groups.map((entry) => ({
+                    ...entry,
+                    tabs: entry.tabs.filter((each) => each.id !== tab.id)
+                })),
+                { id: added, tabs: [tab], active: tab.id }
+            ]
+        }),
+        tab.id
+    );
+}
+
+/** Where a tab dropped on the body of a group goes. */
+export function dropTab(
+    layout: WorkbenchLayout,
+    tabId: string,
+    groupId: string,
+    zone: DropZone
+): WorkbenchLayout {
+    if (zone !== "center") return splitWith(layout, groupId, zone, { tabId });
+    const found = findTab(layout, tabId);
+    const group = layout.groups.find((entry) => entry.id === groupId);
+    if (!found || !group || found.group.id === groupId) return layout;
+    return moveTab(layout, tabId, groupId, group.tabs.length);
+}
+
+/** Every tab of a group into the group beside it. */
+export function mergeGroup(layout: WorkbenchLayout, groupId: string): WorkbenchLayout {
+    const order = groupsOf(layout.root);
+    const at = order.indexOf(groupId);
+    const into = order[at - 1] ?? order[at + 1];
+    const group = layout.groups.find((entry) => entry.id === groupId);
+    if (at < 0 || !into || !group) return layout;
+    const next = settled({
+        ...layout,
+        groups: layout.groups.map((entry) =>
+            entry.id === into
+                ? { ...entry, tabs: [...entry.tabs, ...group.tabs] }
+                : entry.id === groupId
+                  ? { ...entry, tabs: [] }
+                  : entry
+        )
+    });
+    return group.active ? activate(next, group.active) : next;
+}
+
+/** The split at `path` ("first.second") given a new share for its first side. */
+export function resizeSplit(layout: WorkbenchLayout, path: string, ratio: number): WorkbenchLayout {
+    const clamped = Math.min(1 - MIN_RATIO, Math.max(MIN_RATIO, ratio));
+    const steps = path === "" ? [] : path.split(".");
+    const walk = (node: LayoutNode, at: number): LayoutNode => {
+        if (node.type === "group") return node;
+        if (at === steps.length) return node.ratio === clamped ? node : { ...node, ratio: clamped };
+        const side = steps[at] === "second" ? "second" : "first";
+        const child = walk(node[side], at + 1);
+        return child === node[side] ? node : { ...node, [side]: child };
+    };
+    const root = walk(layout.root, 0);
+    return root === layout.root ? layout : { ...layout, root };
+}
+
+/** Every split shared equally among the groups along it. */
+export function equalize(layout: WorkbenchLayout): WorkbenchLayout {
+    const along = (node: LayoutNode, direction: SplitDirection): number =>
+        node.type === "split" && node.direction === direction
+            ? along(node.first, direction) + along(node.second, direction)
+            : 1;
+    const walk = (node: LayoutNode): LayoutNode => {
+        if (node.type === "group") return node;
+        const first = along(node.first, node.direction);
+        const second = along(node.second, node.direction);
+        return {
+            ...node,
+            ratio: Math.min(1 - MIN_RATIO, Math.max(MIN_RATIO, first / (first + second))),
+            first: walk(node.first),
+            second: walk(node.second)
+        };
+    };
+    return { ...layout, root: walk(layout.root) };
+}
+
+export function editTab(
+    layout: WorkbenchLayout,
+    tabId: string,
+    change: Partial<Pick<Tab, "name" | "title" | "color" | "pinned" | "preview">>
+): WorkbenchLayout {
+    return mapTab(layout, tabId, (tab) => ({
+        ...tab,
+        ...change,
+        // Something done to a preview by hand keeps it open.
+        ...(change.name || change.color || change.pinned ? { preview: false } : {})
+    }));
+}
+
+/** The next tab along the strip, round the ends. */
+export function cycleTab(layout: WorkbenchLayout, step: 1 | -1): WorkbenchLayout {
+    const group = layout.groups.find((entry) => entry.id === layout.focused);
+    if (!group || group.tabs.length < 2) return layout;
+    const at = group.tabs.findIndex((tab) => tab.id === group.active);
+    return activate(layout, group.tabs[(at + step + group.tabs.length) % group.tabs.length]!.id);
+}
+
+/** The group beside the focused one, in reading order. */
+export function cycleGroup(layout: WorkbenchLayout, step: 1 | -1): WorkbenchLayout {
+    const order = groupsOf(layout.root);
+    const at = order.indexOf(layout.focused);
+    return focusGroup(layout, order[(at + step + order.length) % order.length]!);
+}
+
+export interface GroupRect {
+    readonly group: string;
+    readonly left: number;
+    readonly top: number;
+    readonly width: number;
+    readonly height: number;
+}
+export interface SeamRect {
+    readonly path: string;
+    readonly direction: SplitDirection;
+    readonly ratio: number;
+    /** The split's own box, which its ratio is a share of. */
+    readonly box: Omit<GroupRect, "group">;
+}
+
+/**
+ * Where everything goes, in shares of the whole (0 to 1). Flat rather than
+ * nested, so a tab's content keeps its place in the page - and with it its
+ * terminal, its draft and its scroll - however the splits around it change.
+ */
+export function placed(root: LayoutNode): { groups: GroupRect[]; seams: SeamRect[] } {
+    const groups: GroupRect[] = [];
+    const seams: SeamRect[] = [];
+    const walk = (node: LayoutNode, box: Omit<GroupRect, "group">, path: string): void => {
+        if (node.type === "group") {
+            groups.push({ group: node.group, ...box });
+            return;
+        }
+        const { direction, ratio } = node;
+        seams.push({ path, direction, ratio, box });
+        const row = direction === "row";
+        const under = (side: string) => (path ? `${path}.${side}` : side);
+        walk(
+            node.first,
+            row ? { ...box, width: box.width * ratio } : { ...box, height: box.height * ratio },
+            under("first")
+        );
+        walk(
+            node.second,
+            row
+                ? { ...box, left: box.left + box.width * ratio, width: box.width * (1 - ratio) }
+                : { ...box, top: box.top + box.height * ratio, height: box.height * (1 - ratio) },
+            under("second")
+        );
+    };
+    walk(root, { left: 0, top: 0, width: 1, height: 1 }, "");
+    return { groups, seams };
+}
+
+/** Which part of a group's body a point is over: the middle joins the group,
+ *  an edge splits it, and the sides win the corners. */
+export function dropZone(
+    box: { left: number; top: number; width: number; height: number },
+    point: { x: number; y: number }
+): DropZone {
+    const x = (point.x - box.left) / box.width;
+    const y = (point.y - box.top) / box.height;
+    if (x < 0.2) return "left";
+    if (x > 0.8) return "right";
+    if (y < 0.2) return "up";
+    if (y > 0.8) return "down";
+    return "center";
+}

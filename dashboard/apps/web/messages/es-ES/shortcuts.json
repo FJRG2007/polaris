@@ -185,7 +185,19 @@
             "modelPicker": "Elegir el modelo",
             "toggleHistory": "Mostrar u ocultar tus sesiones",
             "toggleWorkspace": "Mostrar u ocultar archivos y cambios",
-            "help": "Ver los atajos"
+            "help": "Ver los atajos",
+            "newTab": "Nueva pestaña",
+            "closeTab": "Cerrar pestaña",
+            "reopenTab": "Reabrir la última cerrada",
+            "nextTab": "Pestaña siguiente",
+            "previousTab": "Pestaña anterior",
+            "splitRight": "Dividir a la derecha",
+            "splitDown": "Dividir abajo",
+            "nextPane": "Ir al panel siguiente",
+            "previousPane": "Panel anterior",
+            "goTo": "Ir a un archivo, sesión o chat",
+            "findInFiles": "Buscar en archivos",
+            "sourceControl": "Abrir control de código"
         },
         "notes": {
             "switcher": "Ir a una nota",
@@ -215,7 +227,8 @@
         "codeSessions": "Sesiones",
         "codeComposer": "Escribir",
         "codePanels": "Paneles",
-        "notesPages": "Notas"
+        "notesPages": "Notas",
+        "codeTabs": "Pestañas"
     },
     "apps": {
         "general": "En todas",

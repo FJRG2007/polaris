@@ -9,6 +9,7 @@
  * viewing as another account reads, and never writes.
  */
 
+import { polarUsageExtras } from "@/lib/polar/usage-extras";
 import { usageInsights } from "@/lib/polar/usage-insights";
 import { z } from "zod";
 import { prisma } from "@polaris/db";
@@ -63,11 +64,14 @@ export async function loadUsageReportAction(
     const parsed = z.enum(POLAR_USAGE_RANGES).safeParse(range);
     if (!parsed.success) return { error: (await getTranslations("polar"))("usageReport.failed") };
     // The breakdowns are extra: a report without them still draws.
-    const [report, insights] = await Promise.all([
+    const [report, insights, extras] = await Promise.all([
         polarUsageReport(found.user.id, parsed.data),
-        usageInsights(found.user.id, parsed.data).catch(() => undefined)
+        usageInsights(found.user.id, parsed.data).catch(() => undefined),
+        polarUsageExtras(found.user.id, parsed.data).catch(() => undefined)
     ]);
-    return { report: insights ? { ...report, insights } : report };
+    return {
+        report: { ...report, ...(insights ? { insights } : {}), ...(extras ? { extras } : {}) }
+    };
 }
 
 /** An agent's name as the catalog gives it, else its id. */

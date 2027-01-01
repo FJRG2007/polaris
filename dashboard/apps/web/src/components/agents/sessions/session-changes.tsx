@@ -72,11 +72,16 @@ const WAKE_SETTLE_MS = 500;
 
 /** The files whose counts moved between two reads, or that are new in the
  *  second. */
-export function movedFiles(before: readonly ChangedFile[] | null, after: readonly ChangedFile[]): Set<string> {
+export function movedFiles(
+    before: readonly ChangedFile[] | null,
+    after: readonly ChangedFile[]
+): Set<string> {
     if (!before) return new Set();
     const was = new Map(before.map((file) => [file.path, `${file.added}:${file.removed}`]));
     return new Set(
-        after.filter((file) => was.get(file.path) !== `${file.added}:${file.removed}`).map((file) => file.path)
+        after
+            .filter((file) => was.get(file.path) !== `${file.added}:${file.removed}`)
+            .map((file) => file.path)
     );
 }
 
@@ -108,13 +113,16 @@ interface Listing {
 
 export function SessionChanges({
     session,
-    wake
+    wake,
+    active = true
 }: {
     session: SessionView;
     /** Moves each time the agent finishes a write, when the caller is told
      *  (the session's live stream): the list and the open diff are read again
      *  then, rather than on a timer. */
     wake?: string | null;
+    /** Whether anybody is looking at it: a tab behind another reads nothing. */
+    active?: boolean;
 }) {
     const t = useTranslations("agents");
     const [listing, setListing] = useState<Listing | null>(null);
@@ -139,7 +147,9 @@ export function SessionChanges({
     );
     // Files and hunks somebody accepted: kept in the checkout, marked, and
     // folded out of the way. A file is held to the counts it was accepted at.
-    const [acceptedFiles, setAcceptedFiles] = useState<ReadonlyMap<string, string>>(() => new Map());
+    const [acceptedFiles, setAcceptedFiles] = useState<ReadonlyMap<string, string>>(
+        () => new Map()
+    );
     const [acceptedHunks, setAcceptedHunks] = useState<ReadonlySet<string>>(() => new Set());
     const [reverting, setReverting] = useState(false);
     const [confirm, confirmElement] = useConfirm();
@@ -203,7 +213,9 @@ export function SessionChanges({
         setMoved(changed);
         // Following the agent: with nothing open, its newest change opens.
         if (followed && changed.size > 0)
-            setSelected((current) => current ?? files.find((file) => changed.has(file.path))?.path ?? null);
+            setSelected(
+                (current) => current ?? files.find((file) => changed.has(file.path))?.path ?? null
+            );
         setListing({ total, files, next });
         setGeneration(read);
     }, [followed, session.id, t, wordsFor]);
@@ -213,25 +225,29 @@ export function SessionChanges({
     latestLoad.current = load;
 
     useEffect(() => {
+        if (!active) return;
         void latestLoad.current();
         if (over) return;
-        const timer = setInterval(() => {
-            if (document.visibilityState === "visible") void latestLoad.current();
-        }, followed ? FOLLOWED_REFRESH_MS : REFRESH_MS);
+        const timer = setInterval(
+            () => {
+                if (document.visibilityState === "visible") void latestLoad.current();
+            },
+            followed ? FOLLOWED_REFRESH_MS : REFRESH_MS
+        );
         return () => clearInterval(timer);
-    }, [followed, over, session.id]);
+    }, [active, followed, over, session.id]);
 
     // Each write the agent finishes: the list again, and with it the open
     // diff. The write already on screen when this opened is not one.
     const seenWake = useRef(wake);
     useEffect(() => {
-        if (!followed || wake === seenWake.current) return;
+        if (!active || !followed || wake === seenWake.current) return;
         const timer = setTimeout(() => {
             seenWake.current = wake;
             void latestLoad.current();
         }, WAKE_SETTLE_MS);
         return () => clearTimeout(timer);
-    }, [followed, wake]);
+    }, [active, followed, wake]);
 
     const loadMore = async () => {
         if (!listing?.next) return;
@@ -315,7 +331,9 @@ export function SessionChanges({
     const revert = async (path: string, hunk?: { index: number; id: string }) => {
         if (reverting) return;
         const ok = await confirm({
-            title: hunk ? t("session.changes.revertHunkTitle") : t("session.changes.revertFileTitle", { path }),
+            title: hunk
+                ? t("session.changes.revertHunkTitle")
+                : t("session.changes.revertFileTitle", { path }),
             description: hunk
                 ? t("session.changes.revertHunkDescription", { path })
                 : t("session.changes.revertFileDescription"),
@@ -331,7 +349,8 @@ export function SessionChanges({
         setReverting(false);
         if (!result) return;
         const answer = result.answer;
-        if (result.error || !answer) return setProblem(result.error ?? t("session.changes.unreachable"));
+        if (result.error || !answer)
+            return setProblem(result.error ?? t("session.changes.unreachable"));
         if (answer.kind === "unavailable")
             return setProblem(
                 answer.reason === "over"
@@ -400,7 +419,13 @@ export function SessionChanges({
                             ? t("session.changes.summary", { count: listing.total })
                             : t("session.views.changes")}
                     </span>
-                    <Button size="sm" className={TOUCH_TARGET} variant="ghost" onClick={refresh} disabled={loading}>
+                    <Button
+                        size="sm"
+                        className={TOUCH_TARGET}
+                        variant="ghost"
+                        onClick={refresh}
+                        disabled={loading}
+                    >
                         <RefreshCw className={cn("size-4 shrink-0", loading && "animate-spin")} />
                         {t("session.changes.refresh")}
                     </Button>
@@ -411,7 +436,9 @@ export function SessionChanges({
                         <span
                             className={cn(
                                 "min-w-0 flex-[1_1_16rem] text-sm",
-                                comments.length === 0 && reviewNote?.tone === "error" && "text-danger"
+                                comments.length === 0 &&
+                                    reviewNote?.tone === "error" &&
+                                    "text-danger"
                             )}
                         >
                             {comments.length > 0
@@ -432,7 +459,12 @@ export function SessionChanges({
                                 >
                                     {t("session.review.discard")}
                                 </Button>
-                                <Button size="sm" className={TOUCH_TARGET} onClick={sendReview} disabled={sending || over}>
+                                <Button
+                                    size="sm"
+                                    className={TOUCH_TARGET}
+                                    onClick={sendReview}
+                                    disabled={sending || over}
+                                >
                                     {sending ? (
                                         <Loader2 className="size-4 shrink-0 animate-spin" />
                                     ) : (
@@ -499,7 +531,10 @@ export function SessionChanges({
                                             {file.path}
                                         </span>
                                         {file.added === null ? (
-                                            <span className="min-w-0 max-w-full shrink-0 truncate text-muted-foreground" title={t("session.changes.binaryCount")}>
+                                            <span
+                                                className="min-w-0 max-w-full shrink-0 truncate text-muted-foreground"
+                                                title={t("session.changes.binaryCount")}
+                                            >
                                                 {t("session.changes.binaryCount")}
                                             </span>
                                         ) : (
@@ -549,7 +584,8 @@ export function SessionChanges({
                                             .map((key) => key.slice(prefix.length))
                                     ),
                                     toggleHunk: (id: string) => toggleHunk(file.path, id),
-                                    revertHunk: (index: number, id: string) => void revert(file.path, { index, id }),
+                                    revertHunk: (index: number, id: string) =>
+                                        void revert(file.path, { index, id }),
                                     busy: reverting
                                 };
                             })()}
@@ -633,7 +669,9 @@ function DiffPane({
                         >
                             <Check className="size-4 shrink-0" />
                             <span className="hidden sm:inline">
-                                {actions.accepted ? t("session.changes.accepted") : t("session.changes.accept")}
+                                {actions.accepted
+                                    ? t("session.changes.accepted")
+                                    : t("session.changes.accept")}
                             </span>
                         </Button>
                         <Button
@@ -662,7 +700,9 @@ function DiffPane({
                         onClick={review.toggle}
                         aria-pressed={review.on}
                         title={review.on ? t("session.review.stop") : t("session.review.start")}
-                        aria-label={review.on ? t("session.review.stop") : t("session.review.start")}
+                        aria-label={
+                            review.on ? t("session.review.stop") : t("session.review.start")
+                        }
                     >
                         <MessageSquare className="size-4 shrink-0" />
                         <span className="hidden sm:inline">
@@ -762,7 +802,9 @@ function HunkList({ path, text, actions }: { path: string; text: string; actions
                             >
                                 <Check className="size-4 shrink-0" />
                                 <span className="hidden sm:inline">
-                                    {accepted ? t("session.changes.accepted") : t("session.changes.accept")}
+                                    {accepted
+                                        ? t("session.changes.accepted")
+                                        : t("session.changes.accept")}
                                 </span>
                             </Button>
                             <Button
@@ -775,7 +817,9 @@ function HunkList({ path, text, actions }: { path: string; text: string; actions
                                 aria-label={t("session.changes.revertHunk")}
                             >
                                 <Undo2 className="size-4 shrink-0" />
-                                <span className="hidden sm:inline">{t("session.changes.revert")}</span>
+                                <span className="hidden sm:inline">
+                                    {t("session.changes.revert")}
+                                </span>
                             </Button>
                         </div>
                         {accepted ? null : (

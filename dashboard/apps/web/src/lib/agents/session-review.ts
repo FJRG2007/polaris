@@ -38,7 +38,9 @@ export function changesUnavailable(
     return null;
 }
 
-export async function machineOf(sessionId: string): Promise<{ workdir: string; hasMachine: boolean }> {
+export async function machineOf(
+    sessionId: string
+): Promise<{ workdir: string; hasMachine: boolean }> {
     const row = await prisma.agentSession.findUnique({
         where: { id: sessionId },
         select: { place: true, hostId: true, containerId: true, workdir: true }
@@ -61,7 +63,11 @@ export async function listSessionChanges(
 ): Promise<ChangesAnswer> {
     const computer = computerCheckout(session);
     if (computer) {
-        const answer = await readComputerWorkspace(computer, { kind: "changes", baseRef: session.baseRef, offset });
+        const answer = await readComputerWorkspace(computer, {
+            kind: "changes",
+            baseRef: session.baseRef,
+            offset
+        });
         return computerChanges(answer);
     }
     const machine = await machineOf(session.id);
@@ -92,7 +98,11 @@ export type DiffAnswer =
 export async function sessionFileDiff(session: SessionView, path: string): Promise<DiffAnswer> {
     const computer = computerCheckout(session);
     if (computer) {
-        const answer = await readComputerWorkspace(computer, { kind: "diff", baseRef: session.baseRef, path });
+        const answer = await readComputerWorkspace(computer, {
+            kind: "diff",
+            baseRef: session.baseRef,
+            path
+        });
         return computerDiff(answer);
     }
     const machine = await machineOf(session.id);
@@ -118,7 +128,10 @@ export async function sessionFileDiff(session: SessionView, path: string): Promi
 /** A live session on a computer that has a checkout to read: a clone of its
  *  repository or a folder chosen there. Null for any other session. */
 export function computerCheckout(
-    session: Pick<SessionView, "id" | "place" | "runnerId" | "state" | "repoFullName" | "localFolder">
+    session: Pick<
+        SessionView,
+        "id" | "place" | "runnerId" | "state" | "repoFullName" | "localFolder"
+    >
 ): { id: string; runnerId: string } | null {
     if (session.place !== "computer" || !session.runnerId) return null;
     if (core.isSessionOver(session.state)) return null;
@@ -132,7 +145,13 @@ export function computerChanges(answer: core.WorkspaceAnswer | null): ChangesAns
         case "changes":
             return {
                 kind: "listing",
-                listing: { kind: "ok", base: answer.base, total: answer.total, files: answer.files, next: answer.next }
+                listing: {
+                    kind: "ok",
+                    base: answer.base,
+                    total: answer.total,
+                    files: answer.files,
+                    next: answer.next
+                }
             };
         case "nocheckout":
         case "nobase":
@@ -188,7 +207,13 @@ export async function revertSessionChange(
     try {
         if (!input.hunk) {
             const said = changes.parseRevert(
-                await run(changes.revertFileScript({ workdir: machine.workdir, baseRef: session.baseRef, path: input.path }))
+                await run(
+                    changes.revertFileScript({
+                        workdir: machine.workdir,
+                        baseRef: session.baseRef,
+                        path: input.path
+                    })
+                )
             );
             return said ? { kind: "done", result: said } : { kind: "unreachable" };
         }
@@ -202,16 +227,28 @@ export async function revertSessionChange(
                 })
             )
         );
-        if (diff.kind === "gone" || diff.kind === "nocheckout" || diff.kind === "nobase" || diff.kind === "failed")
+        if (
+            diff.kind === "gone" ||
+            diff.kind === "nocheckout" ||
+            diff.kind === "nobase" ||
+            diff.kind === "failed"
+        )
             return { kind: "done", result: diff.kind };
         if (diff.kind !== "diff") return { kind: "done", result: "stale" };
         const { header, hunks } = changes.splitHunks(diff.text);
         const hunk = hunks[input.hunk.index];
         if (!hunk || hunk.id !== input.hunk.id) return { kind: "done", result: "stale" };
         const patch = header + hunk.text;
-        if (Buffer.byteLength(patch, "utf8") > changes.MAX_HUNK_PATCH_BYTES) return { kind: "done", result: "large" };
+        if (Buffer.byteLength(patch, "utf8") > changes.MAX_HUNK_PATCH_BYTES)
+            return { kind: "done", result: "large" };
         const said = changes.parseRevert(
-            await run(changes.revertHunkScript({ workdir: machine.workdir, baseRef: session.baseRef, patch }))
+            await run(
+                changes.revertHunkScript({
+                    workdir: machine.workdir,
+                    baseRef: session.baseRef,
+                    patch
+                })
+            )
         );
         return said ? { kind: "done", result: said } : { kind: "unreachable" };
     } catch (error) {
@@ -297,7 +334,8 @@ export interface ShipDeps {
     record: (sessionId: string, pull: github.BranchPullRequest) => Promise<void>;
 }
 
-const defaultDeps: ShipDeps = {
+/** How a session ships by default: the push from its machine, GitHub through the App. */
+export const shipDeps: ShipDeps = {
     token: (owner) => github.githubAppInstallationToken(owner).catch(() => null),
     push: async (session) => {
         // A checkout that is gone pushed what it had when it ended.
@@ -320,7 +358,13 @@ const defaultDeps: ShipDeps = {
         });
         // A baseline the poll reads first, so its facts arrive even where no
         // webhook does.
-        if (session.repo) await prFacts.seedPullFacts(sessionId, session.repo.repoFullName, pull.number, pull.url);
+        if (session.repo)
+            await prFacts.seedPullFacts(
+                sessionId,
+                session.repo.repoFullName,
+                pull.number,
+                pull.url
+            );
     }
 };
 
@@ -357,7 +401,7 @@ export async function openSessionPullRequest(
     session: ShipSession,
     push: string | null,
     draft: { title: string; body: string },
-    deps: ShipDeps = defaultDeps
+    deps: ShipDeps = shipDeps
 ): Promise<ShipResult> {
     const blocked = shipBlocked(session, push);
     if (blocked) return { kind: "refused", reason: blocked };
@@ -567,7 +611,8 @@ export async function claimSessionPullRequest(
     const pull = await deps.read(owner, repo, ref.number, token);
     if (!pull) return { kind: "refused", reason: "missing" };
     if (pull.state !== "open") return { kind: "refused", reason: "notOpen" };
-    if (session.pullRequest?.number === pull.number) return { kind: "claimed", pull, takenFrom: [] };
+    if (session.pullRequest?.number === pull.number)
+        return { kind: "claimed", pull, takenFrom: [] };
     const holders = await deps.holders(session.id, pull.number);
     if (holders.length > 0 && !options.takeover) return { kind: "refused", reason: "taken" };
     await deps.record(session, pull, holders);
@@ -673,7 +718,11 @@ export async function sessionPullTimeline(
 
 export type ReplyResult =
     | { ok: true }
-    | { ok: false; reason: "noPull" | "noAuth" | "unknownThread" | "notAllowed" | "limited" | "failed"; message?: string };
+    | {
+          ok: false;
+          reason: "noPull" | "noAuth" | "unknownThread" | "notAllowed" | "limited" | "failed";
+          message?: string;
+      };
 
 /**
  * Posts on the session's pull request: a reply in one of its review threads,
@@ -694,13 +743,21 @@ export async function replyOnSessionPull(
         const answer = await sessionPullTimeline(session, userId);
         const known =
             answer.kind === "timeline" &&
-            answer.timeline.entries.some((entry) => entry.kind === "thread" && entry.id === input.threadId);
+            answer.timeline.entries.some(
+                (entry) => entry.kind === "thread" && entry.id === input.threadId
+            );
         if (!known) return { ok: false, reason: "unknownThread" };
         const result = await timelines.replyToReviewThread(input.threadId, input.body, token);
         timelines.forgetTimeline(session.id);
         return result;
     }
-    const posted = await github.commentOnIssue(owner, repo, session.pullRequest.number, input.body, token);
+    const posted = await github.commentOnIssue(
+        owner,
+        repo,
+        session.pullRequest.number,
+        input.body,
+        token
+    );
     timelines.forgetTimeline(session.id);
     return posted ? { ok: true } : { ok: false, reason: "failed" };
 }

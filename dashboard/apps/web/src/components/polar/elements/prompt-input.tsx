@@ -19,6 +19,7 @@ import { useChooseFiles } from "@/components/file-picker/use-choose-files";
 import { enterBreaksLine } from "@/lib/enter-key";
 import {
     forwardRef,
+    type ReactNode,
     useCallback,
     useEffect,
     useRef,
@@ -69,16 +70,37 @@ export interface PromptHighlight {
 
 export const PromptInputTextarea = forwardRef<
     HTMLTextAreaElement,
-    TextareaHTMLAttributes<HTMLTextAreaElement> & { onSubmitKey: () => void; highlight?: PromptHighlight | null }
+    TextareaHTMLAttributes<HTMLTextAreaElement> & {
+        onSubmitKey: () => void;
+        /** Spans marked behind the words; overlapping ones are skipped. */
+        marks?: readonly PromptHighlight[];
+    }
 >(function PromptInputTextarea(
-    { className, onSubmitKey, onKeyDown, onInput, onScroll, highlight = null, ...props },
+    { className, onSubmitKey, onKeyDown, onInput, onScroll, marks = [], ...props },
     forwarded
 ) {
     const own = useRef<HTMLTextAreaElement | null>(null);
     const backdrop = useRef<HTMLDivElement | null>(null);
     const text = typeof props.value === "string" ? props.value : "";
-    const marked = highlight && highlight.end <= text.length && highlight.start < highlight.end ? highlight : null;
-
+    const marked = [...marks]
+        .sort((x, y) => x.start - y.start)
+        .filter(
+            (mark, index, all) =>
+                mark.start < mark.end &&
+                mark.end <= text.length &&
+                (index === 0 || mark.start >= all[index - 1]!.end)
+        );
+    const behind: ReactNode[] = [];
+    let from = 0;
+    for (const mark of marked) {
+        behind.push(text.slice(from, mark.start));
+        behind.push(
+            <mark key={mark.start} className="rounded-sm bg-primary/20 text-transparent">
+                {text.slice(mark.start, mark.end)}
+            </mark>
+        );
+        from = mark.end;
+    }
     /** Back to its resting height first: a box only fitted while typing keeps
      *  the height of the message just sent once it is cleared. */
     const fit = useCallback(() => {
@@ -100,7 +122,7 @@ export const PromptInputTextarea = forwardRef<
         // Always wrapped, so a highlight that comes and goes never remounts
         // the box (and takes its focus).
         <div className="relative w-full min-w-0">
-            {marked ? (
+            {marked.length > 0 ? (
                 <div
                     ref={backdrop}
                     aria-hidden
@@ -109,45 +131,50 @@ export const PromptInputTextarea = forwardRef<
                         className
                     )}
                 >
-                    {text.slice(0, marked.start)}
-                    <mark className="rounded-sm bg-primary/20 text-transparent">{text.slice(marked.start, marked.end)}</mark>
-                    {text.slice(marked.end)}
+                    {behind}
+                    {text.slice(from)}
                     {"\n"}
                 </div>
             ) : null}
             <textarea
-            ref={(node) => {
-                own.current = node;
-                if (typeof forwarded === "function") forwarded(node);
-                else if (forwarded) forwarded.current = node;
-            }}
-            rows={2}
-            onKeyDown={(event) => {
-                onKeyDown?.(event);
-                if (event.defaultPrevented) return;
-                // Enter sends, Shift+Enter is a new line, and a key held to
-                // compose an accented letter is never a send. A phone has no
-                // shift, so there Enter is the new line and the button sends.
-                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && !enterBreaksLine()) {
-                    event.preventDefault();
-                    onSubmitKey();
-                }
-            }}
-            onInput={(event) => {
-                fit();
-                onInput?.(event);
-            }}
-            onScroll={(event) => {
-                if (backdrop.current) backdrop.current.scrollTop = event.currentTarget.scrollTop;
-                onScroll?.(event);
-            }}
-            className={cn(
-                "relative w-full resize-none bg-transparent text-sm text-foreground outline-none placeholder:text-foreground-subtle",
-                className
-            )}
-            {...props}
-            title={marked?.title ?? props.title}
-        />
+                ref={(node) => {
+                    own.current = node;
+                    if (typeof forwarded === "function") forwarded(node);
+                    else if (forwarded) forwarded.current = node;
+                }}
+                rows={2}
+                onKeyDown={(event) => {
+                    onKeyDown?.(event);
+                    if (event.defaultPrevented) return;
+                    // Enter sends, Shift+Enter is a new line, and a key held to
+                    // compose an accented letter is never a send. A phone has no
+                    // shift, so there Enter is the new line and the button sends.
+                    if (
+                        event.key === "Enter" &&
+                        !event.shiftKey &&
+                        !event.nativeEvent.isComposing &&
+                        !enterBreaksLine()
+                    ) {
+                        event.preventDefault();
+                        onSubmitKey();
+                    }
+                }}
+                onInput={(event) => {
+                    fit();
+                    onInput?.(event);
+                }}
+                onScroll={(event) => {
+                    if (backdrop.current)
+                        backdrop.current.scrollTop = event.currentTarget.scrollTop;
+                    onScroll?.(event);
+                }}
+                className={cn(
+                    "relative w-full resize-none bg-transparent text-sm text-foreground outline-none placeholder:text-foreground-subtle",
+                    className
+                )}
+                {...props}
+                title={marked[0]?.title ?? props.title}
+            />
         </div>
     );
 });
@@ -157,7 +184,15 @@ export function PromptInputFooter({ className, ...props }: HTMLAttributes<HTMLDi
 }
 
 export function PromptInputTools({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-    return <div className={cn("flex min-w-0 flex-1 flex-wrap items-center gap-x-1 gap-y-0.5", className)} {...props} />;
+    return (
+        <div
+            className={cn(
+                "flex min-w-0 flex-1 flex-wrap items-center gap-x-1 gap-y-0.5",
+                className
+            )}
+            {...props}
+        />
+    );
 }
 
 export function PromptInputButton({ label, ...props }: ButtonProps & { label: string }) {
@@ -233,7 +268,15 @@ export function PromptInputSubmit({
     if (busy && stopping) {
         const label = stoppingLabel ?? stopLabel;
         return (
-            <Button type="button" variant="secondary" size="icon-sm" aria-label={label} title={label} aria-busy disabled>
+            <Button
+                type="button"
+                variant="secondary"
+                size="icon-sm"
+                aria-label={label}
+                title={label}
+                aria-busy
+                disabled
+            >
                 <Loader2 className="animate-spin" />
             </Button>
         );

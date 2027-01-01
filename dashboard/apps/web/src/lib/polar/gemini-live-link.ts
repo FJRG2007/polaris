@@ -24,7 +24,8 @@ import {
     type RealtimeChannel,
     type RealtimeError,
     type RealtimeLink,
-    type RealtimeSnapshot
+    type RealtimeSnapshot,
+    type SightSource
 } from "@/lib/polar/realtime-link";
 
 export const GEMINI_LIVE_SOCKET =
@@ -45,6 +46,8 @@ export interface LiveAudio {
     setMuted(muted: boolean): void;
     /** 0 to 1. */
     level(): number;
+    /** 0 to 1, the model's voice alone. */
+    outputLevel?(): number;
     stop(): void;
 }
 
@@ -157,7 +160,8 @@ export async function browserAudio(): Promise<LiveAudio> {
             },
             play: (data, rate) => {
                 const samples = voiceChunk(data, context.sampleRate, rate);
-                if (samples.length) player.port.postMessage(samples, [samples.buffer as ArrayBuffer]);
+                if (samples.length)
+                    player.port.postMessage(samples, [samples.buffer as ArrayBuffer]);
             },
             clear: () => player.port.postMessage("clear"),
             setMuted: (next) => {
@@ -168,6 +172,10 @@ export async function browserAudio(): Promise<LiveAudio> {
             level: () => {
                 analyser.getFloatTimeDomainData(frame);
                 return Math.min(1, Math.max(rms(frame), micLevel) * 4);
+            },
+            outputLevel: () => {
+                analyser.getFloatTimeDomainData(frame);
+                return Math.min(1, rms(frame) * 4);
             },
             stop: () => {
                 capture.port.onmessage = null;
@@ -188,7 +196,9 @@ function browserEnv(): GeminiEnv {
 }
 
 export function record(value: unknown): Record<string, unknown> | null {
-    return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+    return value && typeof value === "object" && !Array.isArray(value)
+        ? (value as Record<string, unknown>)
+        : null;
 }
 
 export async function frameText(data: unknown): Promise<string | null> {
@@ -214,7 +224,14 @@ export function openGeminiLink(
     start: { grant: Extract<LiveGrant, { provider: "google-ai" }>; channel: RealtimeChannel },
     env: GeminiEnv = browserEnv()
 ): RealtimeLink {
-    let state: RealtimeSnapshot = { phase: "connecting", muted: false, busy: false, caption: null, heard: null, error: null };
+    let state: RealtimeSnapshot = {
+        phase: "connecting",
+        muted: false,
+        busy: false,
+        caption: null,
+        heard: null,
+        error: null
+    };
     const { channel } = start;
     const listeners = new Set<() => void>();
     const pending = new AbortController();
@@ -231,14 +248,30 @@ export function openGeminiLink(
     /** The next reply reads tool output: it answers a delegated request. */
     let afterTool = false;
     const cancelled = new Set<string>();
+    let sight: SightSource | null = null;
+    /** Sends a picture of what is shared, at the most frequent the API takes. */
+    let watching: ReturnType<typeof setInterval> | null = null;
     let running: Promise<void> = Promise.resolve();
 
     const set = (next: Partial<RealtimeSnapshot>) => {
         state = { ...state, ...next };
         for (const listener of listeners) listener();
     };
+    const look = (source: SightSource | null) => {
+        sight = source;
+        if (watching) clearInterval(watching);
+        watching = source
+            ? setInterval(() => {
+                  const picture = ready ? sight?.frame() : null;
+                  const data = picture?.slice(picture.indexOf(",") + 1);
+                  // One frame a second is the documented maximum.
+                  if (data) send({ realtimeInput: { video: { data, mimeType: "image/jpeg" } } });
+              }, 1000)
+            : null;
+    };
     const teardown = () => {
         pending.abort();
+        look(null);
         audio?.stop();
         audio = null;
         const open = socket;
@@ -265,7 +298,11 @@ export function openGeminiLink(
     };
     const endTurn = () => {
         flushHeard();
-        channel.onLive?.({ type: "said", text: saying.trim(), via: afterTool ? "reading" : "direct" });
+        channel.onLive?.({
+            type: "said",
+            text: saying.trim(),
+            via: afterTool ? "reading" : "direct"
+        });
         saying = "";
         afterTool = false;
     };
@@ -279,14 +316,23 @@ export function openGeminiLink(
                 let output: string;
                 try {
                     output = await channel.runTool(
-                        { name: call.name, callId: call.id, arguments: JSON.stringify(call.args ?? {}) },
+                        {
+                            name: call.name,
+                            callId: call.id,
+                            arguments: JSON.stringify(call.args ?? {})
+                        },
                         pending.signal
                     );
                 } catch {
                     output = FAILED_OUTPUT;
                 }
                 if (closed) return;
-                if (!cancelled.has(call.id)) responses.push({ id: call.id, name: call.name, response: toolResponseBody(output) });
+                if (!cancelled.has(call.id))
+                    responses.push({
+                        id: call.id,
+                        name: call.name,
+                        response: toolResponseBody(output)
+                    });
             }
             afterTool = responses.length > 0;
             if (responses.length) send({ toolResponse: { functionResponses: responses } });
@@ -301,8 +347,20 @@ export function openGeminiLink(
             set({ phase: "live" });
             return;
         }
+        const usage = record(message.usageMetadata);
+        if (usage) {
+            channel.onUsage?.({
+                seconds: 0,
+                inputTokens: Number(usage.promptTokenCount) || 0,
+                outputTokens: Number(usage.responseTokenCount) || 0
+            });
+        }
         const resumption = record(message.sessionResumptionUpdate);
-        if (resumption?.resumable && typeof resumption.newHandle === "string" && resumption.newHandle) {
+        if (
+            resumption?.resumable &&
+            typeof resumption.newHandle === "string" &&
+            resumption.newHandle
+        ) {
             handle = resumption.newHandle;
         }
         const content = record(message.serverContent);
@@ -322,7 +380,8 @@ export function openGeminiLink(
                 for (const part of parts) {
                     const inline = record(record(part)?.inlineData);
                     const mime = typeof inline?.mimeType === "string" ? inline.mimeType : "";
-                    if (typeof inline?.data === "string" && mime.startsWith("audio/pcm")) audio?.play(inline.data);
+                    if (typeof inline?.data === "string" && mime.startsWith("audio/pcm"))
+                        audio?.play(inline.data);
                 }
             }
             if (content.interrupted === true) {
@@ -398,7 +457,8 @@ export function openGeminiLink(
         if (closed) return teardown();
         audio.setMuted(state.muted);
         audio.onChunk((data) => {
-            if (ready && !state.muted) send({ realtimeInput: { audio: { data, mimeType: LIVE_INPUT_MIME } } });
+            if (ready && !state.muted)
+                send({ realtimeInput: { audio: { data, mimeType: LIVE_INPUT_MIME } } });
         });
         connectSocket();
     };
@@ -419,6 +479,8 @@ export function openGeminiLink(
             set({ muted });
         },
         level: () => (state.muted && !saying ? 0 : (audio?.level() ?? 0)),
+        outputLevel: () => audio?.outputLevel?.() ?? 0,
+        see: look,
         close: () => {
             if (closed) return;
             closed = true;

@@ -1,0 +1,276 @@
+/**
+ * The shell behind working on a session's checkout by hand: writing a file,
+ * moving files about, and git's own steps from staging to a push.
+ *
+ * Every script is text built here from checked values, each quoted, and says
+ * how it went on one marked line that a parser below reads. Nothing takes a
+ * path out of the checkout: the paths are relative and checked by the caller
+ * (`checkoutPath`), and a folder on the way that is a link is refused, because
+ * the agent works in the same folder and could have made one.
+ */
+
+import { DEFAULT_WORKDIR } from "./session-work";
+import { shellPath, shellQuote } from "./session-hooks";
+
+export const MARK = "@@polaris-checkout";
+
+/** The longest a file written from the editor may be, the same as one shown. */
+export const MAX_WRITE_BYTES = 512 * 1024;
+/** How many paths one step takes. */
+export const MAX_PATHS = 500;
+/** What one command may print is cut at 16 KiB with no word of it, so the status
+ *  is packed, and cut here where the reader can tell. */
+const STATUS_PACKED_BYTES = 11_000;
+const STATUS_BYTES = 400_000;
+const SEARCH_BYTES = 300_000;
+
+const q = shellQuote;
+
+function start(workdir: string): string[] {
+    return [
+        "export GIT_TERMINAL_PROMPT=0 GIT_LITERAL_PATHSPECS=1 LC_ALL=C GIT_OPTIONAL_LOCKS=0",
+        `say() { printf '%s %s\\n' ${q(MARK)} "$1"; }`,
+        `cd ${shellPath(workdir || DEFAULT_WORKDIR)} 2>/dev/null || { say nocheckout; exit 0; }`,
+        "g() { git -c safe.directory='*' -c core.quotePath=false \"$@\"; }",
+        // Whether a folder on the way to a path is a link, wherever it leads.
+        'linked() { p=$1; while case $p in */*) true;; *) false;; esac; do p=${p%/*}; [ -L "$p" ] && return 0; done; return 1; }',
+        // What a file is now: a hash of its bytes, or "-" when there is none.
+        'version() { if [ -f "$1" ]; then git hash-object --no-filters -- "$1" 2>/dev/null || cksum < "$1" | tr " " .; else echo -; fi; }'
+    ];
+}
+
+/** Prints the version a file has now, for a write to be checked against. */
+export function versionScript(workdir: string, path: string): string {
+    return [...start(workdir), `say "version $(version ${q(path)})"`].join("\n");
+}
+
+/**
+ * Replaces a file with `text`, only if it is still the version the editor
+ * opened. Written beside it and renamed over, so the agent never reads half a
+ * file; the mode it had is kept.
+ */
+export function writeScript(input: {
+    workdir: string;
+    path: string;
+    /** The version it was read at; "-" for a file that must not exist yet. */
+    version: string;
+    /** Written whatever is there now. */
+    force: boolean;
+    text: string;
+}): string {
+    const data = Buffer.from(input.text, "utf8")
+        .toString("base64")
+        .replace(/.{1,4096}/g, "$&\n");
+    return [
+        ...start(input.workdir),
+        `f=${q(input.path)}; tmp="$f.polaris-$$"`,
+        "trap 'rm -f -- \"$tmp\"' EXIT",
+        '{ [ -L "$f" ] || linked "$f"; } && { say link; exit 0; }',
+        '[ -d "$f" ] && { say folder; exit 0; }',
+        'now=$(version "$f")',
+        input.force ? ":" : `[ "$now" = ${q(input.version)} ] || { say "changed $now"; exit 0; }`,
+        'case $f in */*) mkdir -p -- "${f%/*}" 2>/dev/null || { say failed; exit 0; };; esac',
+        '[ -f "$f" ] && cp -p -- "$f" "$tmp" 2>/dev/null',
+        "base64 -d > \"$tmp\" 2>/dev/null <<'POLARIS_FILE' || { say failed; exit 0; }",
+        `${data}POLARIS_FILE`,
+        'mv -f -- "$tmp" "$f" 2>/dev/null || { say failed; exit 0; }',
+        'say "written $(version "$f")"'
+    ].join("\n");
+}
+
+export function makeFolderScript(workdir: string, path: string): string {
+    return [
+        ...start(workdir),
+        `f=${q(path)}`,
+        '{ [ -L "$f" ] || linked "$f"; } && { say link; exit 0; }',
+        '[ -e "$f" ] && { say exists; exit 0; }',
+        'mkdir -p -- "$f" 2>/dev/null && say done || say failed'
+    ].join("\n");
+}
+
+/** Moves or copies one file or folder, never over something already there. */
+export function moveScript(input: {
+    workdir: string;
+    from: string;
+    to: string;
+    copy: boolean;
+}): string {
+    return [
+        ...start(input.workdir),
+        `from=${q(input.from)}; to=${q(input.to)}`,
+        '{ linked "$from" || linked "$to"; } && { say link; exit 0; }',
+        '[ -e "$from" ] || [ -L "$from" ] || { say gone; exit 0; }',
+        '{ [ -e "$to" ] || [ -L "$to" ]; } && { say exists; exit 0; }',
+        'case "$to/" in "$from/"*) say inside; exit 0;; esac',
+        'case $to in */*) mkdir -p -- "${to%/*}" 2>/dev/null;; esac',
+        input.copy
+            ? 'cp -Rp -- "$from" "$to" 2>/dev/null && say done || say failed'
+            : 'mv -- "$from" "$to" 2>/dev/null && say done || say failed'
+    ].join("\n");
+}
+
+/** Deletes files and folders. What git does not have cannot be brought back,
+ *  so the screen asks first. */
+export function deleteScript(workdir: string, paths: readonly string[]): string {
+    return [
+        ...start(workdir),
+        `for f in ${paths.map(q).join(" ")}; do`,
+        "  case $f in .git|.git/*) say failed; exit 0;; esac",
+        '  linked "$f" && { say link; exit 0; }',
+        '  rm -rf -- "$f" 2>/dev/null || { say failed; exit 0; }',
+        "done",
+        "say done"
+    ].join("\n");
+}
+
+/** What git says is staged, changed and new, with the branch and how far it is
+ *  from the one it follows. NUL separated, in base64, so any name survives. */
+export function statusScript(workdir: string): string {
+    return [
+        ...start(workdir),
+        "g rev-parse --git-dir >/dev/null 2>&1 || { say nocheckout; exit 0; }",
+        "dir=$(g rev-parse --git-dir)",
+        "doing=none",
+        '[ -d "$dir/rebase-merge" ] || [ -d "$dir/rebase-apply" ] && doing=rebase',
+        '[ -f "$dir/MERGE_HEAD" ] && doing=merge',
+        '[ -f "$dir/CHERRY_PICK_HEAD" ] && doing=pick',
+        '[ -n "$(g remote 2>/dev/null)" ] && remote=yes || remote=no',
+        "tmp=$(mktemp 2>/dev/null || echo /tmp/polaris-status-$$)",
+        "trap 'rm -f \"$tmp\"' EXIT",
+        'g status --porcelain=v2 --branch --untracked-files=all -z > "$tmp" 2>/dev/null || { say failed; exit 0; }',
+        "say \"status $doing $remote $(tr -cd '\\000' < \"$tmp\" | wc -c | tr -d ' ')\"",
+        `head -c ${STATUS_BYTES} "$tmp" | gzip -c | head -c ${STATUS_PACKED_BYTES} | base64 | tr -d '\\n'`,
+        "echo"
+    ].join("\n");
+}
+
+/** The most lines of one file, so one generated file cannot fill the answer. */
+const FOUND_PER_FILE = 200;
+
+/** Every line that matches, tracked files and new ones alike, packed. */
+export function searchScript(
+    workdir: string,
+    input: {
+        text: string;
+        matchCase: boolean;
+        word: boolean;
+        regexp: boolean;
+        specs: readonly string[];
+    }
+): string {
+    const flags = [
+        "-nIz --column --no-color --untracked",
+        input.matchCase ? "" : "-i",
+        input.word ? "-w" : "",
+        input.regexp ? "-E" : "-F"
+    ].join(" ");
+    return [
+        ...start(workdir),
+        "unset GIT_LITERAL_PATHSPECS",
+        "tmp=$(mktemp 2>/dev/null || echo /tmp/polaris-search-$$)",
+        'trap \'rm -f "$tmp" "$tmp.err"\' EXIT',
+        "command -v timeout >/dev/null 2>&1 && wait='timeout 20' || wait=",
+        // Without the file the answer names, one long list would hide the rest.
+        `$wait git -c safe.directory='*' -c core.quotePath=false grep ${flags} -e ${q(input.text)} -- ${input.specs.map(q).join(" ")} 2> "$tmp.err" | awk -F '\\0' '{ if (n[$1]++ < ${FOUND_PER_FILE}) print substr($0, 1, 2000) }' 2>/dev/null | head -c ${SEARCH_BYTES} > "$tmp"`,
+        '[ ! -s "$tmp" ] && [ -s "$tmp.err" ] && { say pattern; exit 0; }',
+        `gzip -c < "$tmp" | head -c ${STATUS_PACKED_BYTES + 1} > "$tmp.err"`,
+        `[ "$(wc -c < "$tmp")" -ge ${SEARCH_BYTES} ] || [ "$(wc -c < "$tmp.err")" -gt ${STATUS_PACKED_BYTES} ] && cut=yes || cut=no`,
+        'say "found $cut"',
+        `head -c ${STATUS_PACKED_BYTES} "$tmp.err" | base64 | tr -d '\\n'`,
+        "echo"
+    ].join("\n");
+}
+
+export const GIT_STEPS = ["stage", "unstage", "discard"] as const;
+export type GitStep = (typeof GIT_STEPS)[number];
+
+/** Stages, unstages or throws away what changed in the working tree. */
+export function pathsScript(workdir: string, step: GitStep, paths: readonly string[]): string {
+    const list = paths.map(q).join(" ");
+    const each =
+        step === "stage"
+            ? [`g add -A -- ${list} >/dev/null 2>&1 && say done || say failed`]
+            : step === "unstage"
+              ? [
+                    "if g rev-parse --verify --quiet HEAD >/dev/null; then",
+                    `  g reset -q HEAD -- ${list} >/dev/null 2>&1`,
+                    `else g rm -rq --cached -- ${list} >/dev/null 2>&1; fi`,
+                    "[ $? -eq 0 ] && say done || say failed"
+                ]
+              : [
+                    // What is staged stays; the working copy goes back to it. A
+                    // file git does not have yet is deleted.
+                    `for f in ${list}; do`,
+                    '  if g ls-files --error-unmatch -- "$f" >/dev/null 2>&1; then g checkout -q -- "$f" >/dev/null 2>&1',
+                    '  else linked "$f" && { say link; exit 0; }; rm -f -- "$f"; fi || { say failed; exit 0; }',
+                    "done",
+                    "say done"
+                ];
+    return [...start(workdir), ...each].join("\n");
+}
+
+/** Commits what is staged, or everything when `all`. Signed as the checkout is
+ *  set up to, which is the person the session belongs to. */
+export function commitScript(input: {
+    workdir: string;
+    message: string;
+    all: boolean;
+    amend: boolean;
+}): string {
+    const encoded = Buffer.from(input.message, "utf8").toString("base64");
+    return [
+        ...start(input.workdir),
+        '[ -n "$(g ls-files --unmerged | head -c 1)" ] && { say conflicts; exit 0; }',
+        input.all ? "g add -A >/dev/null 2>&1" : ":",
+        input.amend ? ":" : "g diff --cached --quiet 2>/dev/null && { say nothing; exit 0; }",
+        `out=$(printf %s ${q(encoded)} | base64 -d | g commit -q ${input.amend ? "--amend " : ""}-F - 2>&1) && say "done $(g rev-parse --short HEAD)" || { say refused; printf '%s\\n' "$out" | tail -c 2000; }`
+    ].join("\n");
+}
+
+export const SYNC_STEPS = ["fetch", "pull", "push"] as const;
+export type SyncStep = (typeof SYNC_STEPS)[number];
+
+/** Talks to the remote with the session's own sign-in. A pull only moves
+ *  forward, and a push never overwrites what somebody else pushed, nor goes to
+ *  the branch the remote calls its default when `keepDefault`. */
+export function syncScript(workdir: string, step: SyncStep, keepDefault = false): string {
+    const command =
+        step === "fetch"
+            ? "g fetch --prune origin"
+            : step === "pull"
+              ? "g pull --ff-only"
+              : 'g push -u origin "HEAD:refs/heads/$branch"';
+    return [
+        ...start(workdir),
+        "branch=$(g symbolic-ref --quiet --short HEAD) || { say detached; exit 0; }",
+        ...(step === "push" && keepDefault
+            ? [
+                  // The remote says which one it is; what the clone remembers
+                  // stands in when it does not answer.
+                  "main=$(g ls-remote --symref origin HEAD 2>/dev/null | sed -n 's#^ref: refs/heads/\\([^[:space:]]*\\).*#\\1#p')",
+                  "[ -n \"$main\" ] || main=$(g symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##')",
+                  '[ "$branch" = "$main" ] && { say protected; exit 0; }'
+              ]
+            : []),
+        `out=$(${command} 2>&1) && { say done; exit 0; }`,
+        "case $out in",
+        "  *'fetch first'*|*'non-fast-forward'*|*'[rejected]'*) say behind;;",
+        "  *'Not possible to fast-forward'*|*'divergent'*) say diverged;;",
+        "  *'would be overwritten'*) say dirty;;",
+        "  *'no tracking information'*) say untracked;;",
+        "  *'protected branch'*|*'GH006'*|*'GH013'*) say protected;;",
+        "  *'403'*|*'Authentication failed'*|*'could not read Username'*|*'Permission'*) say denied;;",
+        "  *) say failed;;",
+        "esac"
+    ].join("\n");
+}
+
+/** The word after the mark and what follows it, or null when it never spoke. */
+export function saidBy(output: string): { word: string; rest: string; after: string } | null {
+    const at = output.indexOf(`${MARK} `);
+    if (at === -1) return null;
+    const end = output.indexOf("\n", at);
+    const line = output.slice(at + MARK.length + 1, end === -1 ? undefined : end).trim();
+    const [word = "", ...rest] = line.split(" ");
+    return { word, rest: rest.join(" "), after: end === -1 ? "" : output.slice(end + 1).trim() };
+}

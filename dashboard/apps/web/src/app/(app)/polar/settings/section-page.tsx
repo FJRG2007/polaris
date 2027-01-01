@@ -14,6 +14,7 @@ import { redirect } from "next/navigation";
 import { homePathForUser, requireUser, sessionCan } from "@/lib/session";
 import { polarShelfOrg, type PolarOrg } from "@/lib/polar/shelf";
 import { mcpTools } from "@/lib/mcp/catalog";
+import { PlanUsageCards } from "@/components/polar/plan-usage/plan-usage-card";
 import { PolarUsageSettings } from "./polar-usage";
 import { AccountProvidersPanel } from "./providers/account-panel";
 import { AccountMarket } from "./marketplace/account-market";
@@ -29,6 +30,8 @@ import { Card, CardBody, settingType, Skeleton } from "@polaris/ui";
 import { PolarBrowserSites } from "./polar-browser-sites";
 import { PolarPermissionSettings } from "./polar-permission-settings";
 import { PolarSkills } from "./polar-skills";
+import { scopeChoices } from "@/lib/polar/rules/access";
+import { RulesScreen } from "@/components/polar/rules/rules-screen";
 import { EnigmaSettings } from "./enigma-settings";
 import { enigmaPrefsOf } from "@/lib/polar/enigma-prefs";
 import { ownEnigma } from "@/lib/agents/agent-defaults-service";
@@ -82,6 +85,7 @@ export async function sectionMetadata(id: PolarSettingsSection): Promise<Metadat
         agents: t("settings.nav.agents"),
         hooks: t("settings.nav.hooks"),
         permissions: t("settings.nav.permissions"),
+        rules: t("rules.title"),
         browser: t("settings.browserSites.title"),
         display: t("settings.opening.nav"),
         extras: t("settings.helper.title"),
@@ -314,6 +318,10 @@ export function ListSkeleton() {
     );
 }
 
+async function RulesSection({ user }: { user: SessionUser }) {
+    return <RulesScreen scopes={await scopeChoices(user)} readOnly={Boolean(user.viewingAs)} />;
+}
+
 export async function SettingsSectionPage({
     id,
     connector = null
@@ -375,6 +383,12 @@ export async function SettingsSectionPage({
                 </section>
             );
         }
+        case "rules":
+            return (
+                <Suspense fallback={<ListSkeleton />}>
+                    <RulesSection user={user} />
+                </Suspense>
+            );
         case "browser": {
             const t = await getTranslations("polar");
             return (
@@ -527,6 +541,7 @@ async function ProvidersSection({ user }: { user: SessionUser }) {
                 <h2 className="text-sm font-medium text-foreground">{t("aiKeys.page.title")}</h2>
                 <p className={settingType.hint}>{t("aiKeys.page.intro")}</p>
             </div>
+            <PlanUsageCards linkToUsage />
             <Suspense fallback={<ListSkeleton />}>
                 <AccountProvidersPanel userId={user.id} narrow />
             </Suspense>

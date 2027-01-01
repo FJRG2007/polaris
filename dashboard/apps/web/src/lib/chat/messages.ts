@@ -173,7 +173,11 @@ export interface ChatMessageView {
     /** Keep in chat (`keep.ts`): whether somebody keeps this disappearing
      *  message, whether this reader does, and whether they may. Absent on a
      *  message that never disappears. */
-    readonly keep?: { readonly kept: boolean; readonly keptByMe: boolean; readonly mayKeep: boolean };
+    readonly keep?: {
+        readonly kept: boolean;
+        readonly keptByMe: boolean;
+        readonly mayKeep: boolean;
+    };
     /** Whether its author lets it be kept. Absent means yes. */
     readonly keepable?: boolean;
     readonly reactions: readonly ChatReactionView[];
@@ -469,7 +473,10 @@ export async function readChannel(
         where: {
             channelId,
             parentId: null,
-            AND: [history.sinceClause(floor, actor.id), ...(cursor ? [order.olderThan(cursor)] : [])]
+            AND: [
+                history.sinceClause(floor, actor.id),
+                ...(cursor ? [order.olderThan(cursor)] : [])
+            ]
         },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: PAGE + 1,
@@ -516,7 +523,10 @@ export async function readThread(
     });
     if (!head || !history.isReadable(floor, head.createdAt, head.expiresAt)) return [];
     const rows = await prisma.chatMessage.findMany({
-        where: { OR: [{ id: rootId }, { parentId: rootId }], AND: [history.sinceClause(floor, actor.id)] },
+        where: {
+            OR: [{ id: rootId }, { parentId: rootId }],
+            AND: [history.sinceClause(floor, actor.id)]
+        },
         orderBy: { createdAt: "asc" },
         select: MESSAGE_SELECT
     });
@@ -556,7 +566,10 @@ export async function readSince(
         where: {
             channelId,
             parentId: null,
-            AND: [history.sinceClause(floor, actor.id), ...(cursor ? [order.newerThan(cursor)] : [])]
+            AND: [
+                history.sinceClause(floor, actor.id),
+                ...(cursor ? [order.newerThan(cursor)] : [])
+            ]
         },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         take: PAGE + 1,
@@ -625,8 +638,10 @@ export async function readAround(
     });
     if (!target) return { found: false, reason: "missing" };
     const floor = await history.readableSince(actor, channelId);
-    if (floor && target.createdAt.getTime() < floor.getTime()) return { found: false, reason: "unreadable" };
-    if (target.expiresAt && target.expiresAt.getTime() <= Date.now()) return { found: false, reason: "deleted" };
+    if (floor && target.createdAt.getTime() < floor.getTime())
+        return { found: false, reason: "unreadable" };
+    if (target.expiresAt && target.expiresAt.getTime() <= Date.now())
+        return { found: false, reason: "deleted" };
     const hidden = await prisma.chatMessage.findFirst({
         where: { id: messageId, hiddenFor: { some: { userId: actor.id } } },
         select: { id: true }
@@ -826,14 +841,26 @@ async function sendUnguarded(
     // A forward is the exception, and it was a bug: the message being passed on
     // is the content, the note on top is optional and says so on the dialog -
     // and this refused every forward somebody sent without typing one.
-    if (attachments.length === 0 && !quote?.forwarded && !location && !sealed && isBlankMarkdown(input.body)) {
+    if (
+        attachments.length === 0 &&
+        !quote?.forwarded &&
+        !location &&
+        !sealed &&
+        isBlankMarkdown(input.body)
+    ) {
         throw new ChatRuleError({ key: "errors.bodyRequired" });
     }
 
     if (input.parentId) {
         const parent = await prisma.chatMessage.findUnique({
             where: { id: input.parentId },
-            select: { channelId: true, parentId: true, deletedAt: true, audience: true, replyCount: true }
+            select: {
+                channelId: true,
+                parentId: true,
+                deletedAt: true,
+                audience: true,
+                replyCount: true
+            }
         });
         // An ephemeral answer is one reader's: nobody starts a thread under it.
         if (!parent || parent.channelId !== input.channelId || isEphemeral(parent.audience)) {
@@ -901,7 +928,14 @@ async function sendUnguarded(
     if (forumPost) {
         // A sealed file's type is inside the seal: the sender's browser held it to the media rule.
         const contentTypes = sealed ? [] : attachments.map((file) => file.contentType);
-        await checkForumPost(input.channelId, access.kind, input.parentId, forumPost, contentTypes, sealed ? attachments.length : 0);
+        await checkForumPost(
+            input.channelId,
+            access.kind,
+            input.parentId,
+            forumPost,
+            contentTypes,
+            sealed ? attachments.length : 0
+        );
     } else if (core.isForumKind(access.kind) && !input.parentId) {
         throw new ChatRuleError({ key: "errors.forum.postsOnly" });
     }
@@ -1024,7 +1058,8 @@ async function sendUnguarded(
     // `@polar`, or a reply to one of Polar's messages, asks Polar, which answers
     // in the conversation - see `polar-mention`. Loaded only for a message that
     // may ask it.
-    if (/@polar/i.test(input.body) || quoted) {
+    // `@<agent name>` asks an always-on agent the same way.
+    if (input.body.includes("@") || quoted) {
         void import("./polar-mention")
             .then((polar) =>
                 polar.answerPolarLater({
@@ -1156,14 +1191,21 @@ export async function refusePlainIfSealed(channelId: string): Promise<void> {
  */
 /** Whether a write was refused because its conversation takes only sealed writes now (`refusalForPage`). */
 export function isSealedOnlyRefusal(caught: unknown): boolean {
-    return caught instanceof ChatRuleError && (caught.text.key === "errors.sealedOnly" || caught.text.key === "errors.sealedOnlyReload");
+    return (
+        caught instanceof ChatRuleError &&
+        (caught.text.key === "errors.sealedOnly" || caught.text.key === "errors.sealedOnlyReload")
+    );
 }
 
 export async function refusalForPage<T>(pageSeals: boolean, run: () => Promise<T>): Promise<T> {
     try {
         return await run();
     } catch (caught) {
-        if (!pageSeals && caught instanceof ChatRuleError && caught.text.key === "errors.sealedOnly")
+        if (
+            !pageSeals &&
+            caught instanceof ChatRuleError &&
+            caught.text.key === "errors.sealedOnly"
+        )
             throw new ChatRuleError({ key: "errors.sealedOnlyReload" });
         throw caught;
     }
@@ -1382,9 +1424,7 @@ export function unfurlLater(body: string, subject?: PreviewSubject): void {
     // author (`link-preview-policy.ts`). A caller that names no message is
     // still held to the instance switch.
     const allowed = subject ? previewAllowed(subject) : instancePreviewsAllowed();
-    void allowed
-        .then((ok) => (ok ? unfurl(link) : undefined))
-        .catch(() => undefined);
+    void allowed.then((ok) => (ok ? unfurl(link) : undefined)).catch(() => undefined);
 }
 
 /**
@@ -1445,13 +1485,18 @@ const SEALED_CARDS_PER_MINUTE = 20;
  * author, at most `SEALED_CARDS_PER_MINUTE` a minute, and only through
  * `safe-fetch` (public addresses, bounded reads). Null for anything else.
  */
-export async function sealedLinkCard(actor: ChatActor, channelId: string, address: string): Promise<LinkPreviewView | null> {
+export async function sealedLinkCard(
+    actor: ChatActor,
+    channelId: string,
+    address: string
+): Promise<LinkPreviewView | null> {
     await requirePostable(actor, channelId);
     if (!(await conversationSealed(channelId))) return null;
     const link = core.firstLink(address);
     if (!link) return null;
     if (!(await previewAllowed({ id: channelId, channelId, authorId: actor.id }))) return null;
-    if (!(await rateLimit(`chat-sealed-card:${actor.id}`, SEALED_CARDS_PER_MINUTE, 60_000)).ok) return null;
+    if (!(await rateLimit(`chat-sealed-card:${actor.id}`, SEALED_CARDS_PER_MINUTE, 60_000)).ok)
+        return null;
     await unfurl(link);
     return (await knownPreviews([link])).get(link)?.view ?? null;
 }
@@ -1518,7 +1563,10 @@ export const editHistoryCursorSchema = z
     .transform((value, ctx): EditHistoryCursor => {
         const at = value.indexOf("_");
         const replacedAt = z.string().datetime().safeParse(value.slice(0, at));
-        const id = z.string().uuid().safeParse(value.slice(at + 1));
+        const id = z
+            .string()
+            .uuid()
+            .safeParse(value.slice(at + 1));
         if (at < 0 || !replacedAt.success || !id.success) {
             ctx.addIssue({ code: z.ZodIssueCode.custom, message: "errors.historyPageInvalid" });
             return z.NEVER;
@@ -1658,8 +1706,22 @@ export async function editHistory(
         kept: true,
         ...(rows.length > EDIT_HISTORY_PAGE && last ? { nextCursor: editHistoryCursor(last) } : {}),
         versions: page.map((row) => {
-            const { e2eeCiphertext, e2eeEpoch, e2eeSenderLeaf, e2eeDevice, e2eeSignature, e2eeSignatureKey } = row;
-            const opens = clientKey && e2eeCiphertext && e2eeEpoch != null && e2eeSenderLeaf != null && e2eeDevice && e2eeSignature && e2eeSignatureKey;
+            const {
+                e2eeCiphertext,
+                e2eeEpoch,
+                e2eeSenderLeaf,
+                e2eeDevice,
+                e2eeSignature,
+                e2eeSignatureKey
+            } = row;
+            const opens =
+                clientKey &&
+                e2eeCiphertext &&
+                e2eeEpoch != null &&
+                e2eeSenderLeaf != null &&
+                e2eeDevice &&
+                e2eeSignature &&
+                e2eeSignatureKey;
             return {
                 id: row.id,
                 body: row.body,
@@ -1808,10 +1870,12 @@ export async function react(actor: ChatActor, input: core.ChatReactInput): Promi
         where: { id: input.messageId },
         select: { channelId: true, audience: true }
     });
-    if (!message || isEphemeral(message.audience)) throw new ChatAccessError({ key: "errors.messageGone" });
+    if (!message || isEphemeral(message.audience))
+        throw new ChatAccessError({ key: "errors.messageGone" });
     // A sealed conversation takes sealed reaction sets only (`sealed-reactions.ts`):
     // an emoji in the clear would tell the server what the set keeps from it.
-    if (await conversationSealed(message.channelId)) throw new ChatRuleError({ key: "errors.sealedOnlyReload" });
+    if (await conversationSealed(message.channelId))
+        throw new ChatRuleError({ key: "errors.sealedOnlyReload" });
     const access = await requirePostable(actor, message.channelId, { reacting: true });
     await history.requireReadable(actor, message.channelId, input.messageId);
 
@@ -1854,7 +1918,8 @@ export async function react(actor: ChatActor, input: core.ChatReactInput): Promi
             });
         } catch (caught) {
             // The same state asked twice at once: the other one made it.
-            if (input.on === true && (caught as { code?: unknown } | null)?.code === "P2002") return true;
+            if (input.on === true && (caught as { code?: unknown } | null)?.code === "P2002")
+                return true;
             throw caught;
         }
     }
@@ -2246,15 +2311,20 @@ async function readAudiences(
     // follow each person's setting are asked about it.
     const chatRules = await chatPrivacyIn(within.map(([channelId]) => channelId));
     const ruleOf = (channelId: string) => chatRules.get(channelId)?.receipts ?? "follow";
-    const shown = within.filter(([channelId]) => ruleOf(channelId) === "follow").flatMap(([, list]) => list);
+    const shown = within
+        .filter(([channelId]) => ruleOf(channelId) === "follow")
+        .flatMap(([, list]) => list);
     // Not resolved as an administrator, for the same reason `receiptStateIn` is
     // not: these are the ticks under somebody's own messages, and the admin
     // exception is about reading somebody else's.
     const allowed =
-        shown.length > 0 ? await receiptsAmong({ id: actor.id, isAdmin: false }, shown) : new Set<string>();
+        shown.length > 0
+            ? await receiptsAmong({ id: actor.id, isAdmin: false }, shown)
+            : new Set<string>();
     for (const [channelId, list] of within) {
         const rule = ruleOf(channelId);
-        const told = rule === "follow" ? list.filter((id) => allowed.has(id)) : rule === "on" ? list : [];
+        const told =
+            rule === "follow" ? list.filter((id) => allowed.has(id)) : rule === "on" ? list : [];
         audience.set(channelId, [actor.id, ...told]);
     }
     return { audience, others };
@@ -2456,7 +2526,11 @@ export async function requireSealedForward(
  * The checks on the original that every forward makes, plain or sealed.
  * Answers the conversation it was said in.
  */
-async function requireForwardable(actor: ChatActor, messageId: string, proof?: string | null): Promise<string> {
+async function requireForwardable(
+    actor: ChatActor,
+    messageId: string,
+    proof?: string | null
+): Promise<string> {
     const original = await prisma.chatMessage.findUnique({
         where: { id: messageId },
         select: {
@@ -2478,11 +2552,15 @@ async function requireForwardable(actor: ChatActor, messageId: string, proof?: s
     if (!original || original.deletedAt || isEphemeral(original.audience)) {
         throw new ChatAccessError({ key: "errors.messageGone" });
     }
-    if (original.attachments.length > 0) throw new ChatAccessError({ key: "errors.viewOnceNotForwarded" });
+    if (original.attachments.length > 0)
+        throw new ChatAccessError({ key: "errors.viewOnceNotForwarded" });
     // An invitation is for the person it was sent to, and a live location for
     // the people its sender chose; the menu does not offer passing either on,
     // and neither does a request made without the menu.
-    const blocked = forwardBlock({ ...original, components: storedComponents(original.components) });
+    const blocked = forwardBlock({
+        ...original,
+        components: storedComponents(original.components)
+    });
     if (blocked) throw new ChatAccessError({ key: `errors.${blocked}NotForwarded` });
     await requireAgeCleared(actor, original.channelId);
     await history.requireReadable(actor, original.channelId, messageId);
@@ -2513,7 +2591,8 @@ export async function star(actor: ChatActor, messageId: string): Promise<boolean
         where: { id: messageId },
         select: { channelId: true, audience: true }
     });
-    if (!message || isEphemeral(message.audience)) throw new ChatAccessError({ key: "errors.messageGone" });
+    if (!message || isEphemeral(message.audience))
+        throw new ChatAccessError({ key: "errors.messageGone" });
     await requireChannel(actor, message.channelId);
     await history.requireReadable(actor, message.channelId, messageId);
 
@@ -2693,7 +2772,9 @@ interface Row {
 }
 
 /** The buttons and forms a message carries; none once it is deleted. */
-function componentsView(row: Pick<Row, "deletedAt" | "components">): { components?: MessageComponent[] } {
+function componentsView(row: Pick<Row, "deletedAt" | "components">): {
+    components?: MessageComponent[];
+} {
     if (row.deletedAt || row.components == null) return {};
     const components = readComponents(row.components);
     return components.length ? { components } : {};
@@ -2803,29 +2884,37 @@ export async function decorateMessages(
     // The lookups below that need nothing but the rows are asked together with
     // it: one after another they were a round trip each in front of every page
     // somebody opened or scrolled up into.
-    const [origin, receipts, sealedChannels, mayForward, shielded, autoLoads, keeps, shut] = await Promise.all([
-        polarisOrigin(anyAbsolute(rows.map((row) => row.body))),
-        // How far the reader's own messages got, in a one-to-one conversation where
-        // both sides allow it. Worked out once for the page rather than per message:
-        // it is one other person and two timestamps.
-        receiptStateFor(actor, rows),
-        // In a sealed conversation the reactions are sealed sets the reader's browser opens and adds in.
-        sealedConversations(rows.map((row) => row.channelId)),
-        // Who lets this reader pass their messages on. Not an administrator question
-        // and deliberately not given one: chat has no instance-wide override, and a
-        // setting about your own words is the last place to introduce the first.
-        allowedBy({ id: actor.id, isAdmin: false }, "forwarding", authorIds),
-        // Conversations with advanced chat privacy on, whose messages go nowhere.
-        shieldedAmong(rows.map((row) => row.channelId)),
-        // Whose pictures load on their own for this reader (ledger row 5).
-        // A lookup that fails draws pictures as before rather than failing the page.
-        autoLoadAuthors(actor.id, authorIds).catch((): "all" => "all"),
-        // Disappearing messages somebody keeps, and whether this reader may.
-        keepStates(actor, rows.map((row) => ({ ...row, expiresAt: row.expiresAt ?? null, audience: row.audience ?? [] }))),
-        // One query for the page, the same shape as the nicknames below: a block is
-        // per reader, so it cannot be answered where the messages are.
-        blockedBy(actor.id, authorIds)
-    ]);
+    const [origin, receipts, sealedChannels, mayForward, shielded, autoLoads, keeps, shut] =
+        await Promise.all([
+            polarisOrigin(anyAbsolute(rows.map((row) => row.body))),
+            // How far the reader's own messages got, in a one-to-one conversation where
+            // both sides allow it. Worked out once for the page rather than per message:
+            // it is one other person and two timestamps.
+            receiptStateFor(actor, rows),
+            // In a sealed conversation the reactions are sealed sets the reader's browser opens and adds in.
+            sealedConversations(rows.map((row) => row.channelId)),
+            // Who lets this reader pass their messages on. Not an administrator question
+            // and deliberately not given one: chat has no instance-wide override, and a
+            // setting about your own words is the last place to introduce the first.
+            allowedBy({ id: actor.id, isAdmin: false }, "forwarding", authorIds),
+            // Conversations with advanced chat privacy on, whose messages go nowhere.
+            shieldedAmong(rows.map((row) => row.channelId)),
+            // Whose pictures load on their own for this reader (ledger row 5).
+            // A lookup that fails draws pictures as before rather than failing the page.
+            autoLoadAuthors(actor.id, authorIds).catch((): "all" => "all"),
+            // Disappearing messages somebody keeps, and whether this reader may.
+            keepStates(
+                actor,
+                rows.map((row) => ({
+                    ...row,
+                    expiresAt: row.expiresAt ?? null,
+                    audience: row.audience ?? []
+                }))
+            ),
+            // One query for the page, the same shape as the nicknames below: a block is
+            // per reader, so it cannot be answered where the messages are.
+            blockedBy(actor.id, authorIds)
+        ]);
 
     const links = new Map<string, string>();
     for (const row of rows) {
@@ -2840,7 +2929,9 @@ export async function decorateMessages(
     // Where previews are off, the link is not one: no card, no player, nothing
     // asked of the site. The address stays in the text (`link-preview-policy.ts`).
     // A sealed row's link is inside its seal, so the reader's page is told whether it may draw one.
-    const linked = rows.filter((row) => links.has(row.id) || (row.e2eeEpoch != null && !row.deletedAt));
+    const linked = rows.filter(
+        (row) => links.has(row.id) || (row.e2eeEpoch != null && !row.deletedAt)
+    );
     const withheld = linked.length > 0 ? await previewsWithheld(linked) : new Set<string>();
     for (const id of withheld) links.delete(id);
 
@@ -2862,67 +2953,71 @@ export async function decorateMessages(
         .filter((row) => row.deletedAt === null && row.body.includes("://"))
         .map((row) => row.id);
 
-    const [authors, reactions, files, stars, quoted, previews, polls, flags, places] = await Promise.all([
-        authorIds.length || noticeIds.length
-            ? prisma.user.findMany({
-                  where: { id: { in: [...new Set([...authorIds, ...noticeIds])] } },
-                  select: { id: true, name: true }
-              })
-            : Promise.resolve([]),
-        reactionTallies(actor.id, rows.map((row) => row.id)),
-        prisma.chatAttachment.findMany({
-            where: { messageId: { in: rows.map((row) => row.id) } },
-            orderBy: { createdAt: "asc" },
-            select: {
-                id: true,
-                name: true,
-                size: true,
-                waveform: true,
-                posterPath: true,
-                spoiler: true,
-                borrowed: true,
-                width: true,
-                height: true,
-                thumbhash: true,
-                sealed: true,
-                messageId: true,
-                durationMs: true,
-                contentType: true,
-                viewOnce: true,
-                viewSeconds: true,
-                captured: true,
-                path: true,
-                // Whether this reader has had their one look, and how many have.
-                opens: { where: { userId: actor.id }, select: { userId: true }, take: 1 },
-                _count: { select: { opens: true } }
-            }
-        }),
-        prisma.chatStar.findMany({
-            where: { userId: actor.id, messageId: { in: rows.map((row) => row.id) } },
-            select: { messageId: true }
-        }),
-        quotedIds.length
-            ? prisma.chatMessage.findMany({
-                  where: { id: { in: quotedIds } },
-                  select: {
-                      id: true,
-                      channelId: true,
-                      ...AUTHOR_SELECT,
-                      kind: true,
-                      body: true,
-                      // A sealed one's words are on the reader's device only (`withOpened` fills the quote).
-                      e2eeEpoch: true,
-                      deletedAt: true,
-                      createdAt: true,
-                      expiresAt: true
-                  }
-              })
-            : Promise.resolve([]),
-        knownPreviews([...links.values()]),
-        pollsFor(actor.id, pollIds),
-        flaggedLinksFor(linkedIds),
-        locationsFor(locationIds)
-    ]);
+    const [authors, reactions, files, stars, quoted, previews, polls, flags, places] =
+        await Promise.all([
+            authorIds.length || noticeIds.length
+                ? prisma.user.findMany({
+                      where: { id: { in: [...new Set([...authorIds, ...noticeIds])] } },
+                      select: { id: true, name: true }
+                  })
+                : Promise.resolve([]),
+            reactionTallies(
+                actor.id,
+                rows.map((row) => row.id)
+            ),
+            prisma.chatAttachment.findMany({
+                where: { messageId: { in: rows.map((row) => row.id) } },
+                orderBy: { createdAt: "asc" },
+                select: {
+                    id: true,
+                    name: true,
+                    size: true,
+                    waveform: true,
+                    posterPath: true,
+                    spoiler: true,
+                    borrowed: true,
+                    width: true,
+                    height: true,
+                    thumbhash: true,
+                    sealed: true,
+                    messageId: true,
+                    durationMs: true,
+                    contentType: true,
+                    viewOnce: true,
+                    viewSeconds: true,
+                    captured: true,
+                    path: true,
+                    // Whether this reader has had their one look, and how many have.
+                    opens: { where: { userId: actor.id }, select: { userId: true }, take: 1 },
+                    _count: { select: { opens: true } }
+                }
+            }),
+            prisma.chatStar.findMany({
+                where: { userId: actor.id, messageId: { in: rows.map((row) => row.id) } },
+                select: { messageId: true }
+            }),
+            quotedIds.length
+                ? prisma.chatMessage.findMany({
+                      where: { id: { in: quotedIds } },
+                      select: {
+                          id: true,
+                          channelId: true,
+                          ...AUTHOR_SELECT,
+                          kind: true,
+                          body: true,
+                          // A sealed one's words are on the reader's device only (`withOpened` fills the quote).
+                          e2eeEpoch: true,
+                          deletedAt: true,
+                          createdAt: true,
+                          expiresAt: true
+                      }
+                  })
+                : Promise.resolve([]),
+            knownPreviews([...links.values()]),
+            pollsFor(actor.id, pollIds),
+            flaggedLinksFor(linkedIds),
+            locationsFor(locationIds)
+        ]);
 
     // The quoted messages have authors of their own, and they are usually
     // already in the page - but not always, which is why they join the lookup
@@ -2973,9 +3068,7 @@ export async function decorateMessages(
     // for messages that did not name one, and not at all on most pages.
     const facelessHooks = [
         ...new Set(
-            rows
-                .filter((row) => row.webhookId && !row.authorAvatarUrl)
-                .map((row) => row.webhookId!)
+            rows.filter((row) => row.webhookId && !row.authorAvatarUrl).map((row) => row.webhookId!)
         )
     ];
     const hookFaces = new Map(
@@ -3000,7 +3093,14 @@ export async function decorateMessages(
     );
     const quoteHidden = new Set(
         quoted
-            .filter((row) => !history.isReadable(quoteFloors.get(row.channelId), row.createdAt, row.expiresAt))
+            .filter(
+                (row) =>
+                    !history.isReadable(
+                        quoteFloors.get(row.channelId),
+                        row.createdAt,
+                        row.expiresAt
+                    )
+            )
             .map((row) => row.id)
     );
     const quotes = new Map(quoted.map((row) => [row.id, row]));
@@ -3071,7 +3171,9 @@ export async function decorateMessages(
                       viewOnce: {
                           seconds: file.viewSeconds,
                           captured:
-                              file.captured === "camera" || file.captured === "gallery" ? file.captured : null,
+                              file.captured === "camera" || file.captured === "gallery"
+                                  ? file.captured
+                                  : null,
                           opened: file.opens.length > 0,
                           openedCount: file._count.opens,
                           gone: viewOnceSpent(file.path)
@@ -3118,7 +3220,12 @@ export async function decorateMessages(
                 ? {
                       published: true,
                       ...(row.publishedFromChannelId
-                          ? { publishedFrom: { channelId: row.publishedFromChannelId, messageId: row.publishedFromId } }
+                          ? {
+                                publishedFrom: {
+                                    channelId: row.publishedFromChannelId,
+                                    messageId: row.publishedFromId
+                                }
+                            }
                           : {})
                   }
                 : {}),
@@ -3127,7 +3234,10 @@ export async function decorateMessages(
             ...componentsView(row),
             ...(isEphemeral(row.audience) ? { ephemeral: true } : {}),
             ...(row.e2eeEpoch != null && !row.deletedAt
-                ? { sealed: true, ...(row.editedAt ? { sealedEditedAt: row.editedAt.toISOString() } : {}) }
+                ? {
+                      sealed: true,
+                      ...(row.editedAt ? { sealedEditedAt: row.editedAt.toISOString() } : {})
+                  }
                 : {}),
             kind: row.kind as core.ChatMessageKind,
             body: row.deletedAt ? "" : notice ? noticeString(notice) : row.body,
@@ -3190,7 +3300,9 @@ export async function decorateMessages(
                     components: storedComponents(row.components)
                 }) === null,
             link: links.get(row.id) ?? null,
-            ...(row.e2eeEpoch != null && !row.deletedAt && !withheld.has(row.id) ? { sealedPreviews: true } : {}),
+            ...(row.e2eeEpoch != null && !row.deletedAt && !withheld.has(row.id)
+                ? { sealedPreviews: true }
+                : {}),
             preview: previewOf(row, links, previews),
             previewPending: pendingOf(row, links, previews),
             flaggedLinks: flags.get(row.id) ?? [],
@@ -3388,7 +3500,9 @@ function quoteViewOf(
         deleted: original.deletedAt !== null,
         forwarded: row.forwarded,
         ...(original.kind === "system" ? { notice: true as const } : {}),
-        ...(original.e2eeEpoch != null && !original.deletedAt && !hidden.has(original.id) ? { sealed: true as const } : {})
+        ...(original.e2eeEpoch != null && !original.deletedAt && !hidden.has(original.id)
+            ? { sealed: true as const }
+            : {})
     };
 }
 

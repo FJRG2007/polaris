@@ -12,6 +12,7 @@ import { Prisma, prisma } from "@polaris/db";
 import { modelChoiceSchema, type ModelChoice } from "@/lib/polar/shared";
 import { rulesOf } from "@/lib/polar/agents/permissions";
 import { polarScope, type PolarOrg } from "@/lib/polar/shelf";
+import { sharedAgentLevels } from "@/lib/polar/always-on/access";
 import {
     AGENT_LIMIT,
     agentInputSchema,
@@ -69,12 +70,17 @@ export function policyOf(raw: unknown): AgentView["modelPolicy"] {
 /** Whether an engine is one an agent can run on: Polar, or a coding tool the
  *  catalog knows (a custom command is not one). */
 export function isAgentEngine(engine: string): boolean {
-    return engine === POLAR_ENGINE || (engine !== core.CUSTOM_AGENT_CLI && core.isKnownAgentCli(engine));
+    return (
+        engine === POLAR_ENGINE ||
+        (engine !== core.CUSTOM_AGENT_CLI && core.isKnownAgentCli(engine))
+    );
 }
 
 function viewOf(
     { ownerId, permission, mode, ...row }: Prisma.PolarAgentGetPayload<{ select: typeof SELECT }>,
-    viewer: string
+    viewer: string,
+    /** Lent to the viewer: the owner's account and connectors stay theirs. */
+    lent: ReadonlySet<string> = new Set()
 ): AgentView {
     const choice = modelChoiceSchema
         .nullable()
@@ -87,11 +93,14 @@ function viewOf(
         engine: isAgentEngine(row.engine) ? row.engine : POLAR_ENGINE,
         // An agent saved before it had a list answered on its one model.
         models:
-            models.length > 0 || !choice ? models : [{ provider: choice.provider, model: choice.model }],
+            models.length > 0 || !choice
+                ? models
+                : [{ provider: choice.provider, model: choice.model }],
         modelPolicy: policyOf(row.modelPolicy),
         permission: rulesOf(permission),
         mode: AGENT_MODES.includes(mode as AgentView["mode"]) ? (mode as AgentView["mode"]) : "all",
-        mine: ownerId === viewer
+        mine: ownerId === viewer,
+        ...(ownerId !== viewer && lent.has(row.id) ? { account: null, connectorIds: [] } : {})
     };
 }
 
@@ -99,31 +108,55 @@ function viewOf(
  * The agents a person may use: their own on the open shelf, and the
  * instance-wide ones, which every workspace offers.
  */
-function visibleTo(viewer: string, org?: PolarOrg): Prisma.PolarAgentWhereInput {
+function visibleTo(
+    viewer: string,
+    lent: ReadonlySet<string>,
+    org?: PolarOrg
+): Prisma.PolarAgentWhereInput {
     const scope = polarScope(org);
-    return scope ? { OR: [{ ownerId: viewer, ...scope }, { shared: true }] } : { shared: true };
+    const open: Prisma.PolarAgentWhereInput[] = [{ shared: true }];
+    if (scope) open.unshift({ ownerId: viewer, ...scope });
+    // One shared with them by name follows them into every workspace.
+    if (lent.size > 0) open.push({ id: { in: [...lent] } });
+    return { OR: open };
+}
+
+/** The agents shared with the viewer; none when they cannot be read. */
+async function lentTo(viewer: string): Promise<Set<string>> {
+    try {
+        return new Set((await sharedAgentLevels(viewer)).keys());
+    } catch (error) {
+        console.error("polar: could not read the agents shared with a person:", error);
+        return new Set();
+    }
 }
 
 export async function listAgents(ownerId: string, org?: PolarOrg): Promise<AgentView[]> {
+    const lent = await lentTo(ownerId);
     const rows = await prisma.polarAgent.findMany({
-        where: visibleTo(ownerId, org),
+        where: visibleTo(ownerId, lent, org),
         select: SELECT,
         // Their own first, then the instance's.
         orderBy: [{ shared: "asc" }, { createdAt: "asc" }],
         take: AGENT_LIMIT * 2
     });
-    return rows.map((row) => viewOf(row, ownerId));
+    return rows.map((row) => viewOf(row, ownerId, lent));
 }
 
 /** An agent the person may use (their own or an instance-wide one), or null
  *  when it is neither or is gone. */
-export async function agentFor(ownerId: string, id: string, org?: PolarOrg): Promise<AgentView | null> {
+export async function agentFor(
+    ownerId: string,
+    id: string,
+    org?: PolarOrg
+): Promise<AgentView | null> {
     if (!uuidSchema.safeParse(id).success) return null;
+    const lent = await lentTo(ownerId);
     const row = await prisma.polarAgent.findFirst({
-        where: { id, ...visibleTo(ownerId, org) },
+        where: { id, ...visibleTo(ownerId, lent, org) },
         select: SELECT
     });
-    return row ? viewOf(row, ownerId) : null;
+    return row ? viewOf(row, ownerId, lent) : null;
 }
 
 /**

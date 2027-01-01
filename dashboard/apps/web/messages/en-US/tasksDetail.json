@@ -22,7 +22,26 @@
         "briefPlaceholder": "Context every agent should have",
         "follows": "Each task's status follows its agent until someone changes it by hand.",
         "tooMany": "One run takes up to {count} tasks. Select fewer.",
-        "noAgents": "Your account has no access to Agents. Ask an administrator for it."
+        "noAgents": "Your account has no access to Agents. Ask an administrator for it.",
+        "finish": {
+            "label": "When it's done",
+            "wait": {
+                "name": "Wait for me",
+                "hint": "Stops when it has a question or is done."
+            },
+            "branch": {
+                "name": "Save to its branch",
+                "hint": "Works until it's done, then pushes the branch."
+            },
+            "pull": {
+                "name": "Open a pull request",
+                "hint": "Works until it's done, opens the pull request and fixes failing checks."
+            },
+            "merge": {
+                "name": "Merge it",
+                "hint": "Opens the pull request and merges it with your account once its checks pass."
+            }
+        }
     },
     "files": {
         "uploadFailed": "Could not upload that file",

@@ -91,7 +91,7 @@ export function FindingsList({
                 setFilters((held) => ({ ...held, [key]: value === ALL ? null : value }))
             }
             aria-label={label}
-            className="w-44 max-w-full"
+            className={key === "repoId" ? "col-span-2 w-full sm:w-44" : "w-full sm:w-44"}
             options={[{ value: ALL, label }, ...options]}
         />
     );
@@ -106,9 +106,7 @@ export function FindingsList({
                     {SEVERITIES.map((severity) => (
                         <Badge
                             key={severity}
-                            variant={
-                                totals.open[severity] ? severityVariant(severity) : "neutral"
-                            }
+                            variant={totals.open[severity] ? severityVariant(severity) : "neutral"}
                         >
                             {t(`codeReview.findings.severity.${severity}`)}: {totals.open[severity]}
                         </Badge>
@@ -121,7 +119,7 @@ export function FindingsList({
                         dismissed: totals.dismissed
                     })}
                 </p>
-                <div className="flex min-w-0 flex-wrap gap-2">
+                <div className="grid min-w-0 grid-cols-2 gap-2 sm:flex sm:flex-wrap">
                     {select(
                         "repoId",
                         t("codeReview.findings.filters.repo"),
@@ -190,9 +188,7 @@ export function FindingsList({
                                     t(
                                         `codeReview.findings.reachability.${row.reachability as Reachability}`
                                     ),
-                                    t(
-                                        `codeReview.findings.status.${row.status as FindingStatus}`
-                                    ),
+                                    t(`codeReview.findings.status.${row.status as FindingStatus}`),
                                     ...(row.prNumber ? [`#${row.prNumber}`] : [])
                                 ].join(" - ")}
                             </p>

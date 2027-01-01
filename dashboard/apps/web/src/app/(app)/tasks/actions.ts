@@ -42,6 +42,7 @@ import * as shares from "@/lib/tasks/share-service";
 import * as connectors from "@/lib/tasks/share-connectors";
 import { publishTaskChange } from "@/lib/tasks/live";
 import * as commits from "@/lib/tasks/commit-service";
+import { finishModeSchema } from "@/lib/polar/finish";
 import * as files from "@/lib/tasks/attachment-service";
 import * as planning from "@/lib/tasks/planning-service";
 import * as details from "@/lib/tasks/task-detail-service";
@@ -2211,9 +2212,18 @@ export async function handTaskToAgentAction(
         return { error: await errorText("errors.agentRunNotAllowed") };
     const body = handoffBodySchema.safeParse(input ?? {});
     if (!body.success) return startSessionAction(input);
-    const resolved = await resolvedStart(user, body.data);
+    const { finish: rawFinish, ...asked } = body.data;
+    const finish = finishModeSchema
+        .nullable()
+        .catch(null)
+        .parse(rawFinish ?? null);
+    const resolved = await resolvedStart(user, asked);
     if ("error" in resolved) return { error: resolved.error };
     const started = await startSessionAction(resolved.input);
+    if (started.id && finish) {
+        const { startFinish } = await import("@/lib/agents/session-finish");
+        await startFinish(started.id, finish, typeof asked.prompt === "string" ? asked.prompt : "");
+    }
     const taskId = body.data.taskId;
     if (started.id && typeof taskId === "string" && isUuid(taskId)) {
         // From here the task's status follows the session. Best effort: the

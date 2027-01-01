@@ -8,8 +8,18 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ExternalLink, GitPullRequest } from "lucide-react";
+import {
+    CheckCheck,
+    Ellipsis,
+    ExternalLink,
+    GitPullRequest,
+    ListTree,
+    Pause,
+    Play,
+    RotateCcw
+} from "lucide-react";
 import type { VirtualRowProps } from "@/components/paged-list/virtual-table-body";
+import { ListFilters } from "@/components/paged-list/list-filters";
 import type { PullStateFilter, ReviewPull } from "@/lib/code-review/pull-requests";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
@@ -30,6 +40,10 @@ import {
 import {
     Badge,
     Button,
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
     EmptyState,
     Input,
     Select,
@@ -273,43 +287,54 @@ export function PullsList({
                 query={table.query}
                 setQuery={table.setQuery}
                 searchLabel={t("codeReview.pulls.search")}
+                compact
             >
-                <Select
-                    value={filter.repoId}
-                    onValueChange={(repoId) => setFilter({ ...filter, repoId })}
-                    aria-label={t("codeReview.pulls.repository")}
-                    className="min-w-0 sm:w-56"
-                    options={[
-                        { value: ALL, label: t("codeReview.pulls.allRepositories") },
-                        ...repos.map((repo) => ({ value: repo.id, label: repo.repoFullName }))
-                    ]}
-                />
-                <PagedTableFilter
-                    label={t("codeReview.pulls.filters.state")}
-                    value={filter.state}
-                    options={(Object.keys(states) as PullStateFilter[]).map((value) => ({
-                        value,
-                        label: states[value]
-                    }))}
-                    onChange={(state) => setFilter({ ...filter, state })}
-                />
-                <PagedTableFilter
-                    label={t("codeReview.pulls.filters.findings")}
-                    value={filter.findings}
-                    options={[
-                        { value: "all", label: t("codeReview.pulls.filters.anyFindings") },
-                        { value: "open", label: t("codeReview.pulls.filters.openFindings") }
-                    ]}
-                    onChange={(findings) => setFilter({ ...filter, findings })}
-                />
-                <Input
-                    className="min-w-0 sm:w-40"
-                    value={author}
-                    maxLength={60}
-                    onChange={(event) => setAuthor(event.target.value)}
-                    placeholder={t("codeReview.pulls.filters.author")}
-                    aria-label={t("codeReview.pulls.filters.author")}
-                />
+                <ListFilters
+                    label={t("codeReview.pulls.filters.label")}
+                    active={
+                        Number(filter.repoId !== ALL) +
+                        Number(filter.state !== "all") +
+                        Number(filter.findings !== "all") +
+                        Number(filter.author !== "")
+                    }
+                >
+                    <Select
+                        value={filter.repoId}
+                        onValueChange={(repoId) => setFilter({ ...filter, repoId })}
+                        aria-label={t("codeReview.pulls.repository")}
+                        className="min-w-0 sm:w-56"
+                        options={[
+                            { value: ALL, label: t("codeReview.pulls.allRepositories") },
+                            ...repos.map((repo) => ({ value: repo.id, label: repo.repoFullName }))
+                        ]}
+                    />
+                    <PagedTableFilter
+                        label={t("codeReview.pulls.filters.state")}
+                        value={filter.state}
+                        options={(Object.keys(states) as PullStateFilter[]).map((value) => ({
+                            value,
+                            label: states[value]
+                        }))}
+                        onChange={(state) => setFilter({ ...filter, state })}
+                    />
+                    <PagedTableFilter
+                        label={t("codeReview.pulls.filters.findings")}
+                        value={filter.findings}
+                        options={[
+                            { value: "all", label: t("codeReview.pulls.filters.anyFindings") },
+                            { value: "open", label: t("codeReview.pulls.filters.openFindings") }
+                        ]}
+                        onChange={(findings) => setFilter({ ...filter, findings })}
+                    />
+                    <Input
+                        className="min-w-0 sm:w-40"
+                        value={author}
+                        maxLength={60}
+                        onChange={(event) => setAuthor(event.target.value)}
+                        placeholder={t("codeReview.pulls.filters.author")}
+                        aria-label={t("codeReview.pulls.filters.author")}
+                    />
+                </ListFilters>
             </PagedTableToolbar>
             {error ? (
                 <p role="alert" className={settingType.error}>
@@ -388,7 +413,7 @@ function PullRow({
         <tr {...rowProps} className="border-t border-border">
             <td className="w-full max-w-0 px-3 py-2">
                 <div className="flex min-w-0 flex-wrap items-center gap-3">
-                    <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
+                    <div className="flex min-w-0 flex-1 basis-full flex-col gap-1 sm:basis-64">
                         <a
                             href={url}
                             target="_blank"
@@ -401,7 +426,10 @@ function PullRow({
                             <span className="sr-only">{t("codeReview.pulls.openOnGithub")}</span>
                         </a>
                         <p
-                            className={cn(settingType.small, "min-w-0 truncate text-muted-foreground")}
+                            className={cn(
+                                settingType.small,
+                                "min-w-0 truncate text-muted-foreground"
+                            )}
                         >
                             {row.repoFullName}#{row.number}
                             {row.author ? ` · ${row.author}` : ""}
@@ -411,80 +439,99 @@ function PullRow({
                             <p className={cn(settingType.error, "break-words")}>{row.run.reason}</p>
                         ) : null}
                     </div>
-                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">
                         {row.draft ? (
                             <Badge variant="neutral">{t("codeReview.pulls.draft")}</Badge>
                         ) : null}
                         {row.paused ? (
                             <Badge variant="neutral">{t("codeReview.pulls.paused")}</Badge>
                         ) : null}
-                        <Badge variant={BADGES[state]}>{t(`codeReview.pulls.states.${state}`)}</Badge>
+                        <Badge variant={BADGES[state]}>
+                            {t(`codeReview.pulls.states.${state}`)}
+                        </Badge>
                         {row.openFindings !== null ? (
                             <Badge variant={row.openFindings > 0 ? "danger" : "neutral"}>
                                 {row.moreFindings
-                                    ? t("codeReview.pulls.findingsMore", { count: row.openFindings })
+                                    ? t("codeReview.pulls.findingsMore", {
+                                          count: row.openFindings
+                                      })
                                     : t("codeReview.pulls.findings", { count: row.openFindings })}
                             </Badge>
                         ) : null}
-                        {row.run ? (
-                            <Link
-                                href={`/polar/code-review/runs?run=${row.run.id}`}
-                                prefetch={false}
-                                className={cn(settingType.small, "text-primary hover:underline")}
-                            >
-                                {t("codeReview.pulls.openRun")}
-                            </Link>
-                        ) : null}
+                    </div>
+                    <div className="ms-auto flex shrink-0 items-center gap-1">
                         {canManage ? (
-                            <>
-                                <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    disabled={pausing}
-                                    onClick={onPause}
-                                >
-                                    {t(
-                                        row.paused
-                                            ? "codeReview.pulls.resume"
-                                            : "codeReview.pulls.pause"
-                                    )}
-                                </Button>
-                                <Button
-                                    size="sm"
-                                    variant="outline"
-                                    disabled={busy || open || row.fromFork}
-                                    title={
-                                        row.fromFork ? t("codeReview.pulls.errors.fork") : undefined
-                                    }
-                                    onClick={() => onReview(!row.reviewedSha)}
-                                >
-                                    {t(
-                                        row.reviewedSha
-                                            ? "codeReview.pulls.reviewAgain"
-                                            : "codeReview.pulls.reviewNow"
-                                    )}
-                                </Button>
-                                {row.reviewedSha ? (
-                                    <>
-                                        <Button
-                                            size="sm"
-                                            variant="ghost"
-                                            disabled={busy || open || row.fromFork}
-                                            onClick={() => onReview(true)}
-                                        >
-                                            {t("codeReview.pulls.fullReview")}
-                                        </Button>
-                                        <Button
-                                            size="sm"
-                                            variant="ghost"
-                                            disabled={busy || row.openFindings === 0}
-                                            onClick={onResolve}
-                                        >
-                                            {t("codeReview.pulls.resolve")}
-                                        </Button>
-                                    </>
-                                ) : null}
-                            </>
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                className="sm:min-w-28"
+                                disabled={busy || open || row.fromFork}
+                                title={row.fromFork ? t("codeReview.pulls.errors.fork") : undefined}
+                                onClick={() => onReview(!row.reviewedSha)}
+                            >
+                                {t(
+                                    row.reviewedSha
+                                        ? "codeReview.pulls.reviewAgain"
+                                        : "codeReview.pulls.reviewNow"
+                                )}
+                            </Button>
+                        ) : null}
+                        {canManage || row.run ? (
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        aria-label={t("codeReview.pulls.more", {
+                                            title: row.title
+                                        })}
+                                        title={t("codeReview.pulls.moreActions")}
+                                    >
+                                        <Ellipsis className="size-4" />
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                    {row.run ? (
+                                        <DropdownMenuItem asChild>
+                                            <Link
+                                                href={`/polar/code-review/runs?run=${row.run.id}`}
+                                                prefetch={false}
+                                            >
+                                                <ListTree />
+                                                {t("codeReview.pulls.openRun")}
+                                            </Link>
+                                        </DropdownMenuItem>
+                                    ) : null}
+                                    {canManage && row.reviewedSha ? (
+                                        <>
+                                            <DropdownMenuItem
+                                                disabled={busy || open || row.fromFork}
+                                                onSelect={() => onReview(true)}
+                                            >
+                                                <RotateCcw />
+                                                {t("codeReview.pulls.fullReview")}
+                                            </DropdownMenuItem>
+                                            <DropdownMenuItem
+                                                disabled={busy || row.openFindings === 0}
+                                                onSelect={onResolve}
+                                            >
+                                                <CheckCheck />
+                                                {t("codeReview.pulls.resolve")}
+                                            </DropdownMenuItem>
+                                        </>
+                                    ) : null}
+                                    {canManage ? (
+                                        <DropdownMenuItem disabled={pausing} onSelect={onPause}>
+                                            {row.paused ? <Play /> : <Pause />}
+                                            {t(
+                                                row.paused
+                                                    ? "codeReview.pulls.resume"
+                                                    : "codeReview.pulls.pause"
+                                            )}
+                                        </DropdownMenuItem>
+                                    ) : null}
+                                </DropdownMenuContent>
+                            </DropdownMenu>
                         ) : null}
                     </div>
                 </div>

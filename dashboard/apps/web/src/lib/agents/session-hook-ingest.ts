@@ -14,6 +14,8 @@
  */
 
 import { claudeCallResource, matchingRule, rulesOf } from "@/lib/polar/agents/permissions";
+import { STATUS_LINE_EVENT } from "@/lib/agents/session-hooks";
+import { noteSessionStatusLine } from "@/lib/polar/plan-usage/service";
 import { sessionEndIsSwap } from "@/lib/agents/hook-activity";
 import { isTaskTool, readTodos, reportedPermissionMode } from "@/lib/agents/session-asks";
 import { hookConversation, hookEventFailed, normalizeHookEvent } from "@/lib/agents/session-hooks";
@@ -32,8 +34,12 @@ import { after } from "next/server";
 import * as history from "@/lib/agents/session-history";
 import { deliverNextQueued } from "@/lib/agents/session-prompt-queue";
 import { isSignInRefusal, noteRefusedSignIn } from "@/lib/agents/signin-refusal";
-import { judgeSessionGoal } from "@/lib/agents/session-goal";
-import { handleTurnFailure, noteTurnFinished, turnAccountName } from "@/lib/agents/account-rotation";
+import { settleTurn, unattendedAnswer } from "@/lib/agents/session-finish";
+import {
+    handleTurnFailure,
+    noteTurnFinished,
+    turnAccountName
+} from "@/lib/agents/account-rotation";
 import { pushPermissionRequest } from "@/lib/agents/agent-notices";
 import * as permissions from "@/lib/agents/session-permissions";
 import * as asks from "@/lib/agents/session-asks";
@@ -55,13 +61,29 @@ export interface HookSession {
 /** Take in one lifecycle hook payload. Never throws for a payload it does not
  *  understand: a hook's outcome must not change what the agent does. `seq` is
  *  when the hook ran, in nanoseconds (`parseHookSequence`), or null. */
-export async function ingestHookPayload(session: HookSession, payload: unknown, seq: bigint | null): Promise<void> {
+export async function ingestHookPayload(
+    session: HookSession,
+    payload: unknown,
+    seq: bigint | null
+): Promise<void> {
     const { id } = session;
     // The terminal took the session back from Chat on a key. The payload is
     // only the prompt to look: the mark on the machine is what is believed.
-    if ((payload as { hook_event_name?: unknown } | null)?.hook_event_name === TERMINAL_BACK_EVENT) {
+    if (
+        (payload as { hook_event_name?: unknown } | null)?.hook_event_name === TERMINAL_BACK_EVENT
+    ) {
         await reconcileTerminalBack(id, await sessionPlacement(id)).catch((error) =>
-            console.error(`[agent-session] ${id}: could not record the terminal taking the session back`, error)
+            console.error(
+                `[agent-session] ${id}: could not record the terminal taking the session back`,
+                error
+            )
+        );
+        return;
+    }
+    // The status line only says how much of the plan is used.
+    if ((payload as { hook_event_name?: unknown } | null)?.hook_event_name === STATUS_LINE_EVENT) {
+        await noteSessionStatusLine(id, payload).catch((error) =>
+            console.error(`[agent-session] ${id}: could not keep the plan usage`, error)
         );
         return;
     }
@@ -92,7 +114,9 @@ export async function ingestHookPayload(session: HookSession, payload: unknown, 
               ? "session.clear"
               : event.kind;
     const subject =
-        kind === "prompt" ? ((await turnAccountName(id).catch(() => null)) ?? event.subject) : event.subject;
+        kind === "prompt"
+            ? ((await turnAccountName(id).catch(() => null)) ?? event.subject)
+            : event.subject;
 
     const state = await recordSessionEvents(
         id,
@@ -100,9 +124,14 @@ export async function ingestHookPayload(session: HookSession, payload: unknown, 
         seq
     );
     // The owner's plugins hear it after it is recorded, never in its way.
-    after(() => dispatchSessionHook(id, kind, { tool: event.subject, detail: event.detail }).catch(() => undefined));
+    after(() =>
+        dispatchSessionHook(id, kind, { tool: event.subject, detail: event.detail }).catch(
+            () => undefined
+        )
+    );
     // A prompt typed straight into the terminal gets its undo point here.
-    if (kind === "prompt") after(() => snapshotTypedPrompt(id, event.detail).catch(() => undefined));
+    if (kind === "prompt")
+        after(() => snapshotTypedPrompt(id, event.detail).catch(() => undefined));
     // What the turn left in the deliverables folder gets its version.
     if (kind === "turn.end")
         after(async () => {
@@ -114,7 +143,7 @@ export async function ingestHookPayload(session: HookSession, payload: unknown, 
     else if (kind === "turn.end")
         after(async () => {
             await noteTurnFinished(id);
-            if (!(await deliverNextQueued(id))) await judgeSessionGoal(id);
+            if (!(await deliverNextQueued(id))) await settleTurn(id);
         });
     if (state && isSessionOver(state)) after(() => history.syncFinalSessionHistory(id));
     else if (HISTORY_KINDS.has(kind)) after(() => history.syncSessionHistorySoon(id));
@@ -135,6 +164,15 @@ export async function decidePermissionHook(
     if (question) {
         try {
             const tool = question.ask.kind === "plan" ? "ExitPlanMode" : "AskUserQuestion";
+            const alone = await unattendedAnswer(
+                id,
+                question.ask.kind === "plan" ? "plan" : "questions"
+            );
+            if (alone)
+                return asks.askDecision(tool, alone.status, question.raw, alone.answer) as Record<
+                    string,
+                    unknown
+                >;
             const requestId = await permissions.openPermissionRequest(id, {
                 tool,
                 detail: question.ask.kind === "plan" ? "" : question.ask.questions[0]!.question,
@@ -143,9 +181,22 @@ export async function decidePermissionHook(
                 // The hook's deny reason is read in the same turn.
                 carriesReason: true
             });
-            void pushPermissionRequest(id, requestId, question.ask.kind === "plan" ? tool : question.ask.questions[0]!.question, false);
-            const answer = await permissions.awaitPermission(requestId, id, permissions.PERMISSION_WAIT_MS, signal);
-            return asks.askDecision(tool, answer.status, answer.input, answer.answer) as Record<string, unknown>;
+            void pushPermissionRequest(
+                id,
+                requestId,
+                question.ask.kind === "plan" ? tool : question.ask.questions[0]!.question,
+                false
+            );
+            const answer = await permissions.awaitPermission(
+                requestId,
+                id,
+                permissions.PERMISSION_WAIT_MS,
+                signal
+            );
+            return asks.askDecision(tool, answer.status, answer.input, answer.answer) as Record<
+                string,
+                unknown
+            >;
         } catch (error) {
             console.error(`[agent-session] ${id}: question could not be relayed:`, error);
             return {};
@@ -160,9 +211,15 @@ export async function decidePermissionHook(
 
     try {
         // An edit with several hunks can be kept in part (`lib/polar/hunks`).
-        const call = (payload ?? {}) as { tool_name?: unknown; tool_input?: unknown; file_before?: unknown };
+        const call = (payload ?? {}) as {
+            tool_name?: unknown;
+            tool_input?: unknown;
+            file_before?: unknown;
+        };
         const input =
-            call.tool_input && typeof call.tool_input === "object" && !Array.isArray(call.tool_input)
+            call.tool_input &&
+            typeof call.tool_input === "object" &&
+            !Array.isArray(call.tool_input)
                 ? (call.tool_input as Record<string, unknown>)
                 : {};
         const offered = hunks.hunkDiffOf(String(call.tool_name ?? ""), input, call.file_before);
@@ -171,14 +228,32 @@ export async function decidePermissionHook(
             carriesReason: true,
             ...(offered ? { input: { hunks: offered } } : {})
         });
-        void dispatchSessionHook(id, "permission.request", { tool: asked.tool, detail: asked.detail }).catch(() => undefined);
+        void dispatchSessionHook(id, "permission.request", {
+            tool: asked.tool,
+            detail: asked.detail
+        }).catch(() => undefined);
         void pushPermissionRequest(id, requestId, asked.detail);
-        const answer = await permissions.awaitPermission(requestId, id, permissions.PERMISSION_WAIT_MS, signal);
-        const kept = offered && answer.status === "allow" ? permissions.keptHunks(answer.answer) : null;
+        const answer = await permissions.awaitPermission(
+            requestId,
+            id,
+            permissions.PERMISSION_WAIT_MS,
+            signal
+        );
+        const kept =
+            offered && answer.status === "allow" ? permissions.keptHunks(answer.answer) : null;
         // Allowed with no hunk kept is the whole edit rejected.
-        if (kept && kept.length === 0) return permissions.hookDecision("deny", answer.tool, null) as Record<string, unknown>;
-        const partial = kept ? hunks.partialInput(String(call.tool_name ?? ""), input, call.file_before, kept) : null;
-        return permissions.hookDecision(answer.status, answer.tool, answer.suggestions, answer.answer, partial) as Record<string, unknown>;
+        if (kept && kept.length === 0)
+            return permissions.hookDecision("deny", answer.tool, null) as Record<string, unknown>;
+        const partial = kept
+            ? hunks.partialInput(String(call.tool_name ?? ""), input, call.file_before, kept)
+            : null;
+        return permissions.hookDecision(
+            answer.status,
+            answer.tool,
+            answer.suggestions,
+            answer.answer,
+            partial
+        ) as Record<string, unknown>;
     } catch (error) {
         console.error(`[agent-session] ${id}: permission prompt could not be relayed:`, error);
         return {};
@@ -187,7 +262,10 @@ export async function decidePermissionHook(
 
 /** "allow" or "deny" when the session's agent rules settle this request. */
 async function agentRuleDecision(id: string, payload: unknown): Promise<"allow" | "deny" | null> {
-    const row = await prisma.agentSession.findUnique({ where: { id }, select: { agentPermission: true } });
+    const row = await prisma.agentSession.findUnique({
+        where: { id },
+        select: { agentPermission: true }
+    });
     const rules = rulesOf(row?.agentPermission);
     if (rules.length === 0) return null;
     const body = (payload ?? {}) as { tool_name?: unknown; tool_input?: unknown };

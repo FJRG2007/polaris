@@ -19,6 +19,9 @@
  * the actions are `usePolarSidebar`'s.
  */
 
+import { readPoll } from "@/lib/poll-fetch";
+import { SIDE_ACTION, SideHeading } from "@/components/polar/workbench/side";
+import type { ProjectRef, ProjectSlot } from "@/components/polar/workbench/project-heading";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -53,6 +56,7 @@ import {
     MoreHorizontal,
     Pencil,
     Pin,
+    Plus,
     PinOff,
     Search,
     Share2,
@@ -70,6 +74,8 @@ import {
     X
 } from "lucide-react";
 import {
+    AsyncSelect,
+    type AsyncLoad,
     Button,
     Checkbox,
     cn,
@@ -187,7 +193,9 @@ export function PolarThreads({
     hide,
     code,
     newLabel,
-    codeReview = false
+    codeReview = false,
+    searchesCode = Boolean(code),
+    bench = null
 }: {
     sidebar: PolarSidebar;
     activeId: string;
@@ -204,6 +212,17 @@ export function PolarThreads({
     newLabel?: string;
     /** Whether the Code review section is open to them (`agents.read`). */
     codeReview?: boolean;
+    /** Whether the search looks through Code sessions too. */
+    searchesCode?: boolean;
+    /** Set in the workbench: what goes over the chats, and the buttons beside
+     *  the title. Its rail has the links the list has elsewhere. */
+    bench?: {
+        /** The projects, which draw the chats this list lends them. */
+        projects: (slot: ProjectSlot) => ReactNode;
+        /** Whether a project can be about a repository. */
+        repos: boolean;
+        steps: ReactNode;
+    } | null;
 }) {
     const t = useTranslations("polar");
     const inCodeReview = usePathname()?.startsWith("/polar/code-review") ?? false;
@@ -216,6 +235,8 @@ export function PolarThreads({
     const [projectForm, setProjectForm] = useState<{
         project: PolarProjectRow | null;
         moving: PolarThreadRow | null;
+        /** What a new one starts as: a repository with no project yet. */
+        start?: { name: string; repo: string };
     } | null>(null);
     const [deletingProject, setDeletingProject] = useState<PolarProjectRow | null>(null);
     const [sharingProject, setSharingProject] = useState<PolarProjectRow | null>(null);
@@ -227,6 +248,8 @@ export function PolarThreads({
     const [emptyPresses, setEmptyPresses] = useState(0);
     const [deletingMany, setDeletingMany] = useState<string[] | null>(null);
     const [dropProject, setDropProject] = useState<string | null>(null);
+    /** The projects as the workbench's tree draws them. */
+    const [treeOrder, setTreeOrder] = useState<readonly string[]>([]);
     // A drag only where there is a mouse: on a touch screen a long press is
     // the row's menu, and a drag starting under it would take its place.
     const [finePointer, setFinePointer] = useState(false);
@@ -247,12 +270,14 @@ export function PolarThreads({
      *  arrows walk. A closed project or folded Recents is not on screen. */
     const orderKey = [
         ...sections.pinned.map((row) => row.id),
-        ...(projects ?? []).flatMap((project) =>
-            sidebar.openProjects.has(project.id)
-                ? (sections.projects.get(project.id) ?? []).map((row) => row.id)
+        ...(bench ? treeOrder : (projects ?? []).map((project) => project.id)).flatMap((id) =>
+            sidebar.openProjects.has(id)
+                ? (sections.projects.get(id) ?? []).map((row) => row.id)
                 : []
         ),
-        ...(folded ? [] : recentGroups.flatMap((group) => group.rows.map((row) => row.id)))
+        ...(folded && !bench
+            ? []
+            : recentGroups.flatMap((group) => group.rows.map((row) => row.id)))
     ].join(",");
     const order = useMemo(
         () => [...new Set(orderKey === "" ? [] : orderKey.split(","))],
@@ -356,19 +381,112 @@ export function PolarThreads({
         );
     };
 
+    /** The project a group is, made the moment something is filed in it. */
+    const projectOf = async (ref: ProjectRef): Promise<string | null> =>
+        ref.project?.id ??
+        (await sidebar.createProject({ name: ref.name, instructions: "", repo: ref.repo }))?.id ??
+        null;
+    const slot: ProjectSlot = {
+        projects: projects ?? NO_PROJECTS,
+        pinned:
+            sections.pinned.length > 0 ? (
+                <>
+                    {sections.pinned.map(item)}
+                    <MoreButton sidebar={sidebar} list="pinned" />
+                </>
+            ) : null,
+        chats: (id) => {
+            const filed = sections.projects.get(id) ?? [];
+            return filed.length > 0 ? (
+                <>
+                    {filed.map(item)}
+                    <MoreButton sidebar={sidebar} list={projectList(id)} />
+                </>
+            ) : null;
+        },
+        show: (id, open) => {
+            if (sidebar.openProjects.has(id) !== open) sidebar.toggleProject(id);
+        },
+        onOrder: (ids) => setTreeOrder((now) => (now.join(",") === ids.join(",") ? now : ids)),
+        choosing: chosen.length > 0,
+        clear: () => setSelection(NO_SELECTION),
+        newChat: (ref) =>
+            void projectOf(ref).then((id) => {
+                if (id) onNew(id);
+            }),
+        newProject: () => setProjectForm({ project: null, moving: null }),
+        edit: (ref) =>
+            setProjectForm({
+                project: ref.project,
+                moving: null,
+                start: { name: ref.name, repo: ref.repo }
+            }),
+        share: setSharingProject,
+        copy: (project) =>
+            void sidebar.createProject({
+                name: project.name,
+                instructions: project.instructions
+            }),
+        remove: setDeletingProject,
+        drags: (data) => data.types.includes(DRAG_TYPE),
+        dragged: (data) => draggedThreads(data.getData(DRAG_TYPE)),
+        file: (ids, ref) =>
+            void projectOf(ref).then((id) => {
+                if (id) moveMany(ids, id);
+            })
+    };
+
     return (
-        <nav aria-label={t("history.title")} className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <div className="flex h-11 shrink-0 items-center gap-1 ps-4 pe-2">
-                <span className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
-                    {t("page.title")}
-                </span>
-                <IconButton label={t("history.search")} onClick={() => setSearching(true)}>
-                    <Search className="size-4" />
-                </IconButton>
-                <IconButton label={hide.label} onClick={hide.onClick}>
-                    <HideIcon className="size-4" />
-                </IconButton>
-            </div>
+        <nav
+            aria-label={t("history.title")}
+            className={cn(
+                "flex min-h-0 min-w-0 flex-1 flex-col",
+                // On the workbench's frame the usual hover would be darker than it.
+                bench && "[--card-hover:var(--option-hover)]"
+            )}
+        >
+            {bench ? (
+                <>
+                    <div className="flex h-9 shrink-0 items-center gap-1.5 px-2 [@media(pointer:coarse)]:h-12">
+                        <span className="min-w-0 truncate ps-1 text-[0.8125rem] font-semibold text-foreground">
+                            {t("page.title")}
+                        </span>
+                        <button
+                            type="button"
+                            className={SIDE_ACTION}
+                            aria-label={hide.label}
+                            title={hide.label}
+                            onClick={hide.onClick}
+                        >
+                            <HideIcon />
+                        </button>
+                        <span className="flex-1" />
+                        {bench.steps}
+                    </div>
+                    <div className="shrink-0 px-2 pb-2 pt-1">
+                        <button
+                            type="button"
+                            onClick={() => setSearching(true)}
+                            className="flex h-8 w-full min-w-0 items-center gap-2 rounded-lg bg-foreground/[0.06] px-2.5 text-start text-[0.8125rem] text-muted-foreground transition-colors hover:bg-foreground/10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [@media(pointer:coarse)]:h-11"
+                        >
+                            <Search className="size-4 shrink-0" aria-hidden />
+                            <span className="min-w-0 truncate">{t("bench.search")}</span>
+                        </button>
+                    </div>
+                </>
+            ) : (
+                <div className="flex h-11 shrink-0 items-center gap-1 ps-4 pe-2">
+                    <span className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
+                        {t("page.title")}
+                    </span>
+                    <IconButton label={t("history.search")} onClick={() => setSearching(true)}>
+                        <Search className="size-4" />
+                    </IconButton>
+                    <IconButton label={hide.label} onClick={hide.onClick}>
+                        <HideIcon className="size-4" />
+                    </IconButton>
+                </div>
+            )}
             {chosen.length > 0 ? (
                 <SelectionBar count={chosen.length} actions={chosenActions} />
             ) : null}
@@ -382,10 +500,12 @@ export function PolarThreads({
                 }}
                 className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2"
             >
-                <NavRow icon={SquarePen} onClick={() => onNew(null)}>
-                    {newLabel ?? t("actions.new")}
-                </NavRow>
-                {codeReview ? (
+                {bench ? null : (
+                    <NavRow icon={SquarePen} onClick={() => onNew(null)}>
+                        {newLabel ?? t("actions.new")}
+                    </NavRow>
+                )}
+                {codeReview && !bench ? (
                     <Link
                         href="/polar/code-review"
                         prefetch={false}
@@ -396,82 +516,125 @@ export function PolarThreads({
                         <span className="min-w-0 truncate">{t("codeReview.nav")}</span>
                     </Link>
                 ) : null}
-                <NavRow icon={Link2} onClick={() => setManagingShares(true)}>
-                    {t("sharing.links")}
-                </NavRow>
+                {bench ? (
+                    <>
+                        {bench.projects(slot)}
+                        <div className="mb-1 mt-2 border-t border-border-strong" />
+                        <SideHeading
+                            actions={
+                                <>
+                                    <button
+                                        type="button"
+                                        className={SIDE_ACTION}
+                                        aria-label={t("sharing.links")}
+                                        title={t("sharing.links")}
+                                        onClick={() => setManagingShares(true)}
+                                    >
+                                        <Link2 />
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className={SIDE_ACTION}
+                                        aria-label={t("actions.new")}
+                                        title={t("actions.new")}
+                                        onClick={() => onNew(null)}
+                                    >
+                                        <Plus />
+                                    </button>
+                                </>
+                            }
+                        >
+                            {t("bench.chats")}
+                        </SideHeading>
+                    </>
+                ) : (
+                    <NavRow icon={Link2} onClick={() => setManagingShares(true)}>
+                        {t("sharing.links")}
+                    </NavRow>
+                )}
                 {rows === null ? (
                     <ListSkeleton />
                 ) : (
                     <>
-                        {sections.pinned.length > 0 ? (
-                            <Section id="polar-pinned" label={t("history.pinned")}>
-                                {sections.pinned.map(item)}
-                                <MoreButton sidebar={sidebar} list="pinned" />
-                            </Section>
-                        ) : null}
-                        <Section id="polar-projects" label={t("history.projects")}>
-                            <NavRow
-                                icon={FolderPlus}
-                                onClick={() => setProjectForm({ project: null, moving: null })}
-                            >
-                                {t("history.newProject")}
-                            </NavRow>
-                            {(projects ?? []).map((project) => (
-                                <ProjectItem
-                                    key={project.id}
-                                    project={project}
-                                    open={sidebar.openProjects.has(project.id)}
-                                    onToggle={() => sidebar.toggleProject(project.id)}
-                                    onNew={() => onNew(project.id)}
-                                    onEdit={() => setProjectForm({ project, moving: null })}
-                                    onDelete={() => setDeletingProject(project)}
-                                    onShare={() => setSharingProject(project)}
-                                    dropping={dropProject === project.id}
-                                    onDragTarget={(on) =>
-                                        setDropProject((current) =>
-                                            on
-                                                ? project.id
-                                                : current === project.id
-                                                  ? null
-                                                  : current
-                                        )
-                                    }
-                                    onDropThreads={(ids) => {
-                                        setDropProject(null);
-                                        moveMany(ids, project.id);
-                                    }}
-                                    onCopy={() =>
-                                        void sidebar.createProject({
-                                            name: project.name,
-                                            instructions: project.instructions
-                                        })
-                                    }
-                                >
-                                    {(sections.projects.get(project.id) ?? []).length > 0 ? (
-                                        <>
-                                            {(sections.projects.get(project.id) ?? []).map(item)}
-                                            <MoreButton
-                                                sidebar={sidebar}
-                                                list={projectList(project.id)}
-                                            />
-                                        </>
-                                    ) : (
-                                        <p className="py-1.5 ps-9 pe-2 text-xs text-muted-foreground">
-                                            {t("history.projectEmpty")}
-                                        </p>
-                                    )}
-                                </ProjectItem>
-                            ))}
-                        </Section>
+                        {bench ? null : (
+                            <>
+                                {sections.pinned.length > 0 ? (
+                                    <Section id="polar-pinned" label={t("history.pinned")}>
+                                        {sections.pinned.map(item)}
+                                        <MoreButton sidebar={sidebar} list="pinned" />
+                                    </Section>
+                                ) : null}
+                                <Section id="polar-projects" label={t("history.projects")}>
+                                    <NavRow
+                                        icon={FolderPlus}
+                                        onClick={() =>
+                                            setProjectForm({ project: null, moving: null })
+                                        }
+                                    >
+                                        {t("history.newProject")}
+                                    </NavRow>
+                                    {(projects ?? []).map((project) => (
+                                        <ProjectItem
+                                            key={project.id}
+                                            project={project}
+                                            open={sidebar.openProjects.has(project.id)}
+                                            onToggle={() => sidebar.toggleProject(project.id)}
+                                            onNew={() => onNew(project.id)}
+                                            onEdit={() => setProjectForm({ project, moving: null })}
+                                            onDelete={() => setDeletingProject(project)}
+                                            onShare={() => setSharingProject(project)}
+                                            dropping={dropProject === project.id}
+                                            onDragTarget={(on) =>
+                                                setDropProject((current) =>
+                                                    on
+                                                        ? project.id
+                                                        : current === project.id
+                                                          ? null
+                                                          : current
+                                                )
+                                            }
+                                            onDropThreads={(ids) => {
+                                                setDropProject(null);
+                                                moveMany(ids, project.id);
+                                            }}
+                                            onCopy={() =>
+                                                void sidebar.createProject({
+                                                    name: project.name,
+                                                    instructions: project.instructions
+                                                })
+                                            }
+                                        >
+                                            {(sections.projects.get(project.id) ?? []).length >
+                                            0 ? (
+                                                <>
+                                                    {(sections.projects.get(project.id) ?? []).map(
+                                                        item
+                                                    )}
+                                                    <MoreButton
+                                                        sidebar={sidebar}
+                                                        list={projectList(project.id)}
+                                                    />
+                                                </>
+                                            ) : (
+                                                <p className="py-1.5 ps-9 pe-2 text-xs text-muted-foreground">
+                                                    {t("history.projectEmpty")}
+                                                </p>
+                                            )}
+                                        </ProjectItem>
+                                    ))}
+                                </Section>
+                            </>
+                        )}
                         {/* The chats are the same in Chat and in Code; the
                             Code side adds its sessions as one more section. */}
                         {code ? (
                             <CodeList code={code} query="" emptyPresses={emptyPresses} />
                         ) : null}
                         <SharedWithYou rowClass={SHARED_ROW} />
-                        <div className="pt-4">
+                        <div className={bench ? undefined : "pt-4"}>
                             <button
                                 type="button"
+                                hidden={bench !== null}
                                 aria-expanded={!folded}
                                 aria-controls="polar-recents"
                                 onClick={() => {
@@ -479,7 +642,8 @@ export function PolarThreads({
                                     writeFolded(!folded);
                                 }}
                                 className={cn(
-                                    "flex w-full items-center gap-1 rounded-md px-2 pb-1 text-start hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                    !bench && "flex",
+                                    "w-full items-center gap-1 rounded-md px-2 pb-1 text-start hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                                     HEADING
                                 )}
                             >
@@ -490,7 +654,7 @@ export function PolarThreads({
                                     <ChevronDown className="size-3.5 shrink-0" />
                                 )}
                             </button>
-                            {folded ? null : (
+                            {folded && !bench ? null : (
                                 <div id="polar-recents">
                                     {sections.recents.length === 0 ? (
                                         <p className="px-2 py-1.5 text-[0.8125rem] leading-5 text-muted-foreground">
@@ -523,7 +687,7 @@ export function PolarThreads({
             {searching ? (
                 <SearchDialog
                     sidebar={sidebar}
-                    codeSearch={Boolean(code)}
+                    codeSearch={searchesCode}
                     onClose={() => setSearching(false)}
                     onOpen={(row) => {
                         sidebar.know(row);
@@ -556,6 +720,8 @@ export function PolarThreads({
             {projectForm ? (
                 <ProjectDialog
                     project={projectForm.project}
+                    start={projectForm.start}
+                    repos={bench?.repos ?? false}
                     onClose={() => setProjectForm(null)}
                     onSave={async (input) => {
                         if (projectForm.project) {
@@ -1108,7 +1274,7 @@ function CodeItem({
                         chosen
                             ? "bg-primary/10 ring-1 ring-inset ring-primary/40"
                             : active
-                              ? "bg-primary/15"
+                              ? "bg-foreground/10"
                               : "hover:bg-card-hover focus-within:bg-card-hover"
                     )}
                 >
@@ -1802,29 +1968,38 @@ function ThreadItem({
                         pick.chosen
                             ? "bg-primary/10 ring-1 ring-inset ring-primary/40"
                             : active
-                              ? "bg-primary/15"
+                              ? "bg-foreground/10"
                               : "hover:bg-card-hover focus-within:bg-card-hover"
                     )}
                 >
                     {renaming ? null : (
-                        <span
-                            className={cn(
-                                "flex w-6 shrink-0 items-center justify-center ps-1 transition-opacity duration-fast [@media(pointer:coarse)]:w-10",
-                                pick.selecting
-                                    ? "opacity-100"
-                                    : "opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 [@media(hover:none)]:hidden"
-                            )}
-                        >
-                            <Checkbox
-                                checked={pick.chosen}
-                                tabIndex={-1}
-                                aria-label={t("history.selectRow", { title: row.title })}
-                                onChange={() => undefined}
-                                onClick={(event) => {
-                                    event.stopPropagation();
-                                    pick.press(event, true);
-                                }}
+                        <span className="relative flex w-[30px] shrink-0 items-center ps-2 [@media(pointer:coarse)]:w-10">
+                            <MessageSquare
+                                aria-hidden
+                                className={cn(
+                                    "size-4 text-foreground-subtle transition-opacity duration-fast group-focus-within/row:opacity-0 group-hover/row:opacity-0 [@media(hover:none)]:!opacity-100",
+                                    pick.selecting && "!opacity-0"
+                                )}
                             />
+                            <span
+                                className={cn(
+                                    "absolute inset-y-0 start-2 flex items-center transition-opacity duration-fast",
+                                    pick.selecting
+                                        ? "opacity-100"
+                                        : "opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 [@media(hover:none)]:hidden"
+                                )}
+                            >
+                                <Checkbox
+                                    checked={pick.chosen}
+                                    tabIndex={-1}
+                                    aria-label={t("history.selectRow", { title: row.title })}
+                                    onChange={() => undefined}
+                                    onClick={(event) => {
+                                        event.stopPropagation();
+                                        pick.press(event, true);
+                                    }}
+                                />
+                            </span>
                         </span>
                     )}
                     {renaming ? (
@@ -2251,17 +2426,39 @@ function CodeSearchResults({ words, onOpen }: { words: string; onOpen: () => voi
 }
 
 /** A new project, or an existing one's name and instructions. */
+const NO_PROJECTS: readonly PolarProjectRow[] = [];
+/** Never a repository's name: those have an owner before a slash. */
+const NO_REPO_VALUE = "none";
+
+const repoName = (entry: { name: string }) => entry.name;
+
+/** A page of the repositories the person reaches, for the project's picker. */
+const loadRepos: AsyncLoad<{ id: string; name: string }> = async ({ query, cursor }) => {
+    const page = await readPoll<{
+        items: { id: string; name: string }[];
+        next: string | null;
+    } | null>("/api/polar/code/repos", { query, ...(cursor ? { cursor } : {}) });
+    return page ?? { items: [], next: null };
+};
+
 function ProjectDialog({
     project,
+    start,
+    repos,
     onClose,
     onSave
 }: {
     project: PolarProjectRow | null;
+    start?: { name: string; repo: string };
+    /** Whether it can be about a repository. */
+    repos: boolean;
     onClose: () => void;
-    onSave: (input: { name: string; instructions: string }) => Promise<boolean>;
+    onSave: (input: { name: string; instructions: string; repo?: string }) => Promise<boolean>;
 }) {
     const t = useTranslations("polar");
-    const [name, setName] = useState(project?.name ?? "");
+    const [name, setName] = useState(project?.name ?? start?.name ?? "");
+    const kept = project?.repo ?? "";
+    const [repo, setRepo] = useState(project ? kept : (start?.repo ?? ""));
     const [instructions, setInstructions] = useState(project?.instructions ?? "");
     const [saving, setSaving] = useState(false);
     const parsedName = polarShared.projectNameSchema.safeParse(name);
@@ -2271,7 +2468,8 @@ function ProjectDialog({
         parsedName.success &&
         parsedName.data === project.name &&
         parsedInstructions.success &&
-        parsedInstructions.data === project.instructions;
+        parsedInstructions.data === project.instructions &&
+        repo === kept;
     const ready = parsedName.success && parsedInstructions.success && !unchanged && !saving;
 
     const submit = async () => {
@@ -2279,7 +2477,8 @@ function ProjectDialog({
         setSaving(true);
         const saved = await onSave({
             name: parsedName.data,
-            instructions: parsedInstructions.data
+            instructions: parsedInstructions.data,
+            ...(repos ? { repo } : {})
         });
         setSaving(false);
         if (saved) onClose();
@@ -2287,7 +2486,7 @@ function ProjectDialog({
 
     return (
         <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
-            <DialogContent className="max-w-lg">
+            <DialogContent className="max-w-lg" aria-describedby={undefined}>
                 <form
                     className="flex flex-col gap-4"
                     onSubmit={(event) => {
@@ -2299,7 +2498,6 @@ function ProjectDialog({
                         <DialogTitle>
                             {t(project ? "history.editProject" : "history.newProject")}
                         </DialogTitle>
-                        <DialogDescription>{t("history.projectHint")}</DialogDescription>
                     </DialogHeader>
                     <div className="space-y-1">
                         <label
@@ -2317,6 +2515,33 @@ function ProjectDialog({
                             onChange={(event) => setName(event.target.value)}
                         />
                     </div>
+                    {repos ? (
+                        <div className="space-y-1">
+                            <label
+                                htmlFor="polar-project-repo"
+                                className="text-xs text-muted-foreground"
+                            >
+                                {t("bench.repo")}
+                            </label>
+                            <AsyncSelect
+                                id="polar-project-repo"
+                                value={repo || NO_REPO_VALUE}
+                                selectedLabel={repo || t("bench.noRepo")}
+                                onValueChange={(value) =>
+                                    setRepo(value === NO_REPO_VALUE ? "" : value)
+                                }
+                                load={loadRepos}
+                                cacheKey="polar-project-repos"
+                                itemValue={repoName}
+                                itemLabel={repoName}
+                                fixed={[{ value: NO_REPO_VALUE, label: t("bench.noRepo") }]}
+                                placeholder={t("bench.noRepo")}
+                                searchPlaceholder={t("code.searchRepos")}
+                                emptyText={t("code.noRepoMatch")}
+                            />
+                            <p className="text-xs text-muted-foreground">{t("bench.repoHint")}</p>
+                        </div>
+                    ) : null}
                     <div className="space-y-1">
                         <label
                             htmlFor="polar-project-instructions"
@@ -2326,11 +2551,15 @@ function ProjectDialog({
                         </label>
                         <Textarea
                             id="polar-project-instructions"
+                            aria-describedby="polar-project-hint"
                             rows={6}
                             value={instructions}
                             maxLength={polarShared.POLAR_PROJECT_INSTRUCTIONS_MAX}
                             onChange={(event) => setInstructions(event.target.value)}
                         />
+                        <p id="polar-project-hint" className="text-xs text-muted-foreground">
+                            {t("history.projectHint")}
+                        </p>
                     </div>
                     <DialogFooter>
                         <Button type="button" variant="ghost" onClick={onClose}>

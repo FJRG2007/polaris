@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 import { ToastProvider } from "@polaris/ui";
 import { MessagesWrapper } from "../setup/i18n";
 import type { PolarCodeEntry } from "@/lib/polar/code";
+import { messageFromSession } from "@/lib/agents/session-lifecycle-shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
@@ -18,7 +19,9 @@ vi.mock("next/navigation", () => ({
     useRouter: () => ({ push: () => undefined })
 }));
 vi.mock("next/link", () => ({
-    default: ({ children, href }: { children: ReactNode; href: string }) => <a href={href}>{children}</a>
+    default: ({ children, href }: { children: ReactNode; href: string }) => (
+        <a href={href}>{children}</a>
+    )
 }));
 
 const { CodeMessage, codeRetryOf } = await import("@/components/polar/polar-code");
@@ -72,7 +75,11 @@ beforeEach(() => {
         "fetch",
         vi.fn(async (url: string, init?: RequestInit) => {
             const method = init?.method ?? "GET";
-            calls.push({ url, method, body: typeof init?.body === "string" ? JSON.parse(init.body) : null });
+            calls.push({
+                url,
+                method,
+                body: typeof init?.body === "string" ? JSON.parse(init.body) : null
+            });
             if (url.startsWith("/api/polar/feedback?")) return Response.json({ marks: {} });
             if (url === "/api/polar/feedback") return Response.json({ mark: {} });
             if (url === "/api/polar/speak") return new Response("a");
@@ -84,6 +91,29 @@ beforeEach(() => {
 afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+});
+
+describe("a message another agent sent", () => {
+    it("shows its words and who sent them, never the note written for the model", () => {
+        const text = messageFromSession(
+            { id: "33333333-3333-4333-8333-333333333333", title: "Tax rules" },
+            "Rebase before you push."
+        );
+        const onCompose = vi.fn();
+        wrap(
+            <CodeMessage
+                entry={{ ...ASK, text }}
+                actions={{ onCompose, speech: false, payer: null }}
+            />
+        );
+        expect(screen.getByText("Rebase before you push.")).toBeTruthy();
+        expect(screen.queryByText(/not from your person/)).toBeNull();
+        expect(screen.getByRole("link", { name: "From Tax rules" }).getAttribute("href")).toBe(
+            "/polar?session=33333333-3333-4333-8333-333333333333"
+        );
+        fireEvent.click(screen.getByRole("button", { name: "Edit message" }));
+        expect(onCompose).toHaveBeenCalledWith("Rebase before you push.");
+    });
 });
 
 describe("the person's message", () => {
@@ -109,7 +139,9 @@ describe("the person's message", () => {
     });
 
     it("draws no send again where the thread offers none", () => {
-        wrap(<CodeMessage entry={ASK} actions={{ onCompose: vi.fn(), speech: false, payer: null }} />);
+        wrap(
+            <CodeMessage entry={ASK} actions={{ onCompose: vi.fn(), speech: false, payer: null }} />
+        );
         expect(screen.queryByLabelText("Send again")).toBeNull();
         expect(screen.queryByLabelText("Save as command")).toBeNull();
     });
@@ -127,10 +159,19 @@ describe("the agent's answer", () => {
         fireEvent.click(screen.getByLabelText("Answer again"));
         expect(onRegenerate).toHaveBeenCalledOnce();
         fireEvent.click(screen.getByLabelText("Read aloud"));
-        await waitFor(() => expect(calls.some((call) => call.url === "/api/polar/speak")).toBe(true));
-        expect(calls.find((call) => call.url === "/api/polar/speak")?.body).toMatchObject({ payer: "own" });
+        await waitFor(() =>
+            expect(calls.some((call) => call.url === "/api/polar/speak")).toBe(true)
+        );
+        expect(calls.find((call) => call.url === "/api/polar/speak")?.body).toMatchObject({
+            payer: "own"
+        });
         view.unmount();
-        wrap(<CodeMessage entry={ANSWER} actions={{ onCompose: vi.fn(), speech: false, payer: null }} />);
+        wrap(
+            <CodeMessage
+                entry={ANSWER}
+                actions={{ onCompose: vi.fn(), speech: false, payer: null }}
+            />
+        );
         expect(screen.queryByLabelText("Read aloud")).toBeNull();
         expect(screen.queryByLabelText("Answer again")).toBeNull();
     });
@@ -163,12 +204,18 @@ describe("the agent's answer", () => {
                 note: null
             })
         );
-        expect(calls[0]?.url).toBe("/api/polar/feedback?session=33333333-3333-4333-8333-333333333333");
+        expect(calls[0]?.url).toBe(
+            "/api/polar/feedback?session=33333333-3333-4333-8333-333333333333"
+        );
     });
 });
 
 describe("codeRetryOf", () => {
-    const line = (role: string, at: string, type: "message" | "event" = "message"): PolarCodeEntry => ({
+    const line = (
+        role: string,
+        at: string,
+        type: "message" | "event" = "message"
+    ): PolarCodeEntry => ({
         id: `${role}-${at}`,
         at,
         type,
@@ -181,7 +228,14 @@ describe("codeRetryOf", () => {
         const ask = line("user", "2");
         const answer = line("agent", "4");
         expect(
-            codeRetryOf([line("user", "1"), line("agent", "1b"), ask, line("tool.start", "3", "event"), answer, line("system", "5")])
+            codeRetryOf([
+                line("user", "1"),
+                line("agent", "1b"),
+                ask,
+                line("tool.start", "3", "event"),
+                answer,
+                line("system", "5")
+            ])
         ).toEqual({ ask, answer });
     });
 

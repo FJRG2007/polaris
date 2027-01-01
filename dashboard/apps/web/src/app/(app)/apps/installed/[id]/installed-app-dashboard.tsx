@@ -46,6 +46,7 @@ import {
     Trash2
 } from "lucide-react";
 import { redeployInstalledAppAction, setInstalledAppRunningAction } from "./actions";
+import { PolarHere } from "@/components/polar/polar-here";
 import { TransferButton } from "@/components/transfer/transfer-button";
 import { UninstallDialog } from "@/app/(app)/apps/marketplace/uninstall-dialog";
 
@@ -183,7 +184,8 @@ export function InstalledAppDashboard({
 
     return (
         <div className="flex flex-col gap-4">
-            <Link data-swipe-back
+            <Link
+                data-swipe-back
                 href={backHref}
                 className="flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
             >
@@ -199,7 +201,7 @@ export function InstalledAppDashboard({
                     .filter(Boolean)
                     .join(" - ")}
                 actions={
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                         <Badge
                             className={cn(
                                 transition === null &&
@@ -221,6 +223,16 @@ export function InstalledAppDashboard({
                                         : app.applicationStatus
                                     : "-")}
                         </Badge>
+                        <PolarHere
+                            about={{
+                                kind: gameForCatalogId(app.catalogId)
+                                    ? "game server"
+                                    : "installed app",
+                                id: app.id,
+                                name: app.name
+                            }}
+                            canManage={canManage}
+                        />
                         {canManage && (
                             <>
                                 <Button
@@ -281,7 +293,9 @@ export function InstalledAppDashboard({
                                     <CopyPlus className="size-4" /> {t("duplicate")}
                                 </Button>
                             ))}
-                        {canTransfer && <TransferButton kind="app" id={app.id} name={app.name} size="sm" />}
+                        {canTransfer && (
+                            <TransferButton kind="app" id={app.id} name={app.name} size="sm" />
+                        )}
                         {canRemove && (
                             <Button
                                 size="sm"

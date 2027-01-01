@@ -1,4 +1,16 @@
 {
+    "schedule": {
+        "minutes": "{count, plural, one {Every minute} other {Every # minutes}}",
+        "hours": "Every {count} hours",
+        "hourly": "Every hour",
+        "hourlyAt": "Every hour at minute {minute}",
+        "at": "{days} at {times}",
+        "on": "{often}, {days}",
+        "everyDay": "every day",
+        "workdays": "Monday to Friday",
+        "each": "every {days}",
+        "monthDays": "{count, plural, one {day {days} of each month} other {days {days} of each month}}"
+    },
     "actions": {
         "save": "Save",
         "saving": "Saving...",

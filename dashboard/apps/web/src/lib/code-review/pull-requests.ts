@@ -434,10 +434,30 @@ export async function listReviewPulls(
     const wanted = rows.filter((row) => matchesPull(row, query));
     await countFindings(wanted);
     return {
-        rows: query.findings ? wanted.filter((row) => (row.openFindings ?? 0) > 0) : wanted,
+        rows: byAttention(
+            query.findings ? wanted.filter((row) => (row.openFindings ?? 0) > 0) : wanted
+        ),
         next,
         unreachable
     };
+}
+
+/** How much a pull request waits on the person: lower comes first. */
+export function attentionOf(row: ReviewPull): number {
+    if (row.paused || row.draft) return 6;
+    if (row.run?.state === "failed") return 0;
+    if (row.run?.state === "queued" || row.run?.state === "running") return 4;
+    if ((row.openFindings ?? 0) > 0) return 1;
+    if (row.reviewedSha === null) return 2;
+    return row.reviewedSha === row.headSha ? 5 : 3;
+}
+
+/** The rows of a page, what needs the person first and the latest activity
+ *  within each. Ordered a page at a time, since GitHub pages by activity. */
+export function byAttention(rows: ReviewPull[]): ReviewPull[] {
+    return [...rows].sort(
+        (a, b) => attentionOf(a) - attentionOf(b) || b.updatedAt.localeCompare(a.updatedAt)
+    );
 }
 
 /** Whether a row passes the search, the state and the author asked for. */

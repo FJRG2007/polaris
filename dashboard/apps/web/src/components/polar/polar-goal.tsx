@@ -13,6 +13,8 @@
 import { useDisplayFormat } from "@/components/display-format";
 import { Button, cn } from "@polaris/ui";
 import * as goals from "@/lib/polar/goals";
+import { finishLine } from "@/components/polar/code-finish";
+import { finishActive, isFinishCondition } from "@/lib/polar/finish";
 import { Play, Target, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -111,6 +113,10 @@ export function PolarGoalBar({
     const minutes = minutesOf(goal, now);
     const state = goalStateKey(goal);
     const canContinue = active && !busy && goals.goalHasRoom(goal, now);
+    const finish = goal.finish ?? null;
+    const alone = finishActive(finish);
+    // The goal Polaris wrote from the task says nothing the task did not.
+    const own = finish !== null && isFinishCondition(goal.condition);
     return (
         <div
             role="status"
@@ -129,19 +135,28 @@ export function PolarGoalBar({
             />
             <div className="min-w-0 flex-1">
                 <p className="text-xs font-medium text-muted-foreground">
-                    {t(`goal.state.${state}`)}
+                    {alone ? t("code.finish.title") : t(`goal.state.${state}`)}
                 </p>
-                <p className="line-clamp-2 break-words" title={goal.condition}>
-                    {goal.condition}
-                </p>
+                {finish ? <p className="break-words">{finishLine(t, finish)}</p> : null}
+                {own ? null : (
+                    <p className="line-clamp-2 break-words" title={goal.condition}>
+                        {goal.condition}
+                    </p>
+                )}
                 <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-                    {t("goal.progress", {
-                        turns: goal.turns,
-                        max: goal.maxTurns,
-                        minutes: Math.min(minutes, goals.GOAL_MINUTES_MAX),
-                        limit: goals.GOAL_MINUTES_MAX,
-                        tokens: goal.tokens.toLocaleString(numberLocale)
-                    })}
+                    {finish
+                        ? t("code.finish.progress", {
+                              turns: goal.turns,
+                              hours: Math.floor(minutes / 60),
+                              minutes: minutes % 60
+                          })
+                        : t("goal.progress", {
+                              turns: goal.turns,
+                              max: goal.maxTurns,
+                              minutes: Math.min(minutes, goals.GOAL_MINUTES_MAX),
+                              limit: goals.GOAL_MINUTES_MAX,
+                              tokens: goal.tokens.toLocaleString(numberLocale)
+                          })}
                 </p>
                 {goal.reason ? (
                     <p
@@ -167,8 +182,12 @@ export function PolarGoalBar({
                 <Button
                     variant="ghost"
                     size="icon-sm"
-                    aria-label={t(active ? "goal.clear" : "goal.dismiss")}
-                    title={t(active ? "goal.clear" : "goal.dismiss")}
+                    aria-label={t(
+                        alone ? "code.finish.handBack" : active ? "goal.clear" : "goal.dismiss"
+                    )}
+                    title={t(
+                        alone ? "code.finish.handBack" : active ? "goal.clear" : "goal.dismiss"
+                    )}
                     onClick={onClear}
                 >
                     <X />

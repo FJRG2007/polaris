@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { codeHasKeyboard, neighbourSession, typingIn } from "@/components/polar/polar-code-keys";
+import { codeHasKeyboard, neighborSession, typingIn } from "@/components/polar/polar-code-keys";
 
 const press = (target: EventTarget, key: string, held: { ctrl?: boolean; alt?: boolean } = {}) => ({
     target,
@@ -53,16 +53,16 @@ describe("the next and previous session", () => {
     const ids = ["a", "b", "c"];
 
     it("steps through the history and stops at its ends", () => {
-        expect(neighbourSession(ids, "b", 1)).toBe("c");
-        expect(neighbourSession(ids, "b", -1)).toBe("a");
-        expect(neighbourSession(ids, "c", 1)).toBeNull();
-        expect(neighbourSession(ids, "a", -1)).toBeNull();
+        expect(neighborSession(ids, "b", 1)).toBe("c");
+        expect(neighborSession(ids, "b", -1)).toBe("a");
+        expect(neighborSession(ids, "c", 1)).toBeNull();
+        expect(neighborSession(ids, "a", -1)).toBeNull();
     });
 
     it("goes from a new task to the newest session, and from a session not listed to the first", () => {
-        expect(neighbourSession(ids, null, 1)).toBe("a");
-        expect(neighbourSession(ids, null, -1)).toBeNull();
-        expect(neighbourSession(ids, "gone", 1)).toBe("a");
-        expect(neighbourSession([], "a", 1)).toBeNull();
+        expect(neighborSession(ids, null, 1)).toBe("a");
+        expect(neighborSession(ids, null, -1)).toBeNull();
+        expect(neighborSession(ids, "gone", 1)).toBe("a");
+        expect(neighborSession([], "a", 1)).toBeNull();
     });
 });

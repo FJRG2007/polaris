@@ -34,9 +34,7 @@ export interface EffortModel {
 /** What the composer shows: nothing, an on/off "Think" toggle, or the steps
  *  the model offers, ascending. */
 export type EffortControl =
-    | { kind: "none" }
-    | { kind: "toggle" }
-    | { kind: "ladder"; levels: readonly Intelligence[] };
+    { kind: "none" } | { kind: "toggle" } | { kind: "ladder"; levels: readonly Intelligence[] };
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 /** Provider options keyed by the provider's AI SDK name. */
@@ -55,6 +53,9 @@ const NEUTRAL: Readonly<Record<Intelligence, SdkReasoning>> = {
 interface ProviderEffort {
     rungs(model: string): Partial<Record<Intelligence, string>> | null;
     options(model: string, rung: string): EffortOptions;
+    /** What asks for the words of its thinking and changes nothing else, for a
+     *  model that thinks without being told how hard. */
+    words?(model: string): EffortOptions | undefined;
 }
 
 /**
@@ -83,7 +84,14 @@ const anthropic: ProviderEffort = {
     rungs: anthropicRungs,
     options: (_model, rung) => ({
         anthropic: { effort: rung, thinking: { type: "adaptive", display: "summarized" } }
-    })
+    }),
+    // From Claude 5 on, "adaptive" is what leaving the field out means, and its
+    // words come back empty unless asked for
+    // (https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration).
+    words: (model) =>
+        /mythos-preview|claude-[a-z]+-(?:[5-9]|\d{2})(?!\d)/.test(model.toLowerCase())
+            ? { anthropic: { thinking: { type: "adaptive", display: "summarized" } } }
+            : undefined
 };
 
 /** OpenAI: `reasoningEffort` is the SDK's `reasoning_effort`. Only the three
@@ -105,7 +113,11 @@ export function googleRungs(model: string): Partial<Record<Intelligence, string>
 
 const google: ProviderEffort = {
     rungs: googleRungs,
-    options: (_model, rung) => ({ google: { thinkingConfig: { thinkingLevel: rung, includeThoughts: true } } })
+    options: (_model, rung) => ({
+        google: { thinkingConfig: { thinkingLevel: rung, includeThoughts: true } }
+    }),
+    words: (model) =>
+        googleRungs(model) ? { google: { thinkingConfig: { includeThoughts: true } } } : undefined
 };
 
 /** DeepSeek: thinking is a switch, so `fast` is off and every other step is
@@ -118,7 +130,12 @@ const deepseek: ProviderEffort = {
             : { deepseek: { thinking: { type: "enabled" }, reasoningEffort: rung } }
 };
 
-const PROVIDERS: Readonly<Record<string, ProviderEffort>> = { anthropic, openai, "google-ai": google, deepseek };
+const PROVIDERS: Readonly<Record<string, ProviderEffort>> = {
+    anthropic,
+    openai,
+    "google-ai": google,
+    deepseek
+};
 
 /** Whether this model's thinking is an on/off switch rather than a ladder. */
 function isToggle(model: EffortModel): boolean {
@@ -131,7 +148,10 @@ export function effortControl(model: EffortModel | null | undefined): EffortCont
     if (isToggle(model)) return { kind: "toggle" };
     const rungs = PROVIDERS[model.provider]?.rungs(model.model) ?? null;
     if (!rungs) return { kind: "ladder", levels: INTELLIGENCE_LEVELS };
-    return { kind: "ladder", levels: INTELLIGENCE_LEVELS.filter((level) => rungs[level] !== undefined) };
+    return {
+        kind: "ladder",
+        levels: INTELLIGENCE_LEVELS.filter((level) => rungs[level] !== undefined)
+    };
 }
 
 /**
@@ -166,8 +186,11 @@ export function effortCallOptions(
     model: EffortModel,
     reasoning: SdkReasoning | undefined
 ): { reasoning: SdkReasoning | undefined; providerOptions?: EffortOptions } {
-    if (reasoning === undefined) return { reasoning };
     const provider = PROVIDERS[model.provider];
+    if (reasoning === undefined) {
+        const words = model.reasoning ? provider?.words?.(model.model) : undefined;
+        return words ? { reasoning, providerOptions: words } : { reasoning };
+    }
     const control = effortControl(model);
     const rungs = provider?.rungs(model.model) ?? null;
     if (!provider || !rungs || control.kind === "none") return { reasoning };
@@ -215,7 +238,8 @@ export function readEffortMemory(raw: string | null): EffortMemory {
         return Object.fromEntries(
             Object.entries(parsed as Record<string, unknown>).filter(
                 (entry): entry is [string, Intelligence] =>
-                    typeof entry[1] === "string" && (INTELLIGENCE_LEVELS as readonly string[]).includes(entry[1])
+                    typeof entry[1] === "string" &&
+                    (INTELLIGENCE_LEVELS as readonly string[]).includes(entry[1])
             )
         );
     } catch {
@@ -235,6 +259,9 @@ export function rememberEffort(
 }
 
 /** The level last used on this model, or null when none is remembered. Pure. */
-export function recallEffort(memory: EffortMemory, choice: { provider: string; model: string }): Intelligence | null {
+export function recallEffort(
+    memory: EffortMemory,
+    choice: { provider: string; model: string }
+): Intelligence | null {
     return memory[memoryKey(choice)] ?? null;
 }

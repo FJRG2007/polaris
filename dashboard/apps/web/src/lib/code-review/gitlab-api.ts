@@ -180,6 +180,8 @@ const changeSchema = z.object({
 
 export interface GitlabChange {
     path: string;
+    /** The path before a rename; absent when it did not change. */
+    oldPath?: string;
     status: "added" | "removed" | "renamed" | "modified";
     diff: string;
     additions: number;
@@ -201,6 +203,7 @@ export function diffLineCounts(diff: string): { additions: number; deletions: nu
 function toChange(row: z.infer<typeof changeSchema>): GitlabChange {
     return {
         path: row.new_path || row.old_path,
+        ...(row.old_path && row.old_path !== row.new_path ? { oldPath: row.old_path } : {}),
         status: row.new_file
             ? "added"
             : row.deleted_file
@@ -281,4 +284,206 @@ export async function readGitlabAccount(
         })
     );
     return { id: String(user.id), username: user.username, avatarUrl: user.avatar_url ?? null };
+}
+
+const sha = z.string().regex(/^[0-9a-f]{40,64}$/);
+
+/** The three commits a diff comment is anchored to. GitLab fills them shortly
+ *  after a merge request is opened or pushed to, so they can be absent. */
+export async function gitlabDiffRefs(
+    token: string,
+    projectId: number,
+    iid: number
+): Promise<{ baseSha: string; startSha: string; headSha: string } | null> {
+    const body = await read(
+        await call(token, `/projects/${projectId}/merge_requests/${iid}`),
+        z.object({
+            diff_refs: z.object({ base_sha: sha, start_sha: sha, head_sha: sha }).nullish()
+        })
+    );
+    const refs = body.diff_refs;
+    return refs
+        ? { baseSha: refs.base_sha, startSha: refs.start_sha, headSha: refs.head_sha }
+        : null;
+}
+
+/** The common ancestor of two commits. */
+export async function gitlabMergeBase(
+    token: string,
+    projectId: number,
+    refs: readonly [string, string]
+): Promise<string> {
+    const params = new URLSearchParams();
+    for (const ref of refs) params.append("refs[]", ref);
+    const response = await call(
+        token,
+        `/projects/${projectId}/repository/merge_base?${params.toString()}`
+    );
+    return (await read(response, z.object({ id: z.string() }))).id;
+}
+
+/** The largest file read to prove a finding against. */
+const FILE_MOST = 2_000_000;
+
+/** A file's text at a commit, or null when it cannot be read. */
+export async function gitlabFile(
+    token: string,
+    projectId: number,
+    path: string,
+    ref: string
+): Promise<string | null> {
+    try {
+        const response = await call(
+            token,
+            `/projects/${projectId}/repository/files/${encodeURIComponent(path)}/raw?ref=${encodeURIComponent(ref)}`
+        );
+        const text = await response.text();
+        return text.length > FILE_MOST ? null : text;
+    } catch {
+        return null;
+    }
+}
+
+const noteSchema = z.object({
+    id: z.number().int(),
+    body: z.string().default(""),
+    system: z.boolean().default(false),
+    resolvable: z.boolean().default(false),
+    resolved: z.boolean().default(false),
+    author: z.object({ id: z.number().int(), username: z.string() }),
+    position: z.object({ new_path: z.string().nullish(), old_path: z.string().nullish() }).nullish()
+});
+
+const discussionSchema = z.object({ id: z.string(), notes: z.array(noteSchema).default([]) });
+
+export type GitlabDiscussion = z.infer<typeof discussionSchema>;
+
+/** The most pages of discussions one review reads. */
+const DISCUSSION_PAGES = 10;
+
+export async function gitlabDiscussions(
+    token: string,
+    projectId: number,
+    iid: number
+): Promise<GitlabDiscussion[]> {
+    const all: GitlabDiscussion[] = [];
+    let page = 1;
+    for (let at = 0; at < DISCUSSION_PAGES; at += 1) {
+        const response = await call(
+            token,
+            `/projects/${projectId}/merge_requests/${iid}/discussions?per_page=100&page=${page}`
+        );
+        all.push(...(await read(response, z.array(discussionSchema))));
+        const next = Number.parseInt(response.headers.get("x-next-page") ?? "", 10);
+        if (!Number.isInteger(next) || next <= page) break;
+        page = next;
+    }
+    return all;
+}
+
+/** A thread on one line of the diff. */
+export async function createGitlabDiscussion(
+    token: string,
+    projectId: number,
+    iid: number,
+    body: string,
+    position: Record<string, string | number>
+): Promise<void> {
+    await call(token, `/projects/${projectId}/merge_requests/${iid}/discussions`, {
+        method: "POST",
+        body: JSON.stringify({ body: body.slice(0, NOTE_MAX), position })
+    });
+}
+
+export async function replyGitlabDiscussion(
+    token: string,
+    projectId: number,
+    iid: number,
+    discussionId: string,
+    body: string
+): Promise<void> {
+    await call(
+        token,
+        `/projects/${projectId}/merge_requests/${iid}/discussions/${encodeURIComponent(discussionId)}/notes`,
+        { method: "POST", body: JSON.stringify({ body }) }
+    );
+}
+
+export async function resolveGitlabDiscussion(
+    token: string,
+    projectId: number,
+    iid: number,
+    discussionId: string
+): Promise<void> {
+    await call(
+        token,
+        `/projects/${projectId}/merge_requests/${iid}/discussions/${encodeURIComponent(discussionId)}`,
+        { method: "PUT", body: JSON.stringify({ resolved: true }) }
+    );
+}
+
+/** GitLab's Developer role, the least that can push to a project. */
+const DEVELOPER = 30;
+
+/** Whether an account can write to a project, its groups included. Access that
+ *  cannot be read counts as none. */
+export async function gitlabCanWrite(
+    token: string,
+    projectId: number,
+    accountId: number
+): Promise<boolean> {
+    try {
+        const response = await call(token, `/projects/${projectId}/members/all/${accountId}`);
+        const member = await read(response, z.object({ access_level: z.number() }));
+        return member.access_level >= DEVELOPER;
+    } catch {
+        return false;
+    }
+}
+
+/** Whether somebody `canWrite` accepts gave a note a thumbs down: on a public
+ *  project anybody may leave one. */
+export async function gitlabNoteRejected(
+    token: string,
+    projectId: number,
+    iid: number,
+    noteId: number,
+    canWrite: (accountId: number) => Promise<boolean>
+): Promise<boolean> {
+    const response = await call(
+        token,
+        `/projects/${projectId}/merge_requests/${iid}/notes/${noteId}/award_emoji?per_page=100`
+    );
+    const awards = await read(
+        response,
+        z.array(z.object({ name: z.string(), user: z.object({ id: z.number().int() }).nullish() }))
+    );
+    for (const award of awards)
+        if (award.name === "thumbsdown" && award.user && (await canWrite(award.user.id)))
+            return true;
+    return false;
+}
+
+export type GitlabStatusState = "pending" | "running" | "success" | "failed" | "canceled";
+
+/** GitLab takes at most this much in a status's description and link. */
+const STATUS_TEXT_MAX = 255;
+
+export async function setGitlabStatus(
+    token: string,
+    projectId: number,
+    commit: string,
+    status: { state: GitlabStatusState; description: string; targetUrl?: string | null }
+): Promise<void> {
+    await call(token, `/projects/${projectId}/statuses/${encodeURIComponent(commit)}`, {
+        method: "POST",
+        body: JSON.stringify({
+            state: status.state,
+            name: "polaris-agent",
+            description: status.description.slice(0, STATUS_TEXT_MAX),
+            ...(status.targetUrl && status.targetUrl.length <= STATUS_TEXT_MAX
+                ? { target_url: status.targetUrl }
+                : {})
+        })
+    });
 }

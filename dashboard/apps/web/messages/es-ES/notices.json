@@ -570,7 +570,23 @@
         "permissionAllow": "Permitir",
         "permissionDeny": "Denegar",
         "reply": "Responder",
-        "permissionAlways": "Permitir siempre"
+        "permissionAlways": "Permitir siempre",
+        "finish": {
+            "savedTitle": "{session} ha acabado",
+            "stoppedTitle": "{session} te necesita",
+            "saved": "El trabajo está en su rama.",
+            "opened": "El pull request #{number} tiene lo hecho.",
+            "limit": "Trabajó un día sin llegar a terminar.",
+            "impossible": "No se puede hacer como se pidió.",
+            "idle": "No estaba avanzando.",
+            "push": "Terminó, pero no se pudo subir la rama.",
+            "noChanges": "Terminó sin cambiar ningún archivo.",
+            "github": "Terminó, pero GitHub no abrió el pull request.",
+            "protected": "El repositorio pide una aprobación antes de fusionar.",
+            "refused": "Tu cuenta de GitHub no puede fusionarlo.",
+            "behind": "GitHub no dejó poner al día su rama.",
+            "late": "No estaba listo para fusionar tras un día."
+        }
     },
     "cloudLeft": {
         "title": "{name} puede seguir funcionando en CloudAMQP",

@@ -20,6 +20,8 @@ import * as schedules from "@/lib/agents/session-schedules";
 import {
     SESSION_MESSAGE_MAX,
     SESSION_TAGS_MAX,
+    WAIT_SECONDS_MAX,
+    WAIT_SESSIONS_MAX,
     sessionTagSchema
 } from "@/lib/agents/session-lifecycle-shared";
 import { personalScheduleInputSchema } from "@/lib/agents/session-schedule-input";
@@ -179,6 +181,54 @@ const sendTool: McpTool<z.infer<typeof sendInput>> = {
             failed: "The session did not take the message."
         };
         throw new McpRefusal(refusals[result.refusal] ?? refusals.failed!);
+    }
+};
+
+const waitInput = z.object({
+    sessionIds: z.array(z.string().uuid()).min(1).max(WAIT_SESSIONS_MAX),
+    until: z
+        .enum(["all", "any"])
+        .default("all")
+        .describe("all: every session stopped working. any: the first one did."),
+    seconds: z.number().int().min(1).max(WAIT_SECONDS_MAX).default(WAIT_SECONDS_MAX)
+});
+
+const waitTool: McpTool<z.infer<typeof waitInput>> = {
+    name: "agent_session_wait",
+    // i18n-ignore shown by the calling client, which has no locale to ask for
+    title: "Wait for agent sessions",
+    description:
+        // i18n-ignore read by the calling model, not shown to a person
+        "Wait for sessions the same person started to stop working, and read the last thing each one said. Holds for up to 50 seconds; when some are still working it says so, and you call it again. Use it after agent_session_start or agent_session_send_message instead of reading a session over and over.",
+    input: waitInput,
+    category: "development",
+    scope: "agents.read",
+    readOnly: true,
+    async run(input, caller) {
+        if (caller.sessionId && input.sessionIds.includes(caller.sessionId))
+            throw new McpRefusal("A session cannot wait for itself.");
+        const rows = await lifecycle.waitForSessions(
+            caller.userId,
+            input.sessionIds,
+            input.until,
+            input.seconds * 1000
+        );
+        if (!rows) throw new McpRefusal("One of those is not a session the same person started.");
+        const working = rows.filter((row) => row.working).length;
+        return {
+            text: [
+                ...rows.map((row) =>
+                    [
+                        `${row.id}  ${row.title}  [${label(row.state)}${row.failed ? ", failed" : ""}]`,
+                        ...(row.answer ? [row.answer] : [])
+                    ].join("\n")
+                ),
+                ...(working > 0
+                    ? [`${working} still working. Call this again to keep waiting.`]
+                    : [])
+            ].join("\n\n"),
+            structured: { done: working === 0, sessions: rows }
+        };
     }
 };
 
@@ -376,6 +426,7 @@ export const SESSION_LIFECYCLE_TOOLS = [
     tagsTool,
     archiveTool,
     sendTool,
+    waitTool,
     childrenTool,
     childActionTool,
     listSchedulesTool,

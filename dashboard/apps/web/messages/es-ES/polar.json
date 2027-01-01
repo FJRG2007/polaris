@@ -361,8 +361,6 @@
         "payer": "Paga con",
         "own": "Tu clave personal",
         "instance": "Compartida por Polaris",
-        "signin": "Sesión de agente",
-        "signinReason": "Las sesiones solo se usan en Code; Polar usa claves de API.",
         "manage": "Gestionar proveedores IA",
         "noReasoning": "Este modelo tiene un único nivel",
         "search": "Buscar modelo",
@@ -381,6 +379,32 @@
         "bedrockListUnreadable": "Esta clave no puede listar sus modelos, así que esta lista puede incluir alguno que tu cuenta no puede usar. Permite bedrock:ListFoundationModels y bedrock:ListInferenceProfiles.",
         "onlyProvider": "Solo {name}",
         "showAll": "Ver todos",
+        "providers": "Proveedor",
+        "allProviders": "Todo",
+        "favorites": "Favoritos",
+        "noFavorites": "Sin favoritos. Marca un modelo con la estrella para verlo aquí.",
+        "star": "Añadir {model} a favoritos",
+        "unstar": "Quitar {model} de favoritos",
+        "allOf": "Los {count, number} modelos",
+        "sortBy": "Orden",
+        "sorts": {
+            "suggested": "Sugeridos",
+            "newest": "Nuevos",
+            "cheapest": "Baratos",
+            "context": "Más contexto"
+        },
+        "filters": {
+            "reasoning": "Razona",
+            "images": "Lee imágenes",
+            "free": "Gratis"
+        },
+        "facts": {
+            "included": "Incluido",
+            "reasoning": "Piensa antes de responder",
+            "images": "Lee imágenes",
+            "context": "Lee hasta {count} tokens de una vez",
+            "price": "Precio por millón de tokens: leído / escrito"
+        },
         "browse": "Explorar modelos"
     },
     "intelligence": {
@@ -529,6 +553,99 @@
         "uploading": "Subiendo {name}",
         "notSentYet": "Aún sin enviar"
     },
+    "here": {
+        "open": "Usar Polar",
+        "send": "Enviar",
+        "placeholder": "Pregunta por {name}",
+        "asks": {
+            "game": {
+                "status": {
+                    "label": "¿Cómo va?",
+                    "draft": "¿Cómo va {name} y quién está jugando?"
+                },
+                "problems": {
+                    "label": "Buscar problemas",
+                    "draft": "Mira si {name} tiene errores o lag y dime qué hacer"
+                },
+                "backup": {
+                    "label": "Hacer una copia",
+                    "draft": "Haz una copia de {name} ahora"
+                },
+                "restart": {
+                    "label": "Reiniciar en 10 minutos",
+                    "draft": "Reinicia {name} en 10 minutos y avisa a los jugadores"
+                },
+                "announce": {
+                    "label": "Avisar a los jugadores",
+                    "draft": "Anuncia a los jugadores de {name}: "
+                }
+            },
+            "app": {
+                "status": {
+                    "label": "¿Cómo va?",
+                    "draft": "¿Cómo va {name}?"
+                },
+                "problems": {
+                    "label": "Buscar problemas",
+                    "draft": "Mira si {name} tiene errores y dime qué hacer"
+                },
+                "explain": {
+                    "label": "Explicar qué puede hacer",
+                    "draft": "¿Qué puedo hacer con {name}?"
+                }
+            },
+            "automation": {
+                "explain": {
+                    "label": "Explicar qué hace",
+                    "draft": "Explica paso a paso qué hace la automatización {name}"
+                },
+                "improve": {
+                    "label": "Mejorarla",
+                    "draft": "Mejora la automatización {name}"
+                },
+                "fix": {
+                    "label": "Arreglar el fallo",
+                    "draft": "Busca y arregla lo que falla en la automatización {name}"
+                },
+                "change": {
+                    "label": "Cambiarla",
+                    "draft": "Cambia la automatización {name} para que "
+                }
+            },
+            "project": {
+                "status": {
+                    "label": "¿Cómo va?",
+                    "draft": "¿Cómo van los servicios de {name}?"
+                },
+                "problems": {
+                    "label": "Buscar problemas",
+                    "draft": "Lee los registros de {name} y explica los errores"
+                },
+                "deploy": {
+                    "label": "Desplegar otra vez",
+                    "draft": "Despliega {name} otra vez y avísame cuando esté"
+                },
+                "domain": {
+                    "label": "Añadir dominio",
+                    "draft": "Añade este dominio a {name}: "
+                }
+            },
+            "server": {
+                "status": {
+                    "label": "¿Cómo va?",
+                    "draft": "¿Cómo va el servidor {name}?"
+                },
+                "space": {
+                    "label": "Ver qué llena el disco",
+                    "draft": "¿Qué ocupa el disco de {name} y qué sobra?"
+                },
+                "updates": {
+                    "label": "Ver actualizaciones",
+                    "draft": "¿Tiene {name} actualizaciones pendientes?"
+                }
+            }
+        }
+    },
     "suggestions": {
         "page": "¿Qué hay en esta página?",
         "tools": "¿Qué puedes hacer aquí?",
@@ -637,12 +754,55 @@
             "failed": "La voz en directo no se ha conectado. Reinténtalo o usa la voz por transcripción.",
             "noKey": "La voz en directo necesita una clave propia que hable en directo, como OpenAI, Google o ElevenLabs.",
             "notSaved": "Una parte de esta llamada no se ha podido guardar en el chat.",
-            "timeLimit": "La llamada terminó tras una hora, lo máximo que puede durar. Vuelve a empezarla para seguir hablando."
+            "timeLimit": "La llamada terminó tras una hora, lo máximo que puede durar. Vuelve a empezarla para seguir hablando.",
+            "keyRefused": "El proveedor ha rechazado tu clave. Revísala y prueba otra vez.",
+            "noCredit": "Tu cuenta del proveedor no tiene saldo o ha superado su límite.",
+            "ruleBlocked": "Una regla de IA de tu cuenta desactiva la voz en directo. Usa la voz por transcripción."
         },
         "transcribed": {
             "label": "Voz por transcripción: más lenta. Conecta un proveedor con voz en directo para una conversación real.",
             "connect": "Conectar un proveedor",
             "useLive": "Cambiar a voz en directo"
+        },
+        "stage": {
+            "minimize": "Reducir la llamada",
+            "expand": "Abrir la llamada",
+            "camera": "Encender cámara",
+            "stopCamera": "Apagar cámara",
+            "screen": "Compartir vista",
+            "stopScreen": "No compartir pantalla",
+            "stopSharing": "No compartir",
+            "flip": "Cambiar de cámara",
+            "snapshot": "Añadir esta imagen a un mensaje",
+            "sharingCamera": "Polar ve tu cámara",
+            "sharingScreen": "Polar ve tu pantalla",
+            "shareDenied": "Acceso bloqueado. Permítelo en el navegador y prueba otra vez.",
+            "shareFailed": "No se pudo compartir. Prueba otra vez.",
+            "cannotSee": "{model} no puede ver imágenes",
+            "chatCannotSee": "El modelo de este chat no ve imágenes",
+            "captionsOn": "Activar subtítulos",
+            "captionsOff": "Quitar subtítulos",
+            "holdToTalk": "Pulsa y habla",
+            "release": "Suelta para enviar",
+            "holdHint": "Mantén el botón para hablar",
+            "reconnecting": "Reconectando",
+            "using": "Usando {tool}",
+            "away": "Esta llamada es de otro chat. Vuelve a él para usar las herramientas de Polar."
+        },
+        "settings": {
+            "title": "Ajustes",
+            "model": "Modelo",
+            "voice": "Voz",
+            "preview": "Escuchar {voice}",
+            "previewFailed": "No se pudo reproducir esa voz. Prueba otra vez.",
+            "speed": "Ritmo",
+            "language": "Idioma",
+            "languageAuto": "El de la aplicación",
+            "talking": "Hablar",
+            "handsFree": "Manos libres",
+            "push": "Pulsar y hablar",
+            "captions": "Subtítulos",
+            "unsaved": "Se aplica a esta llamada, pero no se ha guardado."
         }
     },
     "memory": {
@@ -1876,7 +2036,13 @@
             "translation": "Traducción",
             "weather": "El tiempo",
             "time": "Hora",
-            "conversion": "Conversión"
+            "conversion": "Conversión",
+            "canvas": "Dibujo",
+            "places": "Lugares",
+            "recipe": "Receta",
+            "match": "Partidos",
+            "quote": "Precio",
+            "timeline": "Cronología"
         },
         "translation": {
             "detected": "Idioma detectado",
@@ -1945,6 +2111,21 @@
         "conversion": {
             "source": "Fuente: {source}",
             "asOf": "a {date}"
+        },
+        "full": "Ver en grande",
+        "downloadPage": "Descargar página",
+        "places": {
+            "map": "Abrir en el mapa",
+            "site": "Abrir su web"
+        },
+        "recipe": {
+            "servings": "{count, plural, one {# ración} other {# raciones}}",
+            "fewer": "Menos raciones",
+            "more": "Más raciones",
+            "minutes": "{count} min",
+            "ingredients": "Ingredientes",
+            "stop": "Parar el reloj",
+            "ready": "Ya está"
         }
     },
     "code": {
@@ -2189,7 +2370,9 @@
             "missing": "Este archivo ya no existe.",
             "pull": "Pull request",
             "artifacts": "Archivos",
-            "browser": "Navegador"
+            "browser": "Navegador",
+            "git": "Control de código",
+            "find": "Buscar en archivos"
         },
         "preview": {
             "none": "Aún no hay ningún servidor web en esta sesión.",
@@ -2519,7 +2702,52 @@
             "entries": "{count, plural, one {# elemento} other {# elementos}}",
             "sources": "{count, plural, one {# fuente} other {# fuentes}}",
             "none": "Sin resultado"
-        }
+        },
+        "finish": {
+            "label": "Al terminar",
+            "title": "Termina por su cuenta",
+            "wait": {
+                "name": "Esperarme",
+                "hint": "Se para si tiene una duda o ha acabado."
+            },
+            "branch": {
+                "name": "Guardar en su rama",
+                "hint": "Trabaja hasta acabar y sube la rama.",
+                "toward": "Subirá su rama al terminar."
+            },
+            "pull": {
+                "name": "Abrir pull request",
+                "hint": "Trabaja hasta acabar, abre el pull request y arregla los checks que fallen.",
+                "toward": "Abrirá un pull request al terminar."
+            },
+            "merge": {
+                "name": "Fusionar",
+                "hint": "Abre el pull request y lo fusiona con tu cuenta cuando pasen sus checks.",
+                "toward": "Fusionará su pull request al terminar, si pasan los checks."
+            },
+            "opened": "Hecho. El pull request #{number} está abierto.",
+            "merging": "Hecho. El pull request #{number} se fusiona cuando pasen los checks.",
+            "merged": "Hecho. Pull request #{number} fusionado.",
+            "closed": "El pull request #{number} se cerró sin fusionar.",
+            "saved": "Hecho. El trabajo está en su rama.",
+            "stops": "Con estos permisos seguirá esperando tu OK. Elige Acceso total para evitarlo.",
+            "progress": "{turns, plural, one {# turno} other {# turnos}}, {hours} h {minutes} min",
+            "handBack": "Que deje de ir por su cuenta",
+            "needsRepo": "Elige antes un repositorio: ahí va el trabajo al terminar.",
+            "reason": {
+                "limit": "Parado tras un día de trabajo sin terminar.",
+                "impossible": "Parado: no se puede hacer tal como se pidió.",
+                "idle": "Parado: no estaba avanzando.",
+                "push": "Terminado, pero no se pudo subir la rama.",
+                "noChanges": "Terminado sin cambiar ningún archivo.",
+                "github": "Terminado, pero GitHub no abrió el pull request.",
+                "protected": "El pull request #{number} necesita que alguien lo apruebe.",
+                "refused": "Tu cuenta de GitHub no puede fusionar el pull request #{number}.",
+                "behind": "No se pudo poner al día el pull request #{number} con su base.",
+                "late": "Pull request #{number} sin fusionar: no estaba listo tras un día."
+            }
+        },
+        "sentBy": "De {title}"
     },
     "compare": {
         "open": "Preguntar a varios",
@@ -3499,7 +3727,9 @@
         "attention": "{count, plural, one {# pide atención} other {# piden atención}}",
         "connectors": "Conectores",
         "skills": "Skills",
-        "tools": "Herramientas"
+        "tools": "Herramientas",
+        "photo": "Hacer una foto",
+        "screenshot": "Capturar pantalla"
     },
     "rewind": {
         "action": "Volver aquí",
@@ -3526,9 +3756,7 @@
         "perDay": "Tokens por día (UTC)",
         "chartLabel": "Tokens por día: {input} de entrada, {output} de salida",
         "dayTip": "{day}: {answers} respuestas, {input} entrada, {output} salida, {cost}",
-        "byModel": "Por modelo",
         "model": "Modelo",
-        "byChat": "Chats con más uso",
         "chat": "Chat",
         "openChat": "Abrir {title}",
         "deletedChat": "Chat eliminado",
@@ -3544,7 +3772,21 @@
         "answerP95": "Respuesta p95",
         "ms": "{ms} ms",
         "seconds": "{seconds} s",
-        "untimed": "{count, plural, one {# respuesta sin medir} other {# respuestas sin medir}}: anteriores o no de chat."
+        "untimed": "{count, plural, one {# respuesta sin medir} other {# respuestas sin medir}}: anteriores o no de chat.",
+        "change": "{change} vs anterior",
+        "breakdown": "Desglose",
+        "export": "Exportar CSV",
+        "noProject": "Sin proyecto",
+        "noRepository": "Sin repositorio",
+        "showAll": "Ver los {count}",
+        "showFewer": "Ver menos",
+        "dimensions": {
+            "model": "Modelo",
+            "provider": "Proveedor",
+            "day": "Día",
+            "place": "Proyecto",
+            "conversation": "Chat"
+        }
     },
     "btw": {
         "title": "Pregunta aparte",
@@ -4940,8 +5182,11 @@
                 "findings": "Hallazgos",
                 "anyFindings": "Todo hallazgo",
                 "openFindings": "Con hallazgos abiertos",
-                "author": "Autor"
-            }
+                "author": "Autor",
+                "label": "Filtros"
+            },
+            "more": "Más acciones de {title}",
+            "moreActions": "Más acciones"
         },
         "findings": {
             "title": "Hallazgos",
@@ -5059,6 +5304,52 @@
                 "noBase": "Haz un análisis completo.",
                 "unchanged": "Sin cambios desde el último.",
                 "unreachable": "GitHub no responde."
+            }
+        },
+        "memory": {
+            "title": "Memoria de las revisiones",
+            "intro": "Las siguientes revisiones siguen la guía confirmada y los hallazgos descartados.",
+            "empty": "Nada todavía. Un pulgar abajo o una respuesta a un hallazgo aparecen aquí.",
+            "suggestions": "Sugerido por respuestas",
+            "saved": "Guía",
+            "dismissed": "Hallazgos descartados",
+            "guidanceLabel": "Guía",
+            "reasonLabel": "Por qué se descartó",
+            "where": "{path} en #{number}",
+            "replied": "{author} respondió. Edítalo y confírmalo para usarlo.",
+            "confirm": "Usar como guía",
+            "ignore": "Ignorar",
+            "save": "Guardar",
+            "remove": "Quitar",
+            "restore": "Volver a avisar",
+            "retry": "Reintentar",
+            "previous": "Ant.",
+            "next": "Sig.",
+            "pageOf": "{page} de {pages}",
+            "open": "Memoria",
+            "errors": {
+                "failed": "No se ha podido. Inténtalo de nuevo."
+            }
+        },
+        "analytics": {
+            "period": "Periodo",
+            "days": "{days} días",
+            "reviews": "Revisiones",
+            "firstReview": "Hasta la primera revisión",
+            "accepted": "Corregidos",
+            "acceptedOf": "{fixed} corregidos, {dismissed} descartados",
+            "open": "Aún abiertos",
+            "bySeverity": "Hallazgos por gravedad",
+            "noFindings": "Sin hallazgos en este periodo.",
+            "seconds": "{count} s",
+            "minutes": "{count} min",
+            "hours": "{count} h",
+            "severity": {
+                "critical": "Crítica",
+                "major": "Grave",
+                "minor": "Leve",
+                "nit": "Menor",
+                "other": "Otra"
             }
         }
     },
@@ -5236,6 +5527,940 @@
             "send": "Crear tarea",
             "sent": "Guardado como tarea.",
             "noList": "Crea primero una lista de tareas y vuelve a informarlo aqui."
+        }
+    },
+    "bench": {
+        "tabs": "Pestañas",
+        "pane": "Panel",
+        "chat": "Chat",
+        "newTab": "Nueva pestaña",
+        "newChat": "Nuevo chat",
+        "newTask": "Nueva tarea",
+        "close": "Cerrar",
+        "closeNamed": "Cerrar {name}",
+        "closeOthers": "Cerrar otras",
+        "closeLeft": "Cerrar a la izquierda",
+        "closeRight": "Cerrar a la derecha",
+        "closeAll": "Cerrar todas",
+        "reopen": "Reabrir pestaña",
+        "rename": "Renombrar",
+        "pin": "Fijar",
+        "unpin": "Desfijar",
+        "color": "Color",
+        "paneMenu": "Opciones",
+        "splitRight": "Dividir a la derecha",
+        "splitDown": "Dividir abajo",
+        "moveRight": "Mover a un panel derecho",
+        "moveDown": "Mover a un panel inferior",
+        "equalize": "Igualar paneles",
+        "merge": "Unir con el siguiente",
+        "resize": "Ajustar paneles",
+        "sideWidth": "Ancho de la barra",
+        "dockWidth": "Ancho del panel",
+        "empty": "Nada abierto aquí.",
+        "projects": "Proyectos",
+        "noRepo": "Sin repositorio",
+        "openBeside": "Abrir al lado",
+        "showMore": "Ver {count} más",
+        "sort": {
+            "recent": "Más recientes",
+            "attention": "Pendientes de ti",
+            "name": "Por nombre"
+        },
+        "state": {
+            "working": "En curso",
+            "asking": "Te espera",
+            "failed": "Falló",
+            "unread": "Terminada, sin ver",
+            "done": "Lista",
+            "off": "Parada"
+        },
+        "colors": {
+            "none": "Sin color",
+            "blue": "Azul",
+            "purple": "Morado",
+            "pink": "Rosa",
+            "red": "Rojo",
+            "orange": "Naranja",
+            "yellow": "Amarillo",
+            "green": "Verde",
+            "teal": "Turquesa",
+            "gray": "Gris"
+        },
+        "dock": {
+            "title": "Panel de sesión",
+            "show": "Mostrar el panel",
+            "hide": "Ocultar el panel",
+            "noSession": "Abre una sesión de Code para ver sus archivos y cambios.",
+            "readOnly": "Solo quien puede iniciar sesiones ve sus archivos y cambios.",
+            "truncated": "Primeros {count, number} archivos. Busca para ver el resto."
+        },
+        "search": "Buscar",
+        "chats": "Chats",
+        "back": "Atrás",
+        "forward": "Adelante",
+        "tools": "Herramientas",
+        "working": "{count, plural, one {# en curso} other {# en curso}}",
+        "asking": "{count, plural, one {# te espera} other {# te esperan}}",
+        "rail": {
+            "title": "Secciones",
+            "work": "Chats y sesiones",
+            "board": "Tablero",
+            "scheduled": "Programadas",
+            "review": "Code review",
+            "artifacts": "Artefactos"
+        },
+        "chatGone": "Este chat se eliminó.",
+        "chatFailed": "No se pudo leer este chat.",
+        "editor": {
+            "find": "Buscar",
+            "replace": "Cambiar",
+            "next": "Sig.",
+            "previous": "Anterior",
+            "all": "Todo",
+            "matchCase": "Mayúsculas",
+            "regexp": "Expresión regular",
+            "byWord": "Palabra",
+            "replaceAll": "Cambiar todo",
+            "goToLine": "Ir a línea",
+            "go": "Ir",
+            "save": "Guardar (Ctrl+S)",
+            "saving": "Guardando...",
+            "unsaved": "Sin guardar",
+            "readOnly": "Solo lectura",
+            "changes": "Ver qué cambió",
+            "wrap": "Ajustar líneas",
+            "copyPath": "Copiar ruta",
+            "retry": "Reintentar",
+            "changed": "Este archivo cambió después de abrirlo.",
+            "deleted": "Este archivo se borró después de abrirlo.",
+            "compare": "Comparar",
+            "takeTheirs": "Descartar lo mío",
+            "keepMine": "Guardar lo mío",
+            "revert": "Deshacer cambio",
+            "addToChat": "Añadir al chat"
+        },
+        "unsaved": {
+            "title": "{count, plural, one {¿Guardar archivo?} other {¿Guardar # archivos?}}",
+            "body": "Si no lo guardas, se pierde lo que escribiste.",
+            "cancel": "Cancelar",
+            "discard": "No guardar",
+            "save": "Guardar"
+        },
+        "files": {
+            "open": "Abrir",
+            "newFile": "Crear archivo",
+            "newFolder": "Crear carpeta",
+            "collapse": "Cerrar carpetas",
+            "rename": "Renombrar",
+            "duplicate": "Duplicar",
+            "delete": "Borrar",
+            "copyWord": "copia",
+            "deleteTitle": "¿Borrar {name}?",
+            "deleteFile": "Si nunca se confirmó, el archivo no se puede recuperar.",
+            "deleteFolder": "Se borra todo su contenido. Lo que nunca se confirmó no se puede recuperar."
+        },
+        "git": {
+            "stage": "Preparar",
+            "unstage": "Retirar",
+            "discard": "Descartar",
+            "discardTitle": "{count, plural, one {¿Descartar los cambios del archivo?} other {¿Descartar cambios en # archivos?}}",
+            "discardBody": "Los archivos nuevos se borran. No se puede deshacer.",
+            "staged": "Listos",
+            "changed": "Cambios",
+            "new": "Nuevos",
+            "conflicts": "Conflictos",
+            "resolved": "Dar por resuelto",
+            "resolveFirst": "Resuelve los conflictos antes de confirmar.",
+            "needsMessage": "Escribe un mensaje.",
+            "message": "Mensaje del commit",
+            "amend": "Cambiar el último commit",
+            "commit": "Confirmar",
+            "commitAll": "Confirmar todo",
+            "committing": "Confirmando...",
+            "committed": "Confirmado.",
+            "fetch": "Buscar cambios en el remoto",
+            "pull": "Traer",
+            "push": "Subir",
+            "noRemote": "Sin remoto",
+            "unpublished": "Aún sin subir",
+            "level": "Al día",
+            "apart": "{ahead} por subir, {behind} por traer",
+            "clean": "Nada que confirmar.",
+            "cut": "Hay demasiados cambios para listarlos.",
+            "askAgent": "Pedir al agente que los arregle",
+            "conflictPrompt": "Resuelve los conflictos de estos archivos respetando lo que quería cada lado, y dime qué elegiste: {files}",
+            "doing": {
+                "merge": "Hay una fusión a medias por terminar.",
+                "rebase": "Hay un rebase a medias por terminar.",
+                "pick": "Hay un cherry-pick a medias por terminar."
+            },
+            "conflict": {
+                "bothModified": "Cambiado en ambos",
+                "bothAdded": "Añadido en ambos",
+                "bothDeleted": "Borrado en ambos",
+                "deletedByUs": "Borrado aquí",
+                "deletedByThem": "Borrado allí",
+                "addedByUs": "Añadido aquí",
+                "addedByThem": "Añadido allí"
+            }
+        },
+        "problem": {
+            "over": "Esta sesión está parada. Iníciala para trabajar con sus archivos.",
+            "computer": "Los archivos de tu ordenador aquí solo se pueden leer.",
+            "unreachable": "La máquina de la sesión no respondió. Reintenta.",
+            "offline": "Polaris no respondió. Reintenta.",
+            "nocheckout": "La sesión no tiene repositorio.",
+            "path": "Ese nombre no se puede usar.",
+            "link": "Esa carpeta sale del repositorio.",
+            "folder": "Ya hay una carpeta con ese nombre.",
+            "exists": "Ya hay algo con ese nombre.",
+            "inside": "Una carpeta no cabe en sí misma.",
+            "gone": "Ya no está ahí.",
+            "tooLarge": "El archivo es muy grande para guardarlo.",
+            "changed": "El archivo cambió después de abrirlo.",
+            "conflicts": "Resuelve antes los conflictos.",
+            "nothing": "No hay nada que confirmar.",
+            "detached": "Sin rama",
+            "behind": "El remoto tiene commits nuevos. Tráelos antes.",
+            "diverged": "Hay commits nuevos en ambos lados. Pide al agente que los una.",
+            "dirty": "Confirma o descarta antes tus cambios.",
+            "untracked": "Esta rama aún no se ha subido.",
+            "protected": "Esta rama está protegida. Abre un pull request.",
+            "readOnly": "Este repositorio no admite subidas.",
+            "viewing": "Solo estás viendo esta cuenta.",
+            "denied": "El repositorio negó el acceso.",
+            "refused": "El commit se rechazó.",
+            "missing": "Esta sesión ya no existe.",
+            "failed": "No ha funcionado. Reintenta.",
+            "pattern": "Ese patrón de búsqueda no es válido."
+        },
+        "find": {
+            "text": "Buscar en archivos",
+            "where": "Archivos: src/, *.ts, !*.test.ts",
+            "searching": "Buscando...",
+            "count": "{count, plural, one {# resultado} other {# resultados}} en {files, plural, one {# archivo} other {# archivos}}",
+            "first": "{count, plural, one {El primer resultado} other {Los primeros # resultados}}. Escribe más para acotar.",
+            "start": "Escribe para buscar en todo.",
+            "none": "Sin resultados."
+        },
+        "palette": {
+            "title": "Ir a",
+            "search": "Ir a una sesión o chat",
+            "withFiles": "Ir a un archivo, sesión o chat",
+            "none": "Nada con ese nombre.",
+            "file": "Archivo",
+            "session": "Sesión",
+            "chat": "Chat"
+        },
+        "listOptions": "Opciones",
+        "groupBy": "Agrupar por",
+        "group": {
+            "project": "Proyecto",
+            "status": "Estado",
+            "none": "Una lista"
+        },
+        "sortBy": "Ordenar",
+        "status": {
+            "needs": "Te necesitan",
+            "working": "En curso",
+            "unread": "Terminadas sin ver",
+            "ready": "Listas",
+            "ended": "Cerradas"
+        },
+        "hideEnded": "Ocultar las cerradas",
+        "agent": "Agente",
+        "anyAgent": "Todos",
+        "collapseAll": "Plegar todo",
+        "expandAll": "Abrir todo",
+        "showHidden": "Ver {count} ocultos",
+        "hideProject": "Ocultar de la lista",
+        "markUnread": "Marcar no leída",
+        "markRead": "Marcar leída",
+        "stop": "Parar",
+        "stopFailed": "No se pudo parar la sesión. Reinténtalo.",
+        "openPull": "Abrir pull request",
+        "copyBranch": "Copiar la rama",
+        "branchCopied": "Rama copiada.",
+        "newTaskIn": "Nueva tarea en {name}",
+        "noMatch": "Ninguna sesión con estos filtros.",
+        "clearFilters": "Quitar filtros",
+        "liveStays": "Las sesiones en curso se quedan.",
+        "sessionsFailed": "No se pudieron cambiar las sesiones. Reinténtalo.",
+        "repo": "Repositorio",
+        "repoHint": "Sus sesiones de Code salen en este proyecto.",
+        "deleteMany": "¿Eliminar {count} sesiones?",
+        "deleteManyQuestion": "Las que sigan en curso se paran y todas salen de la lista.",
+        "noProjects": "Sin proyectos aún.",
+        "projectEmpty": "Aún no hay nada."
+    },
+    "planUsage": {
+        "title": "Uso del plan",
+        "intro": "Lo que queda en tus cuentas de IA.",
+        "note": "Tus propias cuentas",
+        "details": "Detalle e historial de uso",
+        "manage": "Gestionar cuentas",
+        "connect": "Conectar una cuenta",
+        "empty": "Conecta una cuenta para ver lo que le queda.",
+        "refresh": "Actualizar",
+        "options": "Opciones de vista",
+        "showUsed": "Mostrar lo usado",
+        "showLeft": "Mostrar lo disponible",
+        "history": "Dos semanas atrás",
+        "used": "{percent}% usado",
+        "left": "{percent}% libre",
+        "resetsIn": "Se renueva en {time}",
+        "balance": "Saldo",
+        "balanceParts": "{toppedUp} recargado, {granted} de regalo",
+        "unlimited": "Ilimitado",
+        "credits": "{count, plural, one {# crédito} other {# créditos}}",
+        "extra": "Uso adicional",
+        "spentOf": "{spent} de {limit}",
+        "useHere": "Usar en esta sesión",
+        "inSession": "En esta sesión",
+        "switchFailed": "No se pudo cambiar la cuenta.",
+        "duration": {
+            "days": "{days} d {hours} h",
+            "hours": "{hours} h {minutes} min",
+            "minutes": "{minutes} min"
+        },
+        "window": {
+            "session": "Límite de 5 h",
+            "weekly": "Límite semanal",
+            "monthly": "Límite mensual",
+            "modelWeekly": "Semanal - {model}"
+        },
+        "short": {
+            "session": "5h",
+            "weekly": "sem",
+            "monthly": "mes"
+        },
+        "allowance": {
+            "premium": "peticiones premium",
+            "chat": "chat",
+            "completions": "autocompletado"
+        },
+        "status": {
+            "signedOut": "Vuelve a iniciar sesión en esta cuenta para ver su uso.",
+            "noAccess": "Esta cuenta no comparte su uso.",
+            "claudeWaits": "Las cifras aparecen cuando Claude responde con esta cuenta.",
+            "failed": "No se pudo leer el uso. Inténtalo de nuevo.",
+            "stale": "No se pudo actualizar. Se muestran las últimas cifras.",
+            "pending": "Leyendo el uso",
+            "nothing": "Esta cuenta no indica límites.",
+            "old": "Actualizado hace {time}",
+            "staleMark": "Cifras antiguas"
+        },
+        "promo": {
+            "line": "Uso x{times} hasta el {date}",
+            "paidPlans": "Uso x{times} hasta el {date} en Pro, Max y Team",
+            "ends": "Termina el {at}"
+        },
+        "reset": {
+            "available": "{count, plural, one {# reinicio disponible} other {# reinicios disponibles}}",
+            "expiresIn": "el próximo caduca en {time}",
+            "expiresAt": "Caduca el {at}",
+            "use": "Reiniciar",
+            "title": "¿Usar un reinicio del límite?",
+            "intro": "{count, plural, one {Tu último reinicio limpia tus límites ahora. No se puede deshacer.} other {Uno de tus # reinicios limpia tus límites ahora. No se puede deshacer.}}",
+            "cancel": "Cancelar",
+            "close": "Cerrar",
+            "done": "Tus límites se han reiniciado.",
+            "nothing": "No había nada que reiniciar. No se ha gastado ninguno.",
+            "none": "No te quedan reinicios.",
+            "failed": "No ha funcionado. Reintentar no gastará un segundo reinicio."
+        },
+        "barUsed": "Usado",
+        "barLeft": "Queda"
+    },
+    "menu": {
+        "title": "Añadir al mensaje",
+        "attached": "Adjunto a este mensaje",
+        "remove": "Quitar {name}",
+        "cancel": "Cancelar",
+        "add": "Añadir",
+        "more": "Ver más",
+        "failed": "No se ha podido cargar.",
+        "retry": "Reintentar",
+        "filesUnavailable": "Los archivos se ven con la sesión en marcha.",
+        "manage": "Conectores",
+        "nothing": "No hay coincidencias.",
+        "typeMore": "Escribe para buscar.",
+        "noTools": "Este servidor no tiene herramientas disponibles.",
+        "noServers": "Aún no hay servidores conectados.",
+        "search": "Buscar conectores",
+        "checkFailed": "No se ha podido comprobar lo adjunto. Reinténtalo.",
+        "queueBusy": "Espera a que termine la respuesta para enviar lo adjunto.",
+        "groups": {
+            "skills": "Skills",
+            "agentCommands": "Del agente",
+            "servers": "Servidores conectados",
+            "tools": "Herramientas",
+            "prompts": "Prompts de MCP",
+            "files": "Archivos",
+            "chats": "Conversaciones",
+            "projects": "Proyectos",
+            "agents": "Agentes",
+            "resources": "Recursos de MCP",
+            "people": "Personas",
+            "recent": "Recientes"
+        },
+        "kinds": {
+            "drive": "Archivo",
+            "session-file": "Archivo",
+            "repo-file": "Archivo",
+            "thread": "Chat",
+            "session": "Code",
+            "project": "Proyecto",
+            "agent": "Agente",
+            "person": "Persona",
+            "resource": "Recurso",
+            "prompt": "Prompt",
+            "tool": "Herramienta"
+        },
+        "server": {
+            "use": "Usar en esta conversación",
+            "on": "Activado",
+            "off": "Apagado",
+            "offHint": "Apagado en esta conversación. Actívalo para usar sus herramientas.",
+            "offEverywhere": "Apagado en Conectores",
+            "signIn": "Sin conectar",
+            "error": "No responde",
+            "tools": "{count, plural, one {# herramienta} other {# herramientas}}",
+            "chatOnly": "Se usa en Chat, no en el agente de una sesión"
+        },
+        "problem": {
+            "unreachable": "{name} no responde.",
+            "sign_in": "{name} necesita que vuelvas a iniciar sesión.",
+            "failed": "No se ha podido leer {name}."
+        },
+        "refused": {
+            "gone": "{name} ya no está disponible para ti. Quítalo y vuelve a enviar.",
+            "connector_off": "El conector de {name} está apagado. Actívalo en Conectores.",
+            "connector_sign_in": "Vuelve a iniciar sesión en el conector de {name}.",
+            "connector_unreachable": "El servidor de {name} no responde. Reinténtalo.",
+            "not_text": "{name} no se puede leer como texto. Adjúntalo como archivo.",
+            "args": "A {name} le falta un valor obligatorio. Quítalo y añádelo de nuevo.",
+            "failed": "No se ha podido leer {name}. Reinténtalo.",
+            "tool_in_code": "{name} es una herramienta de Chat; el agente de una sesión no puede usarla.",
+            "agent_in_code": "{name} funciona en Code. Empieza una tarea con ese agente."
+        }
+    },
+    "media": {
+        "library": "Imágenes y vídeos",
+        "all": "Todo",
+        "images": "Imágenes",
+        "videos": "Vídeos",
+        "image": "Imagen",
+        "video": "Vídeo",
+        "create": "Crear",
+        "working": "Trabajando...",
+        "makeImage": "Crear una imagen",
+        "makeVideo": "Crear un vídeo",
+        "stopMaking": "Escribir un mensaje normal",
+        "makingImage": "Creando la imagen...",
+        "makingVideo": "Creando el vídeo...",
+        "leave": "Puedes salir de la página. Estará aquí cuando termine.",
+        "cancel": "Cancelar",
+        "cancelled": "Cancelado. El proveedor puede cobrarlo igualmente.",
+        "editNamed": "Editar {name}",
+        "edit": "Editar",
+        "copy": "Copiar imagen",
+        "copied": "Imagen copiada",
+        "copyFailed": "No se ha podido copiar la imagen. Descárgala.",
+        "download": "Descargar",
+        "delete": "Eliminar",
+        "open": "Abrir imagen",
+        "close": "Cerrar",
+        "deleteHint": "También se eliminan sus versiones, y los chats que la muestran la pierden.",
+        "versions": "{count} versiones",
+        "versionOf": "{at} de {count}",
+        "previous": "Anterior",
+        "next": "Siguiente",
+        "original": "Original",
+        "editorTitle": "Editar imagen",
+        "canvas": "Marca la zona a cambiar",
+        "tools": {
+            "brush": "Pincel",
+            "box": "Caja",
+            "erase": "Borrador",
+            "pin": "Punto"
+        },
+        "size": "Grosor",
+        "undo": "Anular",
+        "clear": "Quitar marcas",
+        "pinText": "¿Qué cambia aquí?",
+        "pinLabel": "Comentario del punto {number}",
+        "removePin": "Quitar el punto {number}",
+        "change": "Describe el cambio",
+        "apply": "Aplicar",
+        "animate": "Crear vídeo",
+        "videoStarted": "El vídeo se está creando. Búscalo en Imágenes y vídeos.",
+        "masked": "Los cambios apuntan a la zona marcada. El resto puede variar algo.",
+        "guided": "Este modelo toma tus marcas como orientación.",
+        "describeImage": "Describe la imagen que quieres",
+        "describeVideo": "Describe el vídeo que quieres",
+        "defaults": "Por defecto",
+        "imageModel": "Modelo imagen",
+        "editModel": "Modelo de edición",
+        "videoModel": "Modelo vídeo",
+        "noModel": "Sin modelo",
+        "perImage": "Unos {price} por imagen",
+        "perSecond": "Unos {price} por segundo",
+        "shape": "Formato",
+        "auto": "Auto",
+        "length": "Duración",
+        "seconds": "{count} s",
+        "empty": "Aún no hay nada",
+        "emptyHint": "Describe arriba una imagen o un vídeo.",
+        "more": "Ver más",
+        "retry": "Reintentar",
+        "errors": {
+            "no_model": "Aún no tienes un modelo para esto. Añade una clave de OpenAI, Google, xAI o fal en los ajustes de Polar.",
+            "limit": "Has llegado al límite de uso de la clave compartida.",
+            "rate": "Demasiado de golpe. Prueba en unos minutos.",
+            "busy_jobs": "Espera a que termine alguno de los que están en marcha.",
+            "rule": "Una de tus reglas de IA lo ha parado. Cambia la descripción y vuelve a probar.",
+            "not_found": "Esto se ha eliminado.",
+            "invalid": "No se han podido leer las marcas. Quítalas y prueba otra vez.",
+            "too_large": "El archivo es demasiado grande.",
+            "rejected": "El modelo no ha querido crearlo. Descríbelo de otra forma.",
+            "key": "El proveedor ha rechazado la clave. Revísala en los ajustes de Polar.",
+            "busy": "El proveedor está saturado o sin saldo. Prueba más tarde.",
+            "failed": "No se ha podido crear. Prueba otra vez.",
+            "timeout": "Ha tardado demasiado y se ha parado. Prueba otra vez.",
+            "interrupted": "Polaris se ha reiniciado antes de terminar. Pídelo de nuevo.",
+            "storage": "Se ha creado pero no se ha podido guardar. Comprueba que tu almacenamiento está conectado."
+        }
+    },
+    "rules": {
+        "nav": "Reglas",
+        "title": "Reglas IA",
+        "intro": "Decide qué puede llegar a un modelo y qué puede volver. Ningún modelo puede saltárselas.",
+        "scopes": {
+            "user": "Mías",
+            "instance": "Todos",
+            "label": "Reglas de",
+            "above": "Las reglas de todos o de tu organización también se te aplican, y las tuyas no pueden relajarlas."
+        },
+        "tabs": {
+            "rules": "Reglas",
+            "log": "Log"
+        },
+        "new": "Nueva regla",
+        "startFrom": "Partir de",
+        "empty": {
+            "title": "Sin reglas aún",
+            "body": "Parte de una regla preparada. Solo observa hasta que la actives."
+        },
+        "unreadable": {
+            "badge": "No se puede leer",
+            "stopping": "Polar está parado para quienes cubre esta regla. Bórrala o escríbela de nuevo.",
+            "off": "Está desactivada, así que no para a nadie. Bórrala o escríbela de nuevo."
+        },
+        "loadFailed": "No se han podido cargar las reglas.",
+        "retry": "Reintentar",
+        "errors": {
+            "refused": "No puedes cambiar estas reglas.",
+            "invalid": "Algo en la regla no está bien.",
+            "stale": "Alguien ha cambiado esta regla. Ciérrala y vuelve a abrirla.",
+            "full": "Esta lista está llena.",
+            "failed": "No ha funcionado. Vuelve a intentarlo."
+        },
+        "row": {
+            "move": "Mover {name}",
+            "edit": "Editar {name}",
+            "delete": "Borrar {name}",
+            "history": "Historial de {name}",
+            "mode": "Estado de {name}",
+            "matches": "{count} coincidencias en 7 días"
+        },
+        "modes": {
+            "on": "Sí",
+            "monitor": "Solo observar",
+            "off": "No"
+        },
+        "actions": {
+            "block": "Bloquear",
+            "redact": "Ocultar los datos",
+            "ask": "Preguntar",
+            "route": "Usar otro modelo",
+            "log": "Solo registrar",
+            "allow": "Permitir"
+        },
+        "phases": {
+            "prompt": "Mensajes enviados",
+            "answer": "Respuestas",
+            "tool_call": "Herramientas",
+            "tool_result": "Resultados",
+            "file": "Archivos adjuntos"
+        },
+        "detectors": {
+            "card": "Tarjetas",
+            "iban": "Cuentas bancarias (IBAN)",
+            "es_id": "DNI y NIE",
+            "email": "Correos",
+            "phone": "Teléfonos",
+            "private_key": "Claves privadas",
+            "api_token": "Claves de API y tokens"
+        },
+        "editor": {
+            "newTitle": "Nueva regla",
+            "editTitle": "Editar regla",
+            "description": "Qué buscar y qué hacer cuando aparezca.",
+            "name": "Nombre",
+            "simple": "Sencillo",
+            "advanced": "Avanzado",
+            "level": "Editor",
+            "lookFor": "Buscar",
+            "words": "Palabras o frases",
+            "wordsHint": "Pulsa Intro tras cada una",
+            "then": "Hacer",
+            "message": "Mensaje para la persona",
+            "messageHint": "Se muestra si la regla frena o pregunta",
+            "restore": "Mostrar los valores reales en la respuesta",
+            "state": "Estado",
+            "where": "Se aplica a",
+            "who": "Quién",
+            "everyone": "Todos, salvo que nombres a alguien",
+            "teams": "Equipos",
+            "users": "Personas",
+            "apiKeys": "Claves API",
+            "agents": "Agentes",
+            "providers": "Proveedores",
+            "models": "Modelos",
+            "any": "Todo",
+            "add": "Añadir",
+            "search": "Buscar",
+            "noResults": "Sin resultados",
+            "remove": "Quitar {name}",
+            "conditions": "Condiciones",
+            "noConditions": "Sin condiciones: todas las llamadas que cubre.",
+            "match": "Cumplir",
+            "all": "Todas",
+            "anyOf": "Alguna",
+            "none": "Ninguna",
+            "addCondition": "Añadir condición",
+            "addGroup": "Añadir grupo",
+            "removeCondition": "Quitar condición",
+            "routeTo": "Enviar a",
+            "save": "Guardar",
+            "saving": "Guardando...",
+            "cancel": "Cancelar",
+            "required": "Obligatorio"
+        },
+        "conditions": {
+            "contains": "Contiene",
+            "regex": "Patrón (regex)",
+            "detector": "Tipo de dato",
+            "tool": "Herramienta",
+            "target": "Dirección o ruta",
+            "size": "Más largo que",
+            "cost": "Cuesta más de (USD)",
+            "time": "Hora del día",
+            "type": "Tipo de condición",
+            "hosts": "Dominios, como *.example.com",
+            "paths": "Rutas, como /etc/",
+            "toolHint": "Nombres; * vale por cualquier texto",
+            "from": "Desde",
+            "to": "Hasta",
+            "zone": "Zona horaria",
+            "characters": "caracteres"
+        },
+        "problems": {
+            "redactNeedsContent": "Para ocultar datos, indica qué buscar.",
+            "askNotForAnswers": "Preguntar no sirve en las respuestas.",
+            "routeNeedsModel": "Elige el modelo que se usará.",
+            "routeOnlyBefore": "Otro modelo solo sirve antes de la llamada.",
+            "targetEmpty": "Añade un dominio o una ruta.",
+            "badPattern": "Ese patrón no se puede usar. No admite lookarounds ni referencias hacia atrás.",
+            "name": "Ponle nombre a la regla.",
+            "phases": "Elige dónde se aplica.",
+            "other": "Completa los campos vacíos."
+        },
+        "delete": {
+            "title": "Borrar regla",
+            "kind": "regla",
+            "note": "Puedes recuperarla desde las reglas borradas."
+        },
+        "deleted": {
+            "title": "Reglas borradas",
+            "restore": "Recuperar"
+        },
+        "history": {
+            "title": "Historial de {name}",
+            "description": "Cada cambio, con vuelta atrás.",
+            "create": "Creada",
+            "update": "Cambiada",
+            "delete": "Borrada",
+            "restore": "Recuperada",
+            "use": "Usar esta versión",
+            "current": "Actual",
+            "someone": "Alguien que ya no está"
+        },
+        "try": {
+            "title": "Probar",
+            "intro": "Pega un texto para ver qué regla actuaría. No se envía a ningún modelo.",
+            "placeholder": "Pega un mensaje, una respuesta o una llamada",
+            "phase": "Como",
+            "tool": "Herramienta",
+            "run": "Probar",
+            "running": "Probando...",
+            "draft": "Probar esta regla",
+            "sent": "Lo que se enviaría",
+            "none": "Ninguna regla coincide.",
+            "outcome": {
+                "block": "Se bloquearía",
+                "ask": "Se te preguntaría antes",
+                "route": "Iría a otro modelo",
+                "redact": "Se ocultarían datos",
+                "none": "Pasaría sin cambios"
+            }
+        },
+        "surfaces": {
+            "api": "API",
+            "browser": "Navegador",
+            "chat": "Chat",
+            "code": "Código",
+            "embeddings": "Embeddings",
+            "helper": "Tarea de fondo",
+            "image": "Imágenes",
+            "phone-app": "App móvil",
+            "session": "Sesión",
+            "terminal": "Terminal",
+            "translate": "Traducir",
+            "voice": "Voz",
+            "widget": "Widget"
+        },
+        "log": {
+            "empty": "Aún no ha coincidido nada.",
+            "allRules": "Toda regla",
+            "allActions": "Toda acción",
+            "rule": "Regla",
+            "action": "Acción",
+            "watched": "Observada",
+            "more": "Cargar más",
+            "retention": "Conservar (días)",
+            "save": "Guardar",
+            "saved": "Guardado"
+        },
+        "presets": {
+            "card": "Tarjetas",
+            "secrets": "Claves y tokens",
+            "personal": "Datos personales",
+            "commands": "Comandos peligrosos",
+            "commandsMessage": "Este comando puede destruir datos. Ejecútalo solo si tienes claro lo que hace."
+        },
+        "notice": {
+            "blocked": "Una regla lo ha bloqueado: {name}",
+            "ask": "Una regla pide tu confirmación: {name}",
+            "unavailable": "No se han podido leer las reglas, así que no se ha enviado nada.",
+            "send": "Enviar ya",
+            "live": "La voz en directo está desactivada mientras se te apliquen reglas de IA."
+        }
+    },
+    "alwaysOn": {
+        "title": "Agentes",
+        "none": "Crea un agente que trabaje mientras no estás",
+        "loadFailed": "No se pudo cargar. Reintentar",
+        "retry": "Reintentar",
+        "gone": "Este agente no está disponible",
+        "unread": "Novedades",
+        "openChat": "Abrir el último chat con {agent}",
+        "cancel": "Cancelar",
+        "save": "Guardar",
+        "state": {
+            "working": "Trabajando",
+            "waiting": "Te espera",
+            "paused": "En pausa",
+            "off": "Apagado",
+            "idle": "Listo"
+        },
+        "new": {
+            "title": "Nuevo agente",
+            "hint": "Empieza en blanco o con un ejemplo y elige cuándo trabaja.",
+            "existing": "O activa uno que ya tienes",
+            "create": "Crear"
+        },
+        "fields": {
+            "name": "Nombre",
+            "description": "Para qué sirve",
+            "instructions": "Instrucciones",
+            "avatar": "Icono"
+        },
+        "avatars": {
+            "bot": "Robot",
+            "sales": "Gráfica",
+            "support": "Cascos",
+            "research": "Libro",
+            "code": "Código",
+            "inbox": "Bandeja",
+            "star": "Estrella",
+            "bolt": "Rayo"
+        },
+        "starts": {
+            "sales": {
+                "name": "Ventas",
+                "description": "Sigue a tus contactos",
+                "instructions": "Cuida de nuestros contactos y clientes. Revisa lo nuevo, redacta seguimientos, mantén los datos al día y dime a quién hay que llamar."
+            },
+            "support": {
+                "name": "Soporte",
+                "description": "Ordena y responde peticiones",
+                "instructions": "Revisa las peticiones nuevas de soporte. Ordénalas por urgencia, redacta respuestas, crea tareas para los fallos y dime lo que solo yo puedo decidir."
+            },
+            "research": {
+                "name": "Investigar",
+                "description": "Profundiza en un tema",
+                "instructions": "Investiga los temas que te dé. Cita tus fuentes, apunta lo que ya has cubierto y cuenta solo lo que ha cambiado."
+            },
+            "code": {
+                "name": "Mantener el código",
+                "description": "Mantiene sano un proyecto",
+                "instructions": "Mantén sano el proyecto. Arregla las comprobaciones que fallen, actualiza dependencias con cuidado y propón mejoras pequeñas."
+            },
+            "inbox": {
+                "name": "Correo",
+                "description": "Ordena tu correo",
+                "instructions": "Revisa el correo nuevo. Resume lo importante, redacta respuestas para que las revise y convierte las peticiones en tareas. No envíes nada sin preguntar."
+            }
+        },
+        "errors": {
+            "invalid": "Revisa los campos y prueba otra vez.",
+            "duplicate": "Ya tienes un agente con ese nombre.",
+            "limit": "Has llegado al límite.",
+            "forbidden": "Solo quien lo creó puede hacerlo.",
+            "not_found": "Eso ya no está disponible.",
+            "repo": "Elige uno de tus repositorios.",
+            "event": "No tienes acceso a uno de esos eventos.",
+            "schedule": "Ese horario no es válido.",
+            "paused": "Reanuda antes el agente.",
+            "full": "Su cola o su memoria está llena.",
+            "secret": "Las contraseñas y claves no se guardan.",
+            "offline": "Sin conexión. Prueba otra vez.",
+            "gone": "Eso ya se había respondido.",
+            "failed": "No ha funcionado. Prueba otra vez."
+        },
+        "runNow": "Ejecutar",
+        "resume": "Reanudar",
+        "pause": "Pausar",
+        "more": "Más acciones",
+        "reset": "Vaciar",
+        "delete": "Eliminar",
+        "deleteTitle": "¿Eliminar {agent}?",
+        "deleteBody": "Se borran su memoria, historial y disparadores. No se puede deshacer.",
+        "resetTitle": "¿Vaciar {agent}?",
+        "resetBody": "Se borran tu memoria, historial y chats con él. Sus ajustes se mantienen.",
+        "stoppedEdited": "Otra persona cambió sus instrucciones. Revísalas y reanúdalo.",
+        "stoppedFailures": "Se detuvo tras tres fallos seguidos. Mira el historial y reanúdalo.",
+        "tabs": {
+            "activity": "Actividad",
+            "memory": "Memoria",
+            "settings": "Ajustes"
+        },
+        "message": "Pide algo a {agent}...",
+        "send": "Enviar",
+        "approvals": "Te esperan",
+        "approve": "Aprobar",
+        "deny": "Denegar",
+        "now": "En curso",
+        "history": "Historial",
+        "noHistory": "Aún no hay ejecuciones.",
+        "next": "Próxima vez",
+        "trigger": {
+            "schedule": "Horario",
+            "message": "Mensaje",
+            "event": "Evento",
+            "webhook": "Webhook",
+            "check": "Seguimiento",
+            "manual": "A mano"
+        },
+        "run": {
+            "queued": "Por empezar",
+            "running": "Trabajando",
+            "done": "Hecho",
+            "failed": "Falló",
+            "skipped": "Omitida"
+        },
+        "failures": {
+            "no_access": "Sin acceso a Polar.",
+            "no_code": "Sin acceso a Code.",
+            "no_model": "No hay ningún modelo. Añade un proveedor en los ajustes de Polar.",
+            "limit": "Se alcanzó el límite de uso.",
+            "no_repo": "El repositorio no está disponible.",
+            "interrupted": "Un reinicio la interrumpió.",
+            "session": "La sesión de código falló.",
+            "timeout": "Tardó demasiado.",
+            "failed": "No pudo terminar.",
+            "unfinished": "Se detuvo antes de terminar. Abre la sesión para ver por qué."
+        },
+        "memoryHint": "Lo que recuerda de su trabajo para ti.",
+        "noNotes": "Nada todavía.",
+        "addNote": "Añadir nota",
+        "note": "Nota",
+        "editNote": "Editar {name}",
+        "forgetNote": "Olvidar {name}",
+        "alwaysOn": "Permanente",
+        "alwaysOnHint": "Trabaja solo cuando salta un disparador.",
+        "sections": {
+            "triggers": "Cuándo trabaja",
+            "work": "Cómo trabaja",
+            "permissions": "Permisos",
+            "limits": "Límites",
+            "sharing": "Compartir"
+        },
+        "schedule": "Con un horario",
+        "until": "Hasta (opcional)",
+        "task": "Qué hacer en cada ejecución",
+        "taskHint": "Vacío: sigue sus instrucciones",
+        "events": "Cuando ocurra algo",
+        "noEvents": "Aún no hay eventos de apps.",
+        "webhook": "Desde un webhook",
+        "webhookHint": "Otro sistema puede despertarlo.",
+        "showSecret": "Ver secreto de firma",
+        "engine": "Trabaja con",
+        "repo": "Repositorio",
+        "noRepo": "Sin repositorio",
+        "codeMode": "Al programar",
+        "delivery": "Al terminar",
+        "web": "Usar la web",
+        "codeModes": {
+            "ask": "Preguntar antes",
+            "edits": "Editar archivos sin preguntar",
+            "auto": "Decidir qué es seguro",
+            "full": "No preguntar"
+        },
+        "deliveries": {
+            "pr": "Abrir un pull request",
+            "merge": "Abrirlo y fusionarlo"
+        },
+        "permissionsHint": "Permitido se hace solo, Preguntar te espera, Denegado nunca se hace.",
+        "interval": "Minutos entre ejecuciones",
+        "runsPerDay": "Ejecuciones/día",
+        "spend": "Gasto al día (USD)",
+        "parallel": "Permitir ejecuciones a la vez",
+        "shareHint": "Usan sus propias cuentas y datos, nunca los tuyos.",
+        "sharePick": "Añadir persona, equipo o rol",
+        "level": "Acceso de {name}",
+        "unshare": "Quitar a {name}",
+        "levels": {
+            "chat": "Chatear",
+            "edit": "Editar"
+        },
+        "principal": {
+            "user": "Persona",
+            "team": "Equipo",
+            "role": "Rol"
+        },
+        "notices": {
+            "waitingTitle": "{agent} necesita tu aprobación",
+            "waitingBody": "{detail}",
+            "doneTitle": "{agent} terminó una ejecución",
+            "doneBody": "Ábrelo para ver lo que hizo.",
+            "failedTitle": "{agent} no pudo terminar",
+            "failedBody": "Mira su historial para saber por qué.",
+            "stoppedTitle": "{agent} se ha detenido",
+            "stoppedBody": "Falló tres veces seguidas."
         }
     }
 }

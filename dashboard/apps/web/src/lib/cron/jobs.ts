@@ -50,6 +50,7 @@ import { runScheduledSpeedTest } from "@/lib/connectivity/speed-service";
 import { runSleepPass } from "@/lib/deploy/sleep-service";
 import { sweepOrphanUploads } from "@/lib/mailbox/uploads";
 import { sweepUploads } from "@/lib/chat/uploads";
+import { sweepPlanUsage } from "@/lib/polar/plan-usage/service";
 import { sweepUnsentPolarAttachments } from "@/lib/polar/attachments";
 import { sweepTemporaryPolarThreads } from "@/lib/polar/threads";
 import { probeDueKeys } from "@/lib/agents/key-probe";
@@ -60,6 +61,7 @@ import { sweepEndedFriendRequestNotices } from "@/lib/friends-service";
 import { probeAllDomains } from "@/lib/domain-health-probe";
 import { tickServiceCrons } from "@/lib/deploy/service-cron";
 import { tickSessionSchedules } from "@/lib/agents/session-schedules";
+import { tickAlwaysOn } from "@/lib/polar/always-on/engine";
 import { tickDeployAutomations } from "@/lib/deploy/automations";
 import { evaluateAlarms } from "@/lib/watch/alarm-evaluator";
 import { scanServiceUpdates } from "@/lib/deploy/update-scan";
@@ -99,7 +101,9 @@ import { closeDeadServerRuns } from "@/lib/agents/agent-run-service";
 import { startWaitingServerRuns } from "@/lib/agents/server-run-slots";
 import { sweepSpares } from "@/lib/agents/session-spares";
 import { pollPullFacts } from "@/lib/agents/session-pr-facts";
+import { sweepFinishes } from "@/lib/agents/session-finish";
 import { sweepReviews } from "@/lib/agents/session-reviewer-service";
+import { sweepStaleGitlabReviews } from "@/lib/code-review/gitlab-review";
 import { readPool } from "@/lib/agents/session-placement";
 import { recheckReach } from "@/lib/agents/pool-reach";
 import { removeLeftoverVolumes } from "@/lib/deploy/leftover-volumes";
@@ -247,6 +251,15 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // and one runner doing it is the whole point.
         leaseMs: 5 * MINUTE,
         run: () => runAnnouncementClock()
+    },
+    {
+        key: "polar-plan-usage",
+        // Every minute it only looks for accounts that are due: each provider's
+        // own floor and backoff decide whether one is asked.
+        everyMs: MINUTE,
+        // Unleased: each account is claimed on its own row before it is read.
+        leaseMs: null,
+        run: () => sweepPlanUsage()
     },
     {
         key: "drive-e2ee-grants",
@@ -811,6 +824,15 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: sweepUploads
     },
     {
+        key: "polar-media-jobs",
+        // Every minute: a video whose process went away (a restart, an update)
+        // is taken up again, or marked as interrupted when it cannot be.
+        everyMs: MINUTE,
+        // Unleased: each job is claimed on its own row.
+        leaseMs: null,
+        run: async () => (await import("@/lib/polar/media/service")).sweepMediaJobs()
+    },
+    {
         key: "polar-unsent-files",
         // A file given to Polar that no saved message carries: taken out of the
         // composer, or left there when the tab closed. Hourly; it only reclaims disk.
@@ -897,6 +919,14 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         everyMs: MINUTE,
         leaseMs: null,
         run: () => tickSessionSchedules()
+    },
+    {
+        key: "polar-always-on",
+        // Every minute. Not leased: every wake and run is claimed by a
+        // compare-and-set on its own row, so two processes cannot take one.
+        everyMs: MINUTE,
+        leaseMs: null,
+        run: () => tickAlwaysOn()
     },
     {
         key: "deploy-automations",
@@ -1146,15 +1176,28 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // Leased: two runners would ask GitHub about the same pull requests
         // twice, out of the same installation's quota.
         leaseMs: 10 * MINUTE,
-        run: () => pollPullFacts()
+        // Work left to finish on its own that never reached its pull request
+        // has no facts to poll, so it is looked for first.
+        run: async () => {
+            await sweepFinishes().catch((error: unknown) =>
+                console.error("polaris: unfinished sessions could not be swept:", error)
+            );
+            return pollPullFacts();
+        }
     },
     {
         key: "agent-session-reviews",
         // Collects reviewer passes whose container has exited, and stops one
-        // past its timeout. Leased: two runners would read the same logs.
+        // past its timeout. Leased: two runners would read the same logs. The
+        // GitLab reviews a restart interrupted are closed in the same pass.
         everyMs: Number(process.env.POLARIS_SESSION_REVIEW_SWEEP_MS) || MINUTE,
         leaseMs: 5 * MINUTE,
-        run: () => sweepReviews()
+        run: async () => {
+            await sweepStaleGitlabReviews().catch((error: unknown) =>
+                console.error("polaris: interrupted GitLab reviews could not be closed:", error)
+            );
+            return sweepReviews();
+        }
     },
     {
         key: "task-reminders",

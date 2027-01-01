@@ -42,18 +42,26 @@ describe("sticky conversations", () => {
     it("remembers who answered, within the window only", async () => {
         const now = 1_000_000_000;
         sticky.noteSticky(USER, "api:x", { provider: "groq", model: "llama" }, now);
-        expect(await sticky.lastAnswerer(USER, "api:x", 30 * 60_000, now + 60_000)).toMatchObject({ model: "llama" });
+        expect(await sticky.lastAnswerer(USER, "api:x", 30 * 60_000, now + 60_000)).toMatchObject({
+            model: "llama"
+        });
         expect(await sticky.lastAnswerer(USER, "api:x", 30 * 60_000, now + 31 * 60_000)).toBeNull();
         // Nobody else's conversation of the same name.
         expect(await sticky.lastAnswerer("someone-else", "api:x", 30 * 60_000, now)).toBeNull();
-        expect(sticky.stillSticky({ provider: "g", model: "l", at: now }, 30, now + 29 * 60_000)).toBe(true);
+        expect(
+            sticky.stillSticky({ provider: "g", model: "l", at: now }, 30, now + 29 * 60_000)
+        ).toBe(true);
         expect(sticky.stillSticky({ provider: "g", model: "l", at: now }, 0, now)).toBe(false);
     });
 
     it("reads a thread's last answer from its usage, naming the owner, when memory has none", async () => {
         const at = new Date(Date.now() - 5 * 60_000);
         db.row = { provider: "anthropic", model: "claude-a", createdAt: at };
-        const found = await sticky.lastAnswerer(USER, sticky.threadConversation(THREAD), 30 * 60_000);
+        const found = await sticky.lastAnswerer(
+            USER,
+            sticky.threadConversation(THREAD),
+            30 * 60_000
+        );
         expect(found).toEqual({ provider: "anthropic", model: "claude-a", at: at.getTime() });
         expect(db.usage[0]!.where).toMatchObject({ userId: USER, threadId: THREAD });
         // Remembered now: no second read.
@@ -78,11 +86,17 @@ describe("sticky conversations", () => {
             { role: "system", content: "Be terse." },
             { role: "user", content: "Hello" }
         ];
-        const later = [...opening, { role: "assistant", content: "Hi" }, { role: "user", content: "More" }];
+        const later = [
+            ...opening,
+            { role: "assistant", content: "Hi" },
+            { role: "user", content: "More" }
+        ];
         const plain = sticky.apiConversation(new Headers(), opening);
         expect(plain).toMatch(/^api:[0-9a-f]{32}$/);
         expect(sticky.apiConversation(undefined, later)).toBe(plain);
-        expect(sticky.apiConversation(undefined, [{ role: "user", content: "Other" }])).not.toBe(plain);
+        expect(sticky.apiConversation(undefined, [{ role: "user", content: "Other" }])).not.toBe(
+            plain
+        );
         const named = sticky.apiConversation(new Headers({ "X-Polar-Session": "abc" }), opening);
         expect(named).toMatch(/^api:h:/);
         expect(sticky.apiConversation(new Headers({ "x-session-id": "abc" }), later)).toBe(named);
@@ -99,7 +113,13 @@ describe("sticky conversations", () => {
             { role: "user", content: [{ type: "text", text: "go on" }] }
         ] as never;
         const handed = withHandoff(prompt, note) as Array<{ role: string; content: unknown }>;
-        expect(handed.map((message) => message.role)).toEqual(["system", "system", "user", "assistant", "user"]);
+        expect(handed.map((message) => message.role)).toEqual([
+            "system",
+            "system",
+            "user",
+            "assistant",
+            "user"
+        ]);
         expect(handed[1]!.content).toBe(note);
         // A first message has nothing to take over.
         const first = [{ role: "user", content: [{ type: "text", text: "hi" }] }] as never;
@@ -108,7 +128,10 @@ describe("sticky conversations", () => {
 });
 
 describe("route headers", () => {
-    const hop = (index: number, patch: Partial<Parameters<typeof headers.fallbackTrail>[0][number]> = {}) => ({
+    const hop = (
+        index: number,
+        patch: Partial<Parameters<typeof headers.fallbackTrail>[0][number]> = {}
+    ) => ({
         provider: "groq",
         model: `llama-${index}`,
         kind: "rate" as const,
@@ -124,6 +147,11 @@ describe("route headers", () => {
             "x-routed-via": "anthropic/claude-a",
             "x-fallback-attempts": "0"
         });
+        expect(
+            headers.routingHeaders({ provider: "xai", model: "grok", window: 131_072 }, [])[
+                "x-context-window"
+            ]
+        ).toBe("131072");
     });
 
     it("lists each hop with its key and refusal, the caller's key by name and a shared one by id", () => {
@@ -150,11 +178,15 @@ describe("route headers", () => {
     });
 
     it("never lets a key name break the header or forge a hop", () => {
-        const out = headers.fallbackTrail([hop(1, { keyName: "evil; groq/x key=y=ok\r\nX-Other: 1 ñ" })]);
+        const out = headers.fallbackTrail([
+            hop(1, { keyName: "evil; groq/x key=y=ok\r\nX-Other: 1 ñ" })
+        ]);
         expect(out).not.toMatch(/[\r\n]/);
         expect(out.split("; ")).toHaveLength(1);
         expect(out.split("=")).toHaveLength(3);
-        for (const value of Object.values(headers.routingHeaders({ provider: "a", model: "b" }, [hop(1)], true))) {
+        for (const value of Object.values(
+            headers.routingHeaders({ provider: "a", model: "b" }, [hop(1)], true)
+        )) {
             expect(() => new Headers({ test: value })).not.toThrow();
         }
     });

@@ -29,7 +29,30 @@ export const REALTIME_CALLS_URL = "https://api.openai.com/v1/realtime/calls";
 
 export type RealtimePhase = "connecting" | "live" | "failed" | "closed";
 /** `time_limit`: the provider ended a call that ran as long as it may. */
-export type RealtimeError = "no_key" | "mic_denied" | "failed" | "rate_limited" | "time_limit";
+export type RealtimeError =
+    | "no_key"
+    | "mic_denied"
+    | "failed"
+    | "rate_limited"
+    | "time_limit"
+    | "key_refused"
+    | "no_credit"
+    | "rule_blocked";
+
+/** A camera or a shared screen a call can look at. */
+export interface SightSource {
+    readonly kind: "camera" | "screen";
+    readonly track: MediaStreamTrack;
+    /** The picture on it now as a JPEG data URL, or null before the first. */
+    readonly frame: () => string | null;
+}
+
+/** What a connection has used so far, as its provider counts it. */
+export interface CallUsage {
+    seconds: number;
+    inputTokens: number;
+    outputTokens: number;
+}
 
 export interface RealtimeSnapshot {
     readonly phase: RealtimePhase;
@@ -57,6 +80,10 @@ export interface RealtimeLink {
     setMuted(muted: boolean): void;
     /** 0 to 1: the model's voice while it speaks, else the microphone. */
     level(): number;
+    /** 0 to 1: the model's voice alone, 0 while it is quiet. */
+    outputLevel?(): number;
+    /** What the model is shown from now on, or nothing. */
+    see?(source: SightSource | null): void;
     close(): void;
 }
 
@@ -74,7 +101,9 @@ function browserEnv(): RealtimeEnv {
         fetch: (...args) => fetch(...args),
         microphone: async () => {
             const { micConstraints } = await import("@/app/(app)/chat/mic-cleanup");
-            return navigator.mediaDevices.getUserMedia({ audio: { ...micConstraints(), echoCancellation: true } });
+            return navigator.mediaDevices.getUserMedia({
+                audio: { ...micConstraints(), echoCancellation: true }
+            });
         },
         peer: () => new RTCPeerConnection(),
         audio: () => {
@@ -94,7 +123,9 @@ export interface RealtimeCall {
 }
 
 function record(value: unknown): Record<string, unknown> | null {
-    return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+    return value && typeof value === "object" && !Array.isArray(value)
+        ? (value as Record<string, unknown>)
+        : null;
 }
 
 /** The function calls of a `response.done` event, in order; anything malformed skipped. */
@@ -114,10 +145,19 @@ export function functionCalls(event: unknown): RealtimeCall[] {
 
 /** The error a refused mint answers with, as the call shows it. */
 export function mintError(error: unknown): RealtimeError {
-    return error === "no_key" ? "no_key" : error === "rate_limited" ? "rate_limited" : "failed";
+    const known: RealtimeError[] = [
+        "no_key",
+        "rate_limited",
+        "key_refused",
+        "no_credit",
+        "rule_blocked"
+    ];
+    return known.find((code) => code === error) ?? "failed";
 }
 
-export const FAILED_OUTPUT = JSON.stringify({ error: "Tool request failed. Do not claim it succeeded." });
+export const FAILED_OUTPUT = JSON.stringify({
+    error: "Tool request failed. Do not claim it succeeded."
+});
 
 /** How a call other than a Code session's opens and runs its tools. */
 export interface RealtimeChannel {
@@ -129,6 +169,8 @@ export interface RealtimeChannel {
     readonly runTool: (call: RealtimeCall, signal: AbortSignal) => Promise<string>;
     /** What was heard and said, for the thread. */
     readonly onLive?: (event: LiveEvent) => void;
+    /** Running totals of this connection. */
+    readonly onUsage?: (usage: CallUsage) => void;
 }
 
 export function openRealtimeLink(
@@ -148,6 +190,8 @@ export function openRealtimeLink(
     let saying = "";
     /** The next reply reads tool output: it answers a delegated request. */
     let afterTool = false;
+    let sight: SightSource | null = null;
+    const used: CallUsage = { seconds: 0, inputTokens: 0, outputTokens: 0 };
     let binding = start.binding;
     const listeners = new Set<() => void>();
     const tail: string[] = [];
@@ -236,7 +280,10 @@ export function openRealtimeLink(
             for (const call of calls) {
                 const output = await runTool(call);
                 if (closed) return;
-                send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: call.callId, output } });
+                send({
+                    type: "conversation.item.create",
+                    item: { type: "function_call_output", call_id: call.callId, output }
+                });
             }
             afterTool = true;
             send({ type: "response.create" });
@@ -253,7 +300,21 @@ export function openRealtimeLink(
             return;
         }
         if (!event) return;
-        if (event.type === "response.output_audio_transcript.delta") {
+        if (event.type === "input_audio_buffer.speech_started") {
+            // What the camera or screen shows goes in with each thing said,
+            // ahead of the reply the end of the turn asks for.
+            const picture = sight?.frame();
+            if (picture) {
+                send({
+                    type: "conversation.item.create",
+                    item: {
+                        type: "message",
+                        role: "user",
+                        content: [{ type: "input_image", image_url: picture }]
+                    }
+                });
+            }
+        } else if (event.type === "response.output_audio_transcript.delta") {
             if (typeof event.delta === "string" && event.delta) {
                 saying += event.delta;
                 set({ caption: saying.trim() });
@@ -273,6 +334,12 @@ export function openRealtimeLink(
                 channelOf?.onLive?.({ type: "heard", text: heardText });
             }
         } else if (event.type === "response.done") {
+            const usage = record(record(event.response)?.usage);
+            if (usage) {
+                used.inputTokens += Number(usage.input_tokens) || 0;
+                used.outputTokens += Number(usage.output_tokens) || 0;
+                channelOf?.onUsage?.({ ...used });
+            }
             const calls = functionCalls(event);
             const via = calls.length > 0 ? "call" : afterTool ? "reading" : "direct";
             if (calls.length === 0) afterTool = false;
@@ -287,7 +354,9 @@ export function openRealtimeLink(
         const opened = await env.fetch(channelOf?.mint.url ?? "/api/polar/voice/realtime", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(channelOf ? channelOf.mint.body : { sessionId: binding.sessionId, lang: start.lang }),
+            body: JSON.stringify(
+                channelOf ? channelOf.mint.body : { sessionId: binding.sessionId, lang: start.lang }
+            ),
             signal: pending.signal
         });
         if (!opened.ok) {
@@ -366,6 +435,10 @@ export function openRealtimeLink(
             const voice = voiceLevel?.read() ?? 0;
             const mic = state.muted ? 0 : (micLevel?.read() ?? 0);
             return Math.min(1, Math.max(voice, mic) / 100);
+        },
+        outputLevel: () => Math.min(1, (voiceLevel?.read() ?? 0) / 100),
+        see: (source) => {
+            sight = source;
         },
         close: () => {
             if (closed) return;

@@ -23,7 +23,9 @@ import { z } from "zod";
 import { after } from "next/server";
 import { getTranslations } from "@/lib/i18n/request";
 import { GOAL_CONDITION_MAX, readGoal, type PolarGoal } from "@/lib/polar/goals";
+import { finishModeSchema, type FinishMode } from "@/lib/polar/finish";
 import { clearSessionGoal, setSessionGoal } from "@/lib/agents/session-goal";
+import { changeFinish, nudgeFinish, startFinish } from "@/lib/agents/session-finish";
 import { prisma } from "@polaris/db";
 import * as acpProviders from "@/lib/agents/acp/providers";
 import * as acpHandoff from "@/lib/agents/acp/handoff";
@@ -59,6 +61,7 @@ import * as transcript from "@/lib/polar/code-transcript";
 import { getCatalogModel } from "@/lib/agents/model-catalog";
 import {
     dedupeCodeRows,
+    KEPT_MOST,
     POLAR_CODE_PAGE,
     polarCodeEditSchema,
     polarCodeInterruptSchema,
@@ -76,12 +79,15 @@ import { installGapMessage, type GithubInstallGap } from "@/lib/github-app-reach
 import {
     getSession,
     hideSessionFromPolar,
+    hideSessionsFromPolar,
+    pinSessionsInPolar,
     renameSession,
     sessionSubagentEvents,
     subagentTranscriptRef,
     type SessionView
 } from "@/lib/agents/session-service";
 import { subagentTreeFromEvents, type SubagentNode } from "@/lib/agents/session-subagents";
+import { withCodeMentions } from "@/lib/polar/menu/code";
 import { readSubagentTranscript, type SubagentTranscriptAnswer } from "@/lib/agents/session-files";
 import { keepSpare } from "@/lib/agents/session-spares";
 import { queuePosition } from "@/lib/agents/session-queue";
@@ -123,6 +129,14 @@ export interface PolarCodeRow {
     /** Whether it can still be told something. */
     readonly live: boolean;
     readonly createdAt: string;
+    /** The agent it runs, by catalog id, and when it last did something. A
+     *  list cached before they were read has neither. */
+    readonly cli?: string;
+    readonly lastAt?: string;
+    /** Set while the person keeps it pinned. */
+    readonly pinnedAt?: string | null;
+    /** The pull request it opened. */
+    readonly pull?: { readonly number: number; readonly url: string } | null;
 }
 
 export interface PolarCodeOverview {
@@ -273,6 +287,9 @@ function rowOf(
         state: core.AgentSessionState;
         lastEventAt: string | null;
         createdAt: string;
+        cli: string;
+        pinnedAt?: string | null;
+        pullRequest?: { number: number; url: string } | null;
     },
     events: Parameters<typeof shownSessionBranch>[1] = []
 ): PolarCodeRow {
@@ -291,7 +308,11 @@ function rowOf(
             session.lastEventAt !== null
         ),
         live: !core.isSessionOver(session.state),
-        createdAt: session.createdAt
+        createdAt: session.createdAt,
+        cli: session.cli,
+        lastAt: session.lastEventAt ?? session.createdAt,
+        pinnedAt: session.pinnedAt ?? null,
+        pull: session.pullRequest ?? null
     };
 }
 
@@ -307,7 +328,9 @@ export async function polarCodeOverview(
     const access = await accessOf(user);
     if (access === "none") return { access, sessions: [], next: null };
     // One more than a page, to know whether there is another.
-    const [list, t] = await Promise.all([
+    // The first page also has what is pinned or still going, however old.
+    const [kept, list, t] = await Promise.all([
+        after ? [] : listSessionsAction(KEPT_MOST, { mine: true, polar: true, kept: true }),
         listSessionsAction(POLAR_CODE_PAGE + 1, {
             mine: true,
             polar: true,
@@ -319,7 +342,7 @@ export async function polarCodeOverview(
     const last = page.at(-1);
     return {
         access,
-        sessions: dedupeCodeRows(page.map((session) => rowOf(t, session))),
+        sessions: dedupeCodeRows([...page, ...kept].map((session) => rowOf(t, session))),
         // The last session read, not the last one listed: a repeat dropped from
         // the page must not be read again on the next.
         next: list.length > POLAR_CODE_PAGE && last ? sessionCursor(last) : null
@@ -791,6 +814,9 @@ export async function polarCodeStart(
 ): Promise<{ id?: string; error?: string }> {
     if ((await accessOf(user)) !== "manage")
         return { error: (await getTranslations("polar"))("code.noAccess") };
+    const pointed = await withCodeMentions(user, raw, "prompt");
+    if ("error" in pointed) return { error: pointed.error };
+    raw = pointed.body;
     const started = await promptWithStarters(user, raw);
     if (started && "error" in started) return { error: started.error };
     const typed = started
@@ -804,11 +830,13 @@ export async function polarCodeStart(
     const {
         agentId: _agentId,
         goal: rawGoal,
+        finish: rawFinish,
         surface: rawSurface,
         ...body
     } = (raw ?? {}) as {
         agentId?: unknown;
         goal?: unknown;
+        finish?: unknown;
         surface?: unknown;
     } & Record<string, unknown>;
     const surface = startSurfaceSchema.safeParse(rawSurface ?? "terminal");
@@ -821,6 +849,12 @@ export async function polarCodeStart(
         return {
             error: (await getTranslations("polar"))("goal.tooLong", { max: GOAL_CONDITION_MAX })
         };
+    // What happens with the work when nobody is there; only a repository has
+    // somewhere to put it.
+    const finish = finishModeSchema.nullable().safeParse(rawFinish ?? null);
+    if (!finish.success || (finish.data && typeof body.repoId !== "string"))
+        return { error: (await getTranslations("polar"))("code.finish.needsRepo") };
+    const toward = { condition: goal.data, finish: finish.data, task: typed };
     // A repository listed from GitHub with no agent row yet gets one now - the
     // composer does this on picking it, a start by name (`polarCodeStartLike`)
     // does it here.
@@ -861,13 +895,13 @@ export async function polarCodeStart(
                     },
                     asAgent?.rules ?? []
                 ),
-                goal.data
+                toward
             ),
             surface.data
         );
     }
     return withSurface(
-        await withGoal(await startSessionAction(input, asAgent?.rules ?? []), goal.data),
+        await withGoal(await startSessionAction(input, asAgent?.rules ?? []), toward),
         surface.data
     );
 }
@@ -921,13 +955,16 @@ async function withSurface<T extends { id?: string }>(
 
 const startGoalSchema = z.string().trim().min(1).max(GOAL_CONDITION_MAX).nullable();
 
-/** Puts the start's `/goal` on the session just created. Its first prompt is
- *  delivered once the machine is up, well after this, so that turn is judged. */
+/** Puts the start's `/goal`, or the one a task left to finish on its own works
+ *  toward, on the session just created. Its first prompt is delivered once the
+ *  machine is up, well after this, so that turn is judged. */
 async function withGoal<T extends { id?: string }>(
     started: T,
-    condition: string | null
+    toward: { condition: string | null; finish: FinishMode | null; task: string }
 ): Promise<T> {
-    if (started.id && condition) await setSessionGoal(started.id, condition);
+    if (!started.id) return started;
+    if (toward.finish) await startFinish(started.id, toward.finish, toward.task, toward.condition);
+    else if (toward.condition) await setSessionGoal(started.id, toward.condition);
     return started;
 }
 
@@ -955,7 +992,9 @@ export async function polarCodePrompt(
 ): Promise<{ error?: string; queued?: boolean; steered?: boolean; denied?: boolean }> {
     if ((await accessOf(user)) !== "manage")
         return { error: (await getTranslations("polar"))("code.noAccess") };
-    return promptSessionAction(input);
+    const pointed = await withCodeMentions(user, input, "text");
+    if ("error" in pointed) return { error: pointed.error };
+    return promptSessionAction(pointed.body);
 }
 
 const polarCodeGoalSchema = z.discriminatedUnion("action", [
@@ -966,7 +1005,15 @@ const polarCodeGoalSchema = z.discriminatedUnion("action", [
             condition: z.string().trim().min(1).max(GOAL_CONDITION_MAX)
         })
         .strict(),
-    z.object({ action: z.literal("clear"), sessionId: z.string().trim().uuid() }).strict()
+    z.object({ action: z.literal("clear"), sessionId: z.string().trim().uuid() }).strict(),
+    /** What happens with the work when it is done; null hands it back. */
+    z
+        .object({
+            action: z.literal("finish"),
+            sessionId: z.string().trim().uuid(),
+            finish: finishModeSchema.nullable()
+        })
+        .strict()
 ]);
 
 /**
@@ -990,6 +1037,15 @@ export async function polarCodeGoal(
     }
     if (core.isSessionOver(session.state) || core.isSessionQueued(session.state))
         return { error: t("code.goalFailed") };
+    if (parsed.data.action === "finish") {
+        if (parsed.data.finish && !session.repoFullName)
+            return { error: t("code.finish.needsRepo") };
+        await changeFinish(session.id, parsed.data.finish);
+        // An idle session goes on from here; judging it takes a model, so the
+        // press is answered first.
+        after(() => nudgeFinish(session.id));
+        return {};
+    }
     const goal = await setSessionGoal(session.id, parsed.data.condition);
     const sent = await promptSessionAction({
         sessionId: session.id,
@@ -1263,11 +1319,24 @@ const STOP_ANSWER_MS = 3_000;
  * session for Agents too, so it needs the right to manage. False when nothing
  * changed.
  */
-export async function polarCodeEdit(user: SessionUser, body: unknown): Promise<{ ok: boolean }> {
+export async function polarCodeEdit(
+    user: SessionUser,
+    body: unknown
+): Promise<{ ok: boolean; ids?: string[] }> {
     const parsed = polarCodeEditSchema.safeParse(body);
     if (!parsed.success) return { ok: false };
     const access = await accessOf(user);
     const edit = parsed.data;
+    if ("sessionIds" in edit) {
+        if (access === "none") return { ok: false };
+        if (edit.action === "archive") {
+            const ids = await hideSessionsFromPolar(edit.sessionIds, user.id);
+            return { ok: ids.length > 0, ids };
+        }
+        return {
+            ok: (await pinSessionsInPolar(edit.sessionIds, user.id, edit.action === "pin")) > 0
+        };
+    }
     if (edit.action === "delete") {
         if (access === "none") return { ok: false };
         const row = await prisma.agentSession.findFirst({

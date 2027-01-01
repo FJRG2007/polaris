@@ -78,6 +78,10 @@ describe("model maker", () => {
         expect(modelMaker("claude-opus-5-5")).toBe("anthropic");
         expect(modelMaker("gpt-5")).toBe("openai");
         expect(modelMaker("something-unknown")).toBeNull();
+        // A version's dot names no vendor.
+        expect(modelMaker("gpt-5.5")).toBe("openai");
+        expect(modelMaker("glm-5.2")).toBe("zai");
+        expect(modelMaker("unheard-of-1.5")).toBeNull();
     });
 
     it("counts only the maker's own provider as official", () => {

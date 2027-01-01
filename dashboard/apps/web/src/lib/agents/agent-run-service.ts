@@ -207,7 +207,7 @@ export async function createAgentRun(
         if (input.id && (caught as { code?: string } | null)?.code === "P2002") return null;
         throw caught;
     }
-    if (input.execution === "server" && input.prNumber) void reportStatus(row.id);
+    if (input.prNumber) void reportStatus(row.id);
     return { id: row.id, token };
 }
 
@@ -336,9 +336,15 @@ function startNextServerRun(): void {
         .catch(() => undefined);
 }
 
-/** Say on the pull request where its server review stands. Loaded when needed,
- *  so what only opens and closes rows does not load GitHub with it. */
+/** Say on the pull request where its review stands, in its comment and in the
+ *  commit's checks. Loaded when needed, so what only opens and closes rows does
+ *  not load GitHub with it. */
 async function reportStatus(runId: string): Promise<void> {
+    void import("./run-check")
+        .then(({ reportRunCheck }) => reportRunCheck(runId))
+        .catch((error: unknown) =>
+            console.error(`[agent-runs] run ${runId}: could not report its check:`, error)
+        );
     try {
         const { reportRunStatus } = await import("./run-status-comment");
         await reportRunStatus(runId);
@@ -465,7 +471,14 @@ async function closeEndedRuns(): Promise<number> {
         // has its workflow_run, this has only the log. A run that delivered
         // its result said so there, and closing it as failed put "Agent run
         // failed" on the bell under a review that was posted.
-        if (executor.finishedCleanly(log)) {
+        // What the run said about its own failure while it worked: a clean end
+        // does not undo it, and it names the cause better than a log line.
+        const said = await prisma.agentRun.findUnique({
+            where: { id: run.id },
+            select: { error: true, failureKind: true }
+        });
+        const failed = Boolean(said?.error || said?.failureKind);
+        if (executor.finishedCleanly(log) && !failed) {
             if (await finishAgentRun(run.id, { state: "succeeded" })) closed += 1;
             continue;
         }
@@ -478,9 +491,18 @@ async function closeEndedRuns(): Promise<number> {
             : "The run stopped before it reported. Its log is on the run.";
         const finished = await finishAgentRun(run.id, {
             state: "failed",
-            error: cause ? reported : unexplained
+            error: said?.error ?? (cause ? reported : unexplained),
+            failureKind: said?.failureKind ?? null
         });
-        if (finished) closed += 1;
+        if (!finished) continue;
+        closed += 1;
+        // A provider that refused the run is retried on the next model, and an
+        // account out of credit stops starting runs, as for a workflow run.
+        await import("./agent-fallback")
+            .then(({ considerFallback }) => considerFallback(run.id))
+            .catch((error: unknown) =>
+                console.error(`[agent-runs] run ${run.id}: fallback dispatch failed:`, error)
+            );
     }
     return closed;
 }

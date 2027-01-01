@@ -16,14 +16,26 @@ import {
     openRealtimeLink,
     type RealtimeChannel,
     type RealtimeLink,
-    type RealtimeSnapshot
+    type RealtimeSnapshot,
+    type SightSource
 } from "@/lib/polar/realtime-link";
+import { openGptLiveLink } from "@/lib/polar/gpt-live-link";
+import { voiceModel, type HistoryLine } from "@/lib/polar/voice-models";
 
 export interface LiveLinkEnv {
     fetch: typeof fetch;
-    openai: (grant: Extract<LiveGrant, { provider: "openai" }>, channel: RealtimeChannel) => RealtimeLink;
-    google: (grant: Extract<LiveGrant, { provider: "google-ai" }>, channel: RealtimeChannel) => RealtimeLink;
-    elevenlabs: (grant: Extract<LiveGrant, { provider: "elevenlabs" }>, channel: RealtimeChannel) => RealtimeLink;
+    openai: (
+        grant: Extract<LiveGrant, { value: string }>,
+        channel: RealtimeChannel
+    ) => RealtimeLink;
+    google: (
+        grant: Extract<LiveGrant, { provider: "google-ai" }>,
+        channel: RealtimeChannel
+    ) => RealtimeLink;
+    elevenlabs: (
+        grant: Extract<LiveGrant, { provider: "elevenlabs" }>,
+        channel: RealtimeChannel
+    ) => RealtimeLink;
 }
 
 const browserEnv = (lang: string | null, threadId: string): LiveLinkEnv => ({
@@ -63,20 +75,47 @@ export function readGrant(value: unknown): LiveGrant | null {
               }
             : null;
     }
+    // A GPT-Live answer is read by the link that asked for it.
+    if (grant.protocol === "live") return null;
     // An answer without a provider predates Gemini: it is OpenAI's.
     if (grant.provider !== undefined && grant.provider !== "openai") return null;
-    return typeof grant.value === "string" ? { provider: "openai", value: grant.value, expiresAt: grant.expiresAt } : null;
+    return typeof grant.value === "string"
+        ? { provider: "openai", value: grant.value, expiresAt: grant.expiresAt }
+        : null;
+}
+
+/** What a call opens with beyond its chat: the picks and what was said. */
+export interface LiveCallPicks {
+    model?: string;
+    voice?: string;
+    speed?: number;
+    language?: string;
+    history?: HistoryLine[];
 }
 
 export function openLiveLink(
-    start: { threadId: string; lang: string | null; channel: RealtimeChannel },
+    start: {
+        threadId: string;
+        lang: string | null;
+        channel: RealtimeChannel;
+        picks?: LiveCallPicks;
+    },
     env: LiveLinkEnv = browserEnv(start.lang, start.threadId)
 ): RealtimeLink {
-    let state: RealtimeSnapshot = { phase: "connecting", muted: false, busy: false, caption: null, heard: null, error: null };
+    let state: RealtimeSnapshot = {
+        phase: "connecting",
+        muted: false,
+        busy: false,
+        caption: null,
+        heard: null,
+        error: null
+    };
     const listeners = new Set<() => void>();
     const pending = new AbortController();
     let inner: RealtimeLink | null = null;
     let closed = false;
+    /** Shared before the connection was there: handed on once it is. */
+    let sight: SightSource | null = null;
     const notify = () => {
         for (const listener of listeners) listener();
     };
@@ -85,11 +124,29 @@ export function openLiveLink(
         notify();
     };
 
+    const adopt = (link: RealtimeLink) => {
+        inner = link;
+        // Muted while it was opening: it opens muted.
+        if (state.muted) link.setMuted(true);
+        if (sight) link.see?.(sight);
+        link.subscribe(() => {
+            state = link.snapshot();
+            notify();
+        });
+        state = link.snapshot();
+        notify();
+    };
+
     const connect = async () => {
+        // GPT-Live is reached through the server, which needs the browser's
+        // offer before anything else, so it opens itself.
+        if (voiceModel(start.picks?.model)?.protocol === "openai-live") {
+            return adopt(openGptLiveLink({ picks: start.picks!, channel: start.channel }));
+        }
         const opened = await env.fetch(start.channel.mint.url, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(start.channel.mint.body),
+            body: JSON.stringify({ ...(start.channel.mint.body as object), ...start.picks }),
             signal: pending.signal
         });
         if (!opened.ok) {
@@ -104,16 +161,8 @@ export function openLiveLink(
                 ? env.google(grant, start.channel)
                 : grant.provider === "elevenlabs"
                   ? env.elevenlabs(grant, start.channel)
-                  : env.openai(grant, start.channel);
-        inner = link;
-        // Muted while it was opening: it opens muted.
-        if (state.muted) link.setMuted(true);
-        link.subscribe(() => {
-            state = link.snapshot();
-            notify();
-        });
-        state = link.snapshot();
-        notify();
+                  : env.openai(grant as Extract<LiveGrant, { value: string }>, start.channel);
+        adopt(link);
     };
 
     void connect().catch(() => {
@@ -132,6 +181,11 @@ export function openLiveLink(
             else set({ muted });
         },
         level: () => inner?.level() ?? 0,
+        outputLevel: () => inner?.outputLevel?.() ?? 0,
+        see: (source) => {
+            sight = source;
+            inner?.see?.(source);
+        },
         close: () => {
             if (closed) return;
             closed = true;

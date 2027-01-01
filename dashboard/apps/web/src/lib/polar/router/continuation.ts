@@ -20,6 +20,7 @@
  */
 
 import type { LanguageModelMiddleware } from "ai";
+import { ruleStopOf } from "@/lib/polar/rules/errors";
 import { classifyProviderFailure, type FailureKind } from "@/lib/polar/provider-failure";
 
 type CallParams = Parameters<NonNullable<LanguageModelMiddleware["wrapStream"]>>[0]["params"];
@@ -51,12 +52,15 @@ const CONTINUABLE: ReadonlySet<FailureKind> = new Set([
 ]);
 
 /** A connection that broke under a stream, as Node's fetch and undici say it. */
-const BROKEN = /terminated|socket|ECONNRESET|EPIPE|network|premature|other side closed|stream (was )?(closed|aborted)/i;
+const BROKEN =
+    /terminated|socket|ECONNRESET|EPIPE|network|premature|other side closed|stream (was )?(closed|aborted)/i;
 
 /** Whether a failure in the middle of a stream is one worth carrying on from. */
 export function continuable(error: unknown): boolean {
+    if (ruleStopOf(error)) return false;
     if (CONTINUABLE.has(classifyProviderFailure(error).kind)) return true;
-    const message = error instanceof Error ? `${error.message} ${String(error.cause ?? "")}` : String(error);
+    const message =
+        error instanceof Error ? `${error.message} ${String(error.cause ?? "")}` : String(error);
     return BROKEN.test(message);
 }
 
@@ -86,7 +90,9 @@ export function continuationParams(params: CallParams, delivered: string): CallP
             { role: "assistant", content: [{ type: "text", text: seed }] },
             {
                 role: "user",
-                content: [{ type: "text", text: continuationInstruction((params.tools?.length ?? 0) > 0) }]
+                content: [
+                    { type: "text", text: continuationInstruction((params.tools?.length ?? 0) > 0) }
+                ]
             }
         ]
     };

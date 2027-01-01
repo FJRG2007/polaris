@@ -51,6 +51,11 @@ function hit(row: (typeof store.sessions)[number], where: Where): boolean {
 
 vi.mock("@polaris/db", () => ({
     prisma: {
+        agentSessionMessage: {
+            findFirst: async ({ where }: { where: { sessionId: string } }) => ({
+                body: `done with ${where.sessionId}`
+            })
+        },
         agentSession: {
             findFirst: vi.fn(
                 async ({ where }: { where: Where }) =>
@@ -221,6 +226,44 @@ describe("children", () => {
     });
 });
 
+describe("waiting for other sessions", () => {
+    const wait = (ids: string[], until: "all" | "any" = "all", ms = 0) =>
+        lifecycle.waitForSessions("me", ids, until, ms);
+
+    beforeEach(() => {
+        store.sessions = [
+            row("busy", "me", { state: "working" }),
+            row("idle", "me", { state: "idle" }),
+            row("theirs", "you", { state: "idle" })
+        ];
+    });
+
+    it("hands back what each said once they stop, and says who is still at it", async () => {
+        const rows = await wait(["busy", "idle"]);
+        expect(rows!.map((entry) => [entry.id, entry.working, entry.answer])).toEqual([
+            ["busy", true, null],
+            ["idle", false, "done with idle"]
+        ]);
+    });
+
+    it("holds until the last one stops", async () => {
+        vi.useFakeTimers();
+        try {
+            const held = wait(["busy", "idle"], "all", 50_000);
+            await vi.advanceTimersByTimeAsync(4_000);
+            store.sessions[0]!.state = "idle";
+            await vi.advanceTimersByTimeAsync(2_000);
+            expect((await held)!.every((entry) => !entry.working)).toBe(true);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("never reads a session somebody else started", async () => {
+        expect(await wait(["idle", "theirs"], "any")).toBeNull();
+    });
+});
+
 describe("a message between sessions", () => {
     it("goes between two of the person's sessions, saying which sent it", async () => {
         expect(await lifecycle.sendBetweenSessions("me", "parent", "other", "hello")).toEqual({
@@ -233,6 +276,16 @@ describe("a message between sessions", () => {
         );
         expect(text).toContain("call agent_session_send_message with sessionId parent");
         expect(text.endsWith("hello")).toBe(true);
+    });
+
+    it("is read back as its sender and its words, and nothing else is", async () => {
+        const sender = { id: "0190a1b2", title: 'Tax "rules"' };
+        expect(shared.readSessionMessage(shared.messageFromSession(sender, "one\n\ntwo"))).toEqual({
+            id: "0190a1b2",
+            title: "Tax  rules ",
+            text: "one\n\ntwo"
+        });
+        expect(shared.readSessionMessage("[Message from another agent] hi")).toBeNull();
     });
 
     it("comes from the person when no session sends it", async () => {

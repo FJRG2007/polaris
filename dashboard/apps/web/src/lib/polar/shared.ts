@@ -283,8 +283,9 @@ export const queueSchema = z.array(queuedMessageSchema).max(MAX_QUEUE);
 
 /** Conversations one page of the history list carries. */
 export const POLAR_THREAD_PAGE = 50;
-/** Most messages of the path one turn sends the model. */
-export const POLAR_SEND_MOST = 100;
+/** Most messages one turn sends. A longer chat is compacted first, so none is
+ *  forgotten without a summary of it. */
+export const POLAR_SEND_MOST = 400;
 
 /**
  * The newest part of a path that one turn sends: at most `POLAR_SEND_MOST`
@@ -505,6 +506,9 @@ export interface PolarProjectRow {
     id: string;
     name: string;
     instructions: string;
+    /** The repository it is about (`owner/name`), whose Code sessions are listed
+     *  with its chats; empty or absent for a project of chats alone. */
+    repo?: string;
     /** Somebody else's, shared with this person (`polar.project`): read and
      *  copied, never filed into, changed or deleted. */
     shared?: boolean;
@@ -565,6 +569,12 @@ export const POLAR_PROJECT_INSTRUCTIONS_MAX = 8000;
 /** Most projects one person keeps. */
 export const POLAR_PROJECT_MOST = 200;
 export const projectNameSchema = z.string().trim().min(1).max(POLAR_PROJECT_NAME_MAX);
+/** `owner/name`, or empty for none. */
+export const projectRepoSchema = z
+    .string()
+    .trim()
+    .max(200)
+    .regex(/^(?:[\w.-]+(?:\/[\w.-]+)+)?$/);
 export const projectInstructionsSchema = z.string().trim().max(POLAR_PROJECT_INSTRUCTIONS_MAX);
 
 /** Results one page of a search carries. */

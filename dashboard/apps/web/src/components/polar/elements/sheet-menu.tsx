@@ -80,11 +80,19 @@ export function SheetMenu({
                 {children}
             </DropdownMenu>
         );
-    return <SheetContext.Provider value={{ open: shown, setOpen }}>{children}</SheetContext.Provider>;
+    return (
+        <SheetContext.Provider value={{ open: shown, setOpen }}>{children}</SheetContext.Provider>
+    );
 }
 
 /** The chip that opens it: always one element, handed through as the Dropdown's. */
-export function SheetMenuTrigger({ disabled, children }: { disabled?: boolean; children: ReactElement }) {
+export function SheetMenuTrigger({
+    disabled,
+    children
+}: {
+    disabled?: boolean;
+    children: ReactElement;
+}) {
     const sheet = useContext(SheetContext);
     if (!sheet)
         return (
@@ -106,8 +114,12 @@ export function SheetMenuContent({
     align,
     className,
     onEscapeKeyDown,
+    fill = false,
     children
 }: {
+    /** The content lays itself out and scrolls its own part: on a phone it
+     *  gets the whole sheet instead of a padded, scrolling one. */
+    fill?: boolean;
     /** The sheet's heading; the menu is named by its button instead. */
     title: string;
     align?: "start" | "center" | "end";
@@ -119,7 +131,11 @@ export function SheetMenuContent({
     const words = useUiStrings();
     if (!sheet)
         return (
-            <DropdownMenuContent align={align} className={className} onEscapeKeyDown={onEscapeKeyDown}>
+            <DropdownMenuContent
+                align={align}
+                className={className}
+                onEscapeKeyDown={onEscapeKeyDown}
+            >
                 {children}
             </DropdownMenuContent>
         );
@@ -131,6 +147,7 @@ export function SheetMenuContent({
                 showClose={false}
                 onEscapeKeyDown={onEscapeKeyDown}
                 className="bottom-0 left-0 top-auto flex max-h-[85dvh] w-full max-w-full translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-b-none p-0 pb-[var(--safe-bottom)] data-[state=open]:slide-in-from-bottom-8 data-[state=closed]:slide-out-to-bottom-8"
+                style={fill ? { height: "85dvh" } : undefined}
             >
                 <div className="flex min-h-14 min-w-0 shrink-0 items-center gap-2 border-b border-border ps-4 pe-1.5">
                     <DialogTitle className="min-w-0 flex-1 truncate text-base">{title}</DialogTitle>
@@ -141,7 +158,15 @@ export function SheetMenuContent({
                         <X className="size-4" />
                     </DialogClose>
                 </div>
-                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">{children}</div>
+                <div
+                    className={
+                        fill
+                            ? "flex min-h-0 flex-1 flex-col"
+                            : "min-h-0 flex-1 overflow-y-auto overscroll-contain p-2"
+                    }
+                >
+                    {children}
+                </div>
             </DialogContent>
         </Dialog>
     );
@@ -156,12 +181,15 @@ export function SheetMenuItem({
     variant,
     role,
     "aria-checked": checked,
+    "aria-current": current,
     children
 }: {
     onSelect?: (event: Event) => void;
     /** A radio row (`menuitemradio`) says which one is picked. */
     role?: "menuitemradio";
     "aria-checked"?: boolean;
+    /** The one of a list that is picked now, where the row is a plain option. */
+    "aria-current"?: boolean;
     asChild?: boolean;
     disabled?: boolean;
     title?: string;
@@ -181,6 +209,7 @@ export function SheetMenuItem({
                 variant={variant}
                 // Radix names the row a menuitem; an absent role must not clear that.
                 {...(role ? { role, "aria-checked": checked } : {})}
+                {...(current ? { "aria-current": true } : {})}
             >
                 {children}
             </DropdownMenuItem>
@@ -201,6 +230,7 @@ export function SheetMenuItem({
             disabled={disabled}
             title={title}
             aria-pressed={role ? checked : undefined}
+            aria-current={current ? true : undefined}
             className={tone}
             onClick={choose}
         >
@@ -209,11 +239,19 @@ export function SheetMenuItem({
     );
 }
 
-export function SheetMenuLabel({ className, children }: { className?: string; children: ReactNode }) {
+export function SheetMenuLabel({
+    className,
+    children
+}: {
+    className?: string;
+    children: ReactNode;
+}) {
     const sheet = useContext(SheetContext);
     if (!sheet) return <DropdownMenuLabel className={className}>{children}</DropdownMenuLabel>;
     return (
-        <div className={cn("px-3 pb-1 pt-3 text-xs font-medium text-muted-foreground", className)}>{children}</div>
+        <div className={cn("px-3 pb-1 pt-3 text-xs font-medium text-muted-foreground", className)}>
+            {children}
+        </div>
     );
 }
 

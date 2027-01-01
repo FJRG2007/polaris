@@ -25,6 +25,8 @@ import Link from "next/link";
 import { runAction } from "@/lib/run-action";
 import { splitHunks, type Hunk } from "@/lib/polar/hunks";
 import { rewindCommand } from "@/lib/polar/code-rewind";
+import { sessionViewSubject } from "@/lib/notifications/view-subject";
+import { readSessionMessage } from "@/lib/agents/session-lifecycle-shared";
 import { CONTINUE_PROMPT } from "@/lib/polar/turn-stops";
 import { useConfirm } from "@/components/confirm-dialog";
 import { fromWire } from "@/lib/app-bundles/wire";
@@ -47,7 +49,7 @@ import {
     type CodeSource
 } from "@/lib/polar/agents/code-sources";
 import { CodeModelPicker } from "@/components/polar/code-model-picker";
-import { neighbourSession, useCodeKeys } from "@/components/polar/polar-code-keys";
+import { neighborSession, useCodeKeys } from "@/components/polar/polar-code-keys";
 import {
     runConfigCommand,
     useCodeSteps,
@@ -57,6 +59,7 @@ import {
 import { StepsOffer, StepsToggle } from "@/components/polar/code-steps-view";
 import { CodeActions } from "@/components/polar/actions/code-actions";
 import { DEFAULT_CODE_STEP_VIEW } from "@/lib/polar/code-steps";
+import { PaneActions, onSessionPick, usePolarPane } from "@/components/polar/workbench/pane";
 import { CodeAccountSwitch } from "@/components/polar/code-account-switch";
 import { CodeAgentSwitch, canSwitchAgent } from "@/components/polar/code-agent-switch";
 import { KNOWN_ENGINES } from "@/components/polar/session-engine";
@@ -74,6 +77,7 @@ import { watchSession } from "@/components/polar/session-watch";
 import { useSessionScope } from "@/components/session-scope";
 import { Shimmer } from "@/components/polar/elements/shimmer";
 import { BusyVerb } from "@/components/polar/elements/busy-verb";
+import { Reasoning } from "@/components/polar/elements/reasoning";
 import { BusyTip } from "@/components/polar/elements/busy-tip";
 import { CodeBootDetail, CodeBootLine } from "@/components/polar/polar-code-boot";
 import { ClientMessages } from "@/components/i18n/client-namespaces";
@@ -132,9 +136,13 @@ import { CodeVoiceCall, type VoiceWatch } from "@/components/polar/code-voice-ca
 import type { RealtimeLink } from "@/lib/polar/realtime-link";
 import { parseVoiceDelegation } from "@/lib/polar/voice-handoff";
 import { useCodeSlash } from "@/components/polar/polar-code-slash";
+import type { Mention } from "@/lib/polar/menu/mentions";
+import type { MenuGroupId } from "@/lib/polar/menu/rows";
+import { useDraftMentions } from "@/components/polar/menu/menu-store";
 import { useCodeSuggestion } from "@/components/polar/code-suggestion";
 import * as codeCommands from "@/lib/polar/code-commands";
 import * as goals from "@/lib/polar/goals";
+import { finishActive, type FinishMode } from "@/lib/polar/finish";
 import { goalStateKey, PolarGoalBar } from "@/components/polar/polar-goal";
 import {
     CommandForm,
@@ -195,6 +203,7 @@ import type { SessionView } from "@/lib/agents/session-service";
 import type { WorkspacePane } from "@/components/polar/polar-code-workspace";
 import type { PlusMenuView } from "@/components/polar/composer-plus-menu";
 import {
+    Bot,
     BookmarkPlus,
     History,
     Code2,
@@ -217,7 +226,7 @@ import {
 } from "lucide-react";
 import * as answerActions from "@/components/polar/polar-answer-actions";
 import type { PolarMark } from "@/lib/polar/answer-feedback";
-import { pickedContext, PICKS_MAX, type PickedElement } from "@/lib/agents/preview-picker";
+import { pickedContext, PICKS_MAX, type Picked } from "@/lib/agents/preview-picker";
 import { PickedChips } from "@/components/preview/picked-chips";
 import { promptTitle } from "@/lib/agents/session-title-text";
 import dynamic from "next/dynamic";
@@ -281,6 +290,7 @@ export interface PolarTask {
     text: string;
     choice: ModelChoice;
     code: PolarCodeTask | null;
+    mentions?: Mention[];
 }
 
 const MODE_KEY = "polar.mode";
@@ -296,6 +306,17 @@ const LIST_MS = 10_000;
 const THREAD_MS = 3000;
 /** The most a prompt may say; the start schema has the final word. */
 const PROMPT_MAX = 20_000;
+
+/** The server groups a Code composer's menus list. */
+const START_SLASH_GROUPS: readonly MenuGroupId[] = ["prompts", "servers"];
+const MENTION_GROUPS: readonly MenuGroupId[] = [
+    "files",
+    "chats",
+    "projects",
+    "agents",
+    "resources",
+    "people"
+];
 
 /** A change sent to one of the `/api/polar/code` routes; rejects when it was
  *  not answered, the way `runAction` expects. */
@@ -417,7 +438,14 @@ export interface PolarCodeHistory {
     readonly remove: (id: string) => Promise<boolean>;
     /** Renames a session at once, and puts the old name back on a refusal. */
     readonly rename: (id: string, title: string) => Promise<boolean>;
+    /** Pins, lets go or archives several at once, the same way. */
+    readonly act: (action: SessionAct, ids: readonly string[]) => Promise<boolean>;
+    /** Stops one that is running; it stays in the list. */
+    readonly stop: (id: string) => Promise<boolean>;
 }
+
+/** What the list does to several sessions in one request. */
+export type SessionAct = "pin" | "unpin" | "archive";
 
 export interface PolarCodeState {
     /** What is on screen: Chat unless Code was picked and is open to this account. */
@@ -434,13 +462,30 @@ export interface PolarCodeState {
 }
 
 /** The switch's state and the Code side's data, owned by Polar's chat. */
-export function usePolarCode({ enabled = true }: { enabled?: boolean } = {}): PolarCodeState {
-    const [picked, setPicked] = useState<PolarMode>("chat");
-    const [access, setAccess] = useState<PolarCodeAccess | null>(null);
+export function usePolarCode({
+    enabled = true,
+    always = false
+}: {
+    enabled?: boolean;
+    /** Keep the list read on the Chat side too: the workbench shows both. */
+    always?: boolean;
+} = {}): PolarCodeState {
+    // In a tab the lists are the workbench's, and what is open is the tab's.
+    const pane = usePolarPane();
+    const first = pane?.tab.target;
+    const [picked, setPicked] = useState<PolarMode>(
+        first?.kind === "session" || (first?.kind === "new" && first.mode === "code")
+            ? "code"
+            : "chat"
+    );
+    const [ownAccess, setAccess] = useState<PolarCodeAccess | null>(null);
+    const access = pane ? pane.access : ownAccess;
     const [rows, setRows] = useState<readonly PolarCodeRow[] | null>(null);
     const [next, setNext] = useState<string | null>(null);
     const [loadingMore, setLoadingMore] = useState(false);
-    const [selected, setSelected] = useState<string | null>(null);
+    const [selected, setSelected] = useState<string | null>(
+        first?.kind === "session" ? first.sessionId : null
+    );
     /** Whether a page past the first was read: a refresh then keeps them. */
     const paged = useRef(false);
     const signal = useUnmountSignal();
@@ -455,6 +500,7 @@ export function usePolarCode({ enabled = true }: { enabled?: boolean } = {}): Po
     // with the access it had, instead of drawing Chat for a frame and
     // swapping (test/polar/code-start-layout.test.tsx).
     useLayoutEffect(() => {
+        if (pane) return;
         if (readStored(MODE_KEY) === "code") setPicked("code");
         const cached = readStored(OVERVIEW_KEY, "session");
         if (!cached) return;
@@ -465,7 +511,9 @@ export function usePolarCode({ enabled = true }: { enabled?: boolean } = {}): Po
         }
     }, [took]);
 
+    const refreshShared = pane?.refreshCode;
     const refresh = useCallback(() => {
+        if (refreshShared) return refreshShared();
         readPoll<PolarCodeOverview>("/api/polar/code", {}, signal())
             .then((answer) => {
                 took(answer);
@@ -473,11 +521,12 @@ export function usePolarCode({ enabled = true }: { enabled?: boolean } = {}): Po
             })
             // Keep what was on screen: the next ask tries again.
             .catch(() => undefined);
-    }, [signal, took]);
+    }, [signal, took, refreshShared]);
 
+    const reads = enabled && !pane;
     useEffect(() => {
-        if (enabled) refresh();
-    }, [enabled, refresh]);
+        if (reads) refresh();
+    }, [reads, refresh]);
 
     const loadMore = useCallback(() => {
         if (!next || loadingMore) return;
@@ -534,33 +583,79 @@ export function usePolarCode({ enabled = true }: { enabled?: boolean } = {}): Po
         [rows, edit]
     );
 
+    const act = useCallback(
+        async (action: SessionAct, ids: readonly string[]) => {
+            const wanted = new Set(ids);
+            const before = (rows ?? []).filter((each) => wanted.has(each.id));
+            const at = action === "pin" ? new Date().toISOString() : null;
+            setRows(
+                (current) =>
+                    (action === "archive"
+                        ? current?.filter((each) => !wanted.has(each.id))
+                        : current?.map((each) =>
+                              wanted.has(each.id) ? { ...each, pinnedAt: at } : each
+                          )) ?? null
+            );
+            const answer = await sendAction<{ ok: boolean; ids?: string[] }>(
+                "/api/polar/code/edit",
+                { action, sessionIds: [...ids] },
+                signal()
+            ).catch(() => ({ ok: false, ids: undefined }));
+            // One that started again meanwhile stays, and so comes back.
+            const done = new Set(answer.ok ? (answer.ids ?? ids) : []);
+            const kept = before.filter((each) => !done.has(each.id));
+            if (kept.length > 0) setRows((current) => mergeCodeRows(current, kept));
+            if (answer.ok) refresh();
+            return kept.length === 0;
+        },
+        [rows, refresh, signal]
+    );
+
+    const stop = useCallback(
+        async (id: string) => {
+            const answer = await sendAction<{ error?: string }>(
+                "/api/polar/code/cancel",
+                { sessionId: id },
+                signal()
+            ).catch(() => ({ error: "unreachable" }));
+            refresh();
+            return !answer.error;
+        },
+        [refresh, signal]
+    );
+
     const mode: PolarMode = picked === "code" && access !== "none" ? "code" : "chat";
 
     useEffect(() => {
-        if (!enabled || mode !== "code") return;
+        if (!reads || (mode !== "code" && !always)) return;
         const timer = setInterval(() => {
             if (document.visibilityState === "visible") refresh();
         }, LIST_MS);
         return () => clearInterval(timer);
-    }, [enabled, mode, refresh]);
+    }, [reads, always, mode, refresh]);
 
     const setMode = useCallback((value: PolarMode) => {
         setPicked(value);
         writeStored(MODE_KEY, value);
     }, []);
 
+    const openBeside = pane?.open;
     const open = useCallback(
         (id: string | null) => {
+            // A new task in a tab that has a session is a tab of its own.
+            if (id === null && openBeside && selected)
+                return openBeside({ kind: "new", mode: "code" });
             setSelected(id);
             setMode("code");
         },
-        [setMode]
+        [setMode, openBeside, selected]
     );
 
-    const history = useMemo(
-        () => ({ rows, more: next !== null, loadingMore, loadMore, remove, rename }),
-        [rows, next, loadingMore, loadMore, remove, rename]
+    const own = useMemo(
+        () => ({ rows, more: next !== null, loadingMore, loadMore, remove, rename, act, stop }),
+        [rows, next, loadingMore, loadMore, remove, rename, act, stop]
     );
+    const history = pane?.history ?? own;
 
     return useMemo(
         () => ({ mode, setMode, access, history, selected, open, refresh }),
@@ -619,16 +714,43 @@ export function initialRepo(cached: Choices | null, stored: string | null): stri
     return stored === NO_REPO || cached.repos.some((repo) => repo.id === stored) ? stored : "";
 }
 
+/** A repository's id from its name, set up first when it is only on GitHub so
+ *  far. Null when this person does not reach it. */
+async function repoByName(name: string): Promise<string | null> {
+    try {
+        const page = await readPoll<{ items: { id: string; name: string }[] } | null>(REPOS_ROUTE, {
+            query: name
+        });
+        const found = page?.items.find((entry) => entry.name === name);
+        if (!found) return null;
+        const fullName = githubRepoOf(found.id);
+        const id = fullName
+            ? (await postCode<{ id?: string }>(REPOS_ROUTE, { fullName })).id
+            : found.id;
+        if (id) rememberRepoName(id, name);
+        return id ?? null;
+    } catch {
+        return null;
+    }
+}
+
 /** What a new task offers - repositories and agents - read once Code may start
  *  one, and again on a refresh (after adding repositories on GitHub). */
-function useCodeChoices(canStart: boolean) {
+function useCodeChoices(
+    canStart: boolean,
+    /** In a tab of its own, whose repository is nobody else's: the one it opens
+     *  on by name, or null for the one picked last. */
+    tab: { repo: string | null } | null = null
+) {
+    const startRepo = tab?.repo ?? null;
+    const alone = tab !== null;
     // The cache is empty on a page's first load, so this matches the server's
     // render; it is only filled on screens opened after it.
     const [choices, setChoices] = useState<Choices | null>(() => choicesCache);
     const [error, setError] = useState<string | null>(null);
     const [refreshing, setRefreshing] = useState(false);
     const [repoId, setRepoId] = useState(() =>
-        initialRepo(choicesCache, choicesCache ? readStored(REPO_KEY) : null)
+        startRepo ? "" : initialRepo(choicesCache, choicesCache ? readStored(REPO_KEY) : null)
     );
     // The pick as of now, for a refresh that lands after it changed.
     const picked = useRef(repoId);
@@ -653,8 +775,12 @@ function useCodeChoices(canStart: boolean) {
                 // up when somebody picks it, never by opening Code.
                 const fallback = loaded.repos.find((repo) => !githubRepoOf(repo.id))?.id ?? NO_REPO;
                 // The first load starts on the one picked last, checked like any pick.
-                const current = picked.current || readStored(REPO_KEY) || "";
-                if (current === "") setRepoId(fallback);
+                const current = picked.current || (startRepo ? "" : readStored(REPO_KEY)) || "";
+                if (current === "" && startRepo)
+                    void repoByName(startRepo).then((id) =>
+                        setRepoId((now) => now || id || fallback)
+                    );
+                else if (current === "") setRepoId(fallback);
                 else if (current === NO_REPO || loaded.repos.some((repo) => repo.id === current))
                     setRepoId((now) => now || current);
                 else
@@ -689,7 +815,7 @@ function useCodeChoices(canStart: boolean) {
                 }
             })
             .finally(() => setRefreshing(false));
-    }, []);
+    }, [startRepo]);
 
     useEffect(() => {
         if (canStart) load();
@@ -722,6 +848,7 @@ function useCodeChoices(canStart: boolean) {
     // A pick made in another Code - the full page, the side panel, another
     // tab - is this one's too, "No repository" like any other.
     useEffect(() => {
+        if (alone) return;
         const follow = (id: unknown) => {
             if (typeof id === "string" && id !== "") setRepoId(id);
         };
@@ -735,7 +862,7 @@ function useCodeChoices(canStart: boolean) {
             window.removeEventListener(REPO_EVENT, local);
             window.removeEventListener("storage", other);
         };
-    }, []);
+    }, [alone]);
 
     return {
         choices,
@@ -762,6 +889,9 @@ function useCodeChoices(canStart: boolean) {
 export interface PolarSharedDraft {
     readonly value: string;
     readonly set: Dispatch<SetStateAction<string>>;
+    /** The references in those words, which travel with them. */
+    readonly mentions?: readonly Mention[];
+    readonly setMentions?: (mentions: Mention[]) => void;
 }
 
 export function PolarCodeView({
@@ -798,25 +928,32 @@ export function PolarCodeView({
     const theme = useCodeTheme();
     const [keysHelp, setKeysHelp] = useState(false);
     const sessionIds = (code.history.rows ?? []).map((row) => row.id);
+    const pane = usePolarPane();
     const step = (direction: 1 | -1) => () => {
-        const next = neighbourSession(sessionIds, code.selected, direction);
+        const next = neighborSession(sessionIds, code.selected, direction);
         if (next === null) return false;
         code.open(next);
     };
-    useCodeKeys(keysRoot, fullPage, {
+    // Of several on screen, the keys are for the one being used.
+    const listening = fullPage && (pane?.focused ?? true);
+    useCodeKeys(keysRoot, listening && !pane, {
         "code.newSession": () => code.open(null),
         "code.nextSession": step(1),
         "code.previousSession": step(-1),
-        "code.toggleHistory": () => (onToggleHistory ?? onHistory)(),
-        "code.help": () => setKeysHelp(true)
+        "code.toggleHistory": () => (onToggleHistory ?? onHistory)()
     });
+    useCodeKeys(keysRoot, listening, { "code.help": () => setKeysHelp(true) });
     const frame = (children: ReactNode) => (
         <div ref={keysRoot} data-code-theme={theme} className="contents">
             {children}
             {keysHelp ? <ShortcutsDialog app="code" open onOpenChange={setKeysHelp} /> : null}
         </div>
     );
-    const picks = useCodeChoices(canStart);
+    const opensOn = pane?.tab.target;
+    const picks = useCodeChoices(
+        canStart,
+        pane ? { repo: opensOn?.kind === "new" ? (opensOn.repo ?? null) : null } : null
+    );
     // The new task's words: Chat's draft while both are a new conversation,
     // else this view's own, so a suggested prompt can fill either.
     const [ownDraft, setOwnDraft] = useState("");
@@ -1099,13 +1236,14 @@ function CodeStart({
     const router = useRouter();
     const configToast = useToast();
     const inputId = useId();
+    const pane = usePolarPane();
     // Chat's draft when there is one to share, so text typed before switching
     // between Chat and Code is still there after.
     const [ownPrompt, setOwnPrompt] = useState("");
     const prompt = draft ? draft.value : ownPrompt;
     const setPrompt = draft ? draft.set : setOwnPrompt;
     const [modelOpen, setModelOpen] = useState(false);
-    useCodeKeys(keysRoot, fullPage, {
+    useCodeKeys(keysRoot, fullPage && (pane?.focused ?? true), {
         "code.focusComposer": () => focusInput(inputId),
         "code.commands": () => {
             setPrompt("/");
@@ -1130,6 +1268,8 @@ function CodeStart({
     // Full access until the stored pick is read: the server render has no storage.
     const [mode, setMode] = useState<core.SessionPermissionMode>("full");
     useEffect(() => setMode(readPermissionMode(readStored(PERMISSION_MODE_KEY))), []);
+    // Never remembered: a task that merges by itself is chosen each time.
+    const [finish, setFinish] = useState<FinishMode | null>(null);
     const chooseMode = (next: core.SessionPermissionMode) => {
         setMode(next);
         writeStored(PERMISSION_MODE_KEY, next);
@@ -1184,37 +1324,6 @@ function CodeStart({
     const issue = issuePick?.repoId === repoId ? issuePick.issue : null;
     const [skill, setSkill] = useState<string | null>(null);
     const { commands: own, enigma } = usePolarCommands();
-    const slash = useCodeSlash({
-        value: prompt,
-        onValueChange: setPrompt,
-        skills: choices?.skills ?? [],
-        own,
-        onSkill: setSkill,
-        place: "start",
-        commands: START_COMMANDS,
-        enigma: enigma.code,
-        onCommand: (command, rest) => {
-            setPrompt("");
-            if (command === "goal") return startGoal(rest);
-            if (command === "help") return setPrompt("/");
-            if (command === "resume") return onHistory();
-            if (command === "model") return setModelOpen(true);
-            if (command === "hooks")
-                return settingsPath.openFromChat((href) => router.push(href), "hooks");
-            if (command === "config") {
-                return void runConfigCommand(rest, t as never).then((done) =>
-                    done.kind === "open"
-                        ? settingsPath.openFromChat((href) => router.push(href), "agents")
-                        : configToast.show({ title: done.text })
-                );
-            }
-            if (command === "clear") {
-                setIssue(null);
-                setSkill(null);
-                parts.uploads.clear();
-            }
-        }
-    });
     // What was just sent, shown at once as the first message of the session
     // while the machine for it comes up, rather than a composer that only
     // grays out for the minute that can take.
@@ -1309,6 +1418,54 @@ function CodeStart({
         : null;
     const fetchedName = useRepoName(repoId, choices?.repos ?? []);
     const repoName = choices?.repos.find((repo) => repo.id === repoId)?.name ?? fetchedName;
+    // Shared words carry Chat's references; a box of its own keeps its own.
+    const [keptMentions, setKeptMentions] = useDraftMentions(
+        draft ? null : "code-new",
+        prompt,
+        setPrompt
+    );
+    const slash = useCodeSlash({
+        menu: {
+            slashGroups: START_SLASH_GROUPS,
+            atGroups: MENTION_GROUPS,
+            mentions: draft?.mentions ?? keptMentions,
+            onMentions: draft?.setMentions ?? setKeptMentions,
+            scope: {
+                repository: workspace || localFolder ? "" : (repoName ?? ""),
+                branch: baseRef.trim()
+            },
+            surface: polar ? "chat" : "session"
+        },
+        value: prompt,
+        onValueChange: setPrompt,
+        skills: choices?.skills ?? [],
+        own,
+        onSkill: setSkill,
+        place: "start",
+        commands: START_COMMANDS,
+        enigma: enigma.code,
+        onCommand: (command, rest) => {
+            setPrompt("");
+            if (command === "goal") return startGoal(rest);
+            if (command === "help") return setPrompt("/");
+            if (command === "resume") return onHistory();
+            if (command === "model") return setModelOpen(true);
+            if (command === "hooks")
+                return settingsPath.openFromChat((href) => router.push(href), "hooks");
+            if (command === "config") {
+                return void runConfigCommand(rest, t as never).then((done) =>
+                    done.kind === "open"
+                        ? settingsPath.openFromChat((href) => router.push(href), "agents")
+                        : configToast.show({ title: done.text })
+                );
+            }
+            if (command === "clear") {
+                setIssue(null);
+                setSkill(null);
+                parts.uploads.clear();
+            }
+        }
+    });
     const noModel = choices !== null && providers !== null && resolved === null;
     const ready =
         canStart &&
@@ -1344,6 +1501,7 @@ function CodeStart({
             setPrompt("");
             onPolarTask({
                 text,
+                ...(slash.mentions.length > 0 ? { mentions: slash.mentions } : {}),
                 choice: model,
                 // "No repository" is a Code task too, said as one: as no task at
                 // all it read as a plain chat, and the model chose a repository.
@@ -1402,6 +1560,7 @@ function CodeStart({
                             sharedHome: false,
                             baseRef: workspace || localFolder ? "" : baseRef.trim(),
                             prompt: text,
+                            mentions: slash.mentions,
                             taskId: null,
                             unattended: null,
                             permissionMode: asksMode ? mode : null,
@@ -1413,7 +1572,8 @@ function CodeStart({
                             // Code in Polar is the harness's work: Enigma on, the
                             // rest following the repository and the instance.
                             enigma: { enabled: true },
-                            goal
+                            goal,
+                            finish: workspace || localFolder ? null : finish
                         }
                     ),
                 setError
@@ -1494,6 +1654,8 @@ function CodeStart({
                 {slash.list}
                 <PolarComposer
                     textareaProps={slash.textareaProps}
+                    marks={slash.marks}
+                    header={slash.fields}
                     kit={voiceKit}
                     notice={parts.notice}
                     onNotice={parts.setNotice}
@@ -1522,6 +1684,11 @@ function CodeStart({
                                 />
                                 <CodeStartOptions
                                     mode={asksMode ? { value: mode, onChange: chooseMode } : null}
+                                    finish={
+                                        !polar && !workspace && !localFolder
+                                            ? { value: finish, onChange: setFinish }
+                                            : null
+                                    }
                                     surface={
                                         offersChat
                                             ? { value: surface, onChange: chooseSurface }
@@ -1728,15 +1895,27 @@ function CodeThread({
     const router = useRouter();
     const workflowSettings = useWorkflowSettings();
     const inputId = useId();
+    const pane = usePolarPane();
     const [modelOpen, setModelOpen] = useState(false);
     // Undefined while the first answer is on its way; null when it is not there.
     const [thread, setThread] = useState<PolarCodeThread | null | undefined>(undefined);
     // The files, the changes and the terminal, beside the thread.
-    const [workspace, setWorkspace] = useState(false);
+    const [workspace, setSheet] = useState(false);
     // The pane the composer's "+" asked for, stamped so asking twice still moves it.
     const [workspacePane, setWorkspacePane] = useState<{ pane: WorkspacePane; at: number } | null>(
         null
     );
+    /** Shows one of the session's panes: beside the thread in the workbench,
+     *  in the sheet where the thread is alone. */
+    const openPane = (view: WorkspacePane | null) => {
+        if (pane)
+            return pane.open(
+                { kind: "view", sessionId, view: view ?? "changes" },
+                { beside: true }
+            );
+        if (view) setWorkspacePane({ pane: view, at: Date.now() });
+        setSheet(true);
+    };
     const [failed, setFailed] = useState(false);
     const [reply, setReply] = useState("");
     // The "/context" card, open until closed.
@@ -1752,7 +1931,17 @@ function CodeThread({
     const [busy, startTransition] = useTransition();
     const [confirmRewind, rewindDialog] = useConfirm();
     // Elements picked in the preview, carried ahead of the next message.
-    const [picks, setPicks] = useState<readonly PickedElement[]>([]);
+    const [picks, setPicks] = useState<readonly Picked[]>([]);
+    const takePick = useCallback(
+        (element: Picked) => {
+            setPicks((list) => [...list, element].slice(-PICKS_MAX));
+            // What comes next is saying what to do with it.
+            window.setTimeout(() => document.getElementById(inputId)?.focus(), 0);
+        },
+        [inputId]
+    );
+    // Picked in a preview that is a tab of its own.
+    useEffect(() => onSessionPick(sessionId, takePick), [sessionId, takePick]);
     // A call talks to sessions the person may steer, through one that is up.
     const parts = useCodeComposerParts(
         busy,
@@ -1772,7 +1961,21 @@ function CodeThread({
     const commands = useMemo(() => codeCommands.codeCommandsFor("thread", cli), [cli]);
     // A running session has its skill already; Code's commands and the
     // person's own apply.
+    const [mentions, setMentions] = useDraftMentions(`code:${sessionId}`, reply, setReply);
     const slash = useCodeSlash({
+        menu: {
+            // Claude Code and Polaris's own agent read commands from the
+            // checkout; the others have none to offer.
+            slashGroups:
+                cli === "claude" || cli === "polar"
+                    ? ["agentCommands", ...START_SLASH_GROUPS]
+                    : START_SLASH_GROUPS,
+            atGroups: MENTION_GROUPS,
+            mentions,
+            onMentions: setMentions,
+            scope: { sessionId },
+            surface: "session"
+        },
         value: reply,
         onValueChange: setReply,
         skills: [],
@@ -1802,16 +2005,24 @@ function CodeThread({
             .catch(() => setFailed(true));
     }, [sessionId, signal]);
 
-    useEffect(() => read(), [read]);
+    // Behind another tab nothing is read; coming back reads at once.
+    const shown = pane?.visible ?? true;
+    const readOnce = useRef(false);
+    useEffect(() => {
+        if (!shown && readOnce.current) return;
+        readOnce.current = true;
+        read();
+    }, [read, shown]);
 
     const live = thread?.session.live ?? false;
+    const following = live && shown;
     useEffect(() => {
-        if (!live) return;
+        if (!following) return;
         const timer = setInterval(() => {
             if (document.visibilityState === "visible") read();
         }, THREAD_MS);
         return () => clearInterval(timer);
-    }, [live, read]);
+    }, [following, read]);
     // Told the moment the session changes - an answer stored, a step taken -
     // rather than on the next poll, which stays underneath as the fallback.
     // The agent's answer while it is written, drawn under the thread until the
@@ -1823,8 +2034,8 @@ function CodeThread({
     );
     const scope = useSessionScope();
     useEffect(
-        () => (live ? watchSession(sessionId, scope, read, onDraft) : undefined),
-        [live, sessionId, scope, read, onDraft]
+        () => (following ? watchSession(sessionId, scope, read, onDraft) : undefined),
+        [following, sessionId, scope, read, onDraft]
     );
     useEffect(() => setDraft(null), [sessionId]);
     const answers = useMemo(
@@ -1914,7 +2125,8 @@ function CodeThread({
                               {
                                   sessionId,
                                   text: prompt,
-                                  attachments
+                                  attachments,
+                                  ...(goal ? {} : { mentions: slash.mentions })
                               }
                           ),
                 setError
@@ -2050,7 +2262,7 @@ function CodeThread({
         if (command === "help") return setReply("/");
         if (command === "new") return onNew();
         if (command === "resume") return onHistory();
-        if (command === "diff") return setWorkspace(true);
+        if (command === "diff") return openPane(pane ? "changes" : null);
         if (command === "context") return setShowContext(true);
         if (command === "export") {
             const format = rest.toLowerCase() === "jsonl" ? "jsonl" : "md";
@@ -2082,7 +2294,7 @@ function CodeThread({
 
     // Stopping is steering the session, not starting one: whoever manages it may.
     const canStop = live && (thread?.canManage ?? false);
-    useCodeKeys(keysRoot, fullPage, {
+    useCodeKeys(keysRoot, fullPage && (pane?.focused ?? true), {
         // One press, as Claude Code's "esc to interrupt"; idle, Escape is left alone.
         "code.interrupt": () => {
             // A stop already on its way is not asked for again.
@@ -2095,8 +2307,10 @@ function CodeThread({
             focusInput(inputId);
         },
         "code.toggleWorkspace": () => {
-            if (!thread?.canManage) return false;
-            setWorkspace((open) => !open);
+            // The workbench has its own panel for these.
+            if (pane || !thread?.canManage) return false;
+            if (workspace) setSheet(false);
+            else openPane(null);
         }
     });
 
@@ -2112,6 +2326,26 @@ function CodeThread({
         startTransition(() => {
             void runAction(
                 () => postCode<{ error?: string }>("/api/polar/code/mode", { sessionId, mode }),
+                setError
+            ).then((result) => {
+                if (result?.error) setError(result.error);
+                read();
+            });
+        });
+    };
+
+    // What the session does with its work once it is done, while it is on it.
+    const liveFinish = thread?.goal?.finish;
+    const changeFinish = (finish: FinishMode | null) => {
+        setError(null);
+        startTransition(() => {
+            void runAction(
+                () =>
+                    postCode<{ error?: string }>("/api/polar/code/goal", {
+                        action: "finish",
+                        sessionId,
+                        finish
+                    }),
                 setError
             ).then((result) => {
                 if (result?.error) setError(result.error);
@@ -2553,6 +2787,8 @@ function CodeThread({
             <div className="relative">
                 {slash.list}
                 <PolarComposer
+                    marks={slash.marks}
+                    header={slash.fields}
                     textareaProps={{
                         ...slash.textareaProps,
                         onKeyDown: suggestion.onKeyDown(slash.textareaProps.onKeyDown),
@@ -2587,10 +2823,7 @@ function CodeThread({
                                   id: pane,
                                   label: t(`code.pane.${pane}`),
                                   icon: <Icon />,
-                                  onSelect: () => {
-                                      setWorkspacePane({ pane, at: Date.now() });
-                                      setWorkspace(true);
-                                  }
+                                  onSelect: () => openPane(pane)
                               }))
                             : undefined
                     }
@@ -2651,6 +2884,17 @@ function CodeThread({
                                     <PermissionModePicker
                                         value={liveMode}
                                         onChange={changeMode}
+                                        finish={
+                                            thread?.view.repoFullName
+                                                ? {
+                                                      value:
+                                                          liveFinish && finishActive(liveFinish)
+                                                              ? liveFinish.mode
+                                                              : null,
+                                                      onChange: changeFinish
+                                                  }
+                                                : null
+                                        }
                                         disabled={busy}
                                     />
                                 ) : null}
@@ -2691,36 +2935,46 @@ function CodeThread({
         </div>
     );
 
+    const sessionBar = (
+        <>
+            {session && !pane ? (
+                <span className="flex shrink-0 items-center gap-1.5">
+                    <StateDot state={session.state} />
+                    {session.stateLabel}
+                </span>
+            ) : null}
+            {hasSteps ? <StepsToggle view={stepView} /> : null}
+            {thread?.canManage && !pane ? (
+                <button
+                    type="button"
+                    onClick={() => openPane(null)}
+                    aria-label={t("code.pane.open")}
+                    title={t("code.pane.open")}
+                    className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-card-hover hover:text-foreground [@media(pointer:coarse)]:size-11"
+                >
+                    <PanelRight className="size-4" />
+                </button>
+            ) : null}
+            {thread?.canManage ? <SessionTools session={thread.view} /> : null}
+            {thread?.canManage ? <SessionEnvironmentButton sessionId={sessionId} /> : null}
+            {thread?.canManage ? <SessionDetailsButton session={thread.view} /> : null}
+            {thread ? <CodeSessionMenu sessionId={sessionId} onKeysHelp={onKeysHelp} /> : null}
+        </>
+    );
+
     return (
         <>
-            <CodeSessionBar
-                fullPage={fullPage}
-                repo={session?.repo ?? ""}
-                branch={session?.branch ?? ""}
-            >
-                {session ? (
-                    <span className="flex shrink-0 items-center gap-1.5">
-                        <StateDot state={session.state} />
-                        {session.stateLabel}
-                    </span>
-                ) : null}
-                {hasSteps ? <StepsToggle view={stepView} /> : null}
-                {thread?.canManage ? (
-                    <button
-                        type="button"
-                        onClick={() => setWorkspace(true)}
-                        aria-label={t("code.pane.open")}
-                        title={t("code.pane.open")}
-                        className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-card-hover hover:text-foreground [@media(pointer:coarse)]:size-11"
-                    >
-                        <PanelRight className="size-4" />
-                    </button>
-                ) : null}
-                {thread?.canManage ? <SessionTools session={thread.view} /> : null}
-                {thread?.canManage ? <SessionEnvironmentButton sessionId={sessionId} /> : null}
-                {thread?.canManage ? <SessionDetailsButton session={thread.view} /> : null}
-                {thread ? <CodeSessionMenu sessionId={sessionId} onKeysHelp={onKeysHelp} /> : null}
-            </CodeSessionBar>
+            {pane ? (
+                <PaneActions folded={t("bench.tools")}>{sessionBar}</PaneActions>
+            ) : (
+                <CodeSessionBar
+                    fullPage={fullPage}
+                    repo={session?.repo ?? ""}
+                    branch={session?.branch ?? ""}
+                >
+                    {sessionBar}
+                </CodeSessionBar>
+            )}
             <PolarThreadFrame fullPage={fullPage} dock={dock}>
                 {thread === undefined && failed ? (
                     <div className="flex flex-col items-start gap-2">
@@ -2798,7 +3052,9 @@ function CodeThread({
                                 </MessageContent>
                             </Message>
                         ) : null}
-                        {draft ? (
+                        {draft && drafts.isThought(draft) ? (
+                            <Reasoning isStreaming text={draft.text} />
+                        ) : draft ? (
                             <Message from="assistant">
                                 <MessageContent from="assistant">
                                     <MessageResponse>{draft.text}</MessageResponse>
@@ -2882,10 +3138,10 @@ function CodeThread({
                     </>
                 )}
             </PolarThreadFrame>
-            {thread?.canManage ? (
+            {thread?.canManage && !pane ? (
                 <PolarCodeWorkspace
                     open={workspace}
-                    onOpenChange={setWorkspace}
+                    onOpenChange={setSheet}
                     session={thread.view}
                     branch={thread.session.branch}
                     live={live}
@@ -2893,10 +3149,8 @@ function CodeThread({
                     lastTool={thread.lastTool ?? null}
                     requested={workspacePane}
                     onPick={(element) => {
-                        setPicks((list) => [...list, element].slice(-PICKS_MAX));
-                        // What comes next is saying what to do with it.
-                        setWorkspace(false);
-                        window.setTimeout(() => document.getElementById(inputId)?.focus(), 0);
+                        takePick(element);
+                        setSheet(false);
                     }}
                 />
             ) : null}
@@ -3213,24 +3467,26 @@ export function CodeMessage({
             </p>
         );
     const from = entry.role === "user" ? "user" : "assistant";
+    const sent = from === "user" ? readSessionMessage(entry.text) : null;
+    // The words alone: said in a voice call or by another agent, not in their
+    // envelope.
+    const words =
+        from === "user"
+            ? (sent?.text ?? parseVoiceDelegation(entry.text) ?? entry.text)
+            : entry.text;
     return (
         <Message from={from}>
+            {sent ? <SentBy id={sent.id} title={sent.title} /> : null}
             <MessageContent from={from}>
                 {from === "user" ? (
-                    // Words said in a voice call show as said, not in their envelope.
-                    <p className="whitespace-pre-wrap">
-                        {parseVoiceDelegation(entry.text) ?? entry.text}
-                    </p>
+                    <p className="whitespace-pre-wrap">{words}</p>
                 ) : (
                     <MessageResponse>{entry.text}</MessageResponse>
                 )}
             </MessageContent>
             <MessageActions className="opacity-0 transition-opacity duration-fast focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
                 {from === "user" ? (
-                    <MessageAction
-                        label={t("actions.edit")}
-                        onClick={() => onCompose(parseVoiceDelegation(entry.text) ?? entry.text)}
-                    >
+                    <MessageAction label={t("actions.edit")} onClick={() => onCompose(words)}>
                         <Pencil />
                     </MessageAction>
                 ) : null}
@@ -3249,15 +3505,12 @@ export function CodeMessage({
                         <History />
                     </MessageAction>
                 ) : null}
-                <MessageAction
-                    label={t("actions.reply")}
-                    onClick={() => onCompose(quoteOf(entry.text))}
-                >
+                <MessageAction label={t("actions.reply")} onClick={() => onCompose(quoteOf(words))}>
                     <Reply />
                 </MessageAction>
                 <MessageAction
                     label={copied ? t("actions.copied") : t("actions.copy")}
-                    onClick={() => void copy(entry.text)}
+                    onClick={() => void copy(words)}
                 >
                     <CopyIcon copied={copied} />
                 </MessageAction>
@@ -3296,6 +3549,35 @@ export function CodeMessage({
                 ) : null}
             </MessageActions>
         </Message>
+    );
+}
+
+/** Which of the person's agents a message came from; it opens that session. */
+function SentBy({ id, title }: { id: string; title: string }) {
+    const t = useTranslations("polar");
+    const pane = usePolarPane();
+    const label = t("code.sentBy", { title });
+    const className =
+        "flex min-w-0 max-w-full items-center gap-1.5 self-end text-xs text-muted-foreground hover:text-foreground";
+    const content = (
+        <>
+            <Bot className="size-3.5 shrink-0" aria-hidden />
+            <span className="min-w-0 truncate">{label}</span>
+        </>
+    );
+    return pane ? (
+        <button
+            type="button"
+            title={label}
+            className={className}
+            onClick={() => pane.open({ kind: "session", sessionId: id }, { title })}
+        >
+            {content}
+        </button>
+    ) : (
+        <Link href={sessionViewSubject(id)} title={label} className={className}>
+            {content}
+        </Link>
     );
 }
 

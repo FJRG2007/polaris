@@ -13,29 +13,68 @@ import { MAKER_LOGO, marketLogoCandidates } from "@/lib/marketplace/logo";
 const entry = (id: string, source: string, maker: string) => ({ id, source, maker });
 
 function drawnAs(item: { id: string; source: string; maker: string }): string | undefined {
-    return marketLogoCandidates(item).find(candidate => hasIntegrationLogo(candidate));
+    return marketLogoCandidates(item).find((candidate) => hasIntegrationLogo(candidate));
 }
 
 describe("marketLogoCandidates", () => {
     it("starts from the models.dev provider inside the id", () => {
-        expect(marketLogoCandidates(entry("models.dev:moonshotai/kimi-k2", "models.dev", "Moonshot AI"))[0]).toBe("moonshotai");
-        expect(drawnAs(entry("models.dev:moonshotai/kimi-k2", "models.dev", "Moonshot AI"))).toBe("moonshotai");
+        expect(
+            marketLogoCandidates(
+                entry("models.dev:moonshotai/kimi-k2", "models.dev", "Moonshot AI")
+            )[0]
+        ).toBe("moonshotai");
+        expect(drawnAs(entry("models.dev:moonshotai/kimi-k2", "models.dev", "Moonshot AI"))).toBe(
+            "moonshotai"
+        );
     });
 
     it("maps a router's or the hub's spelling of a maker onto the registry", () => {
         expect(drawnAs(entry("openrouter:z-ai/glm-4.6", "openrouter", "Z.ai"))).toBe("zai");
-        expect(drawnAs(entry("openrouter:google/gemini-2.5-pro", "openrouter", "Google"))).toBe("google-ai");
+        expect(drawnAs(entry("openrouter:google/gemini-2.5-pro", "openrouter", "Google"))).toBe(
+            "google-ai"
+        );
         expect(drawnAs(entry("openrouter:x-ai/grok-4", "openrouter", "xAI"))).toBe("xai");
-        expect(drawnAs(entry("huggingface:meta-llama/Llama-3.3-70B", "huggingface", "meta-llama"))).toBe("llama");
-        expect(drawnAs(entry("huggingface:deepseek-ai/DeepSeek-V3", "huggingface", "deepseek-ai"))).toBe("deepseek");
+        expect(
+            drawnAs(entry("huggingface:meta-llama/Llama-3.3-70B", "huggingface", "meta-llama"))
+        ).toBe("llama");
+        expect(
+            drawnAs(entry("huggingface:deepseek-ai/DeepSeek-V3", "huggingface", "deepseek-ai"))
+        ).toBe("deepseek");
         expect(drawnAs(entry("huggingface:Qwen/Qwen3-8B", "huggingface", "Qwen"))).toBe("qwen");
-        expect(drawnAs(entry("huggingface:ibm-granite/granite-3", "huggingface", "ibm-granite"))).toBe("ibm-granite");
-        expect(drawnAs(entry("huggingface:black-forest-labs/FLUX.1-dev", "huggingface", "black-forest-labs"))).toBe("black-forest-labs");
+        expect(
+            drawnAs(entry("huggingface:ibm-granite/granite-3", "huggingface", "ibm-granite"))
+        ).toBe("ibm-granite");
+        expect(
+            drawnAs(
+                entry(
+                    "huggingface:black-forest-labs/FLUX.1-dev",
+                    "huggingface",
+                    "black-forest-labs"
+                )
+            )
+        ).toBe("black-forest-labs");
+    });
+
+    it.each([
+        ["Kilo Gateway", "kilo"],
+        ["Vercel AI Gateway", "vercel"],
+        ["DevPass (LLM Gateway)", "llmgateway"],
+        ["Venice AI", "venice"],
+        ["Alibaba Coding Plan (China)", "alibaba-coding-plan"],
+        ["Vertex (Anthropic)", "google-vertex-anthropic"],
+        ["Inference Cooperative", "inference-coop"],
+        ["CoreWeave", "wandb"]
+    ])("draws the provider listed as %s with its own mark", (name, slug) => {
+        expect(drawnAs(entry("", "", name))).toBe(slug);
     });
 
     it("reads the router's display names too", () => {
-        expect(drawnAs(entry("openrouter:aion-labs/aion-1.0", "openrouter", "AionLabs"))).toBe("aion");
-        expect(drawnAs(entry("openrouter:thinking-machines/x", "openrouter", "Thinking Machines"))).toBe("thinkingmachines");
+        expect(drawnAs(entry("openrouter:aion-labs/aion-1.0", "openrouter", "AionLabs"))).toBe(
+            "aion"
+        );
+        expect(
+            drawnAs(entry("openrouter:thinking-machines/x", "openrouter", "Thinking Machines"))
+        ).toBe("thinkingmachines");
     });
 
     it("falls back to the host for a catalog that names no maker", () => {
@@ -44,11 +83,14 @@ describe("marketLogoCandidates", () => {
     });
 
     it("leaves an unknown maker to the monogram", () => {
-        expect(drawnAs(entry("huggingface:nobody-lab/model", "huggingface", "nobody-lab"))).toBeUndefined();
+        expect(
+            drawnAs(entry("huggingface:nobody-lab/model", "huggingface", "nobody-lab"))
+        ).toBeUndefined();
     });
 
     it("points every alias at a slug the registry draws", () => {
-        for (const [maker, slug] of Object.entries(MAKER_LOGO)) expect(hasIntegrationLogo(slug), `${maker} -> ${slug}`).toBe(true);
+        for (const [maker, slug] of Object.entries(MAKER_LOGO))
+            expect(hasIntegrationLogo(slug), `${maker} -> ${slug}`).toBe(true);
     });
 });
 

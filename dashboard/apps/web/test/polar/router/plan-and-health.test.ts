@@ -14,7 +14,9 @@ vi.mock("@polaris/db", () => ({
     prisma: {
         userModelKey: { updateMany: vi.fn(async () => ({ count: 1 })) },
         polarUsage: {
-            groupBy: vi.fn(async (args: { _count?: unknown }) => (args._count ? db.today : db.month))
+            groupBy: vi.fn(async (args: { _count?: unknown }) =>
+                args._count ? db.today : db.month
+            )
         }
     }
 }));
@@ -41,7 +43,10 @@ describe("Retry-After", () => {
         expect(health.retryAfterMs(withHeaders({ "Retry-After": "12" }), now)).toBe(12_000);
         expect(health.retryAfterMs(withHeaders({ "retry-after-ms": "250" }), now)).toBe(250);
         expect(
-            health.retryAfterMs(withHeaders({ "retry-after": "Tue, 10 Nov 2026 10:00:30 GMT" }), now)
+            health.retryAfterMs(
+                withHeaders({ "retry-after": "Tue, 10 Nov 2026 10:00:30 GMT" }),
+                now
+            )
         ).toBe(30_000);
         expect(health.retryAfterMs(withHeaders({ "retry-after": "86400" }), now)).toBe(3_600_000);
         expect(health.retryAfterMs(withHeaders({ "retry-after": "soon" }), now)).toBeNull();
@@ -62,7 +67,10 @@ describe("Retry-After", () => {
         ).toBe(5_000);
         // A daily allowance hours away is still capped at an hour.
         expect(
-            health.retryAfterMs(withHeaders({ "x-ratelimit-reset": String(now + 8 * 3_600_000) }), now)
+            health.retryAfterMs(
+                withHeaders({ "x-ratelimit-reset": String(now + 8 * 3_600_000) }),
+                now
+            )
         ).toBe(3_600_000);
         // Retry-After wins; a reset in the past or unreadable says nothing.
         expect(
@@ -71,8 +79,48 @@ describe("Retry-After", () => {
                 now
             )
         ).toBe(3_000);
-        expect(health.retryAfterMs(withHeaders({ "x-ratelimit-reset": String(now - 1) }), now)).toBeNull();
-        expect(health.retryAfterMs(withHeaders({ "x-ratelimit-reset": "1s" }), now)).toBeNull();
+        expect(
+            health.retryAfterMs(withHeaders({ "x-ratelimit-reset": String(now - 1) }), now)
+        ).toBeNull();
+        expect(health.retryAfterMs(withHeaders({ "x-ratelimit-reset": "30" }), now)).toBeNull();
+    });
+
+    it("waits for the allowance that ran out, written as a duration or a date", () => {
+        const now = Date.parse("2026-11-10T10:00:00Z");
+        const wait = (headers: Record<string, string>) =>
+            health.retryAfterMs(withHeaders(headers), now);
+        expect(wait({ "x-ratelimit-reset": "2m59.56s" })).toBe(179_560);
+        const openai = {
+            "x-ratelimit-reset-requests": "120ms",
+            "x-ratelimit-reset-tokens": "6m0s"
+        };
+        expect(
+            wait({
+                ...openai,
+                "x-ratelimit-remaining-requests": "59",
+                "x-ratelimit-remaining-tokens": "0"
+            })
+        ).toBe(360_000);
+        expect(
+            wait({
+                ...openai,
+                "x-ratelimit-remaining-requests": "0",
+                "x-ratelimit-remaining-tokens": "900"
+            })
+        ).toBe(120);
+        expect(
+            wait({
+                ...openai,
+                "x-ratelimit-remaining-requests": "59",
+                "x-ratelimit-remaining-tokens": "900"
+            })
+        ).toBeNull();
+        expect(
+            wait({
+                "anthropic-ratelimit-output-tokens-remaining": "0",
+                "anthropic-ratelimit-output-tokens-reset": "2026-11-10T10:00:45Z"
+            })
+        ).toBe(45_000);
     });
 
     it("lets a provider's own wait decide a rate limit, never a refused key", () => {
@@ -98,7 +146,12 @@ describe("what a refusal cools, and for whom", () => {
     it("cools a busy model for every key, an outage for the whole provider", async () => {
         await health.noteRefusal(subject, "busy", new Error("x"), now);
         expect(health.coolingOf({ ...subject, keyId: "k2" }, false, now + 1)?.scope).toBe("model");
-        await health.noteRefusal({ provider: "groq", model: "x", keyId: "k3" }, "down", new Error("x"), now);
+        await health.noteRefusal(
+            { provider: "groq", model: "x", keyId: "k3" },
+            "down",
+            new Error("x"),
+            now
+        );
         expect(
             health.coolingOf({ provider: "groq", model: "y", keyId: "k9" }, false, now + 1)?.scope
         ).toBe("provider");
@@ -106,18 +159,34 @@ describe("what a refusal cools, and for whom", () => {
 
     it("still offers a key with no credit for a free model", async () => {
         await health.noteRefusal(subject, "credit", new Error("x"), now);
-        expect(health.coolingOf({ ...subject, model: "paid" }, false, now + 1)?.kind).toBe("credit");
+        expect(health.coolingOf({ ...subject, model: "paid" }, false, now + 1)?.kind).toBe(
+            "credit"
+        );
         expect(health.coolingOf({ ...subject, model: "free" }, true, now + 1)).toBeNull();
     });
 
     it("keeps a key out for free models too once a free model said it cannot pay", async () => {
         // OpenRouter: a negative balance answers 402 even for :free models
         // (https://openrouter.ai/docs/api-reference/limits).
-        await health.noteRefusal({ ...subject, model: "free-a" }, "credit", new Error("x"), now, true);
-        expect(health.coolingOf({ ...subject, model: "free-b" }, true, now + 1)?.kind).toBe("credit");
-        expect(health.coolingOf({ ...subject, model: "paid" }, false, now + 1)?.kind).toBe("credit");
+        await health.noteRefusal(
+            { ...subject, model: "free-a" },
+            "credit",
+            new Error("x"),
+            now,
+            true
+        );
+        expect(health.coolingOf({ ...subject, model: "free-b" }, true, now + 1)?.kind).toBe(
+            "credit"
+        );
+        expect(health.coolingOf({ ...subject, model: "paid" }, false, now + 1)?.kind).toBe(
+            "credit"
+        );
         expect(
-            health.coolingOf({ ...subject, model: "free-b" }, true, now + health.COOLING_MS.credit + 1)
+            health.coolingOf(
+                { ...subject, model: "free-b" },
+                true,
+                now + health.COOLING_MS.credit + 1
+            )
         ).toBeNull();
     });
 
@@ -174,11 +243,15 @@ describe("a key's own allowance", () => {
 
     it("says which of the day and month limits a key has spent", () => {
         const set = { ...NO_KEY_LIMITS, requestsPerDay: 10, tokensPerMonth: 1_000 };
-        expect(limits.allowanceState(set, { requestsToday: 9, tokensToday: 0, tokensThisMonth: 0 })).toBe("ready");
-        expect(limits.allowanceState(set, { requestsToday: 10, tokensToday: 0, tokensThisMonth: 0 })).toBe("limit_day");
-        expect(limits.allowanceState(set, { requestsToday: 0, tokensToday: 0, tokensThisMonth: 1_000 })).toBe(
-            "limit_month"
-        );
+        expect(
+            limits.allowanceState(set, { requestsToday: 9, tokensToday: 0, tokensThisMonth: 0 })
+        ).toBe("ready");
+        expect(
+            limits.allowanceState(set, { requestsToday: 10, tokensToday: 0, tokensThisMonth: 0 })
+        ).toBe("limit_day");
+        expect(
+            limits.allowanceState(set, { requestsToday: 0, tokensToday: 0, tokensThisMonth: 1_000 })
+        ).toBe("limit_month");
     });
 
     it("reads a stored allowance whole, and anything unreadable as no limit", () => {
@@ -199,12 +272,19 @@ describe("the routing a person saves", () => {
     const KEY = "0190a6f2-0000-7000-8000-000000000001";
 
     it("refuses the same model on the same key twice, allows it on another key", () => {
-        expect(routing.polarRoutingSchema.safeParse({ fallbacks: [target("a"), target("a")] }).success).toBe(false);
-        expect(routing.polarRoutingSchema.safeParse({ fallbacks: [target("a"), target("a", KEY)] }).success).toBe(true);
+        expect(
+            routing.polarRoutingSchema.safeParse({ fallbacks: [target("a"), target("a")] }).success
+        ).toBe(false);
+        expect(
+            routing.polarRoutingSchema.safeParse({ fallbacks: [target("a"), target("a", KEY)] })
+                .success
+        ).toBe(true);
     });
 
     it("caps the list", () => {
-        const many = Array.from({ length: routing.FALLBACKS_MOST + 1 }, (_, index) => target(`m${index}`));
+        const many = Array.from({ length: routing.FALLBACKS_MOST + 1 }, (_, index) =>
+            target(`m${index}`)
+        );
         expect(routing.polarRoutingSchema.safeParse({ fallbacks: many }).success).toBe(false);
     });
 
@@ -265,11 +345,17 @@ describe("the plan a call walks", () => {
             [entry("a", [key("k1"), key("k2")]), entry("b", [key("k1")]), entry("a", [key("k1")])],
             async () => true
         );
-        expect(steps.map((step) => `${step.modelId}@${step.keyId}`)).toEqual(["a@k1", "a@k2", "b@k1"]);
+        expect(steps.map((step) => `${step.modelId}@${step.keyId}`)).toEqual([
+            "a@k1",
+            "a@k2",
+            "b@k1"
+        ]);
     });
 
     it("leaves out a key that spent its day, and the deployment's key when its ceiling is reached", async () => {
-        db.today = [{ keyId: "k1", _count: { _all: 5 }, _sum: { inputTokens: 0, outputTokens: 0 } }];
+        db.today = [
+            { keyId: "k1", _count: { _all: 5 }, _sum: { inputTokens: 0, outputTokens: 0 } }
+        ];
         const spentKey = key("k1", "own", { limits: { ...NO_KEY_LIMITS, requestsPerDay: 5 } });
         const steps = await planSteps(
             [entry("a", [spentKey, key("k2")]), entry("b", [key("k9", "instance")])],
@@ -279,7 +365,9 @@ describe("the plan a call walks", () => {
     });
 
     it("keeps a spent first key as a step that refuses, when it is all there is", async () => {
-        db.today = [{ keyId: "k1", _count: { _all: 5 }, _sum: { inputTokens: 0, outputTokens: 0 } }];
+        db.today = [
+            { keyId: "k1", _count: { _all: 5 }, _sum: { inputTokens: 0, outputTokens: 0 } }
+        ];
         const spentKey = key("k1", "own", { limits: { ...NO_KEY_LIMITS, requestsPerDay: 5 } });
         const steps = await planSteps([entry("a", [spentKey])], async () => true);
         expect(steps).toHaveLength(1);

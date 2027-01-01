@@ -372,7 +372,25 @@ async function liftRulesRequirement(where: Prisma.AgentRepoWhereInput): Promise<
     if (others > 0) return;
     const { requireRulesCheck } = await import("@/lib/rules/enforce");
     const state = await requireRulesCheck(row.repoFullName, false);
-    if ("error" in state) console.error("[agent-repo] could not lift the rules requirement:", state.error);
+    if ("error" in state)
+        console.error("[agent-repo] could not lift the rules requirement:", state.error);
+}
+
+/** Close what is still running before its rows go, so no commit is left with a
+ *  check that says a review is in progress. */
+async function endOpenRuns(repo: Prisma.AgentRepoWhereInput): Promise<void> {
+    const open = await prisma.agentRun.findMany({
+        where: { repo, state: { in: ["queued", "running"] } },
+        select: { id: true },
+        take: 50
+    });
+    if (open.length === 0) return;
+    const { finishAgentRun } = await import("@/lib/agents/agent-run-service");
+    const { reportRunCheck } = await import("@/lib/agents/run-check");
+    for (const run of open) {
+        await finishAgentRun(run.id, { state: "cancelled", error: "The run was canceled." });
+        await reportRunCheck(run.id);
+    }
 }
 
 /** Forget the repository entirely, with its automations and runs. */
@@ -396,6 +414,7 @@ export async function removeAgentRepo(
         );
     }
     await liftRulesRequirement({ id: repoId, ownerId, ...scope });
+    await endOpenRuns({ id: repoId, ownerId, ...scope });
     const { count } = await prisma.agentRepo.deleteMany({
         where: { id: repoId, ownerId, ...scope }
     });

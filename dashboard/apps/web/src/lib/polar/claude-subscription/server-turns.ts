@@ -28,7 +28,13 @@ import { randomUUID } from "node:crypto";
 import { mkdir, rm } from "node:fs/promises";
 import { TURN_IDLE_MS } from "@/lib/polar/claude-subscription/turns";
 import type { PreparedSdk } from "@/lib/polar/claude-subscription/server-runtime";
-import { chatPrompt, claudeChatOptions, claudeFailureCode, mapClaudeMessage, type ChatEvent } from "@/lib/polar/claude-subscription/claude-agent";
+import {
+    chatPrompt,
+    claudeChatOptions,
+    claudeFailureCode,
+    mapClaudeMessage,
+    type ChatEvent
+} from "@/lib/polar/claude-subscription/claude-agent";
 
 /** The variable Claude Code reads a subscription token from
  *  (`claude setup-token`), the one a Code session is handed. */
@@ -48,10 +54,15 @@ async function defaultDeps(): Promise<ServerTurnDeps> {
         import("@/lib/polar/claude-subscription/server-runtime"),
         import("@/lib/agents/model-keys")
     ]);
-    return { prepare: prepareServerSdk, token: (userId, account) => signinSecretFor(userId, SUBSCRIPTION_ENV, account) };
+    return {
+        prepare: prepareServerSdk,
+        token: (userId, account) => signinSecretFor(userId, SUBSCRIPTION_ENV, account)
+    };
 }
 
-type PermissionResult = { behavior: "allow"; updatedInput: Record<string, unknown> } | { behavior: "deny"; message: string };
+type PermissionResult =
+    | { behavior: "allow"; updatedInput: Record<string, unknown> }
+    | { behavior: "deny"; message: string };
 
 interface ServerTurn {
     readonly userId: string;
@@ -90,7 +101,11 @@ export interface ServerTurnInput {
  *  system's tools, the token, and the telemetry switches every Polaris
  *  machine sets. Nothing of the server's own. Null when the token holds a
  *  character no environment value may. Pure. */
-export function turnEnv(token: string, home: string, path = process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin"): Record<string, string> | null {
+export function turnEnv(
+    token: string,
+    home: string,
+    path = process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin"
+): Record<string, string> | null {
     const trimmed = token.trim();
     if (!trimmed || core.hasControlCharacter(trimmed)) return null;
     return {
@@ -121,8 +136,30 @@ function park(turnId: string, turn: ServerTurn): void {
     turn.parked.unref?.();
 }
 
+/** Keep a turn's rate limit for the usage screens. Never fails the turn. */
+async function notePlanLimit(
+    userId: string,
+    account: string | undefined,
+    info: unknown
+): Promise<void> {
+    try {
+        const { noteClaudeRateEvent } = await import("@/lib/polar/plan-usage/service");
+        await noteClaudeRateEvent(userId, account, info);
+    } catch (error) {
+        console.warn(
+            "[plan-usage] could not keep a turn's limit:",
+            error instanceof Error ? error.message : "unknown"
+        );
+    }
+}
+
 /** Drive the SDK for one turn, pushing every event onto the turn's queue. */
-async function drive(turnId: string, turn: ServerTurn, input: ServerTurnInput, deps: ServerTurnDeps): Promise<void> {
+async function drive(
+    turnId: string,
+    turn: ServerTurn,
+    input: ServerTurnInput,
+    deps: ServerTurnDeps
+): Promise<void> {
     const emit = (event: ChatEvent) => {
         if (turn.done) return;
         if (event.kind === "finish" || event.kind === "error") turn.done = true;
@@ -151,26 +188,62 @@ async function drive(turnId: string, turn: ServerTurn, input: ServerTurnInput, d
                 env
             }),
             abortController: turn.abort,
-            canUseTool: (name: string, toolInput: Record<string, unknown>, context?: { toolUseID?: string }): Promise<PermissionResult> =>
+            canUseTool: (
+                name: string,
+                toolInput: Record<string, unknown>,
+                context?: { toolUseID?: string }
+            ): Promise<PermissionResult> =>
                 new Promise((resolve) => {
-                    if (turn.cancelled) return resolve({ behavior: "deny", message: "The turn was canceled." });
+                    if (turn.cancelled)
+                        return resolve({ behavior: "deny", message: "The turn was canceled." });
                     const approvalId = randomUUID();
                     turn.approvals.set(approvalId, (allow) =>
-                        resolve(allow ? { behavior: "allow", updatedInput: toolInput } : { behavior: "deny", message: "The person declined this tool call." })
+                        resolve(
+                            allow
+                                ? { behavior: "allow", updatedInput: toolInput }
+                                : {
+                                      behavior: "deny",
+                                      message: "The person declined this tool call."
+                                  }
+                        )
                     );
-                    emit({ kind: "approval", approvalId, callId: (context?.toolUseID ?? approvalId).slice(0, 200), name: name.slice(0, 200), input: toolInput });
+                    emit({
+                        kind: "approval",
+                        approvalId,
+                        callId: (context?.toolUseID ?? approvalId).slice(0, 200),
+                        name: name.slice(0, 200),
+                        input: toolInput
+                    });
                 })
         };
         const state = { streamed: false };
-        for await (const message of ready.sdk.query({ prompt: chatPrompt(input.messages), options })) {
-            for (const event of mapClaudeMessage(message as Parameters<typeof mapClaudeMessage>[0], state)) emit(bounded(event));
+        for await (const message of ready.sdk.query({
+            prompt: chatPrompt(input.messages),
+            options
+        })) {
+            const limit = message as { type?: unknown; rate_limit_info?: unknown };
+            // What is left of the plan, as Claude Code saw it on this turn.
+            if (limit.type === "rate_limit_event")
+                void notePlanLimit(input.userId, input.account, limit.rate_limit_info);
+            for (const event of mapClaudeMessage(
+                message as Parameters<typeof mapClaudeMessage>[0],
+                state
+            ))
+                emit(bounded(event));
         }
-        emit(turn.cancelled ? { kind: "finish", reason: "cancelled" } : { kind: "finish", reason: "stop" });
+        emit(
+            turn.cancelled
+                ? { kind: "finish", reason: "cancelled" }
+                : { kind: "finish", reason: "stop" }
+        );
     } catch (error) {
         if (turn.cancelled) emit({ kind: "finish", reason: "cancelled" });
         else {
             // Claude Code's own words name paths and internals: logged, never shown.
-            console.error(`[polar] server subscription turn ${turnId} failed:`, error instanceof Error ? error.message : "unknown");
+            console.error(
+                `[polar] server subscription turn ${turnId} failed:`,
+                error instanceof Error ? error.message : "unknown"
+            );
             emit({ kind: "error", code: claudeFailureCode(error) });
         }
     } finally {
@@ -182,7 +255,8 @@ async function drive(turnId: string, turn: ServerTurn, input: ServerTurnInput, d
 const TEXT_MAX = 64_000;
 
 function bounded(event: ChatEvent): ChatEvent {
-    if ((event.kind === "text" || event.kind === "reasoning") && event.text.length > TEXT_MAX) return { ...event, text: event.text.slice(0, TEXT_MAX) };
+    if ((event.kind === "text" || event.kind === "reasoning") && event.text.length > TEXT_MAX)
+        return { ...event, text: event.text.slice(0, TEXT_MAX) };
     return event;
 }
 
@@ -192,7 +266,10 @@ function bounded(event: ChatEvent): ChatEvent {
  * `approval`, which parks the turn for its answer. A turn that says nothing
  * for `TURN_IDLE_MS` ends in `error: failed`; an aborted one is canceled.
  */
-export async function* runServerSubscriptionTurn(input: ServerTurnInput, deps?: ServerTurnDeps): AsyncGenerator<core.RunnerChatEvent> {
+export async function* runServerSubscriptionTurn(
+    input: ServerTurnInput,
+    deps?: ServerTurnDeps
+): AsyncGenerator<core.RunnerChatEvent> {
     let turn: ServerTurn;
     if (input.resume) {
         const held = serverTurns.get(input.turnId);
@@ -209,7 +286,16 @@ export async function* runServerSubscriptionTurn(input: ServerTurnInput, deps?: 
             resolve?.(answer.allow);
         }
     } else {
-        turn = { userId: input.userId, abort: new AbortController(), approvals: new Map(), queue: [], wake: null, parked: null, cancelled: false, done: false };
+        turn = {
+            userId: input.userId,
+            abort: new AbortController(),
+            approvals: new Map(),
+            queue: [],
+            wake: null,
+            parked: null,
+            cancelled: false,
+            done: false
+        };
         serverTurns.set(input.turnId, turn);
         void drive(input.turnId, turn, input, deps ?? (await defaultDeps()));
     }
@@ -241,7 +327,8 @@ export async function* runServerSubscriptionTurn(input: ServerTurnInput, deps?: 
                 park(input.turnId, turn);
             }
             yield event;
-            if (event.kind === "finish" || event.kind === "error" || event.kind === "approval") return;
+            if (event.kind === "finish" || event.kind === "error" || event.kind === "approval")
+                return;
         }
     } finally {
         input.signal?.removeEventListener("abort", onAbort);

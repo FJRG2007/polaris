@@ -133,11 +133,11 @@ async function statusText(run: StatusRun): Promise<string> {
     const asked = !action && run.trigger === "mention";
     if (run.state === "succeeded") {
         if (task) return `${task}: done.`;
-        const review =
-            action === "review" ||
-            run.trigger.startsWith("pr.") ||
-            parseReport(run.report).review !== undefined;
-        return review ? "Review posted." : "Run finished.";
+        if (parseReport(run.report).review !== undefined) return "Review posted.";
+        // A run can end well having decided there was nothing to say.
+        return action === "review" || run.trigger.startsWith("pr.")
+            ? "Review finished. No new review was posted."
+            : "Run finished.";
     }
     if (run.state === "failed" && run.error?.startsWith(PLAN_LIMIT_MESSAGE)) {
         const reset = Date.parse(/resets at (\S+?)\.?$/.exec(run.error)?.[1] ?? "");
@@ -148,9 +148,7 @@ async function statusText(run: StatusRun): Promise<string> {
     }
     if (run.state === "failed" || run.state === "cancelled") {
         const ended = run.state === "failed" ? "failed" : "was cancelled";
-        const what = task
-            ? `${task} ${ended}.`
-            : `The ${asked ? "request" : "review"} ${ended}.`;
+        const what = task ? `${task} ${ended}.` : `The ${asked ? "request" : "review"} ${ended}.`;
         const why =
             publicRunReason(run.error, run.failureKind) ??
             (run.state === "failed" ? "The details are on the run in Polaris." : null);
@@ -271,7 +269,9 @@ async function write(fullName: string, number: number): Promise<void> {
         text: ["**Polaris review**", ...sections.filter(Boolean)].join("\n\n"),
         // A run that ended well where nothing was said, and left nothing to
         // show, speaks for itself.
-        create: shown?.state !== "succeeded" || review !== undefined
+        // A review that ended and said nothing says so.
+        create:
+            shown?.state !== "succeeded" || review !== undefined || shown.trigger.startsWith("pr.")
     });
 }
 
@@ -317,6 +317,9 @@ export async function reportRunRefused(
         if (refused.size > MAX_REFUSED) refused.delete(refused.keys().next().value!);
         await queueWrite(fullName, number);
     } catch (error) {
-        console.error(`[agent-runs] ${fullName}#${number}: could not write its status comment:`, error);
+        console.error(
+            `[agent-runs] ${fullName}#${number}: could not write its status comment:`,
+            error
+        );
     }
 }

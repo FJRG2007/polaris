@@ -183,9 +183,9 @@ describe("Code's composer is Chat's", () => {
             "Microphone and model",
             "Write something to improve it",
             PICKED,
-            // One menu holds the permission mode, the conversation, the engine
+            // One menu holds the permission mode, the end, the conversation, the engine
             // and where the session runs; the chip names the mode.
-            "Session options: Permissions: Full access, Conversation: Terminal, Engine: Your setting, Runs on: Polaris",
+            "Session options: Permissions: Full access, When it's done: Wait for me, Conversation: Terminal, Engine: Your setting, Runs on: Polaris",
             "Start the task first, then talk to it"
         ]);
         const form = box.closest("form") as HTMLFormElement;
@@ -301,7 +301,9 @@ describe("the repository menu past its first page", () => {
 
 describe("the branch, in the chip's submenu", () => {
     async function openBranches() {
-        press(await screen.findByRole("button", { name: /^Where the agent works: acme\/web - main$/ }));
+        press(
+            await screen.findByRole("button", { name: /^Where the agent works: acme\/web - main$/ })
+        );
         fireEvent.click(await screen.findByRole("menuitem", { name: "Branch: main" }));
         return screen.findByPlaceholderText("Search branches");
     }
@@ -329,21 +331,26 @@ describe("the branch, in the chip's submenu", () => {
         const search = await openBranches();
         const menu = search.closest("[role=menu]") as HTMLElement;
         fireEvent.change(search, { target: { value: "rel" } });
-        expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
-            "release/2.0",
-            'Use "rel"'
-        ]);
+        expect(
+            within(menu)
+                .getAllByRole("menuitem")
+                .map((item) => item.textContent)
+        ).toEqual(["release/2.0", 'Use "rel"']);
         fireEvent.change(search, { target: { value: "feat/new" } });
         fireEvent.click(within(menu).getByRole("menuitem", { name: 'Use "feat/new"' }));
         expect(
-            await screen.findByRole("button", { name: "Where the agent works: acme/web - feat/new" })
+            await screen.findByRole("button", {
+                name: "Where the agent works: acme/web - feat/new"
+            })
         ).toBeTruthy();
     });
 
     it("is not offered without a repository", async () => {
         render(<PolarChat />, { wrapper: MessagesWrapper });
         await openCode();
-        press(await screen.findByRole("button", { name: /^Where the agent works: acme\/web - main$/ }));
+        press(
+            await screen.findByRole("button", { name: /^Where the agent works: acme\/web - main$/ })
+        );
         fireEvent.click(await screen.findByRole("menuitem", { name: /No repository/ }));
         const chip = await screen.findByRole("button", {
             name: "Where the agent works: No repository"

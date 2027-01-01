@@ -43,6 +43,7 @@ export default defineConfig({
             "./test/setup/vanish-actions.ts",
             "./test/setup/server-options-actions.ts",
             "./test/setup/polar-agent-actions.ts",
+            "./test/setup/polar-rules.ts",
             "./test/setup/computer-actions.ts"
         ],
         testTimeout: 30_000,

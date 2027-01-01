@@ -96,6 +96,16 @@ describe("provider and agent logos", () => {
         expect(isMonogram(markup)).toBe(MONOGRAM_AGENTS.includes(id));
     });
 
+    it.each([
+        "claude-subscription",
+        "claude-subscription.0190c6a0",
+        "chatgpt-plan",
+        "opencode-free"
+    ])("draws %s with its vendor's mark", (slug) => {
+        const markup = renderToStaticMarkup(createElement(IntegrationLogo, { slug, name: "Mine" }));
+        expect(isMonogram(markup)).toBe(false);
+    });
+
     it("lists only slugs that exist", () => {
         const seeds = new Set(MODEL_PROVIDER_SEEDS.map((seed) => seed.slug));
         const agents = new Set(AGENT_CLIS.map((cli) => cli.id));

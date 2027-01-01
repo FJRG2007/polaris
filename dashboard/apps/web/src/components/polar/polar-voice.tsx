@@ -19,7 +19,10 @@ import { isWebTool, webStepOf } from "@/lib/polar/web-sources";
 import { micConstraints } from "@/app/(app)/chat/mic-cleanup";
 import { voiceSettings } from "@/app/(app)/chat/voice-settings";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
-import { VoiceOrb, type OrbState } from "@/components/polar/voice-orb";
+import type { OrbState } from "@/components/polar/voice-orb";
+import type { CallVision } from "@/lib/polar/call-vision";
+import { VoiceStage } from "@/components/polar/voice-stage";
+import { VoiceSettingsButton, type VoicePrefs } from "@/components/polar/voice-settings";
 import { browserCanSpeak, speakInBrowser } from "@/lib/polar/browser-voice";
 import type { ToolState } from "@/components/polar/elements/tool";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
@@ -30,8 +33,7 @@ import {
     ChevronDown,
     Loader2,
     Mic,
-    MicOff,
-    PhoneOff,
+    SlidersHorizontal,
     Square,
     X
 } from "lucide-react";
@@ -204,11 +206,14 @@ export function DictationButton({
  * so until then the list offers to ask.
  */
 export function DictationMenu({
+    standalone,
     disabled,
     transcribers,
     transcriber,
     onTranscriber
 }: {
+    /** A control of its own, as in a call's bar, not the mic button's caret. */
+    standalone?: boolean;
     disabled?: boolean;
     transcribers: readonly TranscriptionOption[];
     transcriber: string | null;
@@ -248,14 +253,14 @@ export function DictationMenu({
             <DropdownMenuTrigger asChild>
                 <Button
                     type="button"
-                    variant="ghost"
+                    variant={standalone ? "secondary" : "ghost"}
                     size="icon-sm"
                     disabled={disabled}
                     aria-label={t("voice.menu.open")}
                     title={t("voice.menu.open")}
-                    className="w-5 rounded-s-none"
+                    className={standalone ? "size-10 shrink-0 rounded-full" : "w-5 rounded-s-none"}
                 >
-                    <ChevronDown className="size-3" />
+                    {standalone ? <SlidersHorizontal /> : <ChevronDown className="size-3" />}
                 </Button>
             </DropdownMenuTrigger>
             {/* Upward: the composer sits at the bottom of the panel. */}
@@ -460,7 +465,9 @@ type ApprovalPart = {
     approval?: { id: string; approved?: boolean; reason?: string };
 };
 
-function waitingParts(message: UIMessage | undefined): Array<{ part: ApprovalPart; name: string }> {
+export function waitingParts(
+    message: UIMessage | undefined
+): Array<{ part: ApprovalPart; name: string }> {
     if (!message || message.role !== "assistant") return [];
     const found: Array<{ part: ApprovalPart; name: string }> = [];
     for (const raw of message.parts) {
@@ -473,6 +480,50 @@ function waitingParts(message: UIMessage | undefined): Array<{ part: ApprovalPar
         });
     }
     return found;
+}
+
+/** The approval cards of a reply waiting on the person, answered in the call. */
+export function CallApprovals({
+    waiting,
+    tools,
+    onDecide
+}: {
+    waiting: ReadonlyArray<{ part: ApprovalPart; name: string }>;
+    tools: Record<string, { title: string; destructive: boolean }>;
+    onDecide: (id: string, approved: boolean) => void;
+}) {
+    const t = useTranslations("polar");
+    const webAction = (name: string, input: unknown) => {
+        const step = webStepOf(name, input);
+        return step?.kind === "read" ? t("web.reading", { site: step.detail }) : null;
+    };
+    return waiting.map(({ part, name }) => (
+        <Confirmation
+            key={part.approval!.id}
+            state={part.state}
+            approval={part.approval}
+            action={tools[name]?.title ?? webAction(name, part.input) ?? name}
+            affects={affectedBy(part.input)}
+            destructive={tools[name]?.destructive ?? !isWebTool(name)}
+            input={part.input}
+            className="w-full min-w-0 text-start"
+            onApprove={() => onDecide(part.approval!.id, true)}
+            onReject={() => onDecide(part.approval!.id, false)}
+        />
+    ));
+}
+
+/** What the full call screen of a chat needs, beyond the call itself. A Code
+ *  session's call has none and stays above its composer. */
+export interface CallScreen {
+    host: HTMLElement | null;
+    minimized: boolean;
+    onMinimize: (minimized: boolean) => void;
+    prefs: VoicePrefs;
+    vision: CallVision;
+    /** Why the model answering this chat cannot see, or null when it can. */
+    sightRefusal: string | null;
+    onSnapshot: () => void;
 }
 
 export interface VoiceCallProps {
@@ -505,6 +556,7 @@ export interface VoiceCallProps {
      *  the way to live voice - switching back when it is on offer, else
      *  where a provider that has it is connected. */
     mode?: { live: boolean; onLive: () => void };
+    screen?: CallScreen;
 }
 
 /** One sentence ready to be said: audio from a key here, or text for the
@@ -529,8 +581,8 @@ export function VoiceCall(props: VoiceCallProps) {
     live.current = state;
     const latest = useRef(props);
     latest.current = props;
-    const lang = useRef(locale);
-    lang.current = locale;
+    const lang = useRef<string>(locale);
+    lang.current = props.screen?.prefs.settings.language || locale;
 
     /** Where this call's replies start in the thread, set at each send. */
     const baseline = useRef<number | null>(null);
@@ -620,6 +672,7 @@ export function VoiceCall(props: VoiceCallProps) {
     const playAudio = useCallback((blob: Blob) => {
         const url = URL.createObjectURL(blob);
         const player = new Audio(url);
+        player.playbackRate = latest.current.screen?.prefs.settings.speed ?? 1;
         audio.current = player;
         voicing.current = "server";
         let source: MediaElementAudioSourceNode | null = null;
@@ -673,9 +726,14 @@ export function VoiceCall(props: VoiceCallProps) {
             } else {
                 if (!item.cause) setBrowserVoice(true);
                 voicing.current = "browser";
-                const speech = speakInBrowser(item.browser, lang.current, () => {
-                    wordAt.current = performance.now();
-                });
+                const speech = speakInBrowser(
+                    item.browser,
+                    lang.current,
+                    () => {
+                        wordAt.current = performance.now();
+                    },
+                    latest.current.screen?.prefs.settings.speed ?? 1
+                );
                 await new Promise<void>((resolve) => {
                     played.current = () => {
                         speech.cancel();
@@ -894,7 +952,11 @@ export function VoiceCall(props: VoiceCallProps) {
                 ticker = setInterval(() => {
                     const now = Date.now();
                     const current = live.current;
-                    if (!micOpen(current)) {
+                    // Push to talk: nothing is heard until the button is down,
+                    // and letting go ends the turn as a pause would.
+                    const push = !free.current;
+                    const released = push && !holding.current;
+                    if (!micOpen(current) || (released && current.phase !== "hearing")) {
                         gate = false;
                         voicedMs = 0;
                         micLevel.current = 0;
@@ -910,7 +972,7 @@ export function VoiceCall(props: VoiceCallProps) {
                         }
                     }
                     const threshold = current.phase === "speaking" ? speakingAt : quietAt;
-                    gate = speaking(level, threshold, gate);
+                    gate = push ? !released : speaking(level, threshold, gate);
                     if (gate) {
                         lastVoice = now;
                         voicedMs += TICK_MS;
@@ -922,7 +984,10 @@ export function VoiceCall(props: VoiceCallProps) {
                     }
                     if (!recorder.current) return;
                     const long = now - recorder.current.began >= VOICE_MAX_SECONDS * 1000;
-                    if (current.phase === "hearing" && (now - lastVoice > END_AFTER_MS || long)) {
+                    if (
+                        current.phase === "hearing" &&
+                        (released || now - lastVoice > END_AFTER_MS || long)
+                    ) {
                         const entry = recorder.current;
                         recorder.current = null;
                         voicedMs = 0;
@@ -973,22 +1038,24 @@ export function VoiceCall(props: VoiceCallProps) {
             ) {
                 return;
             }
-            end();
+            const screen = latest.current.screen;
+            if (screen?.host) screen.onMinimize(true);
+            else end();
         };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
     }, [end]);
 
-    // Keyboard users land in the call, on its first control.
-    const first = useRef<HTMLButtonElement>(null);
-    useEffect(() => first.current?.focus(), []);
+    const handsFree = props.screen?.prefs.settings.handsFree ?? true;
+    const free = useRef(handsFree);
+    free.current = handsFree;
+    /** Push to talk: the button is down. */
+    const [held, setHeld] = useState(false);
+    const holding = useRef(false);
+    holding.current = held;
 
     const toggleMute = () => dispatch({ type: state.muted ? "unmute" : "mute" });
     const waiting = state.phase === "approval" ? waitingParts(props.messages.at(-1)) : [];
-    const webAction = (name: string, input: unknown) => {
-        const step = webStepOf(name, input);
-        return step?.kind === "read" ? t("web.reading", { site: step.detail }) : null;
-    };
     const errorText =
         state.error === "mic_denied"
             ? t("voice.micDenied")
@@ -1005,108 +1072,105 @@ export function VoiceCall(props: VoiceCallProps) {
           ? "error"
           : state.phase;
 
+    const screen = props.screen;
+    const last = props.messages.at(-1);
+    const running =
+        state.phase === "thinking" && last?.role === "assistant"
+            ? last.parts.find(
+                  (part) =>
+                      "state" in part &&
+                      (part.state === "input-streaming" || part.state === "input-available")
+              )
+            : undefined;
+    const tool = running?.type.replace(/^tool-/, "") ?? null;
+    const said = state.phase === "speaking" || state.phase === "thinking" ? replyText(last) : "";
+
     return (
-        <section
-            aria-label={t("voice.callTitle")}
-            data-voice-call=""
-            className="mb-2 flex w-full min-w-0 flex-col items-center gap-3 rounded-xl border border-border bg-card px-3 py-4 shadow-sm"
-            onKeyDown={(event) => {
-                if (
-                    event.key.toLowerCase() === "m" &&
-                    !event.ctrlKey &&
-                    !event.metaKey &&
-                    !event.altKey &&
-                    !(event.target instanceof HTMLTextAreaElement) &&
-                    !(event.target instanceof HTMLInputElement)
-                ) {
-                    event.preventDefault();
-                    toggleMute();
-                }
-            }}
-        >
-            <VoiceOrb state={orb} level={level} className="size-20 sm:size-24" />
-            <div className="flex w-full min-w-0 flex-col items-center gap-1 text-center">
-                <p aria-live="polite" className="text-sm font-medium text-foreground">
-                    {state.muted ? t("voice.muted") : t(`voice.phase.${state.phase}`)}
-                </p>
-                {errorText ? (
-                    <p role="alert" className="max-w-full break-words text-xs text-danger-ink">
-                        {errorText}
-                    </p>
-                ) : (
-                    <p className="max-w-full truncate text-xs text-muted-foreground">
-                        {browserVoice ? t("voice.browserVoice") : t("voice.callDescription")}
-                    </p>
-                )}
-            </div>
-            {props.mode ? <TranscribedNotice live={props.mode.live} onLive={props.mode.onLive} /> : null}
-            {waiting.map(({ part, name }) => (
-                <Confirmation
-                    key={part.approval!.id}
-                    state={part.state}
-                    approval={part.approval}
-                    action={props.tools[name]?.title ?? webAction(name, part.input) ?? name}
-                    affects={affectedBy(part.input)}
-                    destructive={props.tools[name]?.destructive ?? !isWebTool(name)}
-                    input={part.input}
-                    className="w-full min-w-0 text-start"
-                    onApprove={() => {
-                        dispatch({ type: "approved" });
-                        props.onApprove(part.approval!.id, true);
-                    }}
-                    onReject={() => {
-                        dispatch({ type: "approved" });
-                        props.onApprove(part.approval!.id, false);
-                    }}
-                />
-            ))}
-            <div className="flex flex-wrap items-center justify-center gap-2">
-                <span className="inline-flex items-center">
-                    <Button
-                        ref={first}
-                        type="button"
-                        variant="secondary"
-                        size="icon"
-                        aria-pressed={state.muted}
-                        aria-label={state.muted ? t("voice.unmute") : t("voice.mute")}
-                        title={state.muted ? t("voice.unmute") : t("voice.mute")}
-                        onClick={toggleMute}
-                    >
-                        {state.muted ? <MicOff /> : <Mic />}
-                    </Button>
+        <VoiceStage
+            host={screen?.host ?? null}
+            minimized={screen?.minimized ?? false}
+            onMinimize={(next) => screen?.onMinimize(next)}
+            orb={orb}
+            level={level}
+            status={
+                state.muted
+                    ? t("voice.muted")
+                    : !handsFree && !held && state.phase === "listening"
+                      ? t("voice.stage.holdHint")
+                      : tool
+                        ? t("voice.stage.using", { tool: props.tools[tool]?.title ?? tool })
+                        : t(`voice.phase.${state.phase}`)
+            }
+            detail={browserVoice ? t("voice.browserVoice") : t("voice.callDescription")}
+            error={errorText ? { text: errorText } : null}
+            captions={
+                screen
+                    ? {
+                          on: screen.prefs.settings.captions,
+                          onToggle: () =>
+                              screen.prefs.change({ captions: !screen.prefs.settings.captions }),
+                          heard: null,
+                          said: said || null
+                      }
+                    : null
+            }
+            muted={handsFree ? state.muted : !held}
+            onMute={toggleMute}
+            hold={handsFree ? null : { onHold: setHeld }}
+            vision={
+                screen
+                    ? {
+                          state: screen.vision,
+                          refusal: screen.sightRefusal,
+                          onSnapshot: screen.onSnapshot
+                      }
+                    : null
+            }
+            settings={screen ? <VoiceSettingsButton prefs={screen.prefs} model={null} /> : null}
+            controls={
+                <>
                     <DictationMenu
+                        standalone
                         transcribers={props.transcribers ?? []}
                         transcriber={props.transcriber ?? null}
                         onTranscriber={props.onTranscriber}
                     />
-                </span>
-                {state.phase === "speaking" || state.phase === "thinking" ? (
-                    <Button
-                        type="button"
-                        variant="secondary"
-                        onClick={() => {
-                            silence();
-                            baseline.current = null;
-                            props.onStop();
-                            dispatch({ type: "reply-done" });
-                        }}
-                    >
-                        <Square />
-                        {t("voice.interrupt")}
-                    </Button>
-                ) : null}
-                <Button
-                    type="button"
-                    variant="hangUp"
-                    size="icon"
-                    aria-label={t("voice.end")}
-                    title={t("voice.end")}
-                    onClick={end}
-                >
-                    <PhoneOff />
-                </Button>
-            </div>
-        </section>
+                    {state.phase === "speaking" || state.phase === "thinking" ? (
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            size="icon"
+                            className="size-10 shrink-0 rounded-full"
+                            aria-label={t("voice.interrupt")}
+                            title={t("voice.interrupt")}
+                            onClick={() => {
+                                silence();
+                                baseline.current = null;
+                                props.onStop();
+                                dispatch({ type: "reply-done" });
+                            }}
+                        >
+                            <Square />
+                        </Button>
+                    ) : null}
+                </>
+            }
+            onEnd={end}
+        >
+            {props.mode ? (
+                <TranscribedNotice live={props.mode.live} onLive={props.mode.onLive} />
+            ) : null}
+            {waiting.length > 0 ? (
+                <CallApprovals
+                    waiting={waiting}
+                    tools={props.tools}
+                    onDecide={(id, approved) => {
+                        dispatch({ type: "approved" });
+                        props.onApprove(id, approved);
+                    }}
+                />
+            ) : null}
+        </VoiceStage>
     );
 }
 
@@ -1116,16 +1180,30 @@ export function TranscribedNotice({ live, onLive }: { live: boolean; onLive: () 
     const t = useTranslations("polar");
     if (live) {
         return (
-            <Button type="button" variant="secondary" size="sm" className="min-w-0 max-w-full" onClick={onLive}>
+            <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="min-w-0 max-w-full"
+                onClick={onLive}
+            >
                 <AudioLines />
                 <span className="truncate">{t("voice.transcribed.useLive")}</span>
             </Button>
         );
     }
     return (
-        <div data-transcribed-notice="" className="flex w-full min-w-0 flex-col items-center gap-1 text-center">
-            <p className="max-w-full break-words text-xs text-muted-foreground">{t("voice.transcribed.label")}</p>
-            <Link href="/polar/settings/providers" className="max-w-full truncate text-xs text-primary hover:underline">
+        <div
+            data-transcribed-notice=""
+            className="flex w-full min-w-0 flex-col items-center gap-1 text-center"
+        >
+            <p className="max-w-full break-words text-xs text-muted-foreground">
+                {t("voice.transcribed.label")}
+            </p>
+            <Link
+                href="/polar/settings/providers"
+                className="max-w-full truncate text-xs text-primary hover:underline"
+            >
                 {t("voice.transcribed.connect")}
             </Link>
         </div>

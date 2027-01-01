@@ -185,7 +185,19 @@
             "modelPicker": "Choose the model",
             "toggleHistory": "Show or hide your sessions",
             "toggleWorkspace": "Show or hide files and changes",
-            "help": "Show the shortcuts"
+            "help": "Show the shortcuts",
+            "newTab": "Open new tab",
+            "closeTab": "Close open tab",
+            "reopenTab": "Reopen the last closed tab",
+            "nextTab": "Go to the next tab",
+            "previousTab": "Go to the previous tab",
+            "splitRight": "Split to the right",
+            "splitDown": "Split below",
+            "nextPane": "Go to the next pane",
+            "previousPane": "Previous pane",
+            "goTo": "Go to a file, session or chat",
+            "findInFiles": "Search in files",
+            "sourceControl": "Open source control"
         },
         "notes": {
             "switcher": "Jump to a note",
@@ -215,7 +227,8 @@
         "codeSessions": "Sessions",
         "codeComposer": "Writing",
         "codePanels": "Panels",
-        "notesPages": "Notes"
+        "notesPages": "Notes",
+        "codeTabs": "Polar tabs"
     },
     "apps": {
         "general": "Everywhere",

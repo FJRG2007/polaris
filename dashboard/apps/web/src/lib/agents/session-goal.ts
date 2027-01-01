@@ -19,11 +19,16 @@ import { automaticChoice } from "@/lib/polar/shared";
 import { resolvePolarModel } from "@/lib/polar/models";
 import { polarPreferences } from "@/lib/polar/preferences";
 import { polarHelperModel } from "@/lib/polar/helper-model";
+import { finishActive, saysDone, type FinishMode } from "@/lib/polar/finish";
 import { promptSession } from "@/lib/agents/session-runtime";
 import { judgeGoalTranscript } from "@/lib/polar/goal-service";
 import { addSessionMessage } from "@/lib/agents/session-service";
 import { syncSessionHistorySoon } from "@/lib/agents/session-history";
-import { sessionGoalTranscript, sessionTurnOutcome } from "@/lib/agents/session-goal-text";
+import {
+    sessionGoalTranscript,
+    sessionTurnOutcome,
+    type GoalLine
+} from "@/lib/agents/session-goal-text";
 import {
     continuationText,
     continuesAfter,
@@ -38,13 +43,29 @@ import {
 const LINES_READ = 120;
 
 export async function sessionGoal(sessionId: string): Promise<PolarGoal | null> {
-    const row = await prisma.agentSession.findUnique({ where: { id: sessionId }, select: { goal: true } });
+    const row = await prisma.agentSession.findUnique({
+        where: { id: sessionId },
+        select: { goal: true }
+    });
     return readGoal(row?.goal);
 }
 
-/** Sets the session's goal, replacing any it had. Access is checked by the caller. */
-export async function setSessionGoal(sessionId: string, condition: string, now = Date.now()): Promise<PolarGoal> {
-    const goal = newGoal(randomUUID(), condition, now);
+/** Sets the session's goal, replacing any it had. A session left to finish on
+ *  its own stays so with its new goal, unless `finish` says otherwise. Access
+ *  is checked by the caller. */
+export async function setSessionGoal(
+    sessionId: string,
+    condition: string,
+    now = Date.now(),
+    finish?: FinishMode | null
+): Promise<PolarGoal> {
+    const before = finish === undefined ? (await sessionGoal(sessionId))?.finish : null;
+    const goal = newGoal(
+        randomUUID(),
+        condition,
+        now,
+        finish ?? (before && finishActive(before) ? before.mode : null)
+    );
     await prisma.agentSession.update({
         where: { id: sessionId },
         data: { goal: goal as unknown as Prisma.InputJsonValue },
@@ -57,7 +78,10 @@ export async function setSessionGoal(sessionId: string, condition: string, now =
 export async function clearSessionGoal(sessionId: string): Promise<PolarGoal | null> {
     const goal = await sessionGoal(sessionId);
     if (!goal) return null;
-    await prisma.agentSession.updateMany({ where: { id: sessionId }, data: { goal: Prisma.DbNull } });
+    await prisma.agentSession.updateMany({
+        where: { id: sessionId },
+        data: { goal: Prisma.DbNull }
+    });
     return goal;
 }
 
@@ -77,13 +101,27 @@ async function saveJudged(sessionId: string, from: PolarGoal, next: PolarGoal): 
 }
 
 /** The judge for this person: their helper pick, else Automatic's fastest. */
-async function judge(userId: string, condition: string, transcript: string): Promise<GoalJudgement> {
+async function judge(
+    userId: string,
+    condition: string,
+    transcript: string
+): Promise<GoalJudgement> {
     const fallback = await resolvePolarModel(userId, automaticChoice("fast"), PLAIN_TURN);
     // No model this person may use: the goal waits as unchecked.
     if (typeof fallback === "string") return null;
     const settings = await polarPreferences(userId).catch(() => null);
     const helper = await polarHelperModel(userId, fallback, settings?.helperModel ?? null);
     return judgeGoalTranscript(userId, null, condition, transcript, helper);
+}
+
+/** What the agent said itself, for work left on its own that no model could
+ *  judge: waiting for a person there would lose the night. */
+export function selfJudged(goal: PolarGoal, lines: readonly GoalLine[]): GoalJudgement {
+    if (!goal.finish) return null;
+    const last = lines
+        .filter((line) => line.role === "agent" && line.kind === "text" && line.body.trim())
+        .at(-1);
+    return { verdict: last && saysDone(last.body) ? "met" : "not_met", reason: "" };
 }
 
 export interface SessionGoalPorts {
@@ -133,8 +171,16 @@ export async function judgeSessionGoal(
         const outcome = sessionTurnOutcome(lines, row.state === "waiting");
         // Nothing to judge (waits on a person, or was stopped): nothing changes.
         if (!goalAfterTurn(goal, outcome, null, ports.now())) return null;
-        const judgement = await ports.judge(owner, goal.condition, sessionGoalTranscript(lines));
-        const next = goalAfterTurn(goal, outcome, judgement, ports.now());
+        const judgement =
+            (await ports.judge(owner, goal.condition, sessionGoalTranscript(lines))) ??
+            selfJudged(goal, lines);
+        const judged = goalAfterTurn(goal, outcome, judgement, ports.now());
+        // What happens at the end may have been changed while it was judged.
+        const current = await sessionGoal(sessionId);
+        const next =
+            judged && current?.id === goal.id && current.finish
+                ? { ...judged, finish: current.finish }
+                : judged;
         if (!next || !(await saveJudged(sessionId, goal, next))) return null;
         if (continuesAfter(next)) await ports.prompt(sessionId, continuationText(next), owner);
         return next;
