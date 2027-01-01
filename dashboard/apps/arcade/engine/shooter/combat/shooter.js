@@ -10,7 +10,8 @@ import { screenPoint } from '../ui/screen-point.js';
 import { crouchProfile } from '../player/player-rules.js';
 import { addAmmo, createWeaponState, currentSpread, isReloading, pullTrigger, recoverRecoil, startReload } from './weapons.js';
 import {
-  AI, coolWanted, createCrewMember, createWanted, damageMember, pickTarget, raiseWanted, stars, think
+  AI, coolWanted, createCrewMember, createWanted, damageMember, findCover, pickTarget, pickTemperament, raiseWanted,
+  stars, think
 } from './combat-ai.js';
 import { DIFFICULTIES, createMatch, eliminate, enter, isFriend, nextEntrant, playersAlive, teamsAlive } from '../modes/match.js';
 import { findSpawnPoint } from './spawning.js';
@@ -143,6 +144,8 @@ class Shooter {
     this.materials = {
       marker: new THREE.MeshBasicNodeMaterial({ color: 0xff4438 }),
       ally: new THREE.MeshBasicNodeMaterial({ color: 0x38d9ff }),
+      // The second of the open city's gangs, which fights the first as much as the player
+      rival: new THREE.MeshBasicNodeMaterial({ color: 0xffa02e }),
       ammo: crewMaterial(0x39424c, 0x101418),
       pickup: crewMaterial(0x203040, 0x2aa8ff),
       // Added onto the street, so it glows at any hour
@@ -541,7 +544,8 @@ class Shooter {
     }
     if (!at) return null;
     const { x, z } = at;
-    const member = createCrewMember(this.nextCrewId++, x, z);
+    // A teammate stands by the player whatever happens
+    const member = createCrewMember(this.nextCrewId++, x, z, { temperament: ally ? 'steady' : pickTemperament() });
     member.team = team;
     member.entrant = entrant;
     const [first, ...rest] = this.theme.crewWeapons;
@@ -552,7 +556,7 @@ class Shooter {
       scale: this.theme.characters.crew.scale + Math.random() * this.theme.characters.crew.scaleRange
     });
     member.group = new THREE.Group();
-    member.marker = new THREE.Mesh(this.geometry.marker, ally ? this.materials.ally : this.materials.marker);
+    member.marker = new THREE.Mesh(this.geometry.marker, ally ? this.materials.ally : !this.match && team === 2 ? this.materials.rival : this.materials.marker);
     member.marker.position.y = 2.25;
     member.gun = createWeaponModel(this.weapons[member.weapon].model);
     member.group.add(member.marker);
@@ -595,7 +599,7 @@ class Shooter {
       return;
     }
     this.nextSpawnAt = this.time + this.mode.spawnInterval;
-    if (this.crew.filter((m) => m.alive).length < this.mode.budget(this)) this.spawnCrew(player);
+    if (this.crew.filter((m) => m.alive).length < this.mode.budget(this)) this.spawnCrew(player, { team: Math.random() < 0.5 ? 1 : 2 });
   }
 
   /** Somebody is out of the match; says how it ended the first time it is decided. */
@@ -651,6 +655,8 @@ class Shooter {
       m.rig.aim += (up - m.rig.aim) * Math.min(1, dt * 7);
       const foe = m.foe ?? player;
       m.rig.aimPitch = Math.atan2(foe.y - m.y, Math.max(1, Math.hypot(foe.x - m.x, foe.z - m.z)));
+      m.crouch = (m.crouch ?? 0) + ((m.alive && m.crouching ? 1 : 0) - (m.crouch ?? 0)) * Math.min(1, dt * 8);
+      m.rig.crouch = m.crouch;
       m.rig.weapon = this.weapons[m.weapon].model;
       m.rig.longGun = m.rig.weapon !== 'pistol';
       m.rig.update(dt, m.x, m.z, m.heading, crewGround, this, 0, true, down);
@@ -694,9 +700,13 @@ class Shooter {
       leftArm.y = rightArm.y = m.y + 1.15;
       head.x = body.x = legs.x = m.x;
       head.z = body.z = legs.z = m.z;
-      head.y = m.y + 1.66;
-      body.y = m.y + 1.12;
-      legs.y = m.y + 0.45;
+      // Crouched, the head and chest come down with the body
+      const low = m.crouch ?? 0;
+      leftArm.y -= 0.4 * low;
+      rightArm.y -= 0.4 * low;
+      head.y = m.y + 1.66 - 0.55 * low;
+      body.y = m.y + 1.12 - 0.4 * low;
+      legs.y = m.y + 0.45 - 0.1 * low;
       this.targets.push(m.spheres);
     }
     return this.targets;
@@ -874,9 +884,9 @@ class Shooter {
     if (sense) this.senseTimer = 0;
     const stance = this.stance();
     const grid = this.colliderGrid();
-    // Everybody a bot could fight: the player and, in a match, every other bot of another team
+    // Everybody a bot could fight: the player and every other bot of another team
     const me = { x: player.x, y: player.y, z: player.z, eye: stance.eye, team: 0, alive: this.deadUntil <= this.time, isPlayer: true };
-    const bodies = this.match ? [me, ...this.crew] : [me];
+    const bodies = [me, ...this.crew];
     const canSee = (m, c) => grid.sees({ x: m.x, y: m.y + EYE, z: m.z }, { x: c.x, y: c.y + (c.eye ?? EYE), z: c.z });
     const skill = DIFFICULTIES[this.match?.difficulty ?? 'normal'];
     let engaged = false;
@@ -915,9 +925,19 @@ class Shooter {
       } else if (m.state === 'engage' && foe && distance < 14) {
         goal = null;
       } else if (m.state === 'cover' && foe) {
-        goal = { x: m.x - dx, z: m.z - dz };
+        // Looked for once per stay in cover; backing away where there is nothing to get behind
+        m.cover ??= findCover(m, foe, (x, z) => grid.blocked(x, z), (p, f) => canSee({ ...p, y: m.y }, f))
+          ?? { x: m.x - dx, z: m.z - dz };
+        goal = m.cover;
         speed = 4.2;
+      } else if (m.state === 'flee' && m.target) {
+        goal = { x: m.x * 2 - m.target.x, z: m.z * 2 - m.target.z };
+        speed = 4.8;
       }
+      if (m.state !== 'cover') m.cover = null;
+      // Down behind their cover, and the careful ones down to shoot as well
+      m.crouching = (m.state === 'cover' && Boolean(m.cover) && Math.hypot(m.cover.x - m.x, m.cover.z - m.z) <= 0.5)
+        || (m.state === 'engage' && !goal && m.temperament === 'careful');
       if (goal) {
         const gx = goal.x - m.x, gz = goal.z - m.z;
         const gl = Math.hypot(gx, gz);
