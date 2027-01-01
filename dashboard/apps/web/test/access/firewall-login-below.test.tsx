@@ -32,10 +32,12 @@ const SERVICE = "00000000-0000-7000-8000-0000000000a1";
 let below: { id: string; name: string; via: string; owned: boolean }[] = [];
 let count: number | null = null;
 
+vi.mock("@/app/(app)/firewall/test-actions", () => ({}));
 vi.mock("../../src/app/(app)/apps/deploy/restore-actions", () => ({
     listHistoryAction: async () => ({ points: [] }),
     restoreHistoryAction: async () => ({})
 }));
+vi.mock("../../src/app/(app)/firewall/lists/actions", () => ({ getWafListNamesAction: async () => [] }));
 vi.mock("../../src/app/(app)/firewall/actions", () => ({
     getWafRuleAction: async () => ({
         rule: RULE,

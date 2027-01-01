@@ -100,6 +100,9 @@ export function siteRoute(site: RoutableSite, context: SiteRouteContext): AppRou
         browserIntegrity: rule.browserIntegrity,
         sqlInjectionProtection: rule.sqlInjectionProtection,
         xssProtection: rule.xssProtection,
+        protections: rule.protections,
+        clientCertScopes: rule.clientCertScopes,
+        endpointScopes: rule.endpointScopes,
         loginKeys: context.loginKeys
     };
 }

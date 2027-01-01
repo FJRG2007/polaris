@@ -150,6 +150,7 @@ const actions = vi.hoisted(() => {
         "listTransfersAction",
         "listTunnelServersAction",
         "getWafAddressActivityAction",
+        "getEdgeRequestsAction",
         "getWafRuleAction",
         "redeployStrategyAction",
         "planDnsAction",
@@ -475,6 +476,9 @@ vi.mock("@/app/(app)/firewall/actions", () => ({
     getWafAddressActivityAction: actions.getWafAddressActivityAction,
     getWafRuleAction: actions.getWafRuleAction
 }));
+vi.mock("@/app/(app)/firewall/request-actions", () => ({
+    getEdgeRequestsAction: actions.getEdgeRequestsAction
+}));
 vi.mock("@/app/(app)/apps/installed/[id]/actions", () => ({
     redeployStrategyAction: actions.redeployStrategyAction
 }));
@@ -673,6 +677,7 @@ const ROUTES: Record<string, () => Promise<{ GET?: Handler; POST?: Handler }>> =
     "/api/databases/transfers": () => import("@/app/api/databases/transfers/route"),
     "/api/databases/tunnel-servers": () => import("@/app/api/databases/tunnel-servers/route"),
     "/api/firewall/address-activity": () => import("@/app/api/firewall/address-activity/route"),
+    "/api/firewall/requests": () => import("@/app/api/firewall/requests/route"),
     "/api/firewall/rule": () => import("@/app/api/firewall/rule/route"),
     "/api/apps/installed/redeploy-strategy": () =>
         import("@/app/api/apps/installed/redeploy-strategy/route"),
@@ -2438,6 +2443,24 @@ const CASES: Case[] = [
             ).addressActivity("ip-1", 24),
         action: "getWafAddressActivityAction",
         args: ["ip-1", 24]
+    },
+    {
+        name: "a page of every request the edge answered",
+        path: "/api/firewall/requests",
+        ask: async () =>
+            (
+                await actual<typeof import("@/app/(app)/firewall/firewall-polls")>(
+                    "@/app/(app)/firewall/firewall-polls"
+                )
+            ).edgeRequests({
+                hours: 24,
+                text: "a b",
+                method: "GET",
+                outcome: "slow",
+                cursor: null
+            }),
+        action: "getEdgeRequestsAction",
+        args: [{ hours: 24, text: "a b", method: "GET", outcome: "slow", cursor: null }]
     },
     {
         name: "a scope's firewall rule and what it inherits",

@@ -4,6 +4,7 @@
  */
 
 import { z } from "zod";
+import { AUTOMATIC_TIME_ZONE, cronExpression, isTimeZone } from "@polaris/core";
 import {
     DEFAULT_CERT_WARN_DAYS,
     DEFAULT_FAIL_AFTER,
@@ -154,7 +155,12 @@ const byKind = z.discriminatedUnion("kind", [
             .min(MIN_INTERVAL_SEC)
             .max(MAX_PUSH_INTERVAL_SEC)
             .default(300),
-        graceSec: z.coerce.number().int().min(0).max(86_400).default(60)
+        graceSec: z.coerce.number().int().min(0).max(86_400).default(60),
+        /** Empty: expected every `intervalSec`. Otherwise on this schedule. */
+        cron: z.union([z.literal(""), cronExpression]).default(""),
+        timeZone: trimmed(64)
+            .default("UTC")
+            .refine((value) => value !== AUTOMATIC_TIME_ZONE && isTimeZone(value))
     })
 ]);
 /** A monitor as saved: a maintenance window has both ends, in order, or none. */

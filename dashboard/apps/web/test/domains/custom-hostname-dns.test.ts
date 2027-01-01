@@ -244,7 +244,7 @@ describe("provisionHostnameDns", () => {
         const result = await provisionHostnameDns("storefront.example.com");
         expect(result.status).toBe("manual");
         expect(result.ip).toBe("5.6.7.8");
-        expect(result.detail).toContain("Cloudflare");
+        expect(result.detail).toContain("No DNS account is connected");
     });
 
     it("reports why rather than throwing when the domain is not in the account", async () => {

@@ -167,6 +167,94 @@ export const promptedSchema = z.object({ sent: z.literal(true) });
 export const abortedSchema = z.object({ aborted: z.literal(true) });
 export const stoppedSchema = z.object({ stopped: z.literal(true) });
 
+const machinePath = z.string().min(1).max(4096);
+const offset = z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0);
+const waitSeconds = z.coerce.number().int().min(0).max(60);
+
+/** POST /api/v1/sessions/{id}/exec */
+export const execBody = z
+    .object({
+        /** Run by the machine's shell, as typed into a terminal. */
+        command: z.string().min(1).max(65_536).refine((value) => !value.includes("\0"), "Holds a character no command can."),
+        /** Where it runs: a full path, or one from the checkout. Empty is the checkout. */
+        cwd: z.string().max(4096).default(""),
+        /** Variables for this command only. */
+        env: z
+            .record(
+                z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/, "Not a variable name."),
+                z.string().max(32_768).refine((value) => !value.includes("\0"), "Holds a character no variable can.")
+            )
+            .refine((value) => Object.keys(value).length <= 100, "At most 100 variables.")
+            .default({}),
+        /** How long it may run before it is ended. A day at most. */
+        timeoutSeconds: z.number().int().min(1).max(86_400).default(600),
+        /** How long this call waits for it to end. It goes on after that. */
+        waitSeconds: z.number().int().min(0).max(60).default(30)
+    })
+    .strict();
+export type ExecBody = z.input<typeof execBody>;
+export type ExecBodyParsed = z.output<typeof execBody>;
+
+/** GET /api/v1/sessions/{id}/exec/{exec} */
+export const execQuery = z
+    .object({
+        /** Read each output from here: what the last answer called its offset. */
+        stdout: offset,
+        stderr: offset,
+        /** Wait this long for it to end before answering. */
+        waitSeconds: waitSeconds.default(0)
+    })
+    .strict();
+export type ExecQuery = z.input<typeof execQuery>;
+export type ExecQueryParsed = z.output<typeof execQuery>;
+
+export const execResultSchema = z.object({
+    /** Names the command, to read or end it later. Kept a day after it ends. */
+    id: z.string(),
+    running: z.boolean(),
+    /** Null while it runs. 124 is the time limit; 143 is being ended. */
+    exitCode: z.number().int().nullable(),
+    stdout: z.string(),
+    stderr: z.string(),
+    /** Pass these back to read on from here. */
+    stdoutOffset: z.number().int(),
+    stderrOffset: z.number().int(),
+    /** Whether there is output already waiting past those offsets. */
+    more: z.boolean()
+});
+export type ExecResult = z.infer<typeof execResultSchema>;
+export const endedSchema = z.object({ ended: z.literal(true) });
+
+/** GET /api/v1/sessions/{id}/files */
+export const folderQuery = z
+    .object({
+        /** A full path, or one from the checkout. Empty is the checkout. */
+        path: z.string().max(4096).default("").describe("A full path, or one from the checkout")
+    })
+    .strict();
+
+/** DELETE /api/v1/sessions/{id}/files, GET and PUT .../files/content */
+export const fileQuery = z.object({ path: machinePath.describe("A full path, or one from the checkout") }).strict();
+
+export const fileEntrySchema = z.object({
+    name: z.string(),
+    type: z.enum(["file", "directory", "link", "other"]),
+    size: z.number(),
+    modifiedAt: z.string()
+});
+export type FileEntry = z.infer<typeof fileEntrySchema>;
+
+export const fileListSchema = z.object({
+    /** The folder's full path on the machine. */
+    path: z.string(),
+    entries: z.array(fileEntrySchema),
+    /** Whether the folder holds more than this lists. */
+    truncated: z.boolean()
+});
+export type FileList = z.infer<typeof fileListSchema>;
+export const writtenFileSchema = z.object({ path: z.string(), size: z.number() });
+export const removedFileSchema = z.object({ removed: z.literal(true) });
+
 /** Something the agent did: a tool call, a turn ending, a question. */
 export const eventFrameSchema = z.object({
     id: z.string(),

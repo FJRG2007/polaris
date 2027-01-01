@@ -7,7 +7,7 @@ import { crewBudget, stars } from '../combat/combat-ai.js';
 /** @type {GameMode} */
 export const wantedMode = Object.freeze({
   id: 'wanted',
-  spawnInterval: 3,
+  spawnInterval: 8,
   budget: (shooter) => crewBudget(stars(shooter.wanted))
 });
 

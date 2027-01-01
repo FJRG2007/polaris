@@ -135,7 +135,8 @@ import {
     Layers,
     Zap,
     Flame,
-    type LucideIcon
+    type LucideIcon,
+    ListChecks
 } from "lucide-react";
 import { TOOL_GROUPS } from "@/lib/tools/catalog";
 import {
@@ -1147,6 +1148,7 @@ const ADMIN_AREAS: AppSubapp[] = [
         label: "Integrations", // i18n-ignore
         icon: Blocks,
         base: "/admin/integrations",
+        match: ["/admin/outbound"],
         parent: { label: "Management", href: "/admin" }, // i18n-ignore
         parentAppId: "admin",
         sections: [
@@ -1193,6 +1195,13 @@ const ADMIN_AREAS: AppSubapp[] = [
                     "twilio",
                     "360dialog"
                 ]
+            },
+            {
+                label: "Outbound connections", // i18n-ignore
+                href: "/admin/outbound",
+                adminOnly: true,
+                icon: Globe,
+                keywords: ["outgoing", "external", "third party", "air gap", "phone home", "block", "egress"]
             }
         ]
     },
@@ -2762,7 +2771,7 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             // Somebody a single site was shared with reads every section of it.
             reachedBy: "analytics.site",
             icon: Filter,
-            keywords: ["funnels", "journeys", "goals", "retention", "revenue"]
+            keywords: ["funnels", "journeys", "goals", "experiments", "surveys", "retention", "revenue"]
         },
         {
             label: "Settings", // i18n-ignore
@@ -2813,6 +2822,27 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             href: "/firewall",
             icon: Scale,
             keywords: ["waf", "allowlist", "denylist", "block", "access", "injection", "scope"]
+        },
+        {
+            label: "Protections", // i18n-ignore
+            href: "/firewall/protections",
+            icon: ShieldCheck,
+            keywords: [
+                "rate limit",
+                "bots",
+                "ai crawlers",
+                "hotlink",
+                "leaked passwords",
+                "brute force",
+                "challenge",
+                "settings"
+            ]
+        },
+        {
+            label: "Lists", // i18n-ignore
+            href: "/firewall/lists",
+            icon: ListChecks,
+            keywords: ["ip list", "addresses", "ranges", "blocklist", "import"]
         },
         {
             label: "Sites", // i18n-ignore

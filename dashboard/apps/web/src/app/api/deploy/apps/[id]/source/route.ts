@@ -18,6 +18,7 @@ import { requireApplicationAccess } from "@/lib/deploy-project-access";
 import { stageBody, stagedPath, TooLarge } from "@/lib/deploy/staging";
 import { AttachRefused, openedDriveBody, type OpenedFile } from "@/lib/attachments/from-elsewhere";
 import {
+    folderName,
     MAX_SOURCE_ZIP,
     SourceRefusal,
     storeUploadedSource,
@@ -29,17 +30,6 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const TOO_LARGE = "The zip is larger than 200 MB.";
-
-/** The folder's name as sent, decoded and bounded; a name that does not decode is
- *  no name. */
-function folderName(header: string | null): string {
-    if (!header) return "upload";
-    try {
-        return decodeURIComponent(header).replace(/[/\\]/g, "").trim().slice(0, 200) || "upload";
-    } catch {
-        return "upload";
-    }
-}
 
 export async function POST(
     request: Request,

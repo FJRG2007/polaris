@@ -35,6 +35,7 @@ const SHAPES: Readonly<Record<string, Shape>> = {
     "directory-listing": { caution: false, inspects: false, combines: false, rules: 2, signatures: 0 },
     "admin-panels": { caution: true, inspects: false, combines: false, rules: 1, signatures: 0 },
     "cms-probes": { caution: false, inspects: false, combines: false, rules: 2, signatures: 0 },
+    "known-exploits": { caution: false, inspects: false, combines: false, rules: 4, signatures: 0 },
     "ai-crawlers": { caution: true, inspects: false, combines: false, rules: 1, signatures: 0 },
     "search-crawlers": { caution: true, inspects: false, combines: false, rules: 1, signatures: 0 }
 };

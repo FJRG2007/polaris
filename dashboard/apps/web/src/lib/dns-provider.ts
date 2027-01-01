@@ -14,6 +14,7 @@
  */
 
 import { Resolver } from "node:dns/promises";
+import { dnsHost } from "@/lib/dns/providers/catalog";
 
 export interface DnsProvider {
     id: string;
@@ -123,7 +124,7 @@ const DNS_PROVIDERS: DnsProvider[] = [
         id: "hetzner",
         label: "Hetzner", // i18n-ignore brand name
         match: [".hetzner.com", ".hetzner.de", ".your-server.de"],
-        url: () => "https://dns.hetzner.com"
+        url: () => "https://console.hetzner.cloud/projects"
     },
     {
         id: "porkbun",
@@ -272,7 +273,7 @@ export async function detectDnsProvider(domain: string): Promise<DnsProviderInfo
                 nameserver.toLowerCase().replace(/\.$/, "")
             ),
             url: provider?.url?.(zone) ?? null,
-            automatable: provider?.automatable === true
+            automatable: provider?.automatable === true || dnsHost(provider?.id) !== null
         };
     }
     return null;

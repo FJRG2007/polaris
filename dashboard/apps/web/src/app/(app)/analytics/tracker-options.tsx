@@ -72,7 +72,7 @@ export function TrackerOptionsCard({ scope, siteId, canEdit }: { scope: Analytic
             <CardHeader>
                 <CardTitle className="text-sm">{t("trackerOptions.title")}</CardTitle>
             </CardHeader>
-            <CardBody className="flex flex-col gap-3 pt-0">
+            <CardBody className="flex flex-col gap-3">
                 <p className="text-sm text-muted-foreground">{t("trackerOptions.intro")}</p>
                 {!options ? (
                     failure ? (

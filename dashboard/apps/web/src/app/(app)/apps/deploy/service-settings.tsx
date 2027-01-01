@@ -11,6 +11,7 @@ import { DeployHooksCard } from "./deploy-hooks-card";
 import { OverloadPriorityCard } from "./overload-priority-card";
 import { StandbyCard } from "./standby-card";
 import { ServerSection } from "./server-section";
+import { HardeningCard } from "./hardening-card";
 import { ReleaseStepsCard } from "./release-steps-card";
 import { RestartPolicyCard } from "./restart-policy-card";
 import { BuildOptionsCard } from "./build-options-card";
@@ -868,6 +869,7 @@ export function SettingsTab({
                     canConfigure={configure}
                     parts={["block"]}
                 />
+                <HardeningCard applicationId={app.id} canConfigure={configure} />
             </SettingsSection>
 
             {sections.scale.shown && (
@@ -2112,11 +2114,17 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
                                         </span>
                                     </div>
                                 </li>
-                                {domain.enabled && readings.has(domain.id) && (
-                                    <li className="empty:hidden px-2 pb-1.5">
+                                {domain.enabled && (
+                                    <li className="flex flex-col gap-1 px-2 pb-1.5">
                                         <publicNet.DomainReadingView
                                             reading={readings.get(domain.id)}
                                         />
+                                        {domain.hostname.endsWith(".local") ? null : (
+                                            <publicNet.DomainReachCheck
+                                                domainId={domain.id}
+                                                hostname={domain.hostname}
+                                            />
+                                        )}
                                     </li>
                                 )}
                             </Fragment>
