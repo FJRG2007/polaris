@@ -6101,6 +6101,7 @@
         "chatGone": "Este chat se eliminó.",
         "chatFailed": "No se pudo leer este chat.",
         "editor": {
+            "vim": "Teclas de Vim",
             "find": "Buscar",
             "replace": "Cambiar",
             "next": "Sig.",

@@ -164,6 +164,8 @@ export interface CodeEditorProps {
     ariaLabel: string;
     readOnly?: boolean;
     wrap?: boolean;
+    /** Vim's keys and modes; its `:w` is the save. */
+    vim?: boolean;
     /** What the text is compared with, drawn among its lines; null for no comparison. */
     original?: string | null;
     /** The button on each change that puts the original lines back. */
@@ -249,6 +251,16 @@ function compared(original: string | null | undefined, revertLabel: string | und
     });
 }
 
+/** What saves each open editor, for Vim's `:w`, which is one command for all. */
+const saves = new WeakMap<view.EditorView, () => void>();
+
+/** Vim's keys, loaded the first time somebody turns them on. */
+async function vimKeys(): Promise<Extension> {
+    const { Vim, vim } = await import("@replit/codemirror-vim");
+    Vim.defineEx("write", "w", (made: { cm6: view.EditorView }) => saves.get(made.cm6)?.());
+    return vim({ status: true });
+}
+
 export default function CodeEditor(props: CodeEditorProps) {
     const {
         value,
@@ -256,6 +268,7 @@ export default function CodeEditor(props: CodeEditorProps) {
         ariaLabel,
         readOnly = false,
         wrap = false,
+        vim = false,
         original,
         revertLabel,
         goTo,
@@ -274,6 +287,7 @@ export default function CodeEditor(props: CodeEditorProps) {
         language: new Compartment(),
         readOnly: new Compartment(),
         wrap: new Compartment(),
+        vim: new Compartment(),
         compare: new Compartment(),
         blame: new Compartment()
     });
@@ -288,10 +302,13 @@ export default function CodeEditor(props: CodeEditorProps) {
             language: grammar,
             readOnly: lock,
             wrap: wrapping,
+            vim: modal,
             compare,
             blame: notes
         } = parts.current;
         const extensions: Extension[] = [
+            // Before every other key, which Vim's own take the place of.
+            modal.of([]),
             view.keymap.of([
                 {
                     key: "Mod-s",
@@ -410,6 +427,23 @@ export default function CodeEditor(props: CodeEditorProps) {
         };
     }, [fileName]);
 
+    useEffect(() => {
+        const made = editor.current;
+        if (!made) return;
+        if (!vim) return made.dispatch({ effects: parts.current.vim.reconfigure([]) });
+        let gone = false;
+        saves.set(made, () => latest.current.onSave());
+        void vimKeys().then(
+            (keys) => {
+                if (!gone) made.dispatch({ effects: parts.current.vim.reconfigure(keys) });
+            },
+            // Without it the editor keeps its usual keys.
+            () => undefined
+        );
+        return () => {
+            gone = true;
+        };
+    }, [vim]);
     useEffect(() => {
         editor.current?.dispatch({ effects: parts.current.readOnly.reconfigure(locked(readOnly)) });
     }, [readOnly]);

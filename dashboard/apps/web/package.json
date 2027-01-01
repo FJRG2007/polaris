@@ -81,6 +81,7 @@
         "@polaris/storage": "0.1.0",
         "@polaris/ui": "0.1.0",
         "@polaris/vault-crypto": "0.1.0",
+        "@replit/codemirror-vim": "6.4.0",
         "@sapphi-red/web-noise-suppressor": "0.4.0",
         "@tanstack/react-virtual": "3.14.21",
         "@tiptap/core": "3.32.0",

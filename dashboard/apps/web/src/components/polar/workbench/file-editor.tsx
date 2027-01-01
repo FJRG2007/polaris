@@ -37,6 +37,7 @@ import {
     MessageSquarePlus,
     Save,
     TimerReset,
+    Keyboard,
     WrapText,
     UserRoundSearch,
     Crosshair,
@@ -150,6 +151,7 @@ export function FileEditor({
     const [told, setTold] = useState<number | null>(null);
     const [chunk, setChunk] = useState<{ step: 1 | -1; turn: number } | null>(null);
     const step = (to: 1 | -1) => setChunk((now) => ({ step: to, turn: (now?.turn ?? 0) + 1 }));
+    const [vim, setVim] = useStoredSwitch("polar.vim");
     const [autoSave, setAutoSave] = useStoredSwitch("polar.autoSave");
     /** The agent's version, beside what was typed, when both changed. */
     const [comparingDisk, setComparingDisk] = useState(false);
@@ -493,6 +495,16 @@ export function FileEditor({
                 >
                     <WrapText />
                 </button>
+                <button
+                    type="button"
+                    className={BUTTON}
+                    aria-pressed={vim}
+                    aria-label={t("bench.editor.vim")}
+                    title={t("bench.editor.vim")}
+                    onClick={() => setVim(!vim)}
+                >
+                    <Keyboard />
+                </button>
             </PaneActions>
             <div className="flex h-7 shrink-0 items-center gap-1 border-b border-border px-3 text-xs text-muted-foreground">
                 <span className="min-w-0 truncate font-mono" title={path} dir="ltr">
@@ -595,6 +607,7 @@ export function FileEditor({
                     ariaLabel={path}
                     readOnly={!editable}
                     wrap={wrap}
+                    vim={vim}
                     goTo={goTo}
                     chunk={chunk}
                     phrases={phrases}
