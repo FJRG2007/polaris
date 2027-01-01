@@ -2184,7 +2184,9 @@ function CodeThread({
                 // Refused: the message goes back where it was typed.
                 if (!result || result.error) {
                     setSent(null);
-                    setReply(goal ? `/goal ${text}` : text);
+                    // Something typed since then stays: both are kept.
+                    const refused = goal ? `/goal ${text}` : text;
+                    setReply((typed) => (typed ? `${refused}\n\n${typed}` : refused));
                     if (carried.length > 0) setPicks(carried);
                     if (result?.error) setError(result.error);
                     return;
