@@ -4864,7 +4864,9 @@
                 "previousWaiting": "Held: the last run is waiting for your answer.",
                 "previousRunning": "Held while the last run is still working.",
                 "lastProblem": "Last run: {detail}"
-            }
+            },
+            "leave": "Leave it in the session",
+            "leaveHint": "Runs without asking. Open the session to see the work."
         },
         "notices": {
             "doneTitle": "Scheduled task finished: {task}",

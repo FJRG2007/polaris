@@ -104,7 +104,8 @@ const BODY = {
     mode: "coordinator",
     repoId: REPO,
     pick: { source: `account:${PLAN}`, provider: "anthropic", model: null },
-    brief: "  Ship it  "
+    brief: "  Ship it  ",
+    finish: "merge"
 };
 
 beforeEach(() => {
@@ -125,6 +126,7 @@ describe("startRunFromTasksAction", () => {
             modelChoice: null,
             mode: "coordinator",
             brief: "Ship it",
+            finish: "merge",
             items: [
                 { id: B, reference: "ENG-1", listId: "list-1" },
                 { id: A, reference: "ENG-2", listId: "list-1" }

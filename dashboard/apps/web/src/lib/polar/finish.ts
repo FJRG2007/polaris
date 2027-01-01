@@ -117,6 +117,10 @@ export function newFinish(mode: FinishMode, now: number): PolarFinish {
     return { mode, status: "working", number: null, at: now, reason: null };
 }
 
+/** A stored mode, or null for none and for one this version does not know. */
+export const readFinishMode = (value: unknown): FinishMode | null =>
+    FINISH_MODES.find((mode) => mode === value) ?? null;
+
 /** Whether the work is still going on without the person. */
 export function finishActive(finish: PolarFinish | null | undefined): boolean {
     return finish?.status === "working" || finish?.status === "opened";

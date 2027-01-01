@@ -4864,7 +4864,9 @@
                 "previousWaiting": "Retenida: la última ejecución espera tu respuesta.",
                 "previousRunning": "Retenida mientras la última ejecución sigue en marcha.",
                 "lastProblem": "Última ejecución: {detail}"
-            }
+            },
+            "leave": "Dejarlo en la sesión",
+            "leaveHint": "Se ejecuta sin preguntar. El trabajo queda en la sesión."
         },
         "notices": {
             "doneTitle": "Tarea programada terminada: {task}",

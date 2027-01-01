@@ -41,8 +41,8 @@ morning. This is the case everything else is judged by.
 | N1 | Opens a task in Tasks, gives it to Polar on a Claude subscription, picks "Merge it" | The work is done, pushed, opened as a pull request and merged with their account once its checks pass; the task moves to done | `night.e2e`: "a task given to Polar is merged by morning" | built |
 | N2 | The same with "Open a pull request" or "Save to its branch" | It ends there, and the person is told | `night.e2e`: one per ending | built |
 | N3 | Writes the task in Polar Code instead, and leaves | The same as N1 | `night.e2e`: started from the composer | built |
-| N4 | Selects several tasks and gives them all to agents | Each ends as in N1, with no question | none | part: a run of several tasks has no "when it's done" choice |
-| N5 | Leaves a scheduled task that runs every night | Each run ends with no question | none | part: a schedule has no "when it's done" choice |
+| N4 | Selects several tasks and gives them all to agents | Each ends as in N1, with no question | `run-finish.test` | built |
+| N5 | Leaves a scheduled task that runs every night | Each run ends with no question | `session-finish.test`, `notices.test` | built |
 | N6 | Leaves it in Full access | No permission prompt is ever shown | `night.e2e`: the agent uses every kind of tool | built |
 | N7 | Leaves it in Ask, Edits or Auto | Ordinary work goes ahead, risky actions are refused with words, nothing waits | `session-finish.test`, `night.e2e` | built |
 | N8 | The agent asks a question or proposes a plan | It is told to decide, or the plan is approved, in under a second | `night.e2e` | built |

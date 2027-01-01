@@ -8,6 +8,8 @@
  * switch it on or off, run it now, read its history, change it or remove it.
  */
 
+import { finishWords } from "@/components/polar/code-finish";
+import { FINISH_MODES, readFinishMode, type FinishMode } from "@/lib/polar/finish";
 import { PAGE_COLUMN } from "@/lib/polar/page-column";
 import { AgentLogo } from "@/components/logos";
 import Link from "next/link";
@@ -72,6 +74,7 @@ export interface ScheduleDraft {
     events: EventTrigger[];
     extraRepoIds: string[];
     archiveEmpty: boolean;
+    finish: FinishMode | null;
 }
 
 /** A `datetime-local` reading of an instant on a zone's clock. Pure. */
@@ -111,7 +114,8 @@ export function draftOf(view: PersonalScheduleView): ScheduleDraft {
         notify: view.notify,
         events: [...view.events],
         extraRepoIds: [...view.extraRepoIds],
-        archiveEmpty: view.archiveEmpty
+        archiveEmpty: view.archiveEmpty,
+        finish: view.finish
     };
 }
 
@@ -133,7 +137,8 @@ function blankDraft(cli: string): ScheduleDraft {
         notify: true,
         events: [],
         extraRepoIds: [],
-        archiveEmpty: false
+        archiveEmpty: false,
+        finish: null
     };
 }
 
@@ -792,6 +797,31 @@ function ScheduleEditor({
                             </span>
                         ) : null}
                     </label>
+                    {draft.target === "new" && draft.repoId ? (
+                        <div className="flex min-w-0 flex-col gap-1">
+                            <span className="font-medium">{t("code.finish.label")}</span>
+                            <ui.Select
+                                value={draft.finish ?? "leave"}
+                                onValueChange={(next) => set({ finish: readFinishMode(next) })}
+                                aria-label={t("code.finish.label")}
+                                options={[
+                                    {
+                                        value: "leave",
+                                        label: t("sessionLifecycle.scheduled.leave")
+                                    },
+                                    ...FINISH_MODES.map((mode) => ({
+                                        value: mode,
+                                        label: finishWords(t, mode).name
+                                    }))
+                                ]}
+                            />
+                            <span className="text-xs text-muted-foreground">
+                                {draft.finish
+                                    ? finishWords(t, draft.finish).hint
+                                    : t("sessionLifecycle.scheduled.leaveHint")}
+                            </span>
+                        </div>
+                    ) : null}
                     <div className="flex min-w-0 items-center justify-between gap-2">
                         <span className="min-w-0">{t("sessionLifecycle.scheduled.archiveEmpty")}</span>
                         <ui.Switch

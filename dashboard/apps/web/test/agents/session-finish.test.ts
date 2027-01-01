@@ -23,6 +23,8 @@ const world = vi.hoisted(() => ({
     delivered: vi.fn(async (..._: unknown[]) => ({ outcome: "reopened" })),
     interrupted: vi.fn(async (..._: unknown[]) => undefined),
     mayRun: true,
+    scheduled: 0,
+    inRun: 0,
     judged: null as unknown,
     agentRuns: 0,
     pull: { state: "open", draft: false } as { state: string; draft: boolean } | null,
@@ -72,6 +74,8 @@ vi.mock("@polaris/db", () => ({
             }
         },
         agentSessionMessage: { findFirst: async () => ({ body: "Fix the login" }) },
+        agentSessionScheduleRun: { count: async () => world.scheduled },
+        agentOrchestrationRun: { count: async () => world.inRun },
         polarAgentRun: { count: async () => world.agentRuns },
         sessionPullFacts: { findFirst: async () => ({ review: "none", unresolvedComments: 0 }) },
         sessionReview: { findMany: async () => (world.review ? [world.review] : []) }
@@ -148,6 +152,8 @@ beforeEach(() => {
     world.judged = null;
     world.agentRuns = 0;
     world.mayRun = true;
+    world.scheduled = 0;
+    world.inRun = 0;
     world.pull = { state: "open", draft: false };
     world.checks = [{ name: "test", status: "completed", conclusion: "success" }];
     world.mergeableState = "clean";
@@ -501,6 +507,19 @@ describe("unattendedPermission", () => {
         given("pull");
         delete world.row!.goal.finish;
         expect(await ask("Bash", { command: "ls" })).toBeNull();
+    });
+
+    it("answers for what a schedule started, and for a run that finishes alone", async () => {
+        given("pull");
+        world.row!.goal = null;
+        world.row!.place = "local";
+        world.row!.permissionMode = "ask";
+        world.scheduled = 1;
+        expect((await ask("Bash", { command: "sudo reboot" }))?.status).toBe("deny");
+        expect((await finish.unattendedAnswer(SESSION, "questions"))?.status).toBe("deny");
+        world.scheduled = 0;
+        world.inRun = 1;
+        expect((await finish.unattendedAnswer(SESSION, "plan"))?.status).toBe("allow");
     });
 
     it("allows everything with full access, and in a container nobody restricted", async () => {

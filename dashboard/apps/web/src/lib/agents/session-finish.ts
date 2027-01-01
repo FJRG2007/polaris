@@ -133,6 +133,31 @@ export async function nudgeFinish(sessionId: string): Promise<void> {
 }
 
 /**
+ * Whether nobody is there to answer this session: it was left to finish on its
+ * own, a schedule started it and its first turn is not over, or it belongs to a
+ * run whose work is to be finished without its person.
+ */
+async function nobodyThere(sessionId: string, goal: unknown): Promise<boolean> {
+    if (finishes.finishActive(readGoal(goal)?.finish)) return true;
+    const [scheduled, run] = await Promise.all([
+        prisma.agentSessionScheduleRun.count({
+            where: { sessionId, finishedAt: null, schedule: { targetSessionId: null } }
+        }),
+        prisma.agentOrchestrationRun.count({
+            where: {
+                status: "active",
+                finish: { not: null },
+                OR: [
+                    { coordinatorSessionId: sessionId },
+                    { tasks: { some: { sessionId, status: "dispatched" } } }
+                ]
+            }
+        })
+    ]);
+    return scheduled > 0 || run > 0;
+}
+
+/**
  * What nobody being there answers for a question or a plan, or null when the
  * person is there to be asked.
  */
@@ -140,8 +165,10 @@ export async function unattendedAnswer(
     sessionId: string,
     kind: "questions" | "plan"
 ): Promise<{ status: "allow" | "deny"; answer: { feedback?: string } } | null> {
-    const row = await finishRow(sessionId).catch(() => null);
-    if (!row || !finishes.finishActive(row.finish)) return null;
+    const row = await prisma.agentSession
+        .findUnique({ where: { id: sessionId }, select: { goal: true } })
+        .catch(() => null);
+    if (!row || !(await nobodyThere(sessionId, row.goal).catch(() => false))) return null;
     return kind === "plan"
         ? { status: "allow", answer: {} }
         : { status: "deny", answer: { feedback: finishes.NOBODY_THERE } };
@@ -170,7 +197,7 @@ export async function unattendedPermission(
             }
         })
         .catch(() => null);
-    if (!session || !finishes.finishActive(readGoal(session.goal)?.finish)) return null;
+    if (!session || !(await nobodyThere(sessionId, session.goal).catch(() => false))) return null;
     const full = session.permissionMode
         ? session.permissionMode === "full"
         : agentRunsUnattended(session.place as AgentSessionPlace, session.unattended);

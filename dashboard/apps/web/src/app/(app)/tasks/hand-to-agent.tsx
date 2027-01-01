@@ -19,7 +19,7 @@
 import { useRouter } from "next/navigation";
 import { Bot, Loader2 } from "lucide-react";
 import { runAction } from "@/lib/run-action";
-import { FINISH_MODES, type FinishMode } from "@/lib/polar/finish";
+import { FINISH_MODES, readFinishMode, type FinishMode } from "@/lib/polar/finish";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useEffect, useState, useTransition } from "react";
 import { PagedPicker } from "@/components/paged-picker";
@@ -160,26 +160,7 @@ export function HandOffDialog({
                                 rows={6}
                             />
                         </label>
-                        <div className="space-y-1">
-                            <span className="block text-xs text-muted-foreground">
-                                {t("agent.finish.label")}
-                            </span>
-                            <Select
-                                value={finish ?? "wait"}
-                                onValueChange={(value) =>
-                                    setFinish(FINISH_MODES.find((mode) => mode === value) ?? null)
-                                }
-                                disabled={busy}
-                                aria-label={t("agent.finish.label")}
-                                options={(["wait", ...FINISH_MODES] as const).map((mode) => ({
-                                    value: mode,
-                                    label: t(`agent.finish.${mode}.name`)
-                                }))}
-                            />
-                            <p className="text-xs text-muted-foreground">
-                                {t(`agent.finish.${finish ?? "wait"}.hint`)}
-                            </p>
-                        </div>
+                        <FinishField value={finish} onChange={setFinish} disabled={busy} />
                         {error ? <p className="text-sm text-danger">{error}</p> : null}
                     </div>
                 )}
@@ -207,6 +188,38 @@ export function HandOffDialog({
         </Dialog>
     );
 }
+
+/** What becomes of the work once it is done. */
+function FinishField({
+    value,
+    onChange,
+    disabled
+}: {
+    value: FinishMode | null;
+    onChange: (mode: FinishMode | null) => void;
+    disabled: boolean;
+}) {
+    const t = useTranslations("tasksDetail");
+    return (
+        <div className="space-y-1">
+            <span className="block text-xs text-muted-foreground">{t("agent.finish.label")}</span>
+            <Select
+                value={value ?? "wait"}
+                onValueChange={(next) => onChange(readFinishMode(next))}
+                disabled={disabled}
+                aria-label={t("agent.finish.label")}
+                options={(["wait", ...FINISH_MODES] as const).map((mode) => ({
+                    value: mode,
+                    label: t(`agent.finish.${mode}.name`)
+                }))}
+            />
+            <p className="text-xs text-muted-foreground">
+                {t(`agent.finish.${value ?? "wait"}.hint`)}
+            </p>
+        </div>
+    );
+}
+
 /**
  * What both handoff dialogs ask before anything else: the repositories, the
  * person's model sources, and which tool cannot be signed in. A handoff is
@@ -317,6 +330,7 @@ export function HandSelectionDialog({
         tasks.length > 1 ? "coordinator" : "workers"
     );
     const [brief, setBrief] = useState("");
+    const [finish, setFinish] = useState<FinishMode | null>("pull");
     const [error, setError] = useState<string | null>(null);
     const [busy, startTransition] = useTransition();
     const router = useRouter();
@@ -332,7 +346,8 @@ export function HandSelectionDialog({
                         mode,
                         repoId: choices.repoId,
                         pick: choices.pick,
-                        brief
+                        brief,
+                        finish
                     }),
                 setError
             ).then((result) => {
@@ -388,6 +403,7 @@ export function HandSelectionDialog({
                                 rows={4}
                             />
                         </label>
+                        <FinishField value={finish} onChange={setFinish} disabled={busy} />
                         <p className="text-xs text-muted-foreground">{t("agent.follows")}</p>
                         {tooMany ? (
                             <p className="text-sm text-danger">

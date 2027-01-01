@@ -17,6 +17,8 @@
 import * as core from "@polaris/core";
 import { foundNothing } from "@/lib/agents/session-schedule-input";
 import { prisma } from "@polaris/db";
+import { readGoal } from "@/lib/polar/goals";
+import { finishActive } from "@/lib/polar/finish";
 import { notify } from "@/lib/notifications/dispatch";
 import { wordsFor } from "@/lib/notifications/notice-words";
 import { polarSessionHref, sessionPushTag } from "@/lib/agents/agent-notices";
@@ -60,6 +62,13 @@ async function lastWords(sessionId: string): Promise<string> {
     } catch {
         return "";
     }
+}
+
+async function finishesAlone(sessionId: string): Promise<boolean> {
+    const row = await prisma.agentSession
+        .findUnique({ where: { id: sessionId }, select: { goal: true } })
+        .catch(() => null);
+    return finishActive(readGoal(row?.goal)?.finish);
 }
 
 /** A session's turn ended: finish the firings waiting on it and tell their owners. */
@@ -114,6 +123,8 @@ export async function noteScheduledTurnsFinished(
                     data: { summary: said.slice(0, SUMMARY_MAX), ...(empty ? { archivedAt: now, seenAt: now } : {}) }
                 });
             if (empty || !run.schedule.notify) continue;
+            // Work that finishes on its own says how it ended itself.
+            if (outcome === "done" && (await finishesAlone(sessionId))) continue;
             const t = await wordsFor(run.schedule.createdById, "polar");
             await notify({
                 userId: run.schedule.createdById,

@@ -22,6 +22,8 @@ import * as roles from "@/lib/agents/agent-roles";
 import * as taskItems from "@/lib/agents/task-items";
 import * as itemRules from "@/lib/agents/task-item-status";
 import { startModel } from "@/lib/agents/session-api";
+import { readGoal } from "@/lib/polar/goals";
+import { readFinishMode, type FinishMode } from "@/lib/polar/finish";
 
 /** A refusal whose sentence is meant for whoever asked. */
 export class OrchestrationRefusal extends Error {}
@@ -42,6 +44,8 @@ export interface RunInput {
     /** The coordinator's model as the person picked it, already resolved.
      *  Absent or null: the repository's coordinator default. */
     readonly coordinatorModel?: core.SessionModelChoice | null;
+    /** What each worker does with its work once done. Absent: it waits. */
+    readonly finish?: FinishMode | null;
 }
 
 export interface TaskInput {
@@ -154,7 +158,8 @@ export async function createRun(input: RunInput): Promise<{ id: string }> {
             maxTasks: plan.RUN_BOUNDS.maxTasks,
             maxDepth: plan.RUN_BOUNDS.maxDepth,
             maxConcurrent: plan.RUN_BOUNDS.maxConcurrent,
-            taskListId: input.taskListId ?? null
+            taskListId: input.taskListId ?? null,
+            finish: input.finish ?? null
         }
     });
     for (const itemId of input.planItemIds ?? []) {
@@ -321,14 +326,44 @@ export async function advanceRun(runId: string): Promise<void> {
     if (dispatched.length > 0) {
         const states = await prisma.agentSession.findMany({
             where: { id: { in: dispatched.map((task) => task.sessionId!) } },
-            select: { id: true, state: true }
+            select: { id: true, state: true, goal: true }
         });
+        const finishOf = (row: { goal: unknown }) => readGoal(row.goal)?.finish ?? null;
         const over = new Set(
             states
                 .filter((row) => core.isSessionOver(row.state as core.AgentSessionState))
+                // A machine that ended under work left on its own is started again.
+                .filter((row) => row.state !== "failed" || finishOf(row)?.status !== "working")
                 .map((row) => row.id)
         );
+        // Work that reached its end on its own is done, whether or not the
+        // agent said so: a run never waits on words nobody will add.
+        const shipped = new Map(
+            states.flatMap((row) => {
+                const finish = finishOf(row);
+                const ended =
+                    finish &&
+                    finish.status !== "working" &&
+                    // What waits on this work needs it in the base branch.
+                    !(finish.mode === "merge" && finish.status === "opened");
+                return ended ? [[row.id, finish] as const] : [];
+            })
+        );
         for (const task of dispatched) {
+            const end = shipped.get(task.sessionId!);
+            if (end) {
+                const failed = end.status === "stopped" || end.status === "closed";
+                await prisma.agentOrchestrationTask.updateMany({
+                    where: { id: task.id, status: "dispatched", sessionId: task.sessionId },
+                    data: {
+                        status: failed ? "failed" : "completed",
+                        outcome: failed ? "failed" : "succeeded",
+                        result: end.number ? `Pull request #${end.number}.` : "On its branch.",
+                        finishedAt: new Date()
+                    }
+                });
+                continue;
+            }
             if (!over.has(task.sessionId!)) continue;
             await prisma.agentOrchestrationTask.updateMany({
                 where: { id: task.id, status: "dispatched", sessionId: task.sessionId },
@@ -385,7 +420,14 @@ export async function advanceRun(runId: string): Promise<void> {
 }
 
 async function dispatchTask(
-    run: { id: string; ownerId: string; repoId: string; baseRef: string; cli: string },
+    run: {
+        id: string;
+        ownerId: string;
+        repoId: string;
+        baseRef: string;
+        cli: string;
+        finish?: string | null;
+    },
     task: { id: string; title: string; spec: string; cli: string | null; role: string; model: string | null }
 ): Promise<void> {
     const claimed = await prisma.agentOrchestrationTask.updateMany({
@@ -412,6 +454,11 @@ async function dispatchTask(
         // A reviewer reads a pull request that is not its own: it is sent none
         // of its failing checks or review comments (AO's `--review`).
         if (role === "reviewer") await sessions.setAutoFeedback(admission.session.id, false);
+        const finish = role === "worker" ? readFinishMode(run.finish) : null;
+        if (finish) {
+            const { startFinish } = await import("@/lib/agents/session-finish");
+            await startFinish(admission.session.id, finish, task.spec || task.title);
+        }
         if (admission.queuedAt === null && !admission.startError) {
             void runtime.deliverFirstPrompt(admission.session.id, prompt).catch(() => undefined);
         }
@@ -954,6 +1001,8 @@ export interface ItemRunInput {
     readonly items: readonly (itemRules.PlanItem & { listId: string })[];
     /** The person's own words for the whole run. */
     readonly brief: string;
+    /** What each worker does with its work once done. Absent: it waits. */
+    readonly finish?: FinishMode | null;
 }
 
 /**
@@ -976,7 +1025,8 @@ export async function startRunFromItems(input: ItemRunInput): Promise<{ id: stri
         coordinator,
         coordinatorModel: input.modelChoice,
         taskListId: input.items[0]!.listId,
-        planItemIds: input.items.map((item) => item.id)
+        planItemIds: input.items.map((item) => item.id),
+        finish: input.finish ?? null
     });
     if (!coordinator) {
         await addTasks(

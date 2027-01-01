@@ -2248,7 +2248,8 @@ const runFromTasksSchema = z
         repoId: z.string().uuid(),
         // Checked by `resolvedStart`, as a single handoff's is.
         pick: z.unknown(),
-        brief: z.string().trim().max(4000).default("")
+        brief: z.string().trim().max(4000).default(""),
+        finish: finishModeSchema.nullable().default(null)
     })
     .strict();
 
@@ -2322,7 +2323,8 @@ export async function startRunFromTasksAction(
             modelChoice: choice.success ? choice.data : null,
             mode: parsed.data.mode,
             items,
-            brief: parsed.data.brief
+            brief: parsed.data.brief,
+            finish: parsed.data.finish
         });
         revalidatePath(TASKS_PATH);
         return { runId: run.id, sessionId: run.sessionId };

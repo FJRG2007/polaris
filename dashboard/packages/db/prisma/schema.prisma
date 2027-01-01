@@ -11436,6 +11436,8 @@ model AgentSessionSchedule {
     pendingAt     DateTime?
     // More repositories each firing also starts a session in.
     extraRepoIds  String[]  @default([])
+    // What a new session does with its work once done (lib/polar/finish.ts).
+    finish        String?
     // A run that reports nothing to tell is archived and not announced.
     archiveEmpty  Boolean   @default(false)
 
@@ -22810,6 +22812,9 @@ model AgentOrchestrationRun {
     taskListId           String?   @db.Uuid
     // active | completed | cancelled
     status               String    @default("active")
+    // What each worker does with its work once done (lib/polar/finish.ts).
+    // Null: it waits for the person.
+    finish               String?
     maxTasks             Int       @default(20)
     maxDepth             Int       @default(4)
     maxConcurrent        Int       @default(3)

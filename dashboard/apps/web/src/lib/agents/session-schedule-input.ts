@@ -5,6 +5,7 @@
 
 import { z } from "zod";
 import * as core from "@polaris/core";
+import { finishModeSchema, type FinishMode } from "@/lib/polar/finish";
 
 /** Longest prompt a schedule keeps: an instruction, not a document. */
 export const SESSION_SCHEDULE_PROMPT_MAX = 8000;
@@ -279,6 +280,8 @@ export const personalScheduleInputSchema = z
         /** For `new`: more repositories each run also starts in. */
         extraRepoIds: z.array(z.string().uuid()).max(SCHEDULE_REPOS_MAX - 1).default([]),
         archiveEmpty: z.boolean().default(false),
+        /** For `new`: what becomes of the work once done; null leaves it in the session. */
+        finish: finishModeSchema.nullable().default(null),
         /** For `session`: which of their sessions it fires into. */
         sessionId: z.string().uuid().nullable().default(null),
         prompt: promptField,
@@ -367,6 +370,7 @@ export interface PersonalScheduleView {
     readonly events: readonly EventTrigger[];
     readonly extraRepoIds: readonly string[];
     readonly archiveEmpty: boolean;
+    readonly finish: FinishMode | null;
     readonly id: string;
     readonly name: string;
     readonly kind: ScheduleKind;

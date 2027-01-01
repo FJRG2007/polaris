@@ -20,6 +20,7 @@
 
 export * from "@/lib/agents/session-schedule-input";
 
+import { readFinishMode } from "@/lib/polar/finish";
 import {
     PERSONAL_RUN_STATUSES,
     PERSONAL_SCHEDULES_MAX,
@@ -321,6 +322,7 @@ const FIRE_SELECT = {
     orgId: true,
     extraRepoIds: true,
     archiveEmpty: true,
+    finish: true,
     repo: { select: { repoFullName: true } }
 } as const;
 
@@ -339,6 +341,7 @@ type FireRow = {
     orgId?: string | null;
     extraRepoIds?: string[];
     archiveEmpty?: boolean;
+    finish?: string | null;
     repo: { repoFullName: string } | null;
 };
 
@@ -533,6 +536,11 @@ async function fireIn(
                 )
             );
         }
+        const finish = row.repoId ? readFinishMode(row.finish) : null;
+        if (finish) {
+            const { startFinish } = await import("@/lib/agents/session-finish");
+            await startFinish(admission.session.id, finish, prompt);
+        }
         if (admission.queuedAt !== null) return record("queued", admission.session.id, null);
         // No request to wait for here: the delivery waits for the agent's
         // terminal on its own and records what happened on the session.
@@ -587,6 +595,7 @@ const PERSONAL_SELECT = {
     events: true,
     extraRepoIds: true,
     archiveEmpty: true,
+    finish: true,
     repoId: true,
     targetSessionId: true,
     lastSessionId: true,
@@ -649,6 +658,7 @@ type PersonalRow = {
     events?: unknown;
     extraRepoIds?: string[];
     archiveEmpty?: boolean;
+    finish?: string | null;
     repoId: string | null;
     targetSessionId: string | null;
     lastSessionId?: string | null;
@@ -679,6 +689,7 @@ function personalView(
         events: readEventTriggers(row.events),
         extraRepoIds: row.extraRepoIds ?? [],
         archiveEmpty: row.archiveEmpty === true,
+        finish: readFinishMode(row.finish),
         schedule: row.schedule,
         scheduleText: describeSafely(row.schedule),
         runOnceAt: row.runOnceAt?.toISOString() ?? null,
@@ -830,6 +841,8 @@ export async function savePersonalSchedule(
         pendingAt: null,
         extraRepoIds,
         archiveEmpty: input.archiveEmpty,
+        // Only a session of its own with a repository has work to send anywhere.
+        finish: targetSessionId || !repoId ? null : input.finish,
         repoId,
         targetSessionId,
         endedReason: null,
