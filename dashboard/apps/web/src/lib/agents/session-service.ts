@@ -1198,7 +1198,20 @@ export async function subagentTranscriptRef(
         orderBy: { createdAt: "desc" },
         select: { ref: true }
     });
-    return record?.ref ?? null;
+    if (record?.ref) return record.ref;
+    // Still working: Claude Code writes it in `subagents/` beside the session's
+    // own transcript, the layout its SubagentStop reports.
+    const [session, seen] = await Promise.all([
+        prisma.agentSession.findUnique({
+            where: { id: sessionId },
+            select: { cli: true, transcriptPath: true }
+        }),
+        prisma.agentSessionEvent.findFirst({ where: { sessionId, agentId }, select: { id: true } })
+    ]);
+    const own = session?.cli === "claude" ? session.transcriptPath : null;
+    if (!seen || !own?.endsWith(".jsonl")) return null;
+    const file = agentId.startsWith("agent-") ? agentId : `agent-${agentId}`;
+    return `${own.slice(0, -".jsonl".length)}/subagents/${file}.jsonl`;
 }
 
 /** The events a session's subagent tree is drawn from, oldest first. */
