@@ -12,6 +12,7 @@
  * not have to carry the whole Agents catalog onto every page.
  */
 
+import { THREAD_PAGE, THREAD_PAGES_MAX } from "@/lib/polar/thread-depth";
 import { continuationText } from "@/lib/polar/goals";
 import { ownsSavedMachine, startingFrom } from "@/lib/agents/machine/saved-image";
 import { sendOnce } from "@/lib/polar/sent-once";
@@ -197,6 +198,10 @@ export interface PolarCodeThread {
     /** The agent's question waiting on an answer, for somebody who may steer
      *  the session; null when nothing is waiting. */
     readonly permission: PendingPermission | null;
+    /** What the sessions this one started are waiting on, answerable here. */
+    readonly childAsks?: readonly ChildAsk[];
+    /** Older messages than these can still be read. */
+    readonly hasEarlier?: boolean;
     /** How full the agent's context is, as its last turn reported it; null
      *  when no turn was read or the model's window is not known. `used` is
      *  the input side (fresh, cache reads, cache writes), the way Claude
@@ -444,15 +449,59 @@ async function queuedReason(
     return { reason: refusal ? agentText(t, refusal) : null, position };
 }
 
+/** A request a session this one started is held on. */
+export interface ChildAsk {
+    readonly sessionId: string;
+    readonly title: string;
+    readonly permission: PendingPermission;
+}
+
+/** The most children's requests drawn on their parent at once. */
+const CHILD_ASKS_MAX = 5;
+
+/** The open requests of the live sessions this person started from `parentId`,
+ *  the longest waiting children first. Only their own: answering one is the
+ *  same check as answering it on its own screen. */
+async function childAsksOf(userId: string, parentId: string): Promise<ChildAsk[]> {
+    const children = await prisma.agentSession.findMany({
+        where: {
+            startedById: userId,
+            OR: [{ spawnedById: parentId }, { parentId }],
+            state: { notIn: ["stopped", "failed"] }
+        },
+        orderBy: { createdAt: "asc" },
+        take: 50,
+        select: { id: true, title: true }
+    });
+    if (children.length === 0) return [];
+    const open = await prisma.agentPermissionRequest.findMany({
+        where: { sessionId: { in: children.map((child) => child.id) }, status: "pending" },
+        orderBy: { createdAt: "asc" },
+        take: CHILD_ASKS_MAX,
+        distinct: ["sessionId"],
+        select: { sessionId: true }
+    });
+    const asks = await Promise.all(
+        open.map(async ({ sessionId }) => {
+            const permission = await pendingPermission(sessionId);
+            const title = children.find((child) => child.id === sessionId)?.title ?? "";
+            return permission ? { sessionId, title, permission } : null;
+        })
+    );
+    return asks.filter((ask): ask is ChildAsk => ask !== null);
+}
+
 /** One session as the thread shows it, or null when it is not this account's. */
 export async function polarCodeThread(
     user: SessionUser,
-    sessionId: string
+    sessionId: string,
+    /** Pages of messages back, newest first. */
+    pages = 1
 ): Promise<PolarCodeThread | null> {
     const access = await accessOf(user);
     if (access === "none") return null;
     const [detail, t, { context, model }, { todos, goal }, subagents] = await Promise.all([
-        sessionDetailAction(sessionId, true),
+        sessionDetailAction(sessionId, true, pages),
         getTranslations("agents"),
         contextOf(sessionId),
         todosOf(sessionId),
@@ -466,6 +515,14 @@ export async function polarCodeThread(
             ? await pendingPermission(sessionId)
             : null;
     const permission = asked && (await getSession(sessionId, user.id)) ? asked : null;
+    // A child's request that cannot be read leaves this session's thread readable.
+    const childAsks =
+        access === "manage"
+            ? await childAsksOf(user.id, sessionId).catch((error: unknown) => {
+                  console.warn("polaris: the child sessions' requests could not be read:", error);
+                  return [];
+              })
+            : [];
     const messages: PolarCodeEntry[] = codeMessages
         .shownMessages(detail.messages)
         .map((message) => ({
@@ -538,6 +595,8 @@ export async function polarCodeThread(
         canManage: access === "manage",
         starter: detail.session.ownerId === user.id,
         permission,
+        childAsks,
+        hasEarlier: detail.messages.length >= THREAD_PAGE * pages && pages < THREAD_PAGES_MAX,
         context,
         model,
         waiting:

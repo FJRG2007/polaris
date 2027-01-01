@@ -29,6 +29,7 @@ import {
     eventNamesOf,
     readEventTriggers,
     runPrompt,
+    scheduleHold,
     SESSION_SCHEDULE_RUN_STATUSES,
     SESSION_SCHEDULES_PER_REPO,
     readLocalDateTime,
@@ -588,6 +589,7 @@ const PERSONAL_SELECT = {
     archiveEmpty: true,
     repoId: true,
     targetSessionId: true,
+    lastSessionId: true,
     nextRunAt: true,
     lastRunAt: true,
     repo: { select: { repoFullName: true } },
@@ -649,14 +651,28 @@ type PersonalRow = {
     archiveEmpty?: boolean;
     repoId: string | null;
     targetSessionId: string | null;
+    lastSessionId?: string | null;
     nextRunAt: Date | null;
     lastRunAt: Date | null;
     repo: { repoFullName: string } | null;
     runs: RunRow[];
 };
 
-function personalView(row: PersonalRow, titles: ReadonlyMap<string, string>): PersonalScheduleView {
+type HeldSession = { id: string; title: string; state: string; retiredAt: Date | null };
+
+function personalView(
+    row: PersonalRow,
+    known: ReadonlyMap<string, HeldSession>
+): PersonalScheduleView {
+    const target = row.targetSessionId ? known.get(row.targetSessionId) : undefined;
+    const previous = row.lastSessionId ? known.get(row.lastSessionId) : undefined;
     return {
+        held: scheduleHold({
+            on: row.enabled && !row.endedReason,
+            target: target ? { ...target, retired: Boolean(target.retiredAt) } : null,
+            previous: row.targetSessionId ? null : (previous ?? null),
+            lastRun: row.runs[0] ?? null
+        }),
         id: row.id,
         name: row.name,
         kind: row.runOnceAt ? "once" : readEventTriggers(row.events).length ? "event" : "recurring",
@@ -672,7 +688,7 @@ function personalView(row: PersonalRow, titles: ReadonlyMap<string, string>): Pe
         repoFullName: row.repo?.repoFullName ?? "",
         cli: row.cli,
         sessionId: row.targetSessionId,
-        sessionTitle: row.targetSessionId ? (titles.get(row.targetSessionId) ?? "") : "",
+        sessionTitle: target?.title ?? "",
         prompt: row.prompt,
         enabled: row.enabled,
         notify: row.notify,
@@ -685,19 +701,24 @@ function personalView(row: PersonalRow, titles: ReadonlyMap<string, string>): Pe
     };
 }
 
-async function titlesOf(
-    rows: readonly { targetSessionId: string | null }[],
+/** The sessions these tasks send to or started last, in one read. */
+async function sessionsOf(
+    rows: readonly { targetSessionId: string | null; lastSessionId?: string | null }[],
     userId: string
-): Promise<Map<string, string>> {
+): Promise<Map<string, HeldSession>> {
     const ids = [
-        ...new Set(rows.map((row) => row.targetSessionId).filter((id): id is string => !!id))
+        ...new Set(
+            rows
+                .flatMap((row) => [row.targetSessionId, row.lastSessionId])
+                .filter((id): id is string => !!id)
+        )
     ];
     if (ids.length === 0) return new Map();
     const sessions = await prisma.agentSession.findMany({
         where: { id: { in: ids }, startedById: userId },
-        select: { id: true, title: true }
+        select: { id: true, title: true, state: true, retiredAt: true }
     });
-    return new Map(sessions.map((session) => [session.id, session.title]));
+    return new Map(sessions.map((session) => [session.id, session]));
 }
 
 /** Every task this person saved - from Polar or from a repository's page -
@@ -714,8 +735,8 @@ export async function listPersonalSchedules(
         take: PERSONAL_SCHEDULES_MAX,
         select: PERSONAL_SELECT
     })) as PersonalRow[];
-    const titles = await titlesOf(rows, userId);
-    return rows.map((row) => personalView(row, titles));
+    const known = await sessionsOf(rows, userId);
+    return rows.map((row) => personalView(row, known));
 }
 
 /** Why a task was refused, as a code the screen words itself. */
@@ -836,7 +857,7 @@ export async function savePersonalSchedule(
               select: PERSONAL_SELECT
           });
     if (!row) return { refusal: "notFound" };
-    return { view: personalView(row as PersonalRow, await titlesOf([row as PersonalRow], userId)) };
+    return { view: personalView(row as PersonalRow, await sessionsOf([row as PersonalRow], userId)) };
 }
 
 /** Switch one of the person's tasks on or off. A run-once task whose moment

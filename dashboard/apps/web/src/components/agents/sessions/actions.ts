@@ -10,6 +10,7 @@
  * itself may have ended.
  */
 
+import { THREAD_PAGE, THREAD_PAGES_MAX } from "@/lib/polar/thread-depth";
 import { PULL_CHANGES, changePull } from "@/lib/agents/pull-lifecycle";
 import { pausedSessionIds } from "@/lib/agents/machine/db";
 import { findModelGroup } from "@/lib/polar/groups/store";
@@ -151,7 +152,9 @@ export async function listSessionsAction(
 
 export async function sessionDetailAction(
     sessionId: string,
-    withTools?: unknown
+    withTools?: unknown,
+    /** How many pages of messages back, newest first. */
+    pages?: unknown
 ): Promise<{
     session: sessions.SessionView;
     events: { kind: string; detail: string; subject: string; at: string }[];
@@ -162,14 +165,21 @@ export async function sessionDetailAction(
     const user = await requirePermission("agents.read");
     const session = await sessions.getSession(sessionId, user.id);
     if (!session) return null;
+    const depth =
+        typeof pages === "number" && Number.isInteger(pages)
+            ? Math.min(THREAD_PAGES_MAX, Math.max(1, pages))
+            : 1;
     const [events, messages] = await Promise.all([
         sessions.sessionEvents(sessionId),
-        sessions.sessionMessages(sessionId)
+        sessions.sessionMessages(sessionId, THREAD_PAGE * depth)
     ]);
-    // A full page of messages has older ones unread: the steps start where
+    // A full read of messages has older ones unread: the steps start where
     // the messages do. Fewer is the whole session.
-    const since = messages.length >= 100 ? (messages[0]?.at ?? null) : null;
-    const tools = withTools === true ? await sessions.sessionToolRows(sessionId, since) : [];
+    const since = messages.length >= THREAD_PAGE * depth ? (messages[0]?.at ?? null) : null;
+    const tools =
+        withTools === true
+            ? await sessions.sessionToolRows(sessionId, since, 400 * depth)
+            : [];
     return { session, events, messages, tools };
 }
 

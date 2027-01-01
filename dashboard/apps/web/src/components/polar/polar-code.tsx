@@ -212,6 +212,7 @@ import {
 import { githubRepoOf } from "@/lib/agents/repo-ref";
 import type { PendingPermission } from "@/lib/agents/session-permissions";
 import { CodeAskCard, CodeTodos } from "@/components/polar/polar-code-asks";
+import { sessionPath } from "@/components/polar/session-lifecycle/session-details";
 import { useReveal } from "@/components/polar/secret-reveal";
 import { MASK_MARK, maskEntry, maskHunks } from "@/lib/polar/secret-mask";
 import { scrubOutput } from "@/lib/polar/live/shape";
@@ -2047,15 +2048,26 @@ function CodeThread({
         enabled: call === null
     });
 
+    // How many pages back the person asked to see; every later read keeps it.
+    const [pages, setPages] = useState(1);
     const read = useCallback(() => {
-        readPoll<PolarCodeThread | null>("/api/polar/code/thread", { sessionId }, signal(), keptFetch)
+        readPoll<PolarCodeThread | null>(
+            "/api/polar/code/thread",
+            pages > 1 ? { sessionId, pages: String(pages) } : { sessionId },
+            signal(),
+            keptFetch
+        )
             .then((answer) => {
                 keepThread(sessionId, answer);
                 setThread(answer);
                 setFailed(false);
             })
             .catch(() => setFailed(true));
-    }, [sessionId, signal]);
+    }, [sessionId, signal, pages]);
+    // Asking for more reads at once, not at the next poll.
+    useEffect(() => {
+        if (pages > 1) read();
+    }, [pages, read]);
 
     // Behind another tab nothing is read; coming back reads at once.
     const shown = pane?.visible ?? true;
@@ -2917,6 +2929,31 @@ function CodeThread({
                     onAnswered={read}
                 />
             ) : null}
+            {(thread.childAsks ?? []).map(({ sessionId: child, title, permission }) => (
+                <div key={permission.id} className="flex min-w-0 flex-col gap-1">
+                    <p className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                        <span className="min-w-0 truncate">
+                            {t("code.permission.fromChild", { title })}
+                        </span>
+                        <Link
+                            href={sessionPath(child)}
+                            className="shrink-0 py-1 underline underline-offset-2 hover:text-foreground"
+                        >
+                            {t("code.permission.openChild")}
+                        </Link>
+                    </p>
+                    {permission.ask ? (
+                        <CodeAskCard
+                            requestId={permission.id}
+                            ask={permission.ask}
+                            onAnswered={read}
+                            numberKeys={false}
+                        />
+                    ) : (
+                        <CodePermission asked={permission} canReveal onAnswered={read} />
+                    )}
+                </div>
+            ))}
             {showContext ? (
                 <CodeContextCard
                     context={thread.context ?? null}
@@ -3234,6 +3271,17 @@ function CodeThread({
                                 inputRef={findInput}
                                 onClose={() => setFinding(false)}
                             />
+                        ) : null}
+                        {thread.hasEarlier ? (
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                className="self-center [@media(pointer:coarse)]:h-11"
+                                onClick={() => setPages(pages + 1)}
+                            >
+                                {t("code.showEarlier")}
+                            </Button>
                         ) : null}
                         {blocks.map((block, index) => (
                             <div

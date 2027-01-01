@@ -18,9 +18,16 @@ import { prisma, type Prisma } from "@polaris/db";
 import * as runtime from "@/lib/agents/session-runtime";
 import * as queue from "@/lib/agents/session-queue";
 import { readSessionCursor, sessionCursor } from "@/lib/agents/session-cursor";
-import { deliverIntoSession, type DeliveryResult } from "@/lib/agents/session-deliver";
 import {
+    deliverIntoSession,
+    type DeliveryRefusal,
+    type DeliveryResult
+} from "@/lib/agents/session-deliver";
+import {
+    askState,
+    FROM_SESSION_PREFIX,
     messageFromSession,
+    readSessionMessage,
     SESSION_LIST_PAGE,
     statusOf,
     type SessionListQuery,
@@ -346,7 +353,8 @@ export async function sendBetweenSessions(
     text: string,
     /** Typed by the person on a Polaris screen, which may start a stopped
      *  session again. A key, a tool call or another session never does. */
-    byPerson = false
+    byPerson = false,
+    asking = false
 ): Promise<DeliveryResult | { refusal: SendRefusal }> {
     if (fromId === toId) return { refusal: "self" };
     let sender: { id: string; title: string } | null = null;
@@ -361,8 +369,123 @@ export async function sendBetweenSessions(
     return deliverIntoSession(
         toId,
         userId,
-        messageFromSession(sender, text),
+        messageFromSession(sender, text, asking),
         undefined,
         byPerson && fromId === null
     );
+}
+
+/** Most messages from other sessions one inbox read hands back. */
+export const INBOX_MAX = 20;
+
+export interface InboxMessage {
+    readonly from: string;
+    readonly title: string;
+    readonly text: string;
+    readonly at: string;
+    /** Still behind the running turn; it also arrives when the turn ends. */
+    readonly waiting: boolean;
+}
+
+/** What other sessions of the same person sent this one, newest first, those
+ *  still waiting included. Null when the session is not theirs. */
+export async function sessionInbox(
+    userId: string,
+    sessionId: string
+): Promise<InboxMessage[] | null> {
+    if (!(await ownSession(userId, sessionId))) return null;
+    const [queued, said] = await Promise.all([
+        prisma.agentQueuedPrompt.findMany({
+            where: { sessionId, text: { startsWith: FROM_SESSION_PREFIX } },
+            orderBy: { createdAt: "desc" },
+            take: INBOX_MAX,
+            select: { text: true, createdAt: true }
+        }),
+        prisma.agentSessionMessage.findMany({
+            where: { sessionId, role: "user", body: { startsWith: FROM_SESSION_PREFIX } },
+            orderBy: { createdAt: "desc" },
+            take: INBOX_MAX,
+            select: { body: true, createdAt: true }
+        })
+    ]);
+    const rows = [
+        ...queued.map((row) => ({ body: row.text, at: row.createdAt, waiting: true })),
+        ...said.map((row) => ({ body: row.body, at: row.createdAt, waiting: false }))
+    ];
+    return rows
+        .sort((a, b) => b.at.getTime() - a.at.getTime())
+        .slice(0, INBOX_MAX)
+        .flatMap(({ body, at, waiting }) => {
+            const read = readSessionMessage(body);
+            return read
+                ? [{ from: read.id, title: read.title, text: read.text, at: at.toISOString(), waiting }]
+                : [];
+        });
+}
+
+export type AskOutcome =
+    | { readonly answer: string }
+    | { readonly pending: true }
+    | { readonly refusal: SendRefusal | DeliveryRefusal };
+
+/** Send a question to another session and hold until it answers, or until `ms`
+ *  pass. */
+export async function askSession(
+    userId: string,
+    fromId: string | null,
+    toId: string,
+    text: string,
+    ms: number
+): Promise<AskOutcome> {
+    const start = new Date();
+    const end = start.getTime() + ms;
+    const sent = await sendBetweenSessions(userId, fromId, toId, text, false, true);
+    if ("refusal" in sent) return { refusal: sent.refusal };
+    const sender = fromId
+        ? await prisma.agentSession.findFirst({
+              where: { id: fromId, startedById: userId },
+              select: { id: true, title: true }
+          })
+        : null;
+    const asked = messageFromSession(sender, text, true);
+    for (;;) {
+        const [row, delivered] = await Promise.all([
+            prisma.agentSession.findFirst({
+                where: { id: toId, startedById: userId },
+                select: { state: true, turnFailedAt: true }
+            }),
+            prisma.agentSessionMessage.findFirst({
+                where: {
+                    sessionId: toId,
+                    role: "user",
+                    createdAt: { gte: start },
+                    body: { contains: asked }
+                },
+                orderBy: { createdAt: "asc" },
+                select: { createdAt: true }
+            })
+        ]);
+        if (!row) return { refusal: "gone" };
+        const answer = delivered
+            ? await prisma.agentSessionMessage.findFirst({
+                  where: {
+                      sessionId: toId,
+                      role: "assistant",
+                      kind: "text",
+                      createdAt: { gte: delivered.createdAt }
+                  },
+                  orderBy: { createdAt: "desc" },
+                  select: { body: true, createdAt: true }
+              })
+            : null;
+        const state = askState({
+            deliveredAt: delivered?.createdAt ?? null,
+            status: statusOf({ state: row.state, turnFailed: Boolean(row.turnFailedAt) }),
+            answeredAt: answer?.createdAt ?? null
+        });
+        if (state === "answered" && answer) return { answer: answer.body.slice(0, WAIT_ANSWER) };
+        if (state === "failed") return { refusal: "failed" };
+        if (Date.now() + WAIT_EACH_MS > end) return { pending: true };
+        await new Promise((resolve) => setTimeout(resolve, WAIT_EACH_MS));
+    }
 }

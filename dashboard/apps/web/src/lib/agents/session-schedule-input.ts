@@ -84,7 +84,16 @@ export type ScheduleTarget = (typeof SCHEDULE_TARGETS)[number];
 /** What can start a task. */
 export const EVENT_SOURCES = ["mail", "chat", "pull", "task"] as const;
 export type EventSource = (typeof EVENT_SOURCES)[number];
-export const PULL_ACTIONS = ["opened", "updated", "merged", "review", "checks", "mentioned"] as const;
+export const PULL_ACTIONS = [
+    "opened",
+    "updated",
+    "merged",
+    "review",
+    "checks",
+    "mentioned",
+    "issueOpened",
+    "issueLabeled"
+] as const;
 export type PullAction = (typeof PULL_ACTIONS)[number];
 /** Events one task listens for. */
 export const EVENT_TRIGGERS_MAX = 6;
@@ -123,7 +132,9 @@ const PULL_EVENTS: Record<PullAction, readonly string[]> = {
     merged: ["code.pull-request-merged"],
     review: ["code.review-requested", "code.review-submitted"],
     checks: ["code.checks-failed"],
-    mentioned: ["code.mentioned"]
+    mentioned: ["code.mentioned"],
+    issueOpened: ["code.issue-opened"],
+    issueLabeled: ["code.issue-labeled"]
 };
 
 /** A task moved to another list or status. */
@@ -177,7 +188,9 @@ export function triggerMatches(
         return data.channelId === trigger.channelId && data.authorId !== ownerId && holds(data.body, trigger.text);
     if (trigger.on === "task") return holds(data.list, trigger.list) && holds(data.status, trigger.status);
     return (
-        (data.pullRequest === true || name === "code.checks-failed") &&
+        (data.pullRequest === true ||
+            name === "code.checks-failed" ||
+            name.startsWith("code.issue-")) &&
         (!trigger.repoId || data.repoId === trigger.repoId)
     );
 }
@@ -307,7 +320,50 @@ export interface PersonalRunView {
 }
 
 /** One of the person's tasks as their screen shows it. */
+/** Why a task that is on would not do its work right now. */
+export interface ScheduleHold {
+    readonly reason:
+        | "targetWaiting"
+        | "targetStopped"
+        | "previousWaiting"
+        | "previousRunning"
+        | "lastProblem";
+    /** What the last firing said, for `lastProblem`. */
+    readonly detail: string;
+    /** The session to open to clear it. */
+    readonly sessionId: string | null;
+}
+
+/** Why a task is held, from where its sessions stand; null when nothing holds
+ *  it. Pure. */
+export function scheduleHold(task: {
+    on: boolean;
+    target: { id: string; state: string; retired: boolean } | null;
+    previous: { id: string; state: string } | null;
+    lastRun: { status: string; error: string | null } | null;
+}): ScheduleHold | null {
+    if (!task.on) return null;
+    const held = (reason: ScheduleHold["reason"], sessionId: string | null, detail = "") => ({
+        reason,
+        sessionId,
+        detail
+    });
+    const { target, previous, lastRun } = task;
+    if (target) {
+        if (target.state === "waiting") return held("targetWaiting", target.id);
+        if (target.state === "stopped" && !target.retired) return held("targetStopped", target.id);
+    } else if (previous) {
+        if (previous.state === "waiting") return held("previousWaiting", previous.id);
+        if (["queued", "starting", "working"].includes(previous.state))
+            return held("previousRunning", previous.id);
+    }
+    return lastRun?.error && (lastRun.status === "failed" || lastRun.status === "skipped")
+        ? held("lastProblem", null, lastRun.error)
+        : null;
+}
+
 export interface PersonalScheduleView {
+    readonly held?: ScheduleHold | null;
     readonly events: readonly EventTrigger[];
     readonly extraRepoIds: readonly string[];
     readonly archiveEmpty: boolean;
