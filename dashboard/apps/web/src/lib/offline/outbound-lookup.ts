@@ -36,6 +36,7 @@ import { isIP } from "node:net";
 import { Breaker } from "./breaker";
 import { readFileSync } from "node:fs";
 import { promisify } from "node:util";
+import { admitOutbound, cutOffError, isCutOff } from "@/lib/outbound/gate";
 
 type Address = { address: string; family: number };
 type Options = {
@@ -260,6 +261,29 @@ export function createOutboundLookup(input: {
     return { lookup: lookup as LookupFunction, breaker };
 }
 
+/**
+ * The lookup everything but this module's own probe goes through: an outside name
+ * is noted, and refused when an administrator cut it off.
+ */
+export function gated(lookup: LookupFunction): LookupFunction {
+    const through: LookupFunction = (hostname, options, callback) => {
+        const name = String(hostname ?? "");
+        if (isLocalName(name) || admitOutbound(name)) return lookup(hostname, options, callback);
+        const done = (typeof options === "function" ? options : callback) as Callback;
+        process.nextTick(() => done(cutOffError(name)));
+    };
+    const promised = (lookup as { [promisify.custom]?: (...args: unknown[]) => unknown })[
+        promisify.custom
+    ];
+    Object.defineProperty(through, promisify.custom, {
+        value: (hostname: string, options?: unknown) =>
+            isLocalName(hostname) || admitOutbound(hostname)
+                ? promised?.(hostname, options)
+                : Promise.reject(cutOffError(hostname))
+    });
+    return through;
+}
+
 interface Installed extends OutboundLookup {
     original: typeof dns.lookup;
     timer: NodeJS.Timeout;
@@ -300,7 +324,7 @@ export function installOutboundLookup(): void {
         if (breaker.isOpen) made.lookup(PROBE_NAME, { all: true }, () => undefined);
     }, PROBE_EVERY_MS);
     timer.unref();
-    (dns as { lookup: unknown }).lookup = made.lookup;
+    (dns as { lookup: unknown }).lookup = gated(made.lookup);
     holder[INSTALLED] = { ...made, original, timer };
 }
 
@@ -311,16 +335,18 @@ export function internetOffline(): boolean {
 
 /**
  * Whether a lookup of `hostname` should be refused at once: an outside name while
- * offline. For callers of `node:dns/promises`, which never goes through the
- * wrapped `dns.lookup`.
+ * offline, or one an administrator cut off. For callers of `node:dns/promises`,
+ * which never goes through the wrapped `dns.lookup`; the name is noted here.
  */
 export function offlineFor(hostname: string): boolean {
-    return internetOffline() && !isLocalName(hostname);
+    if (isLocalName(hostname)) return false;
+    return !admitOutbound(hostname) || internetOffline();
 }
 
-/** The `EAI_AGAIN` a real lookup of `hostname` would have failed with offline. */
+/** The error a real lookup of `hostname` would have failed with: `EAI_AGAIN`
+ *  offline, or the refusal of a name that was cut off. */
 export function offlineError(hostname: string): NodeJS.ErrnoException {
-    return lookupError(hostname, "EAI_AGAIN");
+    return isCutOff(hostname) ? cutOffError(hostname) : lookupError(hostname, "EAI_AGAIN");
 }
 
 /**

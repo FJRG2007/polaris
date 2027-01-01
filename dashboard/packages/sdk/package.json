@@ -1,9 +1,9 @@
 {
     "name": "@polaris/sdk",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "private": true,
     "type": "module",
-    "description": "Typed client for the Polaris session API: start, prompt and stop agent sessions, and follow one as an event stream.",
+    "description": "Typed client for the Polaris session API: start, prompt and stop agent sessions, follow one as an event stream, and run commands and move files on its machine.",
     "exports": {
         ".": {
             "types": "./dist/index.d.ts",

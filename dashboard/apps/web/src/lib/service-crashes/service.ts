@@ -307,6 +307,7 @@ async function tell(
                           }),
                 href: about.href,
                 shelf: { orgId: about.orgId },
+                projectId: about.projectId,
                 actionRequired: what !== "steady",
                 metadata: { kind: service.kind, serviceId: service.id }
             });

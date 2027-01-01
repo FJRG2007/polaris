@@ -29,7 +29,7 @@ type WafSkipComponent = core.WafSkipComponent;
 
 type Words = NamespaceTranslator<"firewall">;
 
-const ACTIONS = ["block", "allow", "skip"] as const;
+const ACTIONS = ["block", "challenge", "allow", "skip"] as const;
 
 /** What each component skips, in order; its title and what leaving it on would still
  *  do are `editor.skip.<component>` in the catalog. */
@@ -38,7 +38,9 @@ const SKIP_COMPONENTS: readonly WafSkipComponent[] = [
     "managed_rules",
     "injection_checks",
     "browser_integrity",
-    "challenge"
+    "challenge",
+    "rate_limits",
+    "bot_checks"
 ];
 
 /** Where the rule sits. `custom` is the only one that needs a second answer, which is
@@ -71,7 +73,7 @@ export function anyEmpty(conditions: readonly WafCondition[]): boolean {
         if (core.isWafSignalCondition(condition)) return false;
         return core.isWafConditionGroup(condition)
             ? anyEmpty(condition.conditions)
-            : condition.values.length === 0;
+            : condition.values.length === 0 || (condition.field === "header" && !condition.name);
     });
 }
 

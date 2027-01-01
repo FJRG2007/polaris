@@ -43,10 +43,10 @@
         "settingsLink": "Ajustes de la papelera"
     },
     "importSite": {
-        "open": "Importar sitio",
-        "title": "Importar un sitio",
-        "description": "Sube una copia de seguridad completa de cuenta de cPanel (.tar.gz). Sus sitios, bases de datos MySQL y dominios pasan a ser un proyecto nuevo.",
-        "drop": "Suelta la copia aquí",
+        "open": "Importar",
+        "title": "Importar",
+        "description": "Trae a proyectos nuevos lo que tienes en otro sitio. Allí no se cambia nada.",
+        "drop": "Suelta aquí una copia completa de cPanel (.tar.gz)",
         "choose": "Elegir archivo",
         "wrongType": "Elige la copia como archivo .tar.gz.",
         "emptyFile": "Ese archivo está vacío.",
@@ -58,19 +58,19 @@
         "cancel": "Cancelar",
         "close": "Cerrar",
         "openProject": "Abrir proyecto",
-        "done": "Importados {services, plural, one {# sitio} other {# sitios}}, {databases, plural, one {# base de datos} other {# bases de datos}} y {domains, plural, one {# dominio} other {# dominios}}.",
+        "done": "Importados {services, plural, one {# servicio} other {# servicios}}, {databases, plural, one {# base de datos} other {# bases de datos}} y {domains, plural, one {# dominio} other {# dominios}}.",
         "warnings": "No todo se ha podido traer:",
         "unreachable": "No se pudo conectar con Polaris. Revisa tu conexión y vuelve a intentarlo.",
         "notAllowed": "No puedes crear proyectos en esta organización.",
         "failed": "La importación no terminó y se ha quitado lo que había creado. Inténtalo de nuevo en un momento.",
         "busy": "Ya hay otra importación en curso. Espera a que termine e inténtalo de nuevo.",
-        "running": "Importando sitio",
+        "running": "Importando",
         "finished": "Importado",
         "stopped": "Error al importar",
         "step": {
-            "unpacking": "Desempaquetando la copia...",
-            "databases": "Cargando bases de datos ({done} de {total})...",
-            "sites": "Copiando sitios ({done} de {total})...",
+            "unpacking": "Preparando...",
+            "databases": "Trayendo bases de datos ({done} de {total})...",
+            "sites": "Creando servicios ({done} de {total})...",
             "finishing": "Terminando..."
         },
         "warning": {
@@ -81,7 +81,12 @@
             "domainTaken": "No se pudo asociar {name}; puede que ya esté en uso.",
             "notDeploying": "{name} se importó pero no empezó a desplegarse; despliégalo desde su página.",
             "unknown": "Algo de la copia no se pudo traer.",
-            "databaseUnlinked": "{name} no se conectó a ninguna base de datos; indica la conexión en sus variables."
+            "databaseUnlinked": "{name} no se conectó a ninguna base de datos; indica la conexión en sus variables.",
+            "databaseEmpty": "{name} es nueva y está vacía: no había de dónde copiar sus datos.",
+            "dataNotCopied": "No se pudieron copiar los datos de {name}. Su página dice por qué y desde ahí puedes repetirlo.",
+            "repositoryClosed": "{name} no se creó: tu cuenta no puede leer su repositorio. Conecta esa cuenta e impórtalo otra vez.",
+            "serviceFailed": "No se pudo crear {name}.",
+            "volumesEmpty": "Los volúmenes de {name} empiezan vacíos. Copia sus archivos antes de apuntar aquí su dominio."
         },
         "refusal": {
             "notTarGz": "No es una copia .tar.gz.",
@@ -95,6 +100,65 @@
             "absolutePath": "La copia contiene una ruta absoluta.",
             "leavesFolder": "La copia contiene una ruta que sale de su carpeta.",
             "controlCharacters": "La copia contiene un nombre de archivo con caracteres de control."
+        }
+    },
+    "importPlatform": {
+        "from": "Desde",
+        "cpanel": "Copia de cPanel",
+        "name": {
+            "coolify": "Coolify",
+            "dokploy": "Dokploy",
+            "caprover": "CapRover",
+            "portainer": "Portainer",
+            "kubernetes": "Kubernetes",
+            "kamal": "Kamal"
+        },
+        "address": "Su dirección",
+        "key": "Clave API",
+        "password": "Contraseña",
+        "code": "Código de doble factor, si lo pide",
+        "keyHint": {
+            "coolify": "En Keys & Tokens > API tokens, con permiso para leer datos sensibles.",
+            "dokploy": "En Settings > Profile > API keys.",
+            "portainer": "En My account > Access tokens."
+        },
+        "inClear": "Esta dirección no va cifrada y la clave se puede leer por el camino. Bórrala allí al terminar.",
+        "accessFile": "Elegir archivo",
+        "accessFileHint": "El archivo kubeconfig del clúster",
+        "repository": "Repositorio",
+        "read": "Ver lo que hay",
+        "start": "Importar {count}",
+        "chosen": "{on} de {total}",
+        "valuesHidden": "Esta clave no puede leer el valor de algunas variables y aquí faltarán. Usa una que pueda.",
+        "domains": "Traer dominios",
+        "domainsHint": "Las visitas siguen yendo al servidor antiguo hasta que cada dominio apunte aquí.",
+        "pointDomains": "Apunta cada dominio a este servidor cuando quieras. Hasta entonces, las visitas siguen yendo al antiguo.",
+        "data": {
+            "found": "con sus datos",
+            "ask": "empieza vacía",
+            "never": "empieza vacía"
+        },
+        "copyFrom": "Copiar datos de",
+        "copyFromNone": "Cadena de conexión (opcional)",
+        "copyFromWrong": "No es una cadena de conexión para esta base de datos.",
+        "port": "Puerto {port}",
+        "variables": "{count, plural, one {# variable} other {# variables}}",
+        "volumes": "{count, plural, one {Su volumen empieza vacío: los archivos se quedan en el servidor antiguo.} other {Sus # volúmenes empiezan vacíos: los archivos se quedan en el servidor antiguo.}}",
+        "left": {
+            "engine": "Polaris no tiene este tipo de base de datos.",
+            "composeInRepository": "Su archivo Compose está en un repositorio. Añádelo desde ahí con Nuevo servicio.",
+            "composeFile": "No se puede leer su archivo Compose.",
+            "builtThere": "Se construyó allí con archivos que no están en un repositorio.",
+            "noSource": "No tiene imagen ni repositorio que traer.",
+            "job": "Las tareas programadas se crean aquí en un servicio.",
+            "unsupported": "No se puede traer."
+        },
+        "field": {
+            "address": "Escribe la dirección donde lo abres.",
+            "key": "Escribe la clave.",
+            "file": "Elige un archivo de menos de 512 KB.",
+            "repository": "Escribe la dirección del repositorio.",
+            "branch": "Escribe la rama."
         }
     },
     "binSettings": {

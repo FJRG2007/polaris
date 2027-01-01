@@ -13,7 +13,7 @@
  * Pure: given entries and a window, produce the summary.
  */
 
-import { ruleMatches } from "./waf-rules.js";
+import { ruleMatches, wafLeaves, type WafRequestFacts } from "./waf-rules.js";
 import type { HttpLogLike } from "./waf-jails.js";
 import type { WafCustomRule } from "./schemas/deploy.js";
 
@@ -284,10 +284,16 @@ export function wafRuleActivity(
     probes: readonly WafRuleProbe[],
     from: number,
     to: number,
-    buckets = 24
+    buckets = 24,
+    about: (ip: string) => Pick<WafRequestFacts, "country" | "asn" | "onList"> = () => ({})
 ): Map<string, WafRuleActivity> {
     const count = Math.max(1, Math.min(Math.floor(buckets), 200));
     const answer = new Map<string, { total: number; series: number[] }>();
+    // A rule that reads what the log does not keep is left out rather than counted as
+    // matching nothing.
+    probes = probes.filter(
+        ({ rule }) => !wafLeaves(rule.conditions).some(({ field }) => field === "referer" || field === "header")
+    );
     for (const probe of probes) answer.set(probe.key, { total: 0, series: Array.from({ length: count }, () => 0) });
     if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from || probes.length === 0) {
         return new Map([...answer].map(([key, value]) => [key, value]));
@@ -303,7 +309,7 @@ export function wafRuleActivity(
         const ms = Date.parse(entry.time);
         if (!Number.isFinite(ms) || ms < from || ms >= to) continue;
         const slot = Math.min(count - 1, Math.floor((ms - from) / width));
-        const facts = factsFor(entry);
+        const facts = { ...factsFor(entry), ...(entry.ip && entry.ip !== "-" ? about(entry.ip) : {}) };
         for (const { key, rule } of armed) {
             if (!ruleMatches(rule, facts)) continue;
             const bucket = answer.get(key)!;

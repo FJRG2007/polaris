@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
     proven: true
 }));
 
+vi.mock("@/lib/second-person/service", () => ({ secondPerson: async () => null }));
 vi.mock("@/lib/session", () => ({ requireAdmin: async () => ({ id: "admin-1", isAdmin: true }) }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("@/lib/step-up-gate", () => ({

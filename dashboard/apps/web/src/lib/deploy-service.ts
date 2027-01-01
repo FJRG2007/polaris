@@ -6,7 +6,11 @@
  * in-memory queue - no external broker - so two deploys of one app never race.
  */
 
+import { otlpEndpointFor } from "@/lib/telemetry/traces";
+import { otlpEnv, withoutOurOtlp } from "@/lib/telemetry/otlp-env";
+import { flagEnv, withoutOurFlagKey } from "@/lib/deploy/app-flag-serve";
 import { deployServicesChanged } from "@/lib/deploy/live";
+import { hardeningPlan } from "@/lib/deploy/hardening";
 import { restartPolicyOf } from "@/lib/deploy/restart-policy";
 import { canDeployAnyway, checkReleaseImage, parseStoredWarning } from "@/lib/security/deploy-gate";
 import { queueDependencyScan } from "@/lib/security/lockfiles";
@@ -38,7 +42,7 @@ import { resolveMountTarget } from "./storage-service";
 import { DeviceNotConfirmed } from "./storage-whereabouts/follow";
 import { translate } from "./i18n/translate";
 import { getUserLocale } from "./i18n/locale-service";
-import type { Locale } from "@polaris/core";
+import { NO_WAF_PROTECTIONS, wafProtectionsNeedGuard, type Locale, type ResolvedWaf } from "@polaris/core";
 import * as sourceUpload from "./deploy/source-upload";
 import { edgeLoginKeys } from "@/lib/edge-signing-key";
 import { hostPortForApp } from "@/lib/deploy/host-port";
@@ -74,7 +78,8 @@ import {
 } from "./deploy/failure-reason";
 import { getFlagsForEnvironment } from "./deploy-project-service";
 import { resolveRegistryLogin } from "./registry-credential-service";
-import { notifyDeployFinished } from "./notifications/deploy-events";
+import { notifyDeployFinished, notifyDeployStarted } from "./notifications/deploy-events";
+import { dropSubjectHooks, projectSubject } from "./notifications/outbound-hooks";
 import { copyScopeValues, decryptedValue } from "./deploy/env-values";
 import { filesForPlan } from "./deploy/service-files";
 import { challengeActive, floodedServices } from "./deploy/edge-state";
@@ -114,6 +119,8 @@ import {
 } from "./deploy/github-deployment";
 import { sourceRepository } from "./deploy/source-repository";
 import { cloneAccess, repoReach } from "./deploy/repository-access";
+import { RepoFileError } from "./deploy/repo-file";
+import { applyRepoFile, promoteFileJobs, storedJobs } from "./deploy/repo-config";
 import * as deployReleases from "./deploy/releases";
 import { downSupersededReleases } from "./deploy/release-sweep";
 import {
@@ -151,6 +158,8 @@ import {
 } from "@polaris/core";
 import {
     bucketHttpMetrics,
+    summarizeRoutes,
+    type HttpRouteStats,
     isReleaseImage,
     normalizeRoot,
     releaseImage,
@@ -661,6 +670,7 @@ export async function deleteProject(projectId: string, ownerId: string) {
     if (!project) throw new Error("Only the project's owner can delete it");
     await tearDownProject(projectId, ownerId);
     await prisma.project.delete({ where: { id: projectId } });
+    await dropSubjectHooks(projectSubject(projectId)).catch(() => undefined);
     await dropGrantsOfGoneDomains().catch(() => undefined);
 }
 
@@ -1729,7 +1739,8 @@ async function publishAppRoutes(
             ...localDomains.map((domain) => domain.applicationId),
             ...localTunnelApps.map((app) => app.id)
         ]);
-        const emptyWaf = {
+        const emptyWaf: ResolvedWaf = {
+            protections: NO_WAF_PROTECTIONS,
             allowLists: [],
             deny: [],
             requireLogin: false,
@@ -1838,6 +1849,9 @@ async function publishAppRoutes(
                         browserIntegrity: rule.browserIntegrity,
                         sqlInjectionProtection: rule.sqlInjectionProtection,
                         xssProtection: rule.xssProtection,
+                        protections: rule.protections,
+                        clientCertScopes: rule.clientCertScopes,
+                        endpointScopes: rule.endpointScopes,
                         emailObfuscation: rule.emailObfuscation,
                         frameAncestors: frameRuleOf(rule),
                         frameRules: rule.frameRules,
@@ -1882,6 +1896,9 @@ async function publishAppRoutes(
                 browserIntegrity: rule.browserIntegrity,
                 sqlInjectionProtection: rule.sqlInjectionProtection,
                 xssProtection: rule.xssProtection,
+                protections: rule.protections,
+                clientCertScopes: rule.clientCertScopes,
+                endpointScopes: rule.endpointScopes,
                 emailObfuscation: rule.emailObfuscation,
                 frameAncestors: frameRuleOf(rule),
                 frameRules: rule.frameRules,
@@ -2133,6 +2150,9 @@ async function pushRemoteRoutes(
                             browserIntegrity: rule?.browserIntegrity ?? false,
                             sqlInjectionProtection: rule?.sqlInjectionProtection ?? true,
                             xssProtection: rule?.xssProtection ?? true,
+                            protections: rule?.protections,
+                            clientCertScopes: rule?.clientCertScopes,
+                            endpointScopes: rule?.endpointScopes,
                             // Never on a pushed remote route: rewriting a response means
                             // dialing that server's guard instead of the container, and
                             // Polaris cannot see whether it is listening. See
@@ -2638,6 +2658,18 @@ export async function readAppHttpMetrics(
     return bucketHttpMetrics(entries, from, to);
 }
 
+/** The same traffic by address: what is asked for, how often it fails and how long
+ *  it takes, over the requests the log still holds. */
+export async function readAppHttpRoutes(
+    applicationId: string,
+    ownerId: string,
+    from: number,
+    to: number
+): Promise<HttpRouteStats[]> {
+    const entries = await readAppHttpEntries(applicationId, ownerId, REQUESTS_READ);
+    return summarizeRoutes(entries, from, to);
+}
+
 /**
  * Raw stdout/stderr tail of an app's running container - the Deploy Logs view,
  * i.e. what the app itself prints at runtime (distinct from the build/pipeline
@@ -2717,6 +2749,19 @@ async function readAppHttpEntries(
         await ports.dispose();
     }
     return parseHttpLogs(Buffer.concat(chunks).toString("utf8"));
+}
+
+/** How many of a service's last requests its addresses are read from. */
+const REQUESTS_READ = 20_000;
+
+/** The last requests a service answered, for reading the addresses it has. */
+export function applicationRequests(applicationId: string, ownerId: string): Promise<HttpLogEntry[]> {
+    return readAppHttpEntries(applicationId, ownerId, REQUESTS_READ);
+}
+
+/** The same for a name whose site is hosted elsewhere. The caller has checked it is theirs. */
+export function hostRequests(hostname: string): Promise<HttpLogEntry[]> {
+    return readProxyAccessEntries(new Set([hostname.toLowerCase()]), REQUESTS_READ);
 }
 
 /** Parse the edge access log, keeping only requests for the given hostnames.
@@ -3194,6 +3239,7 @@ export async function duplicateApplication(
             keepReleases: app.keepReleases,
             preDeployCommand: app.preDeployCommand,
             drainSeconds: app.drainSeconds,
+            hardening: app.hardening,
             // A copy is reached the way the original is, and guarded the same way.
             publishPort: app.publishPort,
             publishPortChosen: app.publishPortChosen,
@@ -3379,6 +3425,7 @@ async function buildAppPlan(
         resolvedWaf.browserIntegrity ||
         resolvedWaf.sqlInjectionProtection ||
         resolvedWaf.xssProtection ||
+        wafProtectionsNeedGuard(resolvedWaf.protections) ||
         resolvedWaf.frameProtection ||
         challenge ||
         password
@@ -3652,6 +3699,7 @@ async function buildAppPlan(
         ...(files.length > 0 ? { files } : {}),
         healthcheck,
         restart,
+        ...hardeningPlan(app.hardening),
         // A move starts the release already serving, whose command has run.
         ...(app.preDeployCommand && !onto ? { preDeploy: app.preDeployCommand } : {}),
         // The image's command replaced, for a one-click service whose image does
@@ -3671,7 +3719,7 @@ async function buildAppPlan(
     // else its environment's own (or its links'), plus the proxy network only when
     // the edge has to dial it there.
     const routed = plan.domains.length > 0 || (await hasTunnel(app.id));
-    const healthPath = parseAppEdgeConfig(app.edgeConfig).balancing?.healthPath;
+    const { healthPath, startSeconds } = parseAppEdgeConfig(app.edgeConfig).balancing;
     // And its private names, `<name>.polaris.internal`, on a network of their own
     // (see `deploy/private-names.ts`), with the forwarder that answers port 80 for
     // it where it listens elsewhere - plain compose only.
@@ -3708,6 +3756,7 @@ async function buildAppPlan(
         ...plan,
         networks,
         ...(routed ? { awaitPort: true } : {}),
+        ...(startSeconds ? { awaitMs: startSeconds * 1000 } : {}),
         ...(cutover && healthPath && plan.domains[0]
             ? { awaitPath: { path: healthPath, host: plan.domains[0].hostname } }
             : {}),
@@ -3895,8 +3944,8 @@ export async function redeployForEnvScope(
 }
 
 /**
- * Where a deployed application reports its crashes, handed to it without
- * anybody setting anything up.
+ * Where a deployed application reports its crashes, and where it reads its
+ * feature flags, handed to it without anybody setting anything up.
  *
  * The project it belongs to gets a telemetry project the first time one of its
  * services is deployed, and every service in it reports to the same address -
@@ -3920,6 +3969,7 @@ async function telemetryEnv(environmentId: string): Promise<Record<string, strin
             where: { id: environmentId },
             select: {
                 name: true,
+                flagKeyVersion: true,
                 project: {
                     select: { id: true, name: true, slug: true, ownerId: true, orgId: true }
                 }
@@ -3938,9 +3988,11 @@ async function telemetryEnv(environmentId: string): Promise<Record<string, strin
         if ((await polarisProjectIds()).has(environment.project.id)) return {};
         const project = await projectForDeploy(environment.project);
         return {
+            ...flagEnv(await appBaseUrl(), environmentId, environment.flagKeyVersion),
             SENTRY_DSN: dsnFor(project, await appBaseUrl()),
             POLARIS_TELEMETRY_DSN: dsnFor(project, await appBaseUrl()),
-            SENTRY_ENVIRONMENT: environment.name
+            SENTRY_ENVIRONMENT: environment.name,
+            ...otlpEnv(otlpEndpointFor(dsnFor(project, await appBaseUrl())), environment.name)
         };
     } catch (error) {
         // A deploy must not fail because the crash reporting could not be set up.
@@ -4017,6 +4069,41 @@ async function systemEnv(
     };
 }
 
+/** What lets a project that may send email do it, or nothing. */
+async function projectEmailEnv(environmentId: string): Promise<Record<string, string>> {
+    try {
+        const environment = await prisma.environment.findUnique({
+            where: { id: environmentId },
+            select: { projectId: true }
+        });
+        if (!environment) return {};
+        const [{ emailEnv }, { appBaseUrl }] = await Promise.all([
+            import("@/lib/mail-server/app-mail/senders"),
+            import("@/lib/domain-service")
+        ]);
+        return await emailEnv(environment.projectId, await appBaseUrl());
+    } catch (error) {
+        // A deploy must not fail because of the email it might send.
+        console.error("polaris: could not prepare a project's email address for a deploy:", error);
+        return {};
+    }
+}
+
+/** Where its apps keep values and files, or nothing. */
+async function projectStoreEnv(environmentId: string): Promise<Record<string, string>> {
+    try {
+        const [{ storeEnv }, { appBaseUrl }] = await Promise.all([
+            import("@/lib/deploy/app-store/env"),
+            import("@/lib/domain-service")
+        ]);
+        return await storeEnv(environmentId, await appBaseUrl());
+    } catch (error) {
+        // A deploy must not fail because of what the app might keep.
+        console.error("polaris: could not prepare a project's store for a deploy:", error);
+        return {};
+    }
+}
+
 export async function mergedEnv(
     environmentId: string,
     applicationId: string
@@ -4035,9 +4122,12 @@ export async function mergedEnv(
             (a.scopeType === "environment" ? -1 : 1) - (b.scopeType === "environment" ? -1 : 1)
     );
     // Underneath everything the operator set, so their own value wins.
+    const reported = await telemetryEnv(environmentId);
     const env: Record<string, string> = {
         ...(await systemEnv(environmentId, applicationId)),
-        ...(await telemetryEnv(environmentId))
+        ...(await projectEmailEnv(environmentId)),
+        ...(await projectStoreEnv(environmentId)),
+        ...reported
     };
     // Linked variable groups sit under the environment's shared variables and
     // the service's own, so either of those wins a key a group also sets.
@@ -4046,7 +4136,7 @@ export async function mergedEnv(
         const value = decryptedValue(row);
         if (value !== null) env[row.key] = value;
     }
-    return env;
+    return withoutOurFlagKey(withoutOurOtlp(env), reported);
 }
 
 /**
@@ -4090,14 +4180,11 @@ export async function deployApplication(
     await refuseWhileCopying(applicationId);
     const onto = meta?.onto;
     if (!onto) await serverMoves.refuseWhileMoving(applicationId);
-    const built = await buildAppPlan(
-        applicationId,
-        ownerId,
-        undefined,
-        meta?.closePort === true,
-        onto
-    );
-    const { plan, target, buildCommands, keepsHistory } = built;
+    const planNow = () =>
+        buildAppPlan(applicationId, ownerId, undefined, meta?.closePort === true, onto);
+    let built = await planNow();
+    let { plan, buildCommands } = built;
+    const { target, keepsHistory } = built;
     // A kept image was made from the image the service ran before, so a service
     // that now needs another one pulls it instead of running the kept one.
     const keptImage = built.imageRefChange ? undefined : rollback?.imageTag;
@@ -4122,7 +4209,7 @@ export async function deployApplication(
     // A rollback or an uploaded release runs an image that already exists, so
     // there is no source to reach and nothing to clone.
     const prebuilt = rollback ? undefined : meta?.prebuilt;
-    const gitSource = rollback || prebuilt ? undefined : built.gitSource;
+    let gitSource = rollback || prebuilt ? undefined : built.gitSource;
     const uploadArchive = rollback || prebuilt ? undefined : built.uploadArchive;
     const fromSource = plan.build.method === "dockerfile" || plan.build.method === "nixpacks";
     if (fromSource && !rollback && !prebuilt && !gitSource && !uploadArchive) {
@@ -4193,12 +4280,45 @@ export async function deployApplication(
         }
     }
 
+    // What the commit's own `polaris.yaml` says, before the release is planned from it.
+    // One that is wrong becomes a failed release rather than a refusal: a push has
+    // nobody waiting for the answer, and would be tried again forever.
+    let fileJobs =
+        rollback && (rollback.kind ?? "rollback") === "rollback"
+            ? await jobsOfRelease(rollback.deploymentId)
+            : null;
+    let fileProblem: string | null = null;
+    if (gitSource) {
+        try {
+            const applied = await applyRepoFile(
+                applicationId,
+                ownerId,
+                {
+                    repoUrl: gitSource.repoUrl,
+                    ref: commitSha ?? gitSource.branch ?? "HEAD",
+                    sha: commitSha
+                },
+                plan.expose?.container ?? 3000
+            );
+            fileJobs = storedJobs(applied.jobs);
+            if (applied.changed) {
+                built = await planNow();
+                ({ plan, buildCommands } = built);
+                gitSource = built.gitSource;
+            }
+        } catch (error) {
+            if (!(error instanceof RepoFileError)) throw error;
+            fileProblem = error.message;
+        }
+    }
+
     const deployment = await prisma.deployment.create({
         data: {
             targetId: target.id,
             deployableType: "application",
             deployableId: applicationId,
             status: "queued",
+            fileJobs,
             triggeredById: userId ?? ownerId,
             commitMessage,
             commitSha,
@@ -4247,6 +4367,15 @@ export async function deployApplication(
         targetId: applicationId,
         metadata: { deploymentId: deployment.id, trigger: deployment.trigger, ...meta?.audit }
     });
+    if (fileProblem !== null) {
+        await settleDeployment(deployment.id, {
+            status: "failed",
+            error: fileProblem,
+            finishedAt: new Date()
+        });
+        await notifyDeployFinished({ deploymentId: deployment.id, ownerId, ok: false });
+        return deployment.id;
+    }
     // A release that runs beside the one before it needs a project and names of its
     // own before the plan is handed to the runtime, and one that keeps its history
     // also the hostname it will answer on. Only those cases pay for the second plan.
@@ -4328,6 +4457,15 @@ export async function deployApplication(
         )
     );
     return deployment.id;
+}
+
+/** The jobs an earlier release declared, which going back to it brings back too. */
+async function jobsOfRelease(deploymentId: string): Promise<string | null> {
+    const row = await prisma.deployment.findUnique({
+        where: { id: deploymentId },
+        select: { fileJobs: true }
+    });
+    return row?.fileJobs ?? null;
 }
 
 /** What started a deployment, as the history names it. `settings` is the live
@@ -5865,6 +6003,8 @@ export async function executeDeployment(
         data: { status: "deploying", startedAt: new Date(), logPath: `${deploymentId}.log` }
     });
     await announceDeployStarted(deploymentId);
+    // Not waited for: an endpoint slow to answer must not hold the deploy.
+    void notifyDeployStarted(deploymentId);
 
     const controller = new AbortController();
     running.set(deploymentId, controller);
@@ -6131,6 +6271,9 @@ async function promoteRelease(
             asleepSince: null,
             ...(closesPort ? { publishPort: false, publishPortChosen: false } : {})
         }
+    });
+    await promoteFileJobs(dep.deployableId, deploymentId).catch((error) => {
+        console.error("polaris: could not take a release's scheduled jobs:", error);
     });
     // Its private names count as live from here: it is the one serving them.
     await promoteStagedNames(dep.deployableId, deploymentId).catch((error) => {

@@ -31,7 +31,10 @@ export type Sfx =
     | "sow"
     | "dice"
     | "check"
-    | "castle";
+    | "castle"
+    | "clack"
+    | "cushion"
+    | "pocket";
 
 export type Mood = "lobby" | "quiz" | "board" | "sea";
 
@@ -50,6 +53,12 @@ const notes = (pitches: number[], step: number, wave: OscillatorType, gain: numb
     pitches.map((hz, index) => ({ at: index * step, for: step * 1.8, hz, wave, gain }));
 
 export const SFX: Readonly<Record<Sfx, readonly Tone[]>> = {
+    clack: [{ at: 0, for: 0.04, hz: 2100, to: 1500, wave: "triangle", gain: 0.4 }],
+    cushion: [{ at: 0, for: 0.09, hz: 170, to: 90, wave: "sine", gain: 0.4 }],
+    pocket: [
+        { at: 0, for: 0.1, hz: 260, to: 90, wave: "triangle", gain: 0.5 },
+        { at: 0.11, for: 0.18, hz: 600, to: 200, wave: "noise", gain: 0.2 }
+    ],
     move: [{ at: 0, for: 0.07, hz: 440, to: 660, wave: "sine", gain: 0.2 }],
     place: [{ at: 0, for: 0.12, hz: 520, to: 260, wave: "triangle", gain: 0.35 }],
     // A falling whistle, then the knock and the bounce as the piece lands

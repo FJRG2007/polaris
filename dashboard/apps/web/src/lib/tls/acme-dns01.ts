@@ -12,6 +12,7 @@
  */
 
 import type { Dns01Provider } from "./dns01";
+import type { OnStep } from "./certificate-orders";
 import { currentAcmeEmail } from "./acme-edge";
 import { getSetting, setSetting } from "@/lib/setting-store";
 
@@ -39,6 +40,8 @@ export interface Dns01Order {
     readonly settleMs?: number;
     /** Overridden by tests; production Let's Encrypt otherwise. */
     readonly directoryUrl?: string;
+    /** Told as the order moves on, for its history. */
+    readonly onStep?: OnStep;
 }
 
 /** Order a certificate, returning it and its private key as PEM. */
@@ -56,6 +59,7 @@ export async function orderDns01Certificate(order: Dns01Order): Promise<{ certif
     // One handle per published answer, keyed by the identifier and the answer so
     // the two halves of a wildcard order never touch each other's record.
     const published = new Map<string, string>();
+    order.onStep?.("asked");
     const certificate = await client.auto({
         csr,
         // The address chosen in Domains, the same one the edge registers with; none
@@ -65,7 +69,9 @@ export async function orderDns01Certificate(order: Dns01Order): Promise<{ certif
         challengePriority: ["dns-01"],
         challengeCreateFn: async (authz, challenge, keyAuthorization) => {
             if (challenge.type !== "dns-01") throw new Error("only the DNS challenge can issue this certificate");
-            const handle = await order.provider.present(challengeRecordName(authz.identifier.value), keyAuthorization);
+            const record = challengeRecordName(authz.identifier.value);
+            const handle = await order.provider.present(record, keyAuthorization);
+            order.onStep?.("published", record);
             published.set(`${authz.identifier.value} ${keyAuthorization}`, handle);
             await new Promise((resolve) => setTimeout(resolve, settle));
         },
@@ -77,6 +83,7 @@ export async function orderDns01Certificate(order: Dns01Order): Promise<{ certif
             // Best effort: a leftover challenge record is harmless, and failing a
             // certificate that was issued because the cleanup did not answer is worse.
             await order.provider.cleanup(handle).catch(() => undefined);
+            order.onStep?.("removed", challengeRecordName(authz.identifier.value));
         }
     });
     return { certificate: certificate.toString(), key: key.toString() };

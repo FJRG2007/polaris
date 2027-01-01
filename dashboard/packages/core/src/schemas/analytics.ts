@@ -229,7 +229,17 @@ export type JourneyDefinition = z.infer<typeof journeyDefinitionSchema>;
 export const segmentDefinitionSchema = z.object({ filters: visitFiltersSchema.min(1) });
 export type SegmentDefinition = z.infer<typeof segmentDefinitionSchema>;
 
-export const ANALYTICS_REPORT_KINDS = ["funnel", "goal", "journey", "segment"] as const;
+/** Two or more versions of a page, measured on one goal. */
+export const experimentDefinitionSchema = z.object({
+    /** The name the page gives it in `polaris.experiment(name, version)`. */
+    key: z.string().trim().min(1).max(120),
+    goal: visitMatchSchema,
+    /** The version the others are compared with. Absent takes the first by name. */
+    control: z.string().trim().min(1).max(120).optional()
+});
+export type ExperimentDefinition = z.infer<typeof experimentDefinitionSchema>;
+
+export const ANALYTICS_REPORT_KINDS = ["funnel", "goal", "journey", "segment", "experiment"] as const;
 export type AnalyticsReportKind = (typeof ANALYTICS_REPORT_KINDS)[number];
 
 const reportName = z.string().trim().min(1).max(80);
@@ -239,7 +249,8 @@ export const analyticsReportSchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("funnel"), name: reportName, definition: funnelDefinitionSchema }),
     z.object({ kind: z.literal("goal"), name: reportName, definition: goalDefinitionSchema }),
     z.object({ kind: z.literal("journey"), name: reportName, definition: journeyDefinitionSchema }),
-    z.object({ kind: z.literal("segment"), name: reportName, definition: segmentDefinitionSchema })
+    z.object({ kind: z.literal("segment"), name: reportName, definition: segmentDefinitionSchema }),
+    z.object({ kind: z.literal("experiment"), name: reportName, definition: experimentDefinitionSchema })
 ]);
 export type AnalyticsReportInput = z.infer<typeof analyticsReportSchema>;
 

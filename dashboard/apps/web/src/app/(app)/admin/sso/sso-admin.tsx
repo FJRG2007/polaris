@@ -1,5 +1,6 @@
 "use client";
 
+import { GroupRules } from "./group-rules";
 import { useMemo, useState } from "react";
 import * as core from "@polaris/core";
 import { Check, Plus, X } from "lucide-react";
@@ -56,6 +57,7 @@ interface Draft {
     displayName: string;
     firstName: string;
     lastName: string;
+    groups: string;
     allowSignUp: boolean;
     enforced: boolean;
 }
@@ -74,6 +76,7 @@ function draftFor(provider: SamlProviderView | null): Draft {
         displayName: provider?.mapping.name ?? core.DEFAULT_SAML_MAPPING.name,
         firstName: provider?.mapping.firstName ?? core.DEFAULT_SAML_MAPPING.firstName ?? "",
         lastName: provider?.mapping.lastName ?? core.DEFAULT_SAML_MAPPING.lastName ?? "",
+        groups: provider?.mapping.groups ?? "",
         allowSignUp: provider?.allowSignUp ?? false,
         enforced: provider?.enforced ?? false
     };
@@ -102,7 +105,8 @@ function inputFor(draft: Draft): unknown {
             email: draft.email,
             name: draft.displayName,
             firstName: draft.firstName,
-            lastName: draft.lastName
+            lastName: draft.lastName,
+            groups: draft.groups
         },
         allowSignUp: draft.allowSignUp,
         enforced: draft.enforced
@@ -348,6 +352,14 @@ function ProviderForm({
                                 onChange={(event) => set("lastName", event.target.value)}
                             />
                         </Field>
+                        <Field label={t("sso.form.mapGroups")} error={issueFor("mapping.groups")}>
+                            <Input
+                                value={draft.groups}
+                                // i18n-ignore: the usual name of the attribute
+                                placeholder="groups"
+                                onChange={(event) => set("groups", event.target.value)}
+                            />
+                        </Field>
                     </div>
                 </div>
                 <div className="flex items-start justify-between gap-3">
@@ -503,6 +515,11 @@ function ProviderCard({
                     </ul>
                 ) : null}
                 {error ? <p className={settingType.error}>{error}</p> : null}
+                <GroupRules
+                    providerId={provider.providerId}
+                    attribute={provider.mapping.groups ?? null}
+                    onEdit={onEdit}
+                />
                 <div className="flex flex-wrap justify-end gap-2">
                     <Button type="button" variant="ghost" onClick={() => setConfirming(true)}>
                         {t("sso.card.remove")}

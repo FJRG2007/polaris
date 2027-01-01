@@ -35,6 +35,22 @@
         "environments": {
             "label": "Entornos",
             "hint": "De dónde llegan los eventos y sus fallos"
+        },
+        "grouping": {
+            "label": "Agrupación",
+            "hint": "Qué eventos son un error y de quién es"
+        },
+        "inbound": {
+            "label": "Filtros",
+            "hint": "Qué se descarta y la cuota mensual"
+        },
+        "traces": {
+            "label": "Trazas",
+            "hint": "Qué hizo una petición, paso a paso, en cada servicio"
+        },
+        "metrics": {
+            "label": "Métricas",
+            "hint": "Lo que cuenta tu aplicación, en gráficas"
         }
     },
     "view": {
@@ -74,7 +90,9 @@
         "kind": "proyecto",
         "deleteBody": "Se van todos los fallos que registró, y la dirección deja de aceptarse.",
         "deleteConfirm": "Eliminar proyecto",
-        "guide": "Cómo integrarlo"
+        "guide": "Cómo integrarlo",
+        "tracesTo": "Trazas y métricas a",
+        "tracesHint": "Dásela a cualquier exportador de OpenTelemetry que envíe por HTTP. Los servicios desplegados con Polaris ya la tienen."
     },
     "issues": {
         "none": "Aquí no hay nada.",
@@ -87,6 +105,10 @@
         "users": "Usuarios"
     },
     "issue": {
+        "askPolar": "Usar Polar",
+        "polarQuestion": "Explica este error y cómo se arregla.",
+        "fixWithPolar": "Arreglar con Polar",
+        "fixQuestion": "Busca la causa de este error en {repository}, arréglalo con una prueba que falle sin el arreglo y abre un pull request.",
         "back": "Volver a la lista",
         "resolved": "Resuelto",
         "resolve": "Resolver",
@@ -117,7 +139,7 @@
         "changeProject": "No se pudo cambiar ese proyecto",
         "rotateKey": "No se pudo sustituir la clave",
         "deleteProject": "No se pudo eliminar ese proyecto",
-        "saveRules": "No se pudieron guardar las reglas",
+        "saveRules": "No se guardaron las reglas",
         "projectGone": "Ese proyecto ya no existe",
         "noAccess": "No tienes acceso a ese proyecto",
         "nameAddress": "Indica al menos una dirección, o nada podrá informar",
@@ -126,7 +148,7 @@
         "name": "Ponle un nombre",
         "retention": "Guarda los eventos entre 1 y 365 días",
         "ownProject": "El proyecto propio de Polaris no se puede eliminar",
-        "readRules": "No se pudieron leer esas reglas",
+        "readRules": "No se pudieron leer las reglas",
         "makeKey": "No se pudo crear esa clave",
         "removeKey": "No se pudo quitar esa clave",
         "clear": "No se pudo borrar",
@@ -146,7 +168,17 @@
         "readEnvironments": "No se pudieron leer los entornos",
         "readPerformance": "No se pudo leer el rendimiento de este proyecto.",
         "routeGone": "Esa ruta ya no se mide.",
-        "target": "No se pudo guardar el objetivo."
+        "target": "No se pudo guardar el objetivo.",
+        "deleteSourceMaps": "No se pudieron quitar los source maps",
+        "merge": "No se pudieron fusionar",
+        "unmerge": "No se pudo separar el error",
+        "readFilters": "No se leyeron los filtros",
+        "saveFilters": "No se guardaron los filtros",
+        "readExtras": "No se leyeron los adjuntos",
+        "link": "No se pudieron actualizar los enlaces",
+        "createIssue": "El servidor Git no aceptó la incidencia",
+        "noGitAccount": "Conecta antes una cuenta de ese servidor Git",
+        "badIssueUrl": "Pega la dirección de una incidencia"
     },
     "grid": {
         "count": "{count, plural, one {Un proyecto} other {# proyectos}}",
@@ -180,7 +212,12 @@
             "os": "Sistema operativo",
             "browser": "Navegador",
             "device": "Máquina"
-        }
+        },
+        "noSourceMaps": "La versión {release} no tiene source maps: se ven los archivos compilados.",
+        "noSourceMapsNoRelease": "No hay source maps para esta traza: se ven los archivos compilados.",
+        "addSourceMaps": "Añadir source maps",
+        "builtAs": "Compilado: {where}",
+        "trace": "Ver la petición"
     },
     "page": {
         "title": "Telemetría",
@@ -325,7 +362,24 @@
     "releases": {
         "none": "Sin versiones",
         "noneHint": "Envía la versión con tus eventos para verlas aquí.",
-        "events": "{count, plural, one {Un evento} other {# eventos}}"
+        "events": "{count, plural, one {Un evento} other {# eventos}}",
+        "maps": "{count, plural, one {Un source map} other {# source maps}}",
+        "noMaps": "Sin source maps",
+        "addTitle": "Añadir source maps",
+        "addHint": "Ejecútalo tras compilar para ver tus archivos y líneas. La versión debe ser la que envía tu aplicación.",
+        "token": "El token es una clave de API de Polaris que pueda desplegar y configurar apps.",
+        "apiKeys": "Claves API",
+        "copy": "Copiar los comandos",
+        "removeMaps": "Quitar source maps",
+        "removeKind": "source maps",
+        "removeBody": "Las trazas de esta versión mostrarán los archivos compilados hasta que los subas otra vez.",
+        "removeConfirm": "Quitar",
+        "sessions": "{count, plural, one {Una sesión} other {# sesiones}}",
+        "users": "{count, plural, one {Un usuario} other {# usuarios}}",
+        "crashFreeSessions": "{share} de sesiones sin fallos",
+        "crashFreeUsers": "{share} de usuarios sin fallos",
+        "newIssues": "{count, plural, one {Un error nuevo} other {# errores nuevos}}",
+        "resolvedIssues": "Resueltos: {count}"
     },
     "activity": {
         "title": "Actividad",
@@ -342,14 +396,18 @@
         "retry": "Reintentar",
         "regressed": "Volvió tras resolverse",
         "unignored": "Terminó el ignorado",
-        "automatic": "Polaris"
+        "automatic": "Polaris",
+        "merged": "{count, plural, one {Fusionó un error en este} other {Fusionó # errores en este}}",
+        "unmerged": "Separó {title}"
     },
     "notify": {
         "assignedOne": "{name} te asignó una incidencia",
         "assignedMany": "{name} te asignó {count} incidencias",
         "alertNew": "Nueva incidencia: {rule}",
         "alertFrequency": "Incidencia vista más de {count} veces en {minutes} min: {rule}",
-        "alertRegression": "Volvió una incidencia resuelta: {rule}"
+        "alertRegression": "Volvió una incidencia resuelta: {rule}",
+        "metricAbove": "{name} supera {value} en {minutes} min",
+        "metricBelow": "{name} baja de {value} en {minutes} min"
     },
     "alerts": {
         "title": "Alertas",
@@ -486,5 +544,158 @@
         "cancel": "Cancelar",
         "save": "Guardar",
         "fixPrompt": "El {op} \"{name}\" va más lento de lo debido: p50 {p50}, p75 {p75}, p95 {p95}, objetivo {target}.\nSpans más lentos de una muestra de {sample}:\n{spans}\nAverigua por qué va lento y arréglalo."
+    },
+    "merged": {
+        "merge": "Fusionar",
+        "unmerge": "Separar",
+        "title": "Fusionados en este error"
+    },
+    "grouping": {
+        "fingerprintNew": "Nueva regla de grupo",
+        "ownershipNew": "Nueva regla de dueño",
+        "fingerprintTitle": "Reglas de grupos",
+        "fingerprintHint": "Los eventos nuevos que coinciden forman un error. * vale por todo. Gana la primera.",
+        "fingerprintEmpty": "Sin reglas.",
+        "ownershipTitle": "Reglas de dueño",
+        "ownershipHint": "Un error nuevo con un archivo coincidente se asigna. Gana la última.",
+        "ownershipEmpty": "Sin reglas.",
+        "field": "Comparar",
+        "pattern": "Texto a buscar",
+        "path": "Ruta, como src/billing/*",
+        "add": "Añadir",
+        "gone": "Cuenta borrada",
+        "remove": "Quitar regla",
+        "fields": {
+            "type": "Tipo",
+            "message": "Mensaje",
+            "path": "Ruta"
+        }
+    },
+    "inbound": {
+        "messages": "Mensajes a ignorar",
+        "releases": "Versiones a ignorar",
+        "browsers": "Navegadores fuera",
+        "patterns": "Uno por línea. * vale por todo.",
+        "extension": "Ignorar ruido de extensiones",
+        "quota": "Eventos al mes",
+        "noQuota": "Sin límite",
+        "used": "{used} de {quota} eventos este mes",
+        "usedNoQuota": "{used} eventos este mes",
+        "dropped": "Descartados en 30 días",
+        "nothingDropped": "No se descartó nada.",
+        "save": "Guardar cambios",
+        "reasons": {
+            "message": "Filtro de mensaje",
+            "release": "Filtro de versión",
+            "browser": "Filtro navegador",
+            "extension": "Ruido de extensión",
+            "quota": "Cuota llena",
+            "rate": "Peticiones sobre el límite"
+        }
+    },
+    "extras": {
+        "attachments": "Adjuntos",
+        "feedback": "Comentarios",
+        "anonymous": "Anónimo",
+        "download": "Descargar {name}"
+    },
+    "links": {
+        "add": "Enlazar incidencia",
+        "create": "Crear",
+        "link": "Existente",
+        "unlink": "Quitar enlace",
+        "url": "Dirección",
+        "search": "Buscar repositorios",
+        "title": "Título",
+        "body": "Descripción",
+        "noRepos": "No hay repositorios.",
+        "connect": "Conectar una cuenta"
+    },
+    "traces": {
+        "search": "Buscar por petición, servicio o ID",
+        "sort": "Orden",
+        "recent": "Más recientes",
+        "slowest": "Más lentas",
+        "failedOnly": "Con errores",
+        "none": "Aún no hay trazas",
+        "noneHint": "Los servicios que despliegues con trazas de OpenTelemetry o Sentry informan aquí solos desde su próximo despliegue.",
+        "noMatch": "Sin resultado",
+        "noMatchHint": "Prueba otra búsqueda o quita el filtro.",
+        "connect": "Conectar otra app",
+        "steps": "{count, plural, one {# paso} other {# pasos}}",
+        "errors": "{count, plural, one {# error} other {# errores}}",
+        "back": "Trazas",
+        "copyId": "Copiar ID de traza",
+        "fold": "Ver u ocultar lo que llamó {name}",
+        "startedAfter": "Empezó a los",
+        "took": "Tardó",
+        "service": "Servicio",
+        "failed": "No se han podido leer las trazas. Reintenta.",
+        "gone": "Esta traza no llegó o ya no se guarda."
+    },
+    "metrics": {
+        "search": "Buscar métricas",
+        "charts": "Gráficas",
+        "all": "Métricas",
+        "range": "Periodo",
+        "none": "Sin métricas aún",
+        "noneHint": "Los servicios que despliegues con OpenTelemetry envían aquí las suyas tras su próximo despliegue.",
+        "noMatchHint": "Prueba otro nombre.",
+        "back": "Métricas",
+        "failed": "No se han podido leer las métricas. Reintenta.",
+        "gone": "Esta métrica no llegó o ya no se guarda.",
+        "kind": {
+            "gauge": "Nivel",
+            "sum": "Contador",
+            "histogram": "Distribución"
+        },
+        "measure": "Medida",
+        "measures": {
+            "avg": "Media",
+            "max": "Máximo",
+            "min": "Mínimo",
+            "sum": "Suma total",
+            "rate": "Por segundo",
+            "total": "Total",
+            "p50": "Mediana",
+            "p95": "El 95 % baja de",
+            "p99": "El 99 % baja de"
+        },
+        "split": "Separar por",
+        "noSplit": "Sin separar",
+        "splitBy": "Separar por {label}",
+        "filter": "Añadir filtro",
+        "pickValue": "Elige un valor",
+        "unfilter": "Quitar el filtro {label}",
+        "noLabel": "Sin valor",
+        "moreLines": "Las {shown} mayores de {count}.",
+        "overflowed": "Tiene más combinaciones de etiquetas de las que se guardan. Envía menos valores distintos, sin ID de usuarios.",
+        "keep": "Guardar gráfica",
+        "saveChanges": "Guardar cambios",
+        "kept": "Guardada.",
+        "edit": "Editar",
+        "delete": "Borrar",
+        "deleteTitle": "Borrar gráfica",
+        "deleteBody": "Su límite se borra con ella. La métrica se conserva.",
+        "chartMenu": "Opciones de {name}",
+        "past": "Fuera de límite",
+        "watched": "Avisa al pasar un límite",
+        "name": "Nombre",
+        "namePlaceholder": "Pedidos por segundo",
+        "board": "Grupo",
+        "boardPlaceholder": "Compra",
+        "warn": "Avisar de un límite",
+        "warnHint": "Se avisa una vez a quien tiene acceso al proyecto, y otra solo si vuelve a pasar tras recuperarse.",
+        "when": "Cuando esté",
+        "above": "Sobre",
+        "below": "Bajo",
+        "limit": "Límite",
+        "over": "en",
+        "minutes": "minutos",
+        "cancel": "Cancelar",
+        "save": "Guardar",
+        "saveFailed": "No se ha podido guardar la gráfica. Reintenta.",
+        "chartGone": "Alguien borró esta gráfica.",
+        "full": "Este proyecto no admite más gráficas. Borra una antes."
     }
 }

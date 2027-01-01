@@ -15,7 +15,8 @@ import type { MonitorList, MonitorRow } from "@/lib/monitors/views";
 import { useLiveRead } from "@/components/use-live-resource";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { HeartbeatBar, MonitorDot, monitorState, monitorTitle } from "./monitor-state";
+import { useDisplayFormat } from "@/components/display-format";
+import { HeartbeatBar, MonitorDot, expectedLine, monitorState, monitorTitle } from "./monitor-state";
 import { Badge, Button, EmptyState, Input, PageHeader, Select, Skeleton } from "@polaris/ui";
 
 export const FAST_POLL_MS = 2000;
@@ -32,6 +33,7 @@ const percent = (value: number | null) => (value === null ? "-" : `${value}%`);
 export function MonitorsView() {
     const t = useTranslations("watch");
     const router = useRouter();
+    const format = useDisplayFormat();
     const params = useSearchParams();
     const component = params.get("component") ?? "";
     const [adding, setAdding] = useState(() => params.get("new") === "1");
@@ -170,7 +172,8 @@ export function MonitorsView() {
                                                       ? t(
                                                             `monitors.checkError.${(monitor.lastError ?? "network") as "network"}`
                                                         )
-                                                      : monitor.target,
+                                                      : (expectedLine(monitor, t, format.dateTime) ??
+                                                        monitor.target),
                                                 ...monitor.tags
                                             ]
                                                 .filter(Boolean)

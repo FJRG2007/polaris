@@ -20,7 +20,12 @@
 import { STICKY_COOKIE } from "@polaris/deploy";
 import { writeDynamicFile } from "@/lib/traefik-dynamic";
 import { encodeGuardRule, signEdgeOrigin } from "@polaris/core/waf";
-import { NO_ROUTES_FILE } from "@polaris/core";
+import {
+    NO_ROUTES_FILE,
+    wafProtectionsNeedGuard,
+    wafProtectionsNeedProxy,
+    type WafProtections
+} from "@polaris/core";
 import * as exposure from "@/lib/deploy/exposure-deny";
 import type {
     AppEdgeConfig,
@@ -123,6 +128,13 @@ export interface AppRoute {
      *  rule on it. */
     readonly sqlInjectionProtection?: boolean;
     readonly xssProtection?: boolean;
+    /** Limits, crawler policies, image protection and the rest. Those that read a body or
+     *  change a page need the guard's proxy, like the email rewrite below. */
+    readonly protections?: WafProtections;
+    /** The scopes whose client certificates open it, when one is asked for. */
+    readonly clientCertScopes?: readonly string[];
+    /** The scopes that list its addresses. */
+    readonly endpointScopes?: readonly string[];
     /** Rewrite email addresses in served HTML. Carried to the guard for completeness
      *  but does NOT on its own put the guard in front of the route: forwardAuth never
      *  sees a response, so this one is applied by the guard's proxy mode instead. */
@@ -164,6 +176,41 @@ export function siteTransportName(origin: SiteOriginRoute): string | null {
     return origin.verify ? "polaris-site-strict" : "polaris-site-full";
 }
 
+/**
+ * The servers transport a route is dialed through: its origin's TLS, and how long
+ * the service may take to begin answering. Null is the edge's own, with no limit.
+ * One per distinct pair rather than one per service, so connections are shared.
+ */
+function transportOf(route: AppRoute): { name: string; body: string } | null {
+    const site = route.origin ? siteTransportName(route.origin) : null;
+    const seconds = route.edge?.balancing.answerSeconds ?? null;
+    if (seconds === null) {
+        if (!site) return null;
+        return { name: site, body: `      insecureSkipVerify: ${site === "polaris-site-full"}` };
+    }
+    return {
+        name: `${site ?? "polaris"}-answer-${seconds}s`,
+        body: [
+            `      insecureSkipVerify: ${site === "polaris-site-full"}`,
+            "      forwardingTimeouts:",
+            "        dialTimeout: 30s",
+            `        responseHeaderTimeout: ${seconds}s`,
+            "        idleConnTimeout: 90s"
+        ].join("\n")
+    };
+}
+
+/** Clears whatever certificate a visitor claims to hold, then writes the one their
+ *  device proved, for the guard to look up. */
+const CLIENT_CERT_CLEAR = "polaris-client-cert-clear";
+const CLIENT_CERT_PASS = "polaris-client-cert-pass";
+
+/** The Traefik TLS option that asks a device for a certificate. Asked rather than
+ *  demanded, so a visitor without one gets a page that says so. */
+function clientCertOption(minTls: SiteOriginRoute["minTls"]): string {
+    return `polaris-client-cert${minTls.replace(".", "")}`;
+}
+
 const TLS_VERSION: Record<SiteOriginRoute["minTls"], string> = {
     "1.0": "VersionTLS10",
     "1.1": "VersionTLS11",
@@ -193,6 +240,7 @@ function needsGuard(route: AppRoute): boolean {
         route.browserIntegrity === true ||
         route.sqlInjectionProtection === true ||
         route.xssProtection === true ||
+        wafProtectionsNeedGuard(route.protections) ||
         route.challenge === true ||
         route.maintenance !== undefined ||
         route.password !== undefined
@@ -373,6 +421,9 @@ export interface RenderOptions {
     /** Whether the guard writes a service's own words on the page for one that is
      *  down. False leaves the page every other service has. */
     readonly wordsAvailable?: boolean;
+    /** The authority client certificates are issued by (PEM). Without it no device is
+     *  asked for one, and a route that needs one stays closed. */
+    readonly clientCa?: string;
 }
 
 /** The one compress middleware every proxied route shares. */
@@ -393,7 +444,9 @@ function proxied(route: AppRoute, options: RenderOptions): boolean {
     // foreign, may be HTTPS and is dialed by the edge with its own transport.
     if (route.origin) return false;
     return (
-        (route.emailObfuscation === true || framedByGuard(route, options)) &&
+        (route.emailObfuscation === true ||
+            wafProtectionsNeedProxy(route.protections) ||
+            framedByGuard(route, options)) &&
         // The guard's proxy dials the one origin its header names, so a service with
         // several copies is balanced here instead - and goes unobfuscated.
         (route.dialHosts?.length ?? 0) <= 1 &&
@@ -422,6 +475,17 @@ function routeMiddlewares(
     chain: Pick<EdgeChain, "early" | "late"> = { early: [], late: [] }
 ): string[] {
     const names: string[] = [];
+    if (route.clientCertScopes) {
+        defs.set(
+            CLIENT_CERT_CLEAR,
+            `    ${CLIENT_CERT_CLEAR}:\n      headers:\n        customRequestHeaders:\n          X-Forwarded-Tls-Client-Cert: ""`
+        );
+        defs.set(
+            CLIENT_CERT_PASS,
+            `    ${CLIENT_CERT_PASS}:\n      passTLSClientCert:\n        pem: true`
+        );
+        names.push(CLIENT_CERT_CLEAR, CLIENT_CERT_PASS);
+    }
     (route.allowLists ?? []).forEach((allow, index) => {
         if (allow.length === 0) return;
         const mw = `${name}-allow-${index}`;
@@ -447,10 +511,13 @@ function routeMiddlewares(
             browserIntegrity: route.browserIntegrity === true,
             sqlInjectionProtection: route.sqlInjectionProtection === true,
             xssProtection: route.xssProtection === true,
+            protections: route.protections,
             emailObfuscation: route.emailObfuscation === true,
             challenge: route.challenge === true,
             maintenance: route.maintenance,
             password: route.password,
+            clientCert: route.clientCertScopes,
+            endpointScopes: route.endpointScopes,
             // Only when this route really is the guard's to frame-protect: a route
             // the guard cannot merge for gets the fallback header instead.
             frameAncestors:
@@ -834,7 +901,17 @@ export function renderDynamicConfig(
     const services: string[] = [];
     // What protected sites need defined once beside the routes that use them.
     const tlsOptions = new Set<SiteOriginRoute["minTls"]>();
-    const transports = new Set<string>();
+    const certOptions = new Set<SiteOriginRoute["minTls"]>();
+    // A wildcard matches by pattern, which Traefik cannot attach a TLS option to.
+    const certHosts = new Set(
+        options.clientCa
+            ? routes
+                  .filter((route) => route.clientCertScopes && route.certResolver !== "none")
+                  .map((route) => route.hostname.toLowerCase())
+                  .filter((hostname) => !isWildcardHostname(hostname))
+            : []
+    );
+    const transports = new Map<string, string>();
     const defs = new Map<string, string>([
         [
             "polaris-redirect-https",
@@ -919,20 +996,25 @@ export function renderDynamicConfig(
         // A wildcard has no single name to order a certificate for over HTTP, so it is
         // served with whatever certificate the edge holds for that name - an uploaded
         // one, or the DNS-issued wildcard of the deploy domain.
-        const minTls = route.origin
-            ? `\n        options: ${siteTlsOptionName(route.origin.minTls)}`
-            : "";
+        // Every router of a name takes the same option: Traefik falls back to its
+        // default, which asks nobody, when two of them disagree.
+        const asksCert = certHosts.has(hostname);
+        const oldest = route.origin?.minTls ?? "1.2";
+        const minTls = asksCert
+            ? `\n        options: ${clientCertOption(oldest)}`
+            : route.origin
+              ? `\n        options: ${siteTlsOptionName(oldest)}`
+              : "";
+        if (asksCert) certOptions.add(oldest);
         const tls =
             route.certResolver === "le" && !isWildcardHostname(hostname)
                 ? `\n      tls:\n        certResolver: letsencrypt${minTls}`
                 : minTls
                   ? `\n      tls:${minTls}`
                   : "\n      tls: {}";
-        if (route.origin) {
-            tlsOptions.add(route.origin.minTls);
-            const transport = siteTransportName(route.origin);
-            if (transport) transports.add(transport);
-        }
+        if (route.origin && !asksCert) tlsOptions.add(route.origin.minTls);
+        const transport = transportOf(route);
+        if (transport) transports.set(transport.name, transport.body);
         const secure = route.certResolver !== "none";
         routers.push(
             `    ${name}:\n      rule: ${rule}\n      entryPoints: [${secure ? "websecure" : "web"}]${rank}\n      service: ${name}${appMwLine}${secure ? tls : ""}`
@@ -959,6 +1041,8 @@ export function renderDynamicConfig(
                 ...appMw.filter(
                     (m) =>
                         m !== "polaris-waf-guard" &&
+                        m !== CLIENT_CERT_CLEAR &&
+                        m !== CLIENT_CERT_PASS &&
                         m !== VACANT_ERRORS &&
                         m !== VACANT_ASLEEP_ERRORS &&
                         m !== exposure.EXPOSURE_HEADERS_MIDDLEWARE &&
@@ -985,22 +1069,21 @@ export function renderDynamicConfig(
         routers.push(...vacantRouters(zones, defs, new Set(options.vacantSecureZones ?? [])));
     if (routers.length === 0) return NO_ROUTES_FILE;
     const middlewares = [...defs.values()].join("\n");
-    const transportDefs = [...transports].map(
-        (name) =>
-            `    ${name}:\n      insecureSkipVerify: ${name === "polaris-site-full" ? "true" : "false"}`
-    );
+    const transportDefs = [...transports].map(([name, body]) => `    ${name}:\n${body}`);
     const transportSection =
         transportDefs.length > 0 ? `\n  serversTransports:\n${transportDefs.join("\n")}` : "";
-    const tlsSection =
-        tlsOptions.size > 0
-            ? `tls:\n  options:\n${[...tlsOptions]
-                  .sort()
-                  .map(
-                      (min) =>
-                          `    ${siteTlsOptionName(min)}:\n      minVersion: ${TLS_VERSION[min]}`
-                  )
-                  .join("\n")}\n`
-            : "";
+    const tlsDefs = [
+        ...[...tlsOptions]
+            .sort()
+            .map((min) => `    ${siteTlsOptionName(min)}:\n      minVersion: ${TLS_VERSION[min]}`),
+        ...[...certOptions]
+            .sort()
+            .map(
+                (min) =>
+                    `    ${clientCertOption(min)}:\n      minVersion: ${TLS_VERSION[min]}\n      clientAuth:\n        caFiles:\n          - ${JSON.stringify(options.clientCa ?? "")}\n        clientAuthType: VerifyClientCertIfGiven`
+            )
+    ];
+    const tlsSection = tlsDefs.length > 0 ? `tls:\n  options:\n${tlsDefs.join("\n")}\n` : "";
     return `http:\n  routers:\n${routers.join("\n")}\n  services:\n${services.join("\n")}\n  middlewares:\n${middlewares}${transportSection}\n${tlsSection}`;
 }
 
@@ -1011,16 +1094,17 @@ export function renderDynamicConfig(
  */
 function serviceBlock(name: string, route: AppRoute, upstream: string): string {
     const copies = route.dialHosts ?? [];
+    const transport = transportOf(route)?.name;
+    const use = transport ? `\n        serversTransport: ${transport}` : "";
     if (copies.length <= 1) {
-        const transport = route.origin ? siteTransportName(route.origin) : null;
-        const use = transport ? `\n        serversTransport: ${transport}` : "";
         return `    ${name}:\n      loadBalancer:\n        servers:\n          - url: "${upstream}"${use}`;
     }
     const lines = [
         `    ${name}:`,
         "      loadBalancer:",
         "        servers:",
-        ...copies.map((host) => `          - url: "http://${host}:${route.dialPort}"`)
+        ...copies.map((host) => `          - url: "http://${host}:${route.dialPort}"`),
+        ...(transport ? [`        serversTransport: ${transport}`] : [])
     ];
     if (route.sticky) {
         lines.push(
@@ -1058,6 +1142,8 @@ function canaryBlocks(
     upstream: string
 ): string[] {
     const percent = Math.min(50, Math.max(1, Math.round(canary.percent)));
+    const transport = transportOf(route)?.name;
+    const use = transport ? `\n        serversTransport: ${transport}` : "";
     return [
         [
             `    ${name}:`,
@@ -1074,7 +1160,7 @@ function canaryBlocks(
             "            sameSite: lax"
         ].join("\n"),
         serviceBlock(`${name}-current`, route, upstream),
-        `    ${name}-canary:\n      loadBalancer:\n        servers:\n          - url: ${yamlQuote(canary.upstream)}`
+        `    ${name}-canary:\n      loadBalancer:\n        servers:\n          - url: ${yamlQuote(canary.upstream)}${use}`
     ];
 }
 
@@ -1092,6 +1178,22 @@ async function trustedVacantZones(zones: readonly string[]): Promise<string[]> {
     return base ? zones.filter((zone) => zone.toLowerCase() === base) : [];
 }
 
+/** The authority to write beside routes that ask for a certificate, or null when none
+ *  does or there is none to be had, which leaves those routes closed. */
+export async function clientCaFor(routes: readonly AppRoute[]): Promise<string | null> {
+    if (!routes.some((route) => route.clientCertScopes)) return null;
+    try {
+        const { clientAuthority } = await import("@/lib/firewall/client-certs");
+        return (await clientAuthority()).cert;
+    } catch (caught) {
+        console.error(
+            "polaris: no authority for client certificates; the services that ask for one stay closed:",
+            caught instanceof Error ? caught.message : caught
+        );
+        return null;
+    }
+}
+
 export class LocalRouter implements Router {
     private readonly file = FILE;
 
@@ -1107,7 +1209,12 @@ export class LocalRouter implements Router {
     public async sync(routes: readonly AppRoute[]): Promise<void> {
         // Only worth asking when something would actually be pointed at the proxy.
         const wantsFrame = routes.some((route) => route.frameAncestors !== undefined);
-        const wantsProxy = wantsFrame || routes.some((route) => route.emailObfuscation === true);
+        const wantsProxy =
+            wantsFrame ||
+            routes.some(
+                (route) =>
+                    route.emailObfuscation === true || wafProtectionsNeedProxy(route.protections)
+            );
         const [proxyAvailable, vacantUpstream, frameAvailable] = await Promise.all([
             wantsProxy ? guardProxyReachable() : Promise.resolve(true),
             guardVacantUpstream(),
@@ -1135,13 +1242,21 @@ export class LocalRouter implements Router {
                 `polaris: ${challenged} route(s) ask visitors for the browser challenge, but the edge guard on ${guardUrl()} does not enforce it; they are served unchallenged. Update the polaris-edge-guard container to restore it.`
             );
         }
+        const limited = routes.filter((route) => wafProtectionsNeedGuard(route.protections)).length;
+        if (limited > 0 && !(await guardSupportsFeature("protections"))) {
+            console.warn(
+                `polaris: ${limited} route(s) have limits or bot protections the edge guard on ${guardUrl()} does not enforce. Update the polaris-edge-guard container to restore them.`
+            );
+        }
         // Atomic, because this one file is the whole of how every deployed domain is
         // reached: written in place, a failed or interrupted write leaves it empty, and
         // an empty routing file is an edge that answers `404 page not found` for every
         // service while all of them are running. See `traefik-dynamic`.
+        const clientCa = await clientCaFor(routes);
         await writeDynamicFile(
             this.file,
             renderDynamicConfig(routes, {
+                ...(clientCa ? { clientCa } : {}),
                 proxyAvailable,
                 vacantAvailable,
                 ...(vacantUpstream ? { vacantUpstream } : {}),
