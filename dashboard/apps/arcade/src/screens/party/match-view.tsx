@@ -19,6 +19,7 @@ import { QuizView } from "./quiz-view";
 import { Ranking } from "../kit/ranking";
 import { TurnClock } from "../kit/turn-clock";
 import { TurnNotice } from "../kit/turn-notice";
+import { HistoryPanel } from "../kit/history-panel";
 import { canResign } from "../../lib/party/resign";
 import { ResignButton } from "../kit/resign-button";
 import { LobbyRules } from "../kit/party/lobby-rules";
@@ -397,6 +398,7 @@ function Play({ view, send, shared, code, onTv, coach }: MatchProps & { code?: s
             {!coach && view.kind !== "chess" && !view.memory?.level && changedRules(view.kind, view.rules).length > 0 && (
                 <RulesSummary kind={view.kind} rules={view.rules} />
             )}
+            {!coach && view.history.length > 0 && <HistoryPanel view={view} />}
             {!coach &&
                 canResign(view) &&
                 view.players.some(

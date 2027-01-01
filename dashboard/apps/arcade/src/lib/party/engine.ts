@@ -38,6 +38,7 @@ import type { Action, PartyKind, Quiz } from "./schema";
 import { MAX_LOCAL_PLAYERS, MAX_QUIZ_PLAYERS } from "./schema";
 import { defaultRules, gameOptions, parseRules } from "./house-rules";
 import { stampTurn } from "./turns";
+import { record, type HistoryEntry } from "./history";
 import { canResign, resignSeat } from "./resign";
 import { armsFor, colorOf } from "./race/parchis";
 import { assignColors, colorCount, type ColorWish } from "./colors";
@@ -163,6 +164,8 @@ export interface Match {
     turnKey: string | null;
     /** Turns each seat has let run out in a row. */
     timeouts: readonly number[];
+    /** What has happened in the round, a line a step. */
+    history: readonly HistoryEntry[];
 }
 
 /** Who is asking: the one running the game, one of its players, or both. */
@@ -290,7 +293,8 @@ export function createMatch(
         timedOut: false,
         turnDue: null,
         turnKey: null,
-        timeouts: []
+        timeouts: [],
+        history: []
     };
 }
 
@@ -433,6 +437,7 @@ function beginRound(
     match.banks = [match.clockMs, match.clockMs];
     match.timedOut = false;
     match.timeouts = [];
+    match.history = [];
     match.turnKey = null;
     match.turnDue = null;
     match.race = race.isRaceKind(match.kind)
@@ -932,6 +937,7 @@ export function act(
         next.timeouts = timeouts;
     }
     stampTurn(next, now);
+    next.history = record(match, next, action);
     return next;
 }
 
@@ -1288,6 +1294,7 @@ export interface MatchView {
     readonly timedOut: boolean;
     /** The places taken so far, first first, where all of them are played for. */
     readonly ranking: readonly number[] | null;
+    readonly history: readonly HistoryEntry[];
     /** What is left of the running turn's timer, or null where none runs. */
     readonly turnLeftMs: number | null;
     /** Null but on the trivia wheel, once it starts. */
@@ -1424,6 +1431,7 @@ export function viewFor(match: Match, actor: Actor, now: number): MatchView {
         strike: match.strike,
         clock: clockView(match, now),
         timedOut: match.timedOut,
+        history: match.history,
         ranking: match.race?.finished ?? match.shed?.finished ?? match.chinchon?.finished ?? match.chinchon?.placed ?? null,
         turnLeftMs: match.turnDue === null ? null : Math.max(0, match.turnDue - now),
         trivia:
