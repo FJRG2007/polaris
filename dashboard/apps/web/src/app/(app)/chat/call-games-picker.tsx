@@ -51,14 +51,16 @@ export function gameMatches(game: Pick<CallActivityOffer, "name" | "summary">, q
 
 export function CallGamesPicker({
     games,
-    session,
+    sessions,
     playing,
     busy,
     onPick
 }: {
     games: readonly CallActivityOffer[];
-    session: ActivitySession | null;
-    playing: boolean;
+    /** The games running in the call. */
+    sessions: readonly ActivitySession[];
+    /** The one the reader is in. */
+    playing: string | null;
     busy: boolean;
     onPick: (id: string) => void;
 }) {
@@ -79,9 +81,9 @@ export function CallGamesPicker({
         noteRecentGame(id);
         onPick(id);
     };
-    // One game at a time in a call: another cannot start while it runs
-    const blocked = (id: string) =>
-        busy || (session !== null && session.game !== id) || (session?.game === id && playing);
+    // Any game can be started beside the ones running; only the one already
+    // being played has nothing to press
+    const blocked = (id: string) => busy || playing === id;
 
     return (
         <div className="flex min-w-0 flex-col gap-4">
@@ -131,7 +133,7 @@ export function CallGamesPicker({
                             <li key={game.id} className="min-w-0">
                                 <GameCard
                                     game={game}
-                                    session={session}
+                                    session={sessions.find((each) => each.game === game.id)}
                                     disabled={blocked(game.id)}
                                     onPick={() => pick(game.id)}
                                 />
@@ -151,13 +153,13 @@ function GameCard({
     onPick
 }: {
     game: CallActivityOffer;
-    session: ActivitySession | null;
+    /** This game's, while it runs. */
+    session: ActivitySession | undefined;
     disabled: boolean;
     onPick: () => void;
 }) {
     const t = useTranslations("chat");
-    const running = session?.game === game.id;
-    const other = session !== null && !running;
+    const running = session !== undefined;
     return (
         <button
             type="button"
@@ -170,7 +172,7 @@ function GameCard({
         >
             <div className="relative w-full overflow-hidden">
                 <AppSlotView slot={game.cover} />
-                {running && session && (
+                {session && (
                     <span className="absolute end-2 top-2 max-w-[calc(100%-1rem)] truncate rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground">
                         {t("callGames.running")} -{" "}
                         {t("callGames.playing", { count: session.players.length })}
@@ -184,11 +186,6 @@ function GameCard({
                 {game.summary && (
                     <span className="line-clamp-2 text-xs text-muted-foreground">
                         {game.summary}
-                    </span>
-                )}
-                {other && (
-                    <span className="text-xs text-muted-foreground">
-                        {t("callGames.oneAtATime")}
                     </span>
                 )}
                 <span className="mt-1 text-xs font-medium text-primary">

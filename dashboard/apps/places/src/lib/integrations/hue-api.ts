@@ -20,8 +20,9 @@
  */
 
 import { z } from "zod";
+import { request } from "node:http";
 import { DriverError } from "../drivers/contract";
-import { jsonOf, lanRequest, type LanResponse } from "./lan-http";
+import { jsonOf, lanRequest, secureSocket, type LanResponse } from "./lan-http";
 
 /**
  * The authorities a bridge's certificate chains to.
@@ -396,4 +397,104 @@ export async function updateLight(
 /** Switch one light service on or off. A plug is a light service too. */
 export async function switchLight(bridge: HueBridge, lightId: string, on: boolean): Promise<void> {
     await clip(bridge, "PUT", `light/${encodeURIComponent(lightId)}`, { on: { on } });
+}
+
+const STREAM_OPEN_MS = 10_000;
+/** TCP keepalive on the stream: the bridge sends nothing while nothing moves,
+ *  so a bridge that lost power is found this way. */
+const STREAM_KEEPALIVE_MS = 30_000;
+/** A line longer than this is not an event. */
+const MAX_EVENT = 1_000_000;
+
+const eventsSchema = z.array(
+    z.object({ data: z.array(z.object({ id: z.string().max(64), type: z.string().max(60) })) })
+);
+
+/** The lights one event names, or none where it is about something else (a
+ *  bulb dropping off the mesh) and only a whole read can say which. */
+export function hueChanged(line: string): string[] | null {
+    if (!line.startsWith("data:")) return null;
+    let raw: unknown;
+    try {
+        raw = JSON.parse(line.slice(5));
+    } catch {
+        return null;
+    }
+    const events = eventsSchema.safeParse(raw);
+    if (!events.success) return null;
+    const items = events.data.flatMap((event) => event.data);
+    if (items.length === 0) return null;
+    return items.every((item) => item.type === "light") ? items.map((item) => item.id) : [];
+}
+
+/**
+ * Hear the bridge's event stream (`/eventstream/clip/v2`, server-sent events),
+ * which carries every change, a wall switch or the Hue app included.
+ * Resolves when the
+ * stream ends or `signal` aborts.
+ */
+export async function listenBridge(
+    bridge: HueBridge,
+    changed: (ids: readonly string[]) => void,
+    signal: AbortSignal,
+    ready: () => void
+): Promise<void> {
+    const socket = await secureSocket(bridge.host, 443, trustFor(bridge.bridgeId), STREAM_OPEN_MS);
+    socket.setKeepAlive(true, STREAM_KEEPALIVE_MS);
+    await new Promise<void>((resolve, reject) => {
+        const stream = request({
+            createConnection: () => socket,
+            path: "/eventstream/clip/v2",
+            headers: {
+                host: bridge.host,
+                accept: "text/event-stream",
+                "hue-application-key": bridge.appKey
+            }
+        });
+        const end = () => {
+            signal.removeEventListener("abort", end);
+            stream.destroy();
+            socket.destroy();
+            resolve();
+        };
+        const fail = (error: DriverError) => {
+            reject(error);
+            end();
+        };
+        const opening = setTimeout(
+            () => fail(new DriverError("The device did not answer.", "unreachable")),
+            STREAM_OPEN_MS
+        );
+        stream.once("error", () => {
+            clearTimeout(opening);
+            fail(new DriverError("The device could not be reached.", "unreachable"));
+        });
+        stream.once("response", (response) => {
+            clearTimeout(opening);
+            if (response.statusCode !== 200) {
+                return fail(
+                    response.statusCode === 401 || response.statusCode === 403
+                        ? keyRefused()
+                        : new DriverError("The device would not keep a connection open.", "refused")
+                );
+            }
+            ready();
+            let pending = "";
+            response.setEncoding("utf8");
+            response.on("data", (chunk: string) => {
+                pending += chunk;
+                if (pending.length > MAX_EVENT) return end();
+                const lines = pending.split("\n");
+                pending = lines.pop()!;
+                for (const line of lines) {
+                    const ids = hueChanged(line.trimEnd());
+                    if (ids) changed(ids);
+                }
+            });
+            response.once("close", end);
+        });
+        signal.addEventListener("abort", end);
+        if (signal.aborted) return end();
+        stream.end();
+    });
 }

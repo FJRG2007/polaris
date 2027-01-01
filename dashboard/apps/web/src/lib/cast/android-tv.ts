@@ -517,6 +517,9 @@ export function voicePieces(samples: Uint8Array): Uint8Array[] {
 export interface RemoteSession extends RemoteLink {
     /** False once the TV closed it, refused it or stopped pinging. */
     alive(): boolean;
+    /** Told whenever the TV says its power, volume or open app, and when the
+     *  connection closes. Returns how to stop being told. */
+    onChange(listener: () => void): () => void;
     close(): void;
 }
 
@@ -548,12 +551,17 @@ export async function openRemote(
     let voice: number | null = null;
     let voiceWaiter: ((session: number | null) => void) | null = null;
     let heard = Date.now();
+    const listeners = new Set<() => void>();
+    const tell = () => {
+        for (const listener of listeners) listener();
+    };
     let ready: () => void = () => undefined;
     const settled = new Promise<void>((resolve) => (ready = resolve));
     socket.on("error", () => (dropped = true));
     socket.on("close", () => {
         dropped = true;
         ready();
+        tell();
     });
     socket.on("data", () => (heard = Date.now()));
     messages(socket, (message) => {
@@ -573,14 +581,17 @@ export async function openRemote(
                 on = event.on;
                 // The volume follows the power straight after; a moment for it.
                 setTimeout(ready, 150).unref();
+                tell();
                 break;
             case "volume":
                 volume = { level: event.level, max: event.max, muted: event.muted };
+                tell();
                 break;
             case "app":
                 app = event.app;
                 imeCounter = event.imeCounter || imeCounter;
                 fieldCounter = event.fieldCounter || fieldCounter;
+                tell();
                 break;
             case "ime":
                 imeCounter = event.imeCounter || imeCounter;
@@ -619,6 +630,11 @@ export async function openRemote(
         text: (text) => write(remoteMessage.text(text, imeCounter, fieldCounter)),
         status: () => ({ on, volume, app, model, vendor }),
         features: () => features,
+        alive,
+        onChange: (listener) => {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+        },
         voiceStart: async () => {
             if (voice !== null) {
                 write(remoteMessage.voiceEnd(voice));
@@ -651,7 +667,6 @@ export async function openRemote(
             write(remoteMessage.voiceEnd(session));
         },
         voiceSession: () => voice,
-        alive,
         close: () => socket.destroy()
     };
 }
