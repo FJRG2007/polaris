@@ -1,0 +1,4 @@
+"Unlock ${target} with ${applicationName}" = "Desbloquea ${target} con ${applicationName}";
+"Open ${target} with ${applicationName}" = "Abre ${target} con ${applicationName}";
+"Toggle ${target} with ${applicationName}" = "Cambia ${target} con ${applicationName}";
+"Run ${target} with ${applicationName}" = "Ejecuta ${target} con ${applicationName}";

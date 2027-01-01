@@ -370,6 +370,10 @@
         }
     },
     "mobile": {
+        "controls": {
+            "done": "Done",
+            "failed": "That did not work. Try again, or use Places."
+        },
         "door": {
             "opened": "Opened",
             "sent": "Sent - not confirmed yet",

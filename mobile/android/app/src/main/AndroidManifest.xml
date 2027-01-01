@@ -40,6 +40,9 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
+    <uses-permission android:name="android.permission.NFC" />
+    <uses-feature android:name="android.hardware.nfc" android:required="false" />
+
     <application
         android:allowBackup="false"
         android:enableOnBackInvokedCallback="true"
@@ -146,6 +149,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="polaris" android:host="hosts" />
                 <data android:scheme="polaris" android:host="open" />
+                <data android:scheme="polaris" android:host="places" />
+            </intent-filter>
+            <!-- A tag written for a door (DoorTagsActivity). -->
+            <intent-filter>
+                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="polaris" android:host="places" />
             </intent-filter>
         </activity>
 
@@ -178,9 +188,77 @@
                 android:resource="@xml/door_widget_info" />
         </receiver>
 
+        <!-- The person's controls on the home screen, and the screen that picks which. -->
         <receiver
-            android:name=".DoorPress"
-            android:exported="false" />
+            android:name=".ControlsWidget"
+            android:exported="true"
+            android:label="@string/controls_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/controls_widget_info" />
+        </receiver>
+
+        <activity
+            android:name=".ControlsWidgetConfigure"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.Polaris">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <!-- One press from a widget, a tile or a tag. Never exported: nothing else on the phone can open a door. -->
+        <activity
+            android:name=".ControlActionActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Polaris.Link" />
+
+        <activity
+            android:name=".DoorTagsActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:exported="false"
+            android:label="@string/tags_title" />
+
+        <service
+            android:name=".ControlTile$First"
+            android:exported="true"
+            android:icon="@drawable/ic_door"
+            android:label="@string/tile_first"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".ControlTile$Second"
+            android:exported="true"
+            android:icon="@drawable/ic_door"
+            android:label="@string/tile_second"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".ControlTile$Third"
+            android:exported="true"
+            android:icon="@drawable/ic_door"
+            android:label="@string/tile_third"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <!-- Approve or Deny on "Is this you?": reached only from that notification. -->
         <receiver

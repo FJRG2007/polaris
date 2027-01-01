@@ -181,3 +181,12 @@ Un asistente de IA que conectes puede leer el estado de los dispositivos,
 manejarlos y ejecutar rutinas si apruebas esos permisos. Nunca se le ofrecen
 las cámaras ni las grabaciones. Consulta
 [Conectar asistentes de IA](../connecting-ai-assistants.es.md).
+
+## Desde el móvil
+
+Marca un dispositivo como favorito en Places y aparece en los widgets de la app de Polaris. No hay que configurar nada más que iniciar sesión.
+
+- **Widgets**: luces, enchufes, cerraduras, escenas y rutinas, con un toque (iPhone con iOS 17 o posterior, y Android).
+- **Puertas**: abrir o desbloquear pide siempre Face ID, huella o el bloqueo del móvil.
+- **iPhone, Siri y Atajos**: "Desbloquear una puerta" y "Cambiar un control". Para una etiqueta NFC, crea en Atajos una automatización NFC y elige desbloquear puerta.
+- **Android**: tres ajustes rápidos para tus primeros favoritos y "Etiquetas de puerta" (mantén pulsado el icono) graba una etiqueta que abre una puerta tras tu huella.

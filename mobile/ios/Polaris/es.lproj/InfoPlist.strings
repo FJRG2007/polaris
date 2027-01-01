@@ -1,2 +1,4 @@
 "NSPhotoLibraryUsageDescription" = "Polaris muestra tus fotos y vídeos recientes para que los envíes en el chat.";
+NFCReaderUsageDescription = "Polaris graba etiquetas NFC que abren tus puertas.";
+NSFaceIDUsageDescription = "Polaris comprueba que eres tú antes de abrir una puerta.";
 "NSCameraUsageDescription" = "Polaris usa la cámara en las llamadas a las que te unes y para escanear el código QR que añade tu servidor.";

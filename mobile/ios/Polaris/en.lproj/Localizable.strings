@@ -56,3 +56,21 @@
 "scan.denied" = "Polaris has no access to the camera. Allow it in Settings to scan.";
 "scan.openSettings" = "Open Settings";
 "scan.noCamera" = "This device has no camera Polaris can use.";
+
+"controls.signedOut" = "Open Polaris and sign in.";
+"controls.empty" = "Star devices in Places to see them here.";
+"controls.failed" = "That did not work. Try again.";
+"controls.gone" = "That control is no longer available to you.";
+"controls.needsApp" = "Use the unlock action for doors.";
+"controls.reason" = "Unlock %@";
+"controls.confirm" = "Open %@?";
+"controls.open" = "Open";
+"controls.notRecognized" = "Not opened: you were not recognized.";
+"tags.title" = "Door tags";
+"tags.none" = "There are no doors you can open on this Polaris.";
+"tags.hint" = "Tap a door, then hold an NFC tag to the top of the phone.";
+"tags.shortcutsHint" = "For an NFC tag, open Shortcuts: Automation, NFC, scan the tag, then pick Unlock a door from Polaris.";
+"tags.write" = "Write a tag for this door";
+"tags.hold" = "Hold a tag to write %@ on it.";
+"tags.done" = "Tag written.";
+"tags.failed" = "The tag could not be written.";

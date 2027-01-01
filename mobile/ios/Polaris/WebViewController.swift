@@ -322,6 +322,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         failure.isHidden = true
         // Signed in by now, or still: the Polaris learns which phone to ring for this account.
         IncomingCalls.shared.register(with: host)
+        // And the widgets work as this session.
+        DoorOpening.share(webView, host: host)
     }
 
     private func scheduleRetry() {

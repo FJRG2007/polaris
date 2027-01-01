@@ -7,7 +7,7 @@
  * upsert, and it is how a phone that changed accounts moves its key along.
  */
 
-import { apiPermission } from "@/lib/api-session";
+import { apiUser } from "@/lib/api-session";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { readerWords } from "@/lib/i18n/reader-words";
 import { deviceKeySchema, registerDeviceKey } from "@/lib/mobile/device-proof";
@@ -16,7 +16,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request): Promise<Response> {
-    const user = await apiPermission("chat.use");
+    // Any signed-in account: what the key may then do is checked where it is used.
+    const user = await apiUser();
     if (user instanceof Response) return user;
     const allowed = await rateLimit(`mobile-device-key:${user.id}`, 30, 60_000);
     if (!allowed.ok) {
