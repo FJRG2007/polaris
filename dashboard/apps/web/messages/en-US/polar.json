@@ -6688,6 +6688,17 @@
                 "nocheckout": "The session has no files yet.",
                 "nobase": "There is nothing to compare with yet."
             }
+        },
+        "files": {
+            "back": "Files",
+            "add": "New",
+            "inText": "Search inside files",
+            "folder": "Folder",
+            "up": "Up one folder",
+            "searching": "Searching...",
+            "typeMore": "Type at least two letters.",
+            "actionsFor": "Actions for {name}",
+            "done": "Save name"
         }
     }
 }

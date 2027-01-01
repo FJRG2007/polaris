@@ -6688,6 +6688,17 @@
                 "nocheckout": "La sesión aún no tiene archivos.",
                 "nobase": "Aún no hay con qué comparar."
             }
+        },
+        "files": {
+            "back": "Archivos",
+            "add": "Nuevo",
+            "inText": "Buscar en el texto",
+            "folder": "Carpeta",
+            "up": "Subir",
+            "searching": "Buscando...",
+            "typeMore": "Escribe al menos dos letras.",
+            "actionsFor": "Acciones de {name}",
+            "done": "Guardar"
         }
     }
 }
