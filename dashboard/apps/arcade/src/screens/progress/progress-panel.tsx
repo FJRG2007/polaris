@@ -103,7 +103,7 @@ export function ProgressPanel({ kind }: { kind: PartyKind }) {
                 </dl>
                 <p className="text-xs text-muted-foreground">{t("progress.serverOnly")}</p>
                 <h3 className="font-medium">{t("progress.heading")}</h3>
-                <ul className="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-2">
+                <ul className="grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-2">
                     {data.achievements.map((each, index) => {
                         const open = !each.secret && each.unlockedAt !== null;
                         const Icon = each.secret ? Lock : ICONS[each.icon];
@@ -117,13 +117,13 @@ export function ProgressPanel({ kind }: { kind: PartyKind }) {
                             <li
                                 key={each.secret ? `secret-${index}` : each.id}
                                 data-unlocked={open}
-                                className={`flex min-w-0 items-center gap-3 rounded-lg border p-3 ${open ? "border-primary" : "text-muted-foreground"}`}
+                                className={`flex min-w-0 flex-col items-center gap-2 rounded-xl border p-3 text-center ${open ? "border-primary bg-muted" : "text-muted-foreground"}`}
                             >
                                 <Icon
-                                    className={`h-6 w-6 shrink-0 ${open ? "text-primary" : ""}`}
+                                    className={`h-9 w-9 shrink-0 ${open ? "text-primary" : ""}`}
                                     aria-hidden
                                 />
-                                <div className="min-w-0">
+                                <div className="min-w-0 max-w-full">
                                     <p className="break-words text-sm font-medium">{title}</p>
                                     <p className="break-words text-xs">{body}</p>
                                     {!open && !each.secret && (

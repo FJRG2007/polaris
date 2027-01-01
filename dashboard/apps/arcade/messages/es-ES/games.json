@@ -1548,7 +1548,8 @@
                     }
                 }
             },
-            "change": "Cambiar reglas"
+            "change": "Cambiar reglas",
+            "changed": "{count} cambiadas"
         },
         "popOut": "Sacar",
         "popColumn": "Sacar de la columna {column}",
@@ -2094,7 +2095,9 @@
             "auto": "El mío",
             "en": "Inglés",
             "es": "Español"
-        }
+        },
+        "howToPlay": "Cómo jugar",
+        "chooseMode": "Elige cómo jugar"
     },
     "controllers": {
         "title": "Mandos",

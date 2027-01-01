@@ -1548,7 +1548,8 @@
                     }
                 }
             },
-            "change": "Change rules"
+            "change": "Change rules",
+            "changed": "{count} changed"
         },
         "popOut": "Pop out",
         "popColumn": "Pop out of column {column}",
@@ -2094,7 +2095,9 @@
             "auto": "Mine",
             "en": "English",
             "es": "Spanish"
-        }
+        },
+        "howToPlay": "How to play",
+        "chooseMode": "Choose how to play"
     },
     "controllers": {
         "title": "Controllers",
