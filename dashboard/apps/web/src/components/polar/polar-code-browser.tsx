@@ -446,7 +446,7 @@ export function BrowserPane({
             ) : null}
             {state.chooser ? (
                 <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border bg-card p-2 text-sm">
-                    <span className="min-w-0 flex-1">{t("code.browser.wantsFile")}</span>
+                    <span className="min-w-0 flex-1 basis-40">{t("code.browser.wantsFile")}</span>
                     <ui.Button
                         type="button"
                         size="sm"

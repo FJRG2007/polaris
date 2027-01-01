@@ -223,8 +223,7 @@ export function DrawBoard({
                 >
                     <Undo2 className="size-4 shrink-0" />
                 </ui.Button>
-                <span className="flex-1" />
-                <ui.Button type="button" size="sm" variant="ghost" onClick={onDiscard}>
+                <ui.Button type="button" size="sm" variant="ghost" className="ms-auto" onClick={onDiscard}>
                     {t("code.browser.discard")}
                 </ui.Button>
                 <ui.Button
