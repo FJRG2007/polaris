@@ -28,6 +28,7 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { bedrockStreamFallback } from "@/lib/polar/bedrock-stream";
 import { awsEncode, signAwsRequest } from "@/lib/integrations/aws-sign";
 import * as gateways from "@/lib/polar/cloud-gateways";
+import { providerRequestFetch } from "@/lib/polar/quality/provider-request";
 import { SapDeploymentError, sapDeployment, sapModel } from "@/lib/polar/cloud-sap";
 import {
     CloudTokenError,
@@ -214,12 +215,18 @@ export function cloudLanguageModel(secret: string, model: string): LanguageModel
                 name: "snowflake-cortex",
                 baseURL: snowflakeBase(credential.account),
                 apiKey: credential.token,
+                includeUsage: true,
+                fetch: providerRequestFetch("snowflake-cortex"),
                 transformRequestBody: snowflakeBody
             })(model);
         case "digitalocean":
-            return createOpenAICompatible({ name: "digitalocean", baseURL: DIGITALOCEAN_BASE, apiKey: credential.token })(
-                model
-            );
+            return createOpenAICompatible({
+                name: "digitalocean",
+                baseURL: DIGITALOCEAN_BASE,
+                apiKey: credential.token,
+                includeUsage: true,
+                fetch: providerRequestFetch("digitalocean")
+            })(model);
         case "databricks":
             return gateways.databricksModel(credential, model);
         case "watsonx":

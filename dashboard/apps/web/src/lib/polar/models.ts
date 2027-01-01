@@ -1590,13 +1590,16 @@ export function languageModel(
             return createOpenAICompatible({
                 name: "opencode",
                 baseURL: zenBaseUrl(model),
-                apiKey
+                apiKey,
+                includeUsage: true,
+                fetch: providerRequestFetch(ZEN_FREE_SLUG)
             })(model);
         case GATEWAY_SLUG:
             return createOpenAICompatible({
                 name: "gateway",
                 baseURL: credential.baseUrl ?? "",
                 apiKey: apiKey || undefined,
+                includeUsage: true,
                 // A person's own endpoint reaches public addresses only, checked at
                 // every connect; the deployment's (an administrator's) may be on
                 // the local network, like an Ollama beside Polaris.
@@ -1617,7 +1620,9 @@ export function languageModel(
                 return createOpenAICompatible({
                     name: credential.provider,
                     baseURL: keyed.endpoint.baseUrl,
-                    apiKey: keyed.apiKey
+                    apiKey: keyed.apiKey,
+                    includeUsage: true,
+                    fetch: providerRequestFetch(credential.provider)
                 })(model);
             }
             const endpoint =
@@ -1651,6 +1656,7 @@ export function languageModel(
                 name: credential.provider,
                 baseURL,
                 apiKey,
+                includeUsage: true,
                 fetch
             });
             if (credential.provider !== "openrouter") return client(model);

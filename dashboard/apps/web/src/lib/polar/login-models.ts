@@ -8,6 +8,7 @@ import { wrapLanguageModel, type LanguageModel, type LanguageModelMiddleware } f
 import { createOpenAI } from "@ai-sdk/openai";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import { providerRequestFetch } from "@/lib/polar/quality/provider-request";
 import type { ChatCredential } from "@/lib/agents/model-keys";
 import {
     copilotBaseUrl,
@@ -66,7 +67,14 @@ export function copilotModel(credential: ChatCredential, model: string): Languag
         const client = createOpenAI({ name: "github-copilot", baseURL, apiKey: credential.secret, headers });
         return wrapLanguageModel({ model: client.responses(model), middleware: STATELESS_RESPONSES });
     }
-    return createOpenAICompatible({ name: "github-copilot", baseURL, apiKey: credential.secret, headers })(model);
+    return createOpenAICompatible({
+        name: "github-copilot",
+        baseURL,
+        apiKey: credential.secret,
+        headers,
+        includeUsage: true,
+        fetch: providerRequestFetch("github-copilot")
+    })(model);
 }
 
 /** Gateway tokens by the GitLab access token they were issued for, shared by
