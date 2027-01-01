@@ -146,10 +146,66 @@ pub struct ServiceSpec {
     /// beside `devices`, never group 0.
     #[serde(default)]
     pub group_add: Vec<u32>,
+    /// A throwaway CI job runner, cut off from the private network: no route to
+    /// this machine, its other containers or the LAN, only to the internet. The
+    /// routes are removed by a second container this daemon writes itself (the
+    /// only one ever given `NET_ADMIN`, running a fixed command), and the job's
+    /// own container never holds the capability to put them back. The service's
+    /// command must wait for the fence before it starts anything.
+    #[serde(default)]
+    pub fenced: bool,
+    /// The one exception a fence makes: private addresses the job must still
+    /// reach, which is Polaris itself on an install whose address is on the LAN.
+    /// Typed as addresses, so nothing but an address can reach the fence script.
+    #[serde(default)]
+    pub fence_allow: Vec<std::net::Ipv4Addr>,
     /// Files written on the host and mounted read-only (see `service_files`).
     #[serde(default)]
     pub files: Vec<FileSpec>,
+    /// Whether the container's own filesystem is read-only: it writes to its
+    /// volumes and to `tmpfs`, and nowhere else.
+    #[serde(default)]
+    pub read_only: bool,
+    /// Folders kept in memory and emptied on every start, which a container with
+    /// a read-only filesystem may still write to.
+    #[serde(default)]
+    pub tmpfs: Vec<String>,
 }
+
+/// The most folders kept in memory one container may be given.
+const MAX_TMPFS: usize = 16;
+
+/// Whether `path` is a folder a container may keep in memory: absolute, of plain
+/// characters, no `..`, and never the root or one of the kernel's own trees.
+fn valid_tmpfs(path: &str) -> bool {
+    path.len() > 1
+        && path.len() <= 200
+        && path.starts_with('/')
+        && !path.ends_with('/')
+        && path
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'.' | b'_' | b'-'))
+        && path[1..]
+            .split('/')
+            .all(|part| !matches!(part, "" | "." | ".."))
+        && !matches!(path[1..].split('/').next(), Some("proc" | "sys" | "dev"))
+}
+
+/// The most addresses one fence may let through.
+const MAX_FENCE_ALLOW: usize = 4;
+
+/// The image the fence runs from, pinned by digest.
+const FENCE_IMAGE: &str =
+    "busybox:1.37.0@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028";
+
+/// What the fence does inside the runner's network namespace: drop the routes to
+/// the attached networks, then black-hole every private range. 10/8 goes last, so
+/// its presence means all of it ran. The same script as `RUNNER_FENCE_SCRIPT` in
+/// `packages/core/src/runner-fence.ts`, which a test there reads this file to hold.
+const FENCE_SCRIPT: &str = "set -e; for net in $(ip -4 route show scope link | cut -d' ' -f1); do ip route del \"$net\"; done; for net in 100.64.0.0/10 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 10.0.0.0/8; do ip route add blackhole \"$net\"; done";
+
+/// The most processes a fenced runner may have at once.
+const FENCED_PIDS: u32 = 4096;
 
 /// How many NVIDIA cards a container asks for.
 #[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
@@ -328,6 +384,17 @@ pub fn validate_spec(spec: &DeploySpec, config: &Config) -> Result<(), String> {
                 return Err(format!("invalid network alias: {alias}"));
             }
         }
+        if service.tmpfs.len() > MAX_TMPFS {
+            return Err(format!("too many temporary folders for {}", service.name));
+        }
+        for (index, path) in service.tmpfs.iter().enumerate() {
+            if !valid_tmpfs(path)
+                || service.tmpfs[..index].contains(path)
+                || service.volumes.iter().any(|volume| &volume.target == path)
+            {
+                return Err(format!("invalid temporary folder for {}", service.name));
+            }
+        }
         for (net, aliases) in &service.network_aliases {
             if !service.networks.contains(net) {
                 return Err(format!(
@@ -358,6 +425,14 @@ pub fn validate_spec(spec: &DeploySpec, config: &Config) -> Result<(), String> {
                     return Err(format!("invalid network alias: {alias}"));
                 }
             }
+        }
+        if service.fenced {
+            validate_fenced(spec, service)?;
+        } else if !service.fence_allow.is_empty() {
+            return Err(format!(
+                "{} has no fence to make an exception in",
+                service.name
+            ));
         }
         if service.network_mode.as_deref() == Some(HOST_NETWORK) {
             validate_host_network(service)?;
@@ -580,6 +655,72 @@ pub fn verify_host_network_image(spec: &DeploySpec) -> Result<(), String> {
     }
     Ok(())
 }
+/// A fenced service is a job runner and nothing else: capped, publishing nothing,
+/// mounting nothing and on no network but its own project's.
+fn validate_fenced(spec: &DeploySpec, service: &ServiceSpec) -> Result<(), String> {
+    let bare = service.network_mode.is_none()
+        && service.networks.is_empty()
+        && service.ports.is_empty()
+        && service.volumes.is_empty()
+        // A name the fenced job's public resolvers cannot answer, and only for
+        // an address the fence lets through.
+        && service.extra_hosts.iter().all(|entry| {
+            entry.split_once(':').is_some_and(|(_, address)| {
+                service
+                    .fence_allow
+                    .iter()
+                    .any(|allowed| allowed.to_string() == address)
+            })
+        })
+        && service.devices.is_empty()
+        && service.gpus.is_none();
+    let fence = format!("{}-fence", service.name);
+    if !bare || spec.services.iter().any(|other| other.name == fence) {
+        return Err(format!(
+            "{} is fenced: it cannot have networks, ports, volumes, devices or a sibling named {fence}",
+            service.name
+        ));
+    }
+    // Private addresses only, and never link-local, where cloud metadata lives.
+    let allowable = |a: &std::net::Ipv4Addr| {
+        let [first, second, ..] = a.octets();
+        a.is_private() || (first == 100 && (64..128).contains(&second))
+    };
+    if service.fence_allow.len() > MAX_FENCE_ALLOW || !service.fence_allow.iter().all(allowable) {
+        return Err(format!(
+            "{} may only let private addresses through, at most {MAX_FENCE_ALLOW}",
+            service.name
+        ));
+    }
+    if service.cpus.is_none() || service.memory_mb.is_none() {
+        return Err(format!(
+            "{} is fenced and needs cpu and memory limits",
+            service.name
+        ));
+    }
+    Ok(())
+}
+
+/// The fence container, sharing the runner's network namespace and exiting once
+/// its routes are in place.
+fn fence_service(runner: &str, allow: &[std::net::Ipv4Addr]) -> String {
+    // The exceptions go in before the attached network's route is dropped, while
+    // the gateway they go through is still a valid next hop.
+    let mut full = String::new();
+    if !allow.is_empty() {
+        full.push_str("gw=$(ip -4 route show default | cut -d' ' -f3); ");
+        for address in allow {
+            full.push_str(&format!("ip route add {address}/32 via \"$gw\"; "));
+        }
+    }
+    full.push_str(FENCE_SCRIPT);
+    // `$$` is compose's spelling of a literal `$`.
+    let script = yaml_quote(&full.replace('$', "$$"));
+    format!(
+        "  {runner}-fence:\n    image: \"{FENCE_IMAGE}\"\n    network_mode: \"service:{runner}\"\n    restart: \"no\"\n    cap_drop: [\"ALL\"]\n    cap_add: [\"NET_ADMIN\"]\n    command: [\"sh\", \"-c\", {script}]\n    depends_on:\n      - {runner}\n{LOGGING}"
+    )
+}
+
 fn validate_devices(service: &ServiceSpec) -> Result<(), String> {
     if service.devices.len() > MAX_DEVICES {
         return Err(format!("too many devices for {}", service.name));
@@ -687,6 +828,9 @@ fn deploy_block(service: &ServiceSpec) -> String {
         if let Some(memory) = service.memory_mb {
             out.push_str(&format!("          memory: {memory}M\n"));
         }
+        if service.fenced {
+            out.push_str(&format!("          pids: {FENCED_PIDS}\n"));
+        }
     }
     if let Some(gpus) = service.gpus {
         if !limited {
@@ -747,6 +891,9 @@ pub fn render_compose(spec: &DeploySpec, config: &Config) -> String {
         if let Some(restart) = &service.restart {
             out.push_str(&format!("    restart: {}\n", yaml_quote(restart)));
         }
+        if service.read_only {
+            out.push_str("    read_only: true\n");
+        }
         out.push_str(LOGGING);
         if !service.env.is_empty() {
             out.push_str("    environment:\n");
@@ -780,8 +927,15 @@ pub fn render_compose(spec: &DeploySpec, config: &Config) -> String {
                 ));
             }
         }
-        if !service.volumes.is_empty() || !service.files.is_empty() {
+        if !service.volumes.is_empty() || !service.files.is_empty() || !service.tmpfs.is_empty() {
             out.push_str("    volumes:\n");
+            // The long form, which swarm takes too: it ignores a `tmpfs:` key.
+            for path in &service.tmpfs {
+                out.push_str(&format!(
+                    "      - type: tmpfs\n        target: {}\n",
+                    yaml_quote(path)
+                ));
+            }
             for volume in &service.volumes {
                 let source = match volume.kind.as_str() {
                     "bind" => config
@@ -898,7 +1052,17 @@ pub fn render_compose(spec: &DeploySpec, config: &Config) -> String {
                 out.push_str(&format!("      start_period: {start}s\n"));
             }
         }
+        if service.fenced {
+            // No raw sockets to step around the routes with, and public
+            // resolvers: the machine's own is usually an address on the LAN.
+            out.push_str("    cap_drop: [\"NET_RAW\"]\n");
+            out.push_str("    dns: [\"1.1.1.1\", \"9.9.9.9\"]\n");
+            out.push_str("    sysctls:\n      - net.ipv6.conf.all.disable_ipv6=1\n");
+        }
         out.push_str(&deploy_block(service));
+        if service.fenced {
+            out.push_str(&fence_service(&service.name, &service.fence_allow));
+        }
     }
     if !spec.networks.is_empty() {
         out.push_str("networks:\n");
@@ -1602,34 +1766,38 @@ pub fn pull(image: &str) -> io::Result<Box<dyn Read + Send>> {
     stream_command(cmd)
 }
 
-/// A locally present image's declared exposed TCP ports (`Config.ExposedPorts`),
-/// used to default an app's container port to what the image actually listens on
-/// instead of a blind 80/3000 guess. The image must already be pulled (the deploy
-/// pulls it first). Returns the tcp ports ascending; udp entries are ignored. Not
-/// streamed - the output is a single small JSON object.
-pub fn inspect_image(image: &str) -> io::Result<Vec<u16>> {
+/// What a deploy asks of a locally present image: its declared exposed TCP ports
+/// (`Config.ExposedPorts`), used to default an app's container port to what the
+/// image actually listens on instead of a blind 80/3000 guess, and the user it
+/// runs as (`Config.User`, empty for root). The image must already be pulled (the
+/// deploy pulls it first). The tcp ports are ascending; udp entries are ignored.
+/// Not streamed - the output is one small JSON object.
+pub fn inspect_image(image: &str) -> io::Result<(Vec<u16>, String)> {
     let output = Command::new("docker")
         .arg("image")
         .arg("inspect")
         .arg(image)
         .arg("--format")
-        .arg("{{json .Config.ExposedPorts}}")
+        .arg("{{json .Config}}")
         .stdin(Stdio::null())
         .output()?;
     if !output.status.success() {
         return Err(io::Error::other("image inspect failed"));
     }
-    Ok(parse_exposed_ports(&output.stdout))
+    let config: serde_json::Value = serde_json::from_slice(&output.stdout)
+        .map_err(|_| io::Error::other("image inspect answered something else"))?;
+    Ok((exposed_ports(&config["ExposedPorts"]), image_user(&config)))
 }
 
-/// Parse docker's `ExposedPorts` map (`{"5601/tcp":{},"53/udp":{}}`) into the
-/// sorted, de-duplicated set of TCP port numbers. A `null` value (no exposed
-/// ports) or any malformed input yields an empty list.
-fn parse_exposed_ports(raw: &[u8]) -> Vec<u16> {
-    let value: serde_json::Value = match serde_json::from_slice(raw) {
-        Ok(v) => v,
-        Err(_) => return Vec::new(),
-    };
+/// The user an image runs as, empty when it names none, which is root.
+fn image_user(config: &serde_json::Value) -> String {
+    config["User"].as_str().unwrap_or("").to_string()
+}
+
+/// Docker's `ExposedPorts` map (`{"5601/tcp":{},"53/udp":{}}`) as the sorted,
+/// de-duplicated set of TCP port numbers. A `null` value (no exposed ports) or any
+/// other shape yields an empty list.
+fn exposed_ports(value: &serde_json::Value) -> Vec<u16> {
     let Some(map) = value.as_object() else {
         return Vec::new();
     };
@@ -2163,6 +2331,53 @@ mod tests {
     }
 
     #[test]
+    fn a_fenced_runner_is_capped_and_gets_its_routes_removed_by_a_sibling() {
+        let config = test_config();
+        let fenced = spec(
+            r#"{"project":"p","services":[{"name":"run","image":"nginx","fenced":true,"cpus":2,"memoryMb":2048}]}"#,
+        );
+        assert!(validate_spec(&fenced, &config).is_ok());
+        let rendered = render_compose(&fenced, &config);
+        assert!(rendered.contains("    cap_drop: [\"NET_RAW\"]\n"));
+        assert!(rendered.contains("          pids: 4096\n"));
+        assert!(rendered.contains("  run-fence:\n"));
+        assert!(rendered.contains("    network_mode: \"service:run\"\n"));
+        assert_eq!(rendered.matches("NET_ADMIN").count(), 1);
+        assert!(rendered.contains("$$(ip -4 route show scope link"));
+
+        for bad in [
+            r#"{"project":"p","services":[{"name":"run","image":"nginx","fenced":true}]}"#,
+            r#"{"project":"p","services":[{"name":"run","image":"nginx","fenced":true,"cpus":2,"memoryMb":2048,"networks":["polaris-proxy"]}],"networks":["polaris-proxy"]}"#,
+            r#"{"project":"p","services":[{"name":"run","image":"nginx","fenced":true,"cpus":2,"memoryMb":2048,"ports":[{"host":80,"container":80}]}]}"#,
+        ] {
+            assert!(validate_spec(&spec(bad), &config).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_fence_lets_through_only_the_private_addresses_it_is_given() {
+        let config = test_config();
+        let with = |allow: &str, hosts: &str| {
+            spec(&format!(
+                r#"{{"project":"p","services":[{{"name":"run","image":"nginx","fenced":true,"cpus":2,"memoryMb":2048,"fenceAllow":[{allow}],"extraHosts":[{hosts}]}}]}}"#
+            ))
+        };
+        let lan = with("\"192.168.1.10\"", "\"polaris.local:192.168.1.10\"");
+        assert!(validate_spec(&lan, &config).is_ok());
+        assert!(render_compose(&lan, &config).contains("ip route add 192.168.1.10/32 via"));
+        for (allow, hosts) in [
+            ("\"8.8.8.8\"", ""),
+            ("\"169.254.169.254\"", ""),
+            ("\"192.168.1.10\"", "\"other:192.168.1.11\""),
+        ] {
+            assert!(
+                validate_spec(&with(allow, hosts), &config).is_err(),
+                "{allow}"
+            );
+        }
+    }
+
+    #[test]
     fn resource_limits_render_under_deploy_and_stay_in_range() {
         // Plain compose and swarm both read the limits from `deploy.resources`, so
         // they render there whatever the engine; a value outside the range is
@@ -2556,6 +2771,45 @@ mod tests {
     }
 
     #[test]
+    fn a_read_only_container_writes_to_its_temporary_folders_alone() {
+        let config = test_config();
+        let with = |tmpfs: &str| {
+            spec(&format!(
+                r#"{{"project":"p","services":[{{"name":"a","image":"nginx","readOnly":true,
+                "volumes":[{{"source":"data","target":"/data","kind":"volume"}}],
+                "tmpfs":[{tmpfs}]}}]}}"#
+            ))
+        };
+        let ok = with(r#""/tmp","/var/cache/nginx""#);
+        assert!(validate_spec(&ok, &config).is_ok());
+        let rendered = render_compose(&ok, &config);
+        assert!(rendered.contains("    read_only: true\n"));
+        assert!(rendered.contains("      - type: tmpfs\n        target: \"/tmp\"\n"));
+        for bad in [
+            r#""/""#,
+            r#""tmp""#,
+            r#""/tmp/""#,
+            r#""/a/../b""#,
+            r#""/proc/x""#,
+            r#""/a b""#,
+            r#""/data""#,
+            r#""/tmp","/tmp""#,
+        ] {
+            assert!(validate_spec(&with(bad), &config).is_err(), "{bad}");
+        }
+        let open = spec(r#"{"project":"p","services":[{"name":"a","image":"nginx"}]}"#);
+        assert!(!render_compose(&open, &config).contains("read_only"));
+    }
+
+    #[test]
+    fn reads_the_user_an_image_runs_as() {
+        let user = |raw: &str| image_user(&serde_json::from_str(raw).unwrap());
+        assert_eq!(user(r#"{"User":"node"}"#), "node");
+        assert_eq!(user(r#"{"User":""}"#), "");
+        assert_eq!(user("{}"), "");
+    }
+
+    #[test]
     fn rejects_bind_escaping_volume_root() {
         let config = test_config();
         let escape = spec(
@@ -2634,14 +2888,17 @@ mod tests {
     #[test]
     fn parses_exposed_tcp_ports() {
         // A single tcp port (the common, unambiguous case).
-        assert_eq!(parse_exposed_ports(br#"{"5601/tcp":{}}"#), vec![5601]);
+        assert_eq!(
+            exposed_ports(&serde_json::json!({"5601/tcp":{}})),
+            vec![5601]
+        );
         // udp is ignored; tcp ports come back sorted.
         assert_eq!(
-            parse_exposed_ports(br#"{"80/tcp":{},"53/udp":{},"443/tcp":{}}"#),
+            exposed_ports(&serde_json::json!({"80/tcp":{},"53/udp":{},"443/tcp":{}})),
             vec![80, 443]
         );
         // No exposed ports (docker emits null) or garbage -> empty.
-        assert!(parse_exposed_ports(b"null").is_empty());
-        assert!(parse_exposed_ports(b"not json").is_empty());
+        assert!(exposed_ports(&serde_json::Value::Null).is_empty());
+        assert!(exposed_ports(&serde_json::json!("text")).is_empty());
     }
 }

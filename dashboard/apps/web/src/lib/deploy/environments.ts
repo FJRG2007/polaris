@@ -300,6 +300,7 @@ export async function copyApplicationInto(
         data: {
             buildConfig: application.buildConfig,
             healthcheck: application.healthcheck,
+            hardening: application.hardening,
             replicas: application.replicas,
             cpuLimit: application.cpuLimit,
             memoryLimitMb: application.memoryLimitMb,

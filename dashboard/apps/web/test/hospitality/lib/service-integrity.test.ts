@@ -220,3 +220,73 @@ describe("hospitality venues of another organization", () => {
         await expect(open()).resolves.toMatchObject({ ok: true });
     });
 });
+
+describe("hospitality a check another till already closed", () => {
+    const send = (id: string, amount: number) =>
+        till.pay({ orderId: "o1", payments: [{ id, method: "card", amount, tip: 0, tendered: 0, lineIds: [], accountId: null }] }, actor);
+
+    beforeEach(() => {
+        add("hospitalityOrder", check("o1", { status: "paid", total: 1200, ticketNo: "T1" }));
+        add("hospitalityOrderLine", line("beer", 1200));
+        add("hospitalityPayment", payment("p1", 1200));
+    });
+
+    it("refuses new money instead of answering that it was taken", async () => {
+        await expect(send("p2", 1200)).rejects.toMatchObject({ message: "orders.closed" });
+        expect(rows("hospitalityPayment")).toHaveLength(1);
+    });
+
+    it("answers a stored payment sent again after the till was closed", async () => {
+        rows("hospitalityShift")[0]!.closedAt = new Date();
+        await expect(send("p1", 1200)).resolves.toMatchObject({ closed: true, ticketNo: "T1" });
+    });
+
+    it("answers a check closed with nothing to pay, sent again", async () => {
+        rows("hospitalityPayment").splice(0);
+        await expect(send("z1", 0)).resolves.toMatchObject({ closed: true });
+    });
+});
+
+describe("hospitality splitting a dish with an option made elsewhere", () => {
+    const fries = (patch: Record<string, unknown> = {}) =>
+        line("fries", 0, { setOf: "burger", station: "fryer", setName: "burger", modifiers: [], ...patch });
+    const withOption = { modifiers: [{ id: "m1", name: "Fries", price: 0, station: "fryer" }] };
+    beforeEach(() => add("hospitalityOrder", check("o1")));
+    const on = (orderId: string) => rows("hospitalityOrderLine").filter((l) => l.orderId === orderId);
+
+    it("takes the option's line with the whole dish", async () => {
+        add("hospitalityOrderLine", line("burger", 900, withOption), fries(), line("wine", 900));
+        await split("burger");
+        expect(on("o2").map((l) => l.id).sort()).toEqual(["burger", "fries"]);
+        expect(on("o1").map((l) => l.id)).toEqual(["wine"]);
+    });
+
+    it("splits the option's line with part of the dish", async () => {
+        add("hospitalityOrderLine", line("burger", 900, { ...withOption, quantity: 3 }), fries({ quantity: 6 }));
+        await split("burger", 1);
+        expect(on("o1").map((l) => l.quantity).sort()).toEqual([2, 4]);
+        expect(on("o2").map((l) => l.quantity).sort()).toEqual([1, 2]);
+        const moved = on("o2");
+        expect(moved.find((l) => l.setOf)!.setOf).toBe(moved.find((l) => !l.setOf)!.id);
+    });
+});
+
+describe("hospitality splitting a line whose ticket has not printed", () => {
+    it("still owes the kitchen the units that moved", async () => {
+        add("hospitalityOrder", check("o1"));
+        add("hospitalityOrderLine", line("beer", 300, { quantity: 3, status: "sent", sentAt: new Date() }));
+        add("hospitalityPrintJob", { id: "j", orderId: "o1", kind: "kitchen", state: "pending", lineIds: ["beer"] });
+        await split("beer", 1);
+        expect(rows("hospitalityPrintJob").find((j) => j.id === "j")!.lineIds).toEqual(["beer", "n1"]);
+    });
+});
+
+describe("hospitality voiding a check the kitchen had", () => {
+    it("records what the check came to, for the voids log", async () => {
+        add("hospitalityOrder", check("o1"));
+        add("hospitalityOrderLine", line("beer", 300, { status: "sent" }), line("wine", 900));
+        await orders.voidOrder({ orderId: "o1", reason: "Left" }, actor, approve);
+        const event = rows("hospitalityAuditEvent").find((e) => e.kind === "order.void")!;
+        expect(event.payload).toMatchObject({ total: 1200 });
+    });
+});

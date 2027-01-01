@@ -6,7 +6,7 @@
 
 import { MARSH_COLORS } from "./colors";
 import { TICK_MS } from "../../lib/live/types";
-import { travel } from "../../lib/live/maze/sim";
+import { CORNER, travel } from "../../lib/live/maze/sim";
 import type { MazeFrame } from "../../lib/live/maze/view";
 import { mazeBoard, type Board } from "../../lib/live/maze/boards";
 
@@ -45,10 +45,11 @@ function ahead(
     board: Board,
     sight: readonly [number, number, number, ...unknown[]],
     want: number | null,
-    length: number
+    length: number,
+    cut = 0
 ): Place {
     const actor = { x: sight[0], y: sight[1], dir: sight[2], want: want ?? sight[2] };
-    travel(board, actor, length);
+    travel(board, actor, length, undefined, undefined, cut);
     return actor;
 }
 
@@ -155,7 +156,7 @@ export function drawMaze(
     frame.runners.forEach((runner, index) => {
         const mine = frame.me?.side === "runner" && frame.me.index === index;
         const { x, y } = mine
-            ? ahead(board, runner, want, lead)
+            ? ahead(board, runner, want, lead, CORNER)
             : glide(scene.before?.runners[index] as readonly number[] | undefined, runner as never, t);
         const color = MARSH_COLORS.fireflies[index % 4]!;
         context.globalAlpha = runner[5] && !still && Math.floor(now / 150) % 2 ? 0.4 : 1;

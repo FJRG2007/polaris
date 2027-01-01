@@ -61,8 +61,13 @@ export const tuyaCloudDriver: DeviceDriver = {
         };
         let cloud: tuya.TuyaDevice[] | null;
         let offline: DriverError | null = null;
+        let listed = false;
         try {
-            cloud = await tuyaSpeaking(() => tuya.listTuyaDevices(keys));
+            cloud = local.tuyaRecentList<tuya.TuyaDevice>(accountOf(credentials));
+            if (!cloud) {
+                cloud = await tuyaSpeaking(() => tuya.listTuyaDevices(keys));
+                listed = true;
+            }
         } catch (caught) {
             // With the internet down, or Tuya's cloud refusing the account, the
             // devices on this network still answer: the last list, read from
@@ -73,6 +78,7 @@ export const tuyaCloudDriver: DeviceDriver = {
         }
         const read = await local.tuyaLocalRead(accountOf(credentials), credentials, cloud, source);
         if (!read) throw offline;
+        if (listed) local.tuyaListed(accountOf(credentials));
         const snapshots = await tuyaSpeaking(async () => {
             const specs = cloud
                 ? await tuyaSpecsFor(read.devices, (id) => tuya.tuyaSpecification(keys, id))
@@ -84,6 +90,20 @@ export const tuyaCloudDriver: DeviceDriver = {
         if (offline && offline.kind !== "unreachable")
             throw new DriverError(offline.message, offline.kind, snapshots);
         return snapshots;
+    },
+
+    /** The devices on this network, each over its own connection. A developer
+     *  project's cloud push needs its Message Service switched on by hand, so
+     *  a device only the cloud reaches is polled. */
+    listen: (credentials, changed, signal, live) => {
+        const account = accountOf(credentials);
+        return local.tuyaLocalListen(
+            account,
+            credentials,
+            () => changed([]),
+            () => live(local.tuyaPushed(account)),
+            signal
+        );
     },
 
     batching: {

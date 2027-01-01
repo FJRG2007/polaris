@@ -23,8 +23,21 @@ export const MAZE_OPTIONS: RuleOptions = {
     partners: toggle(true)
 };
 
-export const liveOptions = (kind: LiveKind): RuleOptions =>
-    kind === "tidepool" ? ARENA_OPTIONS : MAZE_OPTIONS;
+export const SNAKE_OPTIONS: RuleOptions = {
+    walls: choice("walls", "wrap"),
+    pace: choice("normal", "calm", "brisk"),
+    color: choice("lime", "coral", "sky", "violet", "random"),
+    /** A computer ribbon to outlast. */
+    rival: toggle(false)
+};
+
+const OPTIONS: Record<LiveKind, RuleOptions> = {
+    tidepool: ARENA_OPTIONS,
+    fireflies: MAZE_OPTIONS,
+    snake: SNAKE_OPTIONS
+};
+
+export const liveOptions = (kind: LiveKind): RuleOptions => OPTIONS[kind];
 
 export const parseLiveOptions = (kind: LiveKind, input: unknown): HouseRules | null =>
     parseOptions(liveOptions(kind), input);

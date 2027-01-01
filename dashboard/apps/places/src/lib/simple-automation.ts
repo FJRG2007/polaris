@@ -1,7 +1,8 @@
 /**
  * The part of a central automation graph the simple builder can show and
- * change: "When" (triggers, any of which starts it), "Only if" (one group of
- * conditions) and "Do" (steps). Anything else - branches, loops, rooms and
+ * change: blocks of "When" (triggers, any of which starts it), "Only if" (one
+ * group of conditions) and "Do" (steps), each block its own, and a "Finally"
+ * chain of steps. Anything else - branches, loops, rooms and
  * floors as targets, another app's steps - is not read, and stays with the
  * canvas, so nothing somebody built is ever flattened or dropped.
  *
@@ -36,6 +37,9 @@ export const SIMPLE_ACTIONS = [
     "unlock",
     "unlatch",
     "set-temperature",
+    "set-option",
+    "backlight-on",
+    "backlight-off",
     "mirror"
 ] as const satisfies readonly auto.StepDeviceAction[];
 export type SimpleAction = (typeof SIMPLE_ACTIONS)[number];
@@ -174,36 +178,148 @@ function chainOf(steps: readonly GraphNode[], edges: readonly GraphEdge[]): Grap
     return out.length === steps.length ? out : null;
 }
 
-/** The graph as the simple builder reads it, or null when it says more than that. */
-export function readSimple(graph: AutomationGraph): SimpleAutomation | null {
-    if (graph.finally.entry !== null || graph.when.kind !== "any") return null;
-    const plain = (node: GraphNode) =>
-        node.enabled !== false &&
-        node.retry === undefined &&
-        (node.onError === undefined || node.onError === "stop");
-    if (!graph.nodes.every(plain)) return null;
-    const triggers = graph.nodes.filter((node) => SIMPLE_TRIGGERS.includes(node.type));
-    const checks = graph.nodes.filter((node) => node.type === nodes.CONDITION_NODE_TYPE);
-    const steps = graph.nodes.filter((node) => SIMPLE_STEPS.includes(node.type));
-    if (triggers.length + checks.length + steps.length !== graph.nodes.length) return null;
+const plain = (node: GraphNode) =>
+    node.enabled !== false &&
+    node.retry === undefined &&
+    (node.onError === undefined || node.onError === "stop");
+
+/** One block's nodes and wires, or null when they say more than When/Only if/Do. */
+function readBlock(
+    members: readonly GraphNode[],
+    edges: readonly GraphEdge[]
+): SimpleAutomation | null {
+    const triggers = members.filter((node) => SIMPLE_TRIGGERS.includes(node.type));
+    const checks = members.filter((node) => node.type === nodes.CONDITION_NODE_TYPE);
+    const steps = members.filter((node) => SIMPLE_STEPS.includes(node.type));
     if (checks.length > 1) return null;
     const check = checks[0] ?? null;
-    if (!triggers.every(simpleTrigger) || !steps.every(simpleStep)) return null;
-    if (check && !simpleCheck(check)) return null;
-    const chain = chainOf(steps, graph.edges);
-    if (chain && sameEdges(wiring(triggers, check, chain, false), graph.edges))
+    const chain = chainOf(steps, edges);
+    if (chain && sameEdges(wiring(triggers, check, chain, false), edges))
         return { triggers, check, steps: chain, parallel: false };
-    if (sameEdges(wiring(triggers, check, steps, true), graph.edges))
+    if (sameEdges(wiring(triggers, check, steps, true), edges))
         return { triggers, check, steps, parallel: true };
     return null;
 }
 
-/** The graph with the builder's three parts put back; notes and settings stay. */
-export function writeSimple(graph: AutomationGraph, next: SimpleAutomation): AutomationGraph {
+/** The graph's nodes grouped by what is wired together. */
+function wired(graph: AutomationGraph, skip: ReadonlySet<string>): GraphNode[][] {
+    const group = new Map(graph.nodes.map((node) => [node.id, node.id]));
+    const root = (id: string): string => {
+        const parent = group.get(id) ?? id;
+        return parent === id ? id : root(parent);
+    };
+    for (const edge of graph.edges) group.set(root(edge.from.node), root(edge.to.node));
+    const out = new Map<string, GraphNode[]>();
+    for (const node of graph.nodes) {
+        if (skip.has(node.id)) continue;
+        const key = root(node.id);
+        out.set(key, [...(out.get(key) ?? []), node]);
+    }
+    return [...out.values()];
+}
+
+export interface SimpleBlocks {
+    readonly blocks: readonly SimpleAutomation[];
+    /** What runs whatever happened, one step after another. */
+    readonly finally: readonly GraphNode[];
+}
+
+export type SimpleReading =
+    | { readonly read: SimpleBlocks; readonly blocker: null }
+    | { readonly read: null; readonly blocker: string | null };
+
+/** The graph as the simple builder reads it, or the node that says more than that. */
+export function readBlocks(graph: AutomationGraph): SimpleReading {
+    const refused = (node?: GraphNode): SimpleReading => ({
+        read: null,
+        blocker: node?.id ?? null
+    });
+    if (graph.when.kind !== "any") return refused();
+    const odd = graph.nodes.find(
+        (node) =>
+            !plain(node) ||
+            !(
+                (SIMPLE_TRIGGERS.includes(node.type) && simpleTrigger(node)) ||
+                (SIMPLE_STEPS.includes(node.type) && simpleStep(node)) ||
+                (node.type === nodes.CONDITION_NODE_TYPE && simpleCheck(node))
+            )
+    );
+    if (odd) return refused(odd);
+
+    const byId = new Map(graph.nodes.map((node) => [node.id, node]));
+    const last: GraphNode[] = [];
+    let at = graph.finally.entry ? byId.get(graph.finally.entry) : undefined;
+    while (at && !last.includes(at)) {
+        if (!SIMPLE_STEPS.includes(at.type)) return refused(at);
+        last.push(at);
+        const id: string = at.id;
+        at = byId.get(graph.edges.find((edge) => edge.from.node === id)?.to.node ?? "");
+    }
+    const after = new Set(last.map((node) => node.id));
+    const lane = graph.edges.filter((edge) => after.has(edge.from.node) || after.has(edge.to.node));
+    const chained = last.slice(1).every((node, index) =>
+        lane.some((edge) => edge.from.node === last[index]!.id && edge.to.node === node.id)
+    );
+    if (!chained || lane.length !== Math.max(0, last.length - 1)) return refused(last[0]);
+
+    // Triggers with nothing to do yet share one card; so do steps nothing starts yet.
+    const idle: GraphNode[] = [];
+    const loose: GraphNode[] = [];
+    const groups: GraphNode[][] = [];
+    for (const members of wired(graph, after)) {
+        if (members.every((node) => SIMPLE_TRIGGERS.includes(node.type))) idle.push(...members);
+        else if (!members.some((node) => SIMPLE_TRIGGERS.includes(node.type)))
+            loose.push(...members);
+        else groups.push(members);
+    }
+    if (idle.length) groups.push(idle);
+    if (loose.length) groups.push(loose);
+
+    const blocks: SimpleAutomation[] = [];
+    for (const members of groups) {
+        const ids = new Set(members.map((node) => node.id));
+        const block = readBlock(
+            members,
+            graph.edges.filter((edge) => ids.has(edge.from.node))
+        );
+        // A step two others lead into is the reason, when there is one.
+        if (!block)
+            return refused(
+                members.find(
+                    (node) =>
+                        !SIMPLE_TRIGGERS.includes(node.type) &&
+                        graph.edges.filter((edge) => edge.to.node === node.id).length > 1
+                ) ?? members.find((node) => !SIMPLE_TRIGGERS.includes(node.type))
+            );
+        blocks.push(block);
+    }
+    if (!blocks.length) blocks.push({ triggers: [], check: null, steps: [], parallel: false });
+    return { read: { blocks, finally: last }, blocker: null };
+}
+
+/** The graph with the builder's blocks put back; notes and settings stay. */
+export function writeBlocks(graph: AutomationGraph, next: SimpleBlocks): AutomationGraph {
+    const last = next.finally;
     return {
         ...graph,
-        nodes: [...next.triggers, ...(next.check ? [next.check] : []), ...next.steps],
-        edges: wiring(next.triggers, next.check, next.steps, next.parallel)
+        nodes: [
+            ...next.blocks.flatMap((block) => [
+                ...block.triggers,
+                ...(block.check ? [block.check] : []),
+                ...block.steps
+            ]),
+            ...last
+        ],
+        edges: [
+            ...next.blocks.flatMap((block) =>
+                wiring(block.triggers, block.check, block.steps, block.parallel)
+            ),
+            ...last.slice(1).map((node, index) => ({
+                from: { node: last[index]!.id, port: "next" },
+                to: { node: node.id }
+            }))
+        ],
+        finally: { ...graph.finally, entry: last[0]?.id ?? null }
     };
 }
 

@@ -315,6 +315,59 @@ export function forwardDestroyCall(forwardId: string): JmapCall {
 }
 
 // ---------------------------------------------------------------------------
+// Settings taking effect
+// ---------------------------------------------------------------------------
+
+/**
+ * Make the engine use the settings it was given.
+ *
+ * It stores a changed route, webhook or sending rule and goes on with the one it
+ * started with: until this is asked for, or it restarts, nothing is different.
+ * Mail in flight is not interrupted.
+ */
+export function reloadSettingsCall(): JmapCall {
+    return ["x:Action/set", { create: { reload: { "@type": "ReloadSettings" } } }, "reload"];
+}
+
+/** The port mail apps send through with STARTTLS. The engine opens 465 by itself,
+ *  and not this one. */
+export const SUBMISSION_PORT = 587;
+
+export function listenerListCalls(): JmapCall[] {
+    return [
+        ["x:NetworkListener/query", {}, "q"],
+        [
+            "x:NetworkListener/get",
+            {
+                "#ids": { resultOf: "q", name: "x:NetworkListener/query", path: "/ids" },
+                properties: ["id", "name", "bind"]
+            },
+            "listeners"
+        ]
+    ];
+}
+
+/** Listen on 587. Unlike the rest of the settings, a new port opens when the engine
+ *  next starts. */
+export function submissionListenerCreateCall(): JmapCall {
+    return [
+        "x:NetworkListener/set",
+        {
+            create: {
+                submission: {
+                    name: "submission",
+                    bind: setOf([`[::]:${SUBMISSION_PORT}`]),
+                    protocol: "smtp",
+                    useTls: true,
+                    tlsImplicit: false
+                }
+            }
+        },
+        "listener"
+    ];
+}
+
+// ---------------------------------------------------------------------------
 // Sending through somebody else
 // ---------------------------------------------------------------------------
 
@@ -425,6 +478,98 @@ export function unreadWithAttachmentsCalls(accountId: string, limit: number): Jm
     ];
 }
 
+/** The oldest messages of a mailbox, as the bytes they arrived as. */
+export function oldestMessagesCalls(accountId: string, limit: number): JmapCall[] {
+    return [
+        [
+            "Email/query",
+            { accountId, sort: [{ property: "receivedAt", isAscending: true }], limit },
+            "q"
+        ],
+        [
+            "Email/get",
+            {
+                accountId,
+                "#ids": { resultOf: "q", name: "Email/query", path: "/ids" },
+                properties: ["id", "blobId", "size"]
+            },
+            "messages"
+        ]
+    ];
+}
+
+/** Set on a message Polaris already told its application about. */
+const HANDLED = "polaris-handled";
+
+export interface ArrivedMessage {
+    readonly id: string;
+    readonly size?: number;
+    readonly receivedAt?: string;
+    readonly subject?: string | null;
+    readonly from?: readonly { name?: string | null; email?: string }[] | null;
+    readonly hasAttachment?: boolean;
+    /** The address it was delivered to, whoever its own headers name. */
+    readonly deliveredTo: string | null;
+    readonly spam: boolean;
+}
+
+/** A mailbox's oldest messages that have not been handled yet. */
+export function unhandledMessagesCalls(accountId: string, limit: number): JmapCall[] {
+    return [
+        [
+            "Email/query",
+            {
+                accountId,
+                filter: { notKeyword: HANDLED },
+                sort: [{ property: "receivedAt", isAscending: true }],
+                limit
+            },
+            "q"
+        ],
+        [
+            "Email/get",
+            {
+                accountId,
+                "#ids": { resultOf: "q", name: "Email/query", path: "/ids" },
+                properties: [
+                    "id",
+                    "size",
+                    "receivedAt",
+                    "subject",
+                    "from",
+                    "hasAttachment",
+                    "header:Delivered-To:asText",
+                    "header:X-Spam-Status:asText"
+                ]
+            },
+            "messages"
+        ]
+    ];
+}
+
+export function arrivedMessages(response: unknown): ArrivedMessage[] {
+    const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+    return listOfAnswer<ArrivedMessage & Record<string, unknown>>(response, "messages").map((message) => ({
+        ...message,
+        deliveredTo: text(message["header:Delivered-To:asText"]).toLowerCase() || null,
+        spam: /^yes/i.test(text(message["header:X-Spam-Status:asText"]))
+    }));
+}
+
+export function markHandledCall(accountId: string, emailIds: readonly string[]): JmapCall {
+    const update: Record<string, Record<string, boolean>> = {};
+    for (const id of emailIds) update[id] = { [`keywords/${HANDLED}`]: true };
+    return ["Email/set", { accountId, update }, "handled"];
+}
+
+export function messageBlobCall(accountId: string, emailId: string): JmapCall {
+    return ["Email/get", { accountId, ids: [emailId], properties: ["id", "blobId"] }, "messages"];
+}
+
+export function destroyMessagesCall(accountId: string, emailIds: readonly string[]): JmapCall {
+    return ["Email/set", { accountId, destroy: emailIds }, "destroy"];
+}
+
 export function markSeenCall(accountId: string, emailIds: readonly string[]): JmapCall {
     const update: Record<string, Record<string, boolean>> = {};
     for (const id of emailIds) update[id] = { "keywords/$seen": true };
@@ -455,6 +600,67 @@ export function downloadPath(
 /** The events a webhook asks for: every message the server takes in, and which
  *  of the two its spam filter decided it was. */
 export const INBOUND_EVENTS = ["message-ingest.ham", "message-ingest.spam"] as const;
+
+/** What it says about mail on its way out: taken by the other side, put off, refused. */
+export const DELIVERY_EVENTS = [
+    "delivery.dsn-success",
+    "delivery.dsn-temp-fail",
+    "delivery.dsn-perm-fail"
+] as const;
+
+export function webhookListCalls(): JmapCall[] {
+    return [
+        ["x:WebHook/query", {}, "q"],
+        [
+            "x:WebHook/get",
+            {
+                "#ids": { resultOf: "q", name: "x:WebHook/query", path: "/ids" },
+                properties: ["id", "url"]
+            },
+            "hooks"
+        ]
+    ];
+}
+
+/** Have a webhook tell of outgoing mail as well as incoming. */
+export function webhookEventsCall(hookId: string): JmapCall {
+    return [
+        "x:WebHook/set",
+        { update: { [hookId]: { events: setOf([...INBOUND_EVENTS, ...DELIVERY_EVENTS]) } } },
+        "webhook"
+    ];
+}
+
+export function senderRuleGetCall(): JmapCall {
+    return ["x:MtaStageAuth/get", { ids: ["singleton"], properties: ["mustMatchSender"] }, "rule"];
+}
+
+/**
+ * Let one mailbox send as any address, before whatever rules are there.
+ *
+ * Applications send as addresses that are nobody's mailbox (`orders@`), and what
+ * each of them may send as is checked by Polaris, which holds this password alone.
+ */
+export function senderRuleCall(mailbox: string, rule: { match?: unknown; else?: unknown }): JmapCall {
+    if (!/^[a-z0-9.@-]+$/.test(mailbox)) throw new Error("not a mailbox");
+    const kept = fromList<{ if?: string }>(rule.match).filter(
+        (entry) => !entry.if?.includes(`'${mailbox}'`)
+    );
+    return [
+        "x:MtaStageAuth/set",
+        {
+            update: {
+                singleton: {
+                    mustMatchSender: {
+                        match: listOf([{ if: `authenticated_as == '${mailbox}'`, then: "false" }, ...kept]),
+                        else: typeof rule.else === "string" ? rule.else : "true"
+                    }
+                }
+            }
+        },
+        "rule"
+    ];
+}
 
 /** Tell the engine to post incoming-mail events to Polaris, signed. */
 export function webhookCreateCall(url: string, signingSecret: string): JmapCall {

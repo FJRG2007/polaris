@@ -1,6 +1,6 @@
 {
     "name": "@polaris-app/places",
-    "version": "0.1.4",
+    "version": "0.1.20",
     "private": true,
     "type": "module",
     "description": "Places: cameras, devices, people and alerts for the places somebody looks after. An installable Polaris app.",
@@ -1206,7 +1206,7 @@
         "@tanstack/react-virtual": "3.14.21",
         "lucide-react": "0.469.0",
         "mqtt": "5.16.1",
-        "ws": "8.23.2",
+        "ws": "8.23.4",
         "zod": "3.25.76"
     },
     "peerDependencies": {

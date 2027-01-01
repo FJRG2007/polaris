@@ -39,6 +39,20 @@ export function bootStepLabel(screen: string): string | null {
     return steps.find((step) => step.state === "doing")?.label ?? null;
 }
 
+/** How long a start goes without a word about the machine. Most are over by
+ *  then, and a sent message reads as being worked on from the first moment. */
+export const BOOT_QUIET_MS = 4000;
+
+/** The step a slow start is on, under the working line. Nothing at first. */
+export function CodeBootDetail({ sessionId }: { sessionId: string }) {
+    const [slow, setSlow] = useState(false);
+    useEffect(() => {
+        const timer = setTimeout(() => setSlow(true), BOOT_QUIET_MS);
+        return () => clearTimeout(timer);
+    }, []);
+    return slow ? <CodeBootLine sessionId={sessionId} fallback={null} /> : null;
+}
+
 export function CodeBootLine({ sessionId, fallback }: { sessionId: string; fallback: ReactNode }) {
     const t = useTranslations("agents");
     const tp = useTranslations("polar");

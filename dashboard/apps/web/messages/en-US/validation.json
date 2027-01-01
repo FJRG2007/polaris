@@ -37,5 +37,6 @@
     "samlCertificateTooLarge": "This certificate is too large.",
     "samlName": "Enter a name.",
     "samlDomainsMin": "Add at least one domain.",
-    "samlDomainsMax": "Use at most {count} domains."
+    "samlDomainsMax": "Use at most {count} domains.",
+    "samlGroup": "Enter the group's name."
 }

@@ -9,9 +9,17 @@ import * as grid from "./rules/grid";
 import type { PartyKind } from "./schema";
 import { RACES } from "./race/rules";
 import { MINES_OPTIONS } from "./mines/rules";
+import { WORD_OPTIONS } from "./word/rules";
+import { REACTION_OPTIONS } from "./reaction/rules";
+import { BINGO_OPTIONS } from "./bingo/rules";
+import { DOMINOES_OPTIONS } from "./dominoes/rules";
+import { POOL_OPTIONS } from "./pool/rules";
 import { MEMORY_OPTIONS } from "./memory/rules";
 import { CHESS_OPTIONS } from "./chess/options";
+import { DRAW_OPTIONS } from "./draw/options";
 import { SHED_OPTIONS } from "./shed/options";
+import { BRISCA_OPTIONS } from "./brisca/options";
+import { CHINCHON_OPTIONS } from "./chinchon/options";
 import { DOTS_OPTIONS } from "./boards/dots";
 import { QUIZ_OPTIONS } from "./rules/quiz";
 import { TRIVIA_OPTIONS } from "./trivia/options";
@@ -38,8 +46,16 @@ export function gameOptions(kind: PartyKind): RuleOptions {
         goose: RACES.goose.options,
         chess: CHESS_OPTIONS,
         shed: SHED_OPTIONS,
+        brisca: BRISCA_OPTIONS,
+        chinchon: CHINCHON_OPTIONS,
         memory: MEMORY_OPTIONS,
-        mines: MINES_OPTIONS
+        mines: MINES_OPTIONS,
+        word: WORD_OPTIONS,
+        reaction: REACTION_OPTIONS,
+        draw: DRAW_OPTIONS,
+        bingo: BINGO_OPTIONS,
+        dominoes: DOMINOES_OPTIONS,
+        pool: POOL_OPTIONS
     };
     return all[kind];
 }

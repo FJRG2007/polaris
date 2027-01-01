@@ -228,6 +228,17 @@ export class HostdClient {
         return parsed.exposedPorts.filter((port): port is number => typeof port === "number");
     }
 
+    /** The user a locally present image runs as, empty when it names none (root).
+     *  Null from a daemon that does not say. */
+    public async imageUser(image: string): Promise<string | null> {
+        const response = await this.call("POST", "/v1/deploy/inspect", JSON.stringify({ image }));
+        if (response.status !== 200) {
+            throw new Error(`hostd image inspect failed (${response.status}): ${response.body}`);
+        }
+        const { user } = JSON.parse(response.body) as { user?: unknown };
+        return typeof user === "string" ? user : null;
+    }
+
     /**
      * Settle the private networks on this host against the set still wanted:
      * Polaris's own containers are attached to each one kept (a recreated edge
@@ -297,8 +308,15 @@ export class HostdClient {
             | "reserve-off"
             | "watchdog-on"
             | "watchdog-off"
-            | "disk-repair",
-        target: { package?: string; version?: string; apply?: string; ports?: string[] } = {}
+            | "disk-repair"
+            | "mirror-set",
+        target: {
+            package?: string;
+            version?: string;
+            apply?: string;
+            ports?: string[];
+            mirror?: string;
+        } = {}
     ): Promise<{ exitCode: number; output: string } | "busy" | "timeout" | null> {
         const response = await this.call(
             "POST",
@@ -312,7 +330,8 @@ export class HostdClient {
                 action.startsWith("package") ||
                 action.startsWith("firewall-") ||
                 action.startsWith("ssh-") ||
-                action.startsWith("reserve-"))
+                action.startsWith("reserve-") ||
+                action.startsWith("mirror-"))
         )
             return null;
         if (response.status === 409) return "busy";
@@ -342,6 +361,34 @@ export class HostdClient {
         return {
             present: parsed.present === true,
             output: typeof parsed.output === "string" ? parsed.output : ""
+        };
+    }
+
+    /**
+     * One of the Starlink dish's reads, asked from the host's network, for when
+     * a private network covers the dish's address inside the dashboard. `reply`
+     * is null when the dish did not answer; the whole answer is null from a
+     * daemon that predates the call.
+     */
+    public async starlinkDish(request: "status" | "history"): Promise<{
+        shadowed: boolean;
+        reply: Uint8Array | null;
+        grpcStatus: number | null;
+    } | null> {
+        const response = await this.call("POST", "/v1/host/dish", JSON.stringify({ request }));
+        if (response.status === 404) return null;
+        if (response.status !== 200) {
+            throw new Error(`hostd dish reading failed (${response.status})`);
+        }
+        const parsed = JSON.parse(response.body) as {
+            shadowed?: unknown;
+            reply?: unknown;
+            grpcStatus?: unknown;
+        };
+        return {
+            shadowed: parsed.shadowed === true,
+            reply: typeof parsed.reply === "string" ? Buffer.from(parsed.reply, "hex") : null,
+            grpcStatus: typeof parsed.grpcStatus === "number" ? parsed.grpcStatus : null
         };
     }
 

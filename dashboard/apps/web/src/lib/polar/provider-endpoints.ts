@@ -99,6 +99,14 @@ export const PROVIDER_ENDPOINTS: Readonly<Record<string, ProviderEndpoint>> = {
     experiential: { api: "openai", baseUrl: "https://api.experientiallabs.ai/v1" },
     // https://cantrustai.xyz/llms.txt (read 2026-12-14).
     cantrustai: { api: "openai", baseUrl: "https://api.cantrustai.xyz/v1" },
+    // The index names an SDK of their own, or OpenAI's, for these; each answers
+    // the OpenAI chat API at this address (asked without a key on 2026-12-31,
+    // every one refused the call for the key and not for the path).
+    vercel: { api: "openai", baseUrl: "https://ai-gateway.vercel.sh/v1" },
+    deepinfra: { api: "openai", baseUrl: "https://api.deepinfra.com/v1/openai" },
+    aihubmix: { api: "openai", baseUrl: "https://aihubmix.com/v1" },
+    meta: { api: "openai", baseUrl: "https://api.meta.ai/v1" },
+    infer: { api: "openai", baseUrl: "https://infer.flow7.org/v1" },
     // The account is filled in from the key (`endpointForKey`); the template
     // is kept here so the table names every provider Polar can call.
     "cloudflare-workers-ai": {

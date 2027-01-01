@@ -9,7 +9,17 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { Button, Card, CardBody, CardHeader, CardTitle, Input, settingType, cn } from "@polaris/ui";
+import {
+    Button,
+    Card,
+    CardBody,
+    CardHeader,
+    CardTitle,
+    Checkbox,
+    Input,
+    settingType,
+    cn
+} from "@polaris/ui";
 import { knownProblem, prove, type Problem } from "./prove";
 
 const ROUTE = "/api/router/portal/account";
@@ -109,7 +119,7 @@ export function GuestNetworkForm({
                                         {terms}
                                     </p>
                                     <label className={cn("flex items-start gap-2", settingType.body)}>
-                                        <input type="checkbox" name="accept" required />
+                                        <Checkbox name="accept" required />
                                         {t("guestNetwork.accept")}
                                     </label>
                                 </>

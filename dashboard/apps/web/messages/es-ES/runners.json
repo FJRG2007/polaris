@@ -1,10 +1,10 @@
 {
     "pools": {
+        "makeFirst": "Crear el primer grupo",
+        "stateNone": "Aún no hay grupos, así que tu CI usa solo las máquinas de GitHub.",
         "title": "Grupos",
         "checkNow": "Revisar los grupos ahora",
-        "intro": "Un grupo mantiene runners esperando en uno de tus servidores, para que un trabajo se ejecute ahí en vez de en las máquinas de GitHub. Cada uno se registra, toma un solo trabajo y desaparece: no queda nada en la máquina entre trabajos.",
-        "snippet": "Cuando exista un grupo, esto es lo que le envía un trabajo:",
-        "guideLink": "Qué configurar primero y con qué tener cuidado",
+        "intro": "Elige un repositorio y esta máquina ejecutará sus trabajos cuando tú decidas.",
         "paused": "En pausa",
         "contained": "Aislado",
         "shares": "Comparte {host}",
@@ -28,7 +28,8 @@
         "atOnce": "{count} a la vez cada uno",
         "minutesDay": "{count} min al día",
         "minutesMonth": "{count} min al mes",
-        "jobsDay": "{count, plural, one {# trabajo} other {# trabajos}} al día"
+        "jobsDay": "{count, plural, one {# trabajo} other {# trabajos}} al día",
+        "virtualMachines": "Máquinas virtuales"
     },
     "jobs": {
         "states": {
@@ -46,6 +47,9 @@
         "repositories": "{count} repositorios"
     },
     "notes": {
+        "tooLong": "El trabajo superó el límite de seis horas y se detuvo.",
+        "tooLarge": "El trabajo escribió más de 30 GB y se detuvo.",
+        "publicNeedsContainer": "Este repositorio es público, así que sus trabajos solo se ejecutan en contenedores. Crea un grupo con contenedores para él.",
         "couldNotReconcile": "No se pudo conciliar este grupo",
         "servesNothing": "Este grupo no da servicio a ningún repositorio.",
         "noLongerServed": "El grupo ya no da servicio a este repositorio.",
@@ -142,7 +146,8 @@
         "checkValue": "Revisa este valor",
         "isolation": {
             "container": "Su propio contenedor",
-            "workspace": "Un directorio limpio en la máquina"
+            "workspace": "Un directorio limpio en la máquina",
+            "vm": "Su propia máquina virtual"
         },
         "summary": {
             "noLabels": "sin etiquetas",
@@ -150,7 +155,8 @@
             "contained": "aislado",
             "directory": "un directorio en la máquina",
             "each": "{count} cada uno",
-            "noLimits": "sin límites"
+            "noLimits": "sin límites",
+            "vm": "máquinas virtuales"
         },
         "add": "Añadir grupo",
         "title": "Nuevo grupo",
@@ -186,7 +192,8 @@
             "container": "Nada sobrevive al trabajo. Los pasos que necesiten su propio motor de contenedores no funcionarán.",
             "localOnly": "No disponible aquí: Polaris solo llega a esta máquina a través de su motor de contenedores.",
             "workspace": "Un directorio vacío, no una frontera: un trabajo puede llegar a todo lo que alcance el usuario de Polaris.",
-            "addEngine": "Añade el motor de contenedores al usuario de Polaris de esta máquina para aislar bien los trabajos."
+            "addEngine": "Añade el motor de contenedores al usuario de Polaris de esta máquina para aislar bien los trabajos.",
+            "vm": "Una máquina nueva para cada trabajo, destruida al terminar. Dentro se pueden construir imágenes. Solo llega a internet. Polaris prepara el servidor solo; el primer trabajo espera unos quince minutos."
         }
     },
     "scopeField": {
@@ -222,7 +229,7 @@
     },
     "page": {
         "title": "Runners",
-        "description": "Ejecuta workflows de GitHub Actions en tus propios servidores. Cada trabajo recibe un runner que se registra, toma ese trabajo y desaparece.",
+        "description": "Tu CI y tus revisiones de código pueden ejecutarse aquí cuando GitHub no tiene máquinas.",
         "connect": "Conecta GitHub antes de añadir runners.",
         "openIntegrations": "Abrir Integraciones"
     },
@@ -297,12 +304,29 @@
         "countOf": "{shown} de {total}",
         "noMatch": "Ninguna ejecución coincide con esos filtros.",
         "neverStarted": "Un trabajo que no se inició",
-        "onHost": "en {host}",
         "openRun": "Abrir la ejecución en GitHub",
         "openOnGithub": "Abrir en GitHub",
         "changeAllowed": "Cambiar lo que permite este repositorio",
         "title": "Ejecuciones",
-        "description": "Todos los trabajos que recibieron tus máquinas, incluidos los que Polaris rechazó."
+        "description": "Todos los trabajos que recibieron tus máquinas, incluidos los que Polaris rechazó.",
+        "search": "Buscar",
+        "when": "Cuándo",
+        "export": "Exportar",
+        "windows": {
+            "dall": "Siempre",
+            "d1": "Últimas 24 horas",
+            "d7": "Últimos 7 días",
+            "d30": "Últimos 30 días"
+        },
+        "columns": {
+            "outcome": "Resultado",
+            "job": "Tarea",
+            "repository": "Repositorio",
+            "trigger": "Origen",
+            "machine": "Máquina",
+            "started": "Inicio",
+            "link": "GitHub"
+        }
     },
     "secrets": {
         "noPool": "Aún no hay ningún grupo al que dar secretos.",
@@ -336,45 +360,75 @@
         "title": "Secretos",
         "description": "Valores que tus runners llevan a un trabajo. Se definen una vez y los leen los repositorios que elijas."
     },
-    "guide": {
+    "status": {
+        "pools": "Activos",
+        "machines": "Máquinas",
+        "running": "En curso",
+        "waiting": "En cola",
+        "repositories": "Repositorios",
+        "slots": "{busy} en curso, {ready} listos, {max} como máximo",
+        "runningFor": "Ejecutando un trabajo de {repo}",
+        "limits": "Cada trabajo: un contenedor nuevo, CPU y memoria limitadas, 6 h, 30 GB, sin acceso a tu red.",
+        "noLimits": "Los trabajos se ejecutan en la propia máquina, sin límites. No atiende repositorios públicos.",
+        "failed": "No se pudieron cargar los runners",
+        "failedHint": "No se cambió nada. Inténtalo de nuevo.",
+        "retry": "Reintentar",
+        "vmLimits": "Cada trabajo: una máquina virtual nueva, con CPU, memoria y disco limitados, 6 h, sin acceso a tu red."
+    },
+    "ci": {
+        "title": "Repositorios",
+        "noRepos": "Ningún repositorio puede usarlos aún. El grupo debe usar contenedores, atender un repositorio y tener una etiqueta que empiece por polaris.",
+        "up": "Activos",
+        "down": "Caídos",
+        "modeFor": "Dónde se ejecuta {name}",
+        "sameAsRepo": "Igual que el repositorio",
+        "modes": {
+            "github": "Solo GitHub",
+            "failover": "GitHub, luego Polaris",
+            "primary": "Polaris, luego GitHub",
+            "balance": "La cola más corta"
+        },
+        "modeHints": {
+            "github": "Todos los trabajos van a las máquinas de GitHub.",
+            "failover": "Los trabajos pasan a tus runners cuando GitHub lleva 10 minutos sin máquinas. Si se cancelan, vuelve a ejecutar todos.",
+            "primary": "Los trabajos van a tus runners, y a GitHub mientras estén sin conexión.",
+            "balance": "Los trabajos van a tus runners cuando GitHub tiene más ejecuciones en cola que tú."
+        },
+        "needsVariables": "Polaris no puede guardarlo. En tu GitHub App, en Permisos, da Permisos de repositorio > Variables: lectura y escritura, y acéptalo en la instalación.",
+        "needsWorkflows": "GitHub lo rechazó. La GitHub App necesita Contents, Pull requests y Workflows: lectura y escritura.",
+        "unreadable": "GitHub no devolvió los flujos de trabajo.",
+        "notAdopted": "Ningún flujo sigue esta elección todavía.",
+        "addToWorkflows": "Añadir a los flujos",
+        "adoptTitle": "Añadir runners de Polaris a {repo}",
+        "adoptIntro": "Elige los trabajos que pueden ir a tus runners. Polaris abre un pull request; nada cambia hasta que lo fusiones. Los pull requests de forks siempre van a GitHub.",
+        "noWorkflows": "Aquí no hay trabajos que mover.",
+        "skipped": {
+            "notLinux": "{job}: sigue en GitHub, solo se mueven trabajos de Linux.",
+            "engine": "{job}: sigue en GitHub, construye o ejecuta imágenes de contenedor y tus runners no pueden.",
+            "reusable": "{job}: llama a otro flujo, añádelo allí."
+        },
+        "alsoAdds": "También añade {files}.",
+        "createPull": "Abrir pull request",
+        "opening": "Abriendo...",
+        "openPull": "Revisarlo en GitHub",
+        "nothingToMove": "No hay nada que cambiar.",
+        "githubFailed": "GitHub no abrió el pull request. Inténtalo de nuevo."
+    },
+    "how": {
         "title": "Cómo funciona",
-        "description": "Ejecutar GitHub Actions en tus propias máquinas: qué configurar, qué cambiar en un workflow y con qué tener cuidado.",
-        "connect": {
-            "title": "1. Conecta GitHub, con permiso para registrar runners",
-            "body": "Polaris registra un runner en tu nombre, y eso necesita más que leer un repositorio. En <link>Integraciones</link>, conecta GitHub y dale <strong>Administration: read and write</strong> en los repositorios para los que quieras runners, o <strong>Self-hosted runners: read and write</strong> en la organización para cubrirlos todos a la vez.",
-            "app": "Una GitHub App es la mejor de las dos conexiones: puede tener el permiso acotado de organización en vez de administración total de repositorios, sus tokens caducan solos y no pertenece a la cuenta de una persona."
-        },
-        "pool": {
-            "title": "2. Añade un grupo",
-            "body": "Un grupo es una máquina más los repositorios a los que da servicio. <link>Añade uno</link> y elige el servidor, cuántos trabajos puede tomar a la vez y si los trabajos se ejecutan en un contenedor o en un directorio de la máquina.",
-            "container": "Mejor el contenedor. Un trabajo en un contenedor se descarta con él; un trabajo en un directorio empieza de cero pero no tiene frontera, y puede llegar a todo lo que alcance el usuario de Polaris en esa máquina."
-        },
-        "workflow": {
-            "title": "3. Apunta un workflow a él",
-            "body": "Cambia una línea. Donde un workflow dice <code>runs-on: ubuntu-latest</code>, ahora dice las etiquetas con las que se registró tu grupo:",
-            "then": "La siguiente ejecución entra en cola en GitHub, Polaris lo detecta, inicia un runner para ese repositorio y el trabajo llega a él. Cada runner toma un solo trabajo y desaparece, así que no queda nada entre trabajos."
-        },
-        "repos": {
-            "title": "4. Decide qué puede ejecutar cada repositorio",
-            "body": "En <link>Repositorios</link>, cada repositorio al que da servicio un grupo tiene sus propios ajustes: qué eventos se ejecutan aquí (pushes, pull requests, programados, a mano), si las pull requests de forks se ejecutan o no, y si sus trabajos pueden leer tus secretos.",
-            "check": "La comprobación ocurre en la máquina, después de que GitHub entregue el trabajo y antes de que se ejecute ningún paso, así que un trabajo no permitido nunca ejecuta nada. Aparece en <link>Ejecuciones</link> como rechazado, con el motivo, que es lo que necesita quien espera ante una comprobación en rojo."
-        },
-        "secrets": {
-            "title": "5. Da a los runners lo que necesitan leer",
-            "body": "Los <link>Secretos</link> son valores que tus máquinas llevan a un trabajo: un acceso a un registro, un endpoint que solo existe dentro de tu red, una clave que prefieres no subir a GitHub. Llegan como variables de entorno, así que un paso lee uno como <env></env>.",
-            "github": "No son los secretos de GitHub y no aparecen en <expression></expression> - eso solo lo puede rellenar GitHub. Un secreto puede aplicarse a todos los repositorios de un grupo o a uno de ellos, y prevalece el más concreto."
-        },
-        "careful": {
-            "title": "Con qué tener cuidado",
-            "public": "<lead>Repositorios públicos.</lead> Cualquiera en GitHub puede abrir una pull request contra uno, y una pull request puede cambiar el workflow que se ejecuta. Por eso Polaris no da servicio a un repositorio público hasta que lo indiques en ese repositorio, y por eso GitHub recomienda no apuntar nunca un runner propio a uno.",
-            "forks": "<lead>Pull requests de forks.</lead> Su código lo escribió quien la abrió. Se rechazan por defecto. Activarlas en un repositorio significa que código de desconocidos se ejecuta en esa máquina con todo lo que tenga el entorno, y por eso el interruptor de secretos está al lado.",
-            "network": "<lead>Un contenedor no es una promesa sobre la red.</lead> Un trabajo aislado no llega a los archivos de la máquina, pero sí a todo lo que esa máquina alcance en la red. Un runner en un equipo dentro de tu red está dentro de tu red.",
-            "budgets": "<lead>Los límites son por repositorio.</lead> A un grupo compartido entre repositorios se le puede dar un límite de minutos y un máximo diario de trabajos, para que un repositorio muy activo no sea el único al que se da servicio."
-        },
-        "nothing": {
-            "title": "Cuando nada se ejecuta",
-            "card": "La tarjeta del grupo dice qué le pasa al grupo: una máquina inalcanzable, un permiso que falta, un repositorio que superó su límite. Un trabajo que llegó a un runner y fue rechazado lo indica en Ejecuciones, con la regla que lo rechazó.",
-            "labels": "Si el workflow sigue en cola en GitHub y ninguna de las dos pantallas dice nada, comprueba que sus etiquetas de <code>runs-on</code> coinciden exactamente con las del grupo: GitHub solo ofrece un trabajo a un runner que lleve todas las etiquetas que el trabajo pidió."
-        }
+        "job": "Cada trabajo tiene un contenedor nuevo que se elimina al terminar. Llega a internet, no a tu máquina ni a tu red.",
+        "trust": "Aquí solo corre tu código: la rama principal, las etiquetas, las ejecuciones manuales y los pull requests de tus propias ramas. Los forks se quedan en GitHub.",
+        "limits": "Solo Linux. Si GitHub Actions está caído, ningún runner recibe trabajos, tampoco los tuyos."
+    },
+    "vm": {
+        "noKvm": "Este servidor no puede ejecutar máquinas virtuales: la virtualización del procesador (KVM) está desactivada o no disponible. En un servidor virtual alquilado, el proveedor tiene que activar la virtualización anidada.",
+        "noRoot": "El acceso de Polaris a este servidor no puede administrarlo, y las máquinas virtuales lo necesitan. Vuelve a añadir el servidor con un acceso que pueda.",
+        "unsupportedOs": "Polaris no puede preparar máquinas virtuales en este sistema. Puede en Ubuntu 24.04 o posterior, Debian 13 o posterior, Fedora y Arch.",
+        "local": "Las máquinas virtuales no están disponibles en el equipo donde se ejecuta Polaris. Añade un servidor en Servidores y elígelo aquí.",
+        "preparing": "Polaris está preparando la imagen de máquina virtual en este servidor. Los trabajos empiezan cuando esté lista, normalmente en quince minutos.",
+        "setupFailed": "Polaris no pudo preparar las máquinas virtuales en este servidor. Lo volverá a intentar en media hora.",
+        "noMemory": "Este servidor no tiene ahora memoria libre para otra máquina virtual.",
+        "newPool": "Nuevo grupo de VMs",
+        "tooSmall": "Este servidor es demasiado pequeño para una máquina virtual: cada una necesita 4 GB de memoria, 2 procesadores y 30 GB de disco libre."
     }
 }

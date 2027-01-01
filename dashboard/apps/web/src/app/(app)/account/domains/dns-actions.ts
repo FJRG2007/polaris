@@ -14,6 +14,7 @@
  * not replace the screen with an error boundary.
  */
 
+import { ZONE_ID } from "@/lib/dns/providers/zone-id";
 import { z } from "zod";
 import { requireUser } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
@@ -102,7 +103,7 @@ const zoneOptionsSchema = z
         query: z.string().trim().max(120).default(""),
         cursor: z.string().regex(/^[1-9]\d{0,5}$/).nullable().default(null),
         limit: z.number().int().min(1).max(50).default(25),
-        ids: z.array(z.string().regex(/^[a-f0-9]{32}$/)).min(1).max(50).optional()
+        ids: z.array(z.string().regex(ZONE_ID)).min(1).max(50).optional()
     })
     .strict();
 

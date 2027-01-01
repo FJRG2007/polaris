@@ -311,7 +311,7 @@
         "conflict": "This server now answers on {current}, but {names} points at {contents}. Polaris does not repoint a record it did not write - change it yourself if it should name this server.",
         "movedTitle": "Public address is now {to}",
         "movedBody": "This server's public address changed from {from} to {to}. Its DNS records already point at it, so nothing had to change.",
-        "noToken": "This server now answers on {current}, but Polaris has no Cloudflare token to update {domain}. Connect one under Integrations, then press Check now on Admin -> Domains.",
+        "noToken": "This server now answers on {current}, but Polaris has no DNS account to update {domain} with. Connect one under Integrations, then press Check now on Admin -> Domains.",
         "unreachedTitle": "{domain} still shows the old address",
         "unreachedBody": "Polaris pointed the records at {current}, but public resolvers still answer {seen} after the record's TTL. Admin -> Domains shows what the records hold now.",
         "cgnatTitle": "{domain} cannot take visitors on this line",
@@ -619,7 +619,7 @@
         "offManualBody": "Switched back to the direct path by hand, and the original DNS records are back.",
         "offUnconfiguredBody": "The backup path was turned off, so the original DNS records are back.",
         "namesLeftTitle": "DNS names left behind",
-        "namesLeftBody": "Cloudflare refused changes to {names} for a day, so Polaris stopped moving them. Point them at {address} at your DNS provider."
+        "namesLeftBody": "Changes to {names} were refused for a day, so Polaris stopped moving them. Point them at {address} at your DNS provider."
     },
     "lanAddress": {
         "movedTitle": "Polaris is now at {to}",
@@ -798,6 +798,44 @@
             "seconds": "{value, plural, one {# second} other {# seconds}}",
             "minutes": "{value, plural, one {# minute} other {# minutes}}",
             "hours": "{value, plural, one {# hour} other {# hours}}"
+        }
+    },
+    "pageLoad": {
+        "title": "{service} pages load something new",
+        "body": "{count, plural, one {{url} was not there before.} other {{url} and more were not there before.}}"
+    },
+    "registries": {
+        "refusedTitle": "{name} refused its saved login",
+        "refusedBody": "Deploys that pull private images from it will fail. Enter a new token.",
+        "expiringTitle": "{days, plural, =0 {The token for {name} expires today} one {The token for {name} expires in # day} other {The token for {name} expires in # days}}",
+        "expiringBody": "Replace it before then, or deploys that use it will fail."
+    },
+    "weekly": {
+        "title": "Your services last week",
+        "deploys": "{count, plural, one {# deploy} other {# deploys}}, {before, plural, =0 {none} other {#}} the week before.",
+        "noDeploys": "Nothing was deployed.",
+        "failed": "{count, plural, one {# failed} other {# failed}}.",
+        "crashes": "{count, plural, one {A service stopped once} other {Services stopped # times}}.",
+        "jobs": "{count, plural, one {# scheduled job failed} other {# scheduled jobs failed}}.",
+        "worst": "Look at: {names}.",
+        "clean": "Nothing went wrong."
+    },
+    "secondPerson": {
+        "askedTitle": "{name} needs your approval",
+        "approvedTitle": "Your change was approved",
+        "rejectedTitle": "Your change was rejected",
+        "outdatedTitle": "Your change was not applied: it had changed since",
+        "failedTitle": "Your approved change could not be applied",
+        "kinds": {
+            "signIn": "Lower the sign-in rules",
+            "profile": "Lower the security profile",
+            "sessions": "Loosen the session limits",
+            "autoUpdate": "Turn off automatic updates",
+            "fixes": "Make security fixes wait longer",
+            "secondPerson": "Change the second administrator rule",
+            "promote": "Make {account} an administrator",
+            "demote": "Remove {account} as an administrator",
+            "delete": "Delete the account {account}"
         }
     }
 }

@@ -170,6 +170,26 @@ env:
   NPM_CONFIG_FETCH_TIMEOUT: "60000"
 
 jobs:
+  # Where the jobs that need it run: GitHub's machines or this repository's
+  # Polaris runners. Chosen in Polaris under Apps > Runners.
+  polaris-pick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      label: ${{ steps.pick.outputs.label }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
+      - id: pick
+        uses: ./.github/actions/polaris-runner
+        with:
+          choice: ${{ vars.POLARIS_CI }}
+
   # What this run has to do, before anything installs. Two questions:
   #
   # Has this exact tree passed already? A run that passes a scope records it as
@@ -565,9 +585,9 @@ jobs:
   # as many jobs as their number calls for.
   web-tests:
     name: web tests (${{ matrix.shard }}/${{ needs.plan.outputs.shard_total }})
-    needs: plan
+    needs: [plan, polaris-pick]
     if: ${{ needs.plan.outputs.mode == 'full' || needs.plan.outputs.mode == 'selected' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ needs.polaris-pick.outputs.label || 'ubuntu-latest' }}
     timeout-minutes: 30
     strategy:
       # One failing shard should not hide what the others would report.
@@ -686,6 +706,10 @@ jobs:
     name: build
     needs: plan
     if: ${{ needs.plan.outputs.build_needed == 'true' }}
+    # Named here, where it is uploaded: running only the failed jobs again starts a
+    # new attempt, and the build it needs is still the earlier one's.
+    outputs:
+      next_artifact: next-build-${{ github.run_attempt }}
     runs-on: ubuntu-latest
     # A green build takes 21-36 min, so 40 cut the slower runners off before
     # the build step ended and the whole run had to go again (BUG-0280).
@@ -826,7 +850,7 @@ jobs:
     if: ${{ needs.plan.outputs.chat_e2ee == 'true' && needs.app.result == 'success' }}
     uses: ./.github/workflows/chat-e2ee-e2e.yml
     with:
-      next_artifact: next-build-${{ github.run_attempt }}
+      next_artifact: ${{ needs.app.outputs.next_artifact }}
       tree: ${{ needs.plan.outputs.tree }}
 
   # Record what this tree passed, for the next run of the same tree. Only a scope

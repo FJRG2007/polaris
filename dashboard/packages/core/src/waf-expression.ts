@@ -41,7 +41,13 @@ export const WAF_FIELD_TOKENS: Readonly<Record<WafRuleField, string>> = {
     path: "http.request.uri.path",
     method: "http.request.method",
     user_agent: "http.user_agent",
-    query: "http.request.uri.query"
+    query: "http.request.uri.query",
+    referer: "http.referer",
+    header: "http.request.headers",
+    country: "ip.src.country",
+    asn: "ip.src.asnum",
+    ip_list: "ip.src.list",
+    label: "http.request.endpoint.label"
 };
 
 /** The signature checks, named the way the managed rule that owns them is. */
@@ -91,7 +97,8 @@ function conditionText(condition: WafCondition): string {
         const joiner = condition.match === "any" ? " or " : " and ";
         return `(${condition.conditions.map(conditionText).join(joiner)})`;
     }
-    const field = WAF_FIELD_TOKENS[condition.field];
+    const token = WAF_FIELD_TOKENS[condition.field];
+    const field = condition.field === "header" ? `${token}[${quote(condition.name ?? "")}]` : token;
     const operator = WAF_OPERATOR_TOKENS[condition.operator];
     if (condition.values.length === 0) return `${field} ${operator} ...`;
     const parts = condition.values.map((value) => `${field} ${operator} ${quote(value)}`);
@@ -231,6 +238,7 @@ class Parser {
 
         const field = FIELD_BY_TOKEN.get(token);
         if (!field) throw new ParseError(`Unknown field "${token}"`, start);
+        const name = field === "header" ? this.readHeaderName() : undefined;
 
         this.skipSpace();
         const operatorAt = this.at;
@@ -243,7 +251,20 @@ class Parser {
         if (value === null) throw new ParseError("Expected a quoted value", valueAt);
         if (value.trim() === "") throw new ParseError("A value cannot be empty", valueAt);
 
-        return { field, operator, values: [value] };
+        return { field, operator, ...(name === undefined ? {} : { name }), values: [value] };
+    }
+
+    /** The `["name"]` that says which header. */
+    private readHeaderName(): string {
+        const at = this.at;
+        if (this.text[this.at] !== "[") throw new ParseError('Name the header, as ["x-example"]', at);
+        this.at += 1;
+        const name = this.readString();
+        if (!name || this.text[this.at] !== "]") {
+            throw new ParseError('Name the header, as ["x-example"]', at);
+        }
+        this.at += 1;
+        return name.toLowerCase();
     }
 
     private skipSpace(): void {
@@ -337,8 +358,9 @@ function foldOne(condition: WafCondition): WafCondition {
             !rules.isWafConditionGroup(entry) &&
             !rules.isWafSignalCondition(entry) &&
             entry.field === first.field &&
+            entry.name === first.name &&
             entry.operator === first.operator
     );
     if (!sameTest) return { ...condition, conditions: folded } as WafConditionGroup;
-    return { field: first.field, operator: first.operator, values: folded.flatMap((entry) => entry.values) };
+    return { ...first, values: folded.flatMap((entry) => entry.values) };
 }

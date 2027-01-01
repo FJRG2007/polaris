@@ -555,7 +555,8 @@
                 "MCP": "MCP",
                 "Polar": "Polar",
                 "Alerts": "Alerts",
-                "Analytics": "Analytics"
+                "Analytics": "Analytics",
+                "Email": "Email"
             },
             "statuses": {
                 "200": "OK",
@@ -573,6 +574,8 @@
             "params": {
                 "format": "text answers in plain text instead of JSON",
                 "id": "A service id, or project/service, or project/environment/service",
+                "x-polaris-name": "The folder's name, URI-encoded",
+                "idempotency-key": "Any text of yours that names this deployment",
                 "x-polaris-commit": "The commit the image was built from",
                 "x-polaris-message": "The commit message, URI-encoded",
                 "token": "A Polar URL token, made in Polar settings > API",
@@ -669,6 +672,10 @@
                 "postDeployServicesByIdImage": {
                     "summary": "Deploy an uploaded image",
                     "description": "The body is a gzipped image archive of at most 16 GB."
+                },
+                "postDeployServicesByIdSource": {
+                    "summary": "Deploy a folder",
+                    "description": "The body is a zip of the folder, at most 200 MB. For a service that is built from uploaded folders. Every request that changes something here takes an Idempotency-Key header: sent again with the same one within a day, it is answered the same and not carried out twice."
                 },
                 "getDeployServicesByIdLogs": {
                     "summary": "Read a service's logs"
@@ -975,6 +982,124 @@
                 },
                 "getOllamaTByToken": {
                     "summary": "Ollama with a URL token: is it running"
+                },
+                "postEmail": {
+                    "summary": "Send an email",
+                    "description": "Through a mail server Polaris runs, as an address at one of its domains. Send an Idempotency-Key header to be able to repeat the request safely. An address that bounced or complained before is skipped and listed. Needs mailserver.send, or the project's own key."
+                },
+                "getEmailById": {
+                    "summary": "Read what became of an email",
+                    "description": "Kept for 90 days. Needs mailserver.send, or the project's own key.",
+                    "params": {
+                        "id": "The id sending it answered"
+                    }
+                },
+                "postEmailCheck": {
+                    "summary": "Check an email address",
+                    "description": "Whether it is written correctly, its domain takes mail and it has not bounced or complained before. Nothing is sent to it; deliverable is null when its domain could not be looked up. Needs mailserver.send, or the project's own key."
+                },
+                "postSessionsByIdExec": {
+                    "summary": "Run a command on a session's machine",
+                    "description": "Answers when it ends or after waitSeconds, whichever is first; one still running goes on and is read by its id. Needs agents.manage.",
+                    "params": {
+                        "id": "A session id"
+                    }
+                },
+                "getSessionsByIdExecByExec": {
+                    "summary": "Read a running command",
+                    "description": "stdout and stderr are where to read from: pass the offsets of the last answer. Up to 1 MB of each at a time.",
+                    "params": {
+                        "id": "A session id",
+                        "exec": "A command's id"
+                    }
+                },
+                "deleteSessionsByIdExecByExec": {
+                    "summary": "End a running command",
+                    "description": "Everything it started ends with it.",
+                    "params": {
+                        "id": "A session id",
+                        "exec": "A command's id"
+                    }
+                },
+                "getSessionsByIdFiles": {
+                    "summary": "List a folder on a session's machine",
+                    "description": "A full path, or one from the checkout. 10,000 entries at most.",
+                    "params": {
+                        "id": "A session id",
+                        "path": "A full path, or one from the checkout"
+                    }
+                },
+                "deleteSessionsByIdFiles": {
+                    "summary": "Remove a file or folder",
+                    "description": "A folder goes with everything in it.",
+                    "params": {
+                        "id": "A session id",
+                        "path": "A full path, or one from the checkout"
+                    }
+                },
+                "getSessionsByIdFilesContent": {
+                    "summary": "Read a file",
+                    "description": "Answers the file's bytes.",
+                    "params": {
+                        "id": "A session id",
+                        "path": "A full path, or one from the checkout"
+                    },
+                    "responses": {
+                        "200": "The file"
+                    }
+                },
+                "putSessionsByIdFilesContent": {
+                    "summary": "Write a file",
+                    "description": "The body is the file as it is, 512 MB at most. Folders on the way are made, and a file already there is replaced once all of it arrived.",
+                    "params": {
+                        "id": "A session id",
+                        "path": "A full path, or one from the checkout"
+                    }
+                },
+                "postStoreValues": {
+                    "summary": "Read and write values",
+                    "description": "Values an environment's apps keep by name: get, set, delete, increment, expire and list. Send one operation, or up to 100 to run in order. A value is any JSON up to 1 MB. Uses the environment's own key, from Project > Settings > Storage for your apps."
+                },
+                "getStoreFiles": {
+                    "summary": "List stored files",
+                    "description": "By name. next is the after of the following page. Uses the environment's own key."
+                },
+                "postStoreFiles": {
+                    "summary": "Copy, publish or link a file",
+                    "description": "copy makes another with the same bytes, visibility decides whether anybody with its address may read it, and link makes an address that stops working. Uses the environment's own key."
+                },
+                "deleteStoreFiles": {
+                    "summary": "Remove a stored file",
+                    "description": "removed is false when there was none. Uses the environment's own key."
+                },
+                "getStoreFilesContent": {
+                    "summary": "Read a stored file",
+                    "description": "Answers its bytes, or the range asked for. Uses the environment's own key.",
+                    "responses": {
+                        "200": "The file"
+                    }
+                },
+                "putStoreFilesContent": {
+                    "summary": "Write a stored file",
+                    "description": "The body is the file as it is, and Content-Type is kept with it. One already there is replaced once all of the new one has arrived. Uses the environment's own key."
+                },
+                "getEmailReceived": {
+                    "summary": "List received emails",
+                    "description": "Emails that arrived at the project's own addresses, oldest first, kept for 30 days. Pass the last id as after to ask only for newer ones. Needs mailserver.send, or the project's own key.",
+                    "params": {
+                        "after": "Only the ones that arrived after this id"
+                    }
+                },
+                "getEmailReceivedById": {
+                    "summary": "Read a received email",
+                    "description": "Its text, HTML and attachments in base64. The HTML is as its writer sent it: clean it before showing it. Needs mailserver.send, or the project's own key.",
+                    "params": {
+                        "id": "The id the webhook or the list gave"
+                    }
+                },
+                "postDeployCiToken": {
+                    "summary": "Exchange a pipeline's identity for a key",
+                    "description": "The identity GitHub Actions or GitLab CI signed for the job, addressed to polaris-deploy: and the project's id. The repository has to be trusted in the project's tokens. The key deploys that project for half an hour. No API key is needed."
                 }
             }
         },
@@ -1081,7 +1206,10 @@
                 "monthlyRequests": "Requests a month",
                 "noCap": "No limit",
                 "deleteTitle": "Delete {name}?",
-                "deleteHint": "Keys and URL tokens that follow it are revoked, so no client loses its rules without noticing."
+                "deleteHint": "Keys and URL tokens that follow it are revoked, so no client loses its rules without noticing.",
+                "moneyCap": "{amount} a month",
+                "monthlyUsd": "US dollars a month",
+                "monthlyUsdHint": "Counted at each model's price. A model with no known price does not count."
             },
             "secret": {
                 "title": "Copy it now",
@@ -1102,7 +1230,8 @@
             "done": "Done",
             "errors": {
                 "wholeNumber": "Limits are whole numbers above zero, or empty for none.",
-                "invalid": "Check the form and try again."
+                "invalid": "Check the form and try again.",
+                "amount": "Enter an amount like 20 or 12.50, or leave it empty for no limit."
             },
             "title": "Polar as an API",
             "hint": "URL tokens and client profiles for programs that call Polar. Keys are the ones above: give a key the Polar permission to use it.",
@@ -2144,19 +2273,50 @@
             "all": "See all {count} assistants"
         },
         "mobile": {
+            "paidProfileName": "Enroll this iPhone in Polaris",
+            "paidProfileDescription": "Sends this iPhone's identifier to your Polaris, so the app can be signed for it.",
+            "paidStepEnroll": "Enroll this iPhone",
+            "paidEnroll": "Download the enrollment profile",
+            "paidEnrollHint": "In Safari, tap Allow. Then open Settings, tap Profile Downloaded and Install.",
+            "paidDevices": "Your enrolled devices: {devices}",
+            "paidStepInstall": "Install Polaris",
+            "paidInstall": "Install the app",
+            "paidOpenOnPhone": "Do both steps in Safari on the iPhone, signed in to this Polaris at:",
+            "paidSlots": "Places Apple has used this year: {iphones} of {limit} iPhones, {ipads} of {limit} iPads.",
+            "paidUnreachable": "Could not ask where the install stands.",
+            "paidRetry": "Try again",
+            "paidState": {
+                "off": "Not switched on yet: an administrator has to add an Apple Developer account first.",
+                "insecure": "iOS only installs apps from an HTTPS address with a trusted certificate, and this Polaris has none here.",
+                "unpublished": "The iPhone app has not been published yet.",
+                "enroll": "Enroll your iPhone first.",
+                "processing": "Apple is still registering your device. On a new account this can take up to 72 hours; this page updates by itself.",
+                "preparing": "Signing the app for your device...",
+                "failed": "The app could not be prepared. An administrator can see why in Management > iPhone install."
+            },
+            "paidFix": {
+                "off": "Add the account",
+                "insecure": "Set up an address"
+            },
+            "paidReturn": {
+                "failed": "The iPhone could not be enrolled. Download the profile again.",
+                "full": "You already have as many devices enrolled as one person may."
+            },
             "title": "Polaris for phones",
             "description": "Chat, calls and everything else on your phone.",
             "elsewhere": "The Android app is listed with its files on the Downloads page of your Polaris.",
             "guide": "Installation guide",
             "obtainiumDetail": "Android: installs the APK from GitHub Releases. Setup is in the guide.",
             "androidLimits": "APK installed by hand: allow Install unknown apps; Play Protect may warn the first time.",
+            "appQr": "In the Polaris app, choose Scan the QR and point it here:",
+            "appQrLabel": "QR code with this Polaris's address",
             "iosOpen": "How to install",
             "iosTitle": "Install on iPhone",
             "ipa": "Get the IPA",
             "recommended": "Recommended",
             "sidestore": "Free; 3 apps, SideStore included. Renews every 7 days on the iPhone. Needs a computer to set up, or if its pairing file expires.",
             "altstore": "Free; 3 apps. Each renewal, every 7 days, needs AltServer running on a computer on the same Wi-Fi or by cable.",
-            "paid": "99 USD a year. One-year signature, push and VPN entitlements, no App Store review. The app has no VPN tunnel of its own yet.",
+            "paid": "Paid Apple account: your Polaris signs the app with its own Apple Developer account and installs it from Safari, with no computer. The signature lasts a year.",
             "freeTitle": "Limits with a free Apple ID",
             "freeExpiry": "Expires every 7 days unless renewed",
             "freeApps": "3 sideloaded apps, 10 app IDs every 7 days",

@@ -1,4 +1,46 @@
 {
+    "iphone": {
+        "title": "App en iPhone",
+        "description": "Firma la app para iPhone con tu cuenta de Apple Developer para que la gente la instale desde este Polaris, sin ordenador ni App Store.",
+        "off": "Desactivado hasta que añadas una clave de API. Requiere una suscripción de pago al Apple Developer Program (99 USD al año).",
+        "insecure": "Este Polaris no tiene una dirección HTTPS con un certificado de confianza, y iOS la exige. Configura una en Dominios o usa Polaris Cloud.",
+        "check": "Comprobar con Apple",
+        "checking": "Comprobando con Apple...",
+        "replace": "Cambiar clave",
+        "cancel": "Cancelar",
+        "status": {
+            "team": "Equipo",
+            "keyId": "Key ID",
+            "appId": "ID de la app",
+            "certificate": "Certificado válido hasta",
+            "profile": "Perfil de instalación válido hasta",
+            "iphones": "iPhone registrados en Apple",
+            "ipads": "iPad registrados en Apple",
+            "memberDevices": "Registrados aquí",
+            "notYet": "Todavía no",
+            "used": "{count} de {limit} este año"
+        },
+        "form": {
+            "intro": "En App Store Connect, en Usuarios y acceso > Integraciones, crea una clave de equipo con el rol Admin y descarga su archivo.",
+            "open": "Abrir esa página",
+            "file": "Clave (.p8)",
+            "chooseFile": "Elegir archivo",
+            "issuerId": "Issuer ID",
+            "save": "Guardar"
+        },
+        "remove": {
+            "action": "Quitar cuenta",
+            "title": "¿Quitar la cuenta de Apple?",
+            "body": "Nadie podrá instalar ni actualizar la app desde aquí hasta que se añada otra clave. Las apps ya instaladas siguen funcionando.",
+            "confirm": "Quitar"
+        },
+        "errors": {
+            "invalid": "Revisa el Key ID, el Issuer ID y que el archivo sea el .p8 que te dio Apple.",
+            "refused": "Apple lo rechazó: {detail}",
+            "unreachable": "No se pudo conectar con Apple. Inténtalo de nuevo.",
+            "failed": "El último intento no terminó. Vuelve a comprobar con Apple."
+        }
+    },
     "activity": {
         "page": {
             "title": "Actividad",
@@ -633,7 +675,7 @@
             "conflict": "El nombre responde con {answers}, no con este servidor. Cambia el registro en tu DNS.",
             "propagatingHint": "Registro correcto. Los resolutores se ponen al día en {minutes} min.",
             "waiting": "Crea este registro en tu proveedor DNS. Se comprueba cada 30 segundos.",
-            "created": "Polaris creó el registro en Cloudflare.",
+            "created": "Polaris creó el registro DNS.",
             "notOverwritten": "Ya hay un registro que apunta a otro sitio; Polaris no lo tocó.",
             "reference": "Ver la referencia API"
         },
@@ -781,7 +823,7 @@
             "run": "Comprobar",
             "running": "Comprobando...",
             "works": "Este equipo llega a {host}. Si el dominio deja de responder, pasa ahí solo y sigue con la sesión iniciada.",
-            "none": "Este Polaris aún no tiene nombre local. Lo tiene en cuanto hay un dominio de despliegue con token de Cloudflare.",
+            "none": "Este Polaris aún no tiene nombre local. Lo tiene en cuanto hay un dominio de despliegue con su cuenta de DNS conectada.",
             "blocked": "Este equipo no llega a {host}. Si está en la misma red que Polaris, tu router rechaza el nombre. En los ajustes DNS del router, haz una de estas cosas y vuelve a comprobar:",
             "rebind": "Añade {base} como excepción a la protección contra DNS rebinding (también rebind protection o dominios privados).",
             "record": "O añade un registro DNS local: nombre {host}, dirección {ip}."
@@ -808,11 +850,11 @@
         },
         "records": {
             "title": "Registros DNS",
-            "description": "Las zonas que puede editar el token de Cloudflare de este Polaris. Comprueba hasta dónde ha llegado un cambio antes de contar con él.",
+            "description": "Los dominios de las cuentas de DNS conectadas a este Polaris. Comprueba hasta dónde ha llegado un cambio antes de contar con él.",
             "zone": "Zona",
             "readFailed": "No se leyeron las zonas",
             "emptyTitle": "Nada que editar",
-            "emptyDescription": "Conecta un token de Cloudflare que pueda editar DNS y sus zonas aparecerán aquí.",
+            "emptyDescription": "Conecta la cuenta que gestiona el DNS de tus dominios y aparecerán aquí.",
             "openIntegrations": "Abrir Integraciones",
             "zonePlaceholder": "Elige una zona",
             "zoneSearch": "Buscar zonas",
@@ -832,8 +874,8 @@
             "ok": "Los registros apuntan a este servidor.",
             "propagating": "Se redirigieron los registros. Los resolvedores públicos pueden mostrar la dirección antigua hasta que caduque su respuesta en caché.",
             "problem": {
-                "noToken": "No hay token de Cloudflare para actualizar los registros. Conecta uno en <link>Integraciones</link>.",
-                "api": "No se pudo leer Cloudflare: {detail}",
+                "noToken": "No hay cuenta de DNS para actualizar los registros. Conecta una en <link>Integraciones</link>.",
+                "api": "No se pudo leer la cuenta de DNS: {detail}",
                 "conflict": "Estos nombres apuntan a una dirección que Polaris no escribió, así que no se tocaron: {detail}",
                 "failed": "Algunos registros no se pudieron actualizar: {detail}",
                 "unreached": "Los resolvedores públicos siguen respondiendo otra dirección pasado el TTL. Revisa los registros de abajo.",
@@ -868,13 +910,37 @@
             "description": "Un certificado para todas las direcciones de tu dominio de despliegue, para que una nueva o sin uso abra sin aviso de seguridad.",
             "covered": "Todas las direcciones de {base} tienen un certificado de confianza, válido hasta {when}.",
             "problem": {
-                "noDnsAccess": "Las direcciones de {base} sin nada desplegado muestran un aviso de seguridad. Cubrirlas requiere acceso al DNS del dominio: conecta un token de Cloudflare que pueda editarlo.",
-                "orderFailed": "No se pudo emitir el certificado de {base}. Comprueba que el token de Cloudflare puede editar el DNS de este dominio y vuelve a intentarlo.",
+                "noDnsAccess": "Las direcciones de {base} sin nada desplegado muestran un aviso de seguridad. Cubrirlas requiere acceso al DNS del dominio: conecta la cuenta que lo gestiona.",
+                "orderFailed": "No se pudo emitir el certificado de {base}. Comprueba que la cuenta de DNS conectada puede editar este dominio y vuelve a intentarlo.",
                 "pending": "El certificado de {base} aún no se ha emitido."
             },
-            "connect": "Conectar Cloudflare",
+            "connect": "Conectar DNS",
             "issue": "Emitir ahora",
             "issuing": "Emitiendo..."
+        },
+        "certHistory": {
+            "title": "Historial",
+            "description": "Cada vez que se pidió un certificado comodín. Se guarda un año.",
+            "search": "Dominio",
+            "certificate": "Certificado",
+            "result": "Resultado",
+            "when": "Fecha",
+            "noMatch": "Ningún certificado coincide.",
+            "empty": "Aún no se ha pedido ningún certificado comodín.",
+            "validUntil": "Válido hasta {when}",
+            "status": {
+                "running": "En curso",
+                "issued": "Emitido",
+                "failed": "Falló",
+                "cut": "Cortado"
+            },
+            "steps": {
+                "asked": "Pedido a la autoridad de certificación",
+                "published": "Prueba añadida al DNS en {name}",
+                "removed": "Prueba retirada de {name}"
+            },
+            "done": "Certificado recibido",
+            "cutHint": "Polaris se reinició antes de acabar. Se vuelve a pedir solo."
         },
         "backup": {
             "title": "Acceso de reserva",
@@ -1063,8 +1129,8 @@
                 "published": "Las visitas con IPv6 llegan directamente a este servidor en {address}.",
                 "checking": "Este servidor tiene la dirección IPv6 {address}. Se publica cuando una comprobación desde fuera consigue entrar.",
                 "blocked": "Este servidor tiene la dirección IPv6 {address}, pero una comprobación desde fuera no pudo entrar, así que no se publica. Puede que el router bloquee el IPv6 entrante.",
-                "noCloudflare": "Este servidor tiene la dirección IPv6 {address}. Polaris solo la publica en dominios gestionados en Cloudflare; conecta Cloudflare en Integraciones.",
-                "failed": "Cloudflare rechazó los registros IPv6 de {address}. Polaris lo intenta de nuevo en la próxima comprobación."
+                "noCloudflare": "Este servidor tiene la dirección IPv6 {address}. Polaris la publica cuando conectas en Integraciones la cuenta que gestiona el DNS de tu dominio.",
+                "failed": "Se rechazaron los registros IPv6 de {address}. Polaris lo intenta de nuevo en la próxima comprobación."
             }
         },
         "cloud": {
@@ -1639,7 +1705,7 @@
             "noPublicIp": "Polaris no ha podido detectar la IP pública de este servidor.",
             "yourPublicIp": "tu IP pública",
             "gameNote": "Cubre todos los servidores de {game}, así que ninguno necesita un registro DNS.",
-            "createOnCloudflare": "Crearlos en Cloudflare",
+            "createAt": "Crearlos en {provider}",
             "createForMe": "Crearlos por mí",
             "conflicts": "Estos registros ya existen y apuntan a otro sitio. Polaris no los ha tocado: sustituir uno deja sin servicio lo que responda hoy en él.",
             "unknownAddress": "dirección sin datos",
@@ -2767,6 +2833,10 @@
                         "help": "MyInstants da claves de producción a quien las pide; la página de la API explica cómo."
                     }
                 }
+            },
+            "dnsAccounts": {
+                "summary": "Crea registros DNS en DigitalOcean, Hetzner, Porkbun, Route 53 o Vercel.",
+                "description": "Polaris escribe los registros de los dominios de estas cuentas: direcciones, certificados, correo y servidores de juegos."
             }
         },
         "applePush": {
@@ -2890,6 +2960,10 @@
         "title": "Gestión",
         "description": "Administra Polaris: usuarios y acceso, políticas, dominios, integraciones y actualizaciones.",
         "sections": {
+            "iphone": {
+                "title": "App en iPhone",
+                "description": "Firma la app para iPhone con tu cuenta de Apple Developer para que la gente la instale desde este Polaris, sin ordenador ni App Store."
+            },
             "cloud": {
                 "title": "Polaris Cloud",
                 "description": "La dirección gratuita de tu servidor en onpolaris.app, con HTTPS para cada app."
@@ -3017,6 +3091,10 @@
             "channels": {
                 "title": "Canales",
                 "description": "WhatsApp, Telegram, Slack y otros canales por los que salen los avisos."
+            },
+            "outbound": {
+                "title": "Conexiones salientes",
+                "description": "A qué se conecta Polaris fuera de tu red, y cómo cortarlo."
             }
         },
         "groups": {
@@ -4402,6 +4480,8 @@
             "starting": "La actualización está empezando; esperando a que informe.",
             "reattached": "Conectado de nuevo a una actualización que ya estaba en curso.",
             "finishedAt": "La última actualización terminó a las {at}.",
+            "finishedBuild": "La última actualización terminó a las {at}. Compilación instalada: {build}.",
+            "neverStarted": "La actualización no llegó a empezar. Vuelve a intentarlo.",
             "neverReported": "Había una actualización en curso a las {at} y nunca informó de un resultado. Puede que siga en marcha o que se haya cortado.",
             "lastFailed": "La última actualización falló (código de salida {code}). Mira el registro de abajo.",
             "reportFailed": "No se ha podido preparar el informe. Puedes adjuntar a mano el registro de arriba a una incidencia.",
@@ -4743,7 +4823,8 @@
             "enforcedHint": "Se rechaza entrar con contraseña en estos dominios. Los administradores conservan la suya.",
             "cancel": "Cancelar",
             "save": "Guardar",
-            "saving": "Guardando..."
+            "saving": "Guardando...",
+            "mapGroups": "Atributo de grupos"
         },
         "card": {
             "verified": "Activo",
@@ -4778,6 +4859,26 @@
             "notFound": "Este proveedor ya no existe. Recarga la página.",
             "invalid": "Revisa los campos marcados.",
             "failed": "No se ha podido completar. Inténtalo de nuevo en un momento."
+        },
+        "groups": {
+            "title": "Acceso por grupo",
+            "hint": "Se aplica cada vez que alguien entra: estar en un grupo da su acceso y salir de él lo quita. A quien añadiste a mano no se le cambia nada.",
+            "setAttribute": "Indicar atributo",
+            "noAttribute": "Para usarlo, indica el atributo donde tu proveedor lista los grupos.",
+            "loadFailed": "No se pudieron leer los grupos. Recarga la página.",
+            "group": "Grupo del proveedor",
+            "place": "Organización",
+            "placeSearch": "Buscar organización",
+            "polaris": "Polaris",
+            "role": "Rol",
+            "team": "Equipo",
+            "noTeam": "Sin equipo",
+            "add": "Añadir grupo",
+            "remove": "Quitar {group}",
+            "saved": "Grupos guardados. Se aplican cuando cada persona vuelva a entrar.",
+            "gone": "Ese rol o equipo ya no existe. Elige otro.",
+            "last": "Grupos del último acceso, {when}:",
+            "lastNone": "El último acceso, {when}, no traía grupos. Revisa el nombre del atributo."
         }
     },
     "images": {
@@ -4906,7 +5007,7 @@
         "some": "Solo elegidos",
         "none": "Nada elegido: aquí no accede a nada.",
         "search": {
-                "places": "Añadir un lugar...",
+            "places": "Añadir un lugar...",
             "deploy": "Añadir proyecto...",
             "analytics": "Añadir un sitio...",
             "notes": "Añadir un cuaderno..."
@@ -4919,14 +5020,26 @@
         "failed": "No ha funcionado. Reintenta.",
         "modeLabel": "Límite de {app}",
         "apps": {
-                "places": "Lugares",
+            "places": "Lugares",
             "deploy": "Deploy",
             "analytics": "Analytics",
             "notes": "Notas"
         },
         "features": {
-                "places": { "view": "Ver", "live": "En directo", "recordings": "Eventos y grabaciones", "control": "Manejar equipos", "edit": "Equipos, salas y rutinas", "manage": "Ajustes del lugar y compartir" },
-            "deploy": { "view": "Ver", "export": "Registros y descargas", "edit": "Desplegar y ajustar", "manage": "Ajustes, miembros, borrar" },
+            "places": {
+                "view": "Ver",
+                "live": "En directo",
+                "recordings": "Eventos y grabaciones",
+                "control": "Manejar equipos",
+                "edit": "Equipos, salas y rutinas",
+                "manage": "Ajustes del lugar y compartir"
+            },
+            "deploy": {
+                "view": "Ver",
+                "export": "Registros y descargas",
+                "edit": "Desplegar y ajustar",
+                "manage": "Ajustes, miembros, borrar"
+            },
             "analytics": {
                 "view": "Ver",
                 "export": "Exportar",
@@ -4939,6 +5052,120 @@
                 "edit": "Escribir y borrar notas",
                 "manage": "Compartir y gestionar"
             }
+        }
+    },
+    "dnsAccounts": {
+        "provider": "Proveedor",
+        "pick": "Elige dónde gestionas tus dominios",
+        "token": "Token de API",
+        "key": "Clave de API",
+        "secret": "Clave secreta",
+        "create": "Crearla en {provider}",
+        "connected": "{count, plural, one {Conectada. Gestiona # dominio.} other {Conectada. Gestiona # dominios.}}",
+        "hint": {
+            "digitalocean": "Un token que pueda leer y editar dominios.",
+            "hetzner": "Un token de API con lectura y escritura, del proyecto que tiene tus zonas DNS.",
+            "porkbun": "Cada dominio necesita además el acceso por API activado en sus ajustes.",
+            "route53": "Claves de un usuario que pueda ver tus zonas alojadas y ver y cambiar sus registros.",
+            "vercel": "Un token de la cuenta o el equipo que tiene los dominios."
+        },
+        "errors": {
+            "incomplete": "Elige un proveedor y pega su clave",
+            "noDomains": "La clave funciona, pero no llega a ningún dominio. Revisa con qué proyecto, equipo o permisos se creó.",
+            "failed": "No ha funcionado. Inténtalo de nuevo en un momento."
+        }
+    },
+    "outbound": {
+        "title": "Conexiones salientes",
+        "description": "A qué se conecta Polaris fuera de tu red. Si cortas una, deja de funcionar lo que la usa.",
+        "search": "Buscar direcciones",
+        "filter": "Qué conexiones",
+        "all": "Todas",
+        "cutOff": "Cortadas",
+        "empty": "Nada todavía. Las conexiones aparecen aquí en un minuto.",
+        "noMatch": "Ninguna conexión coincide.",
+        "broughtIn": "De algo conectado, escrito o instalado aquí",
+        "isCutOff": "cortada",
+        "allow": "Permitir {host}",
+        "more": "Cargar más",
+        "retry": "Reintentar",
+        "limits": "No incluye tus servicios ni otros servidores, ni las direcciones escritas como números. Una dirección sin usar en 90 días sale de la lista.",
+        "loadFailed": "No se pudieron leer las conexiones",
+        "saveFailed": "No se pudo cambiar esta conexión",
+        "purposes": {
+            "updates": "Actualizaciones, la tienda de apps y código en GitHub",
+            "images": "Imágenes de apps",
+            "packages": "Paquetes de herramientas",
+            "passwords": "Comprobar contraseñas filtradas",
+            "location": "Dónde está una dirección",
+            "weather": "El tiempo",
+            "maps": "Mapas y búsqueda de lugares",
+            "domains": "Comprobar dominios",
+            "attackers": "La lista de salidas de Tor",
+            "models": "El catálogo de modelos de IA",
+            "speed": "Velocidad",
+            "push": "Avisos a móviles y navegadores"
+        }
+    },
+    "secondPerson": {
+        "title": "Pedir un segundo administrador",
+        "hint": "Rebajar un ajuste de seguridad, añadir o quitar un administrador y eliminar una cuenta esperan a que otro administrador lo apruebe.",
+        "on": "Sí",
+        "off": "No",
+        "hours": {
+            "label": "Las peticiones caducan en",
+            "value": "{days, plural, one {# día} other {# días}}"
+        },
+        "nobody": "Ahora mismo no hay otro administrador que pueda aprobar.",
+        "waiting": "Pendientes de aprobar",
+        "nothing": "No hay nada pendiente.",
+        "recent": "Últimas respuestas",
+        "by": "Lo pidió {name}",
+        "byYou": "Lo pediste",
+        "expires": "Caduca",
+        "fromTo": "{from} -> {to}",
+        "approve": "Aprobar",
+        "reject": "Rechazar",
+        "withdraw": "Retirar",
+        "asked": "Otro administrador tiene que aprobarlo. Ya está avisado, y se aplicará cuando lo apruebe.",
+        "alreadyAsked": "Ya lo has pedido. Está esperando a otro administrador.",
+        "when": {
+            "immediate": "Al momento",
+            "quiet": "A la hora más tranquila",
+            "daily": "Cada día a una hora fija",
+            "off": "Solo avisarme"
+        },
+        "status": {
+            "pending": "Pendiente",
+            "approved": "Aprobado por {name}",
+            "rejected": "Rechazado por {name}",
+            "withdrawn": "Retirado por {name}",
+            "outdated": "No se aplicó: había cambiado desde que se pidió",
+            "failed": "Aprobado por {name}, pero no se pudo aplicar",
+            "expired": "Caducó"
+        },
+        "errors": {
+            "needSecond": "Primero tiene que haber otro administrador. No cuenta todavía uno añadido, o con el acceso restablecido, en el último día.",
+            "nobodyYet": "Todavía nadie puede aprobarlo: a los demás administradores se les suspendió o se les restableció el acceso. Vuelve a probar en {hours, plural, one {# hora} other {# horas}}.",
+            "viewingAs": "Deja antes de ver Polaris como otra cuenta.",
+            "own": "Lo que has pedido tiene que aprobarlo otra persona.",
+            "tooRecent": "Tu acceso de administrador es nuevo o se restableció en el último día, así que aún no puedes aprobarlo.",
+            "decided": "Ya se respondió o ha caducado.",
+            "outdated": "Cambió después de pedirse, así que no se ha aplicado. Hay que volver a pedirlo.",
+            "gone": "Esa cuenta ya no existe.",
+            "tooMany": "Tienes demasiadas peticiones pendientes. Retira alguna antes.",
+            "failed": "No se pudo aplicar. No se ha cambiado nada; vuelve a pedirlo."
+        },
+        "kinds": {
+            "signIn": "Rebajar las reglas de acceso",
+            "profile": "Rebajar el perfil de seguridad",
+            "sessions": "Aflojar los límites de sesiones",
+            "autoUpdate": "No actualizar automáticamente",
+            "fixes": "Retrasar las correcciones de seguridad",
+            "secondPerson": "Cambiar la regla del segundo administrador",
+            "promote": "Hacer administrador a {account}",
+            "demote": "Quitar a {account} como administrador",
+            "delete": "Eliminar la cuenta {account}"
         }
     }
 }

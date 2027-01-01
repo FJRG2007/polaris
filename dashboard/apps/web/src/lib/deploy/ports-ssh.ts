@@ -379,6 +379,19 @@ export class SshPorts implements RuntimePorts {
         }
     }
 
+    public async imageUser(image: string): Promise<string | null> {
+        let out = "";
+        await this.run(
+            `docker image inspect ${quoteArg(image)} --format ${quoteArg("{{json .Config.User}}")}`,
+            (chunk) => {
+                out += chunk.toString("utf8");
+            }
+        );
+        // An image that names no user answers "" or, on some engines, nothing at all.
+        const user = JSON.parse(out.trim() || "null") as unknown;
+        return typeof user === "string" ? user : user === null ? "" : null;
+    }
+
     public async inspectImage(image: string): Promise<number[]> {
         let out = "";
         try {

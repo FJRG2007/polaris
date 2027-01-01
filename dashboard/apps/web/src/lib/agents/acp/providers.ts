@@ -45,6 +45,9 @@ import type * as core from "@polaris/core";
  *  two weeks before it was pinned. */
 export const CLAUDE_ACP_ADAPTER = "@agentclientprotocol/claude-agent-acp@0.99.1";
 
+/** Puts that adapter where the `npx` below runs it from, running nothing. */
+export const CLAUDE_ACP_WARM = `npm exec --yes --package=${CLAUDE_ACP_ADAPTER} -- true`;
+
 /** How a session's conversation is held: the agent's own terminal (today's
  *  path, and every session's default) or Polaris's chat over ACP. */
 export const SESSION_SURFACES = ["terminal", "chat"] as const;

@@ -243,6 +243,8 @@ export function powerTook(answers: LgAnswers, wanted: boolean): boolean {
 
 export const lgSpeakerDriver: DeviceDriver = {
     connection: LG_SPEAKER,
+    polledBecause:
+        "Not built yet: LG publishes no protocol; whether the speaker pushes is unverified.",
     async verify(credentials) {
         await read(addressOf(credentials));
     },

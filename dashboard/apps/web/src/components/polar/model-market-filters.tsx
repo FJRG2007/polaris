@@ -8,7 +8,7 @@
  * into a sheet, so the list keeps the screen.
  */
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { IntegrationLogo } from "@/components/logos";
 import { marketLogoSlug } from "@/components/polar/model-market-card";
 import { useWide } from "@/components/polar/use-wide";
@@ -19,9 +19,9 @@ import {
     MARKET_CAPABILITIES,
     MARKET_HOSTS,
     MARKET_KINDS,
-    MARKET_RUNS_ON,
     MARKET_SIZES,
     MARKET_SPEEDS,
+    type MARKET_RUNS_ON,
     type MarketCapability,
     type MarketSize
 } from "@/lib/marketplace/search";
@@ -34,6 +34,7 @@ import {
 import {
     Badge,
     Button,
+    Checkbox,
     cn,
     Dialog,
     DialogDescription,
@@ -65,6 +66,8 @@ export type Filters = {
     minContext: number | null;
     openWeights: boolean;
     uncensored: boolean;
+    /** Only what this person's own providers already serve. */
+    ready: boolean;
 };
 
 export const EMPTY_FILTERS: Filters = {
@@ -81,15 +84,52 @@ export const EMPTY_FILTERS: Filters = {
     maxPriceIn: null,
     minContext: null,
     openWeights: false,
-    uncensored: false
+    uncensored: false,
+    ready: false
 };
+
+/** Which part of the catalog is on screen: all of it, what the person can use
+ *  now, or what they can download and run. */
+export const MARKET_PLACES = ["ready", "all", "install"] as const;
+export type MarketPlace = (typeof MARKET_PLACES)[number];
+
+export function placeOf(filters: Pick<Filters, "ready" | "runsOn">): MarketPlace {
+    if (filters.ready) return "ready";
+    return filters.runsOn.some((value) => value !== "cloud") ? "install" : "all";
+}
+
+/** The filters that show a part of the catalog. The provider picked goes: each
+ *  part lists its own. */
+export function placeFilters(place: MarketPlace): Pick<Filters, "ready" | "runsOn" | "maker"> {
+    return {
+        ready: place === "ready",
+        runsOn: place === "install" ? ["computer", "server"] : [],
+        maker: []
+    };
+}
+
+/** Where a model runs, when an old link set it to something the switch between
+ *  parts does not show ("cloud"). */
+function strayRunsOn(filters: Filters): Filters["runsOn"] {
+    return placeOf(filters) === "install" ? [] : filters.runsOn;
+}
+
+/** Every filter off, in the same part of the catalog and with the same words typed. */
+function cleared(filters: Filters): Filters {
+    return {
+        ...EMPTY_FILTERS,
+        q: filters.q,
+        ready: filters.ready,
+        runsOn: placeOf(filters) === "install" ? filters.runsOn : []
+    };
+}
 
 /** How many filters besides the search are set. */
 export function activeCount(filters: Filters): number {
     return (
         filters.kind.length +
         filters.host.length +
-        filters.runsOn.length +
+        strayRunsOn(filters).length +
         filters.size.length +
         filters.speed.length +
         filters.license.length +
@@ -238,9 +278,7 @@ function CheckList({
                         key={option.value}
                         className={cn(settingType.body, "flex min-w-0 cursor-pointer items-center gap-2")}
                     >
-                        <input
-                            type="checkbox"
-                            className="size-4 shrink-0 accent-primary"
+                        <Checkbox
                             checked={values.includes(option.value)}
                             onChange={(event) =>
                                 onChange(
@@ -302,7 +340,7 @@ function Controls({
         label: t(`host.${value}`),
         count: facets?.hosts[value]
     }));
-    const places = MARKET_RUNS_ON.map((value) => ({ value, label: t(`runsOn.${value}`) }));
+    const place = placeOf(filters);
     const sizes = SIZE_NAMES.map((value) => ({ value, label: t(`size.${value}`) }));
     const speeds = MARKET_SPEEDS.map((value) => ({ value, label: t(`speed.${value}`) }));
     const prices = PRICE_STEPS.filter((value) => value > 0).map((value) => ({
@@ -345,54 +383,54 @@ function Controls({
                     onChange({ capability: capability as Filters["capability"] })
                 }
             />
-            <CheckList
-                title={t("filter.provider")}
-                options={
-                    facets &&
-                    (facets.makers ?? []).map((entry) => ({
-                        value: entry.name,
-                        label: entry.name,
-                        count: entry.count
-                    }))
-                }
-                values={filters.maker}
-                onChange={(maker) => onChange({ maker })}
-                logos
-            />
-            <FilterMenu
-                multiple
-                label={t("filter.runsOn")}
-                options={places}
-                values={filters.runsOn}
-                onChange={(runsOn) => onChange({ runsOn: runsOn as Filters["runsOn"] })}
-                className={cls}
-            />
-            <FilterMenu
-                multiple
-                label={t("filter.size")}
-                options={sizes}
-                values={filters.size}
-                onChange={(size) => onChange({ size: size as Filters["size"] })}
-                className={cls}
-            />
-            <FilterMenu
-                multiple
-                label={t("filter.host")}
-                options={hosts}
-                values={filters.host}
-                onChange={(host) => onChange({ host: host as Filters["host"] })}
-                className={cls}
-            />
-            <FilterMenu
-                multiple={false}
-                label={t("filter.price")}
-                options={prices}
-                values={filters.maxPriceIn === null ? [] : [String(filters.maxPriceIn)]}
-                onChange={([value]) =>
-                    onChange({ maxPriceIn: value === undefined ? null : Number(value) })
-                }
-                className={cls}
-            />
+            {place === "install" ? null : (
+                <CheckList
+                    title={t("filter.provider")}
+                    options={
+                        facets &&
+                        (facets.makers ?? []).map((entry) => ({
+                            value: entry.name,
+                            label: entry.name,
+                            count: entry.count
+                        }))
+                    }
+                    values={filters.maker}
+                    onChange={(maker) => onChange({ maker })}
+                    logos
+                />
+            )}
+            {place === "ready" ? null : (
+                <FilterMenu
+                    multiple
+                    label={t("filter.size")}
+                    options={sizes}
+                    values={filters.size}
+                    onChange={(size) => onChange({ size: size as Filters["size"] })}
+                    className={cls}
+                />
+            )}
+            {place === "all" ? (
+                <FilterMenu
+                    multiple
+                    label={t("filter.host")}
+                    options={hosts}
+                    values={filters.host}
+                    onChange={(host) => onChange({ host: host as Filters["host"] })}
+                    className={cls}
+                />
+            ) : null}
+            {place === "install" ? null : (
+                <FilterMenu
+                    multiple={false}
+                    label={t("filter.price")}
+                    options={prices}
+                    values={filters.maxPriceIn === null ? [] : [String(filters.maxPriceIn)]}
+                    onChange={([value]) =>
+                        onChange({ maxPriceIn: value === undefined ? null : Number(value) })
+                    }
+                    className={cls}
+                />
+            )}
             <FilterMenu
                 multiple={false}
                 label={t("filter.context")}
@@ -457,7 +495,9 @@ function ActiveChips({
             label: `${t("filter.host")}: ${t(`host.${value}`)}`,
             remove: () => onChange({ host: filters.host.filter((one) => one !== value) })
         })),
-        ...filters.runsOn.map((value) => ({
+        // Which part of the catalog shows is the switch above, not a chip; only
+        // an old link's "cloud" has no place there.
+        ...strayRunsOn(filters).map((value) => ({
             key: `runsOn:${value}`,
             label: `${t("filter.runsOn")}: ${t(`runsOn.${value}`)}`,
             remove: () => onChange({ runsOn: filters.runsOn.filter((one) => one !== value) })
@@ -548,11 +588,7 @@ function ActiveChips({
                     </button>
                 </Badge>
             ))}
-            <Button
-                size="xs"
-                variant="ghost"
-                onClick={() => onChange({ ...EMPTY_FILTERS, q: filters.q })}
-            >
+            <Button size="xs" variant="ghost" onClick={() => onChange(cleared(filters))}>
                 {t("filter.clear")}
             </Button>
         </div>
@@ -562,11 +598,14 @@ function ActiveChips({
 export function FilterBar({
     filters,
     facets,
-    onChange
+    onChange,
+    children
 }: {
     filters: Filters;
     facets: MarketFacets | null;
     onChange: (patch: Partial<Filters>) => void;
+    /** Sort and layout, on the search's own line. */
+    children?: ReactNode;
 }) {
     const t = useTranslations("modelMarket");
     const wide = useWide();
@@ -590,6 +629,7 @@ export function FilterBar({
                         {count > 0 ? <Badge>{count}</Badge> : null}
                     </Button>
                 )}
+                {children}
             </div>
             <ActiveChips filters={filters} onChange={onChange} />
             {wide ? null : (
@@ -612,7 +652,7 @@ export function FilterBar({
                                 variant="secondary"
                                 className="flex-1"
                                 disabled={count === 0}
-                                onClick={() => onChange({ ...EMPTY_FILTERS, q: filters.q })}
+                                onClick={() => onChange(cleared(filters))}
                             >
                                 {t("filter.clear")}
                             </Button>
@@ -640,7 +680,12 @@ export function FilterRail({
     const t = useTranslations("modelMarket");
     if (!useWide()) return null;
     return (
-        <aside className="flex w-56 shrink-0 flex-col gap-3" aria-label={t("filter.title")}>
+        // Stays put while the list scrolls, and scrolls by itself when it is
+        // taller than the page.
+        <aside
+            className="sticky top-0 flex max-h-[calc(100dvh-var(--header-height,4rem)-var(--notice-height,0px))] w-56 shrink-0 flex-col gap-3 overflow-y-auto overscroll-contain pb-6 pe-2 pt-2 [&>*]:shrink-0"
+            aria-label={t("filter.title")}
+        >
             <Controls filters={filters} facets={facets} onChange={onChange} stacked />
         </aside>
     );

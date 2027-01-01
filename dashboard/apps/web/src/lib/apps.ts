@@ -135,7 +135,8 @@ import {
     Layers,
     Zap,
     Flame,
-    type LucideIcon
+    type LucideIcon,
+    ListChecks
 } from "lucide-react";
 import { TOOL_GROUPS } from "@/lib/tools/catalog";
 import {
@@ -947,6 +948,7 @@ const ADMIN_AREAS: AppSubapp[] = [
         base: "/admin/updates",
         match: [
             "/admin/settings",
+            "/admin/iphone",
             "/admin/seasonal-themes",
             "/admin/apps",
             "/admin/setup",
@@ -962,6 +964,13 @@ const ADMIN_AREAS: AppSubapp[] = [
                 adminOnly: true,
                 icon: RefreshCw,
                 keywords: ["version", "upgrade", "update schedule", "app updates"]
+            },
+            {
+                label: "iPhone install", // i18n-ignore
+                href: "/admin/iphone",
+                adminOnly: true,
+                icon: Smartphone,
+                keywords: ["ios", "apple developer", "ipa", "provisioning", "mobile app"]
             },
             {
                 label: "General settings", // i18n-ignore
@@ -1128,6 +1137,7 @@ const ADMIN_AREAS: AppSubapp[] = [
         label: "Integrations", // i18n-ignore
         icon: Blocks,
         base: "/admin/integrations",
+        match: ["/admin/outbound"],
         parent: { label: "Management", href: "/admin" }, // i18n-ignore
         parentAppId: "admin",
         sections: [
@@ -1174,6 +1184,13 @@ const ADMIN_AREAS: AppSubapp[] = [
                     "twilio",
                     "360dialog"
                 ]
+            },
+            {
+                label: "Outbound connections", // i18n-ignore
+                href: "/admin/outbound",
+                adminOnly: true,
+                icon: Globe,
+                keywords: ["outgoing", "external", "third party", "air gap", "phone home", "block", "egress"]
             }
         ]
     },
@@ -2753,7 +2770,7 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             // Somebody a single site was shared with reads every section of it.
             reachedBy: "analytics.site",
             icon: Filter,
-            keywords: ["funnels", "journeys", "goals", "retention", "revenue"]
+            keywords: ["funnels", "journeys", "goals", "experiments", "surveys", "retention", "revenue"]
         },
         {
             label: "Settings", // i18n-ignore
@@ -2804,6 +2821,27 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             href: "/firewall",
             icon: Scale,
             keywords: ["waf", "allowlist", "denylist", "block", "access", "injection", "scope"]
+        },
+        {
+            label: "Protections", // i18n-ignore
+            href: "/firewall/protections",
+            icon: ShieldCheck,
+            keywords: [
+                "rate limit",
+                "bots",
+                "ai crawlers",
+                "hotlink",
+                "leaked passwords",
+                "brute force",
+                "challenge",
+                "settings"
+            ]
+        },
+        {
+            label: "Lists", // i18n-ignore
+            href: "/firewall/lists",
+            icon: ListChecks,
+            keywords: ["ip list", "addresses", "ranges", "blocklist", "import"]
         },
         {
             label: "Sites", // i18n-ignore
@@ -3107,7 +3145,7 @@ export const APP_SUBAPPS: AppSubapp[] = [
         parent: { label: "Apps", href: "/apps/deploy" }, // i18n-ignore
         sections: [
             {
-                label: "Pools", // i18n-ignore
+                label: "Overview", // i18n-ignore
                 href: "/apps/runners",
                 icon: Workflow,
                 keywords: ["runners", "github actions", "ci", "machines", "self-hosted"]
@@ -3124,7 +3162,10 @@ export const APP_SUBAPPS: AppSubapp[] = [
                     "pull requests",
                     "public",
                     "private",
-                    "events"
+                    "events",
+                    "secrets",
+                    "env",
+                    "tokens"
                 ]
             },
             {
@@ -3133,20 +3174,6 @@ export const APP_SUBAPPS: AppSubapp[] = [
                 needs: "system.manage",
                 icon: History,
                 keywords: ["history", "jobs", "workflow runs", "builds", "logs", "failed"]
-            },
-            {
-                label: "Secrets", // i18n-ignore
-                href: "/apps/runners/secrets",
-                needs: "system.manage",
-                icon: KeyRound,
-                keywords: ["variables", "env", "credentials", "tokens", "passwords"]
-            },
-            {
-                label: "How it works", // i18n-ignore
-                href: "/apps/runners/guide",
-                needs: "system.manage",
-                icon: BookOpen,
-                keywords: ["help", "setup", "runs-on", "getting started", "guide", "docs"]
             }
         ]
     },

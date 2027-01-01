@@ -739,6 +739,9 @@
         "hairpin": "Reach it from inside",
         "hairpinHint": "Devices on your networks use the public address to reach these ports.",
         "starlink": {
+            "shadowed": "A private network on this server uses the same addresses as the Starlink dish. Polaris is fixing this itself: it reaches the dish another way, and moves the network once that stops none of your apps.",
+            "duringOutage": "Dish: {cause}, {duration}",
+            "duringReboot": "Dish: it restarted",
             "title": "Starlink",
             "description": "The dish, read from its own address on the Starlink router's network.",
             "stale": "The dish is not answering. Showing what it said {time}.",
