@@ -93,6 +93,7 @@ function Roster({ view, send }: MatchProps) {
                 >
                     <Avatar
                         name={player.name}
+                        account={player.account}
                         color={
                             typeof player.color === "number"
                                 ? colorSwatches(view.kind)[player.color]

@@ -36,7 +36,7 @@ import type { ChessState } from "./chess/game";
 import { parseChessRules } from "./chess/options";
 import type { Action, PartyKind, Quiz } from "./schema";
 import { MAX_LOCAL_PLAYERS, MAX_QUIZ_PLAYERS } from "./schema";
-import { defaultRules } from "./house-rules";
+import { defaultRules, gameOptions } from "./house-rules";
 import { armsFor, colorOf } from "./race/parchis";
 import { assignColors, colorCount, type ColorWish } from "./colors";
 
@@ -182,8 +182,20 @@ export const isTableKind = (kind: PartyKind): kind is "bingo" | "dominoes" =>
 /** The players a table needs before its host may start it short of full, or 0
  *  for a game that only starts full. */
 export function fewestToStart(kind: PartyKind): number {
-    if (kind === "bingo") return 1;
-    return kind === "shed" || kind === "chinchon" || kind === "dominoes" || kind === "draw" ? 2 : 0;
+    if (kind === "bingo" || isPuzzleKind(kind)) return 1;
+    return race.isRaceKind(kind) || isCardKind(kind) || isTableKind(kind) || kind === "draw" ? 2 : 0;
+}
+
+/** The rules for a table started with `count` players short of its seats: the
+ *  game is played for those there, or null where its rules have no such count. */
+function seatedFor(kind: PartyKind, rules: HouseRules, count: number): HouseRules | null {
+    const option = gameOptions(kind).players;
+    // A bingo hall keeps its seats open: players still walk in
+    if (!option || kind === "bingo") return rules;
+    if (option.type === "number")
+        return count >= option.min && count <= option.max ? { ...rules, players: count } : rules;
+    if (option.type !== "choice") return rules;
+    return option.values.includes(String(count)) ? { ...rules, players: String(count) } : null;
 }
 
 export function shapeOf(kind: PartyKind, rules?: HouseRules): grid.GridShape {
@@ -296,6 +308,20 @@ export function joinMatch(
     player: { id: string; name: string; computer?: boolean; color?: ColorWish },
     now = Date.now()
 ): Match | null {
+    const taken = player.name.toLocaleLowerCase();
+    if (match.players.some((other) => other.name.toLocaleLowerCase() === taken)) return null;
+    // A person who arrives takes over a computer's seat, in the lobby or during
+    // the game, rather than being told every seat is taken
+    const closed =
+        match.players.length >= maxPlayers(match) ||
+        (!isAsking(match.kind) && match.kind !== "draw" && match.phase !== "lobby");
+    const bot = match.players.map((other) => other.computer).lastIndexOf(true);
+    if (closed && bot >= 0 && !player.computer && !isAsking(match.kind) && match.phase !== "over") {
+        const next = copy(match);
+        const seat = next.players[bot]!;
+        next.players[bot] = { ...seat, id: player.id, name: player.name, computer: false };
+        return next;
+    }
     if (match.players.length >= maxPlayers(match) || match.phase === "over") return null;
     // A drawing game is joined at any time, from the turn under way
     if (!isAsking(match.kind) && match.kind !== "draw" && match.phase !== "lobby") return null;
@@ -889,6 +915,13 @@ export function act(
             if (fewest) {
                 if (match.players.length < fewest) return null;
                 const dealt = copy(match);
+                // A game short of its seats is played for those here: no chair has to
+                // be filled with a computer
+                if (dealt.players.length < maxPlayers(dealt)) {
+                    const rules = seatedFor(dealt.kind, dealt.rules, dealt.players.length);
+                    if (!rules) return null;
+                    dealt.rules = rules;
+                }
                 beginRound(dealt, now);
                 return dealt;
             }
@@ -1106,6 +1139,8 @@ export interface PublicPlayer {
     readonly score: number;
     readonly computer: boolean;
     readonly color?: ColorWish;
+    /** The account a signed-in player plays with, for their picture. */
+    readonly account?: string;
 }
 
 export interface QuestionView {

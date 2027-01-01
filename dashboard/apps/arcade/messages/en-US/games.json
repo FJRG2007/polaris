@@ -56,7 +56,7 @@
         "dots-and-boxes": {
             "name": "Dots and boxes",
             "summary": "Draw lines and close the most boxes.",
-            "aliases": "dots, boxes, puntos, cajas, timbiriche, squares, paddocks, puntos y cajas"
+            "aliases": "dots, boxes, puntos, cajas, timbiriche, squares, paddocks, puntos y cajas, dots and boxes"
         },
         "mancala": {
             "name": "Mancala",
@@ -79,9 +79,9 @@
             "aliases": "goose, oca, la oca, juego de la oca, dice race"
         },
         "prism-rush": {
-            "name": "Prism Rush",
+            "name": "Crazy Cards",
             "summary": "Match colors and numbers, and empty your hand first.",
-            "aliases": "uno, crazy eights, ocho loco, cartas, card game, shedding, last card"
+            "aliases": "uno, crazy eights, ocho loco, cartas, card game, shedding, last card, prism rush"
         },
         "trivia": {
             "name": "Trivia wheel",
@@ -89,44 +89,44 @@
             "aliases": "trivia, wheel, categories, questions, preguntas, saber, concurso"
         },
         "twin-cards": {
-            "name": "Twin Cards",
+            "name": "Pairs",
             "summary": "Turn cards over and find the pairs.",
-            "aliases": "memory, concentration, pairs, matching, memoria, parejas"
+            "aliases": "memory, concentration, pairs, matching, memoria, parejas, twin cards"
         },
         "mine-scout": {
-            "name": "Mine Scout",
+            "name": "Mine Sweep",
             "summary": "Clear the field without digging a mine.",
-            "aliases": "minesweeper, mines, buscaminas, minas"
+            "aliases": "minesweeper, mines, buscaminas, minas, mine scout, rastreaminas"
         },
         "tidepool": {
-            "name": "Tide Pool",
+            "name": "Eat and Grow",
             "summary": "Eat, grow and split in a pool full of hungry creatures, against the computer or in a room.",
-            "aliases": "agar, eat and grow, grow, blobs, cells, comer y crecer, charca"
+            "aliases": "agar, eat and grow, grow, blobs, cells, comer y crecer, charca, tide pool, charca viva"
         },
         "firefly-maze": {
-            "name": "Firefly Maze",
+            "name": "Maze Chase",
             "summary": "Gather the dew of a hedge maze while the toads hunt you. Alone, together or versus.",
-            "aliases": "maze, chase, comecocos, laberinto, luciérnagas"
+            "aliases": "maze, chase, comecocos, laberinto, luciérnagas, pac-man, pacman, firefly maze"
         },
         "five-keys": {
-            "name": "Five Keys",
+            "name": "Word of the Day",
             "summary": "Find the hidden five-letter word in six tries.",
-            "aliases": "daily word, word guess, five letters, palabra del dia, adivina la palabra"
+            "aliases": "daily word, word guess, five letters, palabra del dia, adivina la palabra, wordle, five keys, cinco llaves"
         },
         "spark": {
-            "name": "Spark",
+            "name": "Reaction Race",
             "summary": "Wait for the light, then press before anybody else.",
-            "aliases": "reaction time, reflexes, reflejos, tiempo de reaccion"
+            "aliases": "reaction time, reflexes, reflejos, tiempo de reaccion, spark, chispazo"
         },
         "ribbon-run": {
-            "name": "Ribbon Run",
+            "name": "Snake",
             "summary": "Gather seeds, grow long and never bite yourself, alone or against other ribbons.",
-            "aliases": "snake, classic snake, serpiente, culebrilla, gusano"
+            "aliases": "snake, classic snake, serpiente, culebrilla, gusano, ribbon run, cinta glotona"
         },
         "doodle-clues": {
-            "name": "Doodle Clues",
+            "name": "Draw and Guess",
             "summary": "One draws the secret word, the rest race to guess it.",
-            "aliases": "draw, guess, drawing, sketch, dibujar, adivinar, dibujo"
+            "aliases": "draw, guess, drawing, sketch, dibujar, adivinar, dibujo, pictionary, skribbl, pinturillo, doodle clues, garabatos"
         },
         "bingo": {
             "name": "Bingo",
@@ -149,9 +149,9 @@
             "aliases": "chinchon, cards, cartas, rummy, spanish deck, baraja, melds"
         },
         "felt-eight": {
-            "name": "Felt Eight",
+            "name": "Pool",
             "summary": "Break, claim your balls and sink the eight last.",
-            "aliases": "pool, billiards, 8 ball, eight ball, 9 ball"
+            "aliases": "pool, billiards, 8 ball, eight ball, 9 ball, 8-ball, 9-ball, felt eight, ocho verde"
         }
     },
     "invite": "Invite to play",
@@ -403,7 +403,7 @@
             "gomoku": "Take turns placing a stone on any free crossing. The first to line up five or more in a row, in any direction, wins.",
             "reversi": "Place a disc so that it traps a line of the other color against yours; the trapped discs turn over. With no such move you are skipped. Most discs at the end wins.",
             "checkers": "Pieces move diagonally forward on dark squares. If you can jump, you must, and go on jumping while you can. A piece reaching the far side becomes a king and moves both ways. Whoever cannot move loses.",
-            "dots": "Take turns drawing one line between two dots. Close the fourth side of a box to claim it and play again. Most boxes wins.",
+            "dots": "Take turns drawing one line between two dots. Close the fourth side of a box to claim it and play again, as many times as you can. Taking a box is never forced: avoid drawing a third side, and at the end of a chain you may leave the last two boxes to make your rival open the next one. Most boxes wins.",
             "mancala": "Pick one of your pits and its stones are sown one by one around the board. End in your store to play again. End in your own empty pit to capture the stones across. Most stones in the store wins.",
             "chess": "White moves first. Each piece has its own way of moving; give check to the king so that it cannot escape and you win. Castling, en passant and promotion are all there. A draw comes from stalemate, the same position three times, fifty moves with no capture or pawn move, or too little material to mate.",
             "parchis": "Throw a five to bring a pawn out. Landing on a rival sends it home and gives you 20 squares; reaching the goal gives 10. Starred squares are safe, two pawns of one color block the way, and a third six in a row sends your last pawn home.",
@@ -552,6 +552,7 @@
             "pickValue": "Which number to move",
             "movePawn": "Move pawn {number} by {count}",
             "choose": "Choose a pawn.",
+            "bonus": "Count {count} with any pawn.",
             "threw": "{name} rolled {dice}.",
             "waiting": "{name} waits {count, plural, one {# turn} other {# turns}}.",
             "standing": "{name}: {squares}",
@@ -1446,7 +1447,12 @@
             "counterclockwise": "Play goes counterclockwise",
             "cards": "Cards: {count}",
             "points": "Points: {count}",
-            "owed": "Cards to draw: {count}.",
+            "players": "Players",
+            "uncalled": "No call!",
+            "owedTake": "+{count} - take {count}",
+            "owedChallenge": "+{count} - take {count} or challenge",
+            "owedStack": "+{count} - stack or take {count}",
+            "owedOther": "+{count} - {name} must take {count}",
             "call": "Last card!",
             "catch": "Catch {name}",
             "take": "Draw {count}",
@@ -2031,8 +2037,12 @@
         "resume": "Resume",
         "leave": "Leave the game",
         "again": "Play again",
-        "split": "Split",
-        "eject": "Spit",
+        "split": "Split in two",
+        "eject": "Shed mass",
+        "splitKey": "Space",
+        "ejectKey": "E",
+        "splitHint": "Half of you lunges at prey",
+        "ejectHint": "Feed others or push urchins",
         "mass": "Size {mass}",
         "rank": "Place {rank}",
         "timeLeft": "Time {time}",
@@ -2079,7 +2089,7 @@
         "tutorial": {
             "swim": "Point, drag or press a direction and your creature swims that way. The bigger it is, the slower.",
             "eat": "Eat the specks to grow. You can swallow creatures that are clearly smaller than you.",
-            "split": "Split to lunge at prey: half of you flies forward and rejoins later. Spit to feed others or push urchins.",
+            "split": "Split in two to lunge at prey: half of you flies forward and rejoins later. Shed mass to feed others or push urchins.",
             "hazards": "Urchins burst big creatures into pieces. Whirlpools drain anyone who lingers in them.",
             "gather": "You are a firefly and never hover: you fly on until a hedge. Ask for a turn early and it is taken where the way opens. Gather every drop of dew.",
             "toads": "Toads take turns guarding their corners and hunting: one chases, one cuts ahead, one closes from the other side, one shies away up close.",

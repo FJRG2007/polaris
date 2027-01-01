@@ -54,7 +54,7 @@
             "aliases": "draughts, damas"
         },
         "dots-and-boxes": {
-            "name": "Timbiriche",
+            "name": "Puntos y cajas",
             "summary": "Traza líneas y cierra más cajas.",
             "aliases": "dots, boxes, puntos, cajas, timbiriche, puntos y cajas, cuadritos, cuadraditos, cuadrito, los puntitos, dots and boxes"
         },
@@ -79,9 +79,9 @@
             "aliases": "oca, goose, juego de la oca, game of the goose, dados"
         },
         "prism-rush": {
-            "name": "Prism Rush",
+            "name": "Cartas locas",
             "summary": "Combina colores y números y quédate sin cartas.",
-            "aliases": "uno, ocho loco, crazy eights, cartas, juego de cartas, descarte, última carta"
+            "aliases": "uno, ocho loco, crazy eights, cartas, juego de cartas, descarte, última carta, prism rush"
         },
         "trivia": {
             "name": "Rueda del saber",
@@ -89,44 +89,44 @@
             "aliases": "trivia, trivial, rueda, ruleta, categorias, preguntas, concurso"
         },
         "twin-cards": {
-            "name": "Dúo de cartas",
+            "name": "Parejas",
             "summary": "Levanta cartas y encuentra las parejas.",
-            "aliases": "memoria, parejas, memory, concentration, pairs"
+            "aliases": "memoria, parejas, memory, concentration, pairs, twin cards"
         },
         "mine-scout": {
-            "name": "Rastreaminas",
+            "name": "Buscaminas",
             "summary": "Despeja el campo sin pisar una mina.",
-            "aliases": "buscaminas, minas, minesweeper, mines"
+            "aliases": "buscaminas, minas, minesweeper, mines, mine scout, rastreaminas"
         },
         "tidepool": {
-            "name": "Charca viva",
+            "name": "Come y crece",
             "summary": "Come, crece y divídete en una charca llena de criaturas hambrientas, contra la máquina o en sala.",
-            "aliases": "agar, comer y crecer, crecer, células, eat and grow, tide pool"
+            "aliases": "agar, comer y crecer, crecer, células, eat and grow, tide pool, cells, charca viva"
         },
         "firefly-maze": {
-            "name": "Luciérnagas",
+            "name": "Laberinto",
             "summary": "Recoge el rocío de un laberinto mientras los sapos te cazan. Solo, en equipo o versus.",
-            "aliases": "comecocos, laberinto, persecución, firefly maze"
+            "aliases": "comecocos, laberinto, persecución, firefly maze, pac-man, pacman"
         },
         "five-keys": {
-            "name": "Cinco Llaves",
+            "name": "Palabra del día",
             "summary": "Descubre la palabra oculta de cinco letras en seis intentos.",
-            "aliases": "palabra del dia, adivina la palabra, palabra diaria, cinco letras, daily word"
+            "aliases": "palabra del dia, adivina la palabra, palabra diaria, cinco letras, daily word, wordle, five keys, cinco llaves"
         },
         "spark": {
-            "name": "Chispazo",
+            "name": "Reflejos",
             "summary": "Espera la luz y pulsa antes que nadie.",
-            "aliases": "reflejos, tiempo de reaccion, reaccion, reaction time"
+            "aliases": "reflejos, tiempo de reaccion, reaccion, reaction time, reflexes, spark, chispazo"
         },
         "ribbon-run": {
-            "name": "Cinta Glotona",
+            "name": "Culebra",
             "summary": "Recoge semillas, crece sin morderte, a solas o contra otras cintas.",
-            "aliases": "serpiente, culebrilla, gusano, snake, juego de la serpiente"
+            "aliases": "serpiente, culebrilla, gusano, snake, juego de la serpiente, ribbon run, cinta glotona"
         },
         "doodle-clues": {
-            "name": "Garabatos",
+            "name": "Dibuja y adivina",
             "summary": "Uno dibuja la palabra secreta y el resto intenta adivinarla.",
-            "aliases": "dibujar, adivinar, dibujo, adivina el dibujo, draw, guess, sketch"
+            "aliases": "dibujar, adivinar, dibujo, adivina el dibujo, draw, guess, sketch, pictionary, skribbl, pinturillo, doodle clues, garabatos"
         },
         "bingo": {
             "name": "Bingo",
@@ -149,9 +149,9 @@
             "aliases": "chinchon, cartas, baraja española, rummy, escaleras"
         },
         "felt-eight": {
-            "name": "Ocho Verde",
+            "name": "Billar",
             "summary": "Rompe, reparte las bolas y mete la ocho al final.",
-            "aliases": "pool, billar, 8 ball, bola 8, bola ocho, billar americano"
+            "aliases": "pool, billar, 8 ball, bola 8, bola ocho, billar americano, billiards, 8-ball, 9-ball, felt eight, ocho verde"
         }
     },
     "invite": "Invitar a jugar",
@@ -403,7 +403,7 @@
             "gomoku": "Por turnos, coloca una piedra en un cruce libre. Gana quien primero alinee cinco o más seguidas, en cualquier dirección.",
             "reversi": "Coloca una ficha que encierre una línea del otro color contra las tuyas; las encerradas se voltean. Sin jugada posible, pasas. Gana quien tenga más fichas al final.",
             "checkers": "Las fichas avanzan en diagonal por las casillas oscuras. Si puedes saltar, debes hacerlo y seguir saltando. La ficha que llega al fondo es dama y mueve en ambos sentidos. Quien no puede mover pierde.",
-            "dots": "Por turnos, traza una línea entre dos puntos. Cierra el cuarto lado de una caja para quedártela y jugar otra vez. Gana quien tenga más cajas.",
+            "dots": "Por turnos, traza una línea entre dos puntos. Cierra el cuarto lado de una caja para quedártela y jugar otra vez, tantas veces como puedas. Nunca es obligatorio cerrar: evita poner el tercer lado, y al final de una cadena deja las dos últimas cajas para que tu rival abra la siguiente. Gana quien tenga más cajas.",
             "mancala": "Elige uno de tus hoyos y sus piedras se siembran una a una alrededor. Si acabas en tu granero, repites. Si acabas en un hoyo tuyo vacío, capturas las de enfrente. Gana quien guarde más.",
             "chess": "Empiezan las blancas. Cada pieza se mueve a su manera; da jaque al rey de forma que no pueda escapar y ganas. Hay enroque, captura al paso y coronación. Son tablas el ahogado, repetir tres veces la misma posición, cincuenta jugadas sin capturas ni avances de peón, o no tener material para dar mate.",
             "parchis": "Saca un cinco para salir. Al comer una ficha rival la mandas a casa y cuentas 20; al llegar a la meta cuentas 10. Las casillas con estrella son seguras, dos fichas del mismo color cierran el paso y el tercer seis seguido devuelve tu última ficha a casa.",
@@ -552,6 +552,7 @@
             "pickValue": "Qué número mover",
             "movePawn": "Mover la ficha {number}: {count}",
             "choose": "Elige una ficha.",
+            "bonus": "Cuenta {count} con una ficha.",
             "threw": "{name} sacó {dice}.",
             "waiting": "{name} espera {count, plural, one {# turno} other {# turnos}}.",
             "standing": "{name}: {squares}",
@@ -1446,7 +1447,12 @@
             "counterclockwise": "Sentido antihorario",
             "cards": "Cartas: {count}",
             "points": "Puntos: {count}",
-            "owed": "Cartas por robar: {count}.",
+            "players": "Jugadores",
+            "uncalled": "¡Sin aviso!",
+            "owedTake": "+{count} - roba {count}",
+            "owedChallenge": "+{count} - roba {count} o desafía",
+            "owedStack": "+{count} - acumula o roba {count}",
+            "owedOther": "+{count} - {name} debe robar {count}",
             "call": "¡Última carta!",
             "catch": "Pillar a {name}",
             "take": "Robar {count}",
@@ -2031,8 +2037,12 @@
         "resume": "Seguir",
         "leave": "Salir",
         "again": "Otra partida",
-        "split": "Dividir",
-        "eject": "Escupir",
+        "split": "Dividirte",
+        "eject": "Soltar masa",
+        "splitKey": "Espacio",
+        "ejectKey": "E",
+        "splitHint": "Tu mitad salta sobre una presa",
+        "ejectHint": "Alimenta a otros o empuja erizos",
         "mass": "Tamaño {mass}",
         "rank": "Puesto {rank}",
         "timeLeft": "Tiempo {time}",
@@ -2079,7 +2089,7 @@
         "tutorial": {
             "swim": "Apunta, arrastra o pulsa una dirección y tu criatura nada hacia allí. Cuanto más grande, más lenta.",
             "eat": "Come las motas para crecer. Puedes tragar criaturas claramente más pequeñas que tú.",
-            "split": "Divídete para saltar sobre una presa: media parte sale disparada y vuelve. Escupe para alimentar o empujar erizos.",
+            "split": "Divídete para saltar sobre una presa: media parte sale disparada y vuelve. Suelta masa para alimentar o empujar erizos.",
             "hazards": "Los erizos revientan a las criaturas grandes. Los remolinos desgastan a quien se queda dentro.",
             "gather": "Eres una luciérnaga y nunca te paras: vuelas hasta topar con un seto. Pide el giro antes y se hará donde haya paso. Recoge todas las gotas de rocío.",
             "toads": "Los sapos alternan entre vigilar sus esquinas y cazar: uno persigue, uno se adelanta, uno ataca por el otro lado, uno se acobarda de cerca.",
@@ -2101,7 +2111,7 @@
             "pace": "Ritmo",
             "lives": "Vidas",
             "bonus": "Estrellas",
-            "partners": "Luciérnagas automáticas",
+            "partners": "Laberinto automáticas",
             "walls": "Bordes",
             "rival": "Cinta de la máquina",
             "color": "Primera cinta"

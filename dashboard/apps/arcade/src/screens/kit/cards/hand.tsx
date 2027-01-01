@@ -26,6 +26,23 @@ export interface HandCard {
 /** The width of one card, shared by the hand and the piles. */
 export const CARD_WIDTH = "clamp(3.5rem, 15vw, 5.5rem)";
 
+/** The wait between two cards arriving together, and the most of them. */
+const DEAL_STEP_MS = 90;
+const DEAL_STEPS = 8;
+
+/** When each card flies in: those that arrive together follow one another, and
+ *  a card keeps its wait, so drawing the screen again does not restart it. */
+function useArrivals(cards: readonly HandCard[]) {
+    const waits = useRef(new Map<number, number>());
+    const held = new Set(cards.map((card) => card.id));
+    for (const id of waits.current.keys()) if (!held.has(id)) waits.current.delete(id);
+    let next = 0;
+    for (const { id } of cards)
+        if (!waits.current.has(id))
+            waits.current.set(id, Math.min(next++, DEAL_STEPS) * DEAL_STEP_MS);
+    return waits.current;
+}
+
 /** How much of a card the next one covers: more, the more there are. */
 const cover = (count: number) => (count <= 7 ? 0.25 : count <= 12 ? 0.45 : 0.6);
 
@@ -102,6 +119,7 @@ export function Hand({
     label: string;
     onPlay: (id: number) => void;
 }) {
+    const arrivals = useArrivals(cards);
     const middle = (cards.length - 1) / 2;
     const tilt = Math.min(4, 30 / Math.max(1, cards.length));
     const first = cards.findIndex((card) => card.playable);
@@ -116,6 +134,7 @@ export function Hand({
                         onPlay={onPlay}
                         style={{
                             width: CARD_WIDTH,
+                            animationDelay: `${arrivals.get(card.id)}ms`,
                             marginLeft: `calc(${CARD_WIDTH} * -${cover(cards.length)})`,
                             rotate: `${(index - middle) * tilt}deg`,
                             translate: `0 ${Math.abs(index - middle) * tilt * 0.6}px`
