@@ -141,7 +141,7 @@ export function PolarCustomTools({ tools: initialTools, plugins: initialPlugins,
                         <p className={cn(settingType.body, "text-muted-foreground")}>{t("settings.customTools.intro")}</p>
                     </div>
                     {!readOnly && (
-                        <Button size="sm" onClick={() => setEditing("new")}>
+                        <Button size="sm" variant="outline" onClick={() => setEditing("new")}>
                             <Plus className="size-4 shrink-0" />
                             {t("settings.customTools.add")}
                         </Button>
@@ -204,7 +204,7 @@ export function PolarCustomTools({ tools: initialTools, plugins: initialPlugins,
                         <p className={cn(settingType.body, "text-muted-foreground")}>{t("settings.customTools.plugins.intro")}</p>
                     </div>
                     {!readOnly && (
-                        <Button size="sm" onClick={() => setEditingPlugin("new")}>
+                        <Button size="sm" variant="outline" onClick={() => setEditingPlugin("new")}>
                             <Plus className="size-4 shrink-0" />
                             {t("settings.customTools.plugins.add")}
                         </Button>

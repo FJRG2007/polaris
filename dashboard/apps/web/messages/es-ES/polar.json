@@ -480,7 +480,7 @@
         "failed": "No se pudo cambiar el modo. Inténtalo de nuevo.",
         "settingsTitle": "Lo que Polar hace sin preguntar",
         "categoriesTitle": "Autorizados",
-        "categoriesHint": "Esto se hace sin preguntar en Preguntar y en Auto.",
+        "categoriesHint": "Esto se hace sin preguntar en Manual y en Auto.",
         "categories": {
             "read_web": "Leer páginas web",
             "open_browser": "Abrir y leer sitios en tu navegador",
@@ -766,8 +766,8 @@
             "spendLimit": "Has llegado a un límite de gasto de tu organización."
         },
         "transcribed": {
-            "label": "Voz por transcripción: más lenta. Conecta un proveedor con voz en directo para una conversación real.",
-            "connect": "Conectar un proveedor",
+            "label": "Voz por transcripción: más lenta.",
+            "connect": "Conecta un proveedor con voz en directo",
             "useLive": "Cambiar a voz en directo"
         },
         "stage": {
@@ -4250,8 +4250,8 @@
     "environments": {
         "nav": "Entornos",
         "title": "Entornos",
-        "intro": "Lo que puede alcanzar el contenedor de una sesión de Code, las variables y secretos que recibe y el script que lo prepara antes de que arranque el agente.",
-        "whenItApplies": "Una sesión toma su entorno al arrancar. Un cambio llega a las sesiones en marcha la próxima vez que arrancan. Las sesiones en tus propios servidores y equipos no usan ninguno.",
+        "intro": "Lo que puede alcanzar una sesión de Code y lo que la prepara.",
+        "whenItApplies": "Los cambios se aplican al volver a arrancar. En tus propios equipos no se usa ninguno.",
         "add": "Nuevo entorno",
         "empty": "Aún no hay entornos. Sin uno, las sesiones alcanzan cualquier host y arrancan sin nada preparado.",
         "isDefault": "Principal",
@@ -5595,7 +5595,7 @@
         "untitled": "Pizarra sin titulo",
         "intro": "Pizarras donde los agentes explican un cambio antes de que lo apruebes.",
         "new": "Revisar",
-        "empty": "Aun no hay revisiones. Crea una desde un pull request o una rama, o pide a un agente que revise su trabajo.",
+        "empty": "Aún no hay revisiones. Crea una desde un pull request o una rama, o pide a un agente que revise su trabajo.",
         "more": "Cargar mas",
         "shared": "Compartida contigo",
         "expand": "Mostrar pizarras hijas de {title}",
@@ -6392,6 +6392,7 @@
         }
     },
     "media": {
+        "openProviders": "Abrir Proveedores IA",
         "library": "Imágenes y vídeos",
         "all": "Todo",
         "images": "Imágenes",
@@ -7398,7 +7399,7 @@
         "errors": {
             "refused": "No puedes cambiar estas reglas.",
             "invalid": "Revisa los valores e inténtalo de nuevo.",
-            "failed": "No ha funcionado. Inténtalo de nuevo."
+            "failed": "No ha funcionado."
         },
         "blockedSites": "Sitios bloqueados",
         "blockedSitesHint": "Polar nunca los usa en el navegador, ni sus subdominios. Uno por línea."

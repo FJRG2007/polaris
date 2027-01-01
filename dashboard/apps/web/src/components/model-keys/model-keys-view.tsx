@@ -1387,9 +1387,9 @@ function DeploymentRow({
                 </div>
             </td>
             <td className="w-full max-w-0 px-3 py-2">
-                <span className="flex min-w-0 items-center gap-2">
+                <span className="flex min-w-0 flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-2">
                     <span
-                        className="text-muted-foreground min-w-0 truncate"
+                        className="text-muted-foreground max-w-full min-w-0 truncate"
                         title={t("modelKeys.table.deploymentName")}
                     >
                         {t("modelKeys.table.deploymentName")}

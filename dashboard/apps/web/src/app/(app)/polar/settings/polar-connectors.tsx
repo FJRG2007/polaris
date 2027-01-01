@@ -492,7 +492,7 @@ export function PolarConnectors({
             ) : null}
             {shown.length === 0 ? (
                 !settled && loading ? (
-                    <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3" aria-hidden="true">
+                    <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2" aria-hidden="true">
                         {Array.from({ length: 6 }, (_, index) => (
                             <li key={index} className="flex items-center gap-3 rounded-lg border border-border px-3 py-2.5">
                                 <Skeleton className="size-9 shrink-0 rounded-md" />
@@ -542,7 +542,7 @@ export function PolarConnectors({
                 )
             ) : (
                 <ul
-                    className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3"
+                    className="grid grid-cols-1 gap-2 sm:grid-cols-2"
                     aria-busy={loading || undefined}
                     aria-label={t("polarConnectors.title")}
                 >

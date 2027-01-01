@@ -766,8 +766,8 @@
             "spendLimit": "A spending limit set by your organization is reached."
         },
         "transcribed": {
-            "label": "Voice by transcription: slower. Connect a provider with live voice for a real conversation.",
-            "connect": "Connect a provider",
+            "label": "Voice by transcription: slower.",
+            "connect": "Connect a provider with live voice",
             "useLive": "Switch to live voice"
         },
         "stage": {
@@ -4250,8 +4250,8 @@
     "environments": {
         "nav": "Environments",
         "title": "Environments",
-        "intro": "What a Code session's container may reach, the variables and secrets it gets, and the script that prepares it before the agent starts.",
-        "whenItApplies": "A session takes its environment when it starts. A change reaches running sessions the next time they start. Sessions on your own servers and computers run without one.",
+        "intro": "What a Code session may reach, and what prepares it.",
+        "whenItApplies": "Changes apply when a session next starts. Sessions on your own machines use none.",
         "add": "New environment",
         "empty": "No environments yet. Without one, sessions reach any host and start with nothing set up.",
         "isDefault": "Default",
@@ -6392,6 +6392,7 @@
         }
     },
     "media": {
+        "openProviders": "Open AI providers",
         "library": "Images and videos",
         "all": "All",
         "images": "Images",
@@ -7398,7 +7399,7 @@
         "errors": {
             "refused": "You cannot change these rules.",
             "invalid": "Check the values and try again.",
-            "failed": "That did not work. Try again."
+            "failed": "That did not work."
         },
         "blockedSites": "Blocked sites",
         "blockedSitesHint": "Polar never uses these in a browser, subdomains included. One per line."

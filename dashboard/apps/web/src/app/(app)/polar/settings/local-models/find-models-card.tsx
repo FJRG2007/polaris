@@ -25,7 +25,7 @@ export function FindModelsCard({ runsOn }: { runsOn: Filters["runsOn"] }) {
                     </p>
                     <p className={settingType.hint}>{t("localModels.studio.find.hint")}</p>
                 </div>
-                <Button asChild size="sm">
+                <Button asChild size="sm" variant="outline">
                     <Link href={marketplaceHref({ runsOn })}>
                         <Search className="size-4" aria-hidden />
                         {t("localModels.studio.find.open")}
