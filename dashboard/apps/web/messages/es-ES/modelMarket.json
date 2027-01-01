@@ -29,7 +29,9 @@
         "provider": "Proveedor",
         "free": "Gratis",
         "more": "Ver todos",
-        "less": "Ver menos"
+        "less": "Ver menos",
+        "runsWell": "Va bien en {machine}",
+        "runsWellChip": "Va bien"
     },
     "kind": {
         "text": "Texto",
@@ -358,7 +360,6 @@
         "addKeyTitle": "Añade una clave de {provider} para usar {name}",
         "addTitle": "Añadir al selector de modelos",
         "removeTitle": "Quitar del selector de modelos",
-        "unavailable": "No disponible",
         "installFailed": "La descarga no empezó en el lugar elegido. Abre el modelo para probar otro archivo u otro lugar.",
         "reason": {
             "not-local": "No funciona en local.",
@@ -368,7 +369,21 @@
             "unsized": "Su tamaño no está publicado, así que no se puede comparar con el lugar elegido.",
             "no-file": "Solo se publican los pesos completos. Ábrelo para buscar una versión lista para usar.",
             "too-big": "Demasiado grande para el lugar elegido.",
-            "no-provider": "Ningún proveedor que puedas añadir lo ofrece, y no funciona en local."
+            "no-provider": "Ningún proveedor que puedas añadir lo ofrece, y no funciona en local.",
+            "unloadable": "Este equipo no puede cargar ninguno de los archivos publicados.",
+            "gated": "El editor pide iniciar sesión antes de descargarlo."
+        },
+        "short": {
+            "not-local": "No es local",
+            "no-place": "Sin equipo",
+            "place-busy": "No disponible ahora",
+            "checking": "Comprobando",
+            "unsized": "Sin tamaño",
+            "no-file": "Solo pesos completos",
+            "unloadable": "Sin archivo válido",
+            "gated": "Requiere acceso",
+            "too-big": "Demasiado grande",
+            "no-provider": "No disponible"
         }
     },
     "capability": {
@@ -409,5 +424,15 @@
         "none": "Ninguno de tus proveedores sirve un modelo todavía.",
         "connect": "Conectar un proveedor",
         "seeAll": "Ver todos"
+    },
+    "order": {
+        "best": "Mejores en {machine}",
+        "fastest": "Más rápidos en {machine}",
+        "bestAny": "Mejores en tu equipo",
+        "fastestAny": "Más rápidos en tu equipo",
+        "noPlace": "Añade un equipo para ordenar por lo que puede ejecutar.",
+        "unmeasured": "{machine} aún no se ha medido.",
+        "add": "Añadir un equipo",
+        "shown": "Se muestran los modelos instalables, ordenados para {machine}."
     }
 }

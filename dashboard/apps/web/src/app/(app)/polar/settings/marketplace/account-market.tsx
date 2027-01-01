@@ -14,7 +14,10 @@ export async function AccountMarket({ user }: { user: SessionUser }) {
     const orgs = await offersOrgs(user).catch(() => false);
     return (
         <Messages namespaces={["modelMarket"]}>
-            <MarketSection scopes={orgs ? "account-and-orgs" : "account"} />
+            <MarketSection
+                scopes={orgs ? "account-and-orgs" : "account"}
+                viewerId={user.id}
+            />
         </Messages>
     );
 }

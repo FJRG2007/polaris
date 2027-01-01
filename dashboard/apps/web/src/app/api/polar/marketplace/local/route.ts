@@ -31,7 +31,13 @@ import { polarCaller } from "@/lib/polar/access";
 import * as hf from "@/lib/polar/local-models/hf";
 import { readJsonBody, refuse } from "@/lib/polar/local-models/caller";
 import { hfRepo, modelFacts, searchHf } from "@/lib/polar/local-models/hf-service";
-import { factsIds, fitOn, type ModelFacts } from "@/lib/polar/local-models/facts";
+import { measuredSpeeds, type Speeds } from "@/lib/polar/local-models/measured";
+import {
+    factsIds,
+    fitOn,
+    PLANNED_CONTEXT,
+    type ModelFacts
+} from "@/lib/polar/local-models/facts";
 import { MAX_CONTEXT, MIN_CONTEXT } from "@/lib/polar/local-models/params";
 import { estimateRepo, recommendQuant } from "@/lib/polar/local-models/estimate";
 import {
@@ -43,8 +49,6 @@ import {
 } from "@/lib/polar/local-models/targets";
 
 export const dynamic = "force-dynamic";
-
-const PLANNED_CONTEXT = 8192;
 
 const bodySchema = z.object({ target: targetRefSchema, action: targetActionSchema }).strict();
 
@@ -169,27 +173,6 @@ function targetsAnswer(targets: Awaited<ReturnType<typeof listTargets>>) {
         reason: target.reason,
         measured: target.hardware !== null
     }));
-}
-
-type Speeds = Map<string, { tokensPerSecond: number; answers: number }>;
-
-/** Per server target ("server:<id>"), what its engine measured of each repository. */
-async function measuredSpeeds(
-    targets: Awaited<ReturnType<typeof listTargets>>
-): Promise<Map<string, Speeds>> {
-    const servers = targets.filter((target) => target.kind === "server");
-    if (servers.length === 0) return new Map();
-    const [service, runtime] = await Promise.all([
-        import("@/lib/polar/server-models/service"),
-        import("@/lib/polar/local-models/runtime")
-    ]);
-    const engines = await service.listEngines();
-    const out = new Map<string, Speeds>();
-    for (const server of servers) {
-        const engine = engines.find((entry) => entry.serverId === server.id);
-        if (engine) out.set(`server:${server.id}`, runtime.repoSpeeds(engine.id));
-    }
-    return out;
 }
 
 /** What this process already wrote per repository, so a cached page does not write again. Bounded. */

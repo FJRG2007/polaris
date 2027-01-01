@@ -29,7 +29,9 @@
         "provider": "Provider",
         "free": "Free",
         "more": "Show all",
-        "less": "Show less"
+        "less": "Show less",
+        "runsWell": "Runs well on {machine}",
+        "runsWellChip": "Runs well"
     },
     "kind": {
         "text": "Text",
@@ -358,7 +360,6 @@
         "addKeyTitle": "Add a {provider} key to use {name}",
         "addTitle": "Add to the model picker",
         "removeTitle": "Remove from the model picker",
-        "unavailable": "Unavailable",
         "installFailed": "The download did not start on the picked place. Open the model to try another file or place.",
         "reason": {
             "not-local": "It does not run locally.",
@@ -368,7 +369,21 @@
             "unsized": "Its size is not published, so it cannot be matched to the picked place.",
             "no-file": "Only full weights are published. Open it to find a ready-to-run build.",
             "too-big": "Too big for the picked place.",
-            "no-provider": "No provider you can add serves it, and it does not run locally."
+            "no-provider": "No provider you can add serves it, and it does not run locally.",
+            "unloadable": "This machine cannot load any of the published files.",
+            "gated": "The publisher asks you to sign in before downloading it."
+        },
+        "short": {
+            "not-local": "Not local",
+            "no-place": "No computer",
+            "place-busy": "Not ready now",
+            "checking": "Checking",
+            "unsized": "Size unknown",
+            "no-file": "Full weights only",
+            "unloadable": "No loadable file",
+            "gated": "Sign-in needed",
+            "too-big": "Too big",
+            "no-provider": "Unavailable"
         }
     },
     "capability": {
@@ -409,5 +424,15 @@
         "none": "None of your providers serves a model yet.",
         "connect": "Connect a provider",
         "seeAll": "See all models"
+    },
+    "order": {
+        "best": "Best on {machine}",
+        "fastest": "Fastest on {machine}",
+        "bestAny": "Best on your machine",
+        "fastestAny": "Fastest on your machine",
+        "noPlace": "Add a computer to order models by what it runs.",
+        "unmeasured": "{machine} has not been measured yet.",
+        "add": "Add a computer",
+        "shown": "Showing models that can be installed, ordered for {machine}."
     }
 }

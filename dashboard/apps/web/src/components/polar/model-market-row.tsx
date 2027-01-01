@@ -33,7 +33,16 @@ const PLANNED_CONTEXT_LABEL = "8K";
 const POLL_MS = 2_000;
 
 /** The speed cell of a text model that can run locally; null for any other, which keeps the published figure. */
-export function SpeedCell({ model, local }: { model: MarketItem; local: CardFacts | undefined }) {
+export function SpeedCell({
+    model,
+    local,
+    figureFirst = false
+}: {
+    model: MarketItem;
+    local: CardFacts | undefined;
+    /** Tokens a second before the word, when the list is ordered by them. */
+    figureFirst?: boolean;
+}) {
     const t = useTranslations("modelMarket");
     const locale = useLocale();
     if (model.kind !== "text") return null;
@@ -94,7 +103,11 @@ export function SpeedCell({ model, local }: { model: MarketItem; local: CardFact
                 <Badge variant={RATING_TONE[rated.rating]}>
                     {t(`rating.word.${rated.rating}`)}
                 </Badge>
-                {figure ? <span className="tabular-nums">{figure}</span> : null}
+                {figure ? (
+                    <span className={cn("tabular-nums", figureFirst && "-order-1 font-medium")}>
+                        {figure}
+                    </span>
+                ) : null}
             </span>
             {rated.place ? (
                 <span className={cn(settingType.small, "text-muted-foreground")}>
@@ -289,7 +302,7 @@ export function RowActionButtons({
             ) : null}
             {!local && !online && reason ? (
                 <Badge role="status" title={t(`row.reason.${reason}`)}>
-                    {t("row.unavailable")}
+                    {t(`row.short.${reason}`)}
                 </Badge>
             ) : null}
             {!local && online && reason && reason !== "not-local" ? (

@@ -9,7 +9,10 @@
 
 import { z } from "zod";
 import { requireUser } from "@/lib/session";
-import { marketSearchSchema } from "@/lib/marketplace/search";
+import { marketSearchSchema, marketWhere } from "@/lib/marketplace/search";
+import { PLACE_ORDERS } from "@/lib/marketplace/place-order";
+import { targetRefSchema } from "@/lib/polar/local-models/targets";
+import { placeOfUser, rankedCards, rankedFor, runsWellIds } from "@/lib/marketplace/place-search";
 import { searchMarket } from "@/lib/marketplace/refresh";
 import { pickScopeSchema } from "@/lib/marketplace/pick-scope";
 import { polarChatHref } from "@/lib/polar/chat-link";
@@ -31,15 +34,40 @@ import {
 const scoped = z.object({ scope: pickScopeSchema.default({ kind: "account" }) });
 const entrySchema = scoped.extend({ entryId: z.string().min(1).max(300) });
 
+const searchSchema = marketSearchSchema.extend({
+    ...scoped.shape,
+    /** The machine the orders and "runs well" are about. */
+    place: targetRefSchema.nullish(),
+    order: z.enum(PLACE_ORDERS).nullish(),
+    runsWell: z.boolean().nullish()
+});
+
 export async function searchMarketAction(input: unknown) {
     const user = await requireUser();
-    const { scope, ...search } = marketSearchSchema.extend(scoped.shape).parse(input);
+    const { scope, place: ref, order, runsWell, ...search } = searchSchema.parse(input);
     await authorizeScope(user, scope);
     const sources = polarKeySources(user.id).catch(() => new Map<string, string>());
-    const page = await searchMarket(
-        search,
-        search.ready ? readyRows((await sources).keys()) : undefined
-    );
+    const ready = search.ready ? readyRows((await sources).keys()) : undefined;
+    // A machine that is not the person's, or not measured, narrows and orders nothing.
+    const place = ref ? await placeOfUser(user, ref) : null;
+    const where = marketWhere(search, ready);
+    const well = ref && place ? await runsWellIds(ref, place, where) : null;
+    const narrowed = runsWell && well ? new Set(well) : null;
+    let page;
+    if (ref && place && order) {
+        const ranked = await rankedFor(ref, place, order, where);
+        page = await rankedCards(
+            narrowed ? ranked.filter((entry) => narrowed.has(entry.id)) : ranked,
+            search.cursor,
+            search.take
+        );
+    } else {
+        page = await searchMarket(
+            search,
+            ready,
+            narrowed ? { id: { in: [...narrowed] } } : undefined
+        );
+    }
     const [items, providers, online] = await Promise.all([
         cardsFor(user, scope, page.items, sources),
         providerSummaries(page.items),
@@ -52,7 +80,9 @@ export async function searchMarketAction(input: unknown) {
             providerNames: providers[item.id]?.names ?? [],
             online: online[item.id]
         })),
-        nextCursor: page.nextCursor
+        nextCursor: page.nextCursor,
+        /** How many of the matching models run well on the place, or null without one. */
+        runsWell: well?.length ?? null
     };
 }
 
