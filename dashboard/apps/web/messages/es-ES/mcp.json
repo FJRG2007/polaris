@@ -264,6 +264,8 @@
         "review_board_lenses": "Usar lentes de revisión",
         "review_board_decisions": "Ver decisiones de pizarra",
         "review_board_stack": "Apilar pizarras",
+        "polar_apps_list": "Ver tus apps IA",
+        "polar_app_save": "Crear o cambiar una app IA",
         "polar_gateway_infer": "Preguntar a un modelo con Polar",
         "polar_gateway_models": "Ver los modelos de Polar",
         "polar_gateway_health": "Ver el estado de proveedores",
