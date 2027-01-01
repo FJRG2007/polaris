@@ -19,7 +19,7 @@ import { drawGit, refreshGit, useGitFeed } from "./git-feed";
 import type { TabTarget } from "@/lib/polar/workbench/layout";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { CheckoutStatus } from "@/lib/agents/checkout-status";
-import type { GitStep, SyncStep, HalfwayStep } from "@/lib/agents/checkout-scripts";
+import type { GitStep, SyncStep, BringStep, HalfwayStep } from "@/lib/agents/checkout-scripts";
 import { fileKey, showChanges } from "@/lib/polar/workbench/file-drafts";
 import { useCommitDraft, writeCommitDraft } from "@/lib/polar/workbench/commit-draft";
 import * as checkout from "@/components/agents/sessions/checkout-client";
@@ -77,6 +77,8 @@ export function GitPanel({
     const [said, setSaid] = useState<{ error: boolean; text: string; detail?: string } | null>(
         null
     );
+    // What the undo offered takes back, when it is not a discard.
+    const [undone, setUndone] = useState<string | null>(null);
     const [confirm, confirmDialog] = useConfirm();
 
     if (!live)
@@ -105,6 +107,7 @@ export function GitPanel({
         setBusy(name);
         setSaid(null);
         setUndo(null);
+        setUndone(null);
         const answer = await work().catch((): checkout.StepAnswer => ({
             ok: false,
             problem: "offline"
@@ -153,6 +156,7 @@ export function GitPanel({
         if (!undo) return;
         const ok = await run("undo", async () => ({ ok: await undo() }));
         if (ok) setSaid({ error: false, text: t("phone.git.restored") });
+        setUndone(null);
     };
     const everything = status.staged.length === 0;
     const count = everything
@@ -212,6 +216,35 @@ export function GitPanel({
         if (done && paused) setSaid({ error: false, text: t("bench.git.paused") });
     };
     const sync = (step: SyncStep) => void run(step, () => checkout.sync(sessionId, step));
+    const bring = async (step: BringStep) => {
+        let merged: { from: string; to: string } | undefined;
+        const done = await run(step, async () => {
+            const answer = await checkout.bring(sessionId, step);
+            if (answer.ok) merged = answer.merged;
+            return answer;
+        });
+        if (!done || !merged) return;
+        const { from, to } = merged;
+        setUndo(() => () => checkout.unbring(sessionId, from, to).then((answer) => answer.ok));
+        setUndone(t("bench.git.brought"));
+    };
+    const notice = (key: string, text: string, label: string, step: BringStep) => (
+        <div
+            key={key}
+            className="mx-3 mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted p-2 text-xs"
+        >
+            <span className="min-w-0 flex-1 basis-32 break-words">{text}</span>
+            <ui.Button
+                size="sm"
+                variant="outline"
+                className="max-sm:h-11"
+                disabled={busy !== null || status.doing !== null}
+                onClick={() => void bring(step)}
+            >
+                {label}
+            </ui.Button>
+        </div>
+    );
     const askAgent = () =>
         void runAction(
             () =>
@@ -284,6 +317,28 @@ export function GitPanel({
                 {syncButton("pull", <ArrowDown />, status.behind)}
                 {syncButton("push", <ArrowUp />, status.ahead)}
             </div>
+            {status.base
+                ? notice(
+                      "base",
+                      t("bench.git.baseBehind", {
+                          branch: status.base.name,
+                          count: status.base.behind
+                      }),
+                      t("bench.git.bringIn"),
+                      "update"
+                  )
+                : null}
+            {status.shallow
+                ? notice("shallow", t("bench.git.shallow"), t("bench.git.allHistory"), "history")
+                : null}
+            {status.submodules
+                ? notice(
+                      "subs",
+                      t("bench.git.submodules", { count: status.submodules }),
+                      t("bench.git.getSubmodules"),
+                      "submodules"
+                  )
+                : null}
             <div className="shrink-0 space-y-2 px-3 pb-2">
                 <ui.Textarea
                     value={message}
@@ -343,7 +398,9 @@ export function GitPanel({
                 </div>
                 {undo ? (
                     <div role="status" className="flex items-center gap-2 rounded-lg bg-muted ps-3 text-[0.8125rem]">
-                        <span className="min-w-0 flex-1 truncate">{t("phone.git.discarded")}</span>
+                        <span className="min-w-0 flex-1 truncate">
+                            {undone ?? t("phone.git.discarded")}
+                        </span>
                         <ui.Button variant="ghost" className="h-11" onClick={() => void putBack()}>
                             <Undo2 className="size-4" />
                             {t("phone.git.undo")}

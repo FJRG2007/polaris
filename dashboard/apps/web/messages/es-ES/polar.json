@@ -6058,7 +6058,14 @@
                 "deletedByThem": "Borrado allí",
                 "addedByUs": "Añadido aquí",
                 "addedByThem": "Añadido allí"
-            }
+            },
+            "baseBehind": "{branch} tiene {count, plural, one {# commit nuevo} other {# commits nuevos}}",
+            "bringIn": "Traerlos",
+            "brought": "Incorporado",
+            "shallow": "Solo se descargó el historial reciente",
+            "allHistory": "Descargar todo",
+            "submodules": "{count, plural, one {# submódulo sin descargar} other {# submódulos sin descargar}}",
+            "getSubmodules": "Descargar"
         },
         "problem": {
             "badBranch": "Ese nombre de rama no sirve.",
@@ -6092,7 +6099,8 @@
             "refused": "El commit se rechazó.",
             "missing": "Esta sesión ya no existe.",
             "failed": "No ha funcionado. Reintenta.",
-            "pattern": "Ese patrón de búsqueda no es válido."
+            "pattern": "Ese patrón de búsqueda no es válido.",
+            "shallow": "Descarga antes todo el historial"
         },
         "find": {
             "text": "Buscar en archivos",

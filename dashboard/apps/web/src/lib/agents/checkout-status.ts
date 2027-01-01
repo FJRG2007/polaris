@@ -39,6 +39,12 @@ export interface CheckoutStatus {
     readonly conflicts: readonly { readonly path: string; readonly code: ConflictCode }[];
     /** The list was longer than could be read at once. */
     readonly truncated: boolean;
+    /** The branch the work started from has commits this one does not. */
+    readonly base?: { readonly name: string; readonly behind: number };
+    /** Only recent history was downloaded. */
+    readonly shallow?: boolean;
+    /** Submodules not downloaded. */
+    readonly submodules?: number;
 }
 
 const CODES: Record<string, ChangeCode> = {
@@ -72,7 +78,15 @@ function afterFields(record: string, count: number): string {
 
 export function parseStatus(
     output: string,
-    about: { doing: string; hasRemote: boolean; total: number }
+    about: {
+        doing: string;
+        hasRemote: boolean;
+        total: number;
+        lag?: number;
+        shallow?: boolean;
+        submodules?: number;
+        base?: string;
+    }
 ): CheckoutStatus {
     // Whatever follows the last separator is a record cut short.
     const records = output.split("\0").slice(0, -1);
@@ -131,6 +145,9 @@ export function parseStatus(
         changed,
         untracked,
         conflicts,
-        truncated: records.length < about.total
+        truncated: records.length < about.total,
+        ...(about.base && about.lag ? { base: { name: about.base, behind: about.lag } } : {}),
+        ...(about.shallow ? { shallow: true } : {}),
+        ...(about.submodules ? { submodules: about.submodules } : {})
     };
 }

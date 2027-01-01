@@ -6058,7 +6058,14 @@
                 "deletedByThem": "Deleted there",
                 "addedByUs": "Added here",
                 "addedByThem": "Added there"
-            }
+            },
+            "baseBehind": "{branch} has {count, plural, one {# new commit} other {# new commits}}",
+            "bringIn": "Bring them in",
+            "brought": "Brought in",
+            "shallow": "Only recent history was downloaded",
+            "allHistory": "Download all history",
+            "submodules": "{count, plural, one {# submodule is not downloaded} other {# submodules are not downloaded}}",
+            "getSubmodules": "Download"
         },
         "problem": {
             "badBranch": "That branch name cannot be used.",
@@ -6092,7 +6099,8 @@
             "refused": "The commit was refused.",
             "missing": "This session is not there anymore.",
             "failed": "That did not work. Try again.",
-            "pattern": "That search pattern is not valid."
+            "pattern": "That search pattern is not valid.",
+            "shallow": "Download all history first"
         },
         "find": {
             "text": "Search in files",

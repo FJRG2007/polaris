@@ -47,6 +47,7 @@ export const CHECKOUT_PROBLEMS = [
     "dirty",
     "untracked",
     "protected",
+    "shallow",
     "readOnly",
     "viewing",
     "pattern",
@@ -233,11 +234,15 @@ export async function searchSession(
 export async function sessionGitStatus(
     session: SessionView
 ): Promise<CheckoutAnswer<{ status: CheckoutStatus }>> {
-    const ran = await run(session, scripts.statusScript, false);
+    const ran = await run(
+        session,
+        (workdir) => scripts.statusScript(workdir, session.baseRef),
+        false
+    );
     if ("problem" in ran) return no(ran.problem);
     const { word, rest, after } = ran.said;
     if (word !== "status") return no(problemOf(word));
-    const [doing = "none", remote, total = "0"] = rest.split(" ");
+    const [doing = "none", remote, total = "0", lag, shallow, subs, base] = rest.split(" ");
     let text: string;
     try {
         text = unpacked(after).toString("utf8");
@@ -246,7 +251,15 @@ export async function sessionGitStatus(
     }
     return {
         ok: true,
-        status: parseStatus(text, { doing, hasRemote: remote === "yes", total: Number(total) || 0 })
+        status: parseStatus(text, {
+            doing,
+            hasRemote: remote === "yes",
+            total: Number(total) || 0,
+            lag: Number(lag) || 0,
+            shallow: shallow === "true",
+            submodules: Number(subs) || 0,
+            base
+        })
     };
 }
 
@@ -396,6 +409,25 @@ export async function halfwaySession(
     if (word === "done" || word === "paused") return { ok: true, paused: word === "paused" };
     if (word === "refused") return { ok: false, problem: "refused", said: after };
     return no(problemOf(word));
+}
+
+/** `merged`: where the branch was and is now, for the merge to be undone. */
+export async function bringSession(
+    session: SessionView,
+    which: scripts.BringStep
+): Promise<CheckoutAnswer<{ merged?: { from: string; to: string } }>> {
+    const ran = await run(session, (workdir) =>
+        scripts.bringScript(workdir, which, session.baseRef)
+    );
+    if ("problem" in ran) return no(ran.problem);
+    const { word, rest } = ran.said;
+    if (word !== "done") return no(problemOf(word));
+    const [from, to] = rest.split(" ");
+    return from && to && from !== to ? { ok: true, merged: { from, to } } : { ok: true };
+}
+
+export async function unbringSession(session: SessionView, from: string, to: string) {
+    return step(session, (workdir) => scripts.unbringScript(workdir, from, to));
 }
 
 /** A push is held to what the repository allows, as opening a pull request is:

@@ -6,7 +6,7 @@ import type * as checkout from "@/lib/agents/session-checkout";
 import type { CommitMessageAnswer } from "@/lib/polar/commit-message";
 import type { SearchInput } from "@/lib/agents/checkout-search";
 import type { CommittedFile } from "@/lib/agents/session-files";
-import type { GitStep, SyncStep, HalfwayStep } from "@/lib/agents/checkout-scripts";
+import type { GitStep, SyncStep, BringStep, HalfwayStep } from "@/lib/agents/checkout-scripts";
 
 /** The session is not this account's, or is gone. */
 type Missing = { readonly ok: false; readonly problem: "missing" };
@@ -81,6 +81,16 @@ export const gitPaths = (
     step: GitStep,
     paths: readonly string[]
 ): Promise<Done> => ask("paths", sessionId, { step, paths });
+
+export const bring = (sessionId: string, step: BringStep) =>
+    ask<checkout.CheckoutAnswer<{ merged?: { from: string; to: string } }> | Missing>(
+        "bring",
+        sessionId,
+        { step }
+    );
+
+export const unbring = (sessionId: string, from: string, to: string): Promise<Done> =>
+    ask("unbring", sessionId, { from, to });
 
 export const commit = (
     sessionId: string,

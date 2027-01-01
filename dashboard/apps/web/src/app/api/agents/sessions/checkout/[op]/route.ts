@@ -21,6 +21,7 @@ import {
     GIT_STEPS,
     MAX_PATHS,
     SYNC_STEPS,
+    BRING_STEPS,
     HALFWAY_STEPS,
     MAX_WRITE_BYTES
 } from "@/lib/agents/checkout-scripts";
@@ -134,6 +135,16 @@ const STEPS: Record<string, (request: Request) => Promise<Response>> = {
                 return { ok: false, problem: "unreachable" };
             }
         }
+    ),
+    bring: step({ step: z.enum(BRING_STEPS) }, (session, input) =>
+        checkout.bringSession(session, input.step)
+    ),
+    unbring: step(
+        {
+            from: z.string().regex(/^[0-9a-f]{40,64}$/),
+            to: z.string().regex(/^[0-9a-f]{40,64}$/)
+        },
+        (session, input) => checkout.unbringSession(session, input.from, input.to)
     ),
     halfway: step({ step: z.enum(HALFWAY_STEPS) }, (session, input) =>
         checkout.halfwaySession(session, input.step)

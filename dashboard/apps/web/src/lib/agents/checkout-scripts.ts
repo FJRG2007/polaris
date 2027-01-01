@@ -140,9 +140,10 @@ export function deleteScript(workdir: string, paths: readonly string[]): string 
 
 /** What git says is staged, changed and new, with the branch and how far it is
  *  from the one it follows. NUL separated, in base64, so any name survives. */
-export function statusScript(workdir: string): string {
+export function statusScript(workdir: string, baseRef = ""): string {
     return [
         ...start(workdir),
+        ...baseLines(baseRef),
         "g rev-parse --git-dir >/dev/null 2>&1 || { say nocheckout; exit 0; }",
         "dir=$(g rev-parse --git-dir)",
         "doing=none",
@@ -153,7 +154,11 @@ export function statusScript(workdir: string): string {
         "tmp=$(mktemp 2>/dev/null || echo /tmp/polaris-status-$$)",
         "trap 'rm -f \"$tmp\"' EXIT",
         'g status --porcelain=v2 --branch --untracked-files=all -z > "$tmp" 2>/dev/null || { say failed; exit 0; }',
-        "say \"status $doing $remote $(tr -cd '\\000' < \"$tmp\" | wc -c | tr -d ' ')\"",
+        // How far the branch is behind the one it started from, as last fetched.
+        'lag=0; [ -n "$base" ] && lag=$(g rev-list --count "HEAD..refs/remotes/origin/$base" 2>/dev/null || echo 0)',
+        "shallow=$(g rev-parse --is-shallow-repository 2>/dev/null || echo false)",
+        "subs=$(g submodule status 2>/dev/null | grep -c '^-')",
+        "say \"status $doing $remote $(tr -cd '\\000' < \"$tmp\" | wc -c | tr -d ' ') $lag $shallow $subs $base\"",
         `head -c ${STATUS_BYTES} "$tmp" | gzip -c | head -c ${STATUS_PACKED_BYTES} | base64 | tr -d '\\n'`,
         "echo"
     ].join("\n");
@@ -161,6 +166,72 @@ export function statusScript(workdir: string): string {
 
 /** The most lines of one file, so one generated file cannot fill the answer. */
 const FOUND_PER_FILE = 200;
+
+/** `$base`: the branch the work started from, or the remote's default one;
+ *  empty when neither is a branch git accepts. */
+function baseLines(baseRef: string): string[] {
+    return [
+        `base=${q(baseRef.replace(/^(refs\/(heads|remotes\/origin)\/|origin\/)/, ""))}`,
+        '[ -n "$base" ] || base=$(g symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null | sed \'s#^origin/##\')',
+        'g rev-parse --verify --quiet "refs/remotes/origin/$base" >/dev/null 2>&1 || base='
+    ];
+}
+
+export const BRING_STEPS = ["update", "history", "submodules"] as const;
+export type BringStep = (typeof BRING_STEPS)[number];
+
+/**
+ * Brings into the checkout what a clone leaves out: the base branch's new
+ * commits, the history a shallow clone cut, or the submodules. The remote's
+ * address of a submodule comes from the repository, so only https is followed;
+ * the session's sign-in answers for github.com alone.
+ */
+export function bringScript(workdir: string, step: BringStep, baseRef = ""): string {
+    const failed = [
+        "case $out in",
+        "  *'403'*|*'Authentication failed'*|*'could not read Username'*|*'Permission'*) say denied;;",
+        "  *'would be overwritten'*) say dirty;;",
+        "  *) say failed;;",
+        "esac"
+    ];
+    if (step === "history")
+        return [
+            ...start(workdir),
+            '[ "$(g rev-parse --is-shallow-repository)" = true ] || { say done; exit 0; }',
+            "out=$(g fetch --unshallow origin 2>&1) && { say done; exit 0; }",
+            ...failed
+        ].join("\n");
+    if (step === "submodules")
+        return [
+            ...start(workdir),
+            "helper=$(g config --get credential.https://github.com.helper)",
+            'out=$(g -c protocol.allow=never -c protocol.https.allow=always -c "credential.https://github.com.helper=$helper" submodule update --init --recursive 2>&1) && { say done; exit 0; }',
+            ...failed
+        ].join("\n");
+    return [
+        ...start(workdir),
+        ...baseLines(baseRef),
+        '[ -n "$base" ] || { say failed; exit 0; }',
+        'g fetch -q origin "+refs/heads/$base:refs/remotes/origin/$base" >/dev/null 2>&1',
+        // A merge whose common commit the clone cut would not be a merge.
+        'g merge-base HEAD "refs/remotes/origin/$base" >/dev/null 2>&1 || { say shallow; exit 0; }',
+        "old=$(g rev-parse HEAD)",
+        'out=$(g merge --no-edit "refs/remotes/origin/$base" 2>&1) && { say "done $old $(g rev-parse HEAD)"; exit 0; }',
+        '[ -n "$(g diff --name-only --diff-filter=U)" ] && { say conflicts; exit 0; }',
+        ...failed
+    ].join("\n");
+}
+
+/** Takes the base branch back out, only while nothing was committed after it.
+ *  `--keep` leaves uncommitted work where it is, and refuses rather than lose it. */
+export function unbringScript(workdir: string, from: string, to: string): string {
+    return [
+        ...start(workdir),
+        `[ "$(g rev-parse HEAD)" = ${q(to)} ] || { say behind; exit 0; }`,
+        `g reset --keep ${q(from)} >/dev/null 2>&1 && { say done; exit 0; }`,
+        "say dirty"
+    ].join("\n");
+}
 
 /** Every line that matches, tracked files and new ones alike, packed. */
 export function searchScript(
