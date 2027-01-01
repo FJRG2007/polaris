@@ -140,6 +140,12 @@ vi.mock("@/lib/polar/user-hooks/chat", async (importOriginal) => ({
 }));
 // Running commands on a server needs deploy.manage; nobody here has it unless a
 // test says so, and the tool behind it is a stand-in that never opens SSH.
+// Nobody here has a computer paired, so nothing is controlled or written down.
+vi.mock("@/lib/audit-service", () => ({ recordAudit: async () => undefined }));
+vi.mock("@/lib/polar/computer-tools", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/polar/computer-tools")>()),
+    controllableComputers: async () => []
+}));
 vi.mock("@/lib/session", () => ({
     sessionCan: async (_user: unknown, permission: string) =>
         state.commands || state.permissions.has(permission)
