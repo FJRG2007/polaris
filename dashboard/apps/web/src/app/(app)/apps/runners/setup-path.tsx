@@ -15,7 +15,7 @@ export async function SetupList({ steps }: { steps: readonly SetupStep[] }) {
     const t = await getTranslations("runners");
     const next = steps.find((step) => !step.done)?.id;
     return (
-        <Card className="mb-4">
+        <Card>
             <CardBody className="flex flex-col gap-3">
                 <div>
                     <h2 className="text-sm font-medium">{t("setup.title")}</h2>
@@ -24,7 +24,7 @@ export async function SetupList({ steps }: { steps: readonly SetupStep[] }) {
                 <ol className="flex flex-col gap-2">
                     {steps.map((step) => (
                         <li key={step.id} className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="flex min-w-0 flex-1 items-start gap-2 text-sm">
+                            <span className="flex min-w-0 flex-1 basis-64 items-start gap-2 text-sm">
                                 {step.done ? (
                                     <Check className="mt-0.5 size-4 shrink-0 text-primary" aria-label={t("setup.done")} />
                                 ) : (

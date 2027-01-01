@@ -80,7 +80,7 @@ export function BulkRuns({
                             {t("view.bulk.close")}
                         </Button>
                     </div>
-                    <ul className="max-h-48 overflow-y-auto">
+                    <ul className="max-h-48 overflow-y-auto overscroll-contain">
                         {results.map((entry) => (
                             <li key={`${entry.repo}:${entry.run}`} className={entry.error ? "text-danger" : undefined}>
                                 {`${entry.repo} #${entry.number}: ${entry.error ?? t("view.bulk.done")}`}

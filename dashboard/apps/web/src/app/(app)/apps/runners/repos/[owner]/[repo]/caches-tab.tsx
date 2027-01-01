@@ -122,7 +122,7 @@ export function CachesTab({ repo }: { repo: string }) {
                                 onClick={(event) => selection.pressBox(String(cache.id), event)}
                                 aria-label={t("view.caches.pick", { key: cache.key })}
                             />
-                            <span className="flex min-w-0 flex-1 flex-col">
+                            <span className="flex min-w-0 flex-1 basis-48 flex-col">
                                 <span className="truncate font-mono" title={cache.key}>
                                     {cache.key}
                                 </span>

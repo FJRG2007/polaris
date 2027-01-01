@@ -38,52 +38,54 @@ export default async function RunnersPage({
     return (
         <>
             <PageHeader title={t("page.title")} description={t("page.description")} />
-            <Link href="/apps/runners/activity" className="mb-3 inline-block text-sm underline underline-offset-2">
-                {t("view.list.allRuns")}
-            </Link>
-            <AutoRefresh />
-            <Suspense fallback={null}>
-                <SetupPath ownerId={user.id} />
-            </Suspense>
-            {repos.length === 0 ? (
-                <div className="flex flex-col items-start gap-2">
-                    <p className="text-sm">{t("repos.none")}</p>
-                    <p className="max-w-lg text-xs text-muted-foreground">{t("repos.noneHint")}</p>
-                    <Button asChild size="sm">
-                        <Link href="/apps/runners/pools">{t("view.list.openPools")}</Link>
-                    </Button>
-                </div>
-            ) : (
-                <div className="flex flex-col gap-3">
-                    <form method="get" className="flex gap-2">
-                        <Input
-                            type="search"
-                            name="q"
-                            defaultValue={query}
-                            maxLength={140}
-                            className="w-64"
-                            aria-label={t("view.list.search")}
-                            placeholder={t("view.list.search")}
-                        />
-                    </form>
-                    {found.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">{t("view.list.noMatch")}</p>
-                    ) : (
-                        <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
-                            {found.slice((page - 1) * PAGE, page * PAGE).map((repo) => (
-                                <Row key={repo.key} repo={repo} />
-                            ))}
-                        </ul>
-                    )}
-                    {pages > 1 ? (
-                        <div className="flex items-center gap-2 text-xs">
-                            {page > 1 ? <Link href={turn(page - 1)}>{t("view.list.previous")}</Link> : null}
-                            <span className="text-muted-foreground">{t("view.list.page", { page, pages })}</span>
-                            {page < pages ? <Link href={turn(page + 1)}>{t("view.list.next")}</Link> : null}
-                        </div>
-                    ) : null}
-                </div>
-            )}
+            <div className="flex flex-col gap-4">
+                <Link href="/apps/runners/activity" className="self-start text-sm underline underline-offset-2">
+                    {t("view.list.allRuns")}
+                </Link>
+                <AutoRefresh />
+                <Suspense fallback={null}>
+                    <SetupPath ownerId={user.id} />
+                </Suspense>
+                {repos.length === 0 ? (
+                    <div className="flex flex-col items-start gap-2">
+                        <p className="text-sm">{t("repos.none")}</p>
+                        <p className="max-w-lg text-xs text-muted-foreground">{t("repos.noneHint")}</p>
+                        <Button asChild size="sm">
+                            <Link href="/apps/runners/pools">{t("view.list.openPools")}</Link>
+                        </Button>
+                    </div>
+                ) : (
+                    <div className="flex flex-col gap-3">
+                        <form method="get" className="flex gap-2">
+                            <Input
+                                type="search"
+                                name="q"
+                                defaultValue={query}
+                                maxLength={140}
+                                className="w-64"
+                                aria-label={t("view.list.search")}
+                                placeholder={t("view.list.search")}
+                            />
+                        </form>
+                        {found.length === 0 ? (
+                            <p className="text-sm text-muted-foreground">{t("view.list.noMatch")}</p>
+                        ) : (
+                            <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
+                                {found.slice((page - 1) * PAGE, page * PAGE).map((repo) => (
+                                    <Row key={repo.key} repo={repo} />
+                                ))}
+                            </ul>
+                        )}
+                        {pages > 1 ? (
+                            <div className="flex items-center gap-2 text-xs">
+                                {page > 1 ? <Link href={turn(page - 1)}>{t("view.list.previous")}</Link> : null}
+                                <span className="text-muted-foreground">{t("view.list.page", { page, pages })}</span>
+                                {page < pages ? <Link href={turn(page + 1)}>{t("view.list.next")}</Link> : null}
+                            </div>
+                        ) : null}
+                    </div>
+                )}
+            </div>
         </>
     );
 }

@@ -179,7 +179,7 @@ function Chart({ days, period }: { days: DayFigures[]; period: number }) {
                         {t(`insight.series.${key}`)}
                     </span>
                 ))}
-                <span className="ml-auto text-muted-foreground tabular-nums">{t("insight.peak", { count: most })}</span>
+                <span className="ms-auto text-muted-foreground tabular-nums">{t("insight.peak", { count: most })}</span>
             </figcaption>
             <div className="flex h-32 items-end gap-0.5 border-b border-border" role="img" aria-label={t("insight.perDay")}>
                 {bars.map((bar) => (
@@ -219,13 +219,13 @@ function Table({ title, rows, jobs }: { title: string; rows: Figures[]; jobs: bo
     return (
         <section className="flex flex-col gap-1">
             <h2 className="text-sm font-medium">{title}</h2>
-            <div className="max-h-96 overflow-auto rounded-lg border border-border">
+            <div className="max-h-96 overflow-auto overscroll-contain rounded-lg border border-border">
                 <table className="w-full text-xs">
-                    <thead className="sticky top-0 bg-background text-left text-muted-foreground">
+                    <thead className="sticky top-0 bg-background text-start text-muted-foreground">
                         <tr>
                             <th className="px-3 py-2 font-medium">{t(jobs ? "insight.job" : "insight.workflow")}</th>
                             {COLUMNS.map((name) => (
-                                <th key={name} className="px-3 py-2 text-right font-medium">
+                                <th key={name} className="px-3 py-2 text-end font-medium">
                                     {t(`insight.columns.${name}`)}
                                 </th>
                             ))}
@@ -240,7 +240,7 @@ function Table({ title, rows, jobs }: { title: string; rows: Figures[]; jobs: bo
                                         {name}
                                     </td>
                                     {cells(row, jobs).map((value, index) => (
-                                        <td key={COLUMNS[index]} className="px-3 py-2 text-right tabular-nums">
+                                        <td key={COLUMNS[index]} className="px-3 py-2 text-end tabular-nums">
                                             {value}
                                         </td>
                                     ))}

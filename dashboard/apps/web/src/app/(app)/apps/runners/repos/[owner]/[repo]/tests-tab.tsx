@@ -24,7 +24,7 @@ export function TestsTab({ repo }: { repo: string }) {
     const format = useDisplayFormat();
     const [run, setRun] = useState("");
     const [picked, setPicked] = useState<Picked | null>(null);
-    const query = run ? { repo, run } : { repo };
+    const query: Record<string, string> = run ? { repo, run } : { repo };
     const read = useLive<TestsView>(
         `tests:${repo}:${run}`,
         (signal) => readPoll<Read<TestsView>>("/api/runners/tests", query, signal),
@@ -112,13 +112,13 @@ function Cases({
             {!rows.length ? (
                 <p className="text-xs text-muted-foreground">{empty}</p>
             ) : (
-                <ul className="flex max-h-96 flex-col divide-y divide-border overflow-auto rounded-lg border border-border">
+                <ul className="flex max-h-96 flex-col divide-y divide-border overflow-auto overscroll-contain rounded-lg border border-border">
                     {rows.map((row, index) => (
                         <li key={index} className="flex min-w-0 flex-col gap-1 px-3 py-2 text-xs">
                             <div className="flex min-w-0 items-center gap-3">
                                 <button
                                     type="button"
-                                    className="min-w-0 flex-1 truncate text-left text-sm underline-offset-2 hover:underline"
+                                    className="min-w-0 flex-1 truncate text-start text-sm underline-offset-2 hover:underline"
                                     title={`${row.suite} ${row.name}`}
                                     onClick={() => onPick(row)}
                                 >
@@ -130,7 +130,7 @@ function Cases({
                             </div>
                             <span className="truncate text-muted-foreground" title={row.suite}>{row.suite}</span>
                             {row.message ? (
-                                <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-words">
+                                <pre className="max-h-32 overflow-auto overscroll-contain whitespace-pre-wrap break-words">
                                     {row.message}
                                 </pre>
                             ) : null}
@@ -149,12 +149,12 @@ function FlakyList({ rows, onPick }: { rows: TestsView["flaky"]; onPick: (test: 
     return (
         <section className="flex flex-col gap-1">
             <h2 className="text-sm font-medium">{t("tests.flaky")}</h2>
-            <ul className="flex max-h-72 flex-col divide-y divide-border overflow-auto rounded-lg border border-border">
+            <ul className="flex max-h-72 flex-col divide-y divide-border overflow-auto overscroll-contain rounded-lg border border-border">
                 {rows.map((row) => (
                     <li key={JSON.stringify([row.suite, row.name])} className="flex items-center gap-3 px-3 py-2 text-xs">
                         <button
                             type="button"
-                            className="min-w-0 flex-1 truncate text-left underline-offset-2 hover:underline"
+                            className="min-w-0 flex-1 truncate text-start underline-offset-2 hover:underline"
                             title={`${row.suite} ${row.name}`}
                             onClick={() => onPick(row)}
                         >
@@ -192,7 +192,7 @@ function History({ repo, test }: { repo: string; test: Picked }) {
             {!read.data ? (
                 <Skeleton className="h-24 w-full" />
             ) : (
-                <ul className="flex max-h-72 flex-col divide-y divide-border overflow-auto rounded-lg border border-border">
+                <ul className="flex max-h-72 flex-col divide-y divide-border overflow-auto overscroll-contain rounded-lg border border-border">
                     {read.data.map((row, index) => (
                         <li key={index} className="flex items-center gap-3 px-3 py-2 text-xs">
                             <span className={row.outcome === "failed" ? "text-danger" : ""}>

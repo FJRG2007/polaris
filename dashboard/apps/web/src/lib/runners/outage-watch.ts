@@ -22,7 +22,7 @@ import {
 const WATCH_EVERY_MS = 60 * 1000;
 /** Old runs looked into per repository and pass: one stuck run is evidence. */
 const MAX_RUNS = 3;
-/** How long a cancelled run may take to finish before it is left alone. */
+/** How long a canceled run may take to finish before it is left alone. */
 const MOVE_WINDOW_MS = 60 * 60 * 1000;
 
 const runSchema = z.object({
@@ -97,7 +97,7 @@ async function claim(repoKey: string, run: Run, kind: string): Promise<boolean> 
     return made.count > 0;
 }
 
-/** Run again the runs cancelled for being stuck, once GitHub has closed them. */
+/** Run again the runs canceled for being stuck, once GitHub has closed them. */
 async function finishMoves(repo: CiRepo, now: number): Promise<void> {
     const rows = await prisma.runnerNotice.findMany({
         where: { repoKey: repo.key, kind: { in: ["moving", "moved"] }, createdAt: { gt: new Date(now - MOVE_WINDOW_MS) } },

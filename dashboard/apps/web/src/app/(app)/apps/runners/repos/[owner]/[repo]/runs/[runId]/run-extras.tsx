@@ -8,6 +8,7 @@ import { useState, useTransition } from "react";
 import { Download, Trash2 } from "lucide-react";
 import type { Read } from "@/lib/runners/actions-api";
 import type { Locked } from "@/app/(app)/apps/runners/reads";
+import { startDownload } from "@/lib/drive/downloads";
 import { useDisplayFormat } from "@/components/display-format";
 import { Badge, Button, ConfirmDeleteDialog } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -26,7 +27,7 @@ export function Annotations({ repo, jobId }: { repo: string; jobId: number }) {
     return (
         <div className="flex flex-col gap-1">
             <h3 className="text-xs font-medium">{t("view.run.annotations")}</h3>
-            <ul className="flex max-h-64 flex-col divide-y divide-border overflow-y-auto rounded-lg border border-border">
+            <ul className="flex max-h-64 flex-col divide-y divide-border overflow-y-auto overscroll-contain rounded-lg border border-border">
                 {live.data.map((entry, index) => (
                     <li key={index} className="flex min-w-0 items-start gap-2 px-3 py-1.5 text-xs">
                         <Badge variant={entry.level === "failure" ? "danger" : "neutral"}>
@@ -89,7 +90,7 @@ export function Artifacts({
             <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
                 {live.data.map((artifact) => (
                     <li key={artifact.id} className="flex flex-wrap items-center gap-2 px-3 py-1.5 text-xs">
-                        <span className="min-w-0 flex-1 truncate" title={artifact.name}>
+                        <span className="min-w-0 flex-1 basis-48 truncate" title={artifact.name}>
                             {artifact.name}
                         </span>
                         <span className="tabular-nums text-muted-foreground">{formatBytes(artifact.size)}</span>
@@ -105,6 +106,10 @@ export function Artifacts({
                                 <a
                                     href={`/api/runners/artifact?${new URLSearchParams({ repo, artifact: String(artifact.id) })}`}
                                     download
+                                    onClick={(event) => {
+                                        event.preventDefault();
+                                        startDownload(event.currentTarget.href, `${artifact.name}.zip`);
+                                    }}
                                     aria-label={t("view.log.download")}
                                     title={t("view.log.download")}
                                 >

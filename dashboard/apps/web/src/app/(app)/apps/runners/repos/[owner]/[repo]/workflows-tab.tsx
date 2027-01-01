@@ -38,7 +38,7 @@ export function WorkflowsTab({ repo }: { repo: string }) {
 
     return (
         <div className="grid gap-3 lg:grid-cols-[16rem_minmax(0,1fr)]">
-            <ul className="flex max-h-[28rem] flex-col gap-1 overflow-y-auto">
+            <ul className="flex max-h-[28rem] flex-col gap-1 overflow-y-auto overscroll-contain">
                 {workflows.data.map((workflow) => (
                     <li key={workflow.id} className="flex items-center gap-1">
                         <button

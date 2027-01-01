@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { github } from "@/lib/runners/ci-repos";
 import { sameOriginRead } from "@/lib/same-origin";
+import { downloadTicketHeaders } from "@/lib/download-ticket";
 import { requirePermission } from "@/lib/session";
 import { findServedRepo } from "@/lib/runners/served-repos";
 
@@ -28,6 +29,7 @@ export async function GET(request: Request): Promise<Response> {
         const file = await fetch(location, { cache: "no-store", signal: request.signal });
         if (!file.ok || !file.body) return new Response(null, { status: 502 });
         const headers = new Headers({
+            ...downloadTicketHeaders(request),
             "content-type": "application/zip",
             "content-disposition": `attachment; filename="artifact-${parsed.data.artifact}.zip"`,
             "x-content-type-options": "nosniff",

@@ -9,6 +9,7 @@ import { useMemo, useState } from "react";
 import { Button, CopyButton, Input, cn } from "@polaris/ui";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useFollowBottom } from "@/lib/use-follow-bottom";
+import { startDownload } from "@/lib/drive/downloads";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { parseLog, visibleRows, type LogRow } from "@/lib/runners/log-view";
 import { ArrowDown, ChevronDown, ChevronRight, CircleAlert, Download, TriangleAlert } from "lucide-react";
@@ -89,7 +90,14 @@ export function LogLines({
                     <CopyButton value={text} label={t("view.log.title")} />
                     {downloadHref ? (
                         <Button asChild size="sm" variant="ghost">
-                            <a href={downloadHref} download>
+                            <a
+                                href={downloadHref}
+                                download
+                                onClick={(event) => {
+                                    event.preventDefault();
+                                    startDownload(downloadHref, fileName);
+                                }}
+                            >
                                 <Download className="size-4" /> {t("view.log.download")}
                             </a>
                         </Button>
@@ -108,7 +116,7 @@ export function LogLines({
                     tabIndex={0}
                     role="region"
                     aria-label={t("view.log.title")}
-                    className="h-[32rem] max-h-[70vh] overflow-auto rounded-lg border border-border bg-muted/30 px-3 font-mono text-xs"
+                    className="h-[32rem] max-h-[70vh] overflow-auto overscroll-contain rounded-lg border border-border bg-muted/30 px-3 font-mono text-xs"
                 >
                     <div
                         className="w-max min-w-full"

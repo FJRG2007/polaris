@@ -1,6 +1,7 @@
 // A finished job's log as a file. Plain text, never shown by the browser itself.
 import { backgroundUser } from "@/lib/session";
 import { sameOriginRead } from "@/lib/same-origin";
+import { downloadTicketHeaders } from "@/lib/download-ticket";
 import { jobQuery, readLog } from "@/app/(app)/apps/runners/reads";
 
 export const runtime = "nodejs";
@@ -17,6 +18,7 @@ export async function GET(request: Request): Promise<Response> {
     if (!log.data) return new Response(null, { status: log.problem === "limited" ? 429 : 404 });
     return new Response(log.data.text, {
         headers: {
+            ...downloadTicketHeaders(request),
             "content-type": "text/plain; charset=utf-8",
             "content-disposition": `attachment; filename="job-${query.data.job}.log"`,
             "x-content-type-options": "nosniff",

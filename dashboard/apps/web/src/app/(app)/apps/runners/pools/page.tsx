@@ -47,16 +47,18 @@ export default async function RunnersPage() {
     return (
         <>
             <PageHeader title={t("page.title")} description={t("page.description")} />
-            <AutoRefresh />
-            <RunnersView
-                pools={pools}
-                local={local}
-                accessNotice={
-                    <Suspense fallback={null}>
-                        <GithubAccess />
-                    </Suspense>
-                }
-            />
+            <div className="flex flex-col gap-4">
+                <AutoRefresh />
+                <RunnersView
+                    pools={pools}
+                    local={local}
+                    accessNotice={
+                        <Suspense fallback={null}>
+                            <GithubAccess />
+                        </Suspense>
+                    }
+                />
+            </div>
         </>
     );
 }

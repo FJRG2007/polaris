@@ -1,5 +1,5 @@
 /**
- * A run stranded on runners that are down is cancelled and run again once on
+ * A run stranded on runners that are down is canceled and run again once on
  * GitHub, never when part of it already ran, and the level outlives a restart.
  */
 

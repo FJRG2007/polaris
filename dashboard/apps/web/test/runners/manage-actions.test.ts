@@ -108,7 +108,7 @@ describe("approving a fork's run", () => {
     it("refuses when a machine would accept the fork's jobs", async () => {
         safety.machinesRefuseForks.mockResolvedValue(false);
         const answer = await actions.approveForkRunAction({ repo: "a/b", run: 5 });
-        expect(answer.error).toContain("outside code on your machines");
+        expect(answer.error).toContain("outside code on it");
         expect(writes()).toHaveLength(0);
     });
 });

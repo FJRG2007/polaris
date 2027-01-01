@@ -176,7 +176,7 @@ export function RunView({ repo, runId }: { repo: string; runId: number }) {
                     )}
                     <ul
                         className={cn(
-                            "max-h-80 overflow-y-auto rounded-lg border border-border py-1",
+                            "max-h-80 overflow-y-auto overscroll-contain rounded-lg border border-border py-1",
                             !list && "sm:hidden"
                         )}
                     >

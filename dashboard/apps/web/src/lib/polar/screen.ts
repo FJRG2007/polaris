@@ -94,6 +94,9 @@ export const SCREEN_RECORDS: readonly ScreenRecord[] = [
     { route: "/game-servers/[[...path]]", kind: null },
     { route: "/mail-server/[id]", kind: "mail server domain", id: "id" },
     { route: "/apps/marketplace/[appId]", kind: "marketplace app", id: "appId" },
+    { route: "/apps/runners/repos/[owner]/[repo]/runs/[runId]", kind: "workflow run", id: "runId" },
+    { route: "/apps/runners/repos/[owner]/[repo]", kind: "repository", id: "repo" },
+    { route: "/apps/runners/repos/[owner]", kind: "repository owner", id: "owner" },
     { route: "/apps/servers/ups/[upsId]", kind: "ups", id: "upsId" },
     { route: "/apps/servers/[serverId]", kind: "server", id: "serverId" },
     // A device's one-time registration id, never a record to pass along.

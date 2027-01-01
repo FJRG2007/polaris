@@ -1192,6 +1192,8 @@
     "outbound.allow": "Volvió a permitir una conexión saliente",
     "deploy.rules.change": "Cambió qué pueden hacer los servicios",
     "runner.ci.adopt": "Abrió un pull request para pasar workflows a Polaris",
+    "runner.ci.update": "Actualizó los workflows de un repositorio",
+    "runner.run.*": "Gestionó una ejecución ({what})",
     "runner.ci.mode": "Cambió dónde se ejecuta la CI de un repositorio",
     "runner.artifact.delete": "Eliminó un artefacto de una ejecución",
     "runner.run.rerunDebug": "Repitió una ejecución con depuración",
