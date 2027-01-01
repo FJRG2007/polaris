@@ -644,6 +644,8 @@ async function opensList(method, params) {
     const press = mouse && params.type === "mousePressed" && params.button === "left";
     const key = method === "Input.dispatchKeyEvent" && params.type !== "keyUp" &&
         (params.key === "Enter" || params.key === " " || params.key === "F4" || (params.key === "ArrowDown" && (params.modifiers & 1)));
+    // Scrolling moves the field from under its list.
+    if (mouse && params.type === "mouseWheel" && state.select) publishState({ select: null });
     if (!press && !key) return false;
     // A page that refuses scripts keeps the input as it was.
     const found = await evaluate(press ? selectThere(params.x, params.y) : selectThere(null, null)).catch(() => null);
