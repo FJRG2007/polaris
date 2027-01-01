@@ -357,6 +357,58 @@ export const PROVIDER_LOGO_FILES: Readonly<Record<string, ProviderLogoFile>> = {
     routerplex: { src: "/logos/providers/routerplex.svg", ink: "image" },
     // sailresearch.com/favicon.ico (fetched 2027-01-01).
     sail: { src: "/logos/providers/sail.webp", ink: "image" },
+    // hicap.ai/favicon-dark.svg (fetched 2027-01-01).
+    hicap: { src: "/logos/providers/hicap.svg", ink: "chip" },
+    // www.asksage.ai/wp-content/uploads/2021/06/Ask-Sage-Owl-Icon-300x300.png (fetched 2027-01-01).
+    asksage: { src: "/logos/providers/asksage.webp", ink: "image" },
+    // img.alicdn.com/imgextra/i2/O1CN01F3ylft1COZGWn6kop_!!6000000000071-2-tps-48-48.png (fetched 2027-01-01).
+    qwencloud: { src: "/logos/providers/qwencloud.webp", ink: "image" },
+    // www.ai21.com/wp-content/uploads/2026/01/favicon.png (fetched 2027-01-01).
+    ai21: { src: "/logos/providers/ai21.webp", ink: "image" },
+    // s1.alayanew.com/dist/catalog-web/prod/favicon.ico (fetched 2027-01-01).
+    alayanew: { src: "/logos/providers/alayanew.webp", ink: "image" },
+    // apertis.ai/favicon.ico (fetched 2027-01-01).
+    apertis: { src: "/logos/providers/apertis.webp", ink: "image" },
+    // avian.io/static/images/favicons/apple-touch-icon.png (fetched 2027-01-01).
+    avian: { src: "/logos/providers/avian.webp", ink: "image" },
+    // clfaigateway.dev/icon.svg (fetched 2027-01-01).
+    clfaigateway: { src: "/logos/providers/clfaigateway.svg", ink: "image" },
+    // www.darkbloom.ai/favicon.svg (fetched 2027-01-01).
+    darkbloom: { src: "/logos/providers/darkbloom.svg", ink: "image" },
+    // cdn.prod.website-files.com/6979c6c70c21b50639123793/699d5e193679f912ae1777e1_Frame%202147256585.png (fetched 2027-01-01).
+    featherless: { src: "/logos/providers/featherless.webp", ink: "image" },
+    // gondola-ai.com/icon.svg (fetched 2027-01-01).
+    gondola: { src: "/logos/providers/gondola.svg", ink: "image" },
+    // www.hyperbolic.ai/apple-touch-icon-2026.png (fetched 2027-01-01).
+    hyperbolic: { src: "/logos/providers/hyperbolic.webp", ink: "image" },
+    // cdn.prod.website-files.com/67e5629123940d242ef39291/67ead77918add02bca63b717_Webclip.png (fetched 2027-01-01).
+    kindo: { src: "/logos/providers/kindo.webp", ink: "image" },
+    // levanto.ai/favicon/apple-touch-icon.png (fetched 2027-01-01).
+    levanto: { src: "/logos/providers/levanto.webp", ink: "image" },
+    // cdn.prod.website-files.com/69e759200831878be71184d8/6a7acbc1616a2b6fef2aa7ab_66851aef2492ff79aa3bd859_favicon-32.png (fetched 2027-01-01).
+    nscale: { src: "/logos/providers/nscale.webp", ink: "image" },
+    // one.ocoolai.com/site-homes/ocool/brand/ocool-favicon.svg (fetched 2027-01-01).
+    ocoolai: { src: "/logos/providers/ocoolai.svg", ink: "image" },
+    // docs.perplexity.ai/mintlify-assets/_mintlify/favicons/perplexity/rSPP83rcZL_iw-xo/_generated/favicon/apple-touch-icon.png (fetched 2027-01-01).
+    "perplexity-orchestrator": { src: "/logos/providers/perplexity-orchestrator.webp", ink: "image" },
+    // router.pleum.ai/icon.svg (fetched 2027-01-01).
+    pleumrouter: { src: "/logos/providers/pleumrouter.svg", ink: "image" },
+    // relace.ai/favicon-dark.svg (fetched 2027-01-01).
+    relace: { src: "/logos/providers/relace.svg", ink: "chip" },
+    // images.squarespace-cdn.com/content/v1/68ca54c11a2b3a78f62a3caa/1914b154-841b-4c41-a737-aff105d8de77/favicon.ico (fetched 2027-01-01).
+    resetdata: { src: "/logos/providers/resetdata.webp", ink: "image" },
+    // router.com/apple-icon.png (fetched 2027-01-01).
+    "ramp-router": { src: "/logos/providers/ramp-router.webp", ink: "image" },
+    // sophnet.com/app_icon_v2.png (fetched 2027-01-01).
+    sophnet: { src: "/logos/providers/sophnet.webp", ink: "image" },
+    // telnyx.com/favicon.ico (fetched 2027-01-01).
+    telnyx: { src: "/logos/providers/telnyx.webp", ink: "image" },
+    // tensormesh.ai/wp-content/uploads/2026/10/cropped-tensormesh-favicon-180x180.png (fetched 2027-01-01).
+    tensormesh: { src: "/logos/providers/tensormesh.webp", ink: "image" },
+    // www.getunbound.ai/apple-icon-pwu6ef.png (fetched 2027-01-01).
+    unbound: { src: "/logos/providers/unbound.webp", ink: "image" },
+    // www.xfyun.cn/static/favicon.ico (fetched 2027-01-01).
+    "xfyun-coding-plan": { src: "/logos/providers/xfyun-coding-plan.webp", ink: "image" },
     // sst.dev/favicon.svg, in its own orange.
     sst: { src: "/logos/providers/sst.svg", ink: "image" }
 };

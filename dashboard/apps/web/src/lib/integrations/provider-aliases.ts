@@ -20,6 +20,7 @@ export const PROVIDER_ALIASES: Record<string, string[]> = {
     // The tail, for the words people reach for that are not the company's name:
     // the model family, or what the thing is rather than who runs it.
     zai: ["glm", "zhipu"],
+    zhipu: ["bigmodel"],
     alibaba: ["qwen", "dashscope", "bailian"],
     llama: ["meta"],
     "stepfun-ai": ["step"],
@@ -39,5 +40,20 @@ export const PROVIDER_ALIASES: Record<string, string[]> = {
     "opencode-go": ["go"],
     upstage: ["solar"],
     inception: ["mercury"],
-    "nano-gpt": ["nanogpt"]
+    "nano-gpt": ["nanogpt"],
+    // The same service under the names other tools file it by.
+    "abliteration-ai": ["abliteration"],
+    liquid: ["architect", "inference exchange"],
+    nova: ["amazon nova"],
+    tensorx: ["tensorix"],
+    moark: ["gitee"],
+    "tencent-tokenhub": ["tencent"],
+    "huawei-maas": ["huawei cloud", "modelarts"],
+    friendli: ["friendliai"],
+    "alibaba-token-plan-cn": ["qwen token plan"],
+    qwencloud: ["qwen ai platform"],
+    "kimi-code-plan-global": ["kimi coding"],
+    tetrate: ["tars", "agent router"],
+    "google-vertex": ["claude on vertex"],
+    "amazon-bedrock": ["bedrock import"]
 };
