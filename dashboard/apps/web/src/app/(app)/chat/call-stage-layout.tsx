@@ -112,7 +112,7 @@ export const StageThumb = forwardRef<HTMLButtonElement, StageThumbProps>(functio
             ) : (
                 <Monitor aria-hidden className="size-6 text-muted-foreground" />
             )}
-            <span className="absolute bottom-1 left-1 max-w-[calc(100%-0.5rem)] truncate rounded bg-background/80 px-1.5 py-0.5 text-[0.6875rem]">
+            <span className="absolute bottom-1 start-1 max-w-[calc(100%-0.5rem)] truncate rounded bg-background/80 px-1.5 py-0.5 text-[0.6875rem]">
                 {name}
             </span>
         </button>

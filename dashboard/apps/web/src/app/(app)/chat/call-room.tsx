@@ -619,8 +619,7 @@ export function CallRoom({
         others,
         staged,
         enlarged,
-        activity: gameShown,
-        main
+        activity: gameShown
     } = stagingOf(stages, live, gameOn, picked);
     /** A game joined takes the big place, whatever was chosen before. */
     const playedId = gameOn ? (activity.session?.game ?? null) : null;
