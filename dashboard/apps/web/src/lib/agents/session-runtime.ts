@@ -39,6 +39,7 @@ import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { execCommand } from "@polaris/ssh";
 import * as commands from "./session-commands";
+import { cliQuirkEnv, ROOT_ASKS_NOTE } from "./session-quirks";
 import * as accountHomes from "./account-homes";
 import * as accountFolders from "./account-folders";
 import * as acpPipe from "./acp/pipe-commands";
@@ -537,7 +538,7 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
         agentInstall: agent.install,
         agentLauncher: agent.launcher,
         ...sizingBoot(agent.cli.id, sizing),
-        screenEnv: core.agentScreenEnv(agent.cli.id),
+        screenEnv: { ...cliQuirkEnv(agent.cli.id), ...core.agentScreenEnv(agent.cli.id) },
         agentResume: core.agentResumeStyle(agent.cli.id),
         agentHeadless: headless,
         agentFork: await forkTranscriptFor(session, agent.cli.id),
@@ -1138,6 +1139,10 @@ function bootEnv(boot: Bootstrap): Record<string, string> {
         // No tool the agent runs reports home. First, so an environment that
         // wants one of them on says so; the session image sets the same.
         ...TELEMETRY_OFF,
+        // The images set no locale, and tmux draws every non-ASCII character as
+        // an underscore without one. Not on somebody's server: see
+        // SESSION_BOOT_FOR_HOST, which keeps theirs.
+        ...(boot.home ? { LANG: "C.UTF-8" } : {}),
         // The environment's variables and secrets first, so every name of
         // Polaris's below wins (the schema keeps them from using those anyway).
         ...environmentEnv(boot.environment),
@@ -1362,6 +1367,7 @@ async function bringUp(session: SessionView, token: string): Promise<void> {
     if (session.place === "host") {
         await startOnHost(session, boot);
         await markSessionStarted(session.id, "", boot.workdir);
+        await noteRootServer(session);
     } else {
         await startPlaced(session, boot);
         await markSessionStarted(
@@ -1485,6 +1491,22 @@ async function startLocally(session: SessionView, boot: Bootstrap): Promise<void
  * readable there. The values are shell-quoted because they are still going into a
  * shell, just a private one.
  */
+/** Whether Claude Code meets root there, and so has no bypass mode. */
+async function runsClaudeAsRoot(cliId: string, hostId: string | null): Promise<boolean> {
+    if (cliId !== "claude" || !hostId) return false;
+    return (await getHostConnectionUnscoped(hostId)).username === "root";
+}
+
+/** Says on the session, once it is up, that it will ask where it would not have. */
+async function noteRootServer(session: SessionView): Promise<void> {
+    try {
+        if (await runsClaudeAsRoot(session.cli, session.hostId))
+            await addSessionMessage(session.id, "system", ROOT_ASKS_NOTE);
+    } catch (error) {
+        console.error(`[agent-session] ${session.id} root note:`, error);
+    }
+}
+
 async function startOnHost(session: SessionView, boot: Bootstrap): Promise<void> {
     if (!session.hostId) throw new Error("That session names no server to run on.");
     // Unscoped on purpose: which server a session may run on was settled when
@@ -2193,6 +2215,10 @@ export async function changeSessionMode(
     if (placement && acpProviders.usesAcp(placement))
         return acpCall(() => acpDrivers.acpDriver(sessionId, placement.cli).setMode(to));
     if (!args || !placement) throw new Error("That session no longer exists.");
+    const rooted =
+        placement.place === "host" &&
+        (await runsClaudeAsRoot(placement.cli, placement.hostId));
+    if (rooted && to === "full") throw new SessionRefusal(ROOT_ASKS_NOTE);
     await steer(
         sessionId,
         // The native agent switches with its own `/config mode=`, not with
@@ -2202,7 +2228,7 @@ export async function changeSessionMode(
             : commands.permissionModeCommand(
                   stateDirFor(placement),
                   args[1]!,
-                  commands.modePresses(from, to)
+                  commands.modePresses(from, to, !rooted)
               ),
         "The agent's terminal did not take the mode"
     );

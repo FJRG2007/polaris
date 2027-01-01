@@ -951,7 +951,7 @@ export const AGENT_CLIS: readonly AgentCli[] = [
         label: "Aider",
         vendor: "Aider",
         binaries: ["aider"],
-        install: "python -m pip install aider-install && aider-install",
+        install: "uv tool install --python 3.12 --with pip aider-chat@latest",
         home: ".aider",
         observe: "output",
         docs: "https://aider.chat/docs",
@@ -1086,7 +1086,7 @@ export const AGENT_CLIS: readonly AgentCli[] = [
         // Python rather than npm, which is why it is spelled out: the machine has
         // to have uv, and a machine that does not gets the "could not be
         // installed" refusal rather than a session that starts without it.
-        install: "uv tool install openhands",
+        install: "uv tool install --python 3.12 openhands",
         home: ".openhands",
         observe: "hooks",
         docs: "https://docs.all-hands.dev",
@@ -1314,7 +1314,7 @@ export const AGENT_CLIS: readonly AgentCli[] = [
         label: "Mistral Vibe",
         vendor: "Mistral AI",
         binaries: ["vibe"],
-        install: "uv tool install mistral-vibe",
+        install: "uv tool install --python 3.12 mistral-vibe",
         home: ".vibe",
         observe: "hooks",
         docs: "https://github.com/mistralai/mistral-vibe",

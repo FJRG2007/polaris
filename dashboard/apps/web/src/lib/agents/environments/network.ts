@@ -76,6 +76,13 @@ export const AGENT_HOSTS: Readonly<Record<string, readonly string[]>> = {
 /** The registry every Node tool and Polaris's own installs (Enigma, the agent) use. */
 const NPM_HOSTS = ["registry.npmjs.org"] as const;
 const PYTHON_HOSTS = ["pypi.org", "files.pythonhosted.org"] as const;
+const UV_HOSTS = [
+    "astral.sh",
+    "releases.astral.sh",
+    "github.com",
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com"
+] as const;
 
 /**
  * The package registries, toolchains and cloud SDK hosts "allow package
@@ -155,6 +162,8 @@ export function installHosts(install: string | null): string[] {
     }
     if (/\bnpm\b|\bnpx\b/.test(install)) NPM_HOSTS.forEach((host) => hosts.add(host));
     if (/\bpip\b|\buv\b|\bpipx\b/.test(install)) PYTHON_HOSTS.forEach((host) => hosts.add(host));
+    // uv itself, and the Python it downloads for a tool.
+    if (install.startsWith("uv tool install ")) UV_HOSTS.forEach((host) => hosts.add(host));
     return [...hosts];
 }
 
