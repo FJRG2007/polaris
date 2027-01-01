@@ -703,6 +703,10 @@
                     "nothing": "No hay ejecuciones fallidas que repetir en este commit.",
                     "failed": "Ese cambio no se ha aplicado."
                 }
+            },
+            "unlink": {
+                "open": "Desvincular",
+                "what": "La pull request #{number} sigue igual en GitHub. Esta sesión deja de seguirla."
             }
         },
         "reviewer": {

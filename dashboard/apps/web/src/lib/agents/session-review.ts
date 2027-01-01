@@ -693,6 +693,19 @@ export function claimDeps(userId: string): ClaimDeps {
     };
 }
 
+/** Takes the pull request off the session. It stays open on GitHub; the session
+ *  stops following it and its next delivery does not link it back. */
+export async function unlinkSessionPullRequest(sessionId: string, number: number): Promise<void> {
+    await prisma.$transaction([
+        prisma.agentSession.updateMany({
+            where: { id: sessionId, prNumber: number },
+            data: { prNumber: null, prUrl: null, prUnlinked: number }
+        }),
+        prisma.sessionPullFacts.deleteMany({ where: { sessionId, number } })
+    ]);
+    timelines.forgetTimeline(sessionId);
+}
+
 export type TimelineAnswer =
     | { kind: "timeline"; timeline: timelines.PullTimeline }
     | { kind: "none" }

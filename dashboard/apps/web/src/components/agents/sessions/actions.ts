@@ -2157,6 +2157,18 @@ export async function replySessionPullAction(input: unknown): Promise<{ error?: 
     return { error: `${t(`session.pr.replyErrors.${result.reason}`)}${said}` };
 }
 
+/** Unlinks the session's pull request, which stays as it is on GitHub. */
+export async function unlinkSessionPullAction(input: unknown): Promise<{ error?: string }> {
+    const t = await getTranslations("agents");
+    const parsed = sessionIdSchema.safeParse(input);
+    if (!parsed.success) return { error: t("session.pr.errors.invalid") };
+    const session = await controlledSession(parsed.data);
+    if (!session) return { error: t("sessions.errors.gone") };
+    if (!session.pullRequest) return {};
+    await review.unlinkSessionPullRequest(session.id, session.pullRequest.number);
+    return {};
+}
+
 const claimInputSchema = z
     .object({
         sessionId: sessionIdSchema,

@@ -703,6 +703,10 @@
                     "nothing": "There are no failed runs to repeat on this commit.",
                     "failed": "That change did not go through."
                 }
+            },
+            "unlink": {
+                "open": "Unlink",
+                "what": "Pull request #{number} stays as it is on GitHub. This session stops following it."
             }
         },
         "reviewer": {

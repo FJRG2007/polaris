@@ -49,6 +49,7 @@ import {
     MinusCircle,
     RefreshCw,
     Reply,
+    Unlink2,
     XCircle
 } from "lucide-react";
 import { SessionMergeDialog } from "./session-merge-dialog";
@@ -61,6 +62,7 @@ import {
     claimSessionPullAction,
     replySessionPullAction,
     sessionPullTabAction,
+    unlinkSessionPullAction,
     type SessionPullTabView
 } from "./actions";
 
@@ -110,7 +112,10 @@ export function SessionPullTab({
     const t = useTranslations("agents");
     const router = useRouter();
     const [claimed, setClaimed] = useState<number | null>(null);
-    const number = claimed ?? session.pullRequest?.number ?? null;
+    const [unlinked, setUnlinked] = useState<number | null>(null);
+    const linked = claimed ?? session.pullRequest?.number ?? null;
+    // Hidden at once; the session's own record catches up with the refresh.
+    const number = linked === unlinked ? null : linked;
     const [view, setView] = useState<SessionPullTabView | null>(() =>
         number === null ? null : cachedView(session.id)
     );
@@ -159,6 +164,24 @@ export function SessionPullTab({
         }, REFRESH_MS);
         return () => clearInterval(timer);
     }, [active, load, number, open]);
+
+    const unlink = async (which: number) => {
+        const sure = await confirm({
+            title: t("session.pr.unlink.open"),
+            description: t("session.pr.unlink.what", { number: which }),
+            confirmLabel: t("session.pr.unlink.open")
+        });
+        if (!sure) return;
+        const result = await runAction(() => unlinkSessionPullAction(session.id), setError);
+        if (!result) return;
+        if (result.error) return setError(result.error);
+        setUnlinked(which);
+        setClaimed(null);
+        setView(null);
+        setNote(null);
+        rememberView(session.id, null);
+        router.refresh();
+    };
 
     /** Posts a reply, shown at once. Null when it went through, else the
      *  sentence to show; the composer then gets its text back. */
@@ -218,6 +241,7 @@ export function SessionPullTab({
                     <ClaimForm
                         sessionId={session.id}
                         onClaimed={(claimedNumber) => {
+                            setUnlinked(null);
                             setClaimed(claimedNumber);
                             setNote(t("session.pr.claim.done", { number: claimedNumber }));
                             router.refresh();
@@ -347,6 +371,15 @@ export function SessionPullTab({
                         <Link2 className="size-4 shrink-0" />
                         {t("session.pr.claim.open")}
                     </Button>
+                    <Button
+                        size="sm"
+                        className={TOUCH_TARGET}
+                        variant="ghost"
+                        onClick={() => void unlink(timeline.number)}
+                    >
+                        <Unlink2 className="size-4 shrink-0" />
+                        {t("session.pr.unlink.open")}
+                    </Button>
                 </div>
                 {blockReason && view.mergeBlock !== "notOpen" ? (
                     <p className="text-xs text-muted-foreground">{blockReason}</p>
@@ -434,6 +467,7 @@ export function SessionPullTab({
                             sessionId={session.id}
                             onClaimed={(claimedNumber) => {
                                 setClaiming(false);
+                                setUnlinked(null);
                                 setClaimed(claimedNumber);
                                 setView(null);
                                 rememberView(session.id, null);
