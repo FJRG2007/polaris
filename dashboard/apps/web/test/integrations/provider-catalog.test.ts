@@ -223,13 +223,19 @@ describe("an operator's own provider", () => {
         expect(await catalog.removeCustomProvider("acme-ai")).toBe(true);
     });
 
-    it("refuses a slug or a variable somebody already has, and private hosts", async () => {
+    it("refuses a slug or a variable somebody already has, and an address that may not be one", async () => {
         expect(await catalog.addCustomProvider({ ...input, name: "Mistral" }, "x")).toEqual({ ok: false, reason: "taken" });
         expect(await catalog.addCustomProvider({ ...input, envVar: "OPENAI_API_KEY" }, "x")).toEqual({ ok: false, reason: "envTaken" });
-        for (const baseUrl of ["http://llm.acme.example", "https://localhost/v1", "https://10.0.0.2/v1", "https://box.local/v1"]) {
+        for (const baseUrl of ["http://llm.acme.example", "https://169.254.169.254/v1", "http://metadata.google.internal/v1", "https://u:p@10.0.0.2/v1"]) {
             expect(await catalog.addCustomProvider({ ...input, baseUrl }, "x")).toEqual({ ok: false, reason: "invalid" });
         }
         expect(await catalog.addCustomProvider({ ...input, envVar: "POLARIS_SECRET" }, "x")).toEqual({ ok: false, reason: "invalid" });
+    });
+
+    it("may be a model server on the local network", async () => {
+        const result = await catalog.addCustomProvider({ ...input, baseUrl: "http://10.0.0.2:8000/v1" }, "x");
+        expect(result).toEqual({ ok: true, slug: "acme-ai" });
+        expect(await catalog.removeCustomProvider("acme-ai")).toBe(true);
     });
 
     it("is never removed when it came from code", async () => {

@@ -8,6 +8,7 @@
 
 import { useArcadeT } from "../i18n";
 import { KitStyles } from "./styles";
+import { useGameKeys } from "./game-keys";
 import { useEffect, useState } from "react";
 import { Expand, Shrink } from "lucide-react";
 import { SoundControls } from "./sound-controls";
@@ -70,6 +71,7 @@ export function GameStage({
     children: React.ReactNode;
 }) {
     useGameAudio(mood);
+    useGameKeys();
     return (
         <div
             onClickCapture={pressSound}

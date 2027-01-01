@@ -37,11 +37,11 @@ afterEach(() => {
 
 describe("setting up house rules", () => {
     it("prefills the saved ones and goes back to standard", async () => {
-        server({ hitAgain: true });
+        server({ hitAgain: false });
         render(<Setup />);
-        await waitFor(() => expect(toggle().getAttribute("aria-checked")).toBe("true"));
+        await waitFor(() => expect(toggle().getAttribute("aria-checked")).toBe("false"));
         fireEvent.click(button("party.house.reset"));
-        expect(toggle().getAttribute("aria-checked")).toBe("false");
+        expect(toggle().getAttribute("aria-checked")).toBe("true");
     });
 
     it("saves them and keeps them for the next time", async () => {
@@ -52,14 +52,14 @@ describe("setting up house rules", () => {
         const put = fetch.mock.calls.find(([, init]) => init?.method === "PUT")!;
         expect(JSON.parse(String(put[1]!.body))).toMatchObject({
             kind: "sea",
-            rules: { hitAgain: true }
+            rules: { hitAgain: false }
         });
         expect(button("party.house.saved").disabled).toBe(true);
         cleanup();
         // Offline: the browser's copy prefills
         vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
         render(<Setup />);
-        expect(toggle().getAttribute("aria-checked")).toBe("true");
+        expect(toggle().getAttribute("aria-checked")).toBe("false");
     });
 
     it("says so and undoes a save the server refuses", async () => {

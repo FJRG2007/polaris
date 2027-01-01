@@ -319,6 +319,7 @@ const bridge: PolarisDesktop = {
     installUpdate: () => ipcRenderer.invoke(CHANNELS.installUpdate),
     relaunched: async () => readRelaunch(await ipcRenderer.invoke(CHANNELS.relaunched)),
     holdCall: async (note) => (await ipcRenderer.invoke(CHANNELS.holdCall, note)) === true,
+    holdGameKeys: async (playing) => (await ipcRenderer.invoke(CHANNELS.holdGameKeys, playing)) === true,
     checkForUpdates: async () => readUpdateCheck(await ipcRenderer.invoke(CHANNELS.checkUpdates)),
     reportBusy: async (busy) => {
         await ipcRenderer.invoke(CHANNELS.reportBusy, busy);

@@ -5,7 +5,9 @@
  * never loaded whole.
  */
 
+import { countryOf } from "@/lib/ip-location";
 import { parseHttpLogs } from "@polaris/deploy";
+import { pageRequests, type RequestFilter, type RequestPage } from "@/lib/firewall/request-log";
 import { EDGE_LOG_WINDOW_BYTES, readEdgeLogTail } from "@/lib/edge-access-log";
 import {
     summarizeWafAddress,
@@ -42,6 +44,19 @@ export async function wafTraffic(hours = 24, now = Date.now()): Promise<WafTraff
         parseHttpLogs(await readEdgeLogTail(EDGE_LOG_WINDOW_BYTES)),
         from,
         now
+    );
+}
+
+/** The requests themselves, newest first, a page at a time. */
+export async function edgeRequests(
+    query: Omit<RequestFilter, "from"> & { hours: number; cursor: string | null },
+    now = Date.now()
+): Promise<RequestPage> {
+    return pageRequests(
+        parseHttpLogs(await readEdgeLogTail(EDGE_LOG_WINDOW_BYTES)),
+        { ...query, from: now - query.hours * 3600 * 1000 },
+        query.cursor,
+        countryOf
     );
 }
 

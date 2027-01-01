@@ -105,7 +105,7 @@ export function AlertSettingsCard({ scope, siteId }: { scope: AnalyticsScope; si
             <CardHeader>
                 <CardTitle className="text-sm">{t("alerts.title")}</CardTitle>
             </CardHeader>
-            <CardBody className="flex flex-col gap-3 pt-0">
+            <CardBody className="flex flex-col gap-3">
                 <p className="text-sm text-muted-foreground">{t("alerts.intro")}</p>
                 {!draft ? (
                     failure ? (

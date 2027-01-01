@@ -45,7 +45,8 @@ const vaultStill = defineScene({
     },
     prepare: (ctx) => {
         const name = OPEN_ITEM_NAME(ctx);
-        const row = [...document.querySelectorAll<HTMLButtonElement>("ul button")].find((button) =>
+        // The list's rows: the wide screen's list, or the phone's own.
+        const row = [...document.querySelectorAll<HTMLButtonElement>("button")].find((button) =>
             button.textContent?.includes(name)
         );
         if (!row) throw new Error("no vault item to open");

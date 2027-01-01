@@ -177,6 +177,8 @@ export interface AppDeployPlan {
      * there, waiting costs nothing.
      */
     readonly awaitPath?: { readonly path: string; readonly host?: string };
+    /** How long it may take to be ready, where the service says; 3 minutes otherwise. */
+    readonly awaitMs?: number;
     /** A shell command run once before the release starts (see `pre-deploy.ts`). */
     readonly preDeploy?: string;
     /**
@@ -200,6 +202,11 @@ export interface AppDeployPlan {
     /** The most CPU (cores) and memory (MB) the container may use. Absent is no
      *  limit. */
     readonly limits?: ResourceLimits;
+    /** Keep the container's own filesystem read-only: it writes to its volumes and
+     *  to these folders, kept in memory and emptied on every start. */
+    readonly readOnly?: { readonly tmpfs: readonly string[] };
+    /** Refuse a new release whose image runs as root. */
+    readonly refuseRoot?: boolean;
     /** What happens when the container exits. Absent restarts it unless it was
      *  stopped on purpose. */
     readonly restart?: RestartPolicy;

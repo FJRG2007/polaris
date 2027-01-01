@@ -217,6 +217,19 @@
         "dialog": {
             "cancel": "Cancel",
             "failed": "That did not work. Try again."
+        },
+        "check": {
+            "action": "Check it works",
+            "pending": "Checking...",
+            "failed": "This could not be checked. Try again.",
+            "works": "{issuer} accepts this.",
+            "worksHere": "Still valid.",
+            "limited": "{issuer} accepts this, with limited permissions.",
+            "refused": "{issuer} no longer accepts this. Replace it.",
+            "expired": "This has expired. Replace it.",
+            "unanswered": "{issuer} did not answer. Try again later.",
+            "unknown": "Polaris does not know how to check this value.",
+            "until": "Expires on {date}."
         }
     },
     "cron": {
@@ -234,6 +247,7 @@
             "timedOut": "Timed out",
             "skipped": "Skipped"
         },
+        "fromFile": "From polaris.yaml",
         "neverRun": "Never run",
         "unreadable": "Could not read the scheduled jobs",
         "title": "Scheduled jobs",

@@ -8,6 +8,7 @@
 import { prisma } from "@polaris/db";
 import { hostPortForApp } from "./host-port";
 import { deployStrategy, volumesNotYetMade, type DeployStrategy } from "./releases";
+import { newestVersionOf } from "./image-tags";
 import { imageRefOf, splitImageRef } from "./update-scan";
 import { storedExternalNetworks, type ExternalNetwork } from "./external-networks";
 
@@ -28,6 +29,10 @@ export interface DeployBehaviourView {
     /** Whether it deploys again when its image's tag gets a new version. Null for one
      *  that has no such tag: built from code, or pinned to one version. */
     readonly updateImage: boolean | null;
+    /** The versions it follows, or null for just the tag it runs. */
+    readonly imageVersions: string | null;
+    /** The tag it runs now, when it runs from an image. */
+    readonly imageTag: string | null;
 }
 
 export async function deployBehaviour(
@@ -46,6 +51,7 @@ export async function deployBehaviour(
             overlapVolumes: true,
             blockVulnerableDeploys: true,
             updateImage: true,
+            tagPattern: true,
             externalNetworks: true,
             currentDeploymentId: true,
             volumes: { select: { name: true, kind: true, createdAt: true } },
@@ -67,6 +73,7 @@ export async function deployBehaviour(
     // not made yet, and the screen says so rather than promising no gap.
     const notYetMade = strategy.mode === "overlap" ? await volumesNotYetMade(app) : [];
     const imageRef = imageRefOf(app);
+    const image = imageRef ? splitImageRef(imageRef) : null;
     return {
         strategy:
             notYetMade.length > 0
@@ -78,8 +85,43 @@ export async function deployBehaviour(
         externalNetworks: storedExternalNetworks(app.externalNetworks),
         defaultAlias: app.slug,
         blockVulnerableDeploys: app.blockVulnerableDeploys,
-        updateImage: imageRef && splitImageRef(imageRef) ? app.updateImage : null
+        updateImage: image ? app.updateImage : null,
+        imageVersions: image ? app.tagPattern : null,
+        imageTag: image?.tag ?? null
     };
+}
+
+/**
+ * Follow these versions of the image, or null for only the tag it runs. Answers
+ * the newest one there is now, null when none matches, and `readable: false` when
+ * its registry could not be asked: the choice is kept either way.
+ */
+export async function setImageVersions(
+    applicationId: string,
+    ownerId: string,
+    patterns: string | null
+): Promise<{ changed: boolean; newest: string | null; readable: boolean }> {
+    const app = await prisma.application.findFirst({
+        where: { id: applicationId, environment: { project: { ownerId } }, sourceType: "image" },
+        select: { sourceType: true, sourceConfig: true, tagPattern: true }
+    });
+    const ref = app ? imageRefOf(app) : null;
+    const image = ref ? splitImageRef(ref) : null;
+    if (!app || !image) throw new Error("Application not found");
+    const changed = app.tagPattern !== patterns;
+    if (changed) {
+        await prisma.application.update({
+            where: { id: applicationId },
+            data: { tagPattern: patterns }
+        });
+    }
+    if (patterns === null) return { changed, newest: null, readable: true };
+    try {
+        const newest = await newestVersionOf({ id: applicationId, ownerId }, image.image, patterns);
+        return { changed, newest, readable: true };
+    } catch {
+        return { changed, newest: null, readable: false };
+    }
 }
 
 /** Deploy again by itself when the image gets a new version, or not. False when nothing

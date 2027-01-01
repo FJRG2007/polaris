@@ -23,6 +23,7 @@ import { chooseShare, endShare, listShareSources, SOURCE_ID } from "./screen-sha
 import { canDrawOnShare, drawOnShare, stopDrawing } from "./annotate-overlay";
 import { markSchema, strokeSchema } from "@/shared/annotate";
 import { setCallHotkeys } from "./call-hotkeys";
+import { holdGameKeys } from "./menu";
 import {
     followTextSize as followWidgetTextSize,
     followVoiceWidgetLook,
@@ -862,6 +863,27 @@ export function registerIpc(host: IpcHost): void {
             // is says so again as it comes back into it.
             sender.on("did-start-navigation", (details: { isMainFrame?: boolean; isSameDocument?: boolean; }) => {
                 if (details?.isMainFrame && !details.isSameDocument) host.holdCall(sender.id, "", null);
+            });
+        }
+        return true;
+    });
+
+    // The page is playing a game, or no longer is: the menu's shortcuts are let
+    // go meanwhile. Forgotten with the page and when it navigates away.
+    const gaming = new Set<number>();
+    ipcMain.handle(CHANNELS.holdGameKeys, (event, ...args: unknown[]): boolean => {
+        const on = z.tuple([z.boolean()]).safeParse(args);
+        if (!fromPolaris(event) || !on.success) return false;
+        const sender = event.sender;
+        holdGameKeys(sender.id, on.data[0]);
+        if (!gaming.has(sender.id)) {
+            gaming.add(sender.id);
+            sender.once("destroyed", () => {
+                gaming.delete(sender.id);
+                holdGameKeys(sender.id, false);
+            });
+            sender.on("did-start-navigation", (details: { isMainFrame?: boolean; isSameDocument?: boolean }) => {
+                if (details?.isMainFrame && !details.isSameDocument) holdGameKeys(sender.id, false);
             });
         }
         return true;

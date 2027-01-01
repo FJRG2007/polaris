@@ -184,6 +184,29 @@
         "title": "Delete deploy",
         "question": "Delete <strong>this deploy</strong>?"
     },
+    "impact": {
+        "title": "Since this release",
+        "span": "{minutes, plural, one {# minute} other {# minutes}} on each side",
+        "early": "Compared with the release before once this one has been live for 5 minutes.",
+        "fine": "Nothing got worse.",
+        "measure": "Measure",
+        "before": "Before",
+        "after": "Now",
+        "row": {
+            "requests": "Requests a minute",
+            "errors": "Server errors",
+            "slowest": "Slowest 5% from",
+            "cpu": "CPU",
+            "memory": "Memory"
+        },
+        "concern": {
+            "errors": "More requests fail.",
+            "slower": "Pages answer slower.",
+            "memory": "It uses more memory.",
+            "cpu": "It uses more CPU."
+        },
+        "newErrors": "{count, plural, one {# new error in Telemetry} other {# new errors in Telemetry}}"
+    },
     "details": {
         "status": "Status",
         "commit": "Commit",
@@ -371,11 +394,11 @@
         "ciGapLink": "Open on GitHub"
     },
     "exposureHint": {
-        "zoneBase": "A hostname straight on {host}, with a Let's Encrypt certificate. This one is not covered by a wildcard, so it needs its own DNS record - Polaris writes it when the domain sits in your connected Cloudflare account, and otherwise tells you the record to add. For a name on a different domain, pick Custom domain.",
+        "zoneBase": "A hostname straight on {host}, with a Let's Encrypt certificate. This one is not covered by a wildcard, so it needs its own DNS record - Polaris writes it when the domain is in a connected DNS account, and otherwise tells you the record to add. For a name on a different domain, pick Custom domain.",
         "zone": "A hostname on your own domain, covered by the zone's wildcard record - no DNS to add, with a Let's Encrypt certificate. Choose the subdomain, or take a random one for an unguessable URL. Each build also gets this name with its commit added. For a name on a domain that is not listed, pick Custom domain.",
         "subdomain": "Always reachable: a free sslip.io subdomain that resolves on any device (a public Let's Encrypt name on a reachable box). Behind NAT, Polaris also starts a free Cloudflare quick link so it works from outside. Connect a Cloudflare account or a custom domain for a stable public URL.",
         "local": "A friendly {example} address, LOCAL only - it resolves on your LAN via mDNS (works on macOS/iOS and most modern devices; Windows may not resolve it, use the free subdomain there). Trusted HTTPS once you install the CA root (Admin - Domains).",
-        "custom": "Any hostname on any domain - {hostname} on your own, or a different domain entirely. Polaris writes the DNS record itself when the domain sits in your connected Cloudflare account; otherwise point it at this server. The certificate is issued automatically either way.",
+        "custom": "Any hostname on any domain - {hostname} on your own, or a different domain entirely. Polaris writes the DNS record itself when the domain is in a connected DNS account; otherwise point it at this server. The certificate is issued automatically either way.",
         "duckdnsMissing": "Configure DuckDNS under Integrations first, then pick a subdomain here.",
         "duckdns": "Just the subdomain - the base is your DuckDNS domain. It resolves via DuckDNS with a Let's Encrypt certificate automatically.",
         "proxy": "For a domain fronted by an external proxy that terminates TLS.",
@@ -506,7 +529,13 @@
         "balancingShort": "How the edge spreads visitors over the copies.",
         "autoscaleShort": "Adds and removes copies to follow CPU or traffic.",
         "sleepShort": "Stops it when nobody visits and wakes it on the next visit.",
-        "asleepNow": "Asleep"
+        "asleepNow": "Asleep",
+        "patience": "Time limits",
+        "patienceShort": "How long to wait for this service.",
+        "startSeconds": "Seconds to start",
+        "startSecondsHint": "How long a new version may take to be ready. Past it, the deploy fails and the current version keeps serving. Applies from the next deploy.",
+        "answerSeconds": "Seconds to answer",
+        "answerSecondsHint": "How long a visitor waits for an answer to begin. Past it they see that the service did not answer. Downloads and live connections already under way are not cut."
     },
     "cdn": {
         "emptiedPath": "Emptied {path}.",
@@ -589,6 +618,8 @@
         }
     },
     "failure": {
+        "askPolar": "Ask Polar",
+        "polarQuestion": "This deployment failed. Find out why and tell me how to fix it.",
         "failedTitle": "Why it failed",
         "stoppedTitle": "Why it stopped",
         "restarted": "The build was cut off because Polaris restarted, for example during an update. Nothing in the service caused it: redeploy to build it again.",
@@ -621,10 +652,17 @@
             "build": "Build",
             "keep": "Keep",
             "start": "Start",
-            "live": "Live"
+            "live": "Live",
+            "check": "Check"
         },
         "progress": "Deploy progress",
-        "aria": "{step}: {state}"
+        "aria": "{step}: {state}",
+        "show": "Show the {step} log",
+        "showing": "Only the {step} log",
+        "whole": "Whole log",
+        "live": "It is live",
+        "liveIn": "Live in {time}",
+        "open": "Open app"
     },
     "behaviour": {
         "title": "Deploys",
@@ -662,10 +700,19 @@
         },
         "image": "Update by itself",
         "imageShort": "Deploy again when a new version of its image comes out.",
-        "imageHint": "Looked for every half hour under the tag it runs, such as latest or 17. If the new version does not start, the one that is running stays and the next version is tried.",
+        "imageHint": "Looked for every half hour, under the tag it runs or the versions you name. If the new version does not start, the one that is running stays and the next version is tried.",
         "networksShort": "Docker networks on the server it joins on its next deploy.",
         "nameMissing": "Every network needs a name.",
-        "noNetworks": "Only its project's own network."
+        "noNetworks": "Only its project's own network.",
+        "imageVersions": "Versions to follow",
+        "imageVersionsPlaceholder": "Only {tag}",
+        "imageVersionsHint": "17.* moves it to every 17 that comes out, and * !*-* to any plain version. Empty stays on its own tag.",
+        "imageVersionsInvalid": "Enter the versions to follow, such as 17.*",
+        "imageVersionsSave": "Save",
+        "imageVersionsFailed": "The versions could not be saved. Try again.",
+        "imageVersionsNewest": "Saved. The newest one now is {version}.",
+        "imageVersionsNone": "Saved, but this image has no such version yet.",
+        "imageVersionsUnread": "Saved, but its registry did not list the versions. Check the login the service pulls with."
     },
     "publicNet": {
         "title": "Public Networking",
@@ -701,7 +748,7 @@
         "recordOr": "Or point it straight at the server.",
         "propagationHint": "A new record can take from minutes to a few hours to be seen everywhere. This check runs again each time the panel opens.",
         "apexHint": "This is the top of its domain, where DNS allows no CNAME. An A record works with every provider; an ALIAS or a flattened CNAME also works where your provider offers one.",
-        "wildcardHint": "A wildcard covers every name under it. Its certificate is issued over DNS through a connected Cloudflare account (the _acme-challenge record is written for you); on any other DNS provider, upload a certificate for it with the shield button.",
+        "wildcardHint": "A wildcard covers every name under it. Its certificate is issued over DNS through a connected DNS account (the _acme-challenge record is written for you); without one, upload a certificate for it with the shield button.",
         "cloudflareHint": "Keep Cloudflare's SSL/TLS mode on Full or Full (strict). Flexible sends plain HTTP here, which this server redirects to HTTPS, and the visitor loops forever.",
         "certSupplied": "Serving the certificate you uploaded.",
         "certPending": "Certificate not issued yet. Let's Encrypt issues it once DNS points here.",
@@ -721,7 +768,20 @@
         "tcpApply": "The change takes effect when the service is next started.",
         "tcpApplyNow": "Redeploy now",
         "privateLink": "Private networking between services",
-        "certUnknown": "The certificate could not be read from here. It shows once the address answers this server."
+        "certUnknown": "The certificate could not be read from here. It shows once the address answers this server.",
+        "reachCheck": "Check from outside",
+        "reachChecking": "Checking...",
+        "reachCheckOn": "Check {hostname} from outside",
+        "reachFailed": "Could not check. Try again.",
+        "reach": {
+            "reached": "Anybody on the internet can open it. It answered in {ms, number} ms.",
+            "failing": "The internet reaches {address}, but it answered with error {status}. Look at this service's logs.",
+            "closed": "Nothing answers at {address} from the internet. Open ports 80 and 443 to this server on your router, or use a tunnel instead.",
+            "unresolved": "This name does not exist in DNS yet, so nobody can find it.",
+            "private": "It points to {address}, which only works inside your network.",
+            "noServer": "Checking from outside needs a second server that is somewhere else. Add one in Servers.",
+            "unclear": "Your other server could not make the check. Try again in a moment."
+        }
     },
     "login": {
         "title": "Require Polaris login",
@@ -845,9 +905,9 @@
             "noAddress": "The server {target} runs on has no public address. Give it one in its server settings, then try again.",
             "noWayIn": "Visitors cannot reach this machine directly right now. An administrator can choose a relay in Backup access to give it an address.",
             "addressUnknown": "Polaris could not find this machine's public address. Try again in a moment.",
-            "recordWrite": "Cloudflare refused the record change. Check that the DNS connection can still edit this zone, then switch again.",
+            "recordWrite": "The DNS provider refused the record change. Check that the DNS connection can still edit this zone, then switch again.",
             "routeMove": "The route could not be moved to {target}. Switch again; if it repeats, redeploy {target}.",
-            "rollbackWrite": "Cloudflare refused to put the record back, so the move is still open. Check that the DNS connection can still edit this zone, then roll back again.",
+            "rollbackWrite": "The DNS provider refused to put the record back, so the move is still open. Check that the DNS connection can still edit this zone, then roll back again.",
             "rollbackRoute": "The route could not be moved back, so the move is still open. Roll back again in a minute.",
             "timeout": "After 48 hours the public resolvers still do not all see the new address. Roll back, or check the record at your DNS provider."
         },
@@ -1040,6 +1100,27 @@
             "not-started": "Its server went down and it did not start on the standby. Polaris keeps trying."
         }
     },
+    "repoFile": {
+        "title": "Settings in the repository",
+        "short": "Add {path} and each deploy takes its commands and jobs from there.",
+        "read": "The last deploy read it. It decides:",
+        "readAt": "Read at commit {sha}. It decides:",
+        "show": "See the file",
+        "create": "Create the file",
+        "dialog": "Your settings of now. What the file leaves out stays as it is here.",
+        "copy": "The file",
+        "addOnGithub": "Add on GitHub",
+        "setting": {
+            "install": "Install",
+            "command": "Build",
+            "start": "Start",
+            "output": "Output folder",
+            "dockerfile": "Dockerfile",
+            "before": "Before the deploy",
+            "health": "Health check",
+            "jobs": "Scheduled jobs"
+        }
+    },
     "releaseSteps": {
         "title": "Around a deploy",
         "short": "What runs before the new version, and how the old one leaves.",
@@ -1048,6 +1129,17 @@
         "drain": "Seconds the old version stays",
         "drainHint": "It gets no new visitors, and finishes the ones it has.",
         "drainInvalid": "Between {min} and {max} seconds."
+    },
+    "hardening": {
+        "title": "Closed container",
+        "short": "Leaves less to work with for whoever breaks into the service.",
+        "readOnly": "Read-only files",
+        "readOnlyHint": "It writes only to its volumes and to temporary folders.",
+        "writable": "Other temporary folders",
+        "writableHint": "Besides /tmp and /run. Emptied every time it starts.",
+        "invalid": "Up to {max} full paths, such as /var/cache",
+        "refuseRoot": "Refuse images that run as root",
+        "refuseRootHint": "Such a release fails before it starts, and the current one keeps serving."
     },
     "restart": {
         "title": "Restart policy",
@@ -1097,5 +1189,35 @@
             "count": "Up to {count} arguments.",
             "duplicate": "Each argument name once."
         }
+    },
+    "httpRoutes": {
+        "view": "How to show the traffic",
+        "viewRequests": "Requests",
+        "viewRoutes": "By address",
+        "search": "Filter by address",
+        "sort": "Order",
+        "sorts": {
+            "requests": "Most requested",
+            "p95": "Slowest",
+            "failed": "Most errors"
+        },
+        "range": "Period",
+        "ranges": {
+            "1h": "1 h",
+            "6h": "6 h",
+            "1d": "1 day",
+            "7d": "7 days"
+        },
+        "route": "Address",
+        "requests": "Requests",
+        "callers": "Visitors",
+        "failed": "Failed",
+        "refused": "Refused",
+        "p50Hint": "Half of the requests take this or less",
+        "p95Hint": "95 of every 100 requests take this or less",
+        "p99Hint": "99 of every 100 requests take this or less",
+        "noMatch": "No address matches the filter.",
+        "empty": "No requests in this period.",
+        "note": "Identifiers in an address are counted together as :id. Very busy sites keep fewer days."
     }
 }

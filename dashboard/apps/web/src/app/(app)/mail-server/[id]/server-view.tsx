@@ -6,6 +6,7 @@
  */
 
 import Link from "next/link";
+import { AppsTab } from "./apps-tab";
 import { DnsTab } from "./dns-tab";
 import { RulesTab } from "./rules-tab";
 import { ArrowLeft } from "lucide-react";
@@ -26,6 +27,7 @@ const TABS = [
     { id: "mailboxes" },
     { id: "forwards" },
     { id: "sending" },
+    { id: "apps" },
     { id: "rules" },
     { id: "reports" },
     { id: "backups" }
@@ -104,6 +106,7 @@ export function ServerView({
                     {tab === "mailboxes" ? <MailboxesTab serverId={serverId} /> : null}
                     {tab === "forwards" ? <ForwardsTab serverId={serverId} /> : null}
                     {tab === "sending" ? <SendingTab serverId={serverId} /> : null}
+                    {tab === "apps" ? <AppsTab serverId={serverId} /> : null}
                     {tab === "rules" ? <RulesTab serverId={serverId} /> : null}
                     {tab === "reports" ? <ReportsTab serverId={serverId} /> : null}
                     {tab === "backups" ? <BackupsTab serverId={serverId} /> : null}

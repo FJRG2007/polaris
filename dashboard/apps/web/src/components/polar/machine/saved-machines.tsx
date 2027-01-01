@@ -121,7 +121,7 @@ function SavedList({ sessionId }: { sessionId: string }) {
             ) : list.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{t("machine.saved.empty")}</p>
             ) : (
-                <ul className="flex max-h-[45vh] min-w-0 flex-col divide-y divide-border overflow-y-auto">
+                <ul className="flex max-h-[45vh] min-w-0 flex-col divide-y divide-border overflow-y-auto overscroll-contain">
                     {list.map((entry) => (
                         <li key={entry.id} className="flex min-w-0 flex-wrap items-center gap-2 py-2">
                             <div className="min-w-0 flex-[1_1_10rem]">

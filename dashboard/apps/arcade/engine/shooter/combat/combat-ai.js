@@ -75,6 +75,21 @@ function think(member, senses, dt) {
   return member;
 }
 
+/**
+ * Who to fight: the nearest enemy that can be seen, or null. `candidates` are { x, z, team, alive }; the current target is
+ * kept unless another is clearly nearer, so nobody swivels between two.
+ */
+function pickTarget(member, candidates, canSee, current = null, sight = AI.sight) {
+  const ranked = [];
+  for (const c of candidates) {
+    if (!c.alive || c.team === member.team) continue;
+    const distance = Math.hypot(c.x - member.x, c.z - member.z);
+    if (distance < sight) ranked.push({ c, score: distance * (c === current ? 0.7 : 1) });
+  }
+  ranked.sort((a, b) => a.score - b.score);
+  return ranked.find(({ c }) => canSee(member, c))?.c ?? null;
+}
+
 /** Applies damage; true when it was the last of the member's health. */
 function damageMember(member, amount) {
   if (!member.alive) return false;
@@ -111,11 +126,11 @@ function coolWanted(wanted, dt, engaged) {
   if (wanted.sinceSeen > HEAT.coolDelay) wanted.heat = Math.max(0, wanted.heat - HEAT.coolRate * dt);
 }
 
-/** How many crew may be about at a wanted level: a few on patrol at zero, more with each star. */
+/** How many crew may be about at a wanted level: a couple on patrol at zero, one more with each star. */
 function crewBudget(level) {
-  return 3 + level * 2;
+  return Math.min(7, 2 + level);
 }
 
 export {
-  AI, HEAT, STATES, coolWanted, createCrewMember, createWanted, crewBudget, damageMember, raiseWanted, stars, think
+  AI, HEAT, STATES, coolWanted, createCrewMember, createWanted, crewBudget, damageMember, pickTarget, raiseWanted, stars, think
 };

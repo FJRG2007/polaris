@@ -23,16 +23,22 @@ import {
     FRAME_ANCESTORS_MAX,
     FRAME_RULES_MAX,
     instanceDefaultWafPresets,
+    mergeWafProtections,
+    NO_WAF_PROTECTIONS,
+    parseWafProtections,
     polarisDefaultWafPresets,
     WAF_SCOPE_ORDER,
     wafCustomRuleSchema,
     wafFrameRuleSchema,
     wafRuleInputSchema,
     wafPrincipalGrantSchema,
+    wafProtectionsSaySomething,
+    wafProtectionsSchema,
     type ResolvedWaf,
     type WafCustomRule,
     type WafFrameRule,
     type WafPrincipalGrant,
+    type WafProtections,
     type WafRuleInput,
     type WafScopeType
 } from "@polaris/core";
@@ -127,7 +133,9 @@ function parseFrameRules(json: string): WafFrameRule[] {
 }
 
 interface RuleRow {
+    readonly protections: string;
     readonly scopeType: string;
+    readonly scopeId: string;
     readonly ipAllowlist: string;
     readonly ipDenylist: string;
     readonly requireLogin: boolean;
@@ -146,7 +154,9 @@ interface RuleRow {
 
 /** The columns every resolver reads, named once so the three queries cannot drift. */
 const RULE_SELECT = {
+    protections: true,
     scopeType: true,
+    scopeId: true,
     ipAllowlist: true,
     ipDenylist: true,
     requireLogin: true,
@@ -162,6 +172,11 @@ const RULE_SELECT = {
     presets: true,
     rules: true
 } as const;
+
+/** What the edge calls a scope whose certificates or addresses it is told about. */
+export function edgeScope(scopeType: WafScopeType, scopeId: string): string {
+    return `${scopeType}:${scopeType === "global" ? "" : scopeId}`;
+}
 
 /** Merge scope rows into the effective decision (order-independent). */
 function mergeRules(rows: readonly RuleRow[]): ResolvedWaf {
@@ -187,6 +202,16 @@ function mergeRules(rows: readonly RuleRow[]): ResolvedWaf {
     const frameAncestors = new Set<string>();
     // Conditional framing: concatenated like the custom rules, broadest scope first.
     const frameRules: WafFrameRule[] = [];
+    const each = ordered.map((row) => parseWafProtections(row.protections));
+    const protections = mergeWafProtections(each);
+    // Only the broadest scope that asks for a certificate says whose are good.
+    const asking = ordered.filter((_, index) => each[index]?.clientCert);
+    const clientCertScopes = asking
+        .filter((row) => rank(row.scopeType) === rank(asking[0]!.scopeType))
+        .map((row) => edgeScope(row.scopeType as WafScopeType, row.scopeId));
+    const endpointScopes = ordered
+        .filter((_, index) => (each[index]?.endpoints.length ?? 0) > 0)
+        .map((row) => edgeScope(row.scopeType as WafScopeType, row.scopeId));
     for (const row of ordered) {
         const allow = parseList(row.ipAllowlist);
         if (allow.length > 0) allowLists.push(allow);
@@ -219,6 +244,9 @@ function mergeRules(rows: readonly RuleRow[]): ResolvedWaf {
         rules.push(...parseCustomRules(row.rules));
     }
     return {
+        protections,
+        ...(clientCertScopes.length > 0 ? { clientCertScopes } : {}),
+        ...(endpointScopes.length > 0 ? { endpointScopes } : {}),
         allowLists,
         deny: [...deny],
         requireLogin,
@@ -244,6 +272,7 @@ function mergeRules(rows: readonly RuleRow[]): ResolvedWaf {
  * that state is "on".
  */
 const EMPTY_WAF: ResolvedWaf = {
+    protections: NO_WAF_PROTECTIONS,
     allowLists: [],
     deny: [],
     requireLogin: false,
@@ -262,7 +291,9 @@ const EMPTY_WAF: ResolvedWaf = {
 
 /** The global row a never-configured instance behaves as if it had. */
 const DEFAULT_GLOBAL_ROW: RuleRow = {
+    protections: "{}",
     scopeType: "global",
+    scopeId: "",
     ipAllowlist: "[]",
     ipDenylist: "[]",
     requireLogin: false,
@@ -388,7 +419,7 @@ export interface WafSummary {
  * scope, so reading them all is bounded by what exists.
  */
 export async function wafSummary(): Promise<WafSummary> {
-    const rows = await prisma.wafRule.findMany({ select: { ...RULE_SELECT, scopeId: true } });
+    const rows = await prisma.wafRule.findMany({ select: RULE_SELECT });
     const instance = rows.find((row) => row.scopeType === "global" && row.scopeId === "");
     const polaris = rows.find((row) => row.scopeType === "polaris" && row.scopeId === "");
     return {
@@ -452,7 +483,7 @@ export async function resolveWafBatch(
                 { scopeType: "application", scopeId: { in: ids } }
             ]
         },
-        select: { ...RULE_SELECT, scopeId: true }
+        select: RULE_SELECT
     });
     const globalRows = rows.filter((row) => row.scopeType === "global");
     const byScope = new Map<string, RuleRow[]>();
@@ -501,7 +532,7 @@ export async function resolveSiteWafBatch(
                 { scopeType: "site", scopeId: { in: ids } }
             ]
         },
-        select: { ...RULE_SELECT, scopeId: true }
+        select: RULE_SELECT
     });
     const globalRows = rows.filter((row) => row.scopeType === "global");
     for (const id of ids) {
@@ -513,6 +544,8 @@ export async function resolveSiteWafBatch(
 
 /** The stored WAF rule for one scope, as the editor consumes it. */
 export interface WafRuleView {
+    /** This scope's own protections - not what it inherits. */
+    readonly protections: WafProtections;
     readonly ipAllowlist: string[];
     readonly ipDenylist: string[];
     readonly requireLogin: boolean;
@@ -597,6 +630,7 @@ export async function getWafRule(
     const row = await prisma.wafRule.findUnique({
         where: { scopeType_scopeId: { scopeType, scopeId } },
         select: {
+            protections: true,
             ipAllowlist: true,
             ipDenylist: true,
             requireLogin: true,
@@ -619,6 +653,7 @@ export async function getWafRule(
         // first save would look like it changed nothing. The same applies to the two
         // injection checks and email obfuscation, on before anyone has been here.
         return {
+            protections: NO_WAF_PROTECTIONS,
             ipAllowlist: [],
             ipDenylist: [],
             requireLogin: false,
@@ -636,6 +671,7 @@ export async function getWafRule(
         };
     }
     return {
+        protections: parseWafProtections(row.protections),
         ipAllowlist: parseList(row.ipAllowlist),
         ipDenylist: parseList(row.ipDenylist),
         requireLogin: row.requireLogin,
@@ -667,6 +703,8 @@ export async function getWafRule(
  * broader scope switched it off and this one cannot switch it back on).
  */
 export interface WafInheritedView {
+    /** What the scopes above already protect with. */
+    readonly protections: WafProtections;
     readonly presets: string[];
     readonly browserIntegrity: boolean;
     readonly requireLogin: boolean;
@@ -681,6 +719,7 @@ export interface WafInheritedView {
 /** Nothing above it: the two instance-wide scopes, and any scope whose parents are
  *  all unwritten. */
 const NOTHING_INHERITED: WafInheritedView = {
+    protections: NO_WAF_PROTECTIONS,
     presets: [],
     browserIntegrity: false,
     requireLogin: false,
@@ -691,20 +730,13 @@ const NOTHING_INHERITED: WafInheritedView = {
     frameAncestors: []
 };
 
-/**
- * The scopes strictly above this one, resolved into a single view.
- *
- * `polaris` and `global` inherit nothing - one is the dashboard's own ingress and takes
- * no part in a service's merge, the other is the top of that merge. Everything else
- * gets the global row (real or defaulted) plus whichever of its parents exist.
- */
-export async function getWafInherited(
-    ownerId: string,
+/** The scopes strictly above one, in no order: the merge sorts them. Empty for the two
+ *  instance-wide ones. */
+async function scopesAbove(
     scopeType: WafScopeType,
     scopeId: string
-): Promise<WafInheritedView> {
-    await assertScopeOwner(ownerId, scopeType, scopeId);
-    if (scopeType === "polaris" || scopeType === "global") return NOTHING_INHERITED;
+): Promise<{ scopeType: WafScopeType; scopeId: string }[]> {
+    if (scopeType === "polaris" || scopeType === "global") return [];
 
     // Which parents to look for. An application is the only scope with more than one,
     // and the machine it runs on is reached through its target rather than its project -
@@ -740,13 +772,31 @@ export async function getWafInherited(
         });
         if (environment) filters.push({ scopeType: "project", scopeId: environment.projectId });
     }
+    return [{ scopeType: "global", scopeId: "" }, ...filters];
+}
+
+/**
+ * The scopes strictly above this one, resolved into a single view.
+ *
+ * `polaris` and `global` inherit nothing - one is the dashboard's own ingress and takes
+ * no part in a service's merge, the other is the top of that merge. Everything else
+ * gets the global row (real or defaulted) plus whichever of its parents exist.
+ */
+export async function getWafInherited(
+    ownerId: string,
+    scopeType: WafScopeType,
+    scopeId: string
+): Promise<WafInheritedView> {
+    await assertScopeOwner(ownerId, scopeType, scopeId);
+    if (scopeType === "polaris" || scopeType === "global") return NOTHING_INHERITED;
 
     const rows = await prisma.wafRule.findMany({
-        where: { OR: [{ scopeType: "global", scopeId: "" }, ...filters] },
+        where: { OR: await scopesAbove(scopeType, scopeId) },
         select: RULE_SELECT
     });
     const merged = mergeRules(withInstanceDefaults(rows));
     return {
+        protections: merged.protections,
         presets: [...merged.presets],
         browserIntegrity: merged.browserIntegrity,
         requireLogin: merged.requireLogin,
@@ -756,6 +806,27 @@ export async function getWafInherited(
         frameProtection: merged.frameProtection,
         frameAncestors: [...merged.frameAncestors]
     };
+}
+
+/**
+ * Everything that covers one scope, its own rule and what is above it, as one. `own` is
+ * how many of the rules at the end are the scope's.
+ */
+export async function resolveWafScope(
+    ownerId: string,
+    scopeType: WafScopeType,
+    scopeId: string
+): Promise<{ waf: ResolvedWaf; own: number }> {
+    await assertScopeOwner(ownerId, scopeType, scopeId);
+    const rows = await prisma.wafRule.findMany({
+        where: { OR: [...(await scopesAbove(scopeType, scopeId)), { scopeType, scopeId }] },
+        select: RULE_SELECT
+    });
+    const mine = rows.filter((row) => row.scopeType === scopeType);
+    const own = mine.length > 0 ? mergeRules(mine).rules.length : 0;
+    // The dashboard's own address takes no part in a service's merge.
+    if (scopeType === "polaris") return { waf: mergeRules(mine.length > 0 ? mine : [DEFAULT_POLARIS_ROW]), own };
+    return { waf: mergeRules(withInstanceDefaults(rows)), own };
 }
 
 /** Where a service under a scope gets its login from, when it is not this scope. */
@@ -975,6 +1046,40 @@ export async function armPolarisPresets(): Promise<boolean> {
     return changed;
 }
 
+/** Packs that arrived after instances had already saved their own list, each brought to
+ *  them once under a setting of its own. */
+const LATER_PACKS: readonly { readonly pack: string; readonly key: string }[] = [
+    { pack: "known-exploits", key: "waf.pack.known-exploits" }
+];
+
+/**
+ * Switch a pack that is on by default on for the scopes that were saved before it
+ * existed: the dashboard and every service. Once each, so switching it off sticks.
+ *
+ * Returns whether anything changed, like the arming above.
+ */
+export async function armLaterPacks(): Promise<boolean> {
+    let changed = false;
+    for (const { pack, key } of LATER_PACKS) {
+        if (await getSetting(key)) continue;
+        const rows = await prisma.wafRule.findMany({
+            where: { scopeType: { in: ["polaris", "global"] }, scopeId: "" },
+            select: { id: true, presets: true }
+        });
+        for (const row of rows) {
+            const presets = parseList(row.presets);
+            if (presets.includes(pack)) continue;
+            await prisma.wafRule.update({
+                where: { id: row.id },
+                data: { presets: JSON.stringify([...presets, pack]) }
+            });
+            changed = true;
+        }
+        await setSetting(key, new Date().toISOString());
+    }
+    return changed;
+}
+
 /**
  * Save the WAF rule for one scope. An all-empty rule is stored as absence (the row
  * is deleted) so an unconfigured scope leaves no noise and resolveWaf stays cheap.
@@ -993,11 +1098,24 @@ export async function setWafRule(
         restorePoints.restoreKeys.firewall(scopeType, scopeId),
         { actorId: ownerId }
     );
+    // The rule list saves without the protections, which another page holds, so what it
+    // did not send is what the scope already has.
+    const protections =
+        parsed.protections ??
+        parseWafProtections(
+            (
+                await prisma.wafRule.findUnique({
+                    where: { scopeType_scopeId: { scopeType, scopeId } },
+                    select: { protections: true }
+                })
+            )?.protections
+        );
     // "Empty" is the state a never-configured scope is in, not merely a falsy one: the
     // injection checks and email obfuscation are ON when nothing has been saved, so a
     // scope that switches any of them OFF is carrying a decision and its row has to
     // survive.
     const empty =
+        !wafProtectionsSaySomething(protections) &&
         parsed.ipAllowlist.length === 0 &&
         parsed.ipDenylist.length === 0 &&
         parsed.rules.length === 0 &&
@@ -1020,6 +1138,8 @@ export async function setWafRule(
         return;
     }
     const data = {
+        // Only when sent: a save of the rules must not write back a copy read a moment ago.
+        ...(parsed.protections ? { protections: JSON.stringify(parsed.protections) } : {}),
         ipAllowlist: JSON.stringify(parsed.ipAllowlist),
         ipDenylist: JSON.stringify(parsed.ipDenylist),
         requireLogin: parsed.requireLogin,
@@ -1039,6 +1159,34 @@ export async function setWafRule(
         where: { scopeType_scopeId: { scopeType, scopeId } },
         create: { scopeType, scopeId, ...data },
         update: data
+    });
+}
+
+/**
+ * Save one scope's protections and nothing else of its rule. A scope nobody has written
+ * gets a row that holds what it was already enforcing.
+ */
+export async function setWafProtections(
+    ownerId: string,
+    scopeType: WafScopeType,
+    scopeId: string,
+    input: WafProtections
+): Promise<void> {
+    const protections = wafProtectionsSchema.parse(input);
+    const rule = await getWafRule(ownerId, scopeType, scopeId);
+    const count = await prisma.wafRule.count({ where: { scopeType, scopeId } });
+    if (count === 0 || !wafProtectionsSaySomething(protections)) {
+        await setWafRule(ownerId, scopeType, scopeId, { ...rule, protections });
+        return;
+    }
+    await restorePoints.capture(
+        "firewall",
+        restorePoints.restoreKeys.firewall(scopeType, scopeId),
+        { actorId: ownerId }
+    );
+    await prisma.wafRule.updateMany({
+        where: { scopeType, scopeId },
+        data: { protections: JSON.stringify(protections) }
     });
 }
 

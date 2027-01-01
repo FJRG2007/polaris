@@ -13,6 +13,8 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 const ports = { open: [] as number[], command: "" };
 const started: string[] = [];
 
+// Sharing a result asks the server, which reads the whole environment.
+vi.mock("@/components/access/share-dialog", () => ({ ShareDialog: () => null }));
 vi.mock("@/components/agents/sessions/sessions-polls", () => ({
     sessionPreview: async () => ({
         answer: { kind: "ports", base: "/api/agents/preview/s-1/sig", open: ports.open, inside: [], command: ports.command }
