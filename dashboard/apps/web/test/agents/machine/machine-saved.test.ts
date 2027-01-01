@@ -17,6 +17,7 @@ const matches = (row: Record<string, unknown>, where: Record<string, unknown>) =
 
 vi.mock("@polaris/db", () => ({
     prisma: {
+        $executeRaw: async () => 0,
         agentSession: { count: async () => db.live },
         agentMachine: { findMany: async () => db.built },
         agentSavedMachine: {

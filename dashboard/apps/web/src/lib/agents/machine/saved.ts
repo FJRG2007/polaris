@@ -138,6 +138,9 @@ export async function sweepSavedMachines(now = new Date()): Promise<void> {
     const table = machineDb().agentSavedMachine;
     if (!table) return;
     const old = new Date(now.getTime() - SAVING_MOST_MS);
+    // An account that is gone leaves images nobody can see or delete.
+    await prisma.$executeRaw`UPDATE "AgentSavedMachine" SET "state" = 'deleting'
+        WHERE "state" = 'ready' AND NOT EXISTS (SELECT 1 FROM "User" u WHERE u."id" = "AgentSavedMachine"."ownerId")`;
     const rows = await table.findMany({
         where: {
             OR: [
