@@ -298,7 +298,10 @@ export function FileEditor({
             "replace all": t("bench.editor.replaceAll"),
             close: t("bench.close"),
             "Go to line": t("bench.editor.goToLine"),
-            go: t("bench.editor.go")
+            go: t("bench.editor.go"),
+            "Accept current": t("bench.editor.acceptCurrent"),
+            "Accept incoming": t("bench.editor.acceptIncoming"),
+            "Accept both": t("bench.editor.acceptBoth")
         }),
         [t]
     );

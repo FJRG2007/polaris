@@ -6009,7 +6009,10 @@
             "autoSave": "Auto save",
             "copyContext": "Copy with lines",
             "copyContextHint": "Copy the file, line numbers and code",
-            "copyFailed": "It could not be copied."
+            "copyFailed": "It could not be copied.",
+            "acceptCurrent": "Accept current",
+            "acceptIncoming": "Accept incoming",
+            "acceptBoth": "Accept both"
         },
         "unsaved": {
             "title": "{count, plural, one {Save this file?} other {Save # files?}}",
