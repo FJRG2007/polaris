@@ -7349,5 +7349,25 @@
             "noDeploy": "Compartir un sitio requiere permiso para desplegar apps. Pídeselo a un administrador.",
             "busy": "El sitio ha cambiado mientras tanto. Ábrelo de nuevo."
         }
+    },
+    "noteAssist": {
+        "open": "Polar",
+        "change": "Pedir un cambio",
+        "write": "Escribir aquí",
+        "changePlaceholder": "Por ejemplo: más corto, en una lista",
+        "writePlaceholder": "¿Qué quieres que escriba Polar?",
+        "chat": "Hablar sobre esto",
+        "ask": "Pedir",
+        "again": "Probar otra vez",
+        "working": "Escribiendo...",
+        "keep": "Conservar",
+        "insert": "Insertar",
+        "errors": {
+            "noModel": "Añade primero un proveedor de IA a Polar.",
+            "limit": "Has llegado a tu límite de uso.",
+            "rateLimited": "Demasiadas peticiones seguidas. Espera un minuto.",
+            "failed": "No ha funcionado. Inténtalo de nuevo.",
+            "moved": "Ese texto ha cambiado mientras tanto. Selecciónalo otra vez."
+        }
     }
 }
