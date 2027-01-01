@@ -18,6 +18,7 @@
  * anything able to list processes can read.
  */
 
+import { carryOnAfterReopen } from "@/lib/agents/carry-on";
 import { savedImageFor } from "./machine/saved-image";
 import { pausedSessionIds } from "./machine/db";
 import { wakeMachine } from "./machine/pause";
@@ -3069,7 +3070,7 @@ export async function sweepSilentSessions(
         // checkout, so the session is reopened on it rather than failed.
         if (probe === "dead" && session.place === "host" && (await reopenOnHost(session.id))) {
             probe = "alive";
-            if (session.state === "working" && session.autoResume) await carryOnAfterReopen(session);
+            await carryOnAfterReopen(session, promptMovedAgent);
         }
         // A reopened session counts from its new start, not the day it was made.
         const heard = session.lastEventAt ?? session.startedAt ?? session.createdAt;
@@ -3295,32 +3296,6 @@ export async function rebuildSessionMachine(sessionId: string): Promise<boolean>
     );
     await startLocally(reissued.session, boot);
     return true;
-}
-
-/** What a turn the server's restart cut off is asked once the session is back. */
-export const CARRY_ON_AFTER_RESTART =
-    "The server restarted while you were working. Carry on where you left off.";
-
-/**
- * A turn was running when the machine went away, and the session carries on by
- * itself (`autoResume`): ask for the rest once the agent is up. Claimed on the
- * row as it was read, so two sweeps never ask twice; the wait for the agent is
- * not held up by the sweep.
- */
-async function carryOnAfterReopen(session: { id: string; lastProbedAt: Date | null }): Promise<void> {
-    const claimed = await prisma.agentSession.updateMany({
-        where: { id: session.id, autoResume: true, lastProbedAt: session.lastProbedAt },
-        data: { lastProbedAt: new Date() }
-    });
-    if (claimed.count === 0) return;
-    void promptMovedAgent(session.id, CARRY_ON_AFTER_RESTART)
-        .then(async (sent) => {
-            if (!sent)
-                await addSessionMessage(session.id, "system", "Send your last message again to carry on.");
-        })
-        .catch((error: unknown) =>
-            console.error(`[agent-session] ${session.id}: did not carry on after the restart:`, error)
-        );
 }
 
 /**
