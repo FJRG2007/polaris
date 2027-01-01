@@ -78,7 +78,7 @@ export function BackupRunProgress({ job, compact = false }: { job: JobRow; compa
                 />
                 <p className={settingType.hint}>
                     {hint
-                        ? `${amountText(t, progress as NonNullable<typeof progress>)} - ${hint}`
+                        ? `${amountText(t, progress as NonNullable<typeof progress>, running)} - ${hint}`
                         : title}
                 </p>
             </div>

@@ -60,8 +60,10 @@ pub fn is_private_network(name: &str) -> bool {
         return false;
     };
     let mut chars = rest.chars();
-    matches!(chars.next(), Some('e' | 's' | 'n' | 'p' | 'x' | 'i' | 'c' | 'm'))
-        && rest.len() == 11
+    matches!(
+        chars.next(),
+        Some('e' | 's' | 'n' | 'p' | 'x' | 'i' | 'c' | 'm')
+    ) && rest.len() == 11
         && chars.all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
 }
 
@@ -69,7 +71,10 @@ pub fn is_private_network(name: &str) -> bool {
 /// containers are never attached to (see the module notes).
 pub fn is_names_network(name: &str) -> bool {
     is_private_network(name)
-        && matches!(name.as_bytes().get(PREFIX.len()), Some(b'n' | b'p' | b'x' | b'm'))
+        && matches!(
+            name.as_bytes().get(PREFIX.len()),
+            Some(b'n' | b'p' | b'x' | b'm')
+        )
 }
 
 /// Whether a network must have no route off the machine: a sealed one, or one of
