@@ -29,10 +29,17 @@ export async function openSessionBytes(
     /** The file as it was at the base instead of as it is now. */
     base?: { compare?: string }
 ): Promise<RawFile> {
-    const path = checkoutPath(rawPath);
-    if (!path) return { kind: "missing" };
+    // A tool names files by their absolute path: one inside the checkout is
+    // the same file, and anything else is refused by `checkoutPath` below.
+    const absolute = rawPath.startsWith("/");
+    if (!absolute && !checkoutPath(rawPath)) return { kind: "missing" };
     const container = await checkoutOf(sessionId);
     if (!container) return { kind: "unavailable" };
+    const root = `${container.workdir}/`;
+    const path = checkoutPath(
+        absolute && rawPath.startsWith(root) ? rawPath.slice(root.length) : rawPath
+    );
+    if (!path) return { kind: "missing" };
     const ports = await container.open();
     const release = () => void Promise.resolve(ports.dispose?.()).catch(() => undefined);
     let reading = false;

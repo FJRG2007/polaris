@@ -3348,6 +3348,7 @@ function CodeThread({
                             ) : (
                                 <CodeActions
                                     entries={block.entries}
+                                    sessionId={live ? sessionId : null}
                                     detailed={stepView === "detailed"}
                                     // A message sent mid-turn leaves the running steps
                                     // live; one sent after it does not revive the last.

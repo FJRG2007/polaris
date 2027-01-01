@@ -2170,6 +2170,7 @@
         }
     },
     "code": {
+        "openPicture": "Abrir {name}",
         "signInRefused": "El proveedor rechazó {account}. Cada turno fallará hasta que lo vuelvas a vincular.",
         "signInRefusedUnnamed": "El proveedor rechazó el acceso de esta sesión. Cada turno fallará hasta que lo vuelvas a vincular.",
         "linkAgain": "Vincular",

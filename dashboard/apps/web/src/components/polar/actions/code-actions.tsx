@@ -13,6 +13,8 @@ import { Reasoning } from "@/components/polar/elements/reasoning";
 import { useMemo } from "react";
 import type { PolarCodeEntry, PolarCodeSubagent } from "@/lib/polar/code";
 import * as display from "@/lib/polar/action-display";
+import { readImagePaths } from "@/lib/polar/read-images";
+import { ReadImages } from "@/components/polar/actions/read-images";
 import { MASK_MARK, maskEntries } from "@/lib/polar/secret-mask";
 import { useReveal } from "@/components/polar/secret-reveal";
 import { toolLine } from "@/lib/polar/step-words";
@@ -53,7 +55,8 @@ export function CodeActions({
     thinking,
     waitingOn,
     subagents,
-    canReveal = false
+    canReveal = false,
+    sessionId = null
 }: {
     entries: readonly PolarCodeEntry[];
     /** The person's "detailed" view: every group and step open. */
@@ -65,6 +68,8 @@ export function CodeActions({
     subagents: readonly PolarCodeSubagent[];
     /** Whoever started the session may see what is masked. */
     canReveal?: boolean;
+    /** Set while the session's files can be read, for the pictures it read. */
+    sessionId?: string | null;
 }) {
     const t = useTranslations("polar");
     const masked = useMemo(() => maskEntries(rawEntries), [rawEntries]);
@@ -148,17 +153,27 @@ export function CodeActions({
             }
             for (const group of display.actionGroups(piece.steps)) {
                 const tasks = group.family === "task";
+                const pictures = readImagePaths(group.steps);
                 list.push({
                     key: `group:${group.id}`,
                     steps: group.steps.length,
                     render: () => (
-                        <ActionGroupView group={group} defaultOpen={detailed} progressOf={tasks ? progressOf : undefined} />
+                        <>
+                            <ActionGroupView
+                                group={group}
+                                defaultOpen={detailed}
+                                progressOf={tasks ? progressOf : undefined}
+                            />
+                            {sessionId && pictures.length > 0 ? (
+                                <ReadImages sessionId={sessionId} paths={pictures} />
+                            ) : null}
+                        </>
                     )
                 });
             }
         }
         return list;
-    }, [pieces, detailed, progressOf]);
+    }, [pieces, detailed, progressOf, sessionId]);
 
     return (
         <div className="flex min-w-0 flex-col gap-0.5">
