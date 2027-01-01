@@ -33,7 +33,6 @@ import { RefPreview } from "@/components/polar/ref-preview";
 import { useRewindDialog } from "@/components/polar/rewind-dialog";
 import { linkRefs } from "@/lib/polar/ref-links";
 import { rewindCommand, rewindTurnId } from "@/lib/polar/code-rewind";
-import { sessionTurnsAction, stepSessionTurnAction } from "@/components/agents/sessions/actions";
 import { sessionViewSubject } from "@/lib/notifications/view-subject";
 import { readSessionMessage } from "@/lib/agents/session-lifecycle-shared";
 import { CONTINUE_PROMPT } from "@/lib/polar/turn-stops";
@@ -2627,15 +2626,17 @@ function CodeThread({
     const rewinds = live && !!thread?.canManage && (!native || canPrompt);
     const rewindToast = useToast();
     const restoreFiles = async (prompt: string, nth: number) => {
-        const listed = await sessionTurnsAction(sessionId).catch(() => null);
+        // Loaded on the press: the panel is on every screen, its sessions are not.
+        const actions = await import("@/components/agents/sessions/actions").catch(() => null);
+        const listed = await actions?.sessionTurnsAction(sessionId).catch(() => null);
         const answer = listed?.answer;
         const turns = answer?.kind === "listing" ? answer.listing.turns : null;
         const to = turns ? rewindTurnId(turns, prompt, nth) : null;
-        if (!to) {
+        if (!actions || !to) {
             rewindToast.show({ title: t(turns ? "code.rewind.noSnapshot" : "code.rewind.failed") });
             return;
         }
-        const stepped = await stepSessionTurnAction({ sessionId, direction: "undo", to }).catch(
+        const stepped = await actions.stepSessionTurnAction({ sessionId, direction: "undo", to }).catch(
             () => null
         );
         const done =

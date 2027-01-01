@@ -66,7 +66,6 @@ import { sweepEndedFriendRequestNotices } from "@/lib/friends-service";
 import { probeAllDomains } from "@/lib/domain-health-probe";
 import { tickServiceCrons } from "@/lib/deploy/service-cron";
 import { tickGoalWaits } from "@/lib/agents/session-goal";
-import { tickScheduleEvents } from "@/lib/agents/schedule-events";
 import { tickSessionSchedules } from "@/lib/agents/session-schedules";
 import { tickAlwaysOn } from "@/lib/polar/always-on/engine";
 import { tickDeployAutomations } from "@/lib/deploy/automations";
@@ -949,7 +948,11 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // schedule's own `nextRunAt`, so two processes cannot start it twice.
         everyMs: MINUTE,
         leaseMs: null,
-        run: async () => ({ ...(await tickSessionSchedules()), events: await tickScheduleEvents(), goals: await tickGoalWaits() })
+        run: async () => ({
+            ...(await tickSessionSchedules()),
+            events: await (await import("@/lib/agents/schedule-events")).tickScheduleEvents(),
+            goals: await tickGoalWaits()
+        })
     },
     {
         key: "polar-always-on",
