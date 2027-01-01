@@ -1152,13 +1152,6 @@ export function PolarChat({
     useEffect(() => {
         if (!busy) setStopping(false);
     }, [busy]);
-    const barState = usePolarBar(bar, {
-        messages: chat.messages,
-        waiting: !!waitingApproval,
-        choice,
-        setChoice: (next) => setChoice(next as ModelChoice),
-        attach: (sent) => addFiles(sent)
-    });
     /** "Computer" in the tools menu: the same chip "@Computer" leaves. */
     const pointAtComputer = async () => {
         const answer = await fetch("/api/polar/menu?group=computer&q=")
@@ -1181,6 +1174,13 @@ export function PolarChat({
     const waitingApproval = chat.messages
         .at(-1)
         ?.parts.some((part) => "state" in part && part.state === "approval-requested");
+    const barState = usePolarBar(bar, {
+        messages: chat.messages,
+        waiting: !!waitingApproval,
+        choice,
+        setChoice: (next) => setChoice(next as ModelChoice),
+        attach: (sent) => addFiles(sent)
+    });
     // Polar's question waiting on an answer; the composer stays in use beside it.
     const waitingAsk = busy ? null : pendingAsk(chat.messages);
     // Forms already answered in this chat, by the call that drew them.
