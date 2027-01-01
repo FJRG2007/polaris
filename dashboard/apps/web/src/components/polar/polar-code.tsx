@@ -2047,6 +2047,18 @@ function CodeThread({
         }, THREAD_MS);
         return () => clearInterval(timer);
     }, [following, read]);
+    // A conversation that could not be read is asked for again on its own: the
+    // network coming back is not something to press a button about.
+    const lost = failed && thread === undefined && shown;
+    useEffect(() => {
+        if (!lost) return;
+        const timer = setInterval(read, THREAD_MS);
+        window.addEventListener("online", read);
+        return () => {
+            clearInterval(timer);
+            window.removeEventListener("online", read);
+        };
+    }, [lost, read]);
     // Told the moment the session changes - an answer stored, a step taken -
     // rather than on the next poll, which stays underneath as the fallback.
     // The agent's answer while it is written, drawn under the thread until the

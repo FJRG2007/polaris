@@ -103,7 +103,7 @@ export function Work({
                 aria-expanded={open}
                 aria-controls={id}
                 onClick={toggle}
-                className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded px-1 py-0.5 hover:text-foreground"
+                className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded px-1 py-0.5 hover:text-foreground [@media(pointer:coarse)]:min-h-9"
             >
                 {streaming ? (
                     <ThinkingOrb state={orb} size={20} decorative />

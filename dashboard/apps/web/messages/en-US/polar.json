@@ -3766,7 +3766,7 @@
         "cached": "Cached",
         "tokens": "Tokens",
         "cost": "Est. cost",
-        "unpriced": "{count, plural, one {# answer has} other {# answers have}} no published price and is left out of the cost.",
+        "unpriced": "{count, plural, one {# answer has no published price and is} other {# answers have no published price and are}} left out of the cost.",
         "perDay": "Tokens per day (UTC)",
         "chartLabel": "Tokens per day: {input} input, {output} output",
         "dayTip": "{day}: {answers} answers, {input} input, {output} output, {cost}",

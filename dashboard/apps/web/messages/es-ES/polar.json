@@ -995,7 +995,7 @@
             "permissions": "Permisos y conectores",
             "connectors": "Conectores",
             "routing": "Respaldos",
-            "codingTools": "Herramientas",
+            "codingTools": "CLI de código",
             "providers": "Proveedores IA",
             "marketplace": "Mercado de modelos",
             "usage": "Uso",
@@ -2951,7 +2951,7 @@
             "save": "Guardar"
         },
         "tools": {
-            "title": "Herramientas",
+            "title": "CLI de código",
             "intro": "Una herramienta como Claude Code pide un modelo en cada petición. Este es el que usa Polar.",
             "automatic": "Automático",
             "defaultEffort": "Esfuerzo base",
@@ -3042,7 +3042,7 @@
             "surfaces": {
                 "chat": "Chat",
                 "helper": "Títulos y sugerencias",
-                "api": "Herramientas",
+                "api": "CLI de código",
                 "voice": "Voz",
                 "translate": "Traducción",
                 "widget": "Al instante"
@@ -3257,7 +3257,7 @@
             "chatgpt-plan": "Plan de ChatGPT",
             "claude-subscription": "Suscripción de Claude",
             "provider-keys": "Tus claves de proveedor",
-            "agent-models": "Herramientas"
+            "agent-models": "CLI de código"
         },
         "reasons": {
             "signed-out": "sin sesión",
@@ -3766,7 +3766,7 @@
         "cached": "En caché",
         "tokens": "Tokens",
         "cost": "Coste est.",
-        "unpriced": "{count, plural, one {# respuesta no tiene} other {# respuestas no tienen}} precio publicado y queda fuera del coste.",
+        "unpriced": "{count, plural, one {# respuesta no tiene precio publicado y queda} other {# respuestas no tienen precio publicado y quedan}} fuera del coste.",
         "perDay": "Tokens por día (UTC)",
         "chartLabel": "Tokens por día: {input} de entrada, {output} de salida",
         "dayTip": "{day}: {answers} respuestas, {input} entrada, {output} salida, {cost}",

@@ -326,6 +326,34 @@ async function refreshIndexModels(): Promise<CatalogRefresh> {
     return { ok: true, models: rows.length };
 }
 
+let firstFill: Promise<unknown> | null = null;
+
+/** The longest a picker waits for the catalog of a fresh install. */
+const FIRST_FILL_WAIT_MS = 10_000;
+
+/**
+ * On an install whose catalog was never read, reads it now and says whether
+ * there is something to list. Everybody asking meanwhile shares one download,
+ * and a slow one keeps going after the wait is over.
+ */
+export async function ensureModelCatalog(): Promise<boolean> {
+    if (await catalogRefreshedAt()) return false;
+    firstFill ??= refreshModelCatalog()
+        .catch(() => undefined)
+        .finally(() => {
+            firstFill = null;
+        });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+        firstFill,
+        new Promise((resolve) => {
+            timer = setTimeout(resolve, FIRST_FILL_WAIT_MS);
+        })
+    ]);
+    clearTimeout(timer);
+    return (await catalogRefreshedAt()) !== null;
+}
+
 /** Refresh only when what is stored has aged out, so a caller can ask on every
  *  tick without asking the index every time. */
 export async function refreshModelCatalogIfStale(): Promise<CatalogRefresh | null> {
