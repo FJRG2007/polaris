@@ -152,7 +152,7 @@ export const messagesRequestSchema = z
         model: z.string().trim().max(300).default(""),
         models: z.array(z.string().max(300)).max(20).nullish(),
         max_tokens: z.number().int().positive().optional(),
-        messages: z.array(message).max(MESSAGES_MOST),
+        messages: z.array(message).min(1).max(MESSAGES_MOST),
         system: z.union([z.string(), z.array(textBlock)]).optional(),
         tools: z.array(toolDefinition).max(1000).optional(),
         tool_choice: toolChoice.optional(),
