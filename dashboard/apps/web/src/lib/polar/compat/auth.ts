@@ -220,7 +220,8 @@ async function groupSessionCaller(
             systemPrompt: "",
             model: holder.model,
             monthlyTokens: null,
-            monthlyRequests: null
+            monthlyRequests: null,
+            monthlyUsd: null
         },
         urlTokenId: null,
         cache,

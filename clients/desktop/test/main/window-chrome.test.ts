@@ -56,7 +56,8 @@ describe("window chrome", () => {
             "/c/token/files/1",
             "/p/token/raw",
             "/cli/polaris.sh",
-            "/season-icon/winter.png"
+            "/season-icon/winter.png",
+            "/sites/a-published-page"
         ]) {
             expect(popupChrome(`${SERVER}${path}`, SERVER), path).toBe("native");
         }

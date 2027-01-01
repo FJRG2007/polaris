@@ -30,7 +30,7 @@ export interface ExecOptions {
      * shell - so anything that must not be readable there arrives here instead and
      * is read into a shell variable by the script.
      */
-    readonly input?: string;
+    readonly input?: string | Uint8Array;
 }
 
 /** Run one command, streaming stdout/stderr; resolves with the remote exit code. */

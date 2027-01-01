@@ -217,11 +217,13 @@ export async function givableTasks(
         select: { id: true, name: true, number: true, space: { select: { prefix: true } } }
     });
     const writable = new Set(
-        await access.writableTasks(
-            actor,
-            rows.map((row) => row.id),
-            "member"
-        )
+        (
+            await access.writableTasks(
+                actor,
+                rows.map((row) => row.id),
+                "member"
+            )
+        ).map((task) => task.id)
     );
     return rows
         .filter((row) => writable.has(row.id))
