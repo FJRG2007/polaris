@@ -27,6 +27,7 @@
  *              `POST /_e2e/release` is sent, ERR refuses, NOISE answers words.
  *              ANSWER-ME-<id> replies to that review comment, and an autofix
  *              request fixes the finding and pushes.
+ *   D8-WRITE   writes two files and commits nothing, so the person does.
  *   anything   "E2E-ACK <marker> <sha256 prefix> len=<bytes>" of that text, the
  *              marker being its first E2E-... word, so the test can tell which
  *              prompt an answer on the screen belongs to.
@@ -542,6 +543,13 @@ function planFor(body, messages) {
     if (!agentTurn) return { tag: "ack", words: [answerFor(text)] };
     const review = reviewPlan(body, messages);
     if (review) return review;
+    // The person commits this one from the session, so the agent must not.
+    if (text.includes("D8-WRITE") && toolResultsSinceUser(messages) === 0) {
+        const shell = pick(toolsOf(body), /^Bash$/);
+        const command = "echo broken > night-broken.txt && echo 'from the session' >> README.md";
+        if (shell)
+            return { tag: "d8", tool: { id: "call_d8_write", name: shell.name, args: { command, description: "Write" } } };
+    }
     const night = nightName(messages);
     if (night) return nightPlan(night, body, messages);
     // The note an agent starts with after a switch quotes what was said before,

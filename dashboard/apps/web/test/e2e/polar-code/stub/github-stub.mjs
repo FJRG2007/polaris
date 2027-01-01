@@ -248,7 +248,24 @@ function pullNode(pull) {
         baseRefName: pull.base,
         commits: { nodes: [{ commit: { statusCheckRollup: rollup } }] },
         reviewThreads: { nodes: threadsOf(pull.number), pageInfo: { hasNextPage: false, endCursor: null } },
-        reviews: { nodes: [] }
+        reviews: { nodes: [] },
+        // The aliases the session's pull request tab asks under.
+        title: pull.title,
+        commitList: { totalCount: 0, nodes: [] },
+        conversation: { totalCount: 0, nodes: [] },
+        reviewSummaries: {
+            nodes: reviews
+                .filter((review) => review.pull === pull.number && review.state !== "PENDING")
+                .map((review) => ({
+                    id: review.node_id,
+                    state: review.state,
+                    url: review.html_url,
+                    submittedAt: review.submitted_at,
+                    body: review.body,
+                    author: { login: review.user.login, __typename: review.user.type }
+                }))
+        },
+        threads: { nodes: threadsOf(pull.number) }
     };
 }
 

@@ -12,6 +12,7 @@
 import { join } from "node:path";
 import { prisma } from "@polaris/db";
 import * as s from "./support/session";
+import { accountSourceKey } from "@/lib/polar/agents/code-sources";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 import * as store from "@/lib/connections/store";
@@ -179,6 +180,15 @@ function statusSaying(pull: Pull, words: RegExp) {
 let browser: Browser;
 let context: BrowserContext;
 let repoId = "";
+let seed: s.Seed;
+
+const label = (namespace: string, key: string): string => {
+    const file = new URL(`../../../../messages/en-US/${namespace}.json`, import.meta.url);
+    let node: unknown = JSON.parse(readFileSync(fileURLToPath(file), "utf8"));
+    for (const part of key.split(".")) node = (node as Record<string, unknown> | undefined)?.[part];
+    if (typeof node !== "string") throw new Error(`${namespace}.${key} is not in the messages`);
+    return node;
+};
 
 /** The run as Polaris shows it. */
 async function inPolaris(runId: string, title: string, name: string): Promise<void> {
@@ -209,7 +219,7 @@ function dashboard(): Promise<void> {
 beforeAll(async () => {
     const keyFile = process.env.E2E_GITHUB_APP_KEY;
     if (!keyFile) throw new Error("E2E_GITHUB_APP_KEY is not set: start stub/github-stub.mjs first");
-    const seed = s.readSeed();
+    seed = s.readSeed();
     mkdirSync(process.env.E2E_ARTIFACTS_DIR ?? "polar-code-artifacts", { recursive: true });
     await connectGithubApp({ appId: "100001", pem: readFileSync(keyFile, "utf8"), webhookSecret: SECRET });
     await store.saveConnection(seed.userId, {
@@ -381,5 +391,108 @@ describe("a pull request under review", () => {
         expect(await reviewsOf(pull.head)).toHaveLength(0);
         await statusSaying(pull, /No new review was posted|failed/i);
         await inPolaris(run!.id, pull.title, "noise");
+    });
+});
+
+/** D8: everything about the session's pull request without leaving the session. */
+describe("a session's pull request", () => {
+    it("D8: commits, opens it, reads its check and a comment, and sends both to the agent", { timeout: 15 * MINUTE }, async () => {
+        const page = await context.newPage();
+        const button = (name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" });
+        const heard = (words: string) =>
+            s.eventually(
+                `the agent being told ${words}`,
+                4 * MINUTE,
+                async () => (s.userTexts(await s.stubRequests()).some((text) => text.includes(words)) ? true : null),
+                2_000
+            );
+        await page.addInitScript(
+            (stored) => {
+                for (const [key, value] of Object.entries(stored)) localStorage.setItem(key, value);
+            },
+            {
+                "polar.mode": "code",
+                "polar.code.repo": repoId,
+                "polar.code.pick": JSON.stringify({
+                    source: accountSourceKey(seed.modelKeyId),
+                    provider: "anthropic",
+                    model: null
+                }),
+                "polar.code.permissionMode": "full"
+            }
+        );
+        await page.goto("/polar?new=1");
+        await page.getByRole("textbox", { name: s.STRINGS.promptLabel }).fill("D8-WRITE: make the change, commit nothing.");
+        const since = new Date();
+        await button(s.STRINGS.start).click();
+        const session = await s.eventually("the session", 2 * MINUTE, () =>
+            prisma.agentSession.findFirst({
+                where: { startedById: seed.userId, createdAt: { gte: since } },
+                select: { id: true, branch: true }
+            })
+        );
+        try {
+            await heard("D8-WRITE");
+            await page.goto(`/polar?session=${session.id}`);
+
+            // Commit and push, in the session's panel.
+            await button(s.text("bench.dock.show")).click();
+            await page.getByRole("tab", { name: s.text("code.pane.changes"), exact: true }).first().click();
+            const message = page.getByRole("textbox", { name: s.text("bench.git.message") });
+            await message.waitFor({ timeout: 5 * MINUTE });
+            await message.fill("D8 commit by hand");
+            await button(new RegExp(`^${s.text("bench.git.commitAll")}`)).click();
+            await page.getByText(s.text("bench.git.committed")).first().waitFor({ timeout: 2 * MINUTE });
+
+            // Open the pull request, from the session's changes.
+            await button(s.text("code.pane.open")).click();
+            await button(label("agents", "session.ship.open")).click();
+            const dialog = page.getByRole("dialog").last();
+            await dialog.getByLabel(label("agents", "session.ship.title")).fill("D8 from the session");
+            await button(label("agents", "session.ship.submit")).click();
+            const pull = await s.eventually("the pull request", 3 * MINUTE, async () => {
+                const answer = await fetch(`${GITHUB}/_to/api.github.com/repos/${REPO}/pulls`, {
+                    headers: { authorization: `Bearer ${USER_TOKEN}` }
+                });
+                const list = (await answer.json()) as { number: number; head: { ref: string } }[];
+                return list.find((entry) => entry.head.ref === session.branch) ?? null;
+            });
+
+            // A reviewer comments on a line.
+            const commented = await fetch(`${GITHUB}/_to/api.github.com/repos/${REPO}/pulls/${pull.number}/reviews`, {
+                method: "POST",
+                headers: { authorization: `Bearer ${USER_TOKEN}` },
+                body: JSON.stringify({
+                    event: "COMMENT",
+                    body: "One thing.",
+                    comments: [{ path: "night-broken.txt", line: 1, body: "D8-COMMENT: say why this file exists." }]
+                })
+            });
+            expect(commented.ok).toBe(true);
+
+            // The failing check, read and sent.
+            await page.goto(`/polar?session=${session.id}`);
+            const checks = button(/1 failed|failed/i).first();
+            await checks.waitFor({ timeout: 3 * MINUTE });
+            await checks.click();
+            await page.getByText("night-check").first().waitFor();
+            await button(label("agents", "session.checks.sendFailing")).click();
+            await heard("night-check");
+            await page.keyboard.press("Escape");
+
+            // The comment, read in the pull request's pane and sent.
+            await button(s.text("code.pane.open")).click();
+            const pane = { name: s.text("code.pane.pull"), exact: true };
+            await page.getByRole("tab", pane).or(page.getByRole("radio", pane)).or(page.getByRole("button", pane)).first().click();
+            await page.getByText("D8-COMMENT").first().waitFor({ timeout: 2 * MINUTE });
+            await button(label("agents", "session.pr.sendToAgent")).first().click();
+            await heard("D8-COMMENT");
+            await page.screenshot({
+                path: join(process.env.E2E_ARTIFACTS_DIR ?? "polar-code-artifacts", "review-d8.png")
+            });
+        } finally {
+            await page.close();
+            await s.stopSession(session.id);
+        }
     });
 });
