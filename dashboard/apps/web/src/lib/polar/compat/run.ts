@@ -30,19 +30,46 @@ import type { CompatCaller } from "@/lib/polar/compat/auth";
 import { addRunTokens, noteRunLimit } from "@/lib/polar/compat/run-records";
 import { classifyProviderFailure, PLAN_LIMIT_MESSAGE } from "@/lib/polar/provider-failure";
 import type { SdkToolChoice } from "@/lib/polar/compat/anthropic-request";
-import { choiceFor, routeFor, routeReasoning, type CompatRoute } from "@/lib/polar/compat/route-model";
-import { encodeToolNames, toolNameCodec, toolNamesOf, type ToolNameCodec } from "@/lib/polar/compat/tool-names";
+import {
+    choiceFor,
+    routeFor,
+    routeReasoning,
+    type CompatRoute
+} from "@/lib/polar/compat/route-model";
+import {
+    encodeToolNames,
+    toolNameCodec,
+    toolNamesOf,
+    type ToolNameCodec
+} from "@/lib/polar/compat/tool-names";
 import { answerUsage, polarLimitReached, recordPolarUsage, routeRecord } from "@/lib/polar/usage";
 import { isStepCount, streamText, type ModelMessage, type TextStreamPart, type ToolSet } from "ai";
-import { compatError, providerError, refusalError, type CompatError, type FailedModel } from "@/lib/polar/compat/errors";
-import { answeredBy, failedTurn, polarCatalogue, resolvePolarModel, type ResolvedModel } from "@/lib/polar/models";
+import {
+    compatError,
+    providerError,
+    refusalError,
+    type CompatError,
+    type FailedModel
+} from "@/lib/polar/compat/errors";
+import {
+    answeredBy,
+    failedTurn,
+    polarCatalogue,
+    resolvePolarModel,
+    type ResolvedModel
+} from "@/lib/polar/models";
 import { fallbackDetailOn } from "@/lib/polar/router/detail-setting";
 import { routingHeaders } from "@/lib/polar/router/headers";
 import { contextWindowOf } from "@/lib/polar/compaction";
 import { apiConversation } from "@/lib/polar/router/sticky";
 import { taskTypeOf, type TaskType } from "@/lib/polar/router/scoring";
 import { sendsImages, type CallNeeds } from "@/lib/polar/router/capabilities";
-import { gatewayAdmission, profileModel, usageClient, withProfilePrompt } from "@/lib/polar/gateway/call";
+import {
+    gatewayAdmission,
+    profileModel,
+    usageClient,
+    withProfilePrompt
+} from "@/lib/polar/gateway/call";
 import { gatewaySettings } from "@/lib/polar/gateway/settings";
 import {
     CACHE_HEADER,
@@ -131,7 +158,10 @@ export function signalsOf(messages: readonly ModelMessage[], tools: boolean): Tu
     let calls = tools;
     for (const message of messages) {
         if (message.role === "tool") calls = true;
-        const parts = typeof message.content === "string" ? [{ type: "text", text: message.content }] : message.content;
+        const parts =
+            typeof message.content === "string"
+                ? [{ type: "text", text: message.content }]
+                : message.content;
         let chars = 0;
         let attached = 0;
         for (const part of parts) {
@@ -167,7 +197,11 @@ export function exactPick(
     caller: Pick<CompatCaller, "sessionId" | "runId">,
     route: Pick<CompatRoute, "via" | "choice">
 ): boolean {
-    return (caller.sessionId !== null || (caller.runId ?? null) !== null) && route.via === "direct" && route.choice.provider !== "fusion";
+    return (
+        (caller.sessionId !== null || (caller.runId ?? null) !== null) &&
+        route.via === "direct" &&
+        route.choice.provider !== "fusion"
+    );
 }
 
 /** The model a call runs on, or why it cannot run. */
@@ -190,7 +224,10 @@ export async function prepareCall(call: CompatCall): Promise<PreparedCall | Comp
         return compatError("permission_error", "Your organization has turned this off for this account.");
     }
     // The deployment's own model servers route like any provider (`polarCatalogue`).
-    const [routing, options] = await Promise.all([polarRouting(userId), polarCatalogue(userId, access)]);
+    const [routing, options] = await Promise.all([
+        polarRouting(userId),
+        polarCatalogue(userId, access)
+    ]);
     // A profile that pins a model runs every call on it, whatever was asked.
     const route = routeFor(profileModel(call.caller, call.model), routing, options);
     if (route === "unknown_model" || route === "unknown_profile") return refusalError(route);
@@ -212,7 +249,9 @@ export async function prepareCall(call: CompatCall): Promise<PreparedCall | Comp
             fallBack: !exact,
             exact,
             planAccounts: Boolean(call.caller.runId),
-            ...(route.choice.provider === "fusion" ? { fusion: { request: call.fusion, surface: "api" as const } } : {}),
+            ...(route.choice.provider === "fusion"
+                ? { fusion: { request: call.fusion, surface: "api" as const } }
+                : {}),
             ask: {
                 conversation: apiConversation(call.headers, call.messages),
                 taskType: taskTypeHeader(call.headers),
@@ -250,7 +289,10 @@ function decodedParts(iterator: AsyncIterator<Part>, codec: ToolNameCodec): Asyn
             if (next.done) return next;
             const part = next.value;
             if (part.type === "tool-input-start" || part.type === "tool-call") {
-                return { done: false, value: { ...part, toolName: codec.decode(part.toolName) } as Part };
+                return {
+                    done: false,
+                    value: { ...part, toolName: codec.decode(part.toolName) } as Part
+                };
             }
             return next;
         },
@@ -261,7 +303,10 @@ function decodedParts(iterator: AsyncIterator<Part>, codec: ToolNameCodec): Asyn
 
 /** Whether a part is the model saying something, which ends the preamble. */
 const speaks = (part: Part) =>
-    part.type !== "start" && part.type !== "start-step" && part.type !== "raw" && part.type !== "text-start";
+    part.type !== "start" &&
+    part.type !== "start-step" &&
+    part.type !== "raw" &&
+    part.type !== "text-start";
 
 export interface OpenedCall {
     parts: AsyncGenerator<Part>;
@@ -274,12 +319,19 @@ export interface OpenedCall {
 }
 
 /** `response` with the routing headers of the call it answers. */
-export function withRouteHeaders(response: Response, opened: Pick<OpenedCall, "headers" | "cached">): Response {
+export function withRouteHeaders(
+    response: Response,
+    opened: Pick<OpenedCall, "headers" | "cached">
+): Response {
     const merged = new Headers(response.headers);
     for (const [name, value] of Object.entries(opened.headers ?? {})) merged.set(name, value);
     // Whether the gateway's response cache answered, on every wire alike.
     merged.set(CACHE_HEADER, opened.cached ? "hit" : "miss");
-    return new Response(response.body, { status: response.status, statusText: response.statusText, headers: merged });
+    return new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: merged
+    });
 }
 
 /** The routing headers for a call that has started answering. */
@@ -294,7 +346,10 @@ export function callHeaders(resolved: ResolvedModel, detail: boolean): Record<st
             ? {
                   provider: via.option.provider,
                   model: via.option.model,
-                  window: contextWindowOf({ provider: via.option.providerContextTokens, catalogue: via.option.contextTokens })
+                  window: contextWindowOf({
+                      provider: via.option.providerContextTokens,
+                      catalogue: via.option.contextTokens
+                  })
               }
             : null,
         passed.map(({ step, kind }) => ({
@@ -304,7 +359,9 @@ export function callHeaders(resolved: ResolvedModel, detail: boolean): Record<st
             keyId: step.credential.keyId ?? null,
             keyName: step.credential.keyName ?? null,
             keySource: step.credential.source,
-            latencyMs: timings.find((entry) => entry.step === step && entry.timing.kind === kind)?.timing.latencyMs ?? null
+            latencyMs:
+                timings.find((entry) => entry.step === step && entry.timing.kind === kind)?.timing
+                    .latencyMs ?? null
         })),
         detail
     );
@@ -340,7 +397,10 @@ function replayed(call: CompatCall, hit: CachedAnswer): OpenedCall {
                 gateway: usageClient(call.caller),
                 cached: true
             }).catch((error: unknown) => {
-                console.error("polar api: usage not recorded", error instanceof Error ? error.message : error);
+                console.error(
+                    "polar api: usage not recorded",
+                    error instanceof Error ? error.message : error
+                );
             });
         }
     };
@@ -348,13 +408,20 @@ function replayed(call: CompatCall, hit: CachedAnswer): OpenedCall {
 
 /** The answer for a refusal that came before any output. A run left with no
  *  plan to spend has it written on its row, so its failure says so. */
-async function failedCall(call: CompatCall, resolved: ResolvedModel, error: unknown): Promise<CompatError> {
+async function failedCall(
+    call: CompatCall,
+    resolved: ResolvedModel,
+    error: unknown
+): Promise<CompatError> {
     const runId = call.caller.runId;
     if (runId) {
         const { message } = providerError(error);
         if (message.startsWith(PLAN_LIMIT_MESSAGE)) await noteRunLimit(runId, message);
     }
-    return { ...providerError(error, failedModelOf(resolved)), headers: callHeaders(resolved, await fallbackDetailOn()) };
+    return {
+        ...providerError(error, failedModelOf(resolved)),
+        headers: callHeaders(resolved, await fallbackDetailOn())
+    };
 }
 
 /**
@@ -362,7 +429,10 @@ async function failedCall(call: CompatCall, resolved: ResolvedModel, error: unkn
  * is returned as an error to answer with; after it, the failure arrives as an
  * `error` part for the wire to put in its own shape.
  */
-export async function openCall(call: CompatCall, prepared: PreparedCall): Promise<OpenedCall | CompatError> {
+export async function openCall(
+    call: CompatCall,
+    prepared: PreparedCall
+): Promise<OpenedCall | CompatError> {
     const { resolved, reasoning } = prepared;
     // Rules that name a key follow this request into every call it makes.
     enterRuleScope({ apiKeyId: call.caller.keyId });
@@ -373,26 +443,27 @@ export async function openCall(call: CompatCall, prepared: PreparedCall): Promis
     // The client profile's prompt goes first; the client cannot remove it.
     const messages = withProfilePrompt(call.caller.profile, call.messages);
     const settings = (await gatewaySettings()).cache;
-    const key = !ruled && cacheEligible(settings, call.caller.cache ?? null, call.temperature)
-        ? cacheKey({
-              ownerId: call.caller.userId,
-              profileId: call.caller.profile?.id ?? null,
-              profilePrompt: call.caller.profile?.systemPrompt ?? "",
-              model: profileModel(call.caller, call.model),
-              messages: call.messages,
-              tools: call.tools,
-              toolChoice: call.toolChoice,
-              reasoning,
-              maxOutputTokens: call.maxOutputTokens,
-              temperature: call.temperature,
-              topP: call.topP,
-              topK: call.topK,
-              presencePenalty: call.presencePenalty,
-              frequencyPenalty: call.frequencyPenalty,
-              seed: call.seed,
-              stopSequences: call.stopSequences
-          })
-        : null;
+    const key =
+        !ruled && cacheEligible(settings, call.caller.cache ?? null, call.temperature)
+            ? cacheKey({
+                  ownerId: call.caller.userId,
+                  profileId: call.caller.profile?.id ?? null,
+                  profilePrompt: call.caller.profile?.systemPrompt ?? "",
+                  model: profileModel(call.caller, call.model),
+                  messages: call.messages,
+                  tools: call.tools,
+                  toolChoice: call.toolChoice,
+                  reasoning,
+                  maxOutputTokens: call.maxOutputTokens,
+                  temperature: call.temperature,
+                  topP: call.topP,
+                  topK: call.topK,
+                  presencePenalty: call.presencePenalty,
+                  frequencyPenalty: call.frequencyPenalty,
+                  seed: call.seed,
+                  stopSequences: call.stopSequences
+              })
+            : null;
     if (key) {
         const hit = responseCache(settings).get(key, call.caller.userId);
         if (hit) return replayed(call, hit);
@@ -432,7 +503,9 @@ export async function openCall(call: CompatCall, prepared: PreparedCall): Promis
         // Failures reach the wire as `error` parts; the log line is ours.
         onError: ({ error }) => {
             const failure = classifyProviderFailure(error);
-            console.warn(`polar api: call failed (${failure.kind}, ${failure.status ?? "no status"})`);
+            console.warn(
+                `polar api: call failed (${failure.kind}, ${failure.status ?? "no status"})`
+            );
         }
     });
     const iterator = decodedParts(result.fullStream[Symbol.asyncIterator](), codec);
@@ -502,7 +575,8 @@ export async function openCall(call: CompatCall, prepared: PreparedCall): Promis
         recorded = true;
         const answered = answeredBy(resolved);
         const usage = answerUsage(finish.totalUsage, answered.option);
-        if (call.caller.runId) void addRunTokens(call.caller.runId, usage.inputTokens, usage.outputTokens);
+        if (call.caller.runId)
+            void addRunTokens(call.caller.runId, usage.inputTokens, usage.outputTokens);
         void recordPolarUsage({
             userId: call.caller.userId,
             threadId: null,
@@ -515,7 +589,10 @@ export async function openCall(call: CompatCall, prepared: PreparedCall): Promis
             surface: "api",
             gateway: usageClient(call.caller)
         }).catch((error: unknown) => {
-            console.error("polar api: usage not recorded", error instanceof Error ? error.message : error);
+            console.error(
+                "polar api: usage not recorded",
+                error instanceof Error ? error.message : error
+            );
         });
     };
     // The model has spoken: who answered and what was passed over is known.
@@ -531,7 +608,10 @@ export interface WireWriter<Frame> {
 }
 
 /** Every frame of an answer, in order, ending at its finish or its failure. */
-export async function* answerFrames<Frame>(opened: OpenedCall, writer: WireWriter<Frame>): AsyncGenerator<Frame> {
+export async function* answerFrames<Frame>(
+    opened: OpenedCall,
+    writer: WireWriter<Frame>
+): AsyncGenerator<Frame> {
     yield* writer.start();
     for await (const part of opened.parts) {
         if (part.type === "error") {
@@ -547,7 +627,9 @@ export async function* answerFrames<Frame>(opened: OpenedCall, writer: WireWrite
         yield* writer.part(part);
     }
     // The stream ended without a finish: the provider hung up.
-    yield* writer.error(compatError("api_error", "The model stopped answering before it finished."));
+    yield* writer.error(
+        compatError("api_error", "The model stopped answering before it finished.")
+    );
 }
 
 /** Every frame, for an answer that is not streamed. */

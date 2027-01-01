@@ -21,7 +21,10 @@ export async function GET(
 ): Promise<Response> {
     const user = await mediaCaller(false);
     if (user instanceof NextResponse) return user;
-    const id = z.string().uuid().safeParse((await params).id);
+    const id = z
+        .string()
+        .uuid()
+        .safeParse((await params).id);
     if (!id.success) return NextResponse.json({ error: "not_found" }, { status: 404 });
     try {
         const file = await mediaFile(user.id, id.data);

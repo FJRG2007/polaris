@@ -52,7 +52,11 @@ import { suggestionOptionId } from "@/components/rich-text/suggestion-list";
 import type { MenuArgument, MenuGroupId, MenuRow } from "@/lib/polar/menu/rows";
 import { ArgumentForm, MentionChips } from "@/components/polar/menu/mention-fields";
 import { useMenuGroups, type MenuScope } from "@/components/polar/menu/use-menu-groups";
-import { ComposerMenu, type MenuOption, type MenuStatus } from "@/components/polar/menu/composer-menu";
+import {
+    ComposerMenu,
+    type MenuOption,
+    type MenuStatus
+} from "@/components/polar/menu/composer-menu";
 import {
     readRecents,
     rememberPick,
@@ -152,7 +156,9 @@ export function useComposerMenu({
     const found = composing || !enabled || asked ? null : menuTrigger(value, at);
     // A reference already in the box is not a search for another.
     const spans = mentionSpans(value, mentions);
-    const inToken = found && spans.some((span) => found.start >= span.start && at <= span.end && at > span.start);
+    const inToken =
+        found &&
+        spans.some((span) => found.start >= span.start && at <= span.end && at > span.start);
     const trigger = inToken ? null : found;
     const kind = trigger?.kind ?? null;
     const query = trigger?.query ?? "";
@@ -163,7 +169,13 @@ export function useComposerMenu({
     }, [kind]);
 
     const open = trigger !== null && dismissed !== value;
-    const groups = !open ? [] : drill ? (["tools"] as const) : kind === "slash" ? slashGroups : atGroups;
+    const groups = !open
+        ? []
+        : drill
+          ? (["tools"] as const)
+          : kind === "slash"
+            ? slashGroups
+            : atGroups;
     const loaded = useMenuGroups(groups, query, scope, drill?.id ?? null);
 
     const box = () => textarea?.current ?? own.current;
@@ -222,7 +234,12 @@ export function useComposerMenu({
             return { ...base, detail: note, drills: true, run: enter };
         }
         if (row.ref?.kind === "tool" && surface === "session") {
-            return { ...base, detail: t("menu.server.chatOnly"), disabled: true, run: () => undefined };
+            return {
+                ...base,
+                detail: t("menu.server.chatOnly"),
+                disabled: true,
+                run: () => undefined
+            };
         }
         const run = () => {
             if (row.insert) {
@@ -233,11 +250,20 @@ export function useComposerMenu({
                 rememberPick(row.key);
                 onAttach?.(row.attach.connectionId, row.attach.path, row.label);
                 const start = trigger?.start ?? value.length;
-                return place(value.slice(0, start) + value.slice(trigger?.end ?? value.length), start);
+                return place(
+                    value.slice(0, start) + value.slice(trigger?.end ?? value.length),
+                    start
+                );
             }
             if (!row.ref) return;
             if (row.args?.length) {
-                return setAsked({ title: row.label, args: row.args, ref: row.ref, name: row.label, key: row.key });
+                return setAsked({
+                    title: row.label,
+                    args: row.args,
+                    ref: row.ref,
+                    name: row.label,
+                    key: row.key
+                });
             }
             insert(row.ref, row.label.replace(/\/$/, ""), row.key);
         };
@@ -284,7 +310,17 @@ export function useComposerMenu({
                     group: t("menu.groups.recent"),
                     label: mention.label,
                     detail: t(`menu.kinds.${ref.kind}`),
-                    icon: ICONS[ref.kind === "thread" ? "chat" : ref.kind === "session" ? "code" : ref.kind === "drive" || ref.kind === "session-file" || ref.kind === "repo-file" ? "file" : ref.kind],
+                    icon: ICONS[
+                        ref.kind === "thread"
+                            ? "chat"
+                            : ref.kind === "session"
+                              ? "code"
+                              : ref.kind === "drive" ||
+                                  ref.kind === "session-file" ||
+                                  ref.kind === "repo-file"
+                                ? "file"
+                                : ref.kind
+                    ],
                     run: () => insert(ref, mention.label, `recent:${mention.label}`)
                 });
             }
@@ -297,7 +333,9 @@ export function useComposerMenu({
                 ...[...rows]
                     .sort((a, b) => recency(a.key) - recency(b.key))
                     // The side's own rows win a name: a built-in skill is not listed twice.
-                    .filter((row) => !options.some((o) => o.label === row.label && group === "skills"))
+                    .filter(
+                        (row) => !options.some((o) => o.label === row.label && group === "skills")
+                    )
                     .map((row) => optionOf(row, title))
             );
             if (state.more) {
@@ -467,7 +505,9 @@ export function useComposerMenu({
         own.current = node;
         const position = node.selectionStart ?? node.value.length;
         setCaret((held) =>
-            held.value === node.value && held.at === position ? held : { value: node.value, at: position }
+            held.value === node.value && held.at === position
+                ? held
+                : { value: node.value, at: position }
         );
     };
 

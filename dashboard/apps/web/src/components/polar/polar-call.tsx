@@ -18,7 +18,14 @@ type Transcribed = Omit<ComponentProps<typeof VoiceCall>, "screen" | "onSend" | 
 
 export type PolarCallProps = Omit<
     LiveVoiceCallProps,
-    "prefs" | "vision" | "onSnapshot" | "host" | "minimized" | "onMinimize" | "onSend" | "onTranscribed"
+    | "prefs"
+    | "vision"
+    | "onSnapshot"
+    | "host"
+    | "minimized"
+    | "onMinimize"
+    | "onSend"
+    | "onTranscribed"
 > & {
     /** Whether live voice is on offer, and whether this call chose not to use it. */
     live: boolean;
@@ -80,7 +87,9 @@ export function PolarCall(props: PolarCallProps) {
             transcribers={props.transcribers}
             onTranscriber={props.onTranscriber}
             tools={props.tools}
-            onSend={(text) => props.onSend(text, props.chatSees ? (vision.source?.frame() ?? null) : null)}
+            onSend={(text) =>
+                props.onSend(text, props.chatSees ? (vision.source?.frame() ?? null) : null)
+            }
             onStop={props.onStop}
             onApprove={props.onApprove}
             onEnd={props.onEnd}

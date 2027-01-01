@@ -5,8 +5,8 @@
 
 import { prisma } from "@polaris/db";
 
-/** The row of `PolarRuleState` that counts changes to the checks. */
-export const CHECKS_REVISION = 2;
+/** The row of `PolarRuleRevision` that counts changes to the checks. */
+export const CHECKS_REVISION = "checks:";
 
 export interface CheckRow {
     id: string;
@@ -61,7 +61,7 @@ export interface ChecksDb {
     polarCheck: Table<CheckRow>;
     polarCheckEvent: Table<CheckEventRow>;
     polarCheckWithheld: Table<{ userId: string; digest: string; at: Date }>;
-    polarRuleState: Table<{ id: number; revision: number }>;
+    polarRuleRevision: Table<{ scope: string; revision: number }>;
     $transaction<T>(run: (tx: ChecksDb) => Promise<T>): Promise<T>;
 }
 

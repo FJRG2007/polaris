@@ -24,12 +24,7 @@ import { sessionFilesAction } from "@/components/agents/sessions/actions";
 import { sessionCan, userHasManage, type SessionUser } from "@/lib/session";
 import { effectiveUpstreamSkills } from "@/lib/polar/skills/override-store";
 import { connectorContext, ConnectorError } from "@/lib/polar/connectors/session";
-import {
-    MENU_PAGE,
-    type MenuAnswer,
-    type MenuGroupId,
-    type MenuRow
-} from "@/lib/polar/menu/rows";
+import { MENU_PAGE, type MenuAnswer, type MenuGroupId, type MenuRow } from "@/lib/polar/menu/rows";
 
 export interface MenuQuery {
     group: MenuGroupId;
@@ -224,16 +219,16 @@ async function connectorGroup(user: SessionUser, query: MenuQuery): Promise<Menu
         const found = connectors.find(({ row }) => row.id === query.server && row.enabled);
         if (!found) return EMPTY;
         const { row } = found;
-        const usable = row.tools.filter((tool) => effectiveToolPolicy(tool, row.policies) !== "block");
-        const rows = ranked(usable, (tool) => tool.title ?? tool.name, q).map(
-            (tool): MenuRow => ({
-                key: `tool:${row.id}:${tool.name}`,
-                label: tool.title ?? tool.name,
-                detail: tool.description,
-                icon: "tool",
-                ref: { kind: "tool", connectorId: row.id, name: tool.name }
-            })
+        const usable = row.tools.filter(
+            (tool) => effectiveToolPolicy(tool, row.policies) !== "block"
         );
+        const rows = ranked(usable, (tool) => tool.title ?? tool.name, q).map((tool): MenuRow => ({
+            key: `tool:${row.id}:${tool.name}`,
+            label: tool.title ?? tool.name,
+            detail: tool.description,
+            icon: "tool",
+            ref: { kind: "tool", connectorId: row.id, name: tool.name }
+        }));
         // Every tool of one server: a person opening it wants the whole list.
         return { rows: rows.slice(0, 100), more: false };
     }
@@ -250,7 +245,12 @@ async function connectorGroup(user: SessionUser, query: MenuQuery): Promise<Menu
                             label: `${row.name}:${prompt.name}`,
                             detail: prompt.description || prompt.title,
                             icon: "prompt",
-                            ref: { kind: "prompt", connectorId: row.id, name: prompt.name, args: {} },
+                            ref: {
+                                kind: "prompt",
+                                connectorId: row.id,
+                                name: prompt.name,
+                                args: {}
+                            },
                             ...(prompt.args.length > 0 ? { args: prompt.args } : {})
                         }));
                     }
@@ -273,8 +273,7 @@ async function connectorGroup(user: SessionUser, query: MenuQuery): Promise<Menu
                 } catch (error) {
                     const code = error instanceof ConnectorError ? error.code : "failed";
                     problem = {
-                        code:
-                            code === "sign_in" || code === "unreachable" ? code : "failed",
+                        code: code === "sign_in" || code === "unreachable" ? code : "failed",
                         name: row.name
                     };
                     return [];
@@ -342,15 +341,13 @@ export async function menuRows(user: SessionUser, query: MenuQuery): Promise<Men
                 ...own,
                 ...builtins.filter((skill) => !own.some((mine) => mine.name === skill.name))
             ];
-            const rows = ranked(all, (skill) => skill.name, q).map(
-                (skill): MenuRow => ({
-                    key: `skill:${skill.name}`,
-                    label: `/${skill.name}`,
-                    detail: skill.description,
-                    icon: "skill",
-                    insert: `/${skill.name} `
-                })
-            );
+            const rows = ranked(all, (skill) => skill.name, q).map((skill): MenuRow => ({
+                key: `skill:${skill.name}`,
+                label: `/${skill.name}`,
+                detail: skill.description,
+                icon: "skill",
+                insert: `/${skill.name} `
+            }));
             return { rows: rows.slice(0, 100), more: false };
         }
         case "projects": {

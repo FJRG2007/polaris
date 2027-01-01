@@ -28,7 +28,13 @@ export function newLeaf(type: Leaf["type"]): Leaf {
         case "cost":
             return { type, over: 1 };
         case "time":
-            return { type, from: "22:00", to: "06:00", days: [], zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+            return {
+                type,
+                from: "22:00",
+                to: "06:00",
+                days: [],
+                zone: Intl.DateTimeFormat().resolvedOptions().timeZone
+            };
     }
 }
 
@@ -62,8 +68,13 @@ function LeafFields({ leaf, onChange }: { leaf: Leaf; onChange: (next: Leaf) => 
                 <Select
                     value={leaf.detector}
                     aria-label={t("rules.conditions.detector")}
-                    onValueChange={(detector) => onChange({ ...leaf, detector: detector as typeof leaf.detector })}
-                    options={DETECTORS.map((value) => ({ value, label: t(`rules.detectors.${value}`) }))}
+                    onValueChange={(detector) =>
+                        onChange({ ...leaf, detector: detector as typeof leaf.detector })
+                    }
+                    options={DETECTORS.map((value) => ({
+                        value,
+                        label: t(`rules.detectors.${value}`)
+                    }))}
                 />
             );
         case "tool":
@@ -104,10 +115,14 @@ function LeafFields({ leaf, onChange }: { leaf: Leaf; onChange: (next: Leaf) => 
                         step={leaf.type === "cost" ? 0.01 : 1}
                         value={leaf.over}
                         aria-label={t(`rules.conditions.${leaf.type}`)}
-                        onChange={(event) => onChange({ ...leaf, over: number(event.target.value) })}
+                        onChange={(event) =>
+                            onChange({ ...leaf, over: number(event.target.value) })
+                        }
                     />
                     {leaf.type === "size" ? (
-                        <span className="text-[0.8125rem] text-muted-foreground">{t("rules.conditions.characters")}</span>
+                        <span className="text-[0.8125rem] text-muted-foreground">
+                            {t("rules.conditions.characters")}
+                        </span>
                     ) : null}
                 </div>
             );
@@ -116,12 +131,24 @@ function LeafFields({ leaf, onChange }: { leaf: Leaf; onChange: (next: Leaf) => 
                 <div className="grid grid-cols-2 gap-2">
                     {(["from", "to"] as const).map((end) => (
                         <Field key={end} label={t(`rules.conditions.${end}`)}>
-                            <Input type="time" value={leaf[end]} onChange={(event) => onChange({ ...leaf, [end]: event.target.value })} />
+                            <Input
+                                type="time"
+                                value={leaf[end]}
+                                onChange={(event) =>
+                                    onChange({ ...leaf, [end]: event.target.value })
+                                }
+                            />
                         </Field>
                     ))}
                     <div className="col-span-2">
                         <Field label={t("rules.conditions.zone")}>
-                            <Input value={leaf.zone} maxLength={64} onChange={(event) => onChange({ ...leaf, zone: event.target.value })} />
+                            <Input
+                                value={leaf.zone}
+                                maxLength={64}
+                                onChange={(event) =>
+                                    onChange({ ...leaf, zone: event.target.value })
+                                }
+                            />
                         </Field>
                     </div>
                     <div className="col-span-2">
@@ -131,10 +158,13 @@ function LeafFields({ leaf, onChange }: { leaf: Leaf; onChange: (next: Leaf) => 
                             options={[1, 2, 3, 4, 5, 6, 0].map((day) => ({
                                 value: String(day),
                                 // 4 January 1970 was a Sunday.
-                                label: new Intl.DateTimeFormat(document.documentElement.lang || "en-US", {
-                                    weekday: "short",
-                                    timeZone: "UTC"
-                                }).format(new Date(Date.UTC(1970, 0, 4 + day)))
+                                label: new Intl.DateTimeFormat(
+                                    document.documentElement.lang || "en-US",
+                                    {
+                                        weekday: "short",
+                                        timeZone: "UTC"
+                                    }
+                                ).format(new Date(Date.UTC(1970, 0, 4 + day)))
                             }))}
                         />
                     </div>
@@ -156,7 +186,9 @@ export function Conditions({
     const set = (index: number, entry: Leaf | Group | null) =>
         onChange({
             ...group,
-            conditions: group.conditions.flatMap((old, at) => (at === index ? (entry ? [entry] : []) : [old]))
+            conditions: group.conditions.flatMap((old, at) =>
+                at === index ? (entry ? [entry] : []) : [old]
+            )
         });
     const removeButton = (index: number) => (
         <Button
@@ -189,25 +221,39 @@ export function Conditions({
                 </div>
             ) : null}
             {group.conditions.length === 0 ? (
-                <p className="text-[0.8125rem] text-muted-foreground">{t("rules.editor.noConditions")}</p>
+                <p className="text-[0.8125rem] text-muted-foreground">
+                    {t("rules.editor.noConditions")}
+                </p>
             ) : null}
             {group.conditions.map((entry, index) =>
                 isGroup(entry) ? (
                     <div key={index} className="flex min-w-0 items-start gap-2">
                         <div className="min-w-0 flex-1 rounded-md border border-border p-2.5">
-                            <Conditions nested group={entry} onChange={(next) => set(index, next.conditions.length ? next : null)} />
+                            <Conditions
+                                nested
+                                group={entry}
+                                onChange={(next) =>
+                                    set(index, next.conditions.length ? next : null)
+                                }
+                            />
                         </div>
                         {removeButton(index)}
                     </div>
                 ) : (
-                    <div key={index} className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-start">
+                    <div
+                        key={index}
+                        className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-start"
+                    >
                         <div className="flex min-w-0 items-start gap-2 sm:contents">
                             <Select
                                 className="sm:w-44 sm:shrink-0"
                                 value={entry.type}
                                 aria-label={t("rules.conditions.type")}
                                 onValueChange={(type) => set(index, newLeaf(type as Leaf["type"]))}
-                                options={TYPES.map((value) => ({ value, label: t(`rules.conditions.${value}`) }))}
+                                options={TYPES.map((value) => ({
+                                    value,
+                                    label: t(`rules.conditions.${value}`)
+                                }))}
                             />
                             <span className="sm:order-last">{removeButton(index)}</span>
                         </div>
@@ -222,7 +268,12 @@ export function Conditions({
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={() => onChange({ ...group, conditions: [...group.conditions, newLeaf("contains")] })}
+                    onClick={() =>
+                        onChange({
+                            ...group,
+                            conditions: [...group.conditions, newLeaf("contains")]
+                        })
+                    }
                 >
                     {t("rules.editor.addCondition")}
                 </Button>
@@ -232,7 +283,13 @@ export function Conditions({
                         variant="ghost"
                         size="sm"
                         onClick={() =>
-                            onChange({ ...group, conditions: [...group.conditions, { match: "any", conditions: [newLeaf("contains")] }] })
+                            onChange({
+                                ...group,
+                                conditions: [
+                                    ...group.conditions,
+                                    { match: "any", conditions: [newLeaf("contains")] }
+                                ]
+                            })
                         }
                     >
                         {t("rules.editor.addGroup")}

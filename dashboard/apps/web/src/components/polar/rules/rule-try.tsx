@@ -10,7 +10,13 @@ import { Badge, Button, Input, Select, Textarea } from "@polaris/ui";
 import { tryRulesAction } from "@/app/(app)/polar/settings/rules-actions";
 import { PHASES, type Phase, type RuleInput } from "@/lib/polar/rules/schema";
 
-export function RuleTry({ scope, draft }: { scope: ScopeInput; draft?: { id: string; rule: RuleInput } }) {
+export function RuleTry({
+    scope,
+    draft
+}: {
+    scope: ScopeInput;
+    draft?: { id: string; rule: RuleInput };
+}) {
     const t = useTranslations("polar");
     const [text, setText] = useState("");
     const [phase, setPhase] = useState<Phase>(draft?.rule.definition.phases[0] ?? "prompt");
@@ -20,7 +26,11 @@ export function RuleTry({ scope, draft }: { scope: ScopeInput; draft?: { id: str
     const [pending, start] = useTransition();
     const run = () =>
         start(async () => {
-            const answer = await tryRulesAction(scope, { text, phase, toolName: tool }, draft ?? null).catch(() => null);
+            const answer = await tryRulesAction(
+                scope,
+                { text, phase, toolName: tool },
+                draft ?? null
+            ).catch(() => null);
             setResult(answer?.ok ? answer.value : null);
             setFailed(answer?.ok ? null : t(`rules.errors.${answer?.error ?? "failed"}`));
         });
@@ -52,14 +62,23 @@ export function RuleTry({ scope, draft }: { scope: ScopeInput; draft?: { id: str
                     />
                 ) : null}
                 <Button type="button" variant="outline" size="sm" disabled={pending} onClick={run}>
-                    {pending ? t("rules.try.running") : draft ? t("rules.try.draft") : t("rules.try.run")}
+                    {pending
+                        ? t("rules.try.running")
+                        : draft
+                          ? t("rules.try.draft")
+                          : t("rules.try.run")}
                 </Button>
             </div>
             {failed ? <p className="text-[0.8125rem] text-danger">{failed}</p> : null}
             {result ? (
-                <div role="status" className="flex min-w-0 flex-col gap-2 rounded-md border border-border p-2.5 text-[0.8125rem]">
+                <div
+                    role="status"
+                    className="flex min-w-0 flex-col gap-2 rounded-md border border-border p-2.5 text-[0.8125rem]"
+                >
                     <p className="font-medium">
-                        {result.matched.length ? t(`rules.try.outcome.${result.outcome}`) : t("rules.try.none")}
+                        {result.matched.length
+                            ? t(`rules.try.outcome.${result.outcome}`)
+                            : t("rules.try.none")}
                     </p>
                     {result.matched.map((entry) => (
                         <div key={entry.id} className="flex min-w-0 flex-wrap items-center gap-2">
@@ -67,8 +86,14 @@ export function RuleTry({ scope, draft }: { scope: ScopeInput; draft?: { id: str
                                 {entry.name}
                             </span>
                             <Badge>{t(`rules.actions.${entry.action}`)}</Badge>
-                            {entry.mode === "on" ? null : <Badge variant="warning">{t(`rules.modes.${entry.mode}`)}</Badge>}
-                            {entry.sample ? <code className="min-w-0 break-all text-muted-foreground">{entry.sample}</code> : null}
+                            {entry.mode === "on" ? null : (
+                                <Badge variant="warning">{t(`rules.modes.${entry.mode}`)}</Badge>
+                            )}
+                            {entry.sample ? (
+                                <code className="min-w-0 break-all text-muted-foreground">
+                                    {entry.sample}
+                                </code>
+                            ) : null}
                         </div>
                     ))}
                     {result.redacted !== null ? (

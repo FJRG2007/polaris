@@ -36,13 +36,24 @@ beforeEach(() => {
 describe("what the running sessions are doing", () => {
     it("asks only for the caller's own running sessions, in one read of the events", async () => {
         findMany.mockResolvedValue([
-            { id: "s1", todos: [{ text: "Tests", status: "in_progress" }, { text: "Fix", status: "completed" }] },
+            {
+                id: "s1",
+                todos: [
+                    { text: "Tests", status: "in_progress" },
+                    { text: "Fix", status: "completed" }
+                ]
+            },
             { id: "s2", todos: null }
         ]);
         queryRaw.mockResolvedValue([
             event("s1", "step", "tool.start", 50, { subject: "Bash", detail: "Bash: npm test" }),
             event("s1", "tree", "subagent.start", 40, { agentId: "a1", agentType: "Explore" }),
-            event("s1", "tree", "tool.start", 30, { subject: "Agent", detail: "Agent: Find it", agentType: "Explore", ref: "c1" }),
+            event("s1", "tree", "tool.start", 30, {
+                subject: "Agent",
+                detail: "Agent: Find it",
+                agentType: "Explore",
+                ref: "c1"
+            }),
             event("s1", "turn", "turn.end", 10),
             event("s2", "step", "tool.end", 5, { subject: "Edit", detail: "Edit: a.ts" }),
             event("s2", "turn", "turn.end", 9)

@@ -91,9 +91,7 @@ export async function reviewAnalytics(
         open: count("state", "open"),
         firstReviewSeconds: median(
             firsts.flatMap((run) =>
-                run.finishedAt
-                    ? [(run.finishedAt.getTime() - run.createdAt.getTime()) / 1000]
-                    : []
+                run.finishedAt ? [(run.finishedAt.getTime() - run.createdAt.getTime()) / 1000] : []
             )
         )
     };

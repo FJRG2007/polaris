@@ -22,7 +22,12 @@ export default async function PolarPage() {
         <div className={cn(PAGE_BLEED, "flex bg-surface")}>
             {/* An agent's schedule is the cron field Deploy uses, with its own words. */}
             <Messages namespaces={["deployConfig"]}>
-                <PolarWorkbench first={first} saves={!user.viewingAs} userName={user.name} />
+                <PolarWorkbench
+                    first={first}
+                    saves={!user.viewingAs}
+                    userId={user.id}
+                    userName={user.name}
+                />
             </Messages>
         </div>
     );

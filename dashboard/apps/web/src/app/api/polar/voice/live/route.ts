@@ -31,7 +31,12 @@ import {
     liveVoiceProvider,
     type LiveGrant
 } from "@/lib/polar/live-voice";
-import { polarAccessFor, polarCaller, polarCredentialFor, polarKeySources } from "@/lib/polar/access";
+import {
+    polarAccessFor,
+    polarCaller,
+    polarCredentialFor,
+    polarKeySources
+} from "@/lib/polar/access";
 import { companyLimitReached } from "@/lib/polar/company/limits";
 
 export const runtime = "nodejs";
@@ -81,7 +86,11 @@ export async function POST(request: Request): Promise<Response> {
     const held = LIVE_VOICE_PROVIDERS.filter((slug) => sources.get(slug) === "own");
     const settings = await polarVoiceSettings(user.id);
     // With nothing picked, the chat's provider wins, as `liveVoiceProvider` says.
-    const model = pickVoiceModel(held, body.data.model ?? settings.model, liveVoiceProvider(sources, prefer));
+    const model = pickVoiceModel(
+        held,
+        body.data.model ?? settings.model,
+        liveVoiceProvider(sources, prefer)
+    );
     if (!model) return refuse("no_key", 409);
     const provider = model.provider;
     if (!allowsModel(access.company ?? UNRESTRICTED, provider, model.id)) return refuse("model_not_allowed", 403);
@@ -92,7 +101,8 @@ export async function POST(request: Request): Promise<Response> {
     const history = body.data.history;
     const credential = await polarCredentialFor(user.id, provider, "own", access);
     // A key on a custom address may not reach the provider's live endpoint.
-    if (!credential || credential.source !== "own" || credential.baseUrl) return refuse("no_key", 409);
+    if (!credential || credential.source !== "own" || credential.baseUrl)
+        return refuse("no_key", 409);
     if (await companyLimitReached(user.id, provider, model.id, credential)) return refuse("spend_limit", 429);
 
     try {
@@ -108,7 +118,14 @@ export async function POST(request: Request): Promise<Response> {
     const apiKey = credential.secret;
     let grant: LiveGrant | null;
     if (model.protocol === "gemini") {
-        grant = await mintGeminiLiveToken({ apiKey, lang, model: model.id, voice, history, onRefused });
+        grant = await mintGeminiLiveToken({
+            apiKey,
+            lang,
+            model: model.id,
+            voice,
+            history,
+            onRefused
+        });
     } else if (model.protocol === "elevenlabs") {
         grant = await mintElevenLabsCall({ apiKey, lang, history, onRefused });
     } else if (model.protocol === "openai-live") {
@@ -125,7 +142,15 @@ export async function POST(request: Request): Promise<Response> {
             onRefused
         });
     } else {
-        const secret = await mintLiveSecret({ apiKey, lang, model: model.id, voice, speed, history, onRefused });
+        const secret = await mintLiveSecret({
+            apiKey,
+            lang,
+            model: model.id,
+            voice,
+            speed,
+            history,
+            onRefused
+        });
         grant = secret ? { provider: "openai", ...secret } : null;
     }
     if (!grant) {

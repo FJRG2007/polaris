@@ -33,11 +33,7 @@ const videoInput = z.object({
     prompt: z.string().min(1).max(MEDIA_PROMPT_MAX),
     aspect: z.enum(["16:9", "9:16"]).nullish(),
     seconds: z.number().int().min(3).max(15).nullish(),
-    from: z
-        .string()
-        .uuid()
-        .nullish()
-        .describe("The mediaId of a picture in this chat to animate.")
+    from: z.string().uuid().nullish().describe("The mediaId of a picture in this chat to animate.")
 });
 
 const answerOf = (item: shared.MediaItem) => ({
@@ -56,8 +52,7 @@ export function polarMediaTools(context: {
     pick: shared.MediaPick | null;
 }): ToolSet {
     const actor = { userId: context.userId, access: context.access };
-    const picked = (kind: "image" | "video") =>
-        context.pick?.kind === kind ? context.pick : null;
+    const picked = (kind: "image" | "video") => (context.pick?.kind === kind ? context.pick : null);
     return {
         [shared.POLAR_IMAGE_TOOL]: tool({
             description:
@@ -112,7 +107,9 @@ export function polarMediaTools(context: {
 }
 
 /** Which of the two this person can use at all: a kind with no model is not offered. */
-export async function offeredMediaTools(context: Parameters<typeof polarMediaTools>[0]): Promise<ToolSet> {
+export async function offeredMediaTools(
+    context: Parameters<typeof polarMediaTools>[0]
+): Promise<ToolSet> {
     const { models } = await service.mediaModels(context);
     const all = polarMediaTools(context);
     return Object.fromEntries(

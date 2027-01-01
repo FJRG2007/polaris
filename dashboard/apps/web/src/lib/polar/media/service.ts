@@ -207,7 +207,10 @@ async function record(
         keyId: use.keyId,
         surface: "chat"
     }).catch((error: unknown) => {
-        console.error("polar media: usage not recorded", error instanceof Error ? error.message : error);
+        console.error(
+            "polar media: usage not recorded",
+            error instanceof Error ? error.message : error
+        );
     });
 }
 
@@ -332,7 +335,11 @@ async function makePicture(
     ask: Omit<providers.ImageAsk, "model" | "apiKey">
 ): Promise<shared.MediaItem> {
     try {
-        const answer = await providers.requestImage({ ...ask, model: use.model, apiKey: use.apiKey });
+        const answer = await providers.requestImage({
+            ...ask,
+            model: use.model,
+            apiKey: use.apiKey
+        });
         // xAI bills the pictures sent in as well, at a price it does not list.
         const listed = ask.source && use.model.provider === "xai" ? null : use.model.price;
         const costUsd = answer.costUsd ?? listed;
@@ -458,7 +465,9 @@ export async function importPicture(
         select: { id: true, mediaType: true, name: true, threadId: true }
     });
     if (!file || !file.mediaType.startsWith("image/")) throw new MediaRefusal("not_found");
-    const known = await store.mediaRows().findFirst({ where: { attachmentId, userId: actor.userId } });
+    const known = await store
+        .mediaRows()
+        .findFirst({ where: { attachmentId, userId: actor.userId } });
     if (known) return mediaItem(known);
     const row = await begin(actor.userId, {
         kind: "image",
@@ -540,7 +549,10 @@ async function runVideo(
     const beat = setInterval(() => {
         void store
             .mediaRows()
-            .updateMany({ where: { id: row.id, status: "running" }, data: { updatedAt: new Date() } })
+            .updateMany({
+                where: { id: row.id, status: "running" },
+                data: { updatedAt: new Date() }
+            })
             .then((alive) => {
                 if (alive.count === 0) stop.abort();
             })
@@ -604,7 +616,9 @@ async function xaiJob(
  * video is asked about again by its job id; anything else cannot be taken up and
  * is marked as interrupted.
  */
-export async function sweepMediaJobs(now = Date.now()): Promise<{ resumed: number; dropped: number }> {
+export async function sweepMediaJobs(
+    now = Date.now()
+): Promise<{ resumed: number; dropped: number }> {
     const stale = await store.mediaRows().findMany({
         where: { status: "running", updatedAt: { lt: new Date(now - 3 * HEARTBEAT_MS) } },
         orderBy: { updatedAt: "asc" },

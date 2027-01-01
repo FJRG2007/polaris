@@ -8,7 +8,7 @@
 
 import * as ui from "@polaris/ui";
 import type { TabDrag } from "./use-tab-drag";
-import type { ChangeLayout } from "./use-layout";
+import type { ChangeLayout } from "@/lib/polar/workbench/layout-keeper";
 import * as bench from "@/lib/polar/workbench/layout";
 import { StateMark, type TabState } from "./tab-state";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -60,7 +60,9 @@ const TAB_COLOR: Record<bench.TabColor, number> = {
     purple: 7,
     gray: 8
 };
-const tabColor = (color: bench.TabColor) => ({ backgroundColor: ui.SUGGESTED_COLORS[TAB_COLOR[color]] });
+const tabColor = (color: bench.TabColor) => ({
+    backgroundColor: ui.SUGGESTED_COLORS[TAB_COLOR[color]]
+});
 
 /** Icon buttons on the strip; full-size targets on a touch screen. */
 export const STRIP_BUTTON =
@@ -76,6 +78,7 @@ export function TabStrip({
     dragged,
     onSlot,
     codeOpen,
+    splits,
     lead,
     trail
 }: {
@@ -90,6 +93,8 @@ export function TabStrip({
     onSlot: (group: string, slot: HTMLElement | null) => void;
     /** Whether Code tasks can be started here. */
     codeOpen: boolean;
+    /** Whether the screen holds more than one pane. */
+    splits: boolean;
     /** The buttons that bring a hidden sidebar back, at the strip's ends. */
     lead?: ReactNode;
     trail?: ReactNode;
@@ -105,7 +110,8 @@ export function TabStrip({
         (slot: HTMLElement | null) => onSlot(group.id, slot),
         [onSlot, group.id]
     );
-    const at = drag?.drop?.kind === "strip" && drag.drop.group === group.id ? drag.drop.index : null;
+    const at =
+        drag?.drop?.kind === "strip" && drag.drop.group === group.id ? drag.drop.index : null;
 
     // The tab on screen is never scrolled out of its strip.
     useEffect(() => {
@@ -153,7 +159,11 @@ export function TabStrip({
             onDoubleClick={(event) => {
                 if ((event.target as Element).closest("[data-tab-id],button")) return;
                 change((now) =>
-                    bench.openTab(now, { kind: "new", mode: "chat" }, { group: group.id, again: true })
+                    bench.openTab(
+                        now,
+                        { kind: "new", mode: "chat" },
+                        { group: group.id, again: true }
+                    )
                 );
             }}
         >
@@ -164,7 +174,8 @@ export function TabStrip({
                 aria-label={t("bench.tabs")}
                 className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                 onWheel={(event) => {
-                    if (event.deltaY && !event.deltaX) event.currentTarget.scrollLeft += event.deltaY;
+                    if (event.deltaY && !event.deltaX)
+                        event.currentTarget.scrollLeft += event.deltaY;
                 }}
             >
                 {group.tabs.map((tab, index) => {
@@ -176,6 +187,7 @@ export function TabStrip({
                             tab={tab}
                             layout={layout}
                             change={change}
+                            splits={splits}
                             onRename={() => setRenaming(tab.id)}
                         >
                             <div
@@ -183,7 +195,8 @@ export function TabStrip({
                                 data-active={active || undefined}
                                 title={face.full}
                                 onPointerDown={(event) => {
-                                    if ((event.target as Element).closest("[data-close],input")) return;
+                                    if ((event.target as Element).closest("[data-close],input"))
+                                        return;
                                     onDragStart(tab.id, event);
                                 }}
                                 onAuxClick={(event) => {
@@ -218,7 +231,9 @@ export function TabStrip({
                                             setRenaming(null);
                                             if (name !== null)
                                                 change((now) =>
-                                                    bench.editTab(now, tab.id, { name: name || null })
+                                                    bench.editTab(now, tab.id, {
+                                                        name: name || null
+                                                    })
                                                 );
                                         }}
                                     />
@@ -230,7 +245,8 @@ export function TabStrip({
                                         tabIndex={active ? 0 : -1}
                                         aria-label={tab.pinned ? face.title : undefined}
                                         onClick={() => {
-                                            if (!dragged()) change((now) => bench.activate(now, tab.id));
+                                            if (!dragged())
+                                                change((now) => bench.activate(now, tab.id));
                                         }}
                                         onDoubleClick={() => setRenaming(tab.id)}
                                         onKeyDown={(event) => onKey(event, index)}
@@ -251,12 +267,17 @@ export function TabStrip({
                                         </span>
                                         {tab.pinned ? null : (
                                             <span
-                                                className={ui.cn("min-w-0 truncate", tab.preview && "italic")}
+                                                className={ui.cn(
+                                                    "min-w-0 truncate",
+                                                    tab.preview && "italic"
+                                                )}
                                             >
                                                 {tab.name || face.title}
                                             </span>
                                         )}
-                                        {face.state && face.state !== "off" && face.state !== "done" ? (
+                                        {face.state &&
+                                        face.state !== "off" &&
+                                        face.state !== "done" ? (
                                             <StateMark state={face.state} />
                                         ) : null}
                                         {face.unsaved ? (
@@ -274,8 +295,12 @@ export function TabStrip({
                                         type="button"
                                         data-close
                                         tabIndex={-1}
-                                        aria-label={t("bench.closeNamed", { name: tab.name || face.title })}
-                                        onClick={() => change((now) => bench.closeTabs(now, [tab.id]))}
+                                        aria-label={t("bench.closeNamed", {
+                                            name: tab.name || face.title
+                                        })}
+                                        onClick={() =>
+                                            change((now) => bench.closeTabs(now, [tab.id]))
+                                        }
                                         className={ui.cn(
                                             "absolute end-1 flex size-[18px] items-center justify-center rounded text-muted-foreground transition-opacity duration-fast hover:bg-foreground/10 hover:text-foreground group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 [@media(pointer:coarse)]:size-8",
                                             active ? "opacity-100" : "pointer-events-none opacity-0"
@@ -290,12 +315,15 @@ export function TabStrip({
                 })}
                 <NewTabButton group={group.id} change={change} codeOpen={codeOpen} />
             </div>
-            <div data-strip-actions className="flex shrink-0 items-center gap-0.5 transition-opacity">
+            <div
+                data-strip-actions
+                className="flex shrink-0 items-center gap-0.5 transition-opacity"
+            >
                 <div
                     ref={slotRef}
                     className="flex min-w-0 shrink-0 items-center gap-0.5 text-xs text-muted-foreground empty:hidden"
                 />
-                <GroupMenu layout={layout} group={group} change={change} />
+                <GroupMenu layout={layout} group={group} change={change} splits={splits} />
                 {trail}
             </div>
         </div>
@@ -399,15 +427,19 @@ function NewTabButton({
 function GroupMenu({
     layout,
     group,
-    change
+    change,
+    splits
 }: {
     layout: bench.WorkbenchLayout;
     group: bench.TabGroup;
     change: ChangeLayout;
+    splits: boolean;
 }) {
     const t = useTranslations("polar");
     const split = (zone: "right" | "down") =>
-        change((now) => bench.splitWith(now, group.id, zone, { target: { kind: "new", mode: "chat" } }));
+        change((now) =>
+            bench.splitWith(now, group.id, zone, { target: { kind: "new", mode: "chat" } })
+        );
     const several = layout.groups.length > 1;
     return (
         <ui.DropdownMenu>
@@ -422,29 +454,33 @@ function GroupMenu({
                 </button>
             </ui.DropdownMenuTrigger>
             <ui.DropdownMenuContent align="end" className="min-w-52">
-                <ui.DropdownMenuItem onSelect={() => split("right")}>
-                    <Columns2 />
-                    {t("bench.splitRight")}
-                </ui.DropdownMenuItem>
-                <ui.DropdownMenuItem onSelect={() => split("down")}>
-                    <Rows2 />
-                    {t("bench.splitDown")}
-                </ui.DropdownMenuItem>
-                {several ? (
+                {splits ? (
                     <>
-                        <ui.DropdownMenuItem onSelect={() => change(bench.equalize)}>
-                            <SquareSplitHorizontal />
-                            {t("bench.equalize")}
+                        <ui.DropdownMenuItem onSelect={() => split("right")}>
+                            <Columns2 />
+                            {t("bench.splitRight")}
                         </ui.DropdownMenuItem>
-                        <ui.DropdownMenuItem
-                            onSelect={() => change((now) => bench.mergeGroup(now, group.id))}
-                        >
-                            <PanelRight />
-                            {t("bench.merge")}
+                        <ui.DropdownMenuItem onSelect={() => split("down")}>
+                            <Rows2 />
+                            {t("bench.splitDown")}
                         </ui.DropdownMenuItem>
                     </>
                 ) : null}
-                <ui.DropdownMenuSeparator />
+                {splits && several ? (
+                    <ui.DropdownMenuItem onSelect={() => change(bench.equalize)}>
+                        <SquareSplitHorizontal />
+                        {t("bench.equalize")}
+                    </ui.DropdownMenuItem>
+                ) : null}
+                {several ? (
+                    <ui.DropdownMenuItem
+                        onSelect={() => change((now) => bench.mergeGroup(now, group.id))}
+                    >
+                        <PanelRight />
+                        {t("bench.merge")}
+                    </ui.DropdownMenuItem>
+                ) : null}
+                {splits || several ? <ui.DropdownMenuSeparator /> : null}
                 <ui.DropdownMenuItem
                     disabled={layout.closed.length === 0}
                     onSelect={() => change(bench.reopenClosed)}
@@ -473,12 +509,14 @@ function TabMenu({
     tab,
     layout,
     change,
+    splits,
     onRename,
     children
 }: {
     tab: bench.Tab;
     layout: bench.WorkbenchLayout;
     change: ChangeLayout;
+    splits: boolean;
     onRename: () => void;
     children: ReactNode;
 }) {
@@ -512,7 +550,9 @@ function TabMenu({
                 }}
             >
                 <ui.ContextMenuItem
-                    onSelect={() => change((now) => bench.editTab(now, tab.id, { pinned: !tab.pinned }))}
+                    onSelect={() =>
+                        change((now) => bench.editTab(now, tab.id, { pinned: !tab.pinned }))
+                    }
                 >
                     {tab.pinned ? <PinOff /> : <Pin />}
                     {t(tab.pinned ? "bench.unpin" : "bench.pin")}
@@ -549,17 +589,23 @@ function TabMenu({
                         </ui.ContextMenuItem>
                     ))}
                 </div>
+                {splits ? (
+                    <>
+                        <ui.ContextMenuSeparator />
+                        <ui.ContextMenuItem {...move("right")}>
+                            <Columns2 />
+                            {t("bench.moveRight")}
+                        </ui.ContextMenuItem>
+                        <ui.ContextMenuItem {...move("down")}>
+                            <Rows2 />
+                            {t("bench.moveDown")}
+                        </ui.ContextMenuItem>
+                    </>
+                ) : null}
                 <ui.ContextMenuSeparator />
-                <ui.ContextMenuItem {...move("right")}>
-                    <Columns2 />
-                    {t("bench.moveRight")}
-                </ui.ContextMenuItem>
-                <ui.ContextMenuItem {...move("down")}>
-                    <Rows2 />
-                    {t("bench.moveDown")}
-                </ui.ContextMenuItem>
-                <ui.ContextMenuSeparator />
-                <ui.ContextMenuItem onSelect={() => change((now) => bench.closeTabs(now, [tab.id]))}>
+                <ui.ContextMenuItem
+                    onSelect={() => change((now) => bench.closeTabs(now, [tab.id]))}
+                >
                     <X />
                     {t("bench.close")}
                 </ui.ContextMenuItem>

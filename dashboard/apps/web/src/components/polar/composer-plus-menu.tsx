@@ -184,7 +184,9 @@ function ConnectorSwitches({
                             {on ? <ToggleRight className="text-primary" /> : <ToggleLeft />}
                             <span className="min-w-0 truncate">{row.name}</span>
                             <Trailing
-                                className={row.status === "sign_in" ? "text-warning-ink" : undefined}
+                                className={
+                                    row.status === "sign_in" ? "text-warning-ink" : undefined
+                                }
                             >
                                 {row.status === "sign_in"
                                     ? t("menu.server.signIn")
@@ -290,7 +292,11 @@ export function ComposerPlusMenu({
                         <Plus />
                     </PromptInputButton>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent side="top" align="start" className="w-72 max-w-[calc(100vw-2rem)]">
+                <DropdownMenuContent
+                    side="top"
+                    align="start"
+                    className="w-72 max-w-[calc(100vw-2rem)]"
+                >
                     <DropdownMenuItem
                         disabled={!takes}
                         onSelect={() => void openFiles()}
@@ -350,7 +356,11 @@ export function ComposerPlusMenu({
                         <DropdownMenuSubContent className="w-64 max-w-[calc(100vw-2rem)]">
                             {servers ? (
                                 <>
-                                    <ConnectorSwitches rows={rows} failed={failed} servers={servers} />
+                                    <ConnectorSwitches
+                                        rows={rows}
+                                        failed={failed}
+                                        servers={servers}
+                                    />
                                     <DropdownMenuSeparator />
                                 </>
                             ) : null}
@@ -388,7 +398,9 @@ export function ComposerPlusMenu({
                     ))}
                 </DropdownMenuContent>
             </DropdownMenu>
-            {pictures ? <PhotoDialog open={photo} onOpenChange={setPhoto} onFiles={attach.onFiles} /> : null}
+            {pictures ? (
+                <PhotoDialog open={photo} onOpenChange={setPhoto} onFiles={attach.onFiles} />
+            ) : null}
         </>
     );
 }

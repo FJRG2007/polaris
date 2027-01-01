@@ -17,8 +17,7 @@ vi.mock("@/components/polar/polar-reach", () => ({
     usePolarReach: () => (polar.missing ? null : polar)
 }));
 
-const { PolarAssist, assistEdgeOf } =
-    await import("@/app/(app)/automations/polar-assist");
+const { PolarAssist, assistEdgeOf } = await import("@/app/(app)/automations/polar-assist");
 const { finishedWrites } = await import("@/lib/polar/tool-changes");
 
 const AUTOMATION = "11111111-1111-4111-8111-111111111111";

@@ -270,7 +270,13 @@ import {
 import { screenFor } from "@/lib/polar/screen";
 import { choiceAfterAnswer } from "@/lib/polar/turn-fallback";
 import { titleWithBadge } from "@/lib/favicon-style";
-import { isUiPart, isVisualPart, visualBeingWritten, visualOf, visualPartMarkdown } from "@/lib/polar/visuals";
+import {
+    isUiPart,
+    isVisualPart,
+    visualBeingWritten,
+    visualOf,
+    visualPartMarkdown
+} from "@/lib/polar/visuals";
 import { UiTreeView } from "@/components/polar/visuals/ui-tree-view";
 import {
     drewWeather,
@@ -651,11 +657,20 @@ async function checkMentions(mentions: readonly Mention[]): Promise<string | nul
 }
 
 /** Whether the chat's model reads images. Automatic picks one that does. */
-function chatReadsImages(providers: ModelSelectorProvider[] | null, choice: ModelChoice | null): boolean {
+function chatReadsImages(
+    providers: ModelSelectorProvider[] | null,
+    choice: ModelChoice | null
+): boolean {
     const model = providers
         ?.find((provider) => provider.provider === choice?.provider)
         ?.models.find((entry) => entry.model === choice?.model);
-    return !model || readsImages({ inputs: (model as { inputs?: string[] }).inputs ?? [], attachment: model.attachment ?? false });
+    return (
+        !model ||
+        readsImages({
+            inputs: (model as { inputs?: string[] }).inputs ?? [],
+            attachment: model.attachment ?? false
+        })
+    );
 }
 
 export function PolarChat({
@@ -756,7 +771,11 @@ export function PolarChat({
     // The seasonal event on the reader's screen, for the greeting's words.
     const season = useDecorationSeason();
     const [quote, setQuote] = useState<string | null>(null);
-    const [mentions, setMentions] = useDraftMentions("chat", input, setInput);
+    const [mentions, setMentions] = useDraftMentions(
+        pane ? `tab:${pane.tab.id}` : "chat",
+        input,
+        setInput
+    );
     const checkingMentions = useRef(false);
     // Elements picked in a page an answer previews, carried ahead of the next
     // message the way a quote is.
@@ -3120,7 +3139,11 @@ export function PolarChat({
     );
 
     return (
-        <div ref={setCallHost} className="relative flex h-full min-h-0 min-w-0 flex-1" {...dropHandlers}>
+        <div
+            ref={setCallHost}
+            className="relative flex h-full min-h-0 min-w-0 flex-1"
+            {...dropHandlers}
+        >
             {dragging ? (
                 // The whole chat takes the drop, so it is the whole chat that says so.
                 <div

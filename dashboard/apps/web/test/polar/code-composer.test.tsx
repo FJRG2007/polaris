@@ -301,7 +301,9 @@ describe("the repository menu past its first page", () => {
 
 describe("the branch, in the chip's submenu", () => {
     async function openBranches() {
-        press(await screen.findByRole("button", { name: /^Where the agent works: acme\/web - main$/ }));
+        press(
+            await screen.findByRole("button", { name: /^Where the agent works: acme\/web - main$/ })
+        );
         fireEvent.click(await screen.findByRole("menuitem", { name: "Branch: main" }));
         return screen.findByPlaceholderText("Search branches");
     }
@@ -329,21 +331,26 @@ describe("the branch, in the chip's submenu", () => {
         const search = await openBranches();
         const menu = search.closest("[role=menu]") as HTMLElement;
         fireEvent.change(search, { target: { value: "rel" } });
-        expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
-            "release/2.0",
-            'Use "rel"'
-        ]);
+        expect(
+            within(menu)
+                .getAllByRole("menuitem")
+                .map((item) => item.textContent)
+        ).toEqual(["release/2.0", 'Use "rel"']);
         fireEvent.change(search, { target: { value: "feat/new" } });
         fireEvent.click(within(menu).getByRole("menuitem", { name: 'Use "feat/new"' }));
         expect(
-            await screen.findByRole("button", { name: "Where the agent works: acme/web - feat/new" })
+            await screen.findByRole("button", {
+                name: "Where the agent works: acme/web - feat/new"
+            })
         ).toBeTruthy();
     });
 
     it("is not offered without a repository", async () => {
         render(<PolarChat />, { wrapper: MessagesWrapper });
         await openCode();
-        press(await screen.findByRole("button", { name: /^Where the agent works: acme\/web - main$/ }));
+        press(
+            await screen.findByRole("button", { name: /^Where the agent works: acme\/web - main$/ })
+        );
         fireEvent.click(await screen.findByRole("menuitem", { name: /No repository/ }));
         const chip = await screen.findByRole("button", {
             name: "Where the agent works: No repository"

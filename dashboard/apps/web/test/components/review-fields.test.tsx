@@ -85,7 +85,9 @@ describe("ReviewFields", () => {
     });
 
     it("adds, rejects a repeat, edits, searches and removes a value in a dialog", () => {
-        render(<Harness initial={{ ...core.INHERIT_REVIEW, ignoreAuthors: [] }} />, { wrapper: MessagesWrapper });
+        render(<Harness initial={{ ...core.INHERIT_REVIEW, ignoreAuthors: [] }} />, {
+            wrapper: MessagesWrapper
+        });
         const own = () => screen.getByTestId("value").textContent;
         expect(screen.getByText("Nothing here yet. Add the first one.")).toBeTruthy();
         // The authors list is the only one set here, so it owns the only Add button.
@@ -107,9 +109,13 @@ describe("ReviewFields", () => {
         fireEvent.click(screen.getByRole("button", { name: "Done" }));
         expect(own()).toBe('["Renovate[bot]","snyk"]');
 
-        fireEvent.change(screen.getByLabelText("Search Skip authors"), { target: { value: "sny" } });
+        fireEvent.change(screen.getByLabelText("Search Skip authors"), {
+            target: { value: "sny" }
+        });
         expect(screen.queryByText("Renovate[bot]")).toBeNull();
-        fireEvent.change(screen.getByLabelText("Search Skip authors"), { target: { value: "zzz" } });
+        fireEvent.change(screen.getByLabelText("Search Skip authors"), {
+            target: { value: "zzz" }
+        });
         expect(screen.getByText("No entry matches.")).toBeTruthy();
         fireEvent.change(screen.getByLabelText("Search Skip authors"), { target: { value: "" } });
 
@@ -125,7 +131,11 @@ describe("ReviewOutputFields", () => {
         const [value, setValue] = useState(core.INHERIT_REVIEW);
         return (
             <>
-                <ReviewOutputFields value={value} inherited={core.DEFAULT_REVIEW} onChange={setValue} />
+                <ReviewOutputFields
+                    value={value}
+                    inherited={core.DEFAULT_REVIEW}
+                    onChange={setValue}
+                />
                 <output data-testid="recipes">{JSON.stringify(value.recipes)}</output>
             </>
         );
@@ -139,14 +149,22 @@ describe("ReviewOutputFields", () => {
         fireEvent.click(screen.getByRole("button", { name: "Add" }));
         fireEvent.change(screen.getByLabelText("Recipe name"), { target: { value: "add tests" } });
         expect(screen.getByRole("button", { name: "Done" }).hasAttribute("disabled")).toBe(true);
-        fireEvent.change(screen.getByLabelText("Instructions"), { target: { value: "Write unit tests." } });
+        fireEvent.change(screen.getByLabelText("Instructions"), {
+            target: { value: "Write unit tests." }
+        });
         fireEvent.click(screen.getByRole("button", { name: "Done" }));
-        expect(screen.getByTestId("recipes").textContent).toBe('[{"name":"add tests","instructions":"Write unit tests."}]');
+        expect(screen.getByTestId("recipes").textContent).toBe(
+            '[{"name":"add tests","instructions":"Write unit tests."}]'
+        );
 
         fireEvent.click(screen.getByRole("button", { name: "Edit add tests" }));
-        fireEvent.change(screen.getByLabelText("Instructions"), { target: { value: "Write tests first." } });
+        fireEvent.change(screen.getByLabelText("Instructions"), {
+            target: { value: "Write tests first." }
+        });
         fireEvent.click(screen.getByRole("button", { name: "Done" }));
-        expect(screen.getByTestId("recipes").textContent).toBe('[{"name":"add tests","instructions":"Write tests first."}]');
+        expect(screen.getByTestId("recipes").textContent).toBe(
+            '[{"name":"add tests","instructions":"Write tests first."}]'
+        );
 
         fireEvent.click(screen.getByRole("button", { name: "Remove add tests" }));
         fireEvent.click(screen.getByRole("button", { name: /^Delete/ }));

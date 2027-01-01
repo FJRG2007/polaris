@@ -434,7 +434,11 @@ function modelsOf(
             ...facts(entry.model)
         }));
     if (policy?.modelPolicy === "required" && listed.length > 0) return listed;
-    const reported = ((accountId ? native.get(accountModelsKey(engine, accountId)) : undefined) ?? native.get(engine) ?? [])
+    const reported = (
+        (accountId ? native.get(accountModelsKey(engine, accountId)) : undefined) ??
+        native.get(engine) ??
+        []
+    )
         .filter((entry) => !listed.some((other) => other.model === entry.id))
         .map((entry) => ({
             provider,

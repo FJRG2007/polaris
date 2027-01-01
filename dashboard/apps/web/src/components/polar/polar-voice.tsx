@@ -468,7 +468,9 @@ type ApprovalPart = {
     approval?: { id: string; approved?: boolean; reason?: string };
 };
 
-export function waitingParts(message: UIMessage | undefined): Array<{ part: ApprovalPart; name: string }> {
+export function waitingParts(
+    message: UIMessage | undefined
+): Array<{ part: ApprovalPart; name: string }> {
     if (!message || message.role !== "assistant") return [];
     const found: Array<{ part: ApprovalPart; name: string }> = [];
     for (const raw of message.parts) {
@@ -985,7 +987,10 @@ export function VoiceCall(props: VoiceCallProps) {
                     }
                     if (!recorder.current) return;
                     const long = now - recorder.current.began >= VOICE_MAX_SECONDS * 1000;
-                    if (current.phase === "hearing" && (released || now - lastVoice > END_AFTER_MS || long)) {
+                    if (
+                        current.phase === "hearing" &&
+                        (released || now - lastVoice > END_AFTER_MS || long)
+                    ) {
                         const entry = recorder.current;
                         recorder.current = null;
                         voicedMs = 0;
@@ -1075,7 +1080,9 @@ export function VoiceCall(props: VoiceCallProps) {
     const running =
         state.phase === "thinking" && last?.role === "assistant"
             ? last.parts.find(
-                  (part) => "state" in part && (part.state === "input-streaming" || part.state === "input-available")
+                  (part) =>
+                      "state" in part &&
+                      (part.state === "input-streaming" || part.state === "input-available")
               )
             : undefined;
     const tool = running?.type.replace(/^tool-/, "") ?? null;
@@ -1093,9 +1100,9 @@ export function VoiceCall(props: VoiceCallProps) {
                     ? t("voice.muted")
                     : !handsFree && !held && state.phase === "listening"
                       ? t("voice.stage.holdHint")
-                    : tool
-                      ? t("voice.stage.using", { tool: props.tools[tool]?.title ?? tool })
-                      : t(`voice.phase.${state.phase}`)
+                      : tool
+                        ? t("voice.stage.using", { tool: props.tools[tool]?.title ?? tool })
+                        : t(`voice.phase.${state.phase}`)
             }
             detail={browserVoice ? t("voice.browserVoice") : t("voice.callDescription")}
             error={errorText ? { text: errorText } : null}
@@ -1103,7 +1110,8 @@ export function VoiceCall(props: VoiceCallProps) {
                 screen
                     ? {
                           on: screen.prefs.settings.captions,
-                          onToggle: () => screen.prefs.change({ captions: !screen.prefs.settings.captions }),
+                          onToggle: () =>
+                              screen.prefs.change({ captions: !screen.prefs.settings.captions }),
                           heard: null,
                           said: said || null
                       }
@@ -1114,7 +1122,11 @@ export function VoiceCall(props: VoiceCallProps) {
             hold={handsFree ? null : { onHold: setHeld }}
             vision={
                 screen
-                    ? { state: screen.vision, refusal: screen.sightRefusal, onSnapshot: screen.onSnapshot }
+                    ? {
+                          state: screen.vision,
+                          refusal: screen.sightRefusal,
+                          onSnapshot: screen.onSnapshot
+                      }
                     : null
             }
             settings={screen ? <VoiceSettingsButton prefs={screen.prefs} model={null} /> : null}
@@ -1148,7 +1160,9 @@ export function VoiceCall(props: VoiceCallProps) {
             }
             onEnd={end}
         >
-            {props.mode ? <TranscribedNotice live={props.mode.live} onLive={props.mode.onLive} /> : null}
+            {props.mode ? (
+                <TranscribedNotice live={props.mode.live} onLive={props.mode.onLive} />
+            ) : null}
             {waiting.length > 0 ? (
                 <CallApprovals
                     waiting={waiting}
@@ -1169,16 +1183,30 @@ export function TranscribedNotice({ live, onLive }: { live: boolean; onLive: () 
     const t = useTranslations("polar");
     if (live) {
         return (
-            <Button type="button" variant="secondary" size="sm" className="min-w-0 max-w-full" onClick={onLive}>
+            <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="min-w-0 max-w-full"
+                onClick={onLive}
+            >
                 <AudioLines />
                 <span className="truncate">{t("voice.transcribed.useLive")}</span>
             </Button>
         );
     }
     return (
-        <div data-transcribed-notice="" className="flex w-full min-w-0 flex-col items-center gap-1 text-center">
-            <p className="max-w-full break-words text-xs text-muted-foreground">{t("voice.transcribed.label")}</p>
-            <Link href="/polar/settings/providers" className="max-w-full truncate text-xs text-primary hover:underline">
+        <div
+            data-transcribed-notice=""
+            className="flex w-full min-w-0 flex-col items-center gap-1 text-center"
+        >
+            <p className="max-w-full break-words text-xs text-muted-foreground">
+                {t("voice.transcribed.label")}
+            </p>
+            <Link
+                href="/polar/settings/providers"
+                className="max-w-full truncate text-xs text-primary hover:underline"
+            >
                 {t("voice.transcribed.connect")}
             </Link>
         </div>

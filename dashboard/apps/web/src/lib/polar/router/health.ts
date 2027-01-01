@@ -129,7 +129,12 @@ function durationMs(value: string): number | null {
 function spentResetMs(headers: Readonly<Record<string, string>>, now: number): number | null {
     let wait: number | null = null;
     for (const [name, left] of Object.entries(headers)) {
-        if (!name.includes("ratelimit") || !name.includes("remaining") || Number(left.trim() || NaN) !== 0) continue;
+        if (
+            !name.includes("ratelimit") ||
+            !name.includes("remaining") ||
+            Number(left.trim() || NaN) !== 0
+        )
+            continue;
         const until = resetAtMs(headers[name.replace("remaining", "reset")], now);
         if (until !== null) wait = Math.max(wait ?? 0, until);
     }
@@ -316,7 +321,12 @@ export async function noteRefusal(
                     AND: [
                         { OR: [{ coolingUntil: null }, { coolingUntil: { lt: until } }] },
                         // A refused sign-in stands.
-                        { OR: [{ coolingReason: null }, { coolingReason: { notIn: ["key", "signin"] } }] }
+                        {
+                            OR: [
+                                { coolingReason: null },
+                                { coolingReason: { notIn: ["key", "signin"] } }
+                            ]
+                        }
                     ]
                 },
                 data: { coolingUntil: until, coolingReason: spent.OUT_OF_CREDITS_REASON }

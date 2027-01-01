@@ -233,13 +233,20 @@ export async function codeComposerFor(
     // Each ChatGPT account reports its own problem and its own models.
     for (const listing of plan) {
         if (listing.problem)
-            problems.push({ source: "chatgpt-plan", reason: listing.problem, account: listing.account.label, accountId: listing.account.id });
+            problems.push({
+                source: "chatgpt-plan",
+                reason: listing.problem,
+                account: listing.account.label,
+                accountId: listing.account.id
+            });
     }
     const native = new Map(reported);
     const planFirst = plan.find((listing) => listing.models.length > 0);
-    if (planFirst && (native.get("codex") ?? []).length === 0) native.set("codex", planFirst.models);
+    if (planFirst && (native.get("codex") ?? []).length === 0)
+        native.set("codex", planFirst.models);
     for (const listing of plan) {
-        if (listing.models.length > 0) native.set(accountModelsKey("codex", listing.account.id), listing.models);
+        if (listing.models.length > 0)
+            native.set(accountModelsKey("codex", listing.account.id), listing.models);
     }
     const policies = new Map<string, EnginePolicy>(
         [...defaults.entries()].map(([engine, work]) => [

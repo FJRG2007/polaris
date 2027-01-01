@@ -34,28 +34,44 @@ afterEach(() => {
 });
 
 describe("the status line under Polaris's", () => {
-    it("shows nothing when nobody set one", () => {
-        expect(shown(folder(), folder())).toBe("");
-    }, SLOW);
+    it(
+        "shows nothing when nobody set one",
+        () => {
+            expect(shown(folder(), folder())).toBe("");
+        },
+        SLOW
+    );
 
-    it("shows the person's own, given Claude Code's payload", () => {
-        const home = folder();
-        settings(home, "settings.json", "grep -o Example");
-        expect(shown(folder(), home).trim()).toBe("Example");
-    }, SLOW);
+    it(
+        "shows the person's own, given Claude Code's payload",
+        () => {
+            const home = folder();
+            settings(home, "settings.json", "grep -o Example");
+            expect(shown(folder(), home).trim()).toBe("Example");
+        },
+        SLOW
+    );
 
-    it("ranks the checkout's over the person's, as Claude Code does", () => {
-        const [repo, home] = [folder(), folder()];
-        settings(home, "settings.json", "echo person");
-        settings(repo, "settings.json", "echo repository");
-        settings(repo, "settings.local.json", "echo local");
-        expect(shown(repo, home).trim()).toBe("local");
-    }, SLOW);
+    it(
+        "ranks the checkout's over the person's, as Claude Code does",
+        () => {
+            const [repo, home] = [folder(), folder()];
+            settings(home, "settings.json", "echo person");
+            settings(repo, "settings.json", "echo repository");
+            settings(repo, "settings.local.json", "echo local");
+            expect(shown(repo, home).trim()).toBe("local");
+        },
+        SLOW
+    );
 
-    it("falls back to the repository's when the checkout has none of its own", () => {
-        const [repo, home] = [folder(), folder()];
-        settings(home, "settings.json", "echo person");
-        settings(repo, "settings.json", "echo repository");
-        expect(shown(repo, home).trim()).toBe("repository");
-    }, SLOW);
+    it(
+        "falls back to the repository's when the checkout has none of its own",
+        () => {
+            const [repo, home] = [folder(), folder()];
+            settings(home, "settings.json", "echo person");
+            settings(repo, "settings.json", "echo repository");
+            expect(shown(repo, home).trim()).toBe("repository");
+        },
+        SLOW
+    );
 });

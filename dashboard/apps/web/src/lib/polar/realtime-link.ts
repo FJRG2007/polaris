@@ -111,7 +111,9 @@ function browserEnv(): RealtimeEnv {
         fetch: (...args) => fetch(...args),
         microphone: async () => {
             const { micConstraints } = await import("@/app/(app)/chat/mic-cleanup");
-            return navigator.mediaDevices.getUserMedia({ audio: { ...micConstraints(), echoCancellation: true } });
+            return navigator.mediaDevices.getUserMedia({
+                audio: { ...micConstraints(), echoCancellation: true }
+            });
         },
         peer: () => new RTCPeerConnection(),
         audio: () => {
@@ -131,7 +133,9 @@ export interface RealtimeCall {
 }
 
 function record(value: unknown): Record<string, unknown> | null {
-    return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+    return value && typeof value === "object" && !Array.isArray(value)
+        ? (value as Record<string, unknown>)
+        : null;
 }
 
 /** The function calls of a `response.done` event, in order; anything malformed skipped. */
@@ -151,11 +155,20 @@ export function functionCalls(event: unknown): RealtimeCall[] {
 
 /** The error a refused mint answers with, as the call shows it. */
 export function mintError(error: unknown): RealtimeError {
-    const known: RealtimeError[] = ["no_key", "rate_limited", "key_refused", "no_credit", "rule_blocked", "spend_limit"];
+    const known: RealtimeError[] = [
+        "no_key",
+        "rate_limited",
+        "key_refused",
+        "no_credit",
+        "rule_blocked",
+        "spend_limit"
+    ];
     return known.find((code) => code === error) ?? "failed";
 }
 
-export const FAILED_OUTPUT = JSON.stringify({ error: "Tool request failed. Do not claim it succeeded." });
+export const FAILED_OUTPUT = JSON.stringify({
+    error: "Tool request failed. Do not claim it succeeded."
+});
 
 /** How a call other than a Code session's opens and runs its tools. */
 export interface RealtimeChannel {
@@ -278,7 +291,10 @@ export function openRealtimeLink(
             for (const call of calls) {
                 const output = await runTool(call);
                 if (closed) return;
-                send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: call.callId, output } });
+                send({
+                    type: "conversation.item.create",
+                    item: { type: "function_call_output", call_id: call.callId, output }
+                });
             }
             afterTool = true;
             send({ type: "response.create" });
@@ -352,7 +368,9 @@ export function openRealtimeLink(
         const opened = await env.fetch(channelOf?.mint.url ?? "/api/polar/voice/realtime", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(channelOf ? channelOf.mint.body : { sessionId: binding.sessionId, lang: start.lang }),
+            body: JSON.stringify(
+                channelOf ? channelOf.mint.body : { sessionId: binding.sessionId, lang: start.lang }
+            ),
             signal: pending.signal
         });
         if (!opened.ok) {

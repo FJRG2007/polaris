@@ -4,7 +4,11 @@ import type { Rule } from "@/lib/polar/rules/schema";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MockLanguageModelV4, simulateReadableStream } from "ai/test";
 
-const state = vi.hoisted(() => ({ rules: [] as unknown[], broken: false, logged: [] as unknown[] }));
+const state = vi.hoisted(() => ({
+    rules: [] as unknown[],
+    broken: false,
+    logged: [] as unknown[]
+}));
 
 vi.mock("@/lib/polar/rules/store", async () => {
     const { unavailable } = await import("@/lib/polar/rules/errors");
@@ -13,7 +17,7 @@ vi.mock("@/lib/polar/rules/store", async () => {
             if (state.broken) throw unavailable();
             return state.rules;
         },
-        subjectOfCall: async (_rules: unknown, userId: string) => ({
+        subjectOfCall: async (userId: string) => ({
             userId,
             orgIds: [],
             teamIds: [],
@@ -22,8 +26,12 @@ vi.mock("@/lib/polar/rules/store", async () => {
         })
     };
 });
-vi.mock("@/lib/polar/rules/matches", () => ({ noteMatches: (matched: unknown[]) => state.logged.push(...matched) }));
-vi.mock("@/lib/polar/rules/db", () => ({ rulesDb: () => ({ polarRuleGrant: { findMany: async () => [] } }) }));
+vi.mock("@/lib/polar/rules/matches", () => ({
+    noteMatches: (matched: unknown[]) => state.logged.push(...matched)
+}));
+vi.mock("@/lib/polar/rules/db", () => ({
+    rulesDb: () => ({ polarRuleGrant: { findMany: async () => [] } })
+}));
 
 const { guardModel, guardTexts, assertDirectChannel } = await import("@/lib/polar/rules/guard");
 
@@ -38,7 +46,12 @@ function fake(pieces: string[], sent: string[], tool?: { name: string; input: st
     return new MockLanguageModelV4({
         doGenerate: async (params) => {
             sent.push(JSON.stringify(params.prompt));
-            return { content: [{ type: "text", text: pieces.join("") }], finishReason, usage, warnings: [] };
+            return {
+                content: [{ type: "text", text: pieces.join("") }],
+                finishReason,
+                usage,
+                warnings: []
+            };
         },
         doStream: async (params) => {
             sent.push(JSON.stringify(params.prompt));
@@ -49,7 +62,14 @@ function fake(pieces: string[], sent: string[], tool?: { name: string; input: st
                         ...pieces.map((delta) => ({ type: "text-delta" as const, id: "1", delta })),
                         { type: "text-end" as const, id: "1" },
                         ...(tool
-                            ? [{ type: "tool-call" as const, toolCallId: "c1", toolName: tool.name, input: tool.input }]
+                            ? [
+                                  {
+                                      type: "tool-call" as const,
+                                      toolCallId: "c1",
+                                      toolName: tool.name,
+                                      input: tool.input
+                                  }
+                              ]
                             : []),
                         { type: "finish" as const, finishReason, usage }
                     ]
@@ -60,7 +80,14 @@ function fake(pieces: string[], sent: string[], tool?: { name: string; input: st
 }
 
 const guarded = (model: MockLanguageModelV4, canAsk = false) =>
-    guardModel(model, () => ({ userId: "u1", surface: "test", canAsk, provider: "p", model: "m", costInput: null }));
+    guardModel(model, () => ({
+        userId: "u1",
+        surface: "test",
+        canAsk,
+        provider: "p",
+        model: "m",
+        costInput: null
+    }));
 
 async function streamed(model: ReturnType<typeof guarded>, prompt: string) {
     let out = "";
@@ -80,7 +107,10 @@ beforeEach(() => {
 });
 
 const redactCards = (): Rule =>
-    rule({ action: "redact", when: { match: "any", conditions: [{ type: "detector", detector: "card" }] } });
+    rule({
+        action: "redact",
+        when: { match: "any", conditions: [{ type: "detector", detector: "card" }] }
+    });
 
 describe("a guarded model", () => {
     it("never sends what a rule redacts, and puts it back in the answer", async () => {
@@ -97,7 +127,9 @@ describe("a guarded model", () => {
     });
 
     it("does not reach the provider when the prompt is blocked", async () => {
-        state.rules = [rule({ action: "block", when: contains("falcon"), message: "Not that project." })];
+        state.rules = [
+            rule({ action: "block", when: contains("falcon"), message: "Not that project." })
+        ];
         const sent: string[] = [];
         const answer = await streamed(guarded(fake(["ok"], sent)), "about falcon");
         expect(sent).toEqual([]);
@@ -146,15 +178,22 @@ describe("a guarded model", () => {
                 when: { match: "all", conditions: [{ type: "tool", names: ["shell"] }] }
             })
         ];
-        const answer = await streamed(guarded(fake(["hi"], [], { name: "shell", input: "{}" })), "go");
+        const answer = await streamed(
+            guarded(fake(["hi"], [], { name: "shell", input: "{}" })),
+            "go"
+        );
         expect(answer.failed.message).toContain("Blocked by the rule");
     });
 
     it("refuses an ask where nobody can be asked, and asks where somebody can", async () => {
         state.rules = [rule({ phases: ["prompt"], action: "ask", when: contains("deploy") })];
         const sent: string[] = [];
-        expect((await streamed(guarded(fake(["ok"], sent)), "deploy it")).failed.code).toBe("rule_blocked");
-        expect((await streamed(guarded(fake(["ok"], sent), true), "deploy it")).failed.code).toBe("rule_ask");
+        expect((await streamed(guarded(fake(["ok"], sent)), "deploy it")).failed.code).toBe(
+            "rule_blocked"
+        );
+        expect((await streamed(guarded(fake(["ok"], sent), true), "deploy it")).failed.code).toBe(
+            "rule_ask"
+        );
         expect(sent).toEqual([]);
     });
 
@@ -164,7 +203,9 @@ describe("a guarded model", () => {
         const answer = await streamed(guarded(fake(["ok"], sent)), "hello");
         expect(sent).toEqual([]);
         expect(answer.failed.code).toBe("rules_unavailable");
-        await expect(guardTexts({ userId: "u1", provider: "p", model: "m", surface: "x" }, ["a"])).rejects.toThrow();
+        await expect(
+            guardTexts({ userId: "u1", provider: "p", model: "m", surface: "x" }, ["a"])
+        ).rejects.toThrow();
         await expect(assertDirectChannel("u1", "openai")).rejects.toThrow();
     });
 

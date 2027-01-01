@@ -132,7 +132,12 @@ import {
     skillsPrompt
 } from "@/lib/polar/skills/tools";
 import { POLAR_CARD_TOOL, wantsCard } from "@/lib/polar/visual-extras";
-import { POLAR_CARD_ENTRY, polarCardTools, polarDrawTools, polarVisualTools } from "@/lib/polar/visual-tool";
+import {
+    POLAR_CARD_ENTRY,
+    polarCardTools,
+    polarDrawTools,
+    polarVisualTools
+} from "@/lib/polar/visual-tool";
 import { polarWeatherTools } from "@/lib/polar/weather";
 import { polarRepoTools } from "@/lib/polar/code-host-tools";
 import { BROWSER_TOOL, isBrowserTool } from "@/lib/polar/browser-steps";
@@ -520,7 +525,10 @@ export async function POST(request: Request): Promise<Response> {
     const pointed = await chatMentions(user, body.data.threadId, replied);
     if (!pointed.ok) {
         return NextResponse.json(
-            { error: "mention_refused", message: await refusalSentence(pointed.code, pointed.label) },
+            {
+                error: "mention_refused",
+                message: await refusalSentence(pointed.code, pointed.label)
+            },
             { status: 409 }
         );
     }
@@ -561,7 +569,10 @@ export async function POST(request: Request): Promise<Response> {
     enterRuleScope({ agentId: agent?.id ?? null });
     const planned = await planPolarTurn(user.id, body.data.choice, signals, access, agent, {
         conversation: threadConversation(body.data.threadId),
-        needs: { tools: false, vision: body.data.frame !== null || sendsImageFiles(messages.at(-1)) },
+        needs: {
+            tools: false,
+            vision: body.data.frame !== null || sendsImageFiles(messages.at(-1))
+        },
         surface: "chat"
     });
     if (typeof planned === "string") return refuse(planned, 409);
@@ -1009,8 +1020,8 @@ export async function POST(request: Request): Promise<Response> {
     }
     const activeFor = (found: ReadonlySet<string>) => {
         const loaded = boundedLoad(found, used);
-            // A tool the person asked for is in reach from the first step.
-            for (const name of pointed.tools) if (!off.has(name)) loaded.add(name);
+        // A tool the person asked for is in reach from the first step.
+        for (const name of pointed.tools) if (!off.has(name)) loaded.add(name);
         if (automationChat) for (const name of AUTOMATION_TOOLS) loaded.add(name);
         return activeToolNames(catalog, always, loaded).filter(
             (name) => !(building && ACTING_TOOLS.has(name)) && !(noSearch && SEARCH_TOOLS.has(name))
@@ -1104,7 +1115,9 @@ export async function POST(request: Request): Promise<Response> {
         trimEarlierResults(
             withPairedToolCalls(
                 await convertToModelMessages(
-                    withScreenNotes(withMentionNotes(withoutEarlierReasoning(withoutFailures(sendable)))),
+                    withScreenNotes(
+                        withMentionNotes(withoutEarlierReasoning(withoutFailures(sendable)))
+                    ),
                     // Polaris's tools say how their results read to a model.
                     { tools: { ...toolset.tools, ...subagentTasks.taskToolStandIn() } }
                 )
@@ -1291,7 +1304,12 @@ export async function POST(request: Request): Promise<Response> {
         if (stop) {
             return JSON.stringify({
                 code: "rule",
-                reason: stop.code === "rule_ask" ? "ask" : stop.code === "rule_blocked" ? "blocked" : "unavailable",
+                reason:
+                    stop.code === "rule_ask"
+                        ? "ask"
+                        : stop.code === "rule_blocked"
+                          ? "blocked"
+                          : "unavailable",
                 rule: stop.rule?.name ?? "",
                 message: stop.rule?.message ?? "",
                 ...(stop.ask ? { ask: stop.ask } : {})

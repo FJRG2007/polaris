@@ -47,7 +47,13 @@ export function Meter({
             className={cn("block h-1.5 overflow-hidden rounded-full bg-foreground/10", className)}
         >
             {percent === null ? null : (
-                <span className={cn("block h-full rounded-full transition-[width] duration-300", fill)} style={{ width: `${percent}%` }} />
+                <span
+                    className={cn(
+                        "block h-full rounded-full transition-[width] duration-300",
+                        fill
+                    )}
+                    style={{ width: `${percent}%` }}
+                />
             )}
         </span>
     );
@@ -62,8 +68,11 @@ export function timeLeft(t: T, until: number, now: number): string {
 }
 
 export function windowName(t: T, window: Pick<shape.PlanWindow, "kind" | "label">): string {
-    if (window.kind === "model-weekly") return t("planUsage.window.modelWeekly", { model: window.label ?? "" });
-    const base = t(`planUsage.window.${window.kind === "session" ? "session" : window.kind === "weekly" ? "weekly" : "monthly"}`);
+    if (window.kind === "model-weekly")
+        return t("planUsage.window.modelWeekly", { model: window.label ?? "" });
+    const base = t(
+        `planUsage.window.${window.kind === "session" ? "session" : window.kind === "weekly" ? "weekly" : "monthly"}`
+    );
     if (!window.label) return base;
     const allowance =
         window.label === "premium" || window.label === "chat" || window.label === "completions"
@@ -73,18 +82,35 @@ export function windowName(t: T, window: Pick<shape.PlanWindow, "kind" | "label"
 }
 
 /** The line that says why figures are missing or old, or null when they are current. */
-export function statusLine(t: T, account: shape.PlanAccountUsage, now: number): { text: string; tone: "muted" | "danger" } | null {
+export function statusLine(
+    t: T,
+    account: shape.PlanAccountUsage,
+    now: number
+): { text: string; tone: "muted" | "danger" } | null {
     const { status, readAt, windows, balances } = account.reading;
     const empty = windows.length === 0 && balances.length === 0;
     if (status === "signed-out") return { text: t("planUsage.status.signedOut"), tone: "danger" };
     if (status === "no-access")
-        return { text: t(account.provider === "claude" ? "planUsage.status.claudeWaits" : "planUsage.status.noAccess"), tone: "muted" };
+        return {
+            text: t(
+                account.provider === "claude"
+                    ? "planUsage.status.claudeWaits"
+                    : "planUsage.status.noAccess"
+            ),
+            tone: "muted"
+        };
     if (status === "rate-limited" || status === "error")
-        return { text: t(empty ? "planUsage.status.failed" : "planUsage.status.stale"), tone: empty ? "danger" : "muted" };
+        return {
+            text: t(empty ? "planUsage.status.failed" : "planUsage.status.stale"),
+            tone: empty ? "danger" : "muted"
+        };
     if (status === "pending") return { text: t("planUsage.status.pending"), tone: "muted" };
     if (empty) return { text: t("planUsage.status.nothing"), tone: "muted" };
     if (readAt !== null && now - readAt > shape.STALE_AFTER_MS)
-        return { text: t("planUsage.status.old", { time: timeLeft(t, now, readAt) }), tone: "muted" };
+        return {
+            text: t("planUsage.status.old", { time: timeLeft(t, now, readAt) }),
+            tone: "muted"
+        };
     return null;
 }
 
@@ -106,28 +132,42 @@ export function PromotionLines({ account, now }: { account: shape.PlanAccountUsa
             {running.map((promo) => {
                 // The day the provider announced, in its own zone; the exact
                 // moment in the reader's on hover.
-                const date = new Intl.DateTimeFormat(locale, { month: "long", day: "numeric", timeZone: promo.timeZone }).format(
-                    promo.end
-                );
+                const date = new Intl.DateTimeFormat(locale, {
+                    month: "long",
+                    day: "numeric",
+                    timeZone: promo.timeZone
+                }).format(promo.end);
                 return (
-                    <p key={promo.id} className={cn(settingType.small, "flex items-start gap-1.5 text-success")}>
+                    <p
+                        key={promo.id}
+                        className={cn(settingType.small, "flex items-start gap-1.5 text-success")}
+                    >
                         <Gift className="mt-0.5 size-3.5 shrink-0" aria-hidden />
                         <a
                             href={promo.url}
                             target="_blank"
                             rel="noreferrer"
                             className="min-w-0 hover:underline"
-                            title={t("planUsage.promo.ends", { at: format.dateTime(new Date(promo.end).toISOString()) })}
-                        >
-                            {t(promo.planUnknown ? "planUsage.promo.paidPlans" : "planUsage.promo.line", {
-                                times: promo.multiplier,
-                                date
+                            title={t("planUsage.promo.ends", {
+                                at: format.dateTime(new Date(promo.end).toISOString())
                             })}
+                        >
+                            {t(
+                                promo.planUnknown
+                                    ? "planUsage.promo.paidPlans"
+                                    : "planUsage.promo.line",
+                                {
+                                    times: promo.multiplier,
+                                    date
+                                }
+                            )}
                         </a>
                     </p>
                 );
             })}
-            {account.reading.notice ? <p className={cn(settingType.small, "text-success")}>{account.reading.notice}</p> : null}
+            {account.reading.notice ? (
+                <p className={cn(settingType.small, "text-success")}>{account.reading.notice}</p>
+            ) : null}
         </>
     );
 }
@@ -160,13 +200,21 @@ export function PlanAccountMeters({
             {header ? (
                 <div className="flex min-w-0 items-center gap-2">
                     <span className="flex size-5 shrink-0 items-center justify-center rounded border border-border">
-                        <IntegrationLogo slug={shape.PLAN_PROVIDER_LOGOS[account.provider]} className="size-3" />
+                        <IntegrationLogo
+                            slug={shape.PLAN_PROVIDER_LOGOS[account.provider]}
+                            className="size-3"
+                        />
                     </span>
-                    <span className="min-w-0 truncate text-sm font-medium text-foreground" title={account.name || provider}>
+                    <span
+                        className="min-w-0 truncate text-sm font-medium text-foreground"
+                        title={account.name || provider}
+                    >
                         {account.name || provider}
                     </span>
                     <span className={cn(settingType.hint, "min-w-0 shrink truncate capitalize")}>
-                        {[account.name ? provider : null, reading.plan?.replace(/[_-]+/g, " ")].filter(Boolean).join(" - ")}
+                        {[account.name ? provider : null, reading.plan?.replace(/[_-]+/g, " ")]
+                            .filter(Boolean)
+                            .join(" - ")}
                     </span>
                     {action ? <span className="ms-auto shrink-0">{action}</span> : null}
                 </div>
@@ -185,20 +233,31 @@ export function PlanAccountMeters({
                             <span className="shrink-0 tabular-nums text-muted-foreground">
                                 {shown === null
                                     ? ""
-                                    : t(shows === "left" ? "planUsage.left" : "planUsage.used", { percent: shown })}
+                                    : t(shows === "left" ? "planUsage.left" : "planUsage.used", {
+                                          percent: shown
+                                      })}
                             </span>
                         </div>
-                        <Meter percent={shown} fill={used === null ? "" : TONE_BAR[shape.toneOf(used)]} label={name} />
+                        <Meter
+                            percent={shown}
+                            fill={used === null ? "" : TONE_BAR[shape.toneOf(used)]}
+                            label={name}
+                        />
                         {window.resetsAt === null ? null : (
                             <p className="text-[11px] leading-4 text-muted-foreground">
-                                {t("planUsage.resetsIn", { time: timeLeft(t, window.resetsAt, now) })}
+                                {t("planUsage.resetsIn", {
+                                    time: timeLeft(t, window.resetsAt, now)
+                                })}
                             </p>
                         )}
                     </div>
                 );
             })}
             {reading.balances.map((balance) => (
-                <p key={balance.currency ?? "credits"} className="flex min-w-0 flex-wrap justify-between gap-x-2 text-xs">
+                <p
+                    key={balance.currency ?? "credits"}
+                    className="flex min-w-0 flex-wrap justify-between gap-x-2 text-xs"
+                >
                     <span className="text-foreground">{t("planUsage.balance")}</span>
                     <span className="tabular-nums text-muted-foreground">
                         {balance.unlimited
@@ -208,8 +267,16 @@ export function PlanAccountMeters({
                               : t("planUsage.credits", { count: Math.round(balance.amount) })}
                         {balance.currency && balance.toppedUp !== null && balance.granted !== null
                             ? ` (${t("planUsage.balanceParts", {
-                                  toppedUp: money(numberLocale ?? locale, balance.toppedUp, balance.currency),
-                                  granted: money(numberLocale ?? locale, balance.granted, balance.currency)
+                                  toppedUp: money(
+                                      numberLocale ?? locale,
+                                      balance.toppedUp,
+                                      balance.currency
+                                  ),
+                                  granted: money(
+                                      numberLocale ?? locale,
+                                      balance.granted,
+                                      balance.currency
+                                  )
                               })})`
                             : ""}
                     </span>
@@ -220,10 +287,22 @@ export function PlanAccountMeters({
                     <span className="text-foreground">{t("planUsage.extra")}</span>
                     <span className="tabular-nums text-muted-foreground">
                         {reading.spend.limit === null
-                            ? money(numberLocale ?? locale, reading.spend.used, reading.spend.currency)
+                            ? money(
+                                  numberLocale ?? locale,
+                                  reading.spend.used,
+                                  reading.spend.currency
+                              )
                             : t("planUsage.spentOf", {
-                                  spent: money(numberLocale ?? locale, reading.spend.used, reading.spend.currency),
-                                  limit: money(numberLocale ?? locale, reading.spend.limit, reading.spend.currency)
+                                  spent: money(
+                                      numberLocale ?? locale,
+                                      reading.spend.used,
+                                      reading.spend.currency
+                                  ),
+                                  limit: money(
+                                      numberLocale ?? locale,
+                                      reading.spend.limit,
+                                      reading.spend.currency
+                                  )
                               })}
                     </span>
                 </p>
@@ -235,7 +314,9 @@ export function PlanAccountMeters({
                         {credits.nextExpiresAt ? (
                             <span className="text-muted-foreground">
                                 {" - "}
-                                {t("planUsage.reset.expiresIn", { time: timeLeft(t, credits.nextExpiresAt, now) })}
+                                {t("planUsage.reset.expiresIn", {
+                                    time: timeLeft(t, credits.nextExpiresAt, now)
+                                })}
                             </span>
                         ) : null}
                     </span>
@@ -246,7 +327,12 @@ export function PlanAccountMeters({
             ) : null}
             <PromotionLines account={account} now={now} />
             {line ? (
-                <p className={cn("text-[11px] leading-4", line.tone === "danger" ? "text-danger" : "text-muted-foreground")}>
+                <p
+                    className={cn(
+                        "text-[11px] leading-4",
+                        line.tone === "danger" ? "text-danger" : "text-muted-foreground"
+                    )}
+                >
                     {line.text}
                 </p>
             ) : null}

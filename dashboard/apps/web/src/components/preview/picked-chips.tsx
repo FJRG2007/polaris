@@ -36,7 +36,10 @@ export function PickedChips({
                         className="flex min-w-0 max-w-full items-center gap-1 rounded-md bg-muted py-0.5 ps-2 pe-0.5 text-xs"
                     >
                         <Icon className="size-3.5 shrink-0 text-muted-foreground" />
-                        <span className="min-w-0 truncate font-mono" title={"lines" in pick ? where : `${pick.selector}\n${where}`}>
+                        <span
+                            className="min-w-0 truncate font-mono"
+                            title={"lines" in pick ? where : `${pick.selector}\n${where}`}
+                        >
                             {"lines" in pick ? where : `${tag} ${where}`}
                         </span>
                         <button

@@ -13,6 +13,7 @@
 import { LimitsLeft } from "@/components/polar/access/limits-left";
 import { Button } from "@polaris/ui";
 import Link from "next/link";
+import { sendAction } from "@/lib/poll-fetch";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { hasFreeMarker } from "@/lib/polar/credit";
 import type { ModelSelectorProvider } from "./elements/model-selector";
@@ -57,10 +58,12 @@ export function standIn(
     return models.find((model) => model.provider !== failure.slug) ?? null;
 }
 
-/** Loaded on the click: the notice is drawn far more often than a rule asks. */
+/** A route: a chat stays open across updates, and an action would not. */
 async function sendAnyway(ask: string): Promise<boolean> {
-    const actions = await import("@/app/(app)/polar/settings/rules-actions");
-    return (await actions.grantRuleAskAction(ask)).ok;
+    return sendAction<{ ok: boolean }>("/api/polar/rules/grant", { ask }).then(
+        (answer) => answer.ok,
+        () => false
+    );
 }
 
 /** The provider a failure names, with the model it refused when that is
@@ -128,39 +131,42 @@ export function PolarFailureNotice({
                         ? stored.rule
                             ? t("rules.notice.checkDown", { name: stored.rule })
                             : t("rules.notice.unavailable")
-                        : [t(`rules.notice.${stored.reason}`, { name: stored.rule }), stored.message]
+                        : [
+                              t(`rules.notice.${stored.reason}`, { name: stored.rule }),
+                              stored.message
+                          ]
                               .filter(Boolean)
                               .join(". ")
                     : stored?.code === "hook_blocked"
-                    ? stored.reason
-                        ? t("errors.hookBlocked", { reason: stored.reason })
-                        : t("errors.hookBlockedPlain")
-                    : stored?.code === "running"
-                      ? t("errors.running")
-                      : stored?.code === "route"
-                        ? t(`gatewayRouting.refusals.${stored.reason}`)
-                        : stored?.code === "subscription"
-                          ? stored.reason === "offline"
-                              ? t("claudeSubscription.needsComputer")
-                              : t(`claudeSubscription.errors.${stored.reason}`)
-                          : stored?.code === "local"
-                            ? t(`localModels.errors.${stored.reason}`, { server: stored.server })
-                            : failure?.tried && failure.tried.length > 1
-                              ? t("errors.provider.allTried", { count: failure.tried.length })
-                              : failure?.detail
-                                ? t(`errors.provider.details.${failure.detail}`, {
-                                      provider: failedName(failure)
-                                  })
-                                : failure?.kind === "content" && failure.said
-                                  ? t("errors.provider.contentSaid", {
-                                        provider: failedName(failure),
-                                        said: failure.said
+                      ? stored.reason
+                          ? t("errors.hookBlocked", { reason: stored.reason })
+                          : t("errors.hookBlockedPlain")
+                      : stored?.code === "running"
+                        ? t("errors.running")
+                        : stored?.code === "route"
+                          ? t(`gatewayRouting.refusals.${stored.reason}`)
+                          : stored?.code === "subscription"
+                            ? stored.reason === "offline"
+                                ? t("claudeSubscription.needsComputer")
+                                : t(`claudeSubscription.errors.${stored.reason}`)
+                            : stored?.code === "local"
+                              ? t(`localModels.errors.${stored.reason}`, { server: stored.server })
+                              : failure?.tried && failure.tried.length > 1
+                                ? t("errors.provider.allTried", { count: failure.tried.length })
+                                : failure?.detail
+                                  ? t(`errors.provider.details.${failure.detail}`, {
+                                        provider: failedName(failure)
                                     })
-                                  : failure
-                                    ? t(`errors.provider.${failure.kind}`, {
-                                          provider: failedName(failure)
+                                  : failure?.kind === "content" && failure.said
+                                    ? t("errors.provider.contentSaid", {
+                                          provider: failedName(failure),
+                                          said: failure.said
                                       })
-                                    : t("errors.failed");
+                                    : failure
+                                      ? t(`errors.provider.${failure.kind}`, {
+                                            provider: failedName(failure)
+                                        })
+                                      : t("errors.failed");
     // A limit or a file is not fixed by asking again; storage that was away may
     // be back.
     const retry =

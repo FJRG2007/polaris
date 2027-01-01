@@ -11,9 +11,17 @@
 
 import { companyLimitReached } from "@/lib/polar/company/limits";
 import { guardTexts } from "@/lib/polar/rules/guard";
-import { experimental_generateSpeech as generateSpeech, experimental_transcribe as transcribe } from "ai";
+import {
+    experimental_generateSpeech as generateSpeech,
+    experimental_transcribe as transcribe
+} from "ai";
 import { compatCaller } from "@/lib/polar/compat/auth";
-import { compatError, errorResponse, isCompatError, providerError } from "@/lib/polar/compat/errors";
+import {
+    compatError,
+    errorResponse,
+    isCompatError,
+    providerError
+} from "@/lib/polar/compat/errors";
 import { readJsonBody } from "@/lib/polar/compat/run";
 import { SPEECH_MEDIA_TYPES, speechRequestSchema } from "@/lib/polar/compat/gateway-schemas";
 import { textTokens } from "@/lib/polar/compat/tokens";
@@ -26,9 +34,11 @@ import { readCappedBody } from "@/lib/request-body";
 /** Most bytes a transcription upload may hold, form fields included. */
 export const AUDIO_UPLOAD_MAX = 25 * 1024 * 1024 + 64 * 1024;
 
-
 const sharedLimit = () =>
-    compatError("rate_limit_error", "This account has reached the usage limit an administrator set for the shared model key.");
+    compatError(
+        "rate_limit_error",
+        "This account has reached the usage limit an administrator set for the shared model key."
+    );
 
 export async function createSpeech(request: Request): Promise<Response> {
     const caller = await compatCaller(request);
@@ -41,7 +51,10 @@ export async function createSpeech(request: Request): Promise<Response> {
     const speaker = await resolveSpeechModel(caller.userId, caller.access, body.model, voice);
     if (!speaker) {
         return errorResponse(
-            compatError("permission_error", "No speech model key is set up in Polaris. Add one in Polar's settings, or ask an administrator to share one."),
+            compatError(
+                "permission_error",
+                "No speech model key is set up in Polaris. Add one in Polar's settings, or ask an administrator to share one."
+            ),
             "openai"
         );
     }
@@ -53,7 +66,12 @@ export async function createSpeech(request: Request): Promise<Response> {
     }
     try {
         const [input] = await guardTexts(
-            { userId: caller.userId, provider: speaker.provider, model: speaker.modelId, surface: "api" },
+            {
+                userId: caller.userId,
+                provider: speaker.provider,
+                model: speaker.modelId,
+                surface: "api"
+            },
             [body.input]
         );
         const result = await generateSpeech({
@@ -78,10 +96,14 @@ export async function createSpeech(request: Request): Promise<Response> {
             surface: "api",
             gateway: usageClient(caller)
         }).catch((error: unknown) => {
-            console.error("polar api: usage not recorded", error instanceof Error ? error.message : error);
+            console.error(
+                "polar api: usage not recorded",
+                error instanceof Error ? error.message : error
+            );
         });
         const mediaType =
-            result.audio.mediaType || (body.response_format ? SPEECH_MEDIA_TYPES[body.response_format] : speaker.mediaType);
+            result.audio.mediaType ||
+            (body.response_format ? SPEECH_MEDIA_TYPES[body.response_format] : speaker.mediaType);
         return new Response(new Uint8Array(result.audio.uint8Array), {
             headers: { "content-type": mediaType, "cache-control": "no-store" }
         });
@@ -109,24 +131,38 @@ export function cueTime(seconds: number, separator: "," | "."): string {
 /** The transcription in the format asked. Pure. */
 export function transcriptionBody(
     format: TranscriptionFormat,
-    result: { text: string; segments: readonly Segment[]; language?: string; durationInSeconds?: number }
+    result: {
+        text: string;
+        segments: readonly Segment[];
+        language?: string;
+        durationInSeconds?: number;
+    }
 ): { body: string; type: string } {
     const text = result.text.trim();
-    const segments = result.segments.length > 0 ? result.segments : [{ text, startSecond: 0, endSecond: result.durationInSeconds ?? 0 }];
+    const segments =
+        result.segments.length > 0
+            ? result.segments
+            : [{ text, startSecond: 0, endSecond: result.durationInSeconds ?? 0 }];
     switch (format) {
         case "text":
             return { body: text, type: "text/plain; charset=utf-8" };
         case "srt":
             return {
                 body: segments
-                    .map((segment, index) => `${index + 1}\n${cueTime(segment.startSecond, ",")} --> ${cueTime(segment.endSecond, ",")}\n${segment.text.trim()}\n`)
+                    .map(
+                        (segment, index) =>
+                            `${index + 1}\n${cueTime(segment.startSecond, ",")} --> ${cueTime(segment.endSecond, ",")}\n${segment.text.trim()}\n`
+                    )
                     .join("\n"),
                 type: "application/x-subrip; charset=utf-8"
             };
         case "vtt":
             return {
                 body: `WEBVTT\n\n${segments
-                    .map((segment) => `${cueTime(segment.startSecond, ".")} --> ${cueTime(segment.endSecond, ".")}\n${segment.text.trim()}\n`)
+                    .map(
+                        (segment) =>
+                            `${cueTime(segment.startSecond, ".")} --> ${cueTime(segment.endSecond, ".")}\n${segment.text.trim()}\n`
+                    )
                     .join("\n")}`,
                 type: "text/vtt; charset=utf-8"
             };
@@ -159,31 +195,55 @@ export async function createTranscription(request: Request): Promise<Response> {
     if (admitted) return errorResponse(admitted, "openai");
     const type = request.headers.get("content-type") ?? "";
     if (!/^multipart\/form-data/i.test(type)) {
-        return errorResponse(compatError("invalid_request_error", "Send the audio as multipart/form-data."), "openai");
+        return errorResponse(
+            compatError("invalid_request_error", "Send the audio as multipart/form-data."),
+            "openai"
+        );
     }
     const bytes = await readCappedBody(request, AUDIO_UPLOAD_MAX);
-    if (!bytes) return errorResponse(compatError("request_too_large", "The audio file is larger than 25 MB."), "openai");
+    if (!bytes)
+        return errorResponse(
+            compatError("request_too_large", "The audio file is larger than 25 MB."),
+            "openai"
+        );
     let form: FormData;
     try {
         form = await new Response(bytes, { headers: { "content-type": type } }).formData();
     } catch {
-        return errorResponse(compatError("invalid_request_error", "The form could not be read."), "openai");
+        return errorResponse(
+            compatError("invalid_request_error", "The form could not be read."),
+            "openai"
+        );
     }
     const file = form.get("file");
     if (!file || typeof file === "string" || file.size === 0) {
-        return errorResponse(compatError("invalid_request_error", "file: an audio file is required."), "openai");
+        return errorResponse(
+            compatError("invalid_request_error", "file: an audio file is required."),
+            "openai"
+        );
     }
     const formatField = String(form.get("response_format") ?? "json");
     const format = (TRANSCRIPTION_FORMATS as readonly string[]).includes(formatField)
         ? (formatField as TranscriptionFormat)
         : null;
-    if (!format) return errorResponse(compatError("invalid_request_error", "response_format: unsupported."), "openai");
+    if (!format)
+        return errorResponse(
+            compatError("invalid_request_error", "response_format: unsupported."),
+            "openai"
+        );
 
     const model = form.get("model");
-    const transcriber = await polarTranscriber(caller.userId, null, transcriptionPick(typeof model === "string" ? model : null));
+    const transcriber = await polarTranscriber(
+        caller.userId,
+        null,
+        transcriptionPick(typeof model === "string" ? model : null)
+    );
     if (!transcriber) {
         return errorResponse(
-            compatError("permission_error", "No transcription model key is set up in Polaris. Add one in Polar's settings, or ask an administrator to share one."),
+            compatError(
+                "permission_error",
+                "No transcription model key is set up in Polaris. Add one in Polar's settings, or ask an administrator to share one."
+            ),
             "openai"
         );
     }
@@ -206,7 +266,8 @@ export async function createTranscription(request: Request): Promise<Response> {
             abortSignal: request.signal
         });
         const seconds =
-            typeof result.durationInSeconds === "number" && Number.isFinite(result.durationInSeconds)
+            typeof result.durationInSeconds === "number" &&
+            Number.isFinite(result.durationInSeconds)
                 ? result.durationInSeconds
                 : 0;
         void recordPolarUsage({
@@ -222,13 +283,27 @@ export async function createTranscription(request: Request): Promise<Response> {
             surface: "api",
             gateway: usageClient(caller)
         }).catch((error: unknown) => {
-            console.error("polar api: usage not recorded", error instanceof Error ? error.message : error);
+            console.error(
+                "polar api: usage not recorded",
+                error instanceof Error ? error.message : error
+            );
         });
-        const spoken = { userId: caller.userId, provider: transcriber.option.provider, model: transcriber.option.model, surface: "api" };
-        const [heard, ...lines] = await guardTexts(spoken, [result.text, ...result.segments.map((segment) => segment.text)]);
+        const spoken = {
+            userId: caller.userId,
+            provider: transcriber.option.provider,
+            model: transcriber.option.model,
+            surface: "api"
+        };
+        const [heard, ...lines] = await guardTexts(spoken, [
+            result.text,
+            ...result.segments.map((segment) => segment.text)
+        ]);
         const answer = transcriptionBody(format, {
             text: heard!,
-            segments: result.segments.map((segment, index) => ({ ...segment, text: lines[index]! })),
+            segments: result.segments.map((segment, index) => ({
+                ...segment,
+                text: lines[index]!
+            })),
             language: result.language,
             durationInSeconds: result.durationInSeconds
         });

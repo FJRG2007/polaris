@@ -2843,6 +2843,7 @@
                 "github": "Finished, but GitHub didn't open the pull request.",
                 "protected": "Pull request #{number} needs somebody's approval to merge.",
                 "refused": "Your GitHub account can't merge pull request #{number}.",
+                "behind": "Pull request #{number} couldn't be brought up to date with its base.",
                 "late": "Pull request #{number} isn't merged: it wasn't ready after a day."
             }
         },
@@ -5976,6 +5977,8 @@
             "dirty": "Commit or discard your changes first.",
             "untracked": "This branch has not been pushed yet.",
             "protected": "This branch is protected. Open a pull request instead.",
+            "readOnly": "Pushing is off for this repository.",
+            "viewing": "You are only viewing this account.",
             "denied": "The repository refused access.",
             "refused": "The commit was refused.",
             "missing": "This session is not there anymore.",
@@ -6303,6 +6306,11 @@
         "empty": {
             "title": "No rules yet",
             "body": "Start from a ready-made rule. It only watches until you switch it on."
+        },
+        "unreadable": {
+            "badge": "Can't be read",
+            "stopping": "Polar is stopped for everyone this rule covers. Delete it or write it again.",
+            "off": "It is switched off, so it stops nobody. Delete it or write it again."
         },
         "loadFailed": "The rules could not be loaded.",
         "retry": "Try again",
@@ -6724,6 +6732,7 @@
         },
         "failures": {
             "no_access": "No access to Polar.",
+            "no_code": "No access to Code.",
             "no_model": "No model is available. Add a provider in Polar settings.",
             "limit": "The usage limit was reached.",
             "no_repo": "The repository is not available.",

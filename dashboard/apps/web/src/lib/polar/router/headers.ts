@@ -60,7 +60,10 @@ export function trailKey(step: Pick<TrailStep, "keyId" | "keyName" | "keySource"
 export function fallbackTrail(steps: readonly TrailStep[]): string {
     return steps
         .slice(0, TRAIL_MOST)
-        .map((step) => `${headerSafe(step.provider)}/${headerSafe(step.model)} key=${trailKey(step)}=${step.kind}`)
+        .map(
+            (step) =>
+                `${headerSafe(step.provider)}/${headerSafe(step.model)} key=${trailKey(step)}=${step.kind}`
+        )
         .join("; ");
 }
 
@@ -71,7 +74,9 @@ export function fallbackDetail(steps: readonly TrailStep[]): string {
         .map(
             (step, index) =>
                 `${index + 1}:${headerSafe(step.provider)}/${headerSafe(step.model)}:${step.kind}:${
-                    step.latencyMs === null || step.latencyMs === undefined ? "-" : `${Math.round(step.latencyMs)}ms`
+                    step.latencyMs === null || step.latencyMs === undefined
+                        ? "-"
+                        : `${Math.round(step.latencyMs)}ms`
                 }`
         )
         .join("; ");

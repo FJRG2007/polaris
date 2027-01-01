@@ -68,24 +68,26 @@ const VERIFY_SYSTEM = [
 ].join("\n");
 
 /** Tell the commit where its review stands. A status that cannot be written
- *  never fails the review. */
+ *  never fails the review; false says it was not. */
 export async function reportGitlabStatus(
     token: string,
     projectId: number,
     commit: string,
     status: { state: api.GitlabStatusState; description: string }
-): Promise<void> {
+): Promise<boolean> {
     try {
         const base = await publicAppUrl().catch(() => null);
         await api.setGitlabStatus(token, projectId, commit, {
             ...status,
             targetUrl: base ? `${base.replace(/\/+$/, "")}/polar/code-review/repositories` : null
         });
+        return true;
     } catch (error) {
         console.warn(
             "code review: a GitLab commit status was not written:",
             error instanceof Error ? error.message : "unknown"
         );
+        return false;
     }
 }
 
@@ -116,10 +118,16 @@ async function priorFindings(
         const path = root.position?.new_path ?? root.position?.old_path;
         return mark && path ? [{ discussion, root, mark, path }] : [];
     });
+    const known = new Map<number, Promise<boolean>>();
+    const canWrite = (id: number): Promise<boolean> => {
+        const answer = known.get(id) ?? api.gitlabCanWrite(token, projectId, id);
+        known.set(id, answer);
+        return answer;
+    };
     return Promise.all(
         ours.slice(-PRIOR_MAX).map(async ({ discussion, root, mark, path }, index) => {
             const down = await api
-                .gitlabNoteRejected(token, projectId, iid, root.id)
+                .gitlabNoteRejected(token, projectId, iid, root.id, canWrite)
                 .catch(() => false);
             return {
                 number: index + 1,
@@ -208,7 +216,9 @@ export async function runGitlabReview(params: {
         const touched = pushed && new Set(pushed.map((change) => change.path));
         // A re-review reads what the push changed; comments still sit on the
         // merge request's own diff.
-        const reading = touched ? pushed.filter((c) => visible.some((v) => v.path === c.path)) : visible;
+        const reading = touched
+            ? pushed.filter((c) => visible.some((v) => v.path === c.path))
+            : visible;
 
         const repoKey = memory.gitlabRepoKey(projectId);
         const [prior, dismissals, guided] = await Promise.all([
@@ -272,10 +282,7 @@ export async function runGitlabReview(params: {
         const read: guard.Reader = (path) => files.get(path) ?? null;
         const proven = params.review.verifyFindings
             ? kept.filter((one) =>
-                  guard.evidenceHolds(
-                      { ...one, startLine: one.startLine ?? undefined },
-                      read
-                  )
+                  guard.evidenceHolds({ ...one, startLine: one.startLine ?? undefined }, read)
               )
             : kept;
 
@@ -333,8 +340,7 @@ export async function runGitlabReview(params: {
                 } catch (error) {
                     // GitLab would not place it: it goes in the summary. Anything
                     // else is a real failure.
-                    if (!(error instanceof api.GitlabApiError) || error.status !== 400)
-                        throw error;
+                    if (!(error instanceof api.GitlabApiError) || error.status !== 400) throw error;
                 }
             }
             anywhere.push(`\`${one.path}:${one.line}\`\n\n${findings.findingNote(one, false)}`);
@@ -374,12 +380,7 @@ export async function runGitlabReview(params: {
                 ...anywhere,
                 marker
             ];
-            await api.postGitlabNote(
-                token,
-                projectId,
-                iid,
-                summary.filter(Boolean).join("\n\n")
-            );
+            await api.postGitlabNote(token, projectId, iid, summary.filter(Boolean).join("\n\n"));
         }
 
         await keep(params.ownerId, repoKey, iid, prior, posted);

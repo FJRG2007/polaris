@@ -19,12 +19,22 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { CheckoutStatus } from "@/lib/agents/checkout-status";
 import type { GitStep, SyncStep } from "@/lib/agents/checkout-scripts";
 import { fileKey, showChanges } from "@/lib/polar/workbench/file-drafts";
+import { useCommitDraft, writeCommitDraft } from "@/lib/polar/workbench/commit-draft";
 import * as checkout from "@/components/agents/sessions/checkout-client";
-import { ArrowDown, ArrowUp, Check, ChevronRight, Minus, Plus, RefreshCw, Undo2 } from "lucide-react";
+import {
+    ArrowDown,
+    ArrowUp,
+    Check,
+    ChevronRight,
+    Minus,
+    Plus,
+    RefreshCw,
+    Undo2
+} from "lucide-react";
 
 /** The most paths one step takes (`MAX_PATHS`). */
 const AT_ONCE = 500;
-/** Rows of one section drawn at once. */
+/** Rows of one section drawn at first, and added by each "show more". */
 const ROWS = 300;
 const ROW_BUTTON =
     "inline-flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-foreground/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-40 [@media(pointer:coarse)]:size-9 max-sm:!size-11 [&_svg]:size-3.5";
@@ -58,14 +68,18 @@ export function GitPanel({
 }) {
     const t = useTranslations("polar");
     const { status, problem } = useGitFeed(sessionId, live, stamp);
-    const [message, setMessage] = useState("");
-    const [amend, setAmend] = useState(false);
+    const { message, amend } = useCommitDraft(sessionId);
     const [busy, setBusy] = useState<string | null>(null);
     const [undo, setUndo] = useState<(() => Promise<boolean>) | null>(null);
-    const [said, setSaid] = useState<{ error: boolean; text: string; detail?: string } | null>(null);
+    const [said, setSaid] = useState<{ error: boolean; text: string; detail?: string } | null>(
+        null
+    );
     const [confirm, confirmDialog] = useConfirm();
 
-    if (!live) return <p className="p-4 text-[0.8125rem] text-muted-foreground">{t("bench.problem.over")}</p>;
+    if (!live)
+        return (
+            <p className="p-4 text-[0.8125rem] text-muted-foreground">{t("bench.problem.over")}</p>
+        );
     if (!status)
         return problem ? (
             <div className="space-y-2 p-4 text-[0.8125rem] text-muted-foreground">
@@ -88,7 +102,10 @@ export function GitPanel({
         setBusy(name);
         setSaid(null);
         setUndo(null);
-        const answer = await work().catch((): checkout.StepAnswer => ({ ok: false, problem: "offline" }));
+        const answer = await work().catch((): checkout.StepAnswer => ({
+            ok: false,
+            problem: "offline"
+        }));
         await refreshGit(sessionId);
         setBusy(null);
         if (!answer.ok)
@@ -118,7 +135,11 @@ export function GitPanel({
         drawGit(sessionId, (now) => after(now, step, new Set(paths)));
         const done = await run(step, async () => {
             for (let at = 0; at < paths.length; at += AT_ONCE) {
-                const answer = await checkout.gitPaths(sessionId, step, paths.slice(at, at + AT_ONCE));
+                const answer = await checkout.gitPaths(
+                    sessionId,
+                    step,
+                    paths.slice(at, at + AT_ONCE)
+                );
                 if (!answer.ok) return answer;
             }
             return { ok: true };
@@ -131,7 +152,9 @@ export function GitPanel({
         if (ok) setSaid({ error: false, text: t("phone.git.restored") });
     };
     const everything = status.staged.length === 0;
-    const count = everything ? status.changed.length + status.untracked.length : status.staged.length;
+    const count = everything
+        ? status.changed.length + status.untracked.length
+        : status.staged.length;
     const blocked = status.conflicts.length
         ? t("bench.git.resolveFirst")
         : !count && !amend
@@ -145,8 +168,7 @@ export function GitPanel({
             checkout.commit(sessionId, { message: message.trim(), all: everything, amend })
         );
         if (!ok) return;
-        setMessage("");
-        setAmend(false);
+        writeCommitDraft(sessionId, { message: "", amend: false });
         setSaid({ error: false, text: t("bench.git.committed") });
     };
     const sync = (step: SyncStep) => void run(step, () => checkout.sync(sessionId, step));
@@ -193,7 +215,9 @@ export function GitPanel({
             title={t(`bench.git.${step}`)}
             onClick={() => sync(step)}
         >
-            <span className={ui.cn("flex", busy === step && "motion-safe:animate-pulse")}>{icon}</span>
+            <span className={ui.cn("flex", busy === step && "motion-safe:animate-pulse")}>
+                {icon}
+            </span>
             {amount > 0 ? amount : null}
         </button>
     );
@@ -201,7 +225,10 @@ export function GitPanel({
         <div className="flex min-h-0 flex-1 flex-col">
             {confirmDialog}
             <div className="flex h-8 shrink-0 items-center gap-0.5 px-3">
-                <span className="me-auto min-w-0 truncate text-xs text-muted-foreground" role="status">
+                <span
+                    className="me-auto min-w-0 truncate text-xs text-muted-foreground"
+                    role="status"
+                >
                     {status.branch === null
                         ? t("bench.problem.detached")
                         : !status.hasRemote
@@ -223,7 +250,9 @@ export function GitPanel({
                     maxLength={10_000}
                     placeholder={t("bench.git.message")}
                     aria-label={t("bench.git.message")}
-                    onChange={(event) => setMessage(event.target.value)}
+                    onChange={(event) =>
+                        writeCommitDraft(sessionId, { message: event.target.value })
+                    }
                     onKeyDown={(event) => {
                         if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
                             event.preventDefault();
@@ -234,7 +263,12 @@ export function GitPanel({
                 />
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-                        <ui.Checkbox checked={amend} onChange={(event) => setAmend(event.target.checked)} />
+                        <ui.Checkbox
+                            checked={amend}
+                            onChange={(event) =>
+                                writeCommitDraft(sessionId, { amend: event.target.checked })
+                            }
+                        />
                         {t("bench.git.amend")}
                     </label>
                     <ui.Button
@@ -242,7 +276,9 @@ export function GitPanel({
                         aria-disabled={blocked !== null || busy !== null}
                         title={blocked ?? undefined}
                         className="aria-disabled:opacity-50 max-sm:h-11"
-                        onClick={() => (blocked ? setSaid({ error: true, text: blocked }) : void commit())}
+                        onClick={() =>
+                            blocked ? setSaid({ error: true, text: blocked }) : void commit()
+                        }
                     >
                         <Check className="size-3.5" />
                         {t(
@@ -265,7 +301,9 @@ export function GitPanel({
                 ) : null}
                 {said ? (
                     <div role={said.error ? "alert" : "status"} className="text-xs">
-                        <p className={said.error ? "text-danger-ink" : "text-muted-foreground"}>{said.text}</p>
+                        <p className={said.error ? "text-danger-ink" : "text-muted-foreground"}>
+                            {said.text}
+                        </p>
                         {said.detail ? (
                             <pre className="mt-1 max-h-32 overflow-auto overscroll-contain whitespace-pre-wrap rounded-md bg-background p-2 font-mono text-[0.6875rem]">
                                 {said.detail}
@@ -276,7 +314,9 @@ export function GitPanel({
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pb-3">
                 {status.doing ? (
-                    <p className="px-2 py-1.5 text-xs text-warning-ink">{t(`bench.git.doing.${status.doing}`)}</p>
+                    <p className="px-2 py-1.5 text-xs text-warning-ink">
+                        {t(`bench.git.doing.${status.doing}`)}
+                    </p>
                 ) : null}
                 {section(
                     t("bench.git.conflicts"),
@@ -310,11 +350,15 @@ export function GitPanel({
                     [discard, stage]
                 )}
                 {count === 0 && status.conflicts.length === 0 ? (
-                    <p className="px-2 py-3 text-[0.8125rem] text-muted-foreground">{t("bench.git.clean")}</p>
+                    <p className="px-2 py-3 text-[0.8125rem] text-muted-foreground">
+                        {t("bench.git.clean")}
+                    </p>
                 ) : null}
                 {extra}
                 {status.truncated ? (
-                    <p className="px-2 py-1.5 text-[0.6875rem] text-muted-foreground">{t("bench.git.cut")}</p>
+                    <p className="px-2 py-1.5 text-[0.6875rem] text-muted-foreground">
+                        {t("bench.git.cut")}
+                    </p>
                 ) : null}
             </div>
         </div>
@@ -322,9 +366,15 @@ export function GitPanel({
 }
 
 /** What the lists read once a step is done, to be drawn before it is. Pure. */
-export function after(now: CheckoutStatus, step: GitStep, paths: ReadonlySet<string>): CheckoutStatus {
-    const rest = <T extends { path: string }>(list: readonly T[]) => list.filter(({ path }) => !paths.has(path));
-    const taken = <T extends { path: string }>(list: readonly T[]) => list.filter(({ path }) => paths.has(path));
+export function after(
+    now: CheckoutStatus,
+    step: GitStep,
+    paths: ReadonlySet<string>
+): CheckoutStatus {
+    const rest = <T extends { path: string }>(list: readonly T[]) =>
+        list.filter(({ path }) => !paths.has(path));
+    const taken = <T extends { path: string }>(list: readonly T[]) =>
+        list.filter(({ path }) => paths.has(path));
     if (step === "discard")
         return {
             ...now,
@@ -346,14 +396,19 @@ export function after(now: CheckoutStatus, step: GitStep, paths: ReadonlySet<str
             conflicts: rest(now.conflicts)
         };
     }
-    const back = taken(now.staged).filter(({ path }) => !now.changed.some((each) => each.path === path));
+    const back = taken(now.staged).filter(
+        ({ path }) => !now.changed.some((each) => each.path === path)
+    );
     return {
         ...now,
         staged: rest(now.staged),
         changed: [...now.changed, ...back.filter(({ code }) => code !== "added")].sort((a, b) =>
             a.path < b.path ? -1 : 1
         ),
-        untracked: [...now.untracked, ...back.filter(({ code }) => code === "added").map(({ path }) => path)].sort()
+        untracked: [
+            ...now.untracked,
+            ...back.filter(({ code }) => code === "added").map(({ path }) => path)
+        ].sort()
     };
 }
 
@@ -382,6 +437,7 @@ function Section({
 }) {
     const t = useTranslations("polar");
     const [open, setOpen] = useState(true);
+    const [most, setMost] = useState(ROWS);
     if (rows.length === 0) return null;
     const buttons = (paths: readonly string[], of: string) =>
         actions.map(({ step, label, icon }) => (
@@ -406,8 +462,15 @@ function Section({
                     onClick={() => setOpen(!open)}
                     className="flex min-w-0 flex-1 items-center gap-1 rounded px-1 max-sm:h-full text-[0.6875rem] font-semibold uppercase tracking-wide text-muted-foreground outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
                 >
-                    <ChevronRight className={ui.cn("size-3 shrink-0 transition-transform", open && "rotate-90")} />
-                    <span className="min-w-0 truncate" title={title}>{title}</span>
+                    <ChevronRight
+                        className={ui.cn(
+                            "size-3 shrink-0 transition-transform",
+                            open && "rotate-90"
+                        )}
+                    />
+                    <span className="min-w-0 truncate" title={title}>
+                        {title}
+                    </span>
                     <span className="tabular-nums">{rows.length}</span>
                 </button>
                 {buttons(
@@ -417,7 +480,7 @@ function Section({
             </div>
             {open ? (
                 <ul>
-                    {rows.slice(0, ROWS).map((row) => {
+                    {rows.slice(0, most).map((row) => {
                         const cut = row.path.lastIndexOf("/");
                         return (
                             <li
@@ -426,7 +489,10 @@ function Section({
                             >
                                 <button
                                     type="button"
-                                    title={[row.from ? `${row.from} -> ${row.path}` : row.path, row.note]
+                                    title={[
+                                        row.from ? `${row.from} -> ${row.path}` : row.path,
+                                        row.note
+                                    ]
                                         .filter(Boolean)
                                         .join("\n")}
                                     onClick={() => onOpen(row.path, false)}
@@ -460,9 +526,15 @@ function Section({
                             </li>
                         );
                     })}
-                    {rows.length > ROWS ? (
-                        <li className="px-5 py-1 text-[0.6875rem] text-muted-foreground">
-                            {t("bench.showMore", { count: rows.length - ROWS })}
+                    {rows.length > most ? (
+                        <li>
+                            <button
+                                type="button"
+                                onClick={() => setMost((now) => now + ROWS)}
+                                className="w-full rounded-md py-1 pe-1 ps-5 text-start text-[0.6875rem] text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
+                            >
+                                {t("bench.showMore", { count: Math.min(ROWS, rows.length - most) })}
+                            </button>
                         </li>
                     ) : null}
                 </ul>

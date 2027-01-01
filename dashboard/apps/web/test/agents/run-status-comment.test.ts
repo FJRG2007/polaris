@@ -168,7 +168,10 @@ describe("the status comment of a server review", () => {
 
     it("says a refused run, and keeps it over an older run that ends after", async () => {
         mocks.run.createdAt = new Date(Date.now() - 60_000);
-        await reportRunRefused("acme/app", 8, { kind: "usage-limit", resetsAt: Date.now() + 60_000 });
+        await reportRunRefused("acme/app", 8, {
+            kind: "usage-limit",
+            resetsAt: Date.now() + 60_000
+        });
         expect(body()).toContain("Review limit reached");
         expect(body()).toContain("in 1 minute**");
         expect(body()).not.toContain("Run ID");
@@ -249,7 +252,11 @@ describe("the status comment of a server review", () => {
             Response.json(
                 path.includes("/files?")
                     ? [{ filename: file }]
-                    : { head: { sha: "d".repeat(40), ref: "x" }, base: { sha: base }, changed_files: 1 }
+                    : {
+                          head: { sha: "d".repeat(40), ref: "x" },
+                          base: { sha: base },
+                          changed_files: 1
+                      }
             );
         const one = await pullFacts(request(BASE, "one.ts"), "acme/app", 1, null);
         const two = await pullFacts(request("e".repeat(40), "two.ts"), "acme/app", 2, null);

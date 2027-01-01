@@ -652,7 +652,8 @@ export function usePolarCode({
     const open = useCallback(
         (id: string | null) => {
             // A new task in a tab that has a session is a tab of its own.
-            if (id === null && openBeside && selected) return openBeside({ kind: "new", mode: "code" });
+            if (id === null && openBeside && selected)
+                return openBeside({ kind: "new", mode: "code" });
             setSelected(id);
             setMode("code");
         },
@@ -1932,7 +1933,10 @@ function CodeThread({
      *  in the sheet where the thread is alone. */
     const openPane = (view: WorkspacePane | null) => {
         if (pane)
-            return pane.open({ kind: "view", sessionId, view: view ?? "changes" }, { beside: true });
+            return pane.open(
+                { kind: "view", sessionId, view: view ?? "changes" },
+                { beside: true }
+            );
         if (view) setWorkspacePane({ pane: view, at: Date.now() });
         setSheet(true);
     };
@@ -2151,7 +2155,7 @@ function CodeThread({
                               ...message,
                               mentions: slash.mentions,
                               ...(onPhone() ? { clientKey } : {})
-                          }).catch(async (error: unknown) => {
+                          }).catch(async (error: unknown): Promise<{ error?: string; queued?: boolean; denied?: boolean; kept?: boolean }> => {
                               // No network: it waits here and goes once it returns.
                               const away =
                                   error instanceof TypeError ||
@@ -3513,7 +3517,9 @@ export function CodeMessage({
     // The words alone: said in a voice call or by another agent, not in their
     // envelope.
     const words =
-        from === "user" ? (sent?.text ?? parseVoiceDelegation(entry.text) ?? entry.text) : entry.text;
+        from === "user"
+            ? (sent?.text ?? parseVoiceDelegation(entry.text) ?? entry.text)
+            : entry.text;
     return (
         <Message from={from}>
             {sent ? <SentBy id={sent.id} title={sent.title} /> : null}
@@ -3526,10 +3532,7 @@ export function CodeMessage({
             </MessageContent>
             <MessageActions className="opacity-0 transition-opacity duration-fast focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
                 {from === "user" ? (
-                    <MessageAction
-                        label={t("actions.edit")}
-                        onClick={() => onCompose(words)}
-                    >
+                    <MessageAction label={t("actions.edit")} onClick={() => onCompose(words)}>
                         <Pencil />
                     </MessageAction>
                 ) : null}
@@ -3548,10 +3551,7 @@ export function CodeMessage({
                         <History />
                     </MessageAction>
                 ) : null}
-                <MessageAction
-                    label={t("actions.reply")}
-                    onClick={() => onCompose(quoteOf(words))}
-                >
+                <MessageAction label={t("actions.reply")} onClick={() => onCompose(quoteOf(words))}>
                     <Reply />
                 </MessageAction>
                 <MessageAction

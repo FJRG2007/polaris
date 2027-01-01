@@ -13,10 +13,7 @@ function Words({ schedule }: { schedule: string }) {
 
 const said = (schedule: string, locale: "en-US" | "es-ES" = "en-US") =>
     renderToStaticMarkup(
-        <I18nProvider
-            locale={locale}
-            messages={{ common: locale === "en-US" ? en : es } as never}
-        >
+        <I18nProvider locale={locale} messages={{ common: locale === "en-US" ? en : es } as never}>
             <Words schedule={schedule} />
         </I18nProvider>
     );

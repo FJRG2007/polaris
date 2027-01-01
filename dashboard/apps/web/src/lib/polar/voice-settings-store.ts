@@ -17,7 +17,10 @@ import {
  *  client generated before the column. */
 const table = () =>
     prisma.polarPreference as unknown as {
-        findUnique(args: { where: { userId: string }; select: { voice: true } }): Promise<{ voice?: unknown } | null>;
+        findUnique(args: {
+            where: { userId: string };
+            select: { voice: true };
+        }): Promise<{ voice?: unknown } | null>;
         upsert(args: {
             where: { userId: string };
             create: { userId: string; voice: VoiceSettings };
@@ -31,7 +34,10 @@ export async function polarVoiceSettings(userId: string): Promise<VoiceSettings>
     return voiceSettingsSchema.parse(row?.voice && typeof row.voice === "object" ? row.voice : {});
 }
 
-export async function setPolarVoiceSettings(userId: string, patch: VoiceSettingsPatch): Promise<VoiceSettings> {
+export async function setPolarVoiceSettings(
+    userId: string,
+    patch: VoiceSettingsPatch
+): Promise<VoiceSettings> {
     const next = patchVoiceSettings(await polarVoiceSettings(userId), patch);
     await table().upsert({
         where: { userId },

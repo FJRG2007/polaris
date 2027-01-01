@@ -17,7 +17,8 @@ import type { Phase, Rule } from "@/lib/polar/rules/schema";
 import * as gate from "@/lib/polar/checkpoints/gate";
 import { ruleScope, withRuleScope } from "@/lib/polar/rules/scope";
 import { activeRules, subjectOfCall } from "@/lib/polar/rules/store";
-import { blocked, RuleStop } from "@/lib/polar/rules/errors";
+import { StepBudget } from "@/lib/polar/rules/regex";
+import { blocked, RuleStop, unavailable } from "@/lib/polar/rules/errors";
 import { checkPrompt, promptSize, type CallFacts } from "@/lib/polar/rules/prompt";
 import type { ActiveCheck } from "@/lib/polar/checkpoints/store";
 import type { LanguageModelV4, LanguageModelV4CallOptions } from "@ai-sdk/provider";
@@ -48,7 +49,9 @@ const askToken = (rule: Rule, text: string): string =>
 async function grantsOf(userId: string | null): Promise<Set<string>> {
     if (!userId) return new Set();
     try {
-        const rows = await rulesDb().polarRuleGrant.findMany({ where: { userId, expiresAt: { gt: new Date() } } });
+        const rows = await rulesDb().polarRuleGrant.findMany({
+            where: { userId, expiresAt: { gt: new Date() } }
+        });
         return new Set(rows.map((row) => row.ask));
     } catch {
         // Nothing approved is the closed reading.
@@ -68,22 +71,29 @@ export async function grantRuleAsk(userId: string, ask: string): Promise<void> {
 
 function askStop(rule: Rule, text: string, canAsk: boolean): RuleStop {
     const about = { id: rule.id, name: rule.name, message: rule.definition.message };
-    const question = rule.definition.message || `The rule "${rule.name}" asks you to confirm this first.`;
+    const question =
+        rule.definition.message || `The rule "${rule.name}" asks you to confirm this first.`;
     return canAsk
         ? new RuleStop("rule_ask", question, about, askToken(rule, text))
-        : new RuleStop("rule_blocked", `${question} It needs your approval, which cannot be asked for here.`, about);
+        : new RuleStop(
+              "rule_blocked",
+              `${question} It needs your approval, which cannot be asked for here.`,
+              about
+          );
 }
 
 async function rulesFor(userId: string | null, provider: string, model: string): Promise<Rule[]> {
-    const rules = await activeRules();
-    if (!rules.length) return [];
     const { apiKeyId = null, agentId = null } = ruleScope();
-    const subject = await subjectOfCall(rules, userId, apiKeyId, agentId);
-    return applicable(rules, subject, provider, model);
+    const subject = await subjectOfCall(userId, apiKeyId, agentId);
+    const rules = applicable(await activeRules(subject), subject, provider, model);
+    // A rule that no longer reads cannot be enforced, so it closes.
+    if (rules.some((rule) => rule.unreadable)) throw unavailable();
+    return rules;
 }
 
 const noter =
-    (call: Pick<GuardedCall, "userId" | "surface" | "provider" | "model">) => (phase: Phase, decision: Decision) =>
+    (call: Pick<GuardedCall, "userId" | "surface" | "provider" | "model">) =>
+    (phase: Phase, decision: Decision) =>
         noteMatches(decision.matched, {
             phase,
             userId: call.userId,
@@ -94,7 +104,8 @@ const noter =
 
 function factsOf(call: GuardedCall, size: number): CallFacts {
     const cost = call.costInput === null ? null : (size / 4 / 1_000_000) * call.costInput;
-    return { provider: call.provider, model: call.model, size, cost, now: new Date() };
+    const budget = new StepBudget();
+    return { provider: call.provider, model: call.model, size, cost, now: new Date(), budget };
 }
 
 type Target = { rule: Rule; model: LanguageModelV4 };
@@ -111,7 +122,13 @@ async function routeTarget(rule: Rule, call: GuardedCall): Promise<Target> {
     const models = await import("@/lib/polar/models");
     const resolved = await models.resolvePolarModel(
         call.userId,
-        { kind: "language", provider: to.provider, model: to.model, intelligence: "balanced", payer: null },
+        {
+            kind: "language",
+            provider: to.provider,
+            model: to.model,
+            intelligence: "balanced",
+            payer: null
+        },
         undefined,
         undefined,
         { exact: true }
@@ -139,8 +156,10 @@ async function applyRules(call: GuardedCall, params: LanguageModelV4CallOptions)
     if (!rules.length) return null;
     const redactor = new Redactor();
     const facts = factsOf(call, promptSize(params.prompt));
-    const approved = rules.some((rule) => rule.definition.action === "ask") ? await grantsOf(call.userId) : null;
-    const outcome = checkPrompt(rules, params.prompt, facts, redactor, (rule, text) =>
+    const approved = rules.some((rule) => rule.definition.action === "ask")
+        ? await grantsOf(call.userId)
+        : null;
+    const outcome = await checkPrompt(rules, params.prompt, facts, redactor, (rule, text) =>
         Boolean(approved?.has(askToken(rule, text)))
     );
     const note = noter(call);
@@ -172,7 +191,7 @@ export function guardModel(inner: LanguageModelV4, call: () => GuardedCall): Lan
                         await gate.checkAnswered(ready.external, who, text, tools, params.abortSignal);
                     }
                     if (!ready.checks) return result;
-                    const content = checkContent(ready.checks, result.content);
+                    const content = await checkContent(ready.checks, result.content);
                     const response = result.response ? { ...result.response, body: undefined } : undefined;
                     return { ...result, content, response };
                 },
@@ -197,7 +216,13 @@ export function guardModel(inner: LanguageModelV4, call: () => GuardedCall): Lan
  * There is no other model to route these to and nobody to ask, so both refuse.
  */
 export async function guardTexts(
-    input: { userId: string | null; provider: string; model: string; surface: string; phase?: Phase },
+    input: {
+        userId: string | null;
+        provider: string;
+        model: string;
+        surface: string;
+        phase?: Phase;
+    },
     texts: readonly string[]
 ): Promise<string[]> {
     const ruled = await ruleTexts(input, texts);
@@ -221,13 +246,17 @@ async function ruleTexts(
     const note = noter(input);
     const phase = input.phase ?? "prompt";
     const size = texts.reduce((sum, text) => sum + text.length, 0);
-    return texts.map((text) => {
-        const decision = decide(rules, { ...factsOf(call, size), phase, text });
+    const facts = factsOf(call, size);
+    const sent: string[] = [];
+    for (const text of texts) {
+        await facts.budget.breathe();
+        const decision = decide(rules, { ...facts, phase, text });
         if (decision.matched.length) note(phase, decision);
         const stop = decision.block ?? decision.ask ?? decision.route;
         if (stop) throw blocked(stop);
-        return redactor.apply(text, decision.redactions);
-    });
+        sent.push(redactor.apply(text, decision.redactions));
+    }
+    return sent;
 }
 
 /**
@@ -240,9 +269,8 @@ export async function assertDirectChannel(userId: string, provider: string): Pro
         "Live voice is off while AI rules apply to you: its audio goes straight to the provider, where they cannot act."
     );
     if (await gate.checksHold(userId)) throw refused;
-    const rules = await activeRules();
-    if (!rules.length) return;
-    const subject = await subjectOfCall(rules, userId, null, null);
+    const subject = await subjectOfCall(userId, null, null);
+    const rules = await activeRules(subject);
     const acting = applicable(rules, subject, provider, "").concat(
         // A rule naming models may name the voice model too: closed reading.
         applicable(
@@ -252,29 +280,36 @@ export async function assertDirectChannel(userId: string, provider: string): Pro
             ""
         )
     );
-    if (acting.some((rule) => rule.mode === "on" && !["log", "allow"].includes(rule.definition.action))) {
+    if (acting.some((rule) => rule.unreadable)) throw unavailable();
+    if (
+        acting.some(
+            (rule) => rule.mode === "on" && !["log", "allow"].includes(rule.definition.action)
+        )
+    ) {
         throw refused;
     }
 }
 
 /** Whether a tool call has to be put to the person, for the chat's approval card. */
-export async function toolCallAsks(call: GuardedCall, toolName: string, args: unknown): Promise<boolean> {
+export async function toolCallAsks(
+    call: GuardedCall,
+    toolName: string,
+    args: unknown
+): Promise<boolean> {
     const rules = await rulesFor(call.userId, call.provider, call.model);
-    const facts = { ...factsOf(call, 0), phase: "tool_call" as const, toolName, args, size: undefined };
+    const facts = {
+        ...factsOf(call, 0),
+        phase: "tool_call" as const,
+        toolName,
+        args,
+        size: undefined
+    };
     return decide(rules, { ...facts, text: JSON.stringify(args ?? {}) }).ask !== null;
 }
 
 /** Whether any rule could concern this person: a stored answer is then not replayed. */
 export async function rulesConcern(userId: string): Promise<boolean> {
     if ((await gate.checksFor(userId)).length) return true;
-    const rules = await activeRules();
-    if (!rules.length) return false;
-    const subject = await subjectOfCall(rules, userId, ruleScope().apiKeyId ?? null, null);
-    return rules.some(
-        (rule) =>
-            rule.level === "instance" ||
-            (rule.level === "user" && rule.ownerId === userId) ||
-            (rule.level === "org" && subject.orgIds.includes(rule.ownerId))
-    );
+    const subject = await subjectOfCall(userId, ruleScope().apiKeyId ?? null, null);
+    return (await activeRules(subject)).length > 0;
 }
-

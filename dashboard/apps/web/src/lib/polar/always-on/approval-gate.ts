@@ -7,7 +7,8 @@
 import type { ToolSet } from "ai";
 
 type Verdict = string | { type?: string } | undefined;
-type ApprovalRule = string | ((input: unknown, options: { messages: [] }) => Verdict | Promise<Verdict>);
+type ApprovalRule =
+    string | ((input: unknown, options: { messages: [] }) => Verdict | Promise<Verdict>);
 
 export const HELD_TEXT =
     "Not run yet: it waits for the person to approve it. Carry on with everything that does not need it, and say at the end that it is waiting.";

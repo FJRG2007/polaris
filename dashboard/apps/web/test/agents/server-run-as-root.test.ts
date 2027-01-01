@@ -24,7 +24,10 @@ describe("a run's container", () => {
     });
 
     it("hands that to the container it starts", () => {
-        const source = readFileSync(join(__dirname, "../../src/lib/agents/agent-server-executor.ts"), "utf8");
+        const source = readFileSync(
+            join(__dirname, "../../src/lib/agents/agent-server-executor.ts"),
+            "utf8"
+        );
         const env = source.slice(source.indexOf("env: {"), source.indexOf("ports: []"));
         expect(env).toContain("...SANDBOX_ENV");
     });

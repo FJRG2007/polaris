@@ -34,7 +34,11 @@ export function ruleStopOf(error: unknown): RuleStop | null {
     return null;
 }
 
-export function blocked(rule: { id: string; name: string; definition: { message: string } }): RuleStop {
+export function blocked(rule: {
+    id: string;
+    name: string;
+    definition: { message: string };
+}): RuleStop {
     const { message } = rule.definition;
     return new RuleStop("rule_blocked", message || `Blocked by the rule "${rule.name}".`, {
         id: rule.id,
@@ -44,5 +48,8 @@ export function blocked(rule: { id: string; name: string; definition: { message:
 }
 
 export function unavailable(): RuleStop {
-    return new RuleStop("rules_unavailable", "The AI rules could not be read, so nothing was sent. Try again in a moment.");
+    return new RuleStop(
+        "rules_unavailable",
+        "The AI rules could not be read, so nothing was sent. Try again in a moment."
+    );
 }

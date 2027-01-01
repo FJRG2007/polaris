@@ -31,10 +31,18 @@ const row = (id: string, repo: string, state: string, extra: Partial<PolarCodeRo
         cli: "claude",
         ...extra
     }) as PolarCodeRow;
-const ROWS = [row("a", "acme/web", "stopped"), row("bb", "acme/web", "idle"), row("ccc", "acme/web", "stopped")];
+const ROWS = [
+    row("a", "acme/web", "stopped"),
+    row("bb", "acme/web", "idle"),
+    row("ccc", "acme/web", "stopped")
+];
 const MARKETING: PolarProjectRow = { id: "p1", name: "Marketing", instructions: "", repo: "" };
 
-function setup(rows: PolarCodeRow[] = ROWS, projects: PolarProjectRow[] = [MARKETING], code = true) {
+function setup(
+    rows: PolarCodeRow[] = ROWS,
+    projects: PolarProjectRow[] = [MARKETING],
+    code = true
+) {
     const history = {
         rows,
         more: false,
@@ -89,7 +97,10 @@ const menuOf = async (button: HTMLElement) => {
 
 beforeEach(() => {
     window.localStorage.clear();
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ value: [] }), { status: 200 })));
+    vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => new Response(JSON.stringify({ value: [] }), { status: 200 }))
+    );
 });
 afterEach(() => {
     cleanup();
@@ -127,14 +138,18 @@ describe("a session's menu", () => {
     it("pins, and stops one that runs instead of archiving it", async () => {
         const { history } = setup([row("a", "acme/web", "idle")]);
         const card = session("a").closest<HTMLElement>("[data-session-id]")!;
-        const menu = await menuOf(within(card).getByRole("button", { name: "Conversation options" }));
+        const menu = await menuOf(
+            within(card).getByRole("button", { name: "Conversation options" })
+        );
         expect(within(menu).queryByText("Archive")).toBeNull();
         fireEvent.click(within(menu).getByText("Stop"));
         expect(history.stop).toHaveBeenCalledWith("a");
     });
 
     it("opens the pull request it made", () => {
-        setup([row("a", "acme/web", "idle", { pull: { number: 418, url: "https://example.com/418" } })]);
+        setup([
+            row("a", "acme/web", "idle", { pull: { number: 418, url: "https://example.com/418" } })
+        ]);
         const link = screen.getByRole("link", { name: /418/ });
         expect(link.getAttribute("href")).toBe("https://example.com/418");
     });
@@ -154,13 +169,19 @@ describe("projects", () => {
         fireEvent.click(screen.getByRole("button", { name: "New task in web" }));
         expect(onNew).toHaveBeenCalledWith("acme/web");
         fireEvent.drop(screen.getByRole("group", { name: "web" }));
-        expect(slot.file).toHaveBeenCalledWith(["t1"], { project: null, repo: "acme/web", name: "web" });
+        expect(slot.file).toHaveBeenCalledWith(["t1"], {
+            project: null,
+            repo: "acme/web",
+            name: "web"
+        });
     });
 
     it("hides one and brings it back", async () => {
         setup();
         const web = screen.getByRole("group", { name: "web" });
-        const menu = await menuOf(within(web).getAllByRole("button", { name: "Project options" })[0]!);
+        const menu = await menuOf(
+            within(web).getAllByRole("button", { name: "Project options" })[0]!
+        );
         fireEvent.click(within(menu).getByText("Hide from the list"));
         await waitFor(() => expect(screen.queryByRole("group", { name: "web" })).toBeNull());
         const options = await menuOf(screen.getByRole("button", { name: "List options" }));
