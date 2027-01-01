@@ -1157,7 +1157,7 @@
                     "guide": "Línea guía",
                     "skill": "Nivel del rival",
                     "turnTimer": "Cronómetro",
-                    "teams": "Equipos (2 contra 2)"
+                    "teams": "Equipos (2 vs 2)"
                 }
             },
             "values": {
@@ -2025,13 +2025,13 @@
                 "wrong": "Falta: bola equivocada",
                 "rail": "Falta: nada llegó a banda"
             },
-            "fine": "Apuntado fino",
+            "fine": "Tiro fino",
             "team": "Equipo {team}",
             "teamWins": "Gana el equipo {team}",
             "practiceTitle": "Práctica",
             "practiceBody": "A solas en la mesa, sin rival.",
-            "single": "1 contra 1",
-            "doubles": "2 contra 2"
+            "single": "1 vs 1",
+            "doubles": "2 vs 2"
         },
         "turnLeft": "Quedan {count} s",
         "ranking": {
