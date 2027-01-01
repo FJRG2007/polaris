@@ -20,5 +20,6 @@ export function cliQuirkEnv(cliId: string): Readonly<Record<string, string>> {
 }
 
 /** Claude Code exits at start when asked to skip permissions as root. */
+// i18n-ignore stored with the session and said in the reader's words by lib/agents/words.ts
 export const ROOT_ASKS_NOTE =
     "This server signs in as root, and Claude Code does not skip its permission checks as root, so it asks before it acts. Answer it here.";
