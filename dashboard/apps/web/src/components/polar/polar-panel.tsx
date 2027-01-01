@@ -789,6 +789,8 @@ export function PolarChat({
      *  next message only. */
     const pageOnce = useRef(false);
     const [queue, setQueue] = useState<QueuedMessage[]>([]);
+    /** The opened chat whose queue waits for the server to say it is not answering. */
+    const [queueHeld, setQueueHeld] = useState<string | null>(null);
     // Set while a sent message denies the approvals it answers, so the denial
     // does not start a turn of its own before the message's.
     const denyingForMessage = useRef(false);
@@ -1444,10 +1446,12 @@ export function PolarChat({
     useEffect(() => {
         if (busy || compacting || waitingApproval || queue.length === 0 || chat.status === "error")
             return;
+        if (queueHeld === threadId) return;
         const [next, ...rest] = queue;
         saveQueue(rest);
         if (next) sendQueued(next);
-    }, [busy, compacting, waitingApproval, queue.length, chat.status]);
+    }, [busy, compacting, waitingApproval, queue.length, chat.status, queueHeld]);
+    polarRuns.useReleaseOnceAnswered(queueHeld, () => setQueueHeld(null));
 
     /** A temporary chat that was written to is deleted as soon as it is left.
      *  `keepalive` lets the request finish while the tab closes; the hourly
@@ -1536,6 +1540,7 @@ export function PolarChat({
         // The thread already open: the same chat, so its messages are set on it.
         if (thread.id === threadId) chat.setMessages(shown);
         setQueue(thread.queue);
+        setQueueHeld(thread.queue.length > 0 ? thread.id : null);
         if (thread.choice) setChoice(thread.choice);
         // A Code task reopens in Code with its repository; any other in Chat.
         setCodeTask(thread.code ?? null);

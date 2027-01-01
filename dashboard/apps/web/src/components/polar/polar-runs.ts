@@ -91,6 +91,31 @@ export function usePolarRuns(enabled: boolean, nudge: unknown): PolarRunMarks {
     return marks;
 }
 
+/**
+ * Calls `release` once the server says `threadId` is not answering. A chat
+ * opened mid-answer looks idle here until the resumed stream arrives, and its
+ * queued messages sent then would be refused and lost.
+ */
+export function useReleaseOnceAnswered(threadId: string | null, release: () => void): void {
+    useEffect(() => {
+        if (!threadId) return;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let gone = false;
+        const ask = async () => {
+            const response = await fetch("/api/polar/runs").catch(() => null);
+            const body: unknown = response?.ok ? await response.json().catch(() => null) : null;
+            if (gone) return;
+            if (body && marksFrom(body)[threadId]?.state !== "running") return release();
+            timer = setTimeout(ask, BUSY_MS);
+        };
+        void ask();
+        return () => {
+            gone = true;
+            clearTimeout(timer);
+        };
+    }, [threadId]);
+}
+
 /** Stops a chat's answer on the server; leaving the chat does not. */
 export async function stopPolarAnswer(threadId: string): Promise<void> {
     await fetch(`/api/polar/chat/${encodeURIComponent(threadId)}/stream`, {
