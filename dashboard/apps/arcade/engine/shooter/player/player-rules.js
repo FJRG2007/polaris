@@ -564,7 +564,23 @@ function staysCrouched(crouching, sprinting, heldSinceCrouch) {
   return Boolean(crouching) && !(sprinting && !heldSinceCrouch);
 }
 
+// A crouch taken at a sprint slides: faster than this (m/s) starts one, with this much of a kick, losing this much a second
+const SLIDE = { from: 7, boost: 1.12, friction: 6 };
+
+/** The velocity a slide starts with, or null when too slow to slide. */
+function startSlide(vx, vz) {
+  return Math.hypot(vx, vz) < SLIDE.from ? null : { vx: vx * SLIDE.boost, vz: vz * SLIDE.boost };
+}
+
+/** The slide's velocity a frame later, or null once it is down to a crouched walk. */
+function stepSlide(vx, vz, dt) {
+  const speed = Math.hypot(vx, vz);
+  const left = speed - SLIDE.friction * Math.max(0, dt);
+  return left <= PERSON_MOVE.crouch ? null : { vx: (vx / speed) * left, vz: (vz / speed) * left };
+}
+
 export {
+  SLIDE, startSlide, stepSlide,
   crouchProfile, staysCrouched,
   BODY_MOTION, KEY_BINDINGS, BRAKE_LAMP, HELI_CRUISE_SPEED, LAMP_GLOW, HELI_TURBO, LOOK_SENSITIVITY, PERSON_CAMERA, PERSON_MOVE, TURN_SIGNAL, VEHICLE_CAMERA,
   approachVelocity, armDistance, clampOrbitPitch, stepRecenter, arrivalFor, bodyIsFinite, brakeLamp, cameraRelativeMove, clampSensitivity, clearLength,

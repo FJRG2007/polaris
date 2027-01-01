@@ -8,7 +8,7 @@ import { VehicleFleet, doorPoint } from '../vehicles/fleet.js';
 import { HEADLIGHTS } from '../world/vehicle-lights.js';
 import {
   HELI_CRUISE_SPEED, KEY_BINDINGS, PERSON_MOVE, approachVelocity, arrivalFor, cameraRelativeMove, createJumpState, createTurnSignal,
-  heliTopSpeed, playerBrakeLamp, settleBody, signalTurn, slideVelocity, staysCrouched, stepJump, stepTurbo, stepTurnSignal, toggleHazard,
+  heliTopSpeed, playerBrakeLamp, settleBody, signalTurn, slideVelocity, staysCrouched, startSlide, stepSlide, stepJump, stepTurbo, stepTurnSignal, toggleHazard,
   turnLamps, turnToward, wrapAngle
 } from './player-rules.js';
 import { bindings, canonical, nextState } from '../input/keybindings.js';
@@ -937,7 +937,19 @@ class PlayerController {
     const groundBefore = this.getGroundHeight(p.position.x, p.position.z, 'person');
     const grounded = p.position.y <= groundBefore + 0.02 && p.verticalVel <= 0;
     const rate = (move.amount > 0 ? PERSON_MOVE.accel : PERSON_MOVE.decel) * (grounded ? 1 : PERSON_MOVE.airControl);
-    const v = approachVelocity(p.vx || 0, p.vz || 0, move.x * move.amount * top, move.z * move.amount * top, rate, dt);
+    // Crouching out of a sprint slides; standing up or leaving the ground ends it
+    const fresh = p.crouching && !p.wasCrouching;
+    p.wasCrouching = p.crouching;
+    if (!p.crouching || !grounded) p.sliding = false;
+    let v = null;
+    if (fresh && grounded) {
+      v = startSlide(p.vx || 0, p.vz || 0);
+      p.sliding = Boolean(v);
+    } else if (p.sliding) {
+      v = stepSlide(p.vx || 0, p.vz || 0, dt);
+      p.sliding = Boolean(v);
+    }
+    v ??= approachVelocity(p.vx || 0, p.vz || 0, move.x * move.amount * top, move.z * move.amount * top, rate, dt);
     p.vx = v.vx;
     p.vz = v.vz;
     p.speed = Math.hypot(p.vx, p.vz);
