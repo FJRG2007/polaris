@@ -52,9 +52,9 @@ function hit(row: (typeof store.sessions)[number], where: Where): boolean {
 vi.mock("@polaris/db", () => ({
     prisma: {
         agentSessionMessage: {
-            findFirst: async ({ where }: { where: { sessionId: string } }) => ({
-                body: `done with ${where.sessionId}`
-            })
+            // What an agent says is stored under the "agent" role.
+            findFirst: async ({ where }: { where: { sessionId: string; role: string } }) =>
+                where.role === "agent" ? { body: `done with ${where.sessionId}` } : null
         },
         agentSession: {
             findFirst: vi.fn(
