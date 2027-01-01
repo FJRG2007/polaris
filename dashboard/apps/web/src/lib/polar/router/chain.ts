@@ -690,7 +690,7 @@ export function routeMiddleware(
                 release();
                 const whole = result as { content?: { type: string }[] };
                 return Array.isArray(whole.content)
-                    ? ({ ...whole, content: whole.content.map((part) => fit.stamped(part, writer)) } as T)
+                    ? ({ ...whole, content: whole.content.map((part) => fit.stamped(part, writer)) } as unknown as T)
                     : result;
             } catch (error) {
                 admission.release();
