@@ -73,8 +73,30 @@ async function readAttempt(repo: Repo, artifacts: readonly Artifact[]): Promise<
     return { status: cases.length ? "found" : large ? "tooLarge" : "none", cases };
 }
 
-/** Read and keep the reports of every attempt of a run not yet read. */
-export async function scanRun(repo: Repo, runId: number): Promise<void> {
+const reading = new Map<string, Promise<void>>();
+/** Runs that could not be read, and when: not asked for again for a while. */
+const failedAt = new Map<string, number>();
+const RETRY_AFTER_MS = 10 * 60 * 1000;
+
+/** Read and keep the reports of every attempt of a run not yet read. Two askers
+ *  of one run share the read, so its cases are never written twice. */
+export function scanRun(repo: Repo, runId: number): Promise<void> {
+    const key = `${keyOf(repo)}:${runId}`;
+    let pending = reading.get(key);
+    if (!pending) {
+        pending = scanAttempts(repo, runId)
+            .catch((error: unknown) => {
+                if (failedAt.size > 1_000) failedAt.clear();
+                failedAt.set(key, Date.now());
+                console.error("polaris: a run's test reports could not be read:", error);
+            })
+            .finally(() => reading.delete(key));
+        reading.set(key, pending);
+    }
+    return pending;
+}
+
+async function scanAttempts(repo: Repo, runId: number): Promise<void> {
     const repoKey = keyOf(repo);
     const id = BigInt(runId);
     const [attempts, scanned] = await Promise.all([
@@ -133,9 +155,7 @@ function scanInBackground(repo: Repo, runIds: readonly number[]): number {
             await scanRun(repo, runId);
             scanning.set(repoKey, (scanning.get(repoKey) ?? 1) - 1);
         }
-    })()
-        .catch((error: unknown) => console.error("polaris: test reports could not be read:", error))
-        .finally(() => scanning.delete(repoKey));
+    })().finally(() => scanning.delete(repoKey));
     return batch.length;
 }
 
@@ -194,11 +214,7 @@ const view = (row: {
 export async function readTests(repo: Repo, asked?: number): Promise<TestsView> {
     const repoKey = keyOf(repo);
     // A run picked by hand is read now; the rest are read behind the page.
-    if (asked) {
-        await scanRun(repo, asked).catch((error: unknown) =>
-            console.error("polaris: a run's test reports could not be read:", error)
-        );
-    }
+    if (asked) await scanRun(repo, asked);
     const history = await prisma.runnerHistoryRun.findMany({
         where: { repoKey, startedAt: { gte: new Date(Date.now() - TEST_DAYS * 86_400_000) } },
         orderBy: { startedAt: "desc" },
@@ -218,7 +234,9 @@ export async function readTests(repo: Repo, asked?: number): Promise<TestsView> 
         startedAt: row.startedAt.toISOString(),
         status: statuses.get(`${row.runId}:${row.attempt}`) ?? null
     }));
-    const unread = [...new Set(runs.filter((run) => run.status === null).map((run) => run.runId))];
+    const unread = [...new Set(runs.filter((run) => run.status === null).map((run) => run.runId))].filter(
+        (runId) => Date.now() - (failedAt.get(`${repoKey}:${runId}`) ?? 0) > RETRY_AFTER_MS
+    );
     const left = scanInBackground(repo, unread);
 
     const selected = runs.find((run) => (asked ? run.runId === asked : run.status === "found")) ?? null;
