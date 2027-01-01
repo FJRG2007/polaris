@@ -15,7 +15,13 @@ import { useContext, useEffect, useId, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { VisualInteractive } from "@/components/polar/visuals/visual-cards";
 import { ExternalLink, MapPin, Minus, Plus, Square, Star, Timer } from "lucide-react";
-import type { MatchView, PlacesView, QuoteView, RecipeView, TimelineView } from "@/lib/polar/visual-extras";
+import type {
+    MatchView,
+    PlacesView,
+    QuoteView,
+    RecipeView,
+    TimelineView
+} from "@/lib/polar/visual-extras";
 
 function Sourced({ source, asOf }: { source: string; asOf: string }) {
     const t = useTranslations("polar");
@@ -38,7 +44,13 @@ export function PlacesCard({ view }: { view: PlacesView }) {
     return (
         <div className="flex min-w-0 flex-col gap-3">
             {live && located.length > 0 ? (
-                <TileMap points={located} height={220} controls inline className="overflow-hidden rounded-md" />
+                <TileMap
+                    points={located}
+                    height={220}
+                    controls
+                    inline
+                    className="overflow-hidden rounded-md"
+                />
             ) : null}
             <ol className="flex min-w-0 flex-col">
                 {view.items.map((item, index) => {
@@ -48,28 +60,59 @@ export function PlacesCard({ view }: { view: PlacesView }) {
                             ? `https://www.openstreetmap.org/?mlat=${item.lat}&mlon=${item.lon}#map=17/${item.lat}/${item.lon}`
                             : null;
                     return (
-                        <li key={index} className="flex min-w-0 gap-3 border-b border-border py-2.5 first:pt-0 last:border-b-0 last:pb-0">
+                        <li
+                            key={index}
+                            className="flex min-w-0 gap-3 border-b border-border py-2.5 first:pt-0 last:border-b-0 last:pb-0"
+                        >
                             <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-medium tabular-nums text-primary">
                                 {index + 1}
                             </span>
                             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                                 <span className="flex min-w-0 items-center gap-2">
-                                    <span className="min-w-0 truncate text-sm font-medium text-foreground" title={item.name}>
+                                    <span
+                                        className="min-w-0 truncate text-sm font-medium text-foreground"
+                                        title={item.name}
+                                    >
                                         {item.name}
                                     </span>
                                     {item.rating !== undefined ? (
                                         <span className="flex shrink-0 items-center gap-1 text-xs tabular-nums text-muted-foreground">
-                                            <Star className="size-3 fill-current text-warning-ink" aria-hidden />
-                                            {new Intl.NumberFormat(numberLocale, { maximumFractionDigits: 1 }).format(item.rating)}
+                                            <Star
+                                                className="size-3 fill-current text-warning-ink"
+                                                aria-hidden
+                                            />
+                                            {new Intl.NumberFormat(numberLocale, {
+                                                maximumFractionDigits: 1
+                                            }).format(item.rating)}
                                         </span>
                                     ) : null}
                                 </span>
-                                {facts ? <span className="break-words text-xs text-muted-foreground">{facts}</span> : null}
-                                {item.detail ? <span className="break-words text-sm text-muted-foreground">{item.detail}</span> : null}
+                                {facts ? (
+                                    <span className="break-words text-xs text-muted-foreground">
+                                        {facts}
+                                    </span>
+                                ) : null}
+                                {item.detail ? (
+                                    <span className="break-words text-sm text-muted-foreground">
+                                        {item.detail}
+                                    </span>
+                                ) : null}
                             </div>
                             <span className="flex shrink-0 items-start gap-1">
-                                {map ? <OutLink href={map} label={t("visual.places.map")} icon={MapPin} /> : null}
-                                {item.url ? <OutLink href={item.url} label={t("visual.places.site")} icon={ExternalLink} /> : null}
+                                {map ? (
+                                    <OutLink
+                                        href={map}
+                                        label={t("visual.places.map")}
+                                        icon={MapPin}
+                                    />
+                                ) : null}
+                                {item.url ? (
+                                    <OutLink
+                                        href={item.url}
+                                        label={t("visual.places.site")}
+                                        icon={ExternalLink}
+                                    />
+                                ) : null}
                             </span>
                         </li>
                     );
@@ -79,7 +122,15 @@ export function PlacesCard({ view }: { view: PlacesView }) {
     );
 }
 
-function OutLink({ href, label, icon: Icon }: { href: string; label: string; icon: typeof MapPin }) {
+function OutLink({
+    href,
+    label,
+    icon: Icon
+}: {
+    href: string;
+    label: string;
+    icon: typeof MapPin;
+}) {
     return (
         <a
             href={href}
@@ -116,7 +167,10 @@ export function RecipeCard({ view }: { view: RecipeView }) {
                     >
                         <Minus className="size-3.5" />
                     </Button>
-                    <span className="min-w-20 text-center tabular-nums text-foreground" aria-live="polite">
+                    <span
+                        className="min-w-20 text-center tabular-nums text-foreground"
+                        aria-live="polite"
+                    >
                         {t("visual.recipe.servings", { count: servings })}
                     </span>
                     <Button
@@ -138,7 +192,10 @@ export function RecipeCard({ view }: { view: RecipeView }) {
                     </span>
                 ) : null}
             </div>
-            <ul className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] gap-x-4 gap-y-1.5" aria-label={t("visual.recipe.ingredients")}>
+            <ul
+                className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] gap-x-4 gap-y-1.5"
+                aria-label={t("visual.recipe.ingredients")}
+            >
                 {view.ingredients.map((item, index) => (
                     <li key={index} className="flex min-w-0 items-start gap-2 text-sm">
                         <Checkbox
@@ -155,7 +212,13 @@ export function RecipeCard({ view }: { view: RecipeView }) {
                                 });
                             }}
                         />
-                        <label htmlFor={`${base}-${index}`} className={cn("min-w-0 break-words text-foreground", have.has(index) && "text-muted-foreground line-through")}>
+                        <label
+                            htmlFor={`${base}-${index}`}
+                            className={cn(
+                                "min-w-0 break-words text-foreground",
+                                have.has(index) && "text-muted-foreground line-through"
+                            )}
+                        >
                             {item.amount !== undefined ? (
                                 <span className="font-medium tabular-nums">
                                     {number.format(scaled(item.amount, view.servings, servings))}
@@ -226,21 +289,39 @@ export function MatchCard({ view }: { view: MatchView }) {
         <div className="flex min-w-0 flex-col gap-3">
             <ul className="flex min-w-0 flex-col">
                 {view.games.map((game, index) => (
-                    <li key={index} className="flex min-w-0 flex-col gap-1 border-b border-border py-2.5 first:pt-0 last:border-b-0 last:pb-0">
+                    <li
+                        key={index}
+                        className="flex min-w-0 flex-col gap-1 border-b border-border py-2.5 first:pt-0 last:border-b-0 last:pb-0"
+                    >
                         <span className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
-                            <span className="truncate text-end text-sm font-medium text-foreground" title={game.home.name}>
+                            <span
+                                className="truncate text-end text-sm font-medium text-foreground"
+                                title={game.home.name}
+                            >
                                 {game.home.name}
                             </span>
                             <span className="shrink-0 text-lg font-semibold tabular-nums text-foreground">
-                                {game.home.score || game.away.score ? `${game.home.score ?? ""} - ${game.away.score ?? ""}` : "-"}
+                                {game.home.score || game.away.score
+                                    ? `${game.home.score ?? ""} - ${game.away.score ?? ""}`
+                                    : "-"}
                             </span>
-                            <span className="truncate text-sm font-medium text-foreground" title={game.away.name}>
+                            <span
+                                className="truncate text-sm font-medium text-foreground"
+                                title={game.away.name}
+                            >
                                 {game.away.name}
                             </span>
                         </span>
                         <span className="flex min-w-0 items-center justify-center gap-1.5 text-xs text-muted-foreground">
-                            {game.live ? <span className="size-1.5 shrink-0 rounded-full bg-danger" aria-hidden /> : null}
-                            <span className={cn("shrink-0", game.live && "text-danger-ink")}>{game.status}</span>
+                            {game.live ? (
+                                <span
+                                    className="size-1.5 shrink-0 rounded-full bg-danger"
+                                    aria-hidden
+                                />
+                            ) : null}
+                            <span className={cn("shrink-0", game.live && "text-danger-ink")}>
+                                {game.status}
+                            </span>
                             {game.detail ? (
                                 <span className="min-w-0 truncate" title={game.detail}>
                                     {game.detail}
@@ -257,23 +338,36 @@ export function MatchCard({ view }: { view: MatchView }) {
 
 export function QuoteCard({ view }: { view: QuoteView }) {
     const numberLocale = useDisplayFormat().numberLocale;
-    const number = new Intl.NumberFormat(numberLocale, { maximumFractionDigits: Math.abs(view.price) < 1 ? 6 : 2 });
-    const signed = new Intl.NumberFormat(numberLocale, { maximumFractionDigits: 2, signDisplay: "exceptZero" });
+    const number = new Intl.NumberFormat(numberLocale, {
+        maximumFractionDigits: Math.abs(view.price) < 1 ? 6 : 2
+    });
+    const signed = new Intl.NumberFormat(numberLocale, {
+        maximumFractionDigits: 2,
+        signDisplay: "exceptZero"
+    });
     const moved = view.percent ?? view.change ?? 0;
-    const tone = moved > 0 ? "text-success-ink" : moved < 0 ? "text-danger-ink" : "text-muted-foreground";
+    const tone =
+        moved > 0 ? "text-success-ink" : moved < 0 ? "text-danger-ink" : "text-muted-foreground";
     return (
         <div className="flex min-w-0 flex-col gap-3">
             <div className="flex min-w-0 flex-wrap items-end justify-between gap-x-6 gap-y-3">
                 <div className="flex min-w-0 flex-col">
                     <span className="truncate text-sm text-muted-foreground" title={view.name}>
-                        <span className="font-medium text-foreground">{view.symbol}</span> {view.name}
+                        <span className="font-medium text-foreground">{view.symbol}</span>{" "}
+                        {view.name}
                     </span>
                     <span className="text-3xl font-semibold tabular-nums text-foreground">
-                        {number.format(view.price)} <span className="text-base font-normal text-muted-foreground">{view.currency}</span>
+                        {number.format(view.price)}{" "}
+                        <span className="text-base font-normal text-muted-foreground">
+                            {view.currency}
+                        </span>
                     </span>
                     {view.change !== undefined || view.percent !== undefined ? (
                         <span className={cn("text-sm tabular-nums", tone)}>
-                            {[view.change !== undefined && signed.format(view.change), view.percent !== undefined && `${signed.format(view.percent)}%`]
+                            {[
+                                view.change !== undefined && signed.format(view.change),
+                                view.percent !== undefined && `${signed.format(view.percent)}%`
+                            ]
                                 .filter(Boolean)
                                 .join(" · ")}
                         </span>
@@ -285,10 +379,16 @@ export function QuoteCard({ view }: { view: QuoteView }) {
                 <dl className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,9rem),1fr))] gap-x-4 gap-y-2 border-t border-border pt-3">
                     {view.facts.map((fact, index) => (
                         <div key={index} className="flex min-w-0 flex-col">
-                            <dt className="truncate text-xs text-muted-foreground" title={fact.label}>
+                            <dt
+                                className="truncate text-xs text-muted-foreground"
+                                title={fact.label}
+                            >
                                 {fact.label}
                             </dt>
-                            <dd className="truncate text-sm tabular-nums text-foreground" title={fact.value}>
+                            <dd
+                                className="truncate text-sm tabular-nums text-foreground"
+                                title={fact.value}
+                            >
                                 {fact.value}
                             </dd>
                         </div>
@@ -303,7 +403,12 @@ export function QuoteCard({ view }: { view: QuoteView }) {
 function Spark({ points, className }: { points: readonly number[]; className: string }) {
     const low = Math.min(...points);
     const span = Math.max(...points) - low || 1;
-    const path = points.map((value, index) => `${index ? "L" : "M"}${index} ${(100 - ((value - low) / span) * 100).toFixed(2)}`).join(" ");
+    const path = points
+        .map(
+            (value, index) =>
+                `${index ? "L" : "M"}${index} ${(100 - ((value - low) / span) * 100).toFixed(2)}`
+        )
+        .join(" ");
     return (
         <svg
             viewBox={`0 0 ${points.length - 1} 100`}
@@ -311,8 +416,19 @@ function Spark({ points, className }: { points: readonly number[]; className: st
             className={cn("h-16 min-w-40 flex-1 basis-40 overflow-visible", className)}
             aria-hidden
         >
-            <path d={`${path} L${points.length - 1} 100 L0 100 Z`} fill="currentColor" opacity={0.1} />
-            <path d={path} fill="none" stroke="currentColor" strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+            <path
+                d={`${path} L${points.length - 1} 100 L0 100 Z`}
+                fill="currentColor"
+                opacity={0.1}
+            />
+            <path
+                d={path}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                vectorEffect="non-scaling-stroke"
+                strokeLinejoin="round"
+            />
         </svg>
     );
 }
@@ -324,12 +440,27 @@ export function TimelineCard({ view }: { view: TimelineView }) {
                 <li key={index} className="flex min-w-0 gap-3">
                     <span className="flex shrink-0 flex-col items-center" aria-hidden>
                         <span className="mt-1.5 size-2 rounded-full bg-primary" />
-                        {index < view.events.length - 1 ? <span className="mt-1 w-px flex-1 bg-border" /> : null}
+                        {index < view.events.length - 1 ? (
+                            <span className="mt-1 w-px flex-1 bg-border" />
+                        ) : null}
                     </span>
-                    <div className={cn("flex min-w-0 flex-col gap-0.5", index < view.events.length - 1 && "pb-4")}>
-                        <span className="text-xs tabular-nums text-muted-foreground">{event.when}</span>
-                        <span className="break-words text-sm font-medium text-foreground">{event.title}</span>
-                        {event.detail ? <span className="break-words text-sm text-muted-foreground">{event.detail}</span> : null}
+                    <div
+                        className={cn(
+                            "flex min-w-0 flex-col gap-0.5",
+                            index < view.events.length - 1 && "pb-4"
+                        )}
+                    >
+                        <span className="text-xs tabular-nums text-muted-foreground">
+                            {event.when}
+                        </span>
+                        <span className="break-words text-sm font-medium text-foreground">
+                            {event.title}
+                        </span>
+                        {event.detail ? (
+                            <span className="break-words text-sm text-muted-foreground">
+                                {event.detail}
+                            </span>
+                        ) : null}
                     </div>
                 </li>
             ))}

@@ -165,7 +165,10 @@ export function PolarWorkbench({
             const key = bench.targetKey(target);
             return next === now
                 ? now
-                : { ...next, closed: next.closed.filter((each) => bench.targetKey(each.tab.target) !== key) };
+                : {
+                      ...next,
+                      closed: next.closed.filter((each) => bench.targetKey(each.tab.target) !== key)
+                  };
         });
     const onGone = useCallback((target: bench.TabTarget) => closeTarget.current(target), []);
     const sidebar = usePolarSidebar({
@@ -280,8 +283,7 @@ export function PolarWorkbench({
         setDrawer(false);
         change((now) => {
             // An untouched new one is used before another is added.
-            const found =
-                projectId || repo ? null : bench.findTarget(now, { kind: "new", mode });
+            const found = projectId || repo ? null : bench.findTarget(now, { kind: "new", mode });
             return found
                 ? bench.activate(now, found.tab.id)
                 : bench.openTab(now, { kind: "new", mode, projectId, repo }, { again: true });
@@ -336,7 +338,8 @@ export function PolarWorkbench({
     // a file or a terminal on screen there is none, so one is opened.
     const state = useContext(PolarContext);
     const waiting = Boolean(state?.asked || state?.drafted);
-    const talks = focusedTab !== null && ["new", "chat", "session"].includes(focusedTab.target.kind);
+    const talks =
+        focusedTab !== null && ["new", "chat", "session"].includes(focusedTab.target.kind);
     useEffect(() => {
         if (waiting && !talks) startNew("chat");
     }, [waiting, talks]);
@@ -379,7 +382,11 @@ export function PolarWorkbench({
         const session = row?.title || tab.title || t("board.untitled");
         if (target.kind === "session")
             return {
-                icon: row?.cli ? <AgentLogo id={row.cli} label="" className="size-3.5" /> : <Code2 />,
+                icon: row?.cli ? (
+                    <AgentLogo id={row.cli} label="" className="size-3.5" />
+                ) : (
+                    <Code2 />
+                ),
                 title: session,
                 full: row?.repo ? `${session} - ${row.repo}` : session,
                 state: row ? sessionTabState(row.state, unread.has(row.id)) : null
@@ -461,7 +468,11 @@ export function PolarWorkbench({
                             onUnread={markUnread}
                         />
                         <BenchAgents
-                            current={focusedTab?.target.kind === "agent" ? focusedTab.target.agentId : null}
+                            current={
+                                focusedTab?.target.kind === "agent"
+                                    ? focusedTab.target.agentId
+                                    : null
+                            }
                             onOpen={fromList}
                         />
                     </>
@@ -492,7 +503,11 @@ export function PolarWorkbench({
         [rows, sidebar.rows, t]
     );
     const nextSession = (step: 1 | -1) => () => {
-        const next = neighborSession((rows ?? []).map((row) => row.id), session, step);
+        const next = neighborSession(
+            (rows ?? []).map((row) => row.id),
+            session,
+            step
+        );
         if (next === null) return false;
         open({ kind: "session", sessionId: next });
     };
@@ -542,223 +557,243 @@ export function PolarWorkbench({
                 }
             />
             <div className="relative flex min-h-0 min-w-0 flex-1">
-            {wide ? rail : null}
-            {sideShown ? (
-                <>
-                    <aside
-                        style={{ width: sideWidth }}
-                        className="flex min-h-0 shrink-0 flex-col bg-muted"
-                    >
-                        {list({
-                            label: t("history.hide"),
-                            icon: PanelLeftClose,
-                            onClick: () => showSide(false)
-                        })}
-                    </aside>
-                    <ui.ResizeHandle
-                        axis="x"
-                        size={sideWidth}
-                        min={SIDE.min}
-                        max={SIDE.max}
-                        label={t("bench.sideWidth")}
-                        onChange={(size) => {
-                            setSideWidth(size);
-                            writeStored(SIDE_WIDTH_KEY, String(size));
-                        }}
-                        onReset={() => {
-                            setSideWidth(SIDE.first);
-                            writeStored(SIDE_WIDTH_KEY, "");
-                        }}
-                    />
-                </>
-            ) : null}
-            {!wide ? (
-                <ui.Dialog open={drawer} onOpenChange={setDrawer}>
-                    <ui.DialogContent
-                        showClose={false}
-                        aria-describedby={undefined}
-                        className="left-0 top-0 flex h-full max-h-none w-[22rem] max-w-[92vw] translate-x-0 translate-y-0 flex-row gap-0 overflow-hidden rounded-none rounded-r-xl border-y-0 border-l-0 bg-muted p-0 data-[state=open]:zoom-in-100 data-[state=open]:slide-in-from-left-4"
-                    >
-                        <ui.DialogTitle className="sr-only">{t("history.title")}</ui.DialogTitle>
-                        {rail}
-                        {list({
-                            label: t("history.close"),
-                            icon: X,
-                            onClick: () => setDrawer(false)
-                        })}
-                    </ui.DialogContent>
-                </ui.Dialog>
-            ) : null}
-
-            <main
-                className={ui.cn(
-                    "relative min-h-0 min-w-0 flex-1 overflow-hidden bg-card",
-                    // One card on the frame, rounded where the frame shows.
-                    wide && "rounded-b-lg border-x border-b border-border"
-                )}
-            >
-                {shownGroups.map((group) => {
-                    const rect = rectOf.get(group.id)!;
-                    const atLeft = rect.left < 0.001 && rect.top < 0.001;
-                    const atRight = rect.left + rect.width > 0.999 && rect.top < 0.001;
-                    return (
-                        <section
-                            key={group.id}
-                            aria-label={t("bench.pane")}
-                            data-focused={group.id === layout.focused || undefined}
-                            onPointerDownCapture={() => change((now) => bench.focusGroup(now, group.id))}
-                            onFocusCapture={() => change((now) => bench.focusGroup(now, group.id))}
-                            style={{
-                                left: `${rect.left * 100}%`,
-                                top: `${rect.top * 100}%`,
-                                width: `${rect.width * 100}%`,
-                                height: `${rect.height * 100}%`
-                            }}
-                            className="pointer-events-none absolute flex flex-col overflow-hidden [&>*]:pointer-events-auto"
+                {wide ? rail : null}
+                {sideShown ? (
+                    <>
+                        <aside
+                            style={{ width: sideWidth }}
+                            className="flex min-h-0 shrink-0 flex-col bg-muted"
                         >
-                            <TabStrip
-                                layout={layout}
-                                group={group}
-                                faceOf={faceOf}
-                                change={change}
-                                drag={drag}
-                                onDragStart={start}
-                                dragged={dragged}
-                                onSlot={onSlot}
-                                codeOpen={codeOpen}
-                                splits={wide}
-                                lead={
-                                    wide && sideHidden && atLeft ? (
-                                        <button
-                                            type="button"
-                                            className={STRIP_BUTTON}
-                                            aria-label={t("history.show")}
-                                            title={t("history.show")}
-                                            onClick={() => showSide(true)}
-                                        >
-                                            <PanelLeft />
-                                        </button>
-                                    ) : null
+                            {list({
+                                label: t("history.hide"),
+                                icon: PanelLeftClose,
+                                onClick: () => showSide(false)
+                            })}
+                        </aside>
+                        <ui.ResizeHandle
+                            axis="x"
+                            size={sideWidth}
+                            min={SIDE.min}
+                            max={SIDE.max}
+                            label={t("bench.sideWidth")}
+                            onChange={(size) => {
+                                setSideWidth(size);
+                                writeStored(SIDE_WIDTH_KEY, String(size));
+                            }}
+                            onReset={() => {
+                                setSideWidth(SIDE.first);
+                                writeStored(SIDE_WIDTH_KEY, "");
+                            }}
+                        />
+                    </>
+                ) : null}
+                {!wide ? (
+                    <ui.Dialog open={drawer} onOpenChange={setDrawer}>
+                        <ui.DialogContent
+                            showClose={false}
+                            aria-describedby={undefined}
+                            className="left-0 top-0 flex h-full max-h-none w-[22rem] max-w-[92vw] translate-x-0 translate-y-0 flex-row gap-0 overflow-hidden rounded-none rounded-r-xl border-y-0 border-l-0 bg-muted p-0 data-[state=open]:zoom-in-100 data-[state=open]:slide-in-from-left-4"
+                        >
+                            <ui.DialogTitle className="sr-only">
+                                {t("history.title")}
+                            </ui.DialogTitle>
+                            {rail}
+                            {list({
+                                label: t("history.close"),
+                                icon: X,
+                                onClick: () => setDrawer(false)
+                            })}
+                        </ui.DialogContent>
+                    </ui.Dialog>
+                ) : null}
+
+                <main
+                    className={ui.cn(
+                        "relative min-h-0 min-w-0 flex-1 overflow-hidden bg-card",
+                        // One card on the frame, rounded where the frame shows.
+                        wide && "rounded-b-lg border-x border-b border-border"
+                    )}
+                >
+                    {shownGroups.map((group) => {
+                        const rect = rectOf.get(group.id)!;
+                        const atLeft = rect.left < 0.001 && rect.top < 0.001;
+                        const atRight = rect.left + rect.width > 0.999 && rect.top < 0.001;
+                        return (
+                            <section
+                                key={group.id}
+                                aria-label={t("bench.pane")}
+                                data-focused={group.id === layout.focused || undefined}
+                                onPointerDownCapture={() =>
+                                    change((now) => bench.focusGroup(now, group.id))
                                 }
-                                trail={
-                                    wide && dock === null && atRight ? (
-                                        <button
-                                            type="button"
-                                            className={STRIP_BUTTON}
-                                            aria-label={t("bench.dock.show")}
-                                            title={t("bench.dock.show")}
-                                            onClick={() => showDock("files")}
-                                        >
-                                            <PanelRight />
-                                        </button>
-                                    ) : null
+                                onFocusCapture={() =>
+                                    change((now) => bench.focusGroup(now, group.id))
                                 }
-                            />
-                            <div
-                                data-pane-body={group.id}
-                                className="relative min-h-0 flex-1"
-                                // The tab itself is drawn over this, in one place for good.
-                                style={{ pointerEvents: group.active ? "none" : undefined }}
+                                style={{
+                                    left: `${rect.left * 100}%`,
+                                    top: `${rect.top * 100}%`,
+                                    width: `${rect.width * 100}%`,
+                                    height: `${rect.height * 100}%`
+                                }}
+                                className="pointer-events-none absolute flex flex-col overflow-hidden [&>*]:pointer-events-auto"
                             >
-                                {group.active ? null : (
-                                    <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-                                        <p className="text-sm text-muted-foreground">{t("bench.empty")}</p>
-                                        <div className="flex flex-wrap justify-center gap-2">
-                                            <ui.Button size="sm" onClick={() => startNew("chat")}>
-                                                <MessageSquare className="size-4" />
-                                                {t("bench.newChat")}
-                                            </ui.Button>
-                                            {codeOpen ? (
+                                <TabStrip
+                                    layout={layout}
+                                    group={group}
+                                    faceOf={faceOf}
+                                    change={change}
+                                    drag={drag}
+                                    onDragStart={start}
+                                    dragged={dragged}
+                                    onSlot={onSlot}
+                                    codeOpen={codeOpen}
+                                    splits={wide}
+                                    lead={
+                                        wide && sideHidden && atLeft ? (
+                                            <button
+                                                type="button"
+                                                className={STRIP_BUTTON}
+                                                aria-label={t("history.show")}
+                                                title={t("history.show")}
+                                                onClick={() => showSide(true)}
+                                            >
+                                                <PanelLeft />
+                                            </button>
+                                        ) : null
+                                    }
+                                    trail={
+                                        wide && dock === null && atRight ? (
+                                            <button
+                                                type="button"
+                                                className={STRIP_BUTTON}
+                                                aria-label={t("bench.dock.show")}
+                                                title={t("bench.dock.show")}
+                                                onClick={() => showDock("files")}
+                                            >
+                                                <PanelRight />
+                                            </button>
+                                        ) : null
+                                    }
+                                />
+                                <div
+                                    data-pane-body={group.id}
+                                    className="relative min-h-0 flex-1"
+                                    // The tab itself is drawn over this, in one place for good.
+                                    style={{ pointerEvents: group.active ? "none" : undefined }}
+                                >
+                                    {group.active ? null : (
+                                        <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+                                            <p className="text-sm text-muted-foreground">
+                                                {t("bench.empty")}
+                                            </p>
+                                            <div className="flex flex-wrap justify-center gap-2">
                                                 <ui.Button
                                                     size="sm"
-                                                    variant="outline"
-                                                    onClick={() => startNew("code")}
+                                                    onClick={() => startNew("chat")}
                                                 >
-                                                    <Code2 className="size-4" />
-                                                    {t("bench.newTask")}
+                                                    <MessageSquare className="size-4" />
+                                                    {t("bench.newChat")}
                                                 </ui.Button>
-                                            ) : null}
+                                                {codeOpen ? (
+                                                    <ui.Button
+                                                        size="sm"
+                                                        variant="outline"
+                                                        onClick={() => startNew("code")}
+                                                    >
+                                                        <Code2 className="size-4" />
+                                                        {t("bench.newTask")}
+                                                    </ui.Button>
+                                                ) : null}
+                                            </div>
                                         </div>
-                                    </div>
-                                )}
-                            </div>
-                        </section>
-                    );
-                })}
+                                    )}
+                                </div>
+                            </section>
+                        );
+                    })}
 
-                {mounted.map(({ tab, group }) => {
-                    const rect = rectOf.get(group);
-                    const shown = visible.has(tab.id) && rect !== undefined;
-                    return (
-                        <TabFrame
-                            key={tab.id}
-                            tab={tab}
-                            group={group}
-                            rect={shown ? rect : null}
-                            focused={shown && group === layout.focused}
-                            slot={slots[group] ?? null}
-                            sidebar={sidebar}
-                            access={code.access}
-                            history={shared}
-                            refreshCode={code.refresh}
-                            open={open}
+                    {mounted.map(({ tab, group }) => {
+                        const rect = rectOf.get(group);
+                        const shown = visible.has(tab.id) && rect !== undefined;
+                        return (
+                            <TabFrame
+                                key={tab.id}
+                                tab={tab}
+                                group={group}
+                                rect={shown ? rect : null}
+                                focused={shown && group === layout.focused}
+                                slot={slots[group] ?? null}
+                                sidebar={sidebar}
+                                access={code.access}
+                                history={shared}
+                                refreshCode={code.refresh}
+                                open={open}
+                                change={change}
+                                onGone={onGone}
+                                toggleSidebar={toggleSidebar}
+                                userName={userName}
+                            />
+                        );
+                    })}
+
+                    {seams.map((seam) => (
+                        <Seam
+                            key={seam.path}
+                            seam={seam}
                             change={change}
-                            onGone={onGone}
-                            toggleSidebar={toggleSidebar}
-                            userName={userName}
+                            label={t("bench.resize")}
                         />
-                    );
-                })}
+                    ))}
 
-                {seams.map((seam) => (
-                    <Seam key={seam.path} seam={seam} change={change} label={t("bench.resize")} />
-                ))}
+                    {drag && wide ? <DropShade drag={drag} rectOf={rectOf} /> : null}
+                </main>
 
-                {drag && wide ? <DropShade drag={drag} rectOf={rectOf} /> : null}
-            </main>
-
-            {dockShown ? (
-                <>
-                    <ui.ResizeHandle
-                        axis="x"
-                        side="end"
-                        size={dockWidth}
-                        min={DOCK.min}
-                        max={DOCK.max}
-                        label={t("bench.dockWidth")}
-                        onChange={(size) => {
-                            setDockWidth(size);
-                            writeStored(DOCK_WIDTH_KEY, String(size));
-                        }}
-                        onReset={() => {
-                            setDockWidth(DOCK.first);
-                            writeStored(DOCK_WIDTH_KEY, "");
-                        }}
-                    />
-                    <aside
-                        aria-label={t("bench.dock.title")}
-                        style={{ width: dockWidth }}
-                        className="min-h-0 shrink-0"
-                    >
-                        <WorkbenchDock
-                            sessionId={session}
-                            file={focusedTab?.target.kind === "file" ? focusedTab.target.path : null}
-                            view={dock}
-                            onView={showDock}
-                            onOpen={(target, { preview, beside }) =>
-                                beside
-                                    ? open(target, { beside })
-                                    : change((now) => bench.openTab(now, target, { preview }))
-                            }
-                            onMoved={(sessionId, from, to) => {
-                                moveDrafts(sessionId, from, to);
-                                change((now) => bench.movePaths(now, sessionId, from, to));
+                {dockShown ? (
+                    <>
+                        <ui.ResizeHandle
+                            axis="x"
+                            side="end"
+                            size={dockWidth}
+                            min={DOCK.min}
+                            max={DOCK.max}
+                            label={t("bench.dockWidth")}
+                            onChange={(size) => {
+                                setDockWidth(size);
+                                writeStored(DOCK_WIDTH_KEY, String(size));
                             }}
-                            onHide={() => showDock(null)}
+                            onReset={() => {
+                                setDockWidth(DOCK.first);
+                                writeStored(DOCK_WIDTH_KEY, "");
+                            }}
                         />
-                    </aside>
-                </>
-            ) : null}
+                        <aside
+                            aria-label={t("bench.dock.title")}
+                            style={{ width: dockWidth }}
+                            className="min-h-0 shrink-0"
+                        >
+                            <WorkbenchDock
+                                sessionId={session}
+                                file={
+                                    focusedTab?.target.kind === "file"
+                                        ? focusedTab.target.path
+                                        : null
+                                }
+                                view={dock}
+                                onView={showDock}
+                                onOpen={(target, { preview, beside }) =>
+                                    beside
+                                        ? open(target, { beside })
+                                        : change((now) => bench.openTab(now, target, { preview }))
+                                }
+                                onMoved={(sessionId, from, to) => {
+                                    moveDrafts(sessionId, from, to);
+                                    change((now) => bench.movePaths(now, sessionId, from, to));
+                                }}
+                                onHide={() => showDock(null)}
+                            />
+                        </aside>
+                    </>
+                ) : null}
             </div>
             {wide ? (
                 <StatusBar
@@ -837,7 +872,20 @@ function TabFrame({
             gone,
             toggleSidebar
         }),
-        [tab, visible, focused, slot, sidebar, access, history, refreshCode, open, become, gone, toggleSidebar]
+        [
+            tab,
+            visible,
+            focused,
+            slot,
+            sidebar,
+            access,
+            history,
+            refreshCode,
+            open,
+            become,
+            gone,
+            toggleSidebar
+        ]
     );
     const focus = () => change((now) => bench.focusGroup(now, group));
     return (
@@ -929,7 +977,9 @@ function Seam({
             }
             className={ui.cn(
                 "group/seam absolute z-20 touch-none outline-none",
-                row ? "w-[7px] -translate-x-1/2 cursor-col-resize" : "h-[7px] -translate-y-1/2 cursor-row-resize"
+                row
+                    ? "w-[7px] -translate-x-1/2 cursor-col-resize"
+                    : "h-[7px] -translate-y-1/2 cursor-row-resize"
             )}
         >
             <span

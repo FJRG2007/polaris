@@ -69,7 +69,9 @@ function toRule(row: RuleRow): Rule | null {
 /** What stands for a stored rule that no longer reads: as much of who it covers
  *  as still does, so only they are stopped. */
 function unreadableRule(row: RuleRow): Rule {
-    const stored = (row.definition && typeof row.definition === "object" ? row.definition : {}) as Record<string, unknown>;
+    const stored = (
+        row.definition && typeof row.definition === "object" ? row.definition : {}
+    ) as Record<string, unknown>;
     // Each on its own: one that no longer reads covers everybody.
     const part = (key: "who" | "providers" | "models") => {
         const parsed = coverageSchema.safeParse({ [key]: stored[key] });
@@ -113,7 +115,9 @@ export async function activeRules(subject: Subject): Promise<Rule[]> {
     try {
         const db = rulesDb();
         const scopes = scopesOf(subject);
-        const states = await db.polarRuleRevision.findMany({ where: { scope: { in: scopes.map(scopeKey) } } });
+        const states = await db.polarRuleRevision.findMany({
+            where: { scope: { in: scopes.map(scopeKey) } }
+        });
         const revisions = new Map(states.map((state) => [state.scope, state.revision]));
         const held = new Map<string, Rule[]>();
         const missing = scopes.filter((scope) => {
@@ -151,7 +155,10 @@ export async function activeRules(subject: Subject): Promise<Rule[]> {
         }
         return [...held.values()].flat();
     } catch (error) {
-        console.error("polar rules: could not read", error instanceof Error ? error.message : error);
+        console.error(
+            "polar rules: could not read",
+            error instanceof Error ? error.message : error
+        );
         throw unavailable();
     }
 }
@@ -172,11 +179,16 @@ export async function subjectOfCall(
         ]);
         return {
             ...none,
-            orgIds: [...new Set([...memberships.map((row) => row.orgId), ...owned.map((row) => row.id)])],
+            orgIds: [
+                ...new Set([...memberships.map((row) => row.orgId), ...owned.map((row) => row.id)])
+            ],
             teamIds: teams.map((row) => row.teamId)
         };
     } catch (error) {
-        console.error("polar rules: could not read the caller", error instanceof Error ? error.message : error);
+        console.error(
+            "polar rules: could not read the caller",
+            error instanceof Error ? error.message : error
+        );
         throw unavailable();
     }
 }
@@ -230,7 +242,11 @@ async function owned(db: RulesDb, scope: Scope, id: string): Promise<RuleRow | n
     return db.polarRule.findFirst({ where: { id, ...scope }, select: RULE_COLUMNS });
 }
 
-export async function createRule(scope: Scope, input: RuleInput, editor: Editor): Promise<string | "full"> {
+export async function createRule(
+    scope: Scope,
+    input: RuleInput,
+    editor: Editor
+): Promise<string | "full"> {
     const id = randomUUID();
     const result = await rulesDb().$transaction(async (tx) => {
         const count = await tx.polarRule.count({ where: { ...scope, deletedAt: null } });
@@ -273,7 +289,12 @@ export async function updateRule(
         if (current.version !== version) return "stale" as const;
         const row = await tx.polarRule.update({
             where: { id, version },
-            data: { name: input.name, mode: input.mode, definition: input.definition, version: version + 1 }
+            data: {
+                name: input.name,
+                mode: input.mode,
+                definition: input.definition,
+                version: version + 1
+            }
         });
         await record(tx, row, "update", editor);
         await bump(tx, scope);
@@ -308,7 +329,9 @@ export async function reorderRules(scope: Scope, ids: readonly string[]): Promis
             select: RULE_COLUMNS
         });
         const rank = new Map(ids.map((id, index) => [id, index]));
-        const ordered = [...rows].sort((a, b) => (rank.get(a.id) ?? ids.length) - (rank.get(b.id) ?? ids.length));
+        const ordered = [...rows].sort(
+            (a, b) => (rank.get(a.id) ?? ids.length) - (rank.get(b.id) ?? ids.length)
+        );
         for (const [index, row] of ordered.entries()) {
             if (row.position !== index + 1) {
                 await tx.polarRule.update({ where: { id: row.id }, data: { position: index + 1 } });
@@ -338,7 +361,10 @@ export async function ruleVersions(scope: Scope, id: string): Promise<VersionVie
         take: 50
     });
     const ids = [...new Set(rows.flatMap((row) => row.changedById ?? []))];
-    const people = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } });
+    const people = await prisma.user.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, name: true }
+    });
     const names = new Map(people.map((person) => [person.id, person.name]));
     return rows.map((row) => ({
         version: row.version,
@@ -353,7 +379,12 @@ export async function ruleVersions(scope: Scope, id: string): Promise<VersionVie
 
 /** An earlier version made current again, as a new version of its own. A rule
  *  that was deleted comes back. */
-export async function restoreVersion(scope: Scope, id: string, version: number, editor: Editor): Promise<boolean> {
+export async function restoreVersion(
+    scope: Scope,
+    id: string,
+    version: number,
+    editor: Editor
+): Promise<boolean> {
     const result = await rulesDb().$transaction(async (tx) => {
         const current = await owned(tx, scope, id);
         const old = await tx.polarRuleVersion.findFirst({ where: { ruleId: id, version } });
@@ -377,7 +408,9 @@ export async function restoreVersion(scope: Scope, id: string, version: number, 
 }
 
 /** Deleted rules of a list, newest first, to bring back. */
-export async function deletedRules(scope: Scope): Promise<Array<{ id: string; name: string; version: number }>> {
+export async function deletedRules(
+    scope: Scope
+): Promise<Array<{ id: string; name: string; version: number }>> {
     const rows = await rulesDb().polarRule.findMany({
         where: { ...scope, deletedAt: { not: null } },
         orderBy: { deletedAt: "desc" },

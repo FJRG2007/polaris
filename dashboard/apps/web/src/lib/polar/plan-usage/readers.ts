@@ -17,7 +17,8 @@ import { OPENCODE_GO_USAGE_URL } from "@/lib/agents/signin-opencode";
 
 export const CLAUDE_USAGE_URL = "https://api.anthropic.com/api/oauth/usage";
 export const CODEX_USAGE_URL = "https://chatgpt.com/backend-api/wham/usage";
-export const CODEX_RESET_CREDITS_URL = "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits";
+export const CODEX_RESET_CREDITS_URL =
+    "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits";
 export const DEEPSEEK_BALANCE_URL = "https://api.deepseek.com/user/balance";
 export const MISTRAL_BUDGET_URL = "https://api.mistral.ai/v1/billing/budget";
 
@@ -29,7 +30,12 @@ export interface UsageResponse {
 
 export type UsageRequest = (
     url: string,
-    init: { method: "GET" | "POST"; headers: Record<string, string>; body?: string; timeoutMs?: number }
+    init: {
+        method: "GET" | "POST";
+        headers: Record<string, string>;
+        body?: string;
+        timeoutMs?: number;
+    }
 ) => Promise<UsageResponse>;
 
 const TIMEOUT_MS = 10_000;
@@ -39,10 +45,18 @@ const KEPT_HEADERS = ["retry-after", "x-codex-promo-message"] as const;
 export const usageRequest: UsageRequest = async (url, init) => {
     const response = await configuredRequest(
         url,
-        { method: init.method, headers: init.headers, body: init.body, timeoutMs: init.timeoutMs ?? TIMEOUT_MS },
+        {
+            method: init.method,
+            headers: init.headers,
+            body: init.body,
+            timeoutMs: init.timeoutMs ?? TIMEOUT_MS
+        },
         { allowPrivate: false }
     );
-    const bytes = await readCapped(response as unknown as Parameters<typeof readCapped>[0], MAX_BYTES);
+    const bytes = await readCapped(
+        response as unknown as Parameters<typeof readCapped>[0],
+        MAX_BYTES
+    );
     let json: unknown = null;
     try {
         json = bytes ? JSON.parse(Buffer.from(bytes).toString("utf8")) : null;
@@ -51,7 +65,9 @@ export const usageRequest: UsageRequest = async (url, init) => {
     }
     const headers: Record<string, string> = {};
     for (const name of KEPT_HEADERS) {
-        const value = (response as { headers?: { get?: (key: string) => string | null } }).headers?.get?.(name);
+        const value = (
+            response as { headers?: { get?: (key: string) => string | null } }
+        ).headers?.get?.(name);
         if (value) headers[name] = value;
     }
     return { status: response.status, json, headers };
@@ -90,8 +106,7 @@ export function codexHeaders(stored: string): Record<string, string> | null {
     const file = readPlanFile(stored);
     if (!file) return null;
     const claims = jwtClaims(file.tokens.access_token)["https://api.openai.com/auth"] as
-        | { chatgpt_account_id?: unknown }
-        | undefined;
+        { chatgpt_account_id?: unknown } | undefined;
     const account = file.tokens.account_id ?? claims?.chatgpt_account_id;
     return {
         accept: "application/json",
@@ -139,9 +154,17 @@ function callFor(credential: UsageCredential): Call | null {
                 parse: parse.parseCopilotUsage
             };
         case "deepseek":
-            return { url: DEEPSEEK_BALANCE_URL, headers: bearer(secret), parse: parse.parseDeepSeekBalance };
+            return {
+                url: DEEPSEEK_BALANCE_URL,
+                headers: bearer(secret),
+                parse: parse.parseDeepSeekBalance
+            };
         case "mistral":
-            return { url: MISTRAL_BUDGET_URL, headers: bearer(secret), parse: parse.parseMistralBudget };
+            return {
+                url: MISTRAL_BUDGET_URL,
+                headers: bearer(secret),
+                parse: parse.parseMistralBudget
+            };
     }
 }
 
@@ -149,7 +172,9 @@ const goMeter = z
     .object({ percent: z.number(), resetsAt: z.unknown() })
     .optional()
     .catch(undefined);
-const goUsage = z.object({ usage: z.object({ rolling: goMeter, weekly: goMeter, monthly: goMeter }) });
+const goUsage = z.object({
+    usage: z.object({ rolling: goMeter, weekly: goMeter, monthly: goMeter })
+});
 
 /** OpenCode Go's three meters. */
 export function parseGoUsage(json: unknown): parse.Parsed | null {
@@ -164,7 +189,14 @@ export function parseGoUsage(json: unknown): parse.Parsed | null {
         ] as const
     ).flatMap(([kind, meter]) =>
         meter
-            ? [{ kind, label: null, usedPercent: Math.min(100, Math.max(0, meter.percent)), resetsAt: parse.instant(meter.resetsAt) }]
+            ? [
+                  {
+                      kind,
+                      label: null,
+                      usedPercent: Math.min(100, Math.max(0, meter.percent)),
+                      resetsAt: parse.instant(meter.resetsAt)
+                  }
+              ]
             : []
     );
     return { windows, spend: null, balances: [], resetCredits: null, plan: null };
@@ -176,7 +208,10 @@ export async function readUsage(
     request: UsageRequest = usageRequest,
     now = Date.now()
 ): Promise<ReadOutcome> {
-    const fail = (status: Exclude<PlanStatus, "ok" | "pending">, wait: number | null = null): ReadOutcome => ({
+    const fail = (
+        status: Exclude<PlanStatus, "ok" | "pending">,
+        wait: number | null = null
+    ): ReadOutcome => ({
         ok: false,
         status,
         retryAfterMs: wait
@@ -185,7 +220,8 @@ export async function readUsage(
     if (!call) return fail("no-access");
     try {
         const response = await request(call.url, { method: "GET", headers: call.headers });
-        if (response.status === 429) return fail("rate-limited", retryAfterMs(response.headers["retry-after"], now));
+        if (response.status === 429)
+            return fail("rate-limited", retryAfterMs(response.headers["retry-after"], now));
         if (response.status === 401) return fail("signed-out");
         // Claude answers 403 to a token without the profile scope (the kind
         // `claude setup-token` prints); the others the same for a plan with none.
@@ -193,9 +229,18 @@ export async function readUsage(
         if (response.status < 200 || response.status >= 300) return fail("error");
         let parsed = call.parse(response.json);
         if (!parsed) return fail("error");
-        if (credential.provider === "codex" && parsed.resetCredits && parsed.resetCredits.available > 0 && parsed.resetCredits.expiries.length === 0) {
-            const detail = await request(CODEX_RESET_CREDITS_URL, { method: "GET", headers: call.headers }).catch(() => null);
-            const credits = detail && detail.status === 200 ? parse.parseResetCredits(detail.json) : null;
+        if (
+            credential.provider === "codex" &&
+            parsed.resetCredits &&
+            parsed.resetCredits.available > 0 &&
+            parsed.resetCredits.expiries.length === 0
+        ) {
+            const detail = await request(CODEX_RESET_CREDITS_URL, {
+                method: "GET",
+                headers: call.headers
+            }).catch(() => null);
+            const credits =
+                detail && detail.status === 200 ? parse.parseResetCredits(detail.json) : null;
             if (credits) parsed = { ...parsed, resetCredits: credits };
         }
         const notice = response.headers["x-codex-promo-message"]?.trim().slice(0, 200) || null;

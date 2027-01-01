@@ -11,7 +11,10 @@ import { writeWorkbench } from "@/lib/polar/workbench/store";
 
 export const dynamic = "force-dynamic";
 
-const bodySchema = z.object({ revision: z.number().int().min(0).max(2_147_483_646), layout: z.unknown() });
+const bodySchema = z.object({
+    revision: z.number().int().min(0).max(2_147_483_646),
+    layout: z.unknown()
+});
 
 /** Well past 200 tabs with long names; anything larger is not a layout. */
 const MAX_BYTES = 512 * 1024;

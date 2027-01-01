@@ -184,7 +184,8 @@ export function InstalledAppDashboard({
 
     return (
         <div className="flex flex-col gap-4">
-            <Link data-swipe-back
+            <Link
+                data-swipe-back
                 href={backHref}
                 className="flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
             >
@@ -292,7 +293,9 @@ export function InstalledAppDashboard({
                                     <CopyPlus className="size-4" /> {t("duplicate")}
                                 </Button>
                             ))}
-                        {canTransfer && <TransferButton kind="app" id={app.id} name={app.name} size="sm" />}
+                        {canTransfer && (
+                            <TransferButton kind="app" id={app.id} name={app.name} size="sm" />
+                        )}
                         {canRemove && (
                             <Button
                                 size="sm"

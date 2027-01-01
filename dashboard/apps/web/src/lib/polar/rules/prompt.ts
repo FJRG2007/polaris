@@ -50,7 +50,10 @@ interface Segment {
 type Read = (segment: Omit<Segment, "fresh" | "unanswered">) => string;
 
 /** Walks the call's text, replacing each piece with what `visit` returns. */
-export function mapPrompt(prompt: LanguageModelV4Prompt, visit: (segment: Segment) => string): LanguageModelV4Prompt {
+export function mapPrompt(
+    prompt: LanguageModelV4Prompt,
+    visit: (segment: Segment) => string
+): LanguageModelV4Prompt {
     let answered = -1;
     let asked = -1;
     prompt.forEach((message, index) => {
@@ -59,35 +62,55 @@ export function mapPrompt(prompt: LanguageModelV4Prompt, visit: (segment: Segmen
     });
     return prompt.map((message, index) => {
         if (message.role === "system") {
-            return { ...message, content: visit({ text: message.content, phases: ["prompt"], fresh: false }) };
+            return {
+                ...message,
+                content: visit({ text: message.content, phases: ["prompt"], fresh: false })
+            };
         }
         const unanswered = message.role === "user" && index > answered && index < asked;
         const fresh = index > answered && !unanswered;
         const read: Read = (segment) => visit({ ...segment, fresh, unanswered });
-        const content = (message.content as unknown as Array<Record<string, unknown>>).map((part) => {
-            if (part.type === "text" || part.type === "reasoning") {
-                const phases: Phase[] = message.role === "assistant" ? ["prompt", "answer"] : ["prompt"];
-                const text = read({ text: part.text as string, phases });
-                return text === part.text ? part : { ...part, text };
-            }
-            if (part.type === "tool-call") {
-                const input = mapStrings(part.input, (text) =>
-                    read({ text, phases: ["prompt", "tool_call"], toolName: part.toolName as string, args: part.input })
-                );
-                return { ...part, input };
-            }
-            if (part.type === "tool-result") {
-                const output = part.output as { type: string; value?: unknown; reason?: string };
-                const toolName = part.toolName as string;
-                const map = (text: string) => read({ text, phases: ["tool_result"], toolName });
-                if (output.value !== undefined) {
-                    return { ...part, output: { ...output, value: mapStrings(output.value, map) } };
+        const content = (message.content as unknown as Array<Record<string, unknown>>).map(
+            (part) => {
+                if (part.type === "text" || part.type === "reasoning") {
+                    const phases: Phase[] =
+                        message.role === "assistant" ? ["prompt", "answer"] : ["prompt"];
+                    const text = read({ text: part.text as string, phases });
+                    return text === part.text ? part : { ...part, text };
                 }
-                return output.reason ? { ...part, output: { ...output, reason: map(output.reason) } } : part;
+                if (part.type === "tool-call") {
+                    const input = mapStrings(part.input, (text) =>
+                        read({
+                            text,
+                            phases: ["prompt", "tool_call"],
+                            toolName: part.toolName as string,
+                            args: part.input
+                        })
+                    );
+                    return { ...part, input };
+                }
+                if (part.type === "tool-result") {
+                    const output = part.output as {
+                        type: string;
+                        value?: unknown;
+                        reason?: string;
+                    };
+                    const toolName = part.toolName as string;
+                    const map = (text: string) => read({ text, phases: ["tool_result"], toolName });
+                    if (output.value !== undefined) {
+                        return {
+                            ...part,
+                            output: { ...output, value: mapStrings(output.value, map) }
+                        };
+                    }
+                    return output.reason
+                        ? { ...part, output: { ...output, reason: map(output.reason) } }
+                        : part;
+                }
+                if (part.type === "file") return mapFile(part, read);
+                return part;
             }
-            if (part.type === "file") return mapFile(part, read);
-            return part;
-        });
+        );
         return { ...message, content };
     }) as LanguageModelV4Prompt;
 }
@@ -125,7 +148,10 @@ function mapDeep(value: object, map: (text: string) => string): unknown {
         return WITHHELD;
     }
     // Escapes would split what a rule looks for.
-    const text = json.replace(/\\(?:u[0-9a-f]{4}|.)/g, (escaped) => JSON.parse(`"${escaped}"`) as string);
+    const text = json.replace(
+        /\\(?:u[0-9a-f]{4}|.)/g,
+        (escaped) => JSON.parse(`"${escaped}"`) as string
+    );
     const mapped = map(text);
     if (mapped === text) return value;
     if (text !== json) return mapped;
@@ -169,7 +195,8 @@ function mapFileData(data: FileData, mediaType: string, map: (text: string) => s
 
 function mapTextBytes(data: Bytes, map: (text: string) => string): Bytes {
     const body = typeof data === "string" ? data.indexOf(",") + 1 : 0;
-    const source = typeof data === "string" ? Buffer.from(data.slice(body), "base64") : Buffer.from(data);
+    const source =
+        typeof data === "string" ? Buffer.from(data.slice(body), "base64") : Buffer.from(data);
     const before = source.toString("utf8");
     const after = map(before);
     if (after === before) return data;
@@ -181,7 +208,11 @@ function mapTextBytes(data: Bytes, map: (text: string) => string): Bytes {
 function mapFile(part: Record<string, unknown>, read: Read): Record<string, unknown> {
     const data = part.data as { type: string; data?: Bytes; text?: string; url?: URL };
     const mediaType = String(part.mediaType ?? "");
-    const name = read({ text: `${String(part.filename ?? "")}\n${mediaType}`, phases: ["file"], header: true });
+    const name = read({
+        text: `${String(part.filename ?? "")}\n${mediaType}`,
+        phases: ["file"],
+        header: true
+    });
     const map = (text: string) => read({ text, phases: ["file", "prompt"] });
     let checked = part;
     if (data.type === "text") {
@@ -195,13 +226,17 @@ function mapFile(part: Record<string, unknown>, read: Read): Record<string, unkn
     return name === WITHHELD ? { type: "text", text: WITHHELD } : checked;
 }
 
-const stops = (rule: Rule): boolean => rule.definition.action === "block" || rule.definition.action === "ask";
+const stops = (rule: Rule): boolean =>
+    rule.definition.action === "block" || rule.definition.action === "ask";
 
 /** History cannot be refused, only withheld. */
 function withheld(rules: readonly Rule[]): Rule[] {
     return rules.map((rule) =>
         stops(rule)
-            ? { ...rule, definition: { ...rule.definition, action: "redact" as const, restore: true } }
+            ? {
+                  ...rule,
+                  definition: { ...rule.definition, action: "redact" as const, restore: true }
+              }
             : rule
     );
 }
@@ -223,7 +258,12 @@ export async function checkPrompt(
     /** Whether the person already approved this rule for this text. */
     approved: (rule: Rule, text: string) => boolean = () => false
 ): Promise<PromptOutcome> {
-    const outcome: Omit<PromptOutcome, "prompt"> = { block: null, ask: null, route: null, decisions: [] };
+    const outcome: Omit<PromptOutcome, "prompt"> = {
+        block: null,
+        ask: null,
+        route: null,
+        decisions: []
+    };
     const older = withheld(rules);
     const stopping = new Set(rules.filter(stops).map((rule) => rule.id));
     let judged = false;
@@ -250,13 +290,15 @@ export async function checkPrompt(
                     ({ rule, watching }) =>
                         !watching &&
                         stopping.has(rule.id) &&
-                        (segment.header || !decision.redactions.some((hit) => hit.rule.id === rule.id)) &&
+                        (segment.header ||
+                            !decision.redactions.some((hit) => hit.rule.id === rule.id)) &&
                         !approved(rule, text)
                 );
             if (!segment.fresh) continue;
             judged = true;
             outcome.block ??= decision.block;
-            if (decision.ask && !approved(decision.ask, text)) outcome.ask ??= { rule: decision.ask, text };
+            if (decision.ask && !approved(decision.ask, text))
+                outcome.ask ??= { rule: decision.ask, text };
             if (decision.matched.length) outcome.decisions.push({ phase, decision });
         }
         return refused ? WITHHELD : redactor.apply(text, hits);

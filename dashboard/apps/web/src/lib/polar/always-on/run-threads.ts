@@ -28,7 +28,11 @@ export async function dropRunThreads(runs: readonly Run[]): Promise<void> {
                 select: { id: true }
             }),
             prisma.polarMessage.findMany({
-                where: { threadId: { in: threadIds }, role: "user", NOT: { id: { startsWith: "run-" } } },
+                where: {
+                    threadId: { in: threadIds },
+                    role: "user",
+                    NOT: { id: { startsWith: "run-" } }
+                },
                 select: { threadId: true },
                 distinct: ["threadId"]
             }),

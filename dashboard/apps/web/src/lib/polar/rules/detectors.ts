@@ -9,7 +9,15 @@
 
 import { SafeRegex, type Span, type StepBudget } from "@/lib/polar/rules/regex";
 
-export const DETECTORS = ["card", "iban", "es_id", "email", "phone", "private_key", "api_token"] as const;
+export const DETECTORS = [
+    "card",
+    "iban",
+    "es_id",
+    "email",
+    "phone",
+    "private_key",
+    "api_token"
+] as const;
 export type DetectorId = (typeof DETECTORS)[number];
 
 /** The word a detector's placeholder is named by: `[CARD_1]`. */
@@ -69,7 +77,10 @@ const DEFINITIONS: Record<DetectorId, Detector> = {
         shape: "\\b(?:\\d[ -]?){12,18}\\d\\b",
         check: (value) => {
             const digits = digitsOf(value);
-            return digits.length >= 13 && digits.length <= 19 && !/^(\d)\1+$/.test(digits) && luhn(digits)
+            return digits.length >= 13 &&
+                digits.length <= 19 &&
+                !/^(\d)\1+$/.test(digits) &&
+                luhn(digits)
                 ? value.length
                 : null;
         }
@@ -90,7 +101,9 @@ const DEFINITIONS: Record<DetectorId, Detector> = {
         shape: "\\b(?:\\d{8}[ -]?[A-Za-z]|[XYZxyz][ -]?\\d{7}[ -]?[A-Za-z])\\b",
         check: (value) => (spanishIdValid(value) ? value.length : null)
     },
-    email: { shape: "[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\\.[A-Za-z0-9-]{1,63}){0,6}\\.[A-Za-z]{2,24}" },
+    email: {
+        shape: "[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\\.[A-Za-z0-9-]{1,63}){0,6}\\.[A-Za-z]{2,24}"
+    },
     phone: {
         shape: "(?:\\+\\d{1,3}(?:[ .-]?\\(?\\d{1,4}\\)?){2,6}|\\b[6789]\\d{2}[ .-]?\\d{3}[ .-]?\\d{3}\\b)",
         check: (value) => {
@@ -117,7 +130,9 @@ function keyEnd(text: string, from: number): { end: number; closed: boolean } {
     const footer = new RegExp(KEY_FOOTER, "g");
     footer.lastIndex = from;
     const match = footer.exec(text);
-    return match ? { end: match.index + match[0].length, closed: true } : { end: text.length, closed: false };
+    return match
+        ? { end: match.index + match[0].length, closed: true }
+        : { end: text.length, closed: false };
 }
 
 export function detect(id: DetectorId, text: string): Span[] {
@@ -152,7 +167,8 @@ export function detectorPendingFrom(id: DetectorId, text: string, budget?: StepB
 
 /** What the log may show of a match: never enough to use it. */
 export function mask(value: string, detector: DetectorId | null): string {
-    if (detector === "card" || detector === "iban") return `•••• ${value.replace(/[ -]/g, "").slice(-4)}`;
+    if (detector === "card" || detector === "iban")
+        return `•••• ${value.replace(/[ -]/g, "").slice(-4)}`;
     if (detector === "email") return `${value[0]}•••@•••${value.slice(value.lastIndexOf("."))}`;
     if (detector === "private_key") return "••••";
     if (value.length < 8) return `•••• (${value.length})`;

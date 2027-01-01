@@ -40,7 +40,8 @@ const THOUGHT_ID = "thought:";
  *  reader wants the end. */
 const THOUGHT_CHARS = 6_000;
 
-export const isThought = (draft: { readonly id: string }): boolean => draft.id.startsWith(THOUGHT_ID);
+export const isThought = (draft: { readonly id: string }): boolean =>
+    draft.id.startsWith(THOUGHT_ID);
 
 /** The agent's thinking as it comes, as the draft that shows it. */
 export class ThoughtDraft {

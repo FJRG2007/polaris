@@ -52,12 +52,18 @@ vi.mock("@/lib/polar/rules/db", () => {
                 const scopes = where.OR ?? [where];
                 state.loads.push(scopes.map((scope) => `${scope.level}:${scope.ownerId}`));
                 return rows().filter((row) =>
-                    scopes.some((scope) => scope.level === row.level && scope.ownerId === row.ownerId)
+                    scopes.some(
+                        (scope) => scope.level === row.level && scope.ownerId === row.ownerId
+                    )
                 );
             },
-            findFirst: async ({ where }: { where: { id: string } }) => rows().find((row) => row.id === where.id) ?? null,
+            findFirst: async ({ where }: { where: { id: string } }) =>
+                rows().find((row) => row.id === where.id) ?? null,
             update: async ({ where, data }: { where: { id: string }; data: object }) =>
-                Object.assign(rows().find((row) => row.id === where.id)!, data)
+                Object.assign(
+                    rows().find((row) => row.id === where.id)!,
+                    data
+                )
         },
         polarRuleVersion: { create: async () => undefined },
         polarRuleGrant: { findMany: async () => [] },
@@ -74,14 +80,22 @@ const row = (level: "instance" | "org" | "user", ownerId: string, definition?: u
     return { ...made, deletedAt: null, ...(definition === undefined ? {} : { definition }) } as Row;
 };
 const active = async (userId: string) =>
-    (await store.activeRules(await store.subjectOfCall(userId, null, null))).map((each) => each.id).sort();
+    (await store.activeRules(await store.subjectOfCall(userId, null, null)))
+        .map((each) => each.id)
+        .sort();
 const send = (userId: string, provider = "p") =>
     guardTexts({ userId, provider, model: "m", surface: "test" }, ["hello"]);
 
 beforeEach(() => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     store.forgetRules();
-    state.rows = [row("instance", ""), row("org", "org"), row("org", "other"), row("user", "member"), row("user", "someone")];
+    state.rows = [
+        row("instance", ""),
+        row("org", "org"),
+        row("org", "other"),
+        row("user", "member"),
+        row("user", "someone")
+    ];
     state.revisions = new Map();
     state.loads = [];
     state.down = false;
@@ -141,7 +155,9 @@ describe("a rule that cannot be read", () => {
     it("is in its list, marked, and can be deleted", async () => {
         const scope = { level: "user" as const, ownerId: "member" };
         state.rows = [row("user", "member", { broken: true })];
-        expect(await store.listRules(scope)).toMatchObject([{ id: "user-member", unreadable: true }]);
+        expect(await store.listRules(scope)).toMatchObject([
+            { id: "user-member", unreadable: true }
+        ]);
         expect(await store.removeRule(scope, "user-member", { id: "member" })).toBe(true);
     });
 

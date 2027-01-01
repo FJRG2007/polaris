@@ -245,7 +245,11 @@ const viewSchema = z.discriminatedUnion("kind", [
 ]);
 
 /** Everything a stored part may hold, whichever tool drew it. */
-const storedViewSchema = z.discriminatedUnion("kind", [...viewSchema.options, extras.canvasView, ...extras.cardViews]);
+const storedViewSchema = z.discriminatedUnion("kind", [
+    ...viewSchema.options,
+    extras.canvasView,
+    ...extras.cardViews
+]);
 
 /**
  * The tool's input. An object at the top with the union inside it: several
@@ -361,7 +365,11 @@ function viewProblem(view: PolarView): string | null {
                 : null;
         case "chart":
             if (view.type === "pie" || view.type === "stacked") {
-                if (view.series.some((line) => line.values.some((value) => value !== null && value < 0)))
+                if (
+                    view.series.some((line) =>
+                        line.values.some((value) => value !== null && value < 0)
+                    )
+                )
                     return "Parts of a whole cannot be below zero.";
             }
             return view.series.some((line) => line.values.length !== view.categories.length)
@@ -461,7 +469,9 @@ export function visualBeingWritten(input: unknown): PolarVisual | null {
 }
 
 const VISUAL_PARTS: ReadonlySet<unknown> = new Set(
-    [POLAR_VISUAL_TOOL, extras.POLAR_DRAW_TOOL, extras.POLAR_CARD_TOOL].map((name) => `tool-${name}`)
+    [POLAR_VISUAL_TOOL, extras.POLAR_DRAW_TOOL, extras.POLAR_CARD_TOOL].map(
+        (name) => `tool-${name}`
+    )
 );
 
 /** Whether a message part is one of these views, whatever state it is in. */

@@ -43,7 +43,9 @@ const { AgentPage } = await import("@/components/polar/agents-bench/agent-page")
 beforeEach(() => {
     vi.clearAllMocks();
     vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) =>
-        Response.json(init?.method === "GET" ? agent : { ok: true, events: [], repos: [], groups: [] })
+        Response.json(
+            init?.method === "GET" ? agent : { ok: true, events: [], repos: [], groups: [] }
+        )
     );
 });
 afterEach(() => {
@@ -67,11 +69,17 @@ describe("an agent's page", () => {
 
     it("closes its tab once it is deleted", async () => {
         render(<AgentPage agentId="a1" />, { wrapper: MessagesWrapper });
-        const more = (await screen.findAllByRole("button")).find((each) => each.getAttribute("aria-haspopup") === "menu")!;
+        const more = (await screen.findAllByRole("button")).find(
+            (each) => each.getAttribute("aria-haspopup") === "menu"
+        )!;
         fireEvent.keyDown(more, { key: "Enter" });
         fireEvent.click(await screen.findByRole("menuitem", { name: /Delete/ }));
-        const dialog = await screen.findByRole("alertdialog").catch(() => screen.findByRole("dialog"));
-        const confirm = [...dialog.querySelectorAll("button")].find((each) => /Delete/.test(each.textContent ?? ""))!;
+        const dialog = await screen
+            .findByRole("alertdialog")
+            .catch(() => screen.findByRole("dialog"));
+        const confirm = [...dialog.querySelectorAll("button")].find((each) =>
+            /Delete/.test(each.textContent ?? "")
+        )!;
         fireEvent.click(confirm);
         await waitFor(() => expect(pane.gone).toHaveBeenCalledOnce());
     });

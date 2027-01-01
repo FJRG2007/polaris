@@ -26,7 +26,9 @@ vi.mock("@/lib/polar/access", async () => {
     return {
         polarCaller: async () => state.user,
         polarWriter: async () =>
-            state.user.viewingAs ? NextResponse.json({ error: "view_as" }, { status: 403 }) : state.user
+            state.user.viewingAs
+                ? NextResponse.json({ error: "view_as" }, { status: 403 })
+                : state.user
     };
 });
 vi.mock("@/lib/session", () => ({

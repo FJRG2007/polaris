@@ -9,7 +9,11 @@ import { NextResponse } from "next/server";
 import { polarCaller } from "@/lib/polar/access";
 import { polarShelfOrg } from "@/lib/polar/shelf";
 import { createPolarProject } from "@/lib/polar/projects";
-import { projectInstructionsSchema, projectNameSchema, projectRepoSchema } from "@/lib/polar/shared";
+import {
+    projectInstructionsSchema,
+    projectNameSchema,
+    projectRepoSchema
+} from "@/lib/polar/shared";
 
 export const dynamic = "force-dynamic";
 

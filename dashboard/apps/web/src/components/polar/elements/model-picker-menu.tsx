@@ -190,7 +190,9 @@ function MoreModels({ onMore, label }: { onMore: () => void; label: string }) {
 }
 
 function Mark({ on }: { on: boolean }) {
-    return <Check className={cn("size-3.5 shrink-0 text-primary", !on && "opacity-0")} aria-hidden />;
+    return (
+        <Check className={cn("size-3.5 shrink-0 text-primary", !on && "opacity-0")} aria-hidden />
+    );
 }
 
 /** What sets a model apart, in columns that line up down the list. */
@@ -227,11 +229,7 @@ function Facts({ row, included }: { row: PickerRow; included: boolean }) {
                 className="sm:w-24 sm:text-end"
                 title={price ? t("picker.facts.price") : undefined}
             >
-                {included
-                    ? t("picker.facts.included")
-                    : free
-                      ? t("picker.filters.free")
-                      : price}
+                {included ? t("picker.facts.included") : free ? t("picker.filters.free") : price}
             </span>
         </span>
     );
@@ -343,7 +341,9 @@ function Panel({
                 }}
             >
                 <ChevronLeft className="size-3.5 shrink-0 rtl:rotate-180" aria-hidden />
-                <span className="min-w-0 truncate font-medium" title={title}>{title}</span>
+                <span className="min-w-0 truncate font-medium" title={title}>
+                    {title}
+                </span>
             </SheetMenuItem>
             {intro ? <p className="px-2 pt-1 pb-2 text-xs text-muted-foreground">{intro}</p> : null}
             {children}
@@ -424,15 +424,13 @@ export function ModelPickerMenu<R extends PickerRow>({
             return row && !titles.get(row.source)?.blocked ? [row] : [];
         });
     const favorites = rowsOf(prefs.favorites);
-    const recent = rowsOf(
-        prefs.recent.map((pick) => favoriteKey(pick.source, pick.model))
-    ).filter((row) => !starred.has(favoriteKey(row.source, row.model)));
+    const recent = rowsOf(prefs.recent.map((pick) => favoriteKey(pick.source, pick.model))).filter(
+        (row) => !starred.has(favoriteKey(row.source, row.model))
+    );
 
     const found = useMemo(() => {
         const matches = (searching ? find(query) : groups)
-            .filter(
-                (group) => scope === null || scope === FAVORITES || group.key === scope
-            )
+            .filter((group) => scope === null || scope === FAVORITES || group.key === scope)
             .map((group) => ({
                 ...group,
                 models: model.filterModels(
@@ -607,10 +605,7 @@ export function ModelPickerMenu<R extends PickerRow>({
                     }
                 }}
             >
-                <div
-                    className="flex min-h-0 flex-1 flex-col"
-                    onKeyDownCapture={onKeyDownCapture}
-                >
+                <div className="flex min-h-0 flex-1 flex-col" onKeyDownCapture={onKeyDownCapture}>
                     {opened ? (
                         <Panel
                             title={opened.title}
@@ -841,7 +836,9 @@ export function ModelPickerMenu<R extends PickerRow>({
                                                     />
                                                     {t("picker.favorites")}
                                                 </SheetMenuLabel>
-                                                {favorites.map((row) => line(row, several, "star-"))}
+                                                {favorites.map((row) =>
+                                                    line(row, several, "star-")
+                                                )}
                                                 <SheetMenuSeparator />
                                             </>
                                         ) : null}
@@ -900,7 +897,9 @@ export function ModelPickerMenu<R extends PickerRow>({
                                                     {group.models.map((row) =>
                                                         line(row, group.key === SORT && several, "")
                                                     )}
-                                                    {home && several && whole > group.models.length ? (
+                                                    {home &&
+                                                    several &&
+                                                    whole > group.models.length ? (
                                                         <SheetMenuItem
                                                             onSelect={(event) => {
                                                                 event.preventDefault();
@@ -909,7 +908,9 @@ export function ModelPickerMenu<R extends PickerRow>({
                                                             className="text-xs text-muted-foreground"
                                                         >
                                                             <span className="min-w-0 truncate">
-                                                                {t("picker.allOf", { count: whole })}
+                                                                {t("picker.allOf", {
+                                                                    count: whole
+                                                                })}
                                                             </span>
                                                             <ChevronRight
                                                                 className="size-3.5 shrink-0 rtl:rotate-180"
@@ -950,7 +951,9 @@ export function ModelPickerMenu<R extends PickerRow>({
                                             }}
                                             className="w-auto min-w-0 max-w-full"
                                         >
-                                            <span className="min-w-0 truncate" title={entry.title}>{entry.title}</span>
+                                            <span className="min-w-0 truncate" title={entry.title}>
+                                                {entry.title}
+                                            </span>
                                             <span
                                                 className="min-w-0 truncate text-xs text-muted-foreground"
                                                 title={entry.current}

@@ -19,7 +19,13 @@ vi.mock("@/lib/polar/access", () => ({ polarCaller: async () => state.user }));
 vi.mock("@polaris/db", () => ({
     prisma: {
         polarWorkbench: {
-            updateMany: async ({ where, data }: { where: { revision: number }; data: { layout: unknown } }) => {
+            updateMany: async ({
+                where,
+                data
+            }: {
+                where: { revision: number };
+                data: { layout: unknown };
+            }) => {
                 if (row()?.revision !== where.revision) return { count: 0 };
                 state.row = { layout: data.layout, revision: where.revision + 1 };
                 return { count: 1 };
@@ -39,7 +45,10 @@ const { PUT } = await import("@/app/api/polar/workbench/route");
 const layout = (threadId: string) => openTab(emptyLayout(), { kind: "chat", threadId });
 const put = async (body: unknown) => {
     const answer = await PUT(
-        new Request("https://polaris.example/api/polar/workbench", { method: "PUT", body: JSON.stringify(body) })
+        new Request("https://polaris.example/api/polar/workbench", {
+            method: "PUT",
+            body: JSON.stringify(body)
+        })
     );
     return { status: answer.status, body: (await answer.json()) as Record<string, unknown> };
 };
@@ -51,15 +60,24 @@ beforeEach(() => {
 
 describe("storing the layout", () => {
     it("moves the revision with every save", async () => {
-        expect(await put({ revision: 0, layout: layout("a") })).toEqual({ status: 200, body: { revision: 1 } });
-        expect(await put({ revision: 1, layout: layout("b") })).toEqual({ status: 200, body: { revision: 2 } });
+        expect(await put({ revision: 0, layout: layout("a") })).toEqual({
+            status: 200,
+            body: { revision: 1 }
+        });
+        expect(await put({ revision: 1, layout: layout("b") })).toEqual({
+            status: 200,
+            body: { revision: 2 }
+        });
     });
 
     it("refuses an old revision with what is stored, and overwrites nothing", async () => {
         const stored = layout("theirs");
         state.row = { layout: stored, revision: 4 };
         const answer = await put({ revision: 3, layout: layout("mine") });
-        expect(answer).toEqual({ status: 409, body: { error: "stale", layout: stored, revision: 4 } });
+        expect(answer).toEqual({
+            status: 409,
+            body: { error: "stale", layout: stored, revision: 4 }
+        });
         expect(row()).toEqual({ layout: stored, revision: 4 });
     });
 

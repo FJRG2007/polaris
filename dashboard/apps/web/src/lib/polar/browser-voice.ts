@@ -79,7 +79,12 @@ export interface BrowserSpeech {
  * Says `text` in `lang` with the browser's voice. `onWord` is called at each
  * word it reaches, where the browser reports them, so a level can follow it.
  */
-export function speakInBrowser(text: string, lang: string, onWord?: () => void, rate = 1): BrowserSpeech {
+export function speakInBrowser(
+    text: string,
+    lang: string,
+    onWord?: () => void,
+    rate = 1
+): BrowserSpeech {
     let cancelled = false;
     let utterance: SpeechSynthesisUtterance | null = null;
     const done = voices().then(

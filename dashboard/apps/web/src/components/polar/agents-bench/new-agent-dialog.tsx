@@ -6,7 +6,11 @@ import { AgentAvatar, AVATAR_ICONS } from "./avatar";
 import { ALWAYS_ON_URL, announceChange, request } from "./api";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { AVATARS, STARTING_POINTS, type Avatar } from "@/lib/polar/always-on/shared";
-import { AGENT_DESCRIPTION_MAX, AGENT_INSTRUCTIONS_MAX, AGENT_NAME_MAX } from "@/lib/polar/agents/shared";
+import {
+    AGENT_DESCRIPTION_MAX,
+    AGENT_INSTRUCTIONS_MAX,
+    AGENT_NAME_MAX
+} from "@/lib/polar/agents/shared";
 
 const EMPTY = { name: "", description: "", instructions: "", avatar: "bot" as Avatar, web: true };
 
@@ -44,7 +48,9 @@ export function NewAgentDialog({
         onCreated(result.data.id, form.name.trim());
     };
     const switchOn = async (id: string, name: string) => {
-        const result = await request(`${ALWAYS_ON_URL}/${encodeURIComponent(id)}`, "PATCH", { alwaysOn: true });
+        const result = await request(`${ALWAYS_ON_URL}/${encodeURIComponent(id)}`, "PATCH", {
+            alwaysOn: true
+        });
         if (result.error) return setError(result.error);
         announceChange();
         onOpenChange(false);
@@ -74,7 +80,11 @@ export function NewAgentDialog({
                                 })
                             }
                         >
-                            <AgentAvatar avatar={start.avatar} engine="polar" className="size-4 bg-transparent" />
+                            <AgentAvatar
+                                avatar={start.avatar}
+                                engine="polar"
+                                className="size-4 bg-transparent"
+                            />
                             {t(`alwaysOn.starts.${start.id}.name`)}
                         </ui.Button>
                     ))}
@@ -113,7 +123,11 @@ export function NewAgentDialog({
                             onChange={(event) => setForm({ ...form, name: event.target.value })}
                         />
                     </label>
-                    <div role="radiogroup" aria-label={t("alwaysOn.fields.avatar")} className="flex flex-wrap gap-1">
+                    <div
+                        role="radiogroup"
+                        aria-label={t("alwaysOn.fields.avatar")}
+                        className="flex flex-wrap gap-1"
+                    >
                         {AVATARS.map((avatar) => {
                             const Icon = AVATAR_ICONS[avatar];
                             return (
@@ -126,7 +140,8 @@ export function NewAgentDialog({
                                     onClick={() => setForm({ ...form, avatar })}
                                     className={ui.cn(
                                         "inline-flex size-9 items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                                        form.avatar === avatar && "border-primary bg-primary/10 text-primary"
+                                        form.avatar === avatar &&
+                                            "border-primary bg-primary/10 text-primary"
                                     )}
                                 >
                                     <Icon className="size-4" />
@@ -139,7 +154,9 @@ export function NewAgentDialog({
                         <ui.Input
                             value={form.description}
                             maxLength={AGENT_DESCRIPTION_MAX}
-                            onChange={(event) => setForm({ ...form, description: event.target.value })}
+                            onChange={(event) =>
+                                setForm({ ...form, description: event.target.value })
+                            }
                         />
                     </label>
                     <label className="flex flex-col gap-1 text-sm font-medium">
@@ -148,7 +165,9 @@ export function NewAgentDialog({
                             rows={6}
                             value={form.instructions}
                             maxLength={AGENT_INSTRUCTIONS_MAX}
-                            onChange={(event) => setForm({ ...form, instructions: event.target.value })}
+                            onChange={(event) =>
+                                setForm({ ...form, instructions: event.target.value })
+                            }
                         />
                     </label>
                     {error ? (
@@ -157,7 +176,11 @@ export function NewAgentDialog({
                         </p>
                     ) : null}
                     <ui.DialogFooter>
-                        <ui.Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+                        <ui.Button
+                            type="button"
+                            variant="ghost"
+                            onClick={() => onOpenChange(false)}
+                        >
                             {t("alwaysOn.cancel")}
                         </ui.Button>
                         <ui.Button type="submit" aria-disabled={!ready} disabled={saving}>
@@ -170,9 +193,26 @@ export function NewAgentDialog({
     );
 }
 
-export const ERRORS = ["invalid", "duplicate", "limit", "forbidden", "not_found", "repo", "event", "schedule", "paused", "full", "secret", "offline", "gone", "failed"] as const;
+export const ERRORS = [
+    "invalid",
+    "duplicate",
+    "limit",
+    "forbidden",
+    "not_found",
+    "repo",
+    "event",
+    "schedule",
+    "paused",
+    "full",
+    "secret",
+    "offline",
+    "gone",
+    "failed"
+] as const;
 
 /** A refusal the server names, else the plain "it did not work". */
 export function errorKey(error: string): (typeof ERRORS)[number] {
-    return (ERRORS as readonly string[]).includes(error) ? (error as (typeof ERRORS)[number]) : "failed";
+    return (ERRORS as readonly string[]).includes(error)
+        ? (error as (typeof ERRORS)[number])
+        : "failed";
 }

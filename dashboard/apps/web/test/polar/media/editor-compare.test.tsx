@@ -29,7 +29,9 @@ const version = (id: string) => ({
 const api = vi.hoisted(() => ({ post: vi.fn() }));
 const detail = { item: version("second"), versions: [version("first"), version("second")] };
 const models = {
-    models: [{ provider: "openai", model: "m", name: "M", kind: "image", edits: true, mask: false }],
+    models: [
+        { provider: "openai", model: "m", name: "M", kind: "image", edits: true, mask: false }
+    ],
     settings: {}
 };
 vi.mock("@/components/polar/media/media-api", async (actual) => ({
@@ -57,7 +59,9 @@ const loaded = () => fireEvent.load(screen.getByRole("img", { name: /picture/ })
 
 describe("comparing with the original", () => {
     it("sends nothing until the version being edited is drawn again", () => {
-        render(<MediaEditor mediaId="second" onClose={() => undefined} />, { wrapper: MessagesWrapper });
+        render(<MediaEditor mediaId="second" onClose={() => undefined} />, {
+            wrapper: MessagesWrapper
+        });
         loaded();
         fireEvent.change(box(), { target: { value: "make it blue" } });
         const compare = screen.getByRole("button", { name: "Original" });

@@ -12,7 +12,9 @@ function matches(row: Row, where: Row = {}): boolean {
         if (key === "OR") return (rule as Row[]).some((part) => matches(row, part));
         const value = row[key] ?? null;
         if (rule === null || typeof rule !== "object" || rule instanceof Date) {
-            return rule instanceof Date ? (value as Date)?.getTime() === rule.getTime() : value === rule;
+            return rule instanceof Date
+                ? (value as Date)?.getTime() === rule.getTime()
+                : value === rule;
         }
         return Object.entries(rule as Row).every(([op, expected]) => {
             if (op === "in") return (expected as unknown[]).includes(value);
@@ -38,9 +40,14 @@ function table(defaults: () => Row) {
         const order = args.orderBy as Row | undefined;
         if (order) {
             const [field, direction] = Object.entries(order)[0]!;
-            out = [...out].sort((a, b) => (Number(a[field]) - Number(b[field])) * (direction === "desc" ? -1 : 1));
+            out = [...out].sort(
+                (a, b) => (Number(a[field]) - Number(b[field])) * (direction === "desc" ? -1 : 1)
+            );
         }
-        return out.slice((args.skip as number) ?? 0, ((args.skip as number) ?? 0) + ((args.take as number) ?? 1e9));
+        return out.slice(
+            (args.skip as number) ?? 0,
+            ((args.skip as number) ?? 0) + ((args.take as number) ?? 1e9)
+        );
     };
     return {
         rows,
@@ -75,12 +82,15 @@ function table(defaults: () => Row) {
         },
         deleteMany: async ({ where }: { where: Row }) => {
             const before = rows.length;
-            for (let index = rows.length - 1; index >= 0; index--) if (matches(rows[index]!, where)) rows.splice(index, 1);
+            for (let index = rows.length - 1; index >= 0; index--)
+                if (matches(rows[index]!, where)) rows.splice(index, 1);
             return { count: before - rows.length };
         },
         count: async (args?: Row) => found(args).length,
         aggregate: async (args: Row) => ({
-            _sum: { costUsd: found(args).reduce((sum, row) => sum + ((row.costUsd as number) ?? 0), 0) }
+            _sum: {
+                costUsd: found(args).reduce((sum, row) => sum + ((row.costUsd as number) ?? 0), 0)
+            }
         })
     };
 }
@@ -119,7 +129,11 @@ vi.mock("@/lib/polar/always-on/db", () => ({ alwaysOnDb: () => db }));
 vi.mock("@/lib/polar/always-on/notify", () => told);
 vi.mock("@/lib/polar/memory", () => ({ looksSecret: (text: string) => text.includes("sk-") }));
 vi.mock("@/lib/access/grants", () => ({
-    principalsOf: async (userId: string) => ({ userId, teamIds: userId === "mate" ? ["team-1"] : [], roleIds: [] })
+    principalsOf: async (userId: string) => ({
+        userId,
+        teamIds: userId === "mate" ? ["team-1"] : [],
+        roleIds: []
+    })
 }));
 
 const engine = await import("@/lib/polar/always-on/engine");
@@ -132,11 +146,16 @@ const NOW = new Date("2029-04-26T10:00:00Z");
 const later = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000);
 
 async function agent(data: Row = {}) {
-    return db.polarAgent.create({ data: { ownerId: "owner", name: "Sales", engine: "polar", shared: false, ...data } });
+    return db.polarAgent.create({
+        data: { ownerId: "owner", name: "Sales", engine: "polar", shared: false, ...data }
+    });
 }
 const run = (id: string) => db.polarAgentRun.rows.find((row) => row.id === id)!;
 const ask = (agentId: unknown, trigger: "manual" | "event" | "schedule" = "manual", at = NOW) =>
-    engine.wake({ agentId: agentId as string, userId: "owner", trigger }, at) as Promise<{ runId: string; refused?: string }>;
+    engine.wake({ agentId: agentId as string, userId: "owner", trigger }, at) as Promise<{
+        runId: string;
+        refused?: string;
+    }>;
 
 beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -156,21 +175,41 @@ describe("waking", () => {
 
     it("joins a second automatic wake to the one waiting and takes a delivery once", async () => {
         const one = await agent();
-        const first = await engine.wake({ agentId: one.id as string, userId: "owner", trigger: "event", input: "a" }, NOW);
-        const second = await engine.wake({ agentId: one.id as string, userId: "owner", trigger: "event", input: "b" }, NOW);
+        const first = await engine.wake(
+            { agentId: one.id as string, userId: "owner", trigger: "event", input: "a" },
+            NOW
+        );
+        const second = await engine.wake(
+            { agentId: one.id as string, userId: "owner", trigger: "event", input: "b" },
+            NOW
+        );
         expect(second).toEqual(first);
         expect(db.polarAgentRun.rows).toHaveLength(1);
         expect(db.polarAgentRun.rows[0]!.input).toBe("a\n\nb");
-        const hook = { agentId: one.id as string, userId: "owner", trigger: "webhook" as const, dedupeKey: "d1" };
+        const hook = {
+            agentId: one.id as string,
+            userId: "owner",
+            trigger: "webhook" as const,
+            dedupeKey: "d1"
+        };
         await engine.wake(hook, NOW);
         run(db.polarAgentRun.rows[1]!.id as string).status = "done";
         expect(await engine.wake(hook, NOW)).toEqual({ refused: "duplicate" });
     });
 
     it("holds the day's runs, spending and the minimum interval", async () => {
-        const one = await agent({ limits: { runsPerDay: 2, spendPerDay: 1, minIntervalMinutes: 30 } });
+        const one = await agent({
+            limits: { runsPerDay: 2, spendPerDay: 1, minIntervalMinutes: 30 }
+        });
         await db.polarAgentRun.create({
-            data: { agentId: one.id, userId: "owner", trigger: "schedule", status: "done", startedAt: later(-10), createdAt: later(-10) }
+            data: {
+                agentId: one.id,
+                userId: "owner",
+                trigger: "schedule",
+                status: "done",
+                startedAt: later(-10),
+                createdAt: later(-10)
+            }
         });
         const next = await ask(one.id, "event");
         expect(run(next.runId).notBefore).toEqual(later(20));
@@ -232,19 +271,31 @@ describe("restarts and failures", () => {
         for (let index = 0; index < 3; index++) {
             const [done] = await (async () => {
                 const queued = await ask(one.id, "manual");
-                return engine.startQueued(NOW, async () => ({ ok: false, error: "x" })).then(async (all) => {
-                    await Promise.all(all);
-                    return [queued];
-                });
+                return engine
+                    .startQueued(NOW, async () => ({ ok: false, error: "x" }))
+                    .then(async (all) => {
+                        await Promise.all(all);
+                        return [queued];
+                    });
             })();
             expect(run(done!.runId).status).toBe("failed");
         }
-        expect(db.polarAgent.rows[0]).toMatchObject({ paused: true, pausedReason: "failures", leaseRunId: null });
+        expect(db.polarAgent.rows[0]).toMatchObject({
+            paused: true,
+            pausedReason: "failures",
+            leaseRunId: null
+        });
         expect(told.stopped).toHaveBeenCalledTimes(1);
     });
 
     it("fires a due schedule once however many tick, and ends after its last day", async () => {
-        const triggers = { schedule: { cron: "0 9 * * *", timezone: "UTC", until: later(60 * 24 * 2).toISOString() } };
+        const triggers = {
+            schedule: {
+                cron: "0 9 * * *",
+                timezone: "UTC",
+                until: later(60 * 24 * 2).toISOString()
+            }
+        };
         expect(engine.nextScheduled(triggers, NOW)).toEqual(new Date("2029-04-27T09:00:00Z"));
         expect(engine.nextScheduled(triggers, new Date("2029-04-28T09:30:00Z"))).toBeNull();
     });
@@ -254,11 +305,14 @@ describe("memory", () => {
     it("keeps notes per person, bounded, and no secrets", async () => {
         await memory.saveNote("a1", "owner", { name: "lead", body: "called" });
         await memory.saveNote("a1", "owner", { name: "lead", body: "won" });
-        expect(await memory.saveNote("a1", "owner", { name: "key", body: "sk-abc" })).toBe("secret");
+        expect(await memory.saveNote("a1", "owner", { name: "key", body: "sk-abc" })).toBe(
+            "secret"
+        );
         expect(db.polarAgentNote.rows).toHaveLength(1);
         const id = db.polarAgentNote.rows[0]!.id as string;
         expect(await memory.deleteNote("a1", "mate", id)).toBe(false);
-        for (let index = 1; index < shared.NOTES_MAX; index++) await memory.saveNote("a1", "owner", { name: `n${index}`, body: "x" });
+        for (let index = 1; index < shared.NOTES_MAX; index++)
+            await memory.saveNote("a1", "owner", { name: `n${index}`, body: "x" });
         expect(await memory.saveNote("a1", "owner", { name: "one more", body: "x" })).toBe("full");
     });
 });
@@ -269,9 +323,13 @@ describe("sharing", () => {
         const { id } = one as { id: string };
         expect(await access.accessTo("owner", one)).toBe("owner");
         expect(await access.accessTo("mate", one)).toBeNull();
-        await db.polarAgentGrant.create({ data: { agentId: id, principalType: "user", principalId: "mate", level: "chat" } });
+        await db.polarAgentGrant.create({
+            data: { agentId: id, principalType: "user", principalId: "mate", level: "chat" }
+        });
         expect(await access.accessTo("mate", one)).toBe("chat");
-        await db.polarAgentGrant.create({ data: { agentId: id, principalType: "team", principalId: "team-1", level: "edit" } });
+        await db.polarAgentGrant.create({
+            data: { agentId: id, principalType: "team", principalId: "team-1", level: "edit" }
+        });
         expect(await access.accessTo("mate", one)).toBe("edit");
         expect(await access.accessTo("stranger", one)).toBeNull();
     });
@@ -292,7 +350,13 @@ describe("nobody watching", () => {
             },
             async (name) => void held.push(name)
         );
-        const call = (name: string) => (tools[name]!.execute as (input: unknown, options: unknown) => Promise<{ ok: boolean }>)({}, {});
+        const call = (name: string) =>
+            (
+                tools[name]!.execute as (
+                    input: unknown,
+                    options: unknown
+                ) => Promise<{ ok: boolean }>
+            )({}, {});
         expect((await call("read")).ok).toBe(true);
         expect((await call("write")).ok).toBe(false);
         expect((await call("broken")).ok).toBe(false);
@@ -301,8 +365,12 @@ describe("nobody watching", () => {
     });
 
     it("never lets an agent with ask or deny rules skip permissions", () => {
-        expect(shared.codeModeFor("full", [{ action: "shell", resource: "rm *", effect: "deny" }])).toBe("edits");
-        expect(shared.codeModeFor("full", [{ action: "shell", resource: "*", effect: "allow" }])).toBe("full");
+        expect(
+            shared.codeModeFor("full", [{ action: "shell", resource: "rm *", effect: "deny" }])
+        ).toBe("edits");
+        expect(
+            shared.codeModeFor("full", [{ action: "shell", resource: "*", effect: "allow" }])
+        ).toBe("full");
     });
 });
 

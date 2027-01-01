@@ -46,7 +46,9 @@ export class CodexAppServerMissing extends Error {
  */
 export class CodexNotInstalled extends AcpRefusal {
     constructor() {
-        super("Codex is not installed on this session's machine, and Polaris could not install it there.");
+        super(
+            "Codex is not installed on this session's machine, and Polaris could not install it there."
+        );
         this.name = "CodexNotInstalled";
     }
 }
@@ -80,7 +82,11 @@ export interface CodexDriverDeps {
     ): Promise<unknown>;
     recordVendorId(sessionId: string, vendorSessionId: string): Promise<void>;
     /** Put a request to the person; resolves to their answer. */
-    ask(sessionId: string, prompt: { tool: string; detail: string }, signal: AbortSignal): Promise<PermissionStatus>;
+    ask(
+        sessionId: string,
+        prompt: { tool: string; detail: string },
+        signal: AbortSignal
+    ): Promise<PermissionStatus>;
     /** A turn completed: the session's next queued message goes now. */
     turnEnded?(sessionId: string): Promise<unknown>;
     /** A turn failed, in Codex's own words: the account rotation reads them. */
@@ -171,7 +177,10 @@ export class CodexSessionDriver {
 
     /** Send a message. Returns once Codex has started the turn; it runs on. */
     async prompt(text: string): Promise<void> {
-        if (this.turn) throw new AcpRefusal("The agent is still on the last message. Stop it or wait for it to finish.");
+        if (this.turn)
+            throw new AcpRefusal(
+                "The agent is still on the last message. Stop it or wait for it to finish."
+            );
         // Claimed before the first await, so two sends never both start a turn
         // and a Stop during the start has a turn to stop.
         let settle: (ended: { status: string; error: unknown }) => void = () => undefined;
@@ -201,7 +210,9 @@ export class CodexSessionDriver {
             const session = connection ? await this.deps.session(this.sessionId) : null;
             if (!connection || turn.stopped) return await this.abandon(turn);
             settings = protocol.MODE_SETTINGS[this.mode ?? session?.mode ?? DEFAULT_MODE];
-            await this.deps.recordEvents(this.sessionId, [{ kind: "prompt", detail: "", subject: "" }]);
+            await this.deps.recordEvents(this.sessionId, [
+                { kind: "prompt", detail: "", subject: "" }
+            ]);
         } catch (error) {
             if (turn.stopped) return await this.abandon(turn);
             if (this.turn === turn) this.turn = null;
@@ -321,7 +332,9 @@ export class CodexSessionDriver {
         clearTimeout(turn.grace);
         turn.grace = setTimeout(() => {
             if (this.turn !== turn) return;
-            this.deps.log(`${this.sessionId}: the stopped turn did not end, dropping the connection`);
+            this.deps.log(
+                `${this.sessionId}: the stopped turn did not end, dropping the connection`
+            );
             turn.end("interrupted", null);
             this.drop(connection);
         }, this.timeouts.stop);
@@ -350,7 +363,11 @@ export class CodexSessionDriver {
      *  answer (or its silence) is left for the caller to log and replace. */
     private shown(error: unknown): unknown {
         const reason = failures.codexFailureOf(error);
-        const fromCodex = error instanceof rpcs.CodexRpcError || reason === "timeout" || reason === "connection" || reason === "unreadable";
+        const fromCodex =
+            error instanceof rpcs.CodexRpcError ||
+            reason === "timeout" ||
+            reason === "connection" ||
+            reason === "unreadable";
         if (!fromCodex) return error;
         this.deps.log(`${this.sessionId}: Codex did not start`, error);
         return new AcpRefusal(failures.FAILURE_SENTENCES[reason]);
@@ -403,16 +420,24 @@ export class CodexSessionDriver {
                 if (connection) this.notified(connection, method, params);
             },
             onRequest: (method, params, signal) => this.requested(method, params, signal),
-            onDropped: (what) => this.deps.log(`${this.sessionId}: dropped a malformed ${what} frame`),
-            onHandlerError: (what, error) => this.deps.log(`${this.sessionId}: the ${what} handler failed`, error)
+            onDropped: (what) =>
+                this.deps.log(`${this.sessionId}: dropped a malformed ${what} frame`),
+            onHandlerError: (what, error) =>
+                this.deps.log(`${this.sessionId}: the ${what} handler failed`, error)
         });
 
         this.openingRpc = rpc;
         try {
-            await rpc.request("initialize", { clientInfo: protocol.CLIENT_INFO }, this.timeouts.initialize);
+            await rpc.request(
+                "initialize",
+                { clientInfo: protocol.CLIENT_INFO },
+                this.timeouts.initialize
+            );
             await rpc.notify("initialized", {});
             const settings = protocol.MODE_SETTINGS[this.mode ?? session.mode ?? DEFAULT_MODE];
-            let threadId = session.vendorSessionId ? await this.resume(rpc, session.vendorSessionId) : null;
+            let threadId = session.vendorSessionId
+                ? await this.resume(rpc, session.vendorSessionId)
+                : null;
             if (!threadId) {
                 const opened = protocol.threadResultSchema.parse(
                     await rpc.request(
@@ -463,8 +488,12 @@ export class CodexSessionDriver {
                 return protocol.threadResultSchema.parse(answer).thread.id;
             } catch (error) {
                 if (failures.isMissingThread(error)) {
-                    this.deps.log(`${this.sessionId}: Codex no longer has its thread, starting a new one`, error);
-                    this.carried = (await this.deps.resumeRefused?.(this.sessionId).catch(() => null)) ?? null;
+                    this.deps.log(
+                        `${this.sessionId}: Codex no longer has its thread, starting a new one`,
+                        error
+                    );
+                    this.carried =
+                        (await this.deps.resumeRefused?.(this.sessionId).catch(() => null)) ?? null;
                     return null;
                 }
                 const pause = RESUME_RETRY_MS[attempt];
@@ -490,7 +519,8 @@ export class CodexSessionDriver {
                     method === "item/started"
                         ? connection.normalizer.started(event.data.item)
                         : connection.normalizer.completed(event.data.item);
-                if (method === "item/completed" && this.drafting?.itemId === event.data.item.id) this.endDraft();
+                if (method === "item/completed" && this.drafting?.itemId === event.data.item.id)
+                    this.endDraft();
                 if (rows.length > 0) this.store(rows);
                 this.deps.touch(this.sessionId);
                 return;
@@ -512,7 +542,8 @@ export class CodexSessionDriver {
                 const { itemId } = delta.data;
                 this.thought.clear();
                 const before = this.drafting?.itemId === itemId ? this.drafting.text : "";
-                const text = before.length < MAX_DRAFT_CHARS ? `${before}${delta.data.delta}` : before;
+                const text =
+                    before.length < MAX_DRAFT_CHARS ? `${before}${delta.data.delta}` : before;
                 this.drafting = { itemId, text };
                 const shown = text.trimStart();
                 if (shown) this.draft.set(itemId, shown);
@@ -522,9 +553,12 @@ export class CodexSessionDriver {
                 const event = protocol.turnCompletedSchema.safeParse(params);
                 if (!event.success) return;
                 const { id, status, error } = event.data.turn;
-                const message = error ? `${error.message} ${JSON.stringify(error.codexErrorInfo ?? "")}` : null;
+                const message = error
+                    ? `${error.message} ${JSON.stringify(error.codexErrorInfo ?? "")}`
+                    : null;
                 if (this.turn?.id === id) this.turn.end(status, message);
-                else if (this.turn && this.turn.id === null) this.early.set(id, { status, error: message });
+                else if (this.turn && this.turn.id === null)
+                    this.early.set(id, { status, error: message });
                 return;
             }
             default:
@@ -532,23 +566,36 @@ export class CodexSessionDriver {
         }
     }
 
-    private async requested(method: string, params: unknown, signal: AbortSignal): Promise<unknown> {
+    private async requested(
+        method: string,
+        params: unknown,
+        signal: AbortSignal
+    ): Promise<unknown> {
         if (!protocol.isApprovalMethod(method)) {
             // Answered, never left hanging: an unanswered request holds the
             // turn for good. Nothing else is consented to on anyone's behalf.
-            throw new rpcs.CodexRpcError(rpcs.METHOD_NOT_FOUND, "Polaris does not answer this request.");
+            throw new rpcs.CodexRpcError(
+                rpcs.METHOD_NOT_FOUND,
+                "Polaris does not answer this request."
+            );
         }
         const parsed = protocol.approvalParamsSchema.safeParse(params);
         if (!parsed.success) return { decision: "cancel" };
         const prompt = protocol.approvalPrompt(method, parsed.data);
-        await this.deps.recordEvents(this.sessionId, [{ kind: "permission", detail: prompt.tool, subject: prompt.tool }]);
-        const status = await this.deps.ask(this.sessionId, prompt, signal).catch((error: unknown) => {
-            this.deps.log(`${this.sessionId}: the approval was not put to the person`, error);
-            return "expired" as const;
-        });
+        await this.deps.recordEvents(this.sessionId, [
+            { kind: "permission", detail: prompt.tool, subject: prompt.tool }
+        ]);
+        const status = await this.deps
+            .ask(this.sessionId, prompt, signal)
+            .catch((error: unknown) => {
+                this.deps.log(`${this.sessionId}: the approval was not put to the person`, error);
+                return "expired" as const;
+            });
         const decision = protocol.decisionFor(status, parsed.data.availableDecisions);
         if (decision === "accept" || decision === "acceptForSession")
-            await this.deps.recordEvents(this.sessionId, [{ kind: "tool.start", detail: "", subject: prompt.tool }]);
+            await this.deps.recordEvents(this.sessionId, [
+                { kind: "tool.start", detail: "", subject: prompt.tool }
+            ]);
         return { decision };
     }
 
@@ -561,10 +608,17 @@ export class CodexSessionDriver {
     private store(rows: readonly HistoryRow[]): void {
         this.stored = this.stored
             .then(() => this.deps.storeRows(this.sessionId, rows))
-            .catch((error: unknown) => this.deps.log(`${this.sessionId}: history rows were not stored`, error));
+            .catch((error: unknown) =>
+                this.deps.log(`${this.sessionId}: history rows were not stored`, error)
+            );
     }
 
-    private async endTurn(connection: Connection, turn: Turn, status: string, error: unknown): Promise<void> {
+    private async endTurn(
+        connection: Connection,
+        turn: Turn,
+        status: string,
+        error: unknown
+    ): Promise<void> {
         clearTimeout(turn.grace);
         // The completion can overtake the last items' handlers by a microtask.
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -581,16 +635,29 @@ export class CodexSessionDriver {
                 .catch(() => undefined);
             if (error && this.deps.turnFailed)
                 void this.deps
-                    .turnFailed(this.sessionId, typeof error === "string" ? error : error instanceof Error ? error.message : String(error))
-                    .catch((error: unknown) => this.deps.log(`${this.sessionId}: the failure was not followed up`, error));
+                    .turnFailed(
+                        this.sessionId,
+                        typeof error === "string"
+                            ? error
+                            : error instanceof Error
+                              ? error.message
+                              : String(error)
+                    )
+                    .catch((error: unknown) =>
+                        this.deps.log(`${this.sessionId}: the failure was not followed up`, error)
+                    );
             return;
         }
-        await this.deps.recordEvents(this.sessionId, [{ kind: "turn.end", detail: "", subject: "" }]).catch(() => undefined);
+        await this.deps
+            .recordEvents(this.sessionId, [{ kind: "turn.end", detail: "", subject: "" }])
+            .catch(() => undefined);
         // After the state is idle, so the queue's next message is taken as a
         // new turn. A failed turn holds the queue, as a hook-reported one does.
         if (this.deps.turnEnded)
             void Promise.resolve()
                 .then(() => this.deps.turnEnded!(this.sessionId))
-                .catch((error: unknown) => this.deps.log(`${this.sessionId}: the turn's end was not followed up`, error));
+                .catch((error: unknown) =>
+                    this.deps.log(`${this.sessionId}: the turn's end was not followed up`, error)
+                );
     }
 }

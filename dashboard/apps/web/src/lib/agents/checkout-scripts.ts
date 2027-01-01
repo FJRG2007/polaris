@@ -58,14 +58,16 @@ export function writeScript(input: {
     force: boolean;
     text: string;
 }): string {
-    const data = Buffer.from(input.text, "utf8").toString("base64").replace(/.{1,4096}/g, "$&\n");
+    const data = Buffer.from(input.text, "utf8")
+        .toString("base64")
+        .replace(/.{1,4096}/g, "$&\n");
     return [
         ...start(input.workdir),
         `f=${q(input.path)}; tmp="$f.polaris-$$"`,
         "trap 'rm -f -- \"$tmp\"' EXIT",
         '{ [ -L "$f" ] || linked "$f"; } && { say link; exit 0; }',
         '[ -d "$f" ] && { say folder; exit 0; }',
-        "now=$(version \"$f\")",
+        'now=$(version "$f")',
         input.force ? ":" : `[ "$now" = ${q(input.version)} ] || { say "changed $now"; exit 0; }`,
         'case $f in */*) mkdir -p -- "${f%/*}" 2>/dev/null || { say failed; exit 0; };; esac',
         '[ -f "$f" ] && cp -p -- "$f" "$tmp" 2>/dev/null',
@@ -113,7 +115,7 @@ export function deleteScript(workdir: string, paths: readonly string[]): string 
     return [
         ...start(workdir),
         `for f in ${paths.map(q).join(" ")}; do`,
-        '  case $f in .git|.git/*) say failed; exit 0;; esac',
+        "  case $f in .git|.git/*) say failed; exit 0;; esac",
         '  linked "$f" && { say link; exit 0; }',
         '  rm -rf -- "$f" 2>/dev/null || { say failed; exit 0; }',
         "done",
@@ -148,7 +150,13 @@ const FOUND_PER_FILE = 200;
 /** Every line that matches, tracked files and new ones alike, packed. */
 export function searchScript(
     workdir: string,
-    input: { text: string; matchCase: boolean; word: boolean; regexp: boolean; specs: readonly string[] }
+    input: {
+        text: string;
+        matchCase: boolean;
+        word: boolean;
+        regexp: boolean;
+        specs: readonly string[];
+    }
 ): string {
     const flags = [
         "-nIz --column --no-color --untracked",
@@ -160,7 +168,7 @@ export function searchScript(
         ...start(workdir),
         "unset GIT_LITERAL_PATHSPECS",
         "tmp=$(mktemp 2>/dev/null || echo /tmp/polaris-search-$$)",
-        "trap 'rm -f \"$tmp\" \"$tmp.err\"' EXIT",
+        'trap \'rm -f "$tmp" "$tmp.err"\' EXIT',
         "command -v timeout >/dev/null 2>&1 && wait='timeout 20' || wait=",
         // Without the file the answer names, one long list would hide the rest.
         `$wait git -c safe.directory='*' -c core.quotePath=false grep ${flags} -e ${q(input.text)} -- ${input.specs.map(q).join(" ")} 2> "$tmp.err" | awk -F '\\0' '{ if (n[$1]++ < ${FOUND_PER_FILE}) print substr($0, 1, 2000) }' 2>/dev/null | head -c ${SEARCH_BYTES} > "$tmp"`,

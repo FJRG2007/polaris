@@ -1929,7 +1929,10 @@ export async function listRepoTags(
                 cache: "no-store"
             });
             if (!res.ok) return null;
-            const data = (await res.json()) as Array<{ name?: unknown; commit?: { sha?: unknown } }>;
+            const data = (await res.json()) as Array<{
+                name?: unknown;
+                commit?: { sha?: unknown };
+            }>;
             if (!Array.isArray(data)) return null;
             for (const tag of data) {
                 if (typeof tag.name === "string" && typeof tag.commit?.sha === "string")
@@ -2326,7 +2329,8 @@ export async function updatePullRequestBranch(
             cache: "no-store"
         });
         if (res.ok) return "updated";
-        const limited = res.headers.has("retry-after") || res.headers.get("x-ratelimit-remaining") === "0";
+        const limited =
+            res.headers.has("retry-after") || res.headers.get("x-ratelimit-remaining") === "0";
         if (limited || res.status === 429 || res.status >= 500) return "later";
         // A head that moved since it was read is decided on again, not refused.
         return /head sha|head ref/i.test(await res.text()) ? "later" : "refused";
@@ -2573,7 +2577,10 @@ export async function publishCheck(input: {
                   }
                 : { started_at: new Date().toISOString() }),
             ...(input.detailsUrl ? { details_url: input.detailsUrl } : {}),
-            output: { title: input.title ?? shortDescription(input.summary), summary: input.summary }
+            output: {
+                title: input.title ?? shortDescription(input.summary),
+                summary: input.summary
+            }
         };
 
         // The one already on this commit, if there is one.

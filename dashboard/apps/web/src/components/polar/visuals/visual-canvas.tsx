@@ -82,7 +82,12 @@ export function VisualCanvas({
 
     useEffect(() => {
         const onMessage = (event: MessageEvent) => {
-            if (!frame.current || event.source !== frame.current.contentWindow || event.origin !== "null") return;
+            if (
+                !frame.current ||
+                event.source !== frame.current.contentWindow ||
+                event.origin !== "null"
+            )
+                return;
             const message = readFrameMessage(event.data);
             if (!message) return;
             if (message.polar === "ready") setReady(true);
@@ -99,7 +104,10 @@ export function VisualCanvas({
     useEffect(() => {
         if (!ready) return;
         const observer = new MutationObserver(() => post({ polar: "theme", ...readTheme() }));
-        observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style", "data-theme"] });
+        observer.observe(document.documentElement, {
+            attributes: true,
+            attributeFilter: ["class", "style", "data-theme"]
+        });
         return () => observer.disconnect();
     }, [ready, post]);
 

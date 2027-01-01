@@ -38,7 +38,8 @@ export function commitDraft(sessionId: string): CommitDraft {
 export function writeCommitDraft(sessionId: string, change: Partial<CommitDraft>): void {
     const draft = { ...commitDraft(sessionId), ...change };
     drafts.set(sessionId, draft);
-    if (draft.message || draft.amend) writeStored(PREFIX + sessionId, JSON.stringify(draft), "session");
+    if (draft.message || draft.amend)
+        writeStored(PREFIX + sessionId, JSON.stringify(draft), "session");
     else takeStored(PREFIX + sessionId, "session");
     listeners.forEach((listener) => listener());
 }

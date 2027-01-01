@@ -7,7 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LayoutKeeper, layoutKeeper, type StoredLayout } from "@/lib/polar/workbench/layout-keeper";
 
 const ID: Record<string, string> = {};
-const id = (name: string) => (ID[name] ??= `00000000-0000-4000-8000-${String(Object.keys(ID).length + 1).padStart(12, "0")}`);
+const id = (name: string) =>
+    (ID[name] ??=
+        `00000000-0000-4000-8000-${String(Object.keys(ID).length + 1).padStart(12, "0")}`);
 const open = (name: string) => (layout: bench.WorkbenchLayout) =>
     bench.openTab(layout, { kind: "chat", threadId: id(name), title: name } as never);
 const tabs = (layout: bench.WorkbenchLayout) =>
@@ -22,12 +24,17 @@ const reply = (status: number, body: unknown) => new Response(JSON.stringify(bod
 
 beforeEach(() => {
     vi.useFakeTimers();
-    Object.assign(server, { stored: { layout: open("first")(bench.emptyLayout()), revision: 1 }, puts: 0, down: false });
+    Object.assign(server, {
+        stored: { layout: open("first")(bench.emptyLayout()), revision: 1 },
+        puts: 0,
+        down: false
+    });
     vi.stubGlobal("fetch", async (_url: string, init: { body: string }) => {
         server.puts += 1;
         if (server.down) return reply(503, {});
         const sent = JSON.parse(init.body) as StoredLayout;
-        if (sent.revision !== server.stored.revision) return reply(409, { error: "stale", ...server.stored });
+        if (sent.revision !== server.stored.revision)
+            return reply(409, { error: "stale", ...server.stored });
         server.stored = { layout: sent.layout, revision: sent.revision + 1 };
         return reply(200, { revision: server.stored.revision });
     });

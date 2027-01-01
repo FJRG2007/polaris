@@ -16,14 +16,25 @@ const usage = (input: number, output: number): LanguageModelUsage =>
         inputTokens: input,
         outputTokens: output,
         totalTokens: input + output,
-        inputTokenDetails: { noCacheTokens: input, cacheReadTokens: undefined, cacheWriteTokens: undefined },
+        inputTokenDetails: {
+            noCacheTokens: input,
+            cacheReadTokens: undefined,
+            cacheWriteTokens: undefined
+        },
         outputTokenDetails: { textTokens: output, reasoningTokens: undefined }
     }) as LanguageModelUsage;
 
 vi.mock("ai", () => ({
     stepCountIs: () => () => false,
     generateText: async ({ onStepFinish }: { onStepFinish: (step: unknown) => Promise<void> }) => {
-        for (const step of state.steps) await onStepFinish({ usage: step, content: [], text: "", toolCalls: [], toolResults: [] });
+        for (const step of state.steps)
+            await onStepFinish({
+                usage: step,
+                content: [],
+                text: "",
+                toolCalls: [],
+                toolResults: []
+            });
         if (state.fails) throw new Error("the provider hung up");
         return { text: "Done.", totalUsage: state.steps.at(-1) };
     }
@@ -33,7 +44,11 @@ vi.mock("@/lib/polar/access", () => ({ polarAccessFor: async () => ({ use: true 
 vi.mock("@/lib/polar/turn-plan", () => ({
     lastPolarChoice: async () => null,
     planPolarTurn: async () => ({
-        resolved: { model: {}, option: { provider: "p", model: "m" }, credential: { source: "own" } }
+        resolved: {
+            model: {},
+            option: { provider: "p", model: "m" },
+            credential: { source: "own" }
+        }
     })
 }));
 vi.mock("@/lib/polar/agents/shared", async (actual) => ({
@@ -62,7 +77,13 @@ vi.mock("@/lib/polar/tool-relevance", () => ({
     nextStep: () => ({})
 }));
 vi.mock("@/lib/polar/always-on/toolkit", () => ({
-    agentToolkit: async () => ({ catalog: [], tools: {}, approval: {}, always: [], title: (name: string) => name })
+    agentToolkit: async () => ({
+        catalog: [],
+        tools: {},
+        approval: {},
+        always: [],
+        title: (name: string) => name
+    })
 }));
 vi.mock("@/lib/polar/always-on/memory", () => ({ notesPrompt: async () => "" }));
 vi.mock("@/lib/polar/always-on/notify", () => ({ waiting: async () => undefined }));

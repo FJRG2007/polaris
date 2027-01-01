@@ -20,9 +20,7 @@ const POLL_MS = 4000;
 const ASKED = 30;
 
 /** `ids`: the sessions that are working or waiting. */
-export function useSessionsActivity(
-    ids: readonly string[]
-): ReadonlyMap<string, SessionActivity> {
+export function useSessionsActivity(ids: readonly string[]): ReadonlyMap<string, SessionActivity> {
     const [found, setFound] = useState<ReadonlyMap<string, SessionActivity>>(new Map());
     const asked = ids.slice(0, ASKED).join(",");
     useEffect(() => {
@@ -35,7 +33,11 @@ export function useSessionsActivity(
         const read = () => {
             if (busy || document.visibilityState !== "visible") return;
             busy = true;
-            readPoll<SessionActivity[]>("/api/polar/code/activity", { ids: asked }, controller.signal)
+            readPoll<SessionActivity[]>(
+                "/api/polar/code/activity",
+                { ids: asked },
+                controller.signal
+            )
                 .then((list) => setFound(new Map(list.map((each) => [each.id, each]))))
                 // What was last known stays, and the next read is moments away.
                 .catch(() => undefined)
@@ -67,7 +69,9 @@ export function SessionActivityLines({ activity }: { activity: SessionActivity }
         had.current = running > 0;
     }, [running]);
     const now = useNow(open && running > 0);
-    const line = plan?.now ?? (step ? toolLine(t, step.tool, step.running ? "running" : "done", step.input) : null);
+    const line =
+        plan?.now ??
+        (step ? toolLine(t, step.tool, step.running ? "running" : "done", step.input) : null);
     if (!line && !plan && subagents.length === 0) return null;
     return (
         <>
@@ -101,11 +105,16 @@ export function SessionActivityLines({ activity }: { activity: SessionActivity }
                 ) : null}
             </div>
             {open && subagents.length > 0 ? (
-                <ul aria-label={t("subagents.title")} className="ms-1.5 flex flex-col gap-0.5 border-s border-border ps-2">
+                <ul
+                    aria-label={t("subagents.title")}
+                    className="ms-1.5 flex flex-col gap-0.5 border-s border-border ps-2"
+                >
                     {subagents.map((each) => {
                         const name = each.description || each.type || t("code.subagents.untitled");
                         const doing =
-                            each.status === "running" && each.tool ? toolLine(t, each.tool, "running") : null;
+                            each.status === "running" && each.tool
+                                ? toolLine(t, each.tool, "running")
+                                : null;
                         return (
                             <li
                                 key={each.id}
@@ -113,8 +122,15 @@ export function SessionActivityLines({ activity }: { activity: SessionActivity }
                                 className="relative z-[1] flex h-5 min-w-0 items-center gap-1.5 text-[0.6875rem] text-muted-foreground"
                             >
                                 <StatusMark status={each.status} />
-                                <span className="sr-only">{t(`subagents.status.${each.status}`)}</span>
-                                <span className={cn("min-w-0 flex-1 truncate", each.status === "running" && "text-foreground")}>
+                                <span className="sr-only">
+                                    {t(`subagents.status.${each.status}`)}
+                                </span>
+                                <span
+                                    className={cn(
+                                        "min-w-0 flex-1 truncate",
+                                        each.status === "running" && "text-foreground"
+                                    )}
+                                >
                                     {name}
                                 </span>
                                 {each.startedAt === null ? null : (

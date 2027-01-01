@@ -19,14 +19,29 @@ const emails = (action: "redact" | "block"): Rule =>
         phases: ["prompt", "tool_call", "tool_result", "file"],
         when: { match: "any", conditions: [{ type: "detector", detector: "email" }] }
     });
-const call = () => ({ provider: "p", model: "m", cost: null, size: 0, now: new Date(0), budget: new StepBudget() });
+const call = () => ({
+    provider: "p",
+    model: "m",
+    cost: null,
+    size: 0,
+    now: new Date(0),
+    budget: new StepBudget()
+});
 const check = (rules: Rule[], prompt: unknown) =>
     checkPrompt(rules, prompt as LanguageModelV4Prompt, call(), new Redactor());
 
 const result = (value: unknown, type = "json") => [
     { role: "user", content: [{ type: "text", text: "who wrote?" }] },
-    { role: "assistant", content: [{ type: "tool-call", toolCallId: "c", toolName: "mail", input: {} }] },
-    { role: "tool", content: [{ type: "tool-result", toolCallId: "c", toolName: "mail", output: { type, value } }] }
+    {
+        role: "assistant",
+        content: [{ type: "tool-call", toolCallId: "c", toolName: "mail", input: {} }]
+    },
+    {
+        role: "tool",
+        content: [
+            { type: "tool-result", toolCallId: "c", toolName: "mail", output: { type, value } }
+        ]
+    }
 ];
 const nested = (value: unknown, levels: number): unknown =>
     levels === 0 ? value : { inside: nested(value, levels - 1) };
@@ -37,39 +52,65 @@ const user = (...content: unknown[]) => ({
 
 describe("a tool's result", () => {
     it("is redacted under data as well as in its text", async () => {
-        const answer = { ok: true, text: `From ${EMAIL}`, data: { rows: [{ from: EMAIL, unread: 2 }] } };
+        const answer = {
+            ok: true,
+            text: `From ${EMAIL}`,
+            data: { rows: [{ from: EMAIL, unread: 2 }] }
+        };
         const outcome = await check([emails("redact")], result(answer));
         expect(JSON.stringify(outcome.prompt)).not.toContain(EMAIL);
         expect(outcome.prompt[2]).toMatchObject({
             content: [
-                { output: { value: { ok: true, text: "From [EMAIL_1]", data: { rows: [{ from: "[EMAIL_1]", unread: 2 }] } } } }
+                {
+                    output: {
+                        value: {
+                            ok: true,
+                            text: "From [EMAIL_1]",
+                            data: { rows: [{ from: "[EMAIL_1]", unread: 2 }] }
+                        }
+                    }
+                }
             ]
         });
     });
 
     it("is refused for what only its data holds", async () => {
         const block = emails("block");
-        const outcome = await check([block], result({ ok: true, text: "One message", data: { from: EMAIL } }));
+        const outcome = await check(
+            [block],
+            result({ ok: true, text: "One message", data: { from: EMAIL } })
+        );
         expect(outcome.block).toBe(block);
     });
 
     it("is read however deep it goes", async () => {
         const block = emails("block");
         expect((await check([block], result(nested(EMAIL, 20)))).block).toBe(block);
-        const outcome = await check([emails("redact")], result(nested({ from: EMAIL, unread: 2 }, 20)));
+        const outcome = await check(
+            [emails("redact")],
+            result(nested({ from: EMAIL, unread: 2 }, 20))
+        );
         expect(outcome.prompt[2]).toMatchObject({
             content: [{ output: { value: nested({ from: "[EMAIL_1]", unread: 2 }, 20) } }]
         });
     });
 
     it("has deep text found that JSON writes with escapes", async () => {
-        const quoted = rule({ action: "redact", phases: ["tool_result"], when: contains('say "falcon"') });
+        const quoted = rule({
+            action: "redact",
+            phases: ["tool_result"],
+            when: contains('say "falcon"')
+        });
         const outcome = await check([quoted], result(nested('please say "falcon" twice', 20)));
         expect(JSON.stringify(outcome.prompt)).not.toContain("falcon");
     });
 
     it("is not taken for a file by its key or its type alone", async () => {
-        const digits = rule({ action: "redact", phases: ["tool_result"], when: contains("4111111111111111") });
+        const digits = rule({
+            action: "redact",
+            phases: ["tool_result"],
+            when: contains("4111111111111111")
+        });
         const listing = [
             { type: "file", name: "a.txt", data: "4111111111111111" },
             { type: "file", mediaType: "image/png", data: `by ${EMAIL}` }
@@ -88,7 +129,11 @@ describe("a tool's result", () => {
         const url = new URL("https://files.example.com/a.png");
         const images = [
             { type: "file", mediaType: "image/png", data: { type: "data", data: base64 } },
-            { type: "file", mediaType: "image/png", data: { type: "data", data: new Uint8Array([1, 2, 3]) } },
+            {
+                type: "file",
+                mediaType: "image/png",
+                data: { type: "data", data: new Uint8Array([1, 2, 3]) }
+            },
             { type: "file", mediaType: "image/png", data: { type: "url", url } },
             { type: "image", mimeType: "image/png", data: base64 }
         ];
@@ -98,7 +143,11 @@ describe("a tool's result", () => {
 
     it("has a text file's bytes read", async () => {
         const encode = (text: string) => Buffer.from(text).toString("base64");
-        const file = (text: string) => ({ type: "file", mediaType: "text/plain", data: { type: "data", data: encode(text) } });
+        const file = (text: string) => ({
+            type: "file",
+            mediaType: "text/plain",
+            data: { type: "data", data: encode(text) }
+        });
         const outcome = await check([emails("redact")], result([file(EMAIL)], "content"));
         expect(outcome.prompt[2]).toEqual(result([file("[EMAIL_1]")], "content")[2]);
     });
@@ -129,7 +178,9 @@ describe("a tool call", () => {
 
     it("gets the person's own values back at any depth", () => {
         const redactor = new Redactor();
-        redactor.apply('a "b"', [{ start: 0, end: 5, label: "TEXT", detector: null, restore: true }]);
+        redactor.apply('a "b"', [
+            { start: 0, end: 5, label: "TEXT", detector: null, restore: true }
+        ]);
         const input = JSON.stringify({ data: "[TEXT_1]", deep: nested("[TEXT_1]", 20) });
         expect(JSON.parse(checkToolCall(checks([], redactor), "send", input))).toEqual({
             data: 'a "b"',
@@ -138,7 +189,9 @@ describe("a tool call", () => {
     });
 
     it("names its targets however deep they are", () => {
-        expect(targetsOf(nested("https://evil.example.net/x", 20)).hosts).toContain("evil.example.net");
+        expect(targetsOf(nested("https://evil.example.net/x", 20)).hosts).toContain(
+            "evil.example.net"
+        );
     });
 });
 
@@ -148,7 +201,9 @@ describe("messages sent with no answer between", () => {
         const outcome = await check([block], [user("about falcon"), user("something else")]);
         expect(outcome.block).toBeNull();
         expect(JSON.stringify(outcome.prompt)).not.toContain("falcon");
-        expect((await check([block], [user("something else"), user("about falcon")])).block).toBe(block);
+        expect((await check([block], [user("something else"), user("about falcon")])).block).toBe(
+            block
+        );
     });
 
     it("do not ask again about an earlier one", async () => {
@@ -176,7 +231,10 @@ describe("messages sent with no answer between", () => {
             mediaType: "application/pdf",
             data: { type: "data", data: "AAAA" }
         });
-        const outcome = await check([block], [user(file("payroll.pdf"), file("menu.pdf")), user("and now?")]);
+        const outcome = await check(
+            [block],
+            [user(file("payroll.pdf"), file("menu.pdf")), user("and now?")]
+        );
         expect(outcome.block).toBeNull();
         expect(outcome.prompt).toEqual([user(WITHHELD, file("menu.pdf")), user("and now?")]);
     });

@@ -6,7 +6,15 @@
 
 import { blocked } from "@/lib/polar/rules/errors";
 import type { Rule } from "@/lib/polar/rules/schema";
-import { decide, holdsWhole, patternsOf, pendingFrom, Redactor, type Decision, type Facts } from "@/lib/polar/rules/engine";
+import {
+    decide,
+    holdsWhole,
+    patternsOf,
+    pendingFrom,
+    Redactor,
+    type Decision,
+    type Facts
+} from "@/lib/polar/rules/engine";
 
 /** Work each character read may take, for each pattern, before it is charged to
  *  its request. An ordinary pattern takes less, so only one that blows up runs
@@ -71,11 +79,13 @@ export class StreamGuard {
     private release(final: boolean): string {
         const text = this.behind + this.pending;
         const floor = this.behind.length;
-        let cut = final ? text.length : Math.max(floor, pendingFrom(this.rules, this.facts.phase, text, this.facts.budget));
+        let cut = final
+            ? text.length
+            : Math.max(floor, pendingFrom(this.rules, this.facts.phase, text, this.facts.budget));
         const decision = decide(this.rules, { ...this.facts, text, size: this.seen });
         const hits = decision.redactions.filter((hit) => hit.end > floor);
         // A match reaching into what is held is redacted once it is whole.
-        for (let moved = !final; moved; ) {
+        for (let moved = !final; moved;) {
             moved = false;
             for (const hit of hits) {
                 if (hit.start < cut && hit.end > cut && hit.start >= floor) {
@@ -86,7 +96,9 @@ export class StreamGuard {
         }
         // A blocking match counts once what goes out would carry it. A rule
         // holding everything settles nothing before the answer ends.
-        const sure = () => cut > floor && (cut === text.length || settledBlock(decision.block!, this.facts, text.slice(0, cut)));
+        const sure = () =>
+            cut > floor &&
+            (cut === text.length || settledBlock(decision.block!, this.facts, text.slice(0, cut)));
         if (decision.block && (final || sure())) {
             this.note(decision);
             throw blocked(decision.block);
@@ -94,7 +106,11 @@ export class StreamGuard {
         if (cut <= floor && !final) return "";
         const inside = hits
             .filter((hit) => hit.start < cut)
-            .map((hit) => ({ ...hit, start: Math.max(0, hit.start - floor), end: Math.min(hit.end, cut) - floor }));
+            .map((hit) => ({
+                ...hit,
+                start: Math.max(0, hit.start - floor),
+                end: Math.min(hit.end, cut) - floor
+            }));
         const out = this.redactor.apply(text.slice(floor, cut), inside);
         // Each match is noted once, when the text holding it goes out.
         if (inside.length > 0 || final) this.note(decision);

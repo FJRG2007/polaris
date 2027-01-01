@@ -22,7 +22,10 @@ function play(rules: Rule[], pieces: string[]): { out: string; blocked: boolean 
 }
 
 const redact = (detector: string) =>
-    rule({ action: "redact", when: { match: "any", conditions: [{ type: "detector", detector } as never] } });
+    rule({
+        action: "redact",
+        when: { match: "any", conditions: [{ type: "detector", detector } as never] }
+    });
 
 const CASES: Array<[string, Rule, string, string]> = [
     ["card", redact("card"), CARD, "[CARD_1]"],
@@ -30,10 +33,18 @@ const CASES: Array<[string, Rule, string, string]> = [
     ["token", redact("api_token"), TOKEN, "[TOKEN_1]"],
     ["private key", redact("private_key"), PRIVATE_KEY, "[PRIVATE_KEY_1]"],
     ["email", redact("email"), "someone@example.com", "[EMAIL_1]"],
-    ["word", rule({ action: "redact", when: contains("Project Falcon") }), "project falcon", "[TEXT_1]"],
+    [
+        "word",
+        rule({ action: "redact", when: contains("Project Falcon") }),
+        "project falcon",
+        "[TEXT_1]"
+    ],
     [
         "pattern",
-        rule({ action: "redact", when: { match: "any", conditions: [{ type: "regex", pattern: "start.*stop" }] } }),
+        rule({
+            action: "redact",
+            when: { match: "any", conditions: [{ type: "regex", pattern: "start.*stop" }] }
+        }),
         "start and then stop",
         "[MATCH_1]"
     ]
@@ -46,7 +57,9 @@ describe("a match split across pieces", () => {
         it(`is redacted at every split (${name})`, () => {
             for (let at = 0; at <= text.length; at++) {
                 const result = play([one], [text.slice(0, at), text.slice(at)]);
-                expect(result.out, `split at ${at}`).toBe(`Here it is: ${placeholder} and that was all.`);
+                expect(result.out, `split at ${at}`).toBe(
+                    `Here it is: ${placeholder} and that was all.`
+                );
             }
         });
 
@@ -89,11 +102,16 @@ describe("a long answer arriving four characters at a time", () => {
         match,
         conditions: patterns.map((pattern) => ({ type: "regex" as const, pattern }))
     });
-    const block = (...args: Parameters<typeof when>) => rule({ action: "block", when: when(...args) });
+    const block = (...args: Parameters<typeof when>) =>
+        rule({ action: "block", when: when(...args) });
 
     /** What goes out of an answer, with one request's allowance to read it. */
     function answer(rules: Rule[], text: string): { out: string; blocked: boolean } {
-        const guard = new StreamGuard(rules, { ...FACTS, budget: new StepBudget() }, new Redactor());
+        const guard = new StreamGuard(
+            rules,
+            { ...FACTS, budget: new StepBudget() },
+            new Redactor()
+        );
         let out = "";
         try {
             for (let at = 0; at < text.length; at += 4) out += guard.push(text.slice(at, at + 4));
@@ -104,12 +122,17 @@ describe("a long answer arriving four characters at a time", () => {
         }
     }
 
-    const prose = "source: ordinary words, and nothing in them to stop. ".repeat(2000).slice(0, 100_000);
+    const prose = "source: ordinary words, and nothing in them to stop. "
+        .repeat(2000)
+        .slice(0, 100_000);
     const HARMLESS: Array<[string, Rule[]]> = [
         ["a rule that needs the whole text", [block("all", "\\bsecret\\b", "ACME-\\d+")]],
         ["a rule on what is missing", [block("none", "source:")]],
         ["a match left open from the start", [block("any", "source.*(?:foo|bar|baz)\\s+\\w+")]],
-        ["many patterns at once", Array.from({ length: 5 }, (_, at) => block("any", `(?:foo|bar)${at}\\s+\\w+`))]
+        [
+            "many patterns at once",
+            Array.from({ length: 5 }, (_, at) => block("any", `(?:foo|bar)${at}\\s+\\w+`))
+        ]
     ];
     for (const [name, rules] of HARMLESS) {
         it(`is let through when it is harmless (${name})`, () => {
@@ -127,7 +150,11 @@ describe("a long answer arriving four characters at a time", () => {
     it("saves nothing it did not use for a later pattern", () => {
         const budget = new StepBudget();
         const before = budget.left;
-        const guard = new StreamGuard([block("any", "fal+con")], { ...FACTS, budget }, new Redactor());
+        const guard = new StreamGuard(
+            [block("any", "fal+con")],
+            { ...FACTS, budget },
+            new Redactor()
+        );
         for (let piece = 0; piece < 100; piece++) guard.push("ordinary words ");
         guard.flush();
         expect(budget.left).toBe(before);

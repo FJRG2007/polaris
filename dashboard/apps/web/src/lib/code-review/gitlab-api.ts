@@ -459,7 +459,8 @@ export async function gitlabNoteRejected(
         z.array(z.object({ name: z.string(), user: z.object({ id: z.number().int() }).nullish() }))
     );
     for (const award of awards)
-        if (award.name === "thumbsdown" && award.user && (await canWrite(award.user.id))) return true;
+        if (award.name === "thumbsdown" && award.user && (await canWrite(award.user.id)))
+            return true;
     return false;
 }
 
@@ -486,4 +487,3 @@ export async function setGitlabStatus(
         })
     });
 }
-

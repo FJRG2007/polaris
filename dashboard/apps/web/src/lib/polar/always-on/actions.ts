@@ -12,13 +12,22 @@ import { INPUT_MAX } from "./shared";
 const actionSchema = z.discriminatedUnion("action", [
     z.object({ action: z.literal("pause") }),
     z.object({ action: z.literal("resume") }),
-    z.object({ action: z.literal("ask"), message: z.string().max(INPUT_MAX), threadId: z.string().uuid().nullish() }),
+    z.object({
+        action: z.literal("ask"),
+        message: z.string().max(INPUT_MAX),
+        threadId: z.string().uuid().nullish()
+    }),
     z.object({ action: z.literal("reset") }),
     z.object({ action: z.literal("seen") }),
     z.object({ action: z.literal("answer"), approvalId: z.string().uuid(), approve: z.boolean() }),
     z.object({ action: z.literal("note"), name: z.string(), body: z.string() }),
     z.object({ action: z.literal("forget"), noteId: z.string().uuid() }),
-    z.object({ action: z.literal("share"), principalType: z.string(), principalId: z.string(), level: z.string() }),
+    z.object({
+        action: z.literal("share"),
+        principalType: z.string(),
+        principalId: z.string(),
+        level: z.string()
+    }),
     z.object({ action: z.literal("unshare"), principalId: z.string().uuid() }),
     z.object({ action: z.literal("groups") }),
     z.object({ action: z.literal("secret") }),
@@ -49,7 +58,12 @@ export async function runAgentAction(
         case "resume":
             return done(await service.setPaused(userId, agentId, request.action === "pause"));
         case "ask": {
-            const result = await service.askAgent(userId, agentId, request.message, request.threadId ?? null);
+            const result = await service.askAgent(
+                userId,
+                agentId,
+                request.message,
+                request.threadId ?? null
+            );
             return "refused" in result ? { error: result.refused } : result;
         }
         case "reset":
@@ -61,17 +75,21 @@ export async function runAgentAction(
             return done(await answerApproval(userId, request.approvalId, request.approve));
         case "note": {
             if (!(await agentForUser(userId, agentId))) return { error: "not_found" };
-            return done(await saveNote(agentId, userId, { name: request.name, body: request.body }));
+            return done(
+                await saveNote(agentId, userId, { name: request.name, body: request.body })
+            );
         }
         case "forget":
             // Scoped to the person's own notes by the delete itself.
             return done((await deleteNote(agentId, userId, request.noteId)) ? null : "not_found");
         case "share":
-            return done(await service.shareAgent(userId, agentId, {
-                principalType: request.principalType,
-                principalId: request.principalId,
-                level: request.level
-            }));
+            return done(
+                await service.shareAgent(userId, agentId, {
+                    principalType: request.principalType,
+                    principalId: request.principalId,
+                    level: request.level
+                })
+            );
         case "unshare":
             return done(await service.unshareAgent(userId, agentId, request.principalId));
         case "groups": {
@@ -80,7 +98,9 @@ export async function runAgentAction(
         }
         case "choices": {
             const found = await agentForUser(userId, agentId);
-            return found?.access === "owner" ? service.ownerChoices(userId) : { error: "forbidden" };
+            return found?.access === "owner"
+                ? service.ownerChoices(userId)
+                : { error: "forbidden" };
         }
         case "secret": {
             const secret = await service.webhookSecret(userId, agentId);

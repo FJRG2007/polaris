@@ -42,7 +42,11 @@ export function InheritedField({
     return (
         <div className="flex min-w-0 flex-col gap-1">
             <div className="flex min-w-0 items-center gap-2">
-                <label htmlFor={id} className="min-w-0 truncate text-[0.8125rem] font-medium" title={label}>
+                <label
+                    htmlFor={id}
+                    className="min-w-0 truncate text-[0.8125rem] font-medium"
+                    title={label}
+                >
                     {label}
                 </label>
                 {inheriting && saysSo ? null : (
@@ -161,7 +165,9 @@ export function InheritedText({
                 maxLength={maxLength}
                 value={value ?? ""}
                 placeholder={inherited || placeholder}
-                onChange={(event) => onChange(event.target.value === "" ? null : event.target.value)}
+                onChange={(event) =>
+                    onChange(event.target.value === "" ? null : event.target.value)
+                }
             />
         </InheritedField>
     );

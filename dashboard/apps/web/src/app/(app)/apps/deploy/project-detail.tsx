@@ -101,7 +101,11 @@ export function ProjectDetail({
             }
         };
         const open = () => {
-            if (source || document.visibilityState === "hidden" || typeof EventSource === "undefined")
+            if (
+                source ||
+                document.visibilityState === "hidden" ||
+                typeof EventSource === "undefined"
+            )
                 return;
             const next = new EventSource(
                 `/api/deploy/projects/stream?projectId=${encodeURIComponent(project.id)}`
@@ -185,11 +189,7 @@ export function ProjectDetail({
     const can = (capability: ProjectCapability): boolean => capabilities.includes(capability);
 
     return (
-        <ProjectAccessProvider
-            capabilities={capabilities}
-            isOwner={isOwner}
-            mayExport={mayExport}
-        >
+        <ProjectAccessProvider capabilities={capabilities} isOwner={isOwner} mayExport={mayExport}>
             <div className="flex w-full flex-col gap-4">
                 {!localReady && canManage && (
                     <div className="rounded-lg border border-warning-edge bg-warning-soft px-4 py-3 text-sm text-muted-foreground">

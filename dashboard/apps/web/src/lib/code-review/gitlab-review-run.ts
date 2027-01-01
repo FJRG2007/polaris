@@ -216,7 +216,9 @@ export async function runGitlabReview(params: {
         const touched = pushed && new Set(pushed.map((change) => change.path));
         // A re-review reads what the push changed; comments still sit on the
         // merge request's own diff.
-        const reading = touched ? pushed.filter((c) => visible.some((v) => v.path === c.path)) : visible;
+        const reading = touched
+            ? pushed.filter((c) => visible.some((v) => v.path === c.path))
+            : visible;
 
         const repoKey = memory.gitlabRepoKey(projectId);
         const [prior, dismissals, guided] = await Promise.all([
@@ -280,10 +282,7 @@ export async function runGitlabReview(params: {
         const read: guard.Reader = (path) => files.get(path) ?? null;
         const proven = params.review.verifyFindings
             ? kept.filter((one) =>
-                  guard.evidenceHolds(
-                      { ...one, startLine: one.startLine ?? undefined },
-                      read
-                  )
+                  guard.evidenceHolds({ ...one, startLine: one.startLine ?? undefined }, read)
               )
             : kept;
 
@@ -341,8 +340,7 @@ export async function runGitlabReview(params: {
                 } catch (error) {
                     // GitLab would not place it: it goes in the summary. Anything
                     // else is a real failure.
-                    if (!(error instanceof api.GitlabApiError) || error.status !== 400)
-                        throw error;
+                    if (!(error instanceof api.GitlabApiError) || error.status !== 400) throw error;
                 }
             }
             anywhere.push(`\`${one.path}:${one.line}\`\n\n${findings.findingNote(one, false)}`);
@@ -382,12 +380,7 @@ export async function runGitlabReview(params: {
                 ...anywhere,
                 marker
             ];
-            await api.postGitlabNote(
-                token,
-                projectId,
-                iid,
-                summary.filter(Boolean).join("\n\n")
-            );
+            await api.postGitlabNote(token, projectId, iid, summary.filter(Boolean).join("\n\n"));
         }
 
         await keep(params.ownerId, repoKey, iid, prior, posted);

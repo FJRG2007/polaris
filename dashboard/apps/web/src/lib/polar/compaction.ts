@@ -386,9 +386,10 @@ export async function compactBeforeSending(turn: {
     compact: () => Promise<boolean>;
     send: () => unknown;
 }): Promise<boolean> {
-    const compacted = turn.outgrown || needsAutoCompact(turn.used, turn.draft, turn.window, turn.enabled)
-        ? await turn.compact()
-        : false;
+    const compacted =
+        turn.outgrown || needsAutoCompact(turn.used, turn.draft, turn.window, turn.enabled)
+            ? await turn.compact()
+            : false;
     await turn.send();
     return compacted;
 }

@@ -8,7 +8,11 @@
 
 import { Prisma, prisma } from "@polaris/db";
 import { windowDays } from "@/lib/polar/usage-report";
-import type { PolarUsageExtras, PolarUsagePlace, PolarUsageRange } from "@/lib/polar/usage-report-shape";
+import type {
+    PolarUsageExtras,
+    PolarUsagePlace,
+    PolarUsageRange
+} from "@/lib/polar/usage-report-shape";
 
 /** The most projects, and the most repositories, listed. */
 const PLACES = 50;
@@ -59,7 +63,10 @@ export async function polarUsageExtras(
     ]);
     const repoIds = repos.flatMap((row) => (row.repoId ? [row.repoId] : []));
     const found = repoIds.length
-        ? await prisma.agentRepo.findMany({ where: { id: { in: repoIds } }, select: { id: true, repoFullName: true } })
+        ? await prisma.agentRepo.findMany({
+              where: { id: { in: repoIds } },
+              select: { id: true, repoFullName: true }
+          })
         : [];
     const names = new Map(found.map((repo) => [repo.id, repo.repoFullName]));
     const places: PolarUsagePlace[] = [

@@ -16,9 +16,22 @@ import { framePage } from "@/lib/polar/visual-frame";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { cn, CopyIcon, Dialog, DialogContent, DialogTitle, Input, useCopied } from "@polaris/ui";
 import { readTheme, VisualCanvas } from "@/components/polar/visuals/visual-canvas";
-import { MatchCard, PlacesCard, QuoteCard, RecipeCard, TimelineCard } from "@/components/polar/visuals/visual-more";
+import {
+    MatchCard,
+    PlacesCard,
+    QuoteCard,
+    RecipeCard,
+    TimelineCard
+} from "@/components/polar/visuals/visual-more";
 import { VisualChart } from "@/components/polar/visuals/visual-chart";
-import { Check, ChevronDown, ChevronUp, Download, Maximize2, MessageCircleQuestion } from "lucide-react";
+import {
+    Check,
+    ChevronDown,
+    ChevronUp,
+    Download,
+    Maximize2,
+    MessageCircleQuestion
+} from "lucide-react";
 import { VisualDiagram } from "@/components/polar/visuals/visual-diagram";
 import {
     ConversionCard,
@@ -67,7 +80,14 @@ const KIND_KEYS = {
 /** The tallest a drawing of its own is before it folds. */
 const CANVAS_FOLD_PX = 720;
 /** Views worth more room than the message column gives them. */
-const ROOMY: ReadonlySet<Kind> = new Set(["canvas", "table", "comparison", "chart", "diagram", "places"]);
+const ROOMY: ReadonlySet<Kind> = new Set([
+    "canvas",
+    "table",
+    "comparison",
+    "chart",
+    "diagram",
+    "places"
+]);
 
 /** Shown while the model is still writing the view: its shape, not its half. */
 export function VisualDrawing() {
@@ -220,7 +240,9 @@ export function PolarVisualView({
             <Dialog open={full} onOpenChange={setFull}>
                 <DialogContent className="flex max-h-[90dvh] max-w-5xl flex-col">
                     <DialogTitle className="truncate pe-8">{name}</DialogTitle>
-                    <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-3">{full ? drawing : null}</div>
+                    <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-3">
+                        {full ? drawing : null}
+                    </div>
                 </DialogContent>
             </Dialog>
         </figure>

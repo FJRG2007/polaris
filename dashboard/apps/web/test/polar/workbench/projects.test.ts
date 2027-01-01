@@ -9,7 +9,13 @@ import * as tree from "@/lib/polar/workbench/projects";
 import { polarCodeEditSchema } from "@/lib/polar/code-history";
 import { projectRepoSchema, type PolarProjectRow } from "@/lib/polar/shared";
 
-const row = (id: string, repo: string, state: string, at: number, extra: Partial<PolarCodeRow> = {}) =>
+const row = (
+    id: string,
+    repo: string,
+    state: string,
+    at: number,
+    extra: Partial<PolarCodeRow> = {}
+) =>
     ({
         id,
         title: `Task ${id}`,
@@ -29,9 +35,15 @@ const project = (id: string, name: string, repo = "", shared = false): PolarProj
     repo,
     ...(shared ? { shared } : {})
 });
-const view = (extra: Partial<tree.TreeView> = {}): tree.TreeView => ({ ...tree.FIRST_VIEW, ...extra });
+const view = (extra: Partial<tree.TreeView> = {}): tree.TreeView => ({
+    ...tree.FIRST_VIEW,
+    ...extra
+});
 const shape = (groups: tree.TreeGroup[]) =>
-    groups.map((group) => [group.label || group.status || group.kind, group.rows.map((each) => each.id)]);
+    groups.map((group) => [
+        group.label || group.status || group.kind,
+        group.rows.map((each) => each.id)
+    ]);
 
 const ROWS = [
     row("a", "acme/web", "idle", 1),
@@ -43,7 +55,11 @@ const ROWS = [
 
 describe("by project", () => {
     it("lists a project's sessions under it, and folders of chats after", () => {
-        const groups = tree.treeGroups(ROWS, [project("p1", "Marketing"), project("p2", "Shop", "acme/web")], view());
+        const groups = tree.treeGroups(
+            ROWS,
+            [project("p1", "Marketing"), project("p2", "Shop", "acme/web")],
+            view()
+        );
         expect(shape(groups)).toEqual([
             ["api", ["c", "e"]],
             ["Shop", ["b", "a"]],
@@ -56,22 +72,35 @@ describe("by project", () => {
     });
 
     it("lists a project about a repository nobody has worked on yet", () => {
-        expect(shape(tree.treeGroups([], [project("p", "Docs", "acme/docs")], view()))).toEqual([["Docs", []]]);
+        expect(shape(tree.treeGroups([], [project("p", "Docs", "acme/docs")], view()))).toEqual([
+            ["Docs", []]
+        ]);
     });
 
     it("keeps a second project about one repository, and a shared one, by themselves", () => {
         const groups = tree.treeGroups(
             ROWS.slice(0, 1),
-            [project("s", "Theirs", "acme/web", true), project("p", "Mine", "acme/web"), project("q", "Also", "acme/web")],
+            [
+                project("s", "Theirs", "acme/web", true),
+                project("p", "Mine", "acme/web"),
+                project("q", "Also", "acme/web")
+            ],
             view()
         );
-        expect(shape(groups)).toEqual([["Mine", ["a"]], ["Theirs", []], ["Also", []]]);
+        expect(shape(groups)).toEqual([
+            ["Mine", ["a"]],
+            ["Theirs", []],
+            ["Also", []]
+        ]);
         expect(new Set(groups.map((group) => group.key)).size).toBe(3);
     });
 
     it("says whose a repository is when two share its name", () => {
         const rows = [row("a", "acme/web", "idle", 1), row("b", "other/web", "idle", 2)];
-        expect(tree.treeGroups(rows, [], view()).map((group) => group.label)).toEqual(["other/web", "acme/web"]);
+        expect(tree.treeGroups(rows, [], view()).map((group) => group.label)).toEqual([
+            "other/web",
+            "acme/web"
+        ]);
     });
 
     it("leaves pinned sessions to their own section, the newest pin first", () => {
@@ -86,7 +115,16 @@ describe("by project", () => {
 
 describe("the other views", () => {
     it("groups by what each waits for", () => {
-        expect(shape(tree.treeGroups(ROWS, [project("p", "X")], view({ group: "status" }), new Set(["a"])))).toEqual([
+        expect(
+            shape(
+                tree.treeGroups(
+                    ROWS,
+                    [project("p", "X")],
+                    view({ group: "status" }),
+                    new Set(["a"])
+                )
+            )
+        ).toEqual([
             ["needs", ["b"]],
             ["working", ["c"]],
             ["unread", ["a"]],
@@ -97,7 +135,12 @@ describe("the other views", () => {
     });
 
     it("puts what needs a person first in one list", () => {
-        const groups = tree.treeGroups(ROWS, [], view({ group: "none", sort: "attention" }), new Set(["d"]));
+        const groups = tree.treeGroups(
+            ROWS,
+            [],
+            view({ group: "none", sort: "attention" }),
+            new Set(["d"])
+        );
         expect(shape(groups)).toEqual([["all", ["b", "d", "c", "e", "a"]]]);
     });
 
@@ -105,13 +148,28 @@ describe("the other views", () => {
         const rows = [...ROWS, row("f", "acme/api", "failed", 0)];
         const shown = tree.shownRows(rows, view({ hideEnded: true }), new Set(["d"]));
         expect(shown.map((each) => each.id)).toEqual(["a", "b", "c", "d", "f"]);
-        expect(tree.shownRows(rows, view({ agent: "codex" }), new Set()).map((each) => each.id)).toEqual(["e"]);
+        expect(
+            tree.shownRows(rows, view({ agent: "codex" }), new Set()).map((each) => each.id)
+        ).toEqual(["e"]);
     });
 
     it("reads back only a view it knows", () => {
-        const kept = view({ group: "status", sort: "name", hideEnded: true, agent: "codex", hidden: ["acme/web"] });
+        const kept = view({
+            group: "status",
+            sort: "name",
+            hideEnded: true,
+            agent: "codex",
+            hidden: ["acme/web"]
+        });
         expect(tree.readView(JSON.stringify(kept))).toEqual(kept);
-        for (const broken of [null, "", "{", "[]", "null", '{"group":"x","sort":1,"hidden":[1],"agent":{}}'])
+        for (const broken of [
+            null,
+            "",
+            "{",
+            "[]",
+            "null",
+            '{"group":"x","sort":1,"hidden":[1],"agent":{}}'
+        ])
             expect(tree.readView(broken)).toEqual(tree.FIRST_VIEW);
     });
 });
@@ -121,8 +179,12 @@ describe("what the list sends", () => {
     it("takes several sessions at once, up to its limit", () => {
         const ok = (body: unknown) => polarCodeEditSchema.safeParse(body).success;
         expect(ok({ action: "pin", sessionIds: [id] })).toBe(true);
-        expect(ok({ action: "archive", sessionIds: Array.from({ length: 100 }, () => id) })).toBe(true);
-        expect(ok({ action: "archive", sessionIds: Array.from({ length: 101 }, () => id) })).toBe(false);
+        expect(ok({ action: "archive", sessionIds: Array.from({ length: 100 }, () => id) })).toBe(
+            true
+        );
+        expect(ok({ action: "archive", sessionIds: Array.from({ length: 101 }, () => id) })).toBe(
+            false
+        );
         expect(ok({ action: "archive", sessionIds: [] })).toBe(false);
         expect(ok({ action: "delete", sessionIds: [id] })).toBe(false);
     });
@@ -130,7 +192,14 @@ describe("what the list sends", () => {
     it("takes a repository's name and nothing else", () => {
         for (const name of ["", "acme/web", "group/sub/web", "a-b.c/d_e"])
             expect(projectRepoSchema.safeParse(name).success).toBe(true);
-        for (const name of ["web", "/web", "acme/", "acme/we b", "https://example.com/a", "../../x/"])
+        for (const name of [
+            "web",
+            "/web",
+            "acme/",
+            "acme/we b",
+            "https://example.com/a",
+            "../../x/"
+        ])
             expect(projectRepoSchema.safeParse(name).success).toBe(false);
     });
 });

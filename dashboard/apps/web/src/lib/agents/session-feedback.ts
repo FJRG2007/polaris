@@ -110,7 +110,15 @@ export interface FeedbackDetail {
 
 export type FeedbackFacts = Pick<
     PullObservation,
-    "number" | "url" | "state" | "headSha" | "checks" | "checksFailed" | "mergeable" | "review" | "unresolvedComments"
+    | "number"
+    | "url"
+    | "state"
+    | "headSha"
+    | "checks"
+    | "checksFailed"
+    | "mergeable"
+    | "review"
+    | "unresolvedComments"
 >;
 
 /** One condition worth telling the agent about. */
@@ -137,7 +145,10 @@ const conflictKey = (number: number) => `conflict:${number}`;
 
 /** Whether review detail has to be read from GitHub at all. */
 export function needsReviewDetail(facts: FeedbackFacts): boolean {
-    return facts.state === "open" && (facts.unresolvedComments > 0 || facts.review === "changes_requested");
+    return (
+        facts.state === "open" &&
+        (facts.unresolvedComments > 0 || facts.review === "changes_requested")
+    );
 }
 
 function due(state: FeedbackState, nudge: Nudge): boolean {
@@ -171,7 +182,11 @@ export function planFeedback(
     if (facts.state !== "open" || state.rounds >= ROUNDS_PER_HEAD) return plan;
 
     if (facts.checks === "failing") {
-        const nudge = { key: ciKey(facts.number), sig: `${facts.headSha}:${facts.checksFailed}`, maxAttempts: 0 };
+        const nudge = {
+            key: ciKey(facts.number),
+            sig: `${facts.headSha}:${facts.checksFailed}`,
+            maxAttempts: 0
+        };
         if (due(state, nudge)) plan.ci = nudge;
     }
     if (facts.mergeable === "conflicting") {
@@ -182,7 +197,10 @@ export function planFeedback(
         if (thread.comments.length === 0) continue;
         const nudge = {
             key: `thread:${facts.number}:${thread.id}`,
-            sig: thread.comments.map((comment) => comment.id).sort().join(","),
+            sig: thread.comments
+                .map((comment) => comment.id)
+                .sort()
+                .join(","),
             maxAttempts: ATTEMPTS_PER_COMMENT
         };
         if (due(state, nudge)) plan.threads.push({ thread, nudge });
@@ -228,7 +246,11 @@ const finish = (text: string, url: string) =>
     core.sanitizeAgentPrompt(clip(url ? `${text}\n\n${url}` : text, PROMPT_MAX));
 
 /** The failing checks, worded as the manual "send failing checks" words them. */
-export function ciFeedbackPrompt(facts: FeedbackFacts, checks: readonly PullCheck[], t: FeedbackWords): string {
+export function ciFeedbackPrompt(
+    facts: FeedbackFacts,
+    checks: readonly PullCheck[],
+    t: FeedbackWords
+): string {
     const text = loop.failingChecksPrompt(checks, {
         intro: t("session.checks.promptIntro", { number: facts.number }),
         noSummary: t("session.checks.promptNoSummary")
@@ -251,7 +273,13 @@ export function reviewFeedbackPrompt(
             .slice(-QUOTED_COMMENTS)
             .map((comment) => `@${comment.author}: ${clip(comment.body.trim(), BODY_MAX)}`)
             .join("\n");
-        comments.push({ path: thread.path, line: thread.line, side: thread.side, code: thread.code, body });
+        comments.push({
+            path: thread.path,
+            line: thread.line,
+            side: thread.side,
+            code: thread.code,
+            body
+        });
     }
     const parts: string[] = [];
     const quoted = loop.reviewPrompt(comments, {
@@ -262,7 +290,11 @@ export function reviewFeedbackPrompt(
     if (quoted) parts.push(quoted);
     for (const review of reviews.slice(0, REVIEW_LIMIT)) {
         const said = clip(review.body.trim(), BODY_MAX);
-        parts.push([t("session.feedback.changesRequested", { author: review.author }), said].filter(Boolean).join("\n"));
+        parts.push(
+            [t("session.feedback.changesRequested", { author: review.author }), said]
+                .filter(Boolean)
+                .join("\n")
+        );
     }
     return parts.length ? finish(parts.join("\n\n"), facts.url) : "";
 }
@@ -276,14 +308,24 @@ export function conflictFeedbackPrompt(facts: FeedbackFacts, t: FeedbackWords): 
  *  pull request again. The notices dedupe per pull request (per commit for a
  *  failure), so one the webhook already raised is not raised twice. */
 export function pullNoticeKinds(
-    previous: { state: string; draft: boolean; checks: string; headSha: string; fetchedAt: Date } | null,
+    previous: {
+        state: string;
+        draft: boolean;
+        checks: string;
+        headSha: string;
+        fetchedAt: Date;
+    } | null,
     next: Pick<PullObservation, "state" | "draft" | "checks" | "headSha">
 ): PullNoticeKind[] {
     if (!previous) return [];
     const known = previous.fetchedAt.getTime() > 0;
     const kinds: PullNoticeKind[] = [];
     if (next.state === "merged" && !(known && previous.state === "merged")) kinds.push("pr_merged");
-    if (next.state === "open" && !next.draft && !(known && previous.state === "open" && !previous.draft))
+    if (
+        next.state === "open" &&
+        !next.draft &&
+        !(known && previous.state === "open" && !previous.draft)
+    )
         kinds.push("pr_ready");
     if (
         next.state === "open" &&
@@ -337,7 +379,8 @@ const detailAnswer = z.object({
                                                                 .object({
                                                                     id: text(200),
                                                                     body: text(65_536),
-                                                                    diffHunk: text(65_536).nullish(),
+                                                                    diffHunk:
+                                                                        text(65_536).nullish(),
                                                                     author
                                                                 })
                                                                 .nullable()
@@ -351,7 +394,11 @@ const detailAnswer = z.object({
                             }),
                             reviews: z.object({
                                 nodes: z
-                                    .array(z.object({ id: text(200), body: text(65_536), author }).nullable())
+                                    .array(
+                                        z
+                                            .object({ id: text(200), body: text(65_536), author })
+                                            .nullable()
+                                    )
                                     .max(REVIEW_LIMIT)
                             })
                         })
@@ -435,12 +482,28 @@ export interface PreviousFacts {
 }
 
 export interface FeedbackDeps {
-    session(sessionId: string): Promise<{ state: string; autoFeedback: boolean; ownerId: string | null } | null>;
-    notice(sessionId: string, kind: PullNoticeKind, detail: { prNumber: number; headSha: string | null }): Promise<void>;
+    session(
+        sessionId: string
+    ): Promise<{ state: string; autoFeedback: boolean; ownerId: string | null } | null>;
+    notice(
+        sessionId: string,
+        kind: PullNoticeKind,
+        detail: { prNumber: number; headSha: string | null }
+    ): Promise<void>;
     words(ownerId: string): Promise<FeedbackWords>;
     token(owner: string): Promise<string | null>;
-    checks(owner: string, repo: string, number: number, token: string): Promise<readonly PullCheck[] | null>;
-    detail(owner: string, repo: string, number: number, token: string): Promise<FeedbackDetail | null>;
+    checks(
+        owner: string,
+        repo: string,
+        number: number,
+        token: string
+    ): Promise<readonly PullCheck[] | null>;
+    detail(
+        owner: string,
+        repo: string,
+        number: number,
+        token: string
+    ): Promise<FeedbackDetail | null>;
     enqueue(sessionId: string, ownerId: string, key: string, text: string): Promise<boolean>;
     saveState(sessionId: string, number: number, state: FeedbackState): Promise<void>;
     deliver(sessionId: string): Promise<void>;
@@ -456,10 +519,19 @@ const DEFAULT_DEPS: FeedbackDeps = {
     session: async (sessionId) => {
         const row = await prisma.agentSession.findUnique({
             where: { id: sessionId },
-            select: { state: true, autoFeedback: true, startedById: true, repo: { select: { ownerId: true } } }
+            select: {
+                state: true,
+                autoFeedback: true,
+                startedById: true,
+                repo: { select: { ownerId: true } }
+            }
         });
         if (!row) return null;
-        return { state: row.state, autoFeedback: row.autoFeedback, ownerId: row.startedById ?? row.repo?.ownerId ?? null };
+        return {
+            state: row.state,
+            autoFeedback: row.autoFeedback,
+            ownerId: row.startedById ?? row.repo?.ownerId ?? null
+        };
     },
     notice: async (sessionId, kind, detail) => {
         const notices = await import("@/lib/agents/agent-notices");
@@ -497,7 +569,12 @@ const DEFAULT_DEPS: FeedbackDeps = {
     review: (sessionId, number) => {
         void import("@/lib/agents/session-reviewer-service")
             .then((service) => service.requestReview({ sessionId, number, trigger: "auto" }))
-            .catch((error) => console.error(`[agent-session] ${sessionId}: the reviewer could not be asked`, error));
+            .catch((error) =>
+                console.error(
+                    `[agent-session] ${sessionId}: the reviewer could not be asked`,
+                    error
+                )
+            );
     },
     follow: async (sessionId, repoFullName) => {
         const finish = await import("@/lib/agents/session-finish");
@@ -511,23 +588,39 @@ const DEFAULT_DEPS: FeedbackDeps = {
  * were stored and must not fail the poll or the webhook that stored them.
  */
 export async function reactToPullFacts(
-    input: { sessionId: string; repoFullName: string; observation: PullObservation; previous: PreviousFacts | null },
+    input: {
+        sessionId: string;
+        repoFullName: string;
+        observation: PullObservation;
+        previous: PreviousFacts | null;
+    },
     deps: FeedbackDeps = DEFAULT_DEPS
 ): Promise<void> {
     const { sessionId, observation: facts } = input;
     try {
         for (const kind of pullNoticeKinds(input.previous, facts))
-            await deps.notice(sessionId, kind, { prNumber: facts.number, headSha: facts.headSha || null });
+            await deps.notice(sessionId, kind, {
+                prNumber: facts.number,
+                headSha: facts.headSha || null
+            });
         await routeFeedback(input, deps);
         if (facts.state === "open" && facts.headSha) deps.review?.(sessionId, facts.number);
         await deps.follow?.(sessionId, input.repoFullName);
     } catch (error) {
-        console.error(`[agent-session] ${sessionId}: pull request feedback could not be routed`, error);
+        console.error(
+            `[agent-session] ${sessionId}: pull request feedback could not be routed`,
+            error
+        );
     }
 }
 
 async function routeFeedback(
-    input: { sessionId: string; repoFullName: string; observation: PullObservation; previous: PreviousFacts | null },
+    input: {
+        sessionId: string;
+        repoFullName: string;
+        observation: PullObservation;
+        previous: PreviousFacts | null;
+    },
     deps: FeedbackDeps
 ): Promise<void> {
     const { sessionId, observation: facts } = input;
@@ -556,7 +649,8 @@ async function routeFeedback(
     const sent: Nudge[] = [];
     const queue = async (kind: FeedbackKind, body: string, nudges: Nudge[]) => {
         if (!body || nudges.length === 0) return;
-        if (await deps.enqueue(sessionId, session.ownerId!, `${kind}:${facts.number}`, body)) sent.push(...nudges);
+        if (await deps.enqueue(sessionId, session.ownerId!, `${kind}:${facts.number}`, body))
+            sent.push(...nudges);
     };
     if (plan.ci) {
         const checks = await deps.checks(owner, repo, facts.number, token);
@@ -578,6 +672,8 @@ async function routeFeedback(
     if (plan.conflict) await queue("conflict", conflictFeedbackPrompt(facts, t), [plan.conflict]);
 
     const next = recordSent(plan.state, sent);
-    if (JSON.stringify(next) !== JSON.stringify(previous)) await deps.saveState(sessionId, facts.number, next);
-    if (sent.length && core.isSessionListening(session.state as core.AgentSessionState)) await deps.deliver(sessionId);
+    if (JSON.stringify(next) !== JSON.stringify(previous))
+        await deps.saveState(sessionId, facts.number, next);
+    if (sent.length && core.isSessionListening(session.state as core.AgentSessionState))
+        await deps.deliver(sessionId);
 }

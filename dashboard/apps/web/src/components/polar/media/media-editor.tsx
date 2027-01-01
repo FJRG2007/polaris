@@ -93,7 +93,8 @@ export function MediaEditor({ mediaId, onClose }: { mediaId: string; onClose: ()
     );
     const videos = held.filter((entry) => entry.kind === "video");
     const marked = strokes.length > 0 || pins.length > 0;
-    const ready = (prompt.trim() !== "" || pins.some((pin) => pin.text.trim())) && !busy && !comparing;
+    const ready =
+        (prompt.trim() !== "" || pins.some((pin) => pin.text.trim())) && !busy && !comparing;
 
     const repaint = (list: readonly marks.Stroke[]) => {
         const surface = canvas.current;
@@ -252,7 +253,9 @@ export function MediaEditor({ mediaId, onClose }: { mediaId: string; onClose: ()
                                 }}
                             >
                                 <Columns2 />
-                                <span className="sr-only sm:not-sr-only">{t("media.original")}</span>
+                                <span className="sr-only sm:not-sr-only">
+                                    {t("media.original")}
+                                </span>
                             </Button>
                         </div>
                     ) : null}
@@ -356,7 +359,9 @@ export function MediaEditor({ mediaId, onClose }: { mediaId: string; onClose: ()
                                 onClick={() => setTool(id)}
                             >
                                 <Icon />
-                                <span className="sr-only sm:not-sr-only">{t(`media.tools.${id}`)}</span>
+                                <span className="sr-only sm:not-sr-only">
+                                    {t(`media.tools.${id}`)}
+                                </span>
                             </Button>
                         ))}
                         {tool === "brush" || tool === "erase" ? (

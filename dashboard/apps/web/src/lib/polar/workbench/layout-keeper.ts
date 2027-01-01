@@ -9,7 +9,12 @@
  * changes. Looking at somebody else's account keeps and stores nothing.
  */
 
-import { emptyLayout, parseLayout, sameIds, type WorkbenchLayout } from "@/lib/polar/workbench/layout";
+import {
+    emptyLayout,
+    parseLayout,
+    sameIds,
+    type WorkbenchLayout
+} from "@/lib/polar/workbench/layout";
 
 /** How long after the last change the layout is stored: a drag is one write. */
 const SAVE_MS = 800;

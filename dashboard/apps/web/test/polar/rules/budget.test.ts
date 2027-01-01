@@ -11,7 +11,10 @@ import type { Definition } from "@/lib/polar/rules/schema";
 import { decide, Redactor, type Facts } from "@/lib/polar/rules/engine";
 import { PatternBudgetError, SafeRegex, StepBudget } from "@/lib/polar/rules/regex";
 
-const regex = (pattern: string, match: Definition["when"]["match"] = "any"): Definition["when"] => ({
+const regex = (
+    pattern: string,
+    match: Definition["when"]["match"] = "any"
+): Definition["when"] => ({
     match,
     conditions: [{ type: "regex", pattern }]
 });
@@ -42,7 +45,9 @@ describe("the budget of a request", () => {
             const block = rule({ action: "block", when: regex("fal+con", match) });
             expect(decide([block], facts(TEXT, new StepBudget(5))).block, match).toBe(block);
         }
-        expect(() => new SafeRegex("fal+con").matches(TEXT, new StepBudget(5))).toThrow(PatternBudgetError);
+        expect(() => new SafeRegex("fal+con").matches(TEXT, new StepBudget(5))).toThrow(
+            PatternBudgetError
+        );
     });
 
     it("running out in an allow lets nothing past the rules after it", () => {
@@ -79,7 +84,13 @@ describe("the budget of a request", () => {
     it("lasts a long answer read piece by piece", () => {
         const guard = new StreamGuard(
             [rule({ action: "block", when: regex("fal+con") })],
-            { phase: "answer", provider: "p", model: "m", now: new Date(0), budget: new StepBudget() },
+            {
+                phase: "answer",
+                provider: "p",
+                model: "m",
+                now: new Date(0),
+                budget: new StepBudget()
+            },
             new Redactor()
         );
         let out = "";

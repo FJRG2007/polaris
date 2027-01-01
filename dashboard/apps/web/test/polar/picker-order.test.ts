@@ -30,9 +30,15 @@ describe("the stored order", () => {
     });
 
     it("validates what is stored", () => {
-        expect(pickerOrderBodySchema.parse({ order: ["a", "a", " b "] })).toEqual({ order: ["a", "b"] });
+        expect(pickerOrderBodySchema.parse({ order: ["a", "a", " b "] })).toEqual({
+            order: ["a", "b"]
+        });
         expect(pickerOrderBodySchema.safeParse({ order: [""] }).success).toBe(false);
-        expect(pickerOrderBodySchema.safeParse({ order: Array.from({ length: 201 }, (_, i) => `k${i}`) }).success).toBe(false);
+        expect(
+            pickerOrderBodySchema.safeParse({
+                order: Array.from({ length: 201 }, (_, i) => `k${i}`)
+            }).success
+        ).toBe(false);
         expect(pickerOrderBodySchema.safeParse({ order: "a" }).success).toBe(false);
         expect(pickerOrderBodySchema.safeParse({}).success).toBe(false);
         expect(pickerOrderBodySchema.parse({ favorites: ["polar:openai|gpt-5"] })).toEqual({
@@ -60,16 +66,35 @@ describe("Recent", () => {
 
     it("ranks by use, weighted to the recent, one entry per source and model, at most five", () => {
         const uses = [
-            ...Array.from({ length: 6 }, () => ({ source: "polar:openrouter", provider: "openrouter", model: "a", at: at(1) })),
+            ...Array.from({ length: 6 }, () => ({
+                source: "polar:openrouter",
+                provider: "openrouter",
+                model: "a",
+                at: at(1)
+            })),
             { source: "account:p", provider: "anthropic", model: "opus", at: at(0) },
             { source: "account:p", provider: "anthropic", model: "opus", at: at(0) },
             // Many uses, but long ago.
-            ...Array.from({ length: 6 }, () => ({ source: "polar:groq", provider: "groq", model: "old", at: at(120) })),
-            ...["b", "c", "d", "e"].map((model) => ({ source: "polar:openrouter", provider: "openrouter", model, at: at(2) }))
+            ...Array.from({ length: 6 }, () => ({
+                source: "polar:groq",
+                provider: "groq",
+                model: "old",
+                at: at(120)
+            })),
+            ...["b", "c", "d", "e"].map((model) => ({
+                source: "polar:openrouter",
+                provider: "openrouter",
+                model,
+                at: at(2)
+            }))
         ];
         const ranked = rankRecent(uses, now);
         expect(ranked).toHaveLength(5);
-        expect(ranked[0]).toEqual({ source: "polar:openrouter", provider: "openrouter", model: "a" });
+        expect(ranked[0]).toEqual({
+            source: "polar:openrouter",
+            provider: "openrouter",
+            model: "a"
+        });
         expect(ranked[1]).toEqual({ source: "account:p", provider: "anthropic", model: "opus" });
         expect(ranked.some((pick) => pick.model === "old")).toBe(false);
         // The same model from two sources is two entries.

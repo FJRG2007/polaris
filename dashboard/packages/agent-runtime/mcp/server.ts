@@ -14,23 +14,23 @@ import type { RunContextData } from "../utils/runContextData.ts";
 import { CheckoutPrTool } from "./checkout.ts";
 import { GetCheckSuiteLogsTool } from "./checkSuite.ts";
 import {
-  CreateCommentTool,
-  EditCommentTool,
-  ReplyToReviewCommentTool,
-  ReportProgressTool,
+    CreateCommentTool,
+    EditCommentTool,
+    ReplyToReviewCommentTool,
+    ReportProgressTool
 } from "./comment.ts";
 import { CommitInfoTool } from "./commitInfo.ts";
 import {
-  AwaitDependencyInstallationTool,
-  StartDependencyInstallationTool,
+    AwaitDependencyInstallationTool,
+    StartDependencyInstallationTool
 } from "./dependencies.ts";
 import {
-  CommitChangesTool,
-  DeleteBranchTool,
-  GitFetchTool,
-  GitTool,
-  PushBranchTool,
-  PushTagsTool,
+    CommitChangesTool,
+    DeleteBranchTool,
+    GitFetchTool,
+    GitTool,
+    PushBranchTool,
+    PushTagsTool
 } from "./git.ts";
 import { CloseIssueTool, IssueTool, ReopenIssueTool } from "./issue.ts";
 import { GetIssueCommentsTool } from "./issueComments.ts";
@@ -42,9 +42,9 @@ import { ClosePullRequestTool, CreatePullRequestTool, UpdatePullRequestBodyTool 
 import { PullRequestInfoTool } from "./prInfo.ts";
 import { CreatePullRequestReviewTool } from "./review.ts";
 import {
-  GetReviewCommentsTool,
-  ListPullRequestReviewsTool,
-  ResolveReviewThreadTool,
+    GetReviewCommentsTool,
+    ListPullRequestReviewsTool,
+    ResolveReviewThreadTool
 } from "./reviewComments.ts";
 import { ReportSecurityFindingsTool } from "./securityFindings.ts";
 import { RunScannersTool } from "./scan.ts";
@@ -56,55 +56,55 @@ import { UploadFileTool } from "./upload.ts";
 import { CheckoutRepoTool, ListReposTool } from "./xrepo.ts";
 
 export interface ToolContext {
-  agentId: AgentId;
-  repo: RunContextData["repo"];
-  payload: ResolvedPayload;
-  octokit: OctokitWithPlugins;
-  githubInstallationToken: string;
-  gitToken: string;
-  // re-mint the git-scoped token matching the passed value, for push retries
-  // when GitHub hands out a git token its push edge never accepts. undefined on
-  // the external-GH_TOKEN path. see pushWithRetry + resolveTokens.
-  refreshGitToken: ((stale: string) => Promise<string>) | undefined;
-  // contents:read token over the cross-repo READ set (read-tier secondary
-  // clones). undefined on single-repo runs. see resolveRepoCtx.
-  readToken: string | undefined;
-  // cross-repo access sets, resolved server-side. undefined ⇒ single-repo run.
-  // checkout_repo / list_repos gate on this; resolveRepoCtx routes by tier.
-  xrepo: XrepoConfig | undefined;
-  apiToken: string;
-  modes: Mode[];
-  postCheckoutScript: string | null;
-  prepushScript: string | null;
-  prApproveEnabled: boolean;
-  /** Findings are proven against the code before they are posted. */
-  verifyFindings?: boolean | undefined;
-  /** Findings (`path` and mark) not to raise again, and the ones allowed again. */
-  dismissedFindings?: readonly string[] | undefined;
-  allowedFindings?: readonly string[] | undefined;
-  // globally-gated server-side (run-context ANDs the per-repo toggle with the
-  // `isAutonomousMaintenanceEnabled()` kill switch). gates the run-end
-  // autoMergeAfterApprove lifecycle action - there is deliberately NO
-  // agent-callable merge tool.
-  autoMergeEnabled: boolean;
-  // commits are created via the GitHub API (server-side signed, Verified)
-  // instead of local git commit + push_branch. see CommitChangesTool.
-  signedCommits: boolean;
-  repoIntelligence: boolean;
-  modeInstructions: Record<string, string>;
-  toolState: ToolState;
-  runId: number | undefined;
-  jobId: string | undefined;
-  mcpServerUrl: string;
-  tmpdir: string;
-  // repo-level OSS flag + legacy-named account card signal. retained in the
-  // runtime context for existing consumers and observability.
-  oss: boolean;
-  plan: AccountPlan;
-  // resolved upstream model specifier (e.g. "google/gemini-3.1-pro-preview").
-  // undefined when payload.proxyModel is set or when the alias is unresolvable.
-  // used by the schema sanitizer to detect Gemini-routed traffic.
-  resolvedModel: string | undefined;
+    agentId: AgentId;
+    repo: RunContextData["repo"];
+    payload: ResolvedPayload;
+    octokit: OctokitWithPlugins;
+    githubInstallationToken: string;
+    gitToken: string;
+    // re-mint the git-scoped token matching the passed value, for push retries
+    // when GitHub hands out a git token its push edge never accepts. undefined on
+    // the external-GH_TOKEN path. see pushWithRetry + resolveTokens.
+    refreshGitToken: ((stale: string) => Promise<string>) | undefined;
+    // contents:read token over the cross-repo READ set (read-tier secondary
+    // clones). undefined on single-repo runs. see resolveRepoCtx.
+    readToken: string | undefined;
+    // cross-repo access sets, resolved server-side. undefined ⇒ single-repo run.
+    // checkout_repo / list_repos gate on this; resolveRepoCtx routes by tier.
+    xrepo: XrepoConfig | undefined;
+    apiToken: string;
+    modes: Mode[];
+    postCheckoutScript: string | null;
+    prepushScript: string | null;
+    prApproveEnabled: boolean;
+    /** Findings are proven against the code before they are posted. */
+    verifyFindings?: boolean | undefined;
+    /** Findings (`path` and mark) not to raise again, and the ones allowed again. */
+    dismissedFindings?: readonly string[] | undefined;
+    allowedFindings?: readonly string[] | undefined;
+    // globally-gated server-side (run-context ANDs the per-repo toggle with the
+    // `isAutonomousMaintenanceEnabled()` kill switch). gates the run-end
+    // autoMergeAfterApprove lifecycle action - there is deliberately NO
+    // agent-callable merge tool.
+    autoMergeEnabled: boolean;
+    // commits are created via the GitHub API (server-side signed, Verified)
+    // instead of local git commit + push_branch. see CommitChangesTool.
+    signedCommits: boolean;
+    repoIntelligence: boolean;
+    modeInstructions: Record<string, string>;
+    toolState: ToolState;
+    runId: number | undefined;
+    jobId: string | undefined;
+    mcpServerUrl: string;
+    tmpdir: string;
+    // repo-level OSS flag + legacy-named account card signal. retained in the
+    // runtime context for existing consumers and observability.
+    oss: boolean;
+    plan: AccountPlan;
+    // resolved upstream model specifier (e.g. "google/gemini-3.1-pro-preview").
+    // undefined when payload.proxyModel is set or when the alias is unresolvable.
+    // used by the schema sanitizer to detect Gemini-routed traffic.
+    resolvedModel: string | undefined;
 }
 
 const mcpPortStart = 3764;
@@ -113,218 +113,215 @@ const mcpHost = "127.0.0.1";
 const mcpEndpoint = "/mcp";
 
 function readEnvPort(): number | null {
-  const rawPort = process.env.POLARIS_MCP_PORT;
-  if (!rawPort) return null;
-  const parsed = Number.parseInt(rawPort, 10);
-  if (!Number.isInteger(parsed) || parsed <= 0 || parsed > 65535) {
-    throw new Error(`invalid POLARIS_MCP_PORT: ${rawPort}`);
-  }
-  return parsed;
+    const rawPort = process.env.POLARIS_MCP_PORT;
+    if (!rawPort) return null;
+    const parsed = Number.parseInt(rawPort, 10);
+    if (!Number.isInteger(parsed) || parsed <= 0 || parsed > 65535) {
+        throw new Error(`invalid POLARIS_MCP_PORT: ${rawPort}`);
+    }
+    return parsed;
 }
 
 function isPortAvailable(port: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    const server = createServer();
-    server.unref();
-    server.once("error", () => resolve(false));
-    server.once("listening", () => {
-      server.close(() => resolve(true));
+    return new Promise((resolve) => {
+        const server = createServer();
+        server.unref();
+        server.once("error", () => resolve(false));
+        server.once("listening", () => {
+            server.close(() => resolve(true));
+        });
+        server.listen(port, mcpHost);
     });
-    server.listen(port, mcpHost);
-  });
 }
 
 function getErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return String(error);
+    if (error instanceof Error) return error.message;
+    return String(error);
 }
 
 function isAddressInUse(error: unknown): boolean {
-  const message = getErrorMessage(error).toLowerCase();
-  return message.includes("eaddrinuse") || message.includes("address already in use");
+    const message = getErrorMessage(error).toLowerCase();
+    return message.includes("eaddrinuse") || message.includes("address already in use");
 }
 
 type JsonSchema = Record<string, unknown>;
 
 function buildCommonTools(ctx: ToolContext, outputSchema?: JsonSchema): PolarisTool[] {
-  const tools: PolarisTool[] = [
-    StartDependencyInstallationTool(ctx),
-    AwaitDependencyInstallationTool(ctx),
-    CreateCommentTool(ctx),
-    EditCommentTool(ctx),
-    ReplyToReviewCommentTool(ctx),
-    IssueTool(ctx),
-    CloseIssueTool(ctx),
-    ReopenIssueTool(ctx),
-    IssueInfoTool(ctx),
-    GetIssueCommentsTool(ctx),
-    GetIssueEventsTool(ctx),
-    CreatePullRequestReviewTool(ctx),
-    PullRequestInfoTool(ctx),
-    CommitInfoTool(ctx),
-    CheckoutPrTool(ctx),
-    GetReviewCommentsTool(ctx),
-    ListPullRequestReviewsTool(ctx),
-    ResolveReviewThreadTool(ctx),
-    GetCheckSuiteLogsTool(ctx),
-    AddLabelsTool(ctx),
-    RemoveLabelsTool(ctx),
-    GitTool(ctx),
-    GitFetchTool(ctx),
-    UploadFileTool(ctx),
-    // read-only and shell-free, so offered whatever the shell permission is
-    RunScannersTool(ctx),
-    ReportSecurityFindingsTool(ctx),
-  ];
+    const tools: PolarisTool[] = [
+        StartDependencyInstallationTool(ctx),
+        AwaitDependencyInstallationTool(ctx),
+        CreateCommentTool(ctx),
+        EditCommentTool(ctx),
+        ReplyToReviewCommentTool(ctx),
+        IssueTool(ctx),
+        CloseIssueTool(ctx),
+        ReopenIssueTool(ctx),
+        IssueInfoTool(ctx),
+        GetIssueCommentsTool(ctx),
+        GetIssueEventsTool(ctx),
+        CreatePullRequestReviewTool(ctx),
+        PullRequestInfoTool(ctx),
+        CommitInfoTool(ctx),
+        CheckoutPrTool(ctx),
+        GetReviewCommentsTool(ctx),
+        ListPullRequestReviewsTool(ctx),
+        ResolveReviewThreadTool(ctx),
+        GetCheckSuiteLogsTool(ctx),
+        AddLabelsTool(ctx),
+        RemoveLabelsTool(ctx),
+        GitTool(ctx),
+        GitFetchTool(ctx),
+        UploadFileTool(ctx),
+        // read-only and shell-free, so offered whatever the shell permission is
+        RunScannersTool(ctx),
+        ReportSecurityFindingsTool(ctx)
+    ];
 
-  // cross-repo tools only surface on --xrepo runs (keeps the single-repo tool
-  // list unchanged). list_repos + checkout_repo gate further on ctx.xrepo.
-  if (ctx.xrepo) {
-    tools.push(ListReposTool(ctx), CheckoutRepoTool(ctx));
-  }
+    // cross-repo tools only surface on --xrepo runs (keeps the single-repo tool
+    // list unchanged). list_repos + checkout_repo gate further on ctx.xrepo.
+    if (ctx.xrepo) {
+        tools.push(ListReposTool(ctx), CheckoutRepoTool(ctx));
+    }
 
-  if (hasSimilarIssues({ repoIntelligence: ctx.repoIntelligence, event: ctx.payload.event })) {
-    tools.push(SimilarIssuesTool(ctx));
-  }
+    if (hasSimilarIssues({ repoIntelligence: ctx.repoIntelligence, event: ctx.payload.event })) {
+        tools.push(SimilarIssuesTool(ctx));
+    }
 
-  const isStandalone = ctx.payload.event.trigger === "unknown";
-  if (isStandalone || outputSchema) {
-    tools.push(SetOutputTool(ctx, outputSchema));
-  }
+    const isStandalone = ctx.payload.event.trigger === "unknown";
+    if (isStandalone || outputSchema) {
+        tools.push(SetOutputTool(ctx, outputSchema));
+    }
 
-  // MCP shell with filtered env (no secrets leaked to child processes)
-  if (ctx.payload.shell === "restricted") {
-    tools.push(ShellTool(ctx));
-    tools.push(KillBackgroundTool(ctx));
-  }
+    // MCP shell with filtered env (no secrets leaked to child processes)
+    if (ctx.payload.shell === "restricted") {
+        tools.push(ShellTool(ctx));
+        tools.push(KillBackgroundTool(ctx));
+    }
 
-  return tools;
+    return tools;
 }
 
-export function buildOrchestratorTools(
-  ctx: ToolContext,
-  outputSchema?: JsonSchema
-): PolarisTool[] {
-  const tools = [
-    ...buildCommonTools(ctx, outputSchema),
-    ReportProgressTool(ctx),
-    SelectModeTool(ctx),
-    PushBranchTool(ctx),
-    PushTagsTool(ctx),
-    DeleteBranchTool(ctx),
-    CreatePullRequestTool(ctx),
-    UpdatePullRequestBodyTool(ctx),
-    ClosePullRequestTool(ctx),
-  ];
-  // only registered in signed-commits mode so the tool never tempts agents
-  // on repos where plain git commit + push_branch is the canonical flow
-  if (ctx.signedCommits) {
-    tools.push(CommitChangesTool(ctx));
-  }
-  return tools;
+export function buildOrchestratorTools(ctx: ToolContext, outputSchema?: JsonSchema): PolarisTool[] {
+    const tools = [
+        ...buildCommonTools(ctx, outputSchema),
+        ReportProgressTool(ctx),
+        SelectModeTool(ctx),
+        PushBranchTool(ctx),
+        PushTagsTool(ctx),
+        DeleteBranchTool(ctx),
+        CreatePullRequestTool(ctx),
+        UpdatePullRequestBodyTool(ctx),
+        ClosePullRequestTool(ctx)
+    ];
+    // only registered in signed-commits mode so the tool never tempts agents
+    // on repos where plain git commit + push_branch is the canonical flow
+    if (ctx.signedCommits) {
+        tools.push(CommitChangesTool(ctx));
+    }
+    return tools;
 }
 
 type McpStartResult = {
-  server: FastMCP;
-  url: string;
-  port: number;
+    server: FastMCP;
+    url: string;
+    port: number;
 };
 
 async function tryStartMcpServer(
-  ctx: ToolContext,
-  tools: Tool<any, any>[],
-  port: number
+    ctx: ToolContext,
+    tools: Tool<any, any>[],
+    port: number
 ): Promise<McpStartResult | null> {
-  const server = new FastMCP({ name: polarisMcpName, version: "0.0.1" });
-  addTools(ctx, server, tools);
+    const server = new FastMCP({ name: polarisMcpName, version: "0.0.1" });
+    addTools(ctx, server, tools);
 
-  try {
-    await server.start({
-      transportType: "httpStream",
-      httpStream: {
-        port,
-        host: mcpHost,
-        endpoint: mcpEndpoint,
-      },
-    });
-    const url = `http://${mcpHost}:${port}${mcpEndpoint}`;
-    return { server, url, port };
-  } catch (error) {
-    if (!isAddressInUse(error)) {
-      throw error;
-    }
     try {
-      await server.stop();
-    } catch {
-      // ignore cleanup errors on failed start
+        await server.start({
+            transportType: "httpStream",
+            httpStream: {
+                port,
+                host: mcpHost,
+                endpoint: mcpEndpoint
+            }
+        });
+        const url = `http://${mcpHost}:${port}${mcpEndpoint}`;
+        return { server, url, port };
+    } catch (error) {
+        if (!isAddressInUse(error)) {
+            throw error;
+        }
+        try {
+            await server.stop();
+        } catch {
+            // ignore cleanup errors on failed start
+        }
+        return null;
     }
-    return null;
-  }
 }
 
 async function selectMcpPort(ctx: ToolContext, tools: Tool<any, any>[]): Promise<McpStartResult> {
-  let lastError: unknown = null;
+    let lastError: unknown = null;
 
-  const requestedPort = readEnvPort();
-  if (requestedPort !== null) {
-    if (await isPortAvailable(requestedPort)) {
-      const requestedResult = await tryStartMcpServer(ctx, tools, requestedPort);
-      if (requestedResult) {
-        return requestedResult;
-      }
+    const requestedPort = readEnvPort();
+    if (requestedPort !== null) {
+        if (await isPortAvailable(requestedPort)) {
+            const requestedResult = await tryStartMcpServer(ctx, tools, requestedPort);
+            if (requestedResult) {
+                return requestedResult;
+            }
+        }
     }
-  }
 
-  // randomize start offset to reduce collision chance in parallel runs
-  const randomOffset = Math.floor(Math.random() * 50);
+    // randomize start offset to reduce collision chance in parallel runs
+    const randomOffset = Math.floor(Math.random() * 50);
 
-  for (let offset = 0; offset < mcpPortAttempts; offset++) {
-    const port = mcpPortStart + randomOffset + offset;
-    try {
-      if (!(await isPortAvailable(port))) {
-        continue;
-      }
-      const result = await tryStartMcpServer(ctx, tools, port);
-      if (result) {
-        return result;
-      }
-    } catch (error) {
-      lastError = error;
-      if (!isAddressInUse(error)) {
-        throw error;
-      }
+    for (let offset = 0; offset < mcpPortAttempts; offset++) {
+        const port = mcpPortStart + randomOffset + offset;
+        try {
+            if (!(await isPortAvailable(port))) {
+                continue;
+            }
+            const result = await tryStartMcpServer(ctx, tools, port);
+            if (result) {
+                return result;
+            }
+        } catch (error) {
+            lastError = error;
+            if (!isAddressInUse(error)) {
+                throw error;
+            }
+        }
     }
-  }
 
-  const message = getErrorMessage(lastError);
-  throw new Error(
-    `could not find available mcp port starting at ${mcpPortStart} (last error: ${message})`
-  );
+    const message = getErrorMessage(lastError);
+    throw new Error(
+        `could not find available mcp port starting at ${mcpPortStart} (last error: ${message})`
+    );
 }
 
 async function killBackgroundProcesses(toolState: ToolState): Promise<void> {
-  const backgroundProcesses = toolState.backgroundProcesses;
-  if (backgroundProcesses.size === 0) return;
-  for (const proc of backgroundProcesses.values()) {
-    try {
-      process.kill(-proc.pid, "SIGTERM");
-    } catch {
-      // already dead
+    const backgroundProcesses = toolState.backgroundProcesses;
+    if (backgroundProcesses.size === 0) return;
+    for (const proc of backgroundProcesses.values()) {
+        try {
+            process.kill(-proc.pid, "SIGTERM");
+        } catch {
+            // already dead
+        }
     }
-  }
-  await sleep(200);
-  for (const proc of backgroundProcesses.values()) {
-    try {
-      process.kill(-proc.pid, "SIGKILL");
-    } catch {
-      // already dead
+    await sleep(200);
+    for (const proc of backgroundProcesses.values()) {
+        try {
+            process.kill(-proc.pid, "SIGKILL");
+        } catch {
+            // already dead
+        }
     }
-  }
-  backgroundProcesses.clear();
+    backgroundProcesses.clear();
 }
 
 type McpHttpServerOptions = {
-  outputSchema?: JsonSchema | undefined;
+    outputSchema?: JsonSchema | undefined;
 };
 
 /**
@@ -336,21 +333,21 @@ type McpHttpServerOptions = {
  * automatic dispose is then a no-op.
  */
 export async function startMcpHttpServer(
-  ctx: ToolContext,
-  options?: McpHttpServerOptions
+    ctx: ToolContext,
+    options?: McpHttpServerOptions
 ): Promise<{ url: string; [Symbol.asyncDispose]: () => Promise<void> }> {
-  const tools = buildOrchestratorTools(ctx, options?.outputSchema);
-  const startResult = await selectMcpPort(ctx, tools);
+    const tools = buildOrchestratorTools(ctx, options?.outputSchema);
+    const startResult = await selectMcpPort(ctx, tools);
 
-  let disposed = false;
-  return {
-    url: startResult.url,
-    [Symbol.asyncDispose]: async () => {
-      if (disposed) return;
-      disposed = true;
-      closeBrowserDaemon(ctx.toolState);
-      await killBackgroundProcesses(ctx.toolState);
-      await startResult.server.stop();
-    },
-  };
+    let disposed = false;
+    return {
+        url: startResult.url,
+        [Symbol.asyncDispose]: async () => {
+            if (disposed) return;
+            disposed = true;
+            closeBrowserDaemon(ctx.toolState);
+            await killBackgroundProcesses(ctx.toolState);
+            await startResult.server.stop();
+        }
+    };
 }

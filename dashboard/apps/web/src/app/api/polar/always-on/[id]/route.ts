@@ -13,7 +13,17 @@ export const dynamic = "force-dynamic";
 type Segment = { params: Promise<{ id: string }> };
 
 const refused = (error: string) =>
-    NextResponse.json({ error }, { status: error === "not_found" ? 404 : error === "forbidden" || error === "view_as" ? 403 : 400 });
+    NextResponse.json(
+        { error },
+        {
+            status:
+                error === "not_found"
+                    ? 404
+                    : error === "forbidden" || error === "view_as"
+                      ? 403
+                      : 400
+        }
+    );
 
 export async function GET(_request: Request, segment: Segment): Promise<Response> {
     const user = await polarCaller();
@@ -25,7 +35,11 @@ export async function GET(_request: Request, segment: Segment): Promise<Response
 export async function PATCH(request: Request, segment: Segment): Promise<Response> {
     const user = await polarWriter();
     if (user instanceof NextResponse) return user;
-    const error = await updateAlwaysOn(user.id, (await segment.params).id, await request.json().catch(() => null));
+    const error = await updateAlwaysOn(
+        user.id,
+        (await segment.params).id,
+        await request.json().catch(() => null)
+    );
     return error ? refused(error) : NextResponse.json({ ok: true });
 }
 

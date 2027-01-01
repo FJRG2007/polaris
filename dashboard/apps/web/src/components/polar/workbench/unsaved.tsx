@@ -24,7 +24,8 @@ function filesOf(layout: bench.WorkbenchLayout): Map<string, FileTarget> {
     const files = new Map<string, FileTarget>();
     for (const group of layout.groups)
         for (const { target } of group.tabs)
-            if (target.kind === "file") files.set(drafts.fileKey(target.sessionId, target.path), target);
+            if (target.kind === "file")
+                files.set(drafts.fileKey(target.sessionId, target.path), target);
     return files;
 }
 
@@ -57,7 +58,9 @@ export function useUnsavedGuard(layout: bench.WorkbenchLayout, setLayout: Change
                     unsaved.has(drafts.fileKey(target.sessionId, target.path))
             );
         if (typed.length > 0)
-            setLayout((now) => typed.reduce((all, tab) => bench.editTab(all, tab.id, { preview: false }), now));
+            setLayout((now) =>
+                typed.reduce((all, tab) => bench.editTab(all, tab.id, { preview: false }), now)
+            );
     }, [layout, unsaved, setLayout]);
     /** With nothing unsaved left, what was asked for is done. */
     const settle = useCallback(
@@ -106,12 +109,18 @@ export function UnsavedDialog({
         <ui.Dialog open={leaving !== null} onOpenChange={(open) => !open && !saving && done(false)}>
             <ui.DialogContent className="max-w-md">
                 <ui.DialogHeader>
-                    <ui.DialogTitle>{t("bench.unsaved.title", { count: files.length })}</ui.DialogTitle>
+                    <ui.DialogTitle>
+                        {t("bench.unsaved.title", { count: files.length })}
+                    </ui.DialogTitle>
                     <ui.DialogDescription>{t("bench.unsaved.body")}</ui.DialogDescription>
                 </ui.DialogHeader>
                 <ul className="max-h-48 space-y-1 overflow-y-auto overscroll-contain font-mono text-xs">
                     {files.map((file) => (
-                        <li key={`${file.sessionId}:${file.path}`} className="truncate" title={file.path}>
+                        <li
+                            key={`${file.sessionId}:${file.path}`}
+                            className="truncate"
+                            title={file.path}
+                        >
                             {file.path}
                         </li>
                     ))}
