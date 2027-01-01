@@ -447,3 +447,41 @@ describe("a merge left halfway", () => {
         SLOW
     );
 });
+
+describe("the base branch moving on", () => {
+    it(
+        "is counted, brought in, and taken out again while nothing followed it",
+        async () => {
+            git("add", "-A");
+            git("commit", "-qm", "as it is", "--allow-empty");
+            git("checkout", "-qB", "main");
+            git("push", "-qf", "origin", "main");
+            git("checkout", "-qb", "work");
+            const other = path.join(root, "other").replaceAll("\\", "/");
+            execFileSync("git", ["clone", "-q", path.join(root, "far"), other]);
+            const run = (...args: string[]) =>
+                execFileSync("git", ["-C", other, ...args], { encoding: "utf8" });
+            fs.writeFileSync(path.join(other, "c.ts"), "three\n");
+            run("add", "-A");
+            run("-c", "user.name=Other", "-c", "user.email=o@example.com", "commit", "-qm", "more");
+            run("push", "-q", "origin", "main");
+            git("fetch", "-q", "origin");
+            const on = { ...(session as object), baseRef: "main" } as never;
+            const read = await checkout.sessionGitStatus(on);
+            expect(read).toMatchObject({ status: { base: { name: "main", behind: 1 } } });
+
+            const brought = await checkout.bringSession(on, "update");
+            expect(brought).toMatchObject({ ok: true });
+            if (!brought.ok || !brought.merged) throw new Error("nothing was merged");
+            expect(fs.existsSync(at("c.ts"))).toBe(true);
+            const { from, to } = brought.merged;
+            expect(await checkout.unbringSession(on, from, to)).toMatchObject({ ok: true });
+            expect(fs.existsSync(at("c.ts"))).toBe(false);
+            expect(await checkout.unbringSession(on, from, to)).toMatchObject({
+                ok: false,
+                problem: "behind"
+            });
+        },
+        SLOW
+    );
+});

@@ -6,7 +6,8 @@
 import Link from "next/link";
 import * as ui from "@polaris/ui";
 import { StatusPorts } from "./status-ports";
-import { StatusResources } from "./status-resources";
+import { StatusResources, type LiveTask } from "./status-resources";
+import { StatusConnections } from "./status-connections";
 import { StatusCommands } from "./status-commands";
 import { usePeek } from "@/lib/polar/workbench/ui-requests";
 import { SIDE_ACTION } from "./side";
@@ -20,6 +21,7 @@ import {
     ArrowLeft,
     ArrowRight,
     CalendarClock,
+    CircleDot,
     Check,
     FileBox,
     GitPullRequest,
@@ -37,11 +39,13 @@ const LINKS = [
     { href: "/polar/board", icon: KanbanSquare, label: "board", code: true },
     { href: "/polar/scheduled", icon: CalendarClock, label: "scheduled", code: false },
     { href: "/polar/code-review", icon: GitPullRequest, label: "review", code: true },
+    { href: "/polar/issues", icon: CircleDot, label: "issues", code: true },
     { href: "/polar/reviews", icon: ListChecks, label: "reviews", code: false },
     { href: "/polar/artifacts", icon: FileBox, label: "artifacts", code: false }
 ] as const;
 
 const RAIL_HIDDEN_KEY = "polar-rail-hidden";
+const RAIL_AWAY_KEY = "polar-rail-autohide";
 
 const RAIL =
     "flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring aria-[current=page]:bg-foreground/10 aria-[current=page]:text-foreground [@media(pointer:coarse)]:size-11 [&_svg]:size-4";
@@ -50,7 +54,8 @@ export function WorkbenchRail({
     code,
     asking,
     onHome,
-    here = null
+    here = null,
+    hides = true
 }: {
     /** Whether Code is open to them. */
     code: boolean;
@@ -59,12 +64,17 @@ export function WorkbenchRail({
     onHome: () => void;
     /** The page of the rail on screen, when it is not the workbench. */
     here?: string | null;
+    /** Whether it may hide itself here: never inside a drawer. */
+    hides?: boolean;
 }) {
     const t = useTranslations("polar");
     // The destinations this person keeps off the rail, on this browser.
     const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
+    // Out of the way until the edge is pointed at or tabbed to.
+    const [away, setAway] = useState(false);
     useEffect(() => {
         setHidden(new Set((readStored(RAIL_HIDDEN_KEY) ?? "").split(",").filter(Boolean)));
+        setAway(readStored(RAIL_AWAY_KEY) === "1");
     }, []);
     const toggle = (label: string) =>
         setHidden((now) => {
@@ -131,9 +141,30 @@ export function WorkbenchRail({
             </Link>
         </nav>
     );
+    const framed =
+        away && hides ? (
+            <div className="group/rail relative w-2 shrink-0 border-e border-border [@media(pointer:coarse)]:w-6">
+                <button
+                    type="button"
+                    aria-label={t("bench.rail.reveal")}
+                    title={t("bench.rail.reveal")}
+                    className="flex h-full w-full items-center justify-center focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
+                >
+                    <span aria-hidden className="h-10 w-1 rounded-full bg-muted-foreground/40" />
+                    {asking > 0 ? (
+                        <span aria-hidden className="absolute top-2 size-2 rounded-full bg-warning" />
+                    ) : null}
+                </button>
+                <div className="absolute inset-y-0 start-0 z-40 hidden bg-muted shadow-lg group-focus-within/rail:flex group-hover/rail:flex">
+                    {rail}
+                </div>
+            </div>
+        ) : (
+            rail
+        );
     return (
         <ui.ContextMenu>
-            <ui.ContextMenuTrigger asChild>{rail}</ui.ContextMenuTrigger>
+            <ui.ContextMenuTrigger asChild>{framed}</ui.ContextMenuTrigger>
             <ui.ContextMenuContent>
                 <ui.ContextMenuLabel>{t("bench.rail.show")}</ui.ContextMenuLabel>
                 {links.map(({ label }) => (
@@ -150,6 +181,17 @@ export function WorkbenchRail({
                         <span className="flex-1">{t(`bench.rail.${label}`)}</span>
                     </ui.ContextMenuItem>
                 ))}
+                <ui.ContextMenuItem
+                    role="menuitemcheckbox"
+                    aria-checked={away}
+                    onSelect={() => {
+                        writeStored(RAIL_AWAY_KEY, away ? "" : "1");
+                        setAway(!away);
+                    }}
+                >
+                    <Check className={ui.cn("size-4", !away && "invisible")} aria-hidden />
+                    <span className="flex-1">{t("bench.rail.autoHide")}</span>
+                </ui.ContextMenuItem>
             </ui.ContextMenuContent>
         </ui.ContextMenu>
     );
@@ -236,7 +278,9 @@ export function StatusBar({
     repo,
     onRun,
     commands,
-    onCommands
+    onCommands,
+    live,
+    onOpenTask
 }: {
     sessionId: string | null;
     working: number;
@@ -254,6 +298,9 @@ export function StatusBar({
     /** The saved commands, and how they are changed. */
     commands: ComponentProps<typeof StatusCommands>["list"];
     onCommands: ComponentProps<typeof StatusCommands>["onChange"];
+    /** The tasks still running, and what opens one. */
+    live: readonly LiveTask[];
+    onOpenTask: (sessionId: string) => void;
 }) {
     const t = useTranslations("polar");
     const [hidden, setHidden] = useState<readonly status.StatusItem[]>([]);
@@ -280,8 +327,14 @@ export function StatusBar({
                         <StatusPorts key={sessionId} sessionId={sessionId} onPreview={onPreview} />
                     ) : null}
                     {shown("resources") && sessionId && onPreview ? (
-                        <StatusResources key={`resources-${sessionId}`} sessionId={sessionId} />
+                        <StatusResources
+                            key={`resources-${sessionId}`}
+                            sessionId={sessionId}
+                            live={live}
+                            onOpen={onOpenTask}
+                        />
                     ) : null}
+                    {shown("connections") && onPreview ? <StatusConnections /> : null}
                     {shown("terminal") && onTerminal ? (
                         <button
                             type="button"

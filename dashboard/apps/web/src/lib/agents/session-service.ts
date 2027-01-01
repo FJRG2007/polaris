@@ -14,6 +14,7 @@
 import type { PermissionRule } from "@/lib/polar/agents/permissions";
 import { prisma, Prisma } from "@polaris/db";
 import { applyTaskTool, storedTodos } from "@/lib/agents/session-asks";
+import { branchPrefixOf } from "@/lib/polar/branch-prefix";
 import { applyBackground, mayEndTasks, NO_LIVE_STATE, storedLiveState } from "@/lib/agents/session-background";
 import { touchSession } from "./session-live";
 import { createdSessionBranch } from "./session-branch";
@@ -163,6 +164,8 @@ export interface SessionView {
     readonly tags?: readonly string[];
     /** The latest turn ended in an error and nothing has run since. */
     readonly turnFailed?: boolean;
+    /** A background command or monitor its agent started is still running. */
+    readonly watching?: boolean;
     /** Taken out of the starter's Polar history (archived). */
     readonly archived?: boolean;
     /** Pinned by its starter in Polar. */
@@ -262,6 +265,7 @@ const VIEW_SELECT = {
     spawnedById: true,
     tags: true,
     turnFailedAt: true,
+    liveState: true,
     polarHiddenAt: true,
     polarPinnedAt: true,
     retiredAt: true,
@@ -387,6 +391,7 @@ function toView(record: SessionRecord): SessionView {
         spawnedById: record.spawnedById ?? null,
         tags: record.tags ?? [],
         turnFailed: Boolean(record.turnFailedAt),
+        watching: storedLiveState(record.liveState).tasks.some((task) => task.state === "running"),
         archived: Boolean(record.polarHiddenAt),
         pinnedAt: record.polarPinnedAt?.toISOString() ?? null,
         retired: Boolean(record.retiredAt),
@@ -579,6 +584,7 @@ export async function createSession(
 ): Promise<{ session: SessionView; token: string }> {
     const token = generateToken();
     const id = input.id ?? crypto.randomUUID();
+    const prefix = input.repoId && input.startedById ? await branchPrefixOf(input.startedById) : "";
     const record = await prisma.agentSession.create({
         data: {
             id,
@@ -604,7 +610,7 @@ export async function createSession(
                     ? (input.localFolder ?? "").slice(0, 1000)
                     : "",
             baseRef: input.baseRef,
-            branch: createdSessionBranch(id, input.repoId, input.title),
+            branch: createdSessionBranch(id, input.repoId, input.title, prefix),
             taskId: input.taskId,
             enigma: input.enigma ? JSON.stringify(input.enigma) : null,
             ...(input.agentPermission?.length

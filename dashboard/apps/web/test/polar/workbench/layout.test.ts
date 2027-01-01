@@ -213,3 +213,32 @@ describe("a session dragged in from the list", () => {
         expect(again.groups.find((entry) => entry.id === group)!.tabs[0]!.target).toEqual(target);
     });
 });
+
+describe("a new tab in a split", () => {
+    const session: bench.TabTarget = { kind: "session", sessionId: "s1" };
+    const split = () => {
+        const layout = bench.openTab(bench.emptyLayout(), session);
+        return bench.splitWith(layout, layout.focused, "right", {
+            target: { kind: "new", mode: "chat" }
+        });
+    };
+
+    it("borrows the task of the pane beside it, and none when alone", () => {
+        const layout = split();
+        expect(bench.borrowedSession(layout, layout.focused)).toBe("s1");
+        const alone = bench.openTab(bench.emptyLayout(), session);
+        expect(bench.borrowedSession(alone, alone.focused)).toBeNull();
+    });
+
+    it("becomes the view, and brings an open one over instead of a second", () => {
+        const layout = split();
+        const fresh = layout.groups.find((group) => group.id === layout.focused)!.active!;
+        const view = { kind: "view", sessionId: "s1", view: "terminal" } as const;
+        expect(names(bench.borrowInto(layout, fresh, view))).toEqual([["session"], ["view"]]);
+        const first = layout.groups.find((group) => group.id !== layout.focused)!.id;
+        const open = bench.openTab(layout, view, { group: first, background: true });
+        const moved = bench.borrowInto(open, fresh, view);
+        expect(names(moved)).toEqual([["session"], ["view"]]);
+        expect(bench.findTarget(moved, view)!.group.id).toBe(layout.focused);
+    });
+});

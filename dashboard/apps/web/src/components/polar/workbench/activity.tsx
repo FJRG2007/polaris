@@ -132,6 +132,9 @@ export function SessionActivityLines({ activity }: { activity: SessionActivity }
                                     )}
                                 >
                                     {name}
+                                    {doing ? (
+                                        <span className="text-muted-foreground">{` - ${doing}`}</span>
+                                    ) : null}
                                 </span>
                                 {each.startedAt === null ? null : (
                                     <span className="shrink-0 tabular-nums">

@@ -44,6 +44,30 @@ export function conflictsIn(text: string): Conflicts {
     return { lines, starts };
 }
 
+export type ConflictChoice = "current" | "incoming" | "both";
+
+/** The lines a conflict opening on `start` takes, and the ones that replace
+ *  them; the ancestor is never kept. Null where no conflict opens. */
+export function acceptedConflict(
+    text: string,
+    start: number,
+    choice: ConflictChoice
+): { readonly from: number; readonly to: number; readonly lines: readonly string[] } | null {
+    const { lines, starts } = conflictsIn(text);
+    if (!starts.includes(start)) return null;
+    const first = lines.findIndex((each) => each.line === start);
+    const all = text.split("\n");
+    const next = lines.findIndex((each, at) => at > first && /^>{7}/.test(all[each.line - 1]!));
+    if (first < 0 || next < 0) return null;
+    const block = lines.slice(first, next + 1);
+    const kept = block.filter((each) =>
+        each.part === "current"
+            ? choice !== "incoming"
+            : each.part === "incoming" && choice !== "current"
+    );
+    return { from: start, to: block.at(-1)!.line, lines: kept.map((each) => all[each.line - 1]!) };
+}
+
 /** The conflict to go to from `line`, going `way`, wrapping at the ends. */
 export function nextConflict(starts: readonly number[], line: number, way: 1 | -1): number | null {
     if (starts.length === 0) return null;

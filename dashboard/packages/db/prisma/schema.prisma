@@ -86,6 +86,7 @@ model User {
     polarAgentNotes PolarAgentNote[]
     polarAgentApprovals PolarAgentApproval[]
     polarPreference   PolarPreference?
+    polarBoard        PolarBoard?
     polarWorkbench    PolarWorkbench?
     polarItemMarks    PolarItemMark[]
     polarSentKeys PolarSentKey[]
@@ -21789,6 +21790,8 @@ model PolarItemMark {
 // one written for them.
 model PolarPreference {
     userId         String   @id @db.Uuid
+    // In front of the branches their sessions work on; empty is "agent".
+    branchPrefix   String   @default("")
     user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
     // Whether Polar reads and writes memories at all. Off keeps what is saved.
     memory         Boolean  @default(true)
@@ -27218,4 +27221,12 @@ model PolarSiteDay {
     visits Int       @default(0)
 
     @@id([siteId, day])
+}
+
+// A person's own board statuses (lib/polar/board-statuses.ts). No row is none.
+model PolarBoard {
+    userId    String   @id @db.Uuid
+    user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+    data      Json
+    updatedAt DateTime @default(now()) @updatedAt
 }

@@ -643,6 +643,35 @@ export function dropTab(
     return moveTab(layout, tabId, groupId, group.tabs.length);
 }
 
+/** The task an untouched new tab of `groupId` can borrow: the one on screen in
+ *  the pane read before it, else in the next one that shows a task. */
+export function borrowedSession(layout: WorkbenchLayout, groupId: string): string | null {
+    const order = groupsOf(layout.root);
+    const at = order.indexOf(groupId);
+    if (at < 0) return null;
+    for (const id of [...order.slice(0, at).reverse(), ...order.slice(at + 1)]) {
+        const group = layout.groups.find((entry) => entry.id === id);
+        const target = group?.tabs.find((tab) => tab.id === group.active)?.target;
+        if (target && "sessionId" in target) return target.sessionId;
+    }
+    return null;
+}
+
+/** A new tab becomes a view of a borrowed task. A tab already showing that view
+ *  comes to this pane instead of being opened twice. */
+export function borrowInto(
+    layout: WorkbenchLayout,
+    tabId: string,
+    target: Extract<TabTarget, { kind: "view" }>
+): WorkbenchLayout {
+    const here = findTab(layout, tabId);
+    if (!here) return layout;
+    const there = findTarget(layout, target);
+    if (!there) return retarget(layout, tabId, target, null);
+    const moved = moveTab(layout, there.tab.id, here.group.id, here.index);
+    return activate(closeTabs(moved, [tabId]), there.tab.id);
+}
+
 /** Every tab of a group into the group beside it. */
 /**
  * Something dragged in from a list, put where it was let go: on a strip at that

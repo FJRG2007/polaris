@@ -203,3 +203,13 @@ describe("what the list sends", () => {
             expect(projectRepoSchema.safeParse(name).success).toBe(false);
     });
 });
+
+describe("a task let go between two others", () => {
+    it("lands before or after the one it was over, within its own list", () => {
+        const shown = ["a", "b", "c"];
+        expect(tree.placedInOrder(["z"], shown, "c", "a", false)).toEqual(["c", "a", "b", "z"]);
+        expect(tree.placedInOrder([], shown, "a", "b", true)).toEqual(["b", "a", "c"]);
+        expect(tree.placedInOrder([], shown, "a", "b", false)).toBeNull();
+        expect(tree.placedInOrder([], shown, "x", "b", false)).toBeNull();
+    });
+});

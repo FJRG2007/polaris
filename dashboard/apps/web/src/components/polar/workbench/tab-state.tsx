@@ -8,26 +8,35 @@
 import { cn } from "@polaris/ui";
 import type { PolarCodeRow } from "@/lib/polar/code";
 import type { PolarRunView } from "@/lib/polar/runs";
-import { Clock, MessageCircleQuestion, Moon } from "lucide-react";
+import { Clock, Eye, MessageCircleQuestion, Moon } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
 export type TabState =
-    "working" | "queued" | "asking" | "failed" | "unread" | "done" | "asleep" | "off";
+    | "working"
+    | "queued"
+    | "asking"
+    | "failed"
+    | "unread"
+    | "monitoring"
+    | "done"
+    | "asleep"
+    | "off";
 
 /** What a Code session's state is drawn as. */
 export function sessionTabState(
-    state: PolarCodeRow["state"],
-    unread: boolean,
-    asleep = false
+    row: Pick<PolarCodeRow, "state" | "asleep" | "turnFailed" | "watching">,
+    unread: boolean
 ): TabState {
+    const { state, asleep } = row;
     // A machine asleep is doing nothing, whatever it was doing last.
     if (asleep && state !== "failed" && state !== "stopped") return unread ? "unread" : "asleep";
     if (state === "queued") return "queued";
     if (state === "starting" || state === "working") return "working";
     if (state === "waiting") return "asking";
-    if (state === "failed") return "failed";
+    if (state === "failed" || (row.turnFailed && state !== "stopped")) return "failed";
     if (unread) return "unread";
-    return state === "idle" ? "done" : "off";
+    if (state !== "idle") return "off";
+    return row.watching ? "monitoring" : "done";
 }
 
 /** What a chat's answer is drawn as; null for a chat with nothing going on. */
@@ -46,9 +55,10 @@ export const STATE_RANK: Record<TabState, number> = {
     unread: 2,
     working: 3,
     queued: 4,
-    done: 5,
-    asleep: 6,
-    off: 7
+    monitoring: 5,
+    done: 6,
+    asleep: 7,
+    off: 8
 };
 
 export function StateMark({ state, className }: { state: TabState; className?: string }) {
@@ -68,6 +78,8 @@ export function StateMark({ state, className }: { state: TabState; className?: s
                 <Clock className="size-3 text-muted-foreground" aria-hidden />
             ) : state === "asleep" ? (
                 <Moon className="size-3 text-muted-foreground" aria-hidden />
+            ) : state === "monitoring" ? (
+                <Eye className="size-3 text-muted-foreground" aria-hidden />
             ) : state === "asking" ? (
                 <MessageCircleQuestion className="size-3 text-warning-ink" aria-hidden />
             ) : (

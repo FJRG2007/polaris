@@ -1,0 +1,153 @@
+/**
+ * An issue, whichever code host it came from: what a screen draws, what a
+ * request may ask, and how each host's answer is read. Pure.
+ */
+
+import { z } from "zod";
+
+export type IssueHost = "github" | "gitlab" | "gitea";
+
+export interface IssueSource {
+    /** The repository's address, which is what a request names it by. */
+    readonly url: string;
+    readonly host: IssueHost;
+    /** `owner/name`. */
+    readonly name: string;
+    /** The connected account a change is made as; null reads only. */
+    readonly login: string | null;
+}
+
+export interface Issue {
+    readonly number: number;
+    readonly title: string;
+    readonly open: boolean;
+    readonly author: string;
+    readonly labels: readonly string[];
+    readonly assignees: readonly string[];
+    readonly comments: number;
+    readonly updatedAt: string;
+    /** On the host, or empty when it gave none worth linking. */
+    readonly url: string;
+}
+
+export interface IssueComment {
+    readonly author: string;
+    readonly body: string;
+    readonly at: string;
+}
+
+export interface IssueDetail extends Issue {
+    readonly body: string;
+    readonly thread: readonly IssueComment[];
+}
+
+export const ISSUE_STATES = ["open", "closed", "all"] as const;
+export type IssueState = (typeof ISSUE_STATES)[number];
+
+export const TITLE_MAX = 250;
+export const BODY_MAX = 20_000;
+export const PAGE_SIZE = 30;
+
+const source = z.string().url().max(500);
+const number = z.coerce.number().int().min(1).max(2_000_000_000);
+const title = z.string().trim().min(1).max(TITLE_MAX);
+const text = z.string().max(BODY_MAX);
+
+export const issueQuerySchema = z.object({
+    source,
+    number: number.optional(),
+    state: z.enum(ISSUE_STATES).default("open"),
+    q: z.string().trim().max(200).default(""),
+    page: z.coerce.number().int().min(1).max(100).default(1)
+});
+
+export const issueChangeSchema = z.discriminatedUnion("op", [
+    z.object({ op: z.literal("create"), source, title, body: text }).strict(),
+    z.object({ op: z.literal("comment"), source, number, body: text.trim().min(1) }).strict(),
+    z.object({ op: z.literal("state"), source, number, open: z.boolean() }).strict(),
+    z
+        .object({
+            op: z.literal("labels"),
+            source,
+            number,
+            labels: z.array(z.string().trim().min(1).max(100)).max(30)
+        })
+        .strict()
+]);
+export type IssueChange = z.infer<typeof issueChangeSchema>;
+
+const loose = z.string().nullish().catch(null);
+const person = z
+    .object({ login: z.string().optional(), username: z.string().optional() })
+    .nullish()
+    .catch(null);
+const label = z.union([z.string(), z.object({ name: z.string() })]);
+
+/** The fields of an issue that GitHub, GitLab and Gitea each name their way. */
+export const rawIssueSchema = z.object({
+    number: z.number().int().optional(),
+    iid: z.number().int().optional(),
+    title: z.string(),
+    state: z.string(),
+    body: loose,
+    description: loose,
+    user: person,
+    author: person,
+    labels: z.array(label).nullish().catch([]),
+    assignees: z.array(person).nullish().catch([]),
+    comments: z.number().int().nullish().catch(0),
+    user_notes_count: z.number().int().nullish().catch(0),
+    updated_at: loose,
+    html_url: loose,
+    web_url: loose,
+    pull_request: z.unknown().optional()
+});
+export type RawIssue = z.infer<typeof rawIssueSchema>;
+
+export const rawCommentSchema = z.object({
+    body: loose,
+    user: person,
+    author: person,
+    created_at: loose,
+    /** GitLab's own notes about what happened, which are not comments. */
+    system: z.boolean().optional()
+});
+export type RawComment = z.infer<typeof rawCommentSchema>;
+
+const nameOf = (who: z.infer<typeof person>): string => who?.login ?? who?.username ?? "";
+const linked = (url: string | null | undefined) => (url?.startsWith("https://") ? url : "");
+
+export function issueFrom(raw: RawIssue): Issue {
+    return {
+        number: raw.number ?? raw.iid ?? 0,
+        title: raw.title,
+        open: raw.state === "open" || raw.state === "opened",
+        author: nameOf(raw.user ?? raw.author),
+        labels: (raw.labels ?? []).map((each) => (typeof each === "string" ? each : each.name)),
+        assignees: (raw.assignees ?? []).map(nameOf).filter(Boolean),
+        comments: raw.comments ?? raw.user_notes_count ?? 0,
+        updatedAt: raw.updated_at ?? "",
+        url: linked(raw.html_url ?? raw.web_url)
+    };
+}
+
+export function commentsFrom(raw: readonly RawComment[]): IssueComment[] {
+    return raw
+        .filter((each) => !each.system && each.body)
+        .map((each) => ({
+            author: nameOf(each.user ?? each.author),
+            body: each.body!.slice(0, BODY_MAX),
+            at: each.created_at ?? ""
+        }));
+}
+
+/** Words only: a qualifier typed here (`repo:`, `OR`) would widen a search past
+ *  the repository, to anything the token can read. */
+export function searchWords(query: string): string {
+    return query
+        .split(/\s+/)
+        .filter((word) => word && !word.includes(":") && !/^(OR|AND|NOT)$/.test(word))
+        .map((word) => word.replace(/["()]/g, ""))
+        .filter(Boolean)
+        .join(" ");
+}

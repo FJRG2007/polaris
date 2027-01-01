@@ -8,6 +8,7 @@
 
 import { NOTE_LENGTH, type CardPart } from "@/lib/polar/workbench/layout";
 import * as ui from "@polaris/ui";
+import dynamic from "next/dynamic";
 import { useContext, useRef, useState } from "react";
 import { sendAction } from "@/lib/poll-fetch";
 import { agentCliById } from "@polaris/core";
@@ -28,6 +29,7 @@ import { SessionActivityLines } from "@/components/polar/workbench/activity";
 import { SessionDrag, SIDE_ACTION, type OpenFromList } from "@/components/polar/workbench/side";
 import { SidebarKept } from "./sidebar-kept";
 import {
+    Send,
     Archive,
     ArrowDown,
     ArrowUp,
@@ -51,6 +53,12 @@ import {
     Trash2,
     StickyNote
 } from "lucide-react";
+
+const SendToSessionDialog = dynamic(() =>
+    import("@/components/polar/session-lifecycle/send-dialog").then(
+        (module) => module.SendToSessionDialog
+    )
+);
 
 /** What a card's menu does besides opening and renaming. */
 export interface SessionActions {
@@ -103,13 +111,15 @@ export function SessionCard({
     compact?: boolean;
 }) {
     const t = useTranslations("polar");
-    const state = sessionTabState(row.state, unread, row.asleep);
+    const state = sessionTabState(row, unread);
     const kept = useContext(SidebarKept);
     const muted = kept?.muted.has(row.id) ?? false;
     const shows = (part: CardPart) => !kept?.cardHidden.has(part);
     const note = kept?.notes[row.id] ?? "";
     const [noting, setNoting] = useState(false);
     const notes = useRef(false);
+    const [messaging, setMessaging] = useState(false);
+    const messages = useRef(false);
     const busy = state === "working" || state === "asking";
     const target: TabTarget = { kind: "session", sessionId: row.id };
     const agent = row.cli ? (agentCliById(row.cli)?.label ?? row.cli) : null;
@@ -121,6 +131,11 @@ export function SessionCard({
             event.preventDefault();
             notes.current = false;
             setNoting(true);
+        }
+        if (messages.current) {
+            event.preventDefault();
+            messages.current = false;
+            setMessaging(true);
         }
         if (!renames.current) return;
         event.preventDefault();
@@ -162,6 +177,16 @@ export function SessionCard({
                 >
                     <Pencil />
                     {t("history.rename")}
+                </Item>
+            ) : null}
+            {canManage ? (
+                <Item
+                    onSelect={() => {
+                        messages.current = true;
+                    }}
+                >
+                    <Send />
+                    {t("bench.sendMessage")}
                 </Item>
             ) : null}
             {kept ? (
@@ -426,6 +451,14 @@ export function SessionCard({
             <ui.ContextMenuContent onCloseAutoFocus={afterMenu}>
                 {menu(ui.ContextMenuItem, ui.ContextMenuSeparator)}
             </ui.ContextMenuContent>
+            {messaging ? (
+                <SendToSessionDialog
+                    open
+                    onOpenChange={setMessaging}
+                    from={null}
+                    to={row.id}
+                />
+            ) : null}
             {noting && kept ? (
                 <NoteDialog
                     note={note}

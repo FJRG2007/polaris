@@ -1693,6 +1693,13 @@
         "sendKey": {
             "label": "Enviar con Ctrl+Intro",
             "hint": "Intro pasa a la línea siguiente. Cmd+Intro en Mac. Solo este navegador."
+        },
+        "branch": {
+            "title": "Prefijo de rama",
+            "intro": "Lo que las tareas nuevas ponen delante de su rama",
+            "save": "Guardar",
+            "failed": "El prefijo no se guardó",
+            "wrong": "Usa letras, números, - o _"
         }
     },
     "temporary": {
@@ -2404,7 +2411,8 @@
             "artifacts": "Archivos",
             "browser": "Navegador",
             "git": "Control de código",
-            "find": "Buscar en archivos"
+            "find": "Buscar en archivos",
+            "ports": "Puertos"
         },
         "preview": {
             "none": "Aún no hay ningún servidor web en esta sesión.",
@@ -3412,6 +3420,36 @@
             "idle": "Lista",
             "terminated": "Acabada",
             "no_signal": "Sin señal"
+        },
+        "viewLabel": "Columnas",
+        "viewDerived": "Por avance",
+        "viewMine": "Mis estados",
+        "own": {
+            "none": "Sin estado",
+            "add": "Nuevo estado",
+            "edit": "Editar estado",
+            "remove": "Borrar estado",
+            "removeTitle": "¿Borrar {name}?",
+            "removeBody": "Sus tareas vuelven a Sin estado.",
+            "left": "Mover antes",
+            "right": "Mover después",
+            "move": "Mover a",
+            "options": "Opciones de {name}",
+            "name": "Nombre",
+            "color": "Color",
+            "icon": "Icono",
+            "save": "Guardar",
+            "saveFailed": "El cambio no se guardó",
+            "icons": {
+                "dot": "Punto",
+                "circle": "Círculo",
+                "clock": "Reloj",
+                "eye": "Ojo",
+                "flag": "Bandera",
+                "star": "Astro",
+                "check": "Marca",
+                "pause": "Pausa"
+            }
         }
     },
     "sourceProblems": {
@@ -5939,7 +5977,8 @@
             "done": "Lista",
             "off": "Detenida",
             "queued": "Esperando un hueco libre",
-            "asleep": "Dormida"
+            "asleep": "Dormida",
+            "monitoring": "Vigilando algo en segundo plano"
         },
         "colors": {
             "none": "Sin color",
@@ -5977,7 +6016,10 @@
             "reviews": "Revisiones",
             "artifacts": "Artefactos",
             "live": "En vivo",
-            "show": "Mostrar en la barra"
+            "show": "Mostrar en la barra",
+            "autoHide": "Ocultar solo",
+            "reveal": "Ver la barra",
+            "issues": "Issues"
         },
         "chatGone": "Este chat se eliminó.",
         "chatFailed": "No se pudo leer este chat.",
@@ -6028,7 +6070,10 @@
             "autoSave": "Autoguardado",
             "copyContext": "Copiar con líneas",
             "copyContextHint": "Copiar el archivo, las líneas y el código",
-            "copyFailed": "No se pudo copiar."
+            "copyFailed": "No se pudo copiar.",
+            "acceptCurrent": "Dejar actual",
+            "acceptIncoming": "Aceptar entrante",
+            "acceptBoth": "Aceptar ambos"
         },
         "unsaved": {
             "title": "{count, plural, one {¿Guardar archivo?} other {¿Guardar # archivos?}}",
@@ -6117,7 +6162,14 @@
                 "deletedByThem": "Borrado allí",
                 "addedByUs": "Añadido aquí",
                 "addedByThem": "Añadido allí"
-            }
+            },
+            "baseBehind": "{branch} tiene {count, plural, one {# commit nuevo} other {# commits nuevos}}",
+            "bringIn": "Traerlos",
+            "brought": "Incorporado",
+            "shallow": "Solo se descargó el historial reciente",
+            "allHistory": "Descargar todo",
+            "submodules": "{count, plural, one {# submódulo sin descargar} other {# submódulos sin descargar}}",
+            "getSubmodules": "Descargar"
         },
         "problem": {
             "badBranch": "Ese nombre de rama no sirve.",
@@ -6151,7 +6203,8 @@
             "refused": "El commit se rechazó.",
             "missing": "Esta sesión ya no existe.",
             "failed": "No ha funcionado. Reintenta.",
-            "pattern": "Ese patrón de búsqueda no es válido."
+            "pattern": "Ese patrón de búsqueda no es válido.",
+            "shallow": "Descarga antes todo el historial"
         },
         "find": {
             "text": "Buscar en archivos",
@@ -6249,14 +6302,20 @@
                 "working": "Trabajando",
                 "terminal": "Terminal flotante",
                 "commands": "Comandos guardados",
-                "resources": "CPU y memoria"
+                "resources": "CPU y memoria",
+                "connections": "Equipos"
             },
             "usedBy": "CPU {cpu}% - {memory}",
             "machine": "La máquina de esta sesión",
             "stop": "Detener",
             "stopTitle": "Detener el puerto {port}",
             "stopWhy": "Se cierra el proceso que lo sirve. Lo que no haya guardado se pierde.",
-            "stopFailed": "No se detuvo nada."
+            "stopFailed": "No se detuvo nada.",
+            "readAgain": "Revisar",
+            "connections": "Equipos",
+            "noConnections": "Aún no hay equipos ni servidores",
+            "online": "En línea",
+            "offline": "Inactivo"
         },
         "float": {
             "title": "Terminal flotante",
@@ -6360,7 +6419,13 @@
                 "title": "Archivos de la sesión",
                 "body": "Abre un archivo para editarlo, previsualizarlo o ver quién escribió cada línea."
             }
-        }
+        },
+        "borrow": "De la tarea de al lado",
+        "sendMessage": "Enviar un mensaje",
+        "hideAutomated": "Sin automáticas",
+        "machineFilter": "Equipo",
+        "anyMachine": "Cualquiera",
+        "myComputers": "Mis equipos"
     },
     "planUsage": {
         "title": "Uso del plan",
@@ -8051,6 +8116,49 @@
             "invalid": "Pon nombre, algún modelo y topes positivos.",
             "gone": "Ese grupo ya no existe.",
             "tooMany": "Ya tienes el máximo de grupos."
+        }
+    },
+    "issues": {
+        "title": "Issues",
+        "repository": "Repositorio",
+        "new": "Nuevo issue",
+        "noRepositories": "Conecta un repositorio para ver sus issues",
+        "search": "Buscar",
+        "state": "Estado",
+        "none": "No hay issues",
+        "previous": "Anterior",
+        "next": "Avanzar",
+        "pickOne": "Elige un issue para leerlo",
+        "back": "Volver",
+        "connections": "Conexiones",
+        "closeTitle": "¿Cerrar el issue #{number}?",
+        "reopenTitle": "¿Reabrir el issue #{number}?",
+        "actsAs": "Como {login} en {host}, en {name}",
+        "close": "Cerrar",
+        "reopen": "Reabrir",
+        "startTask": "Crear tarea",
+        "taskPrompt": "Resuelve el issue #{number}: {title}\n{url}",
+        "labels": "Etiquetas, separadas por comas",
+        "saveLabels": "Guardar",
+        "noDescription": "Sin descripción",
+        "comment": "Escribe algo",
+        "send": "Comentar",
+        "titleField": "Título",
+        "similar": "Quizá ya está reportada",
+        "description": "Descripción",
+        "create": "Crear issue",
+        "states": {
+            "open": "Activos",
+            "closed": "Cerrados",
+            "all": "Todos"
+        },
+        "problem": {
+            "denied": "Tu cuenta no puede hacer eso aquí",
+            "missing": "Ya no existe",
+            "busy": "El servidor de código pide esperar",
+            "unreachable": "El servidor de código no respondió",
+            "notConnected": "Conecta antes tu cuenta de ese servidor",
+            "offline": "No se pudo contactar con Polaris"
         }
     }
 }

@@ -149,6 +149,14 @@ export interface PolarCodeRow {
     readonly pull?: { readonly number: number; readonly url: string } | null;
     /** Its machine is asleep. */
     readonly asleep?: boolean;
+    /** Its latest turn ended in an error. */
+    readonly turnFailed?: boolean;
+    /** Something it left running in the background is still running. */
+    readonly watching?: boolean;
+    /** A schedule or another session started it, not the person. */
+    readonly automated?: boolean;
+    /** Where it runs: `polaris`, `computer`, or a server's name. */
+    readonly machine?: string;
 }
 
 export interface PolarCodeOverview {
@@ -305,6 +313,11 @@ function rowOf(
         cli: string;
         pinnedAt?: string | null;
         pullRequest?: { number: number; url: string } | null;
+        turnFailed?: boolean;
+        watching?: boolean;
+        spawnedById?: string | null;
+        place?: string;
+        hostName?: string | null;
     },
     events: Parameters<typeof shownSessionBranch>[1] = []
 ): PolarCodeRow {
@@ -327,8 +340,23 @@ function rowOf(
         cli: session.cli,
         lastAt: session.lastEventAt ?? session.createdAt,
         pinnedAt: session.pinnedAt ?? null,
-        pull: session.pullRequest ?? null
+        pull: session.pullRequest ?? null,
+        turnFailed: session.turnFailed ?? false,
+        watching: session.watching ?? false,
+        automated: Boolean(session.spawnedById),
+        machine: session.place === "computer" ? "computer" : (session.hostName ?? "polaris")
     };
+}
+
+/** Of these sessions, the ones a schedule started by its own clock. */
+async function scheduledSessionIds(ids: readonly string[]): Promise<Set<string>> {
+    if (ids.length === 0) return new Set();
+    const runs = await prisma.agentSessionScheduleRun.findMany({
+        where: { sessionId: { in: [...ids] }, trigger: "schedule" },
+        select: { sessionId: true },
+        distinct: ["sessionId"]
+    });
+    return new Set(runs.flatMap((run) => (run.sessionId ? [run.sessionId] : [])));
 }
 
 /**
@@ -359,11 +387,13 @@ export async function polarCodeOverview(
     // A machine asleep says so, in place of what its session was last doing.
     const asleep = await pausedSessionIds(shown.map((session) => session.id));
     const words = asleep.size > 0 ? await getTranslations("polar") : null;
+    const scheduled = await scheduledSessionIds(shown.map((session) => session.id));
     return {
         access,
         sessions: dedupeCodeRows(
             shown.map((session) => {
-                const row = rowOf(t, session);
+                const made = rowOf(t, session);
+                const row = scheduled.has(session.id) ? { ...made, automated: true } : made;
                 return words && asleep.has(session.id)
                     ? { ...row, asleep: true, stateLabel: words("machine.state.paused") }
                     : row;

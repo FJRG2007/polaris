@@ -1,0 +1,612 @@
+"use client";
+
+/**
+ * The issues of one repository, from whichever code host holds it: a list with
+ * search, one issue with its thread, a new one, and closing or commenting as
+ * the person's own account there. Everything a host sends is shown as text.
+ */
+
+import Link from "next/link";
+import * as ui from "@polaris/ui";
+import { useEffect, useState } from "react";
+import * as shapes from "@/lib/polar/issues/shapes";
+import { readPoll, sendAction } from "@/lib/poll-fetch";
+import { useConfirm } from "@/components/confirm-dialog";
+import { RelativeTime } from "@/components/relative-time";
+import { readStored, writeStored } from "@/lib/polar/stored";
+import { useTranslations } from "@/components/i18n/i18n-provider";
+import { CircleCheck, CircleDot, ExternalLink, Plus } from "lucide-react";
+
+const PATH = "/api/polar/issues";
+const SOURCE_KEY = "polar.issues.source";
+const draftKey = (url: string, number: number) => `polar.issues.draft:${url}#${number}`;
+
+const HOSTS: Record<shapes.IssueHost, string> = {
+    github: "GitHub",
+    gitlab: "GitLab",
+    gitea: "Gitea"
+};
+
+type Failure = "denied" | "missing" | "busy" | "unreachable" | "notConnected" | "offline";
+type Answer<T> = T | { error: Failure };
+
+interface Source {
+    readonly url: string;
+    readonly name: string;
+}
+interface Listed {
+    readonly source: shapes.IssueSource;
+    readonly items: readonly shapes.Issue[];
+    readonly more: boolean;
+}
+interface Read {
+    readonly source: shapes.IssueSource;
+    readonly issue: shapes.IssueDetail;
+}
+
+const failed = <T extends object>(answer: Answer<T>): answer is { error: Failure } =>
+    "error" in answer;
+
+/** One read, again whenever `params` or `turn` change; null while it is on its
+ *  way, and nothing asked while `params` is null. */
+function useRead<T extends object>(params: Record<string, string> | null, turn = 0) {
+    const [answer, setAnswer] = useState<Answer<T> | null>(null);
+    const key = params ? JSON.stringify(params) : "";
+    const [at, setAt] = useState("");
+    useEffect(() => {
+        if (!key) return;
+        const controller = new AbortController();
+        readPoll<Answer<T>>(PATH, JSON.parse(key) as Record<string, string>, controller.signal)
+            .then((next) => {
+                setAnswer(next);
+                setAt(key);
+            })
+            .catch(() => {
+                if (controller.signal.aborted) return;
+                setAnswer({ error: "offline" });
+                setAt(key);
+            });
+        return () => controller.abort();
+    }, [key, turn]);
+    return key && at === key ? answer : null;
+}
+
+const change = (body: shapes.IssueChange) =>
+    sendAction<Answer<{ number: number }>>(PATH, body).catch((): { error: Failure } => ({
+        error: "offline"
+    }));
+
+export function IssuesView() {
+    const t = useTranslations("polar");
+    const [source, setSource] = useState("");
+    const [state, setState] = useState<shapes.IssueState>("open");
+    const [typed, setTyped] = useState("");
+    const [q, setQ] = useState("");
+    const [page, setPage] = useState(1);
+    const [number, setNumber] = useState<number | null>(null);
+    const [turn, setTurn] = useState(0);
+    const [writing, setWriting] = useState(false);
+    const sources = useRead<readonly Source[]>({ sources: "1" });
+    const known = sources && !failed(sources) ? sources : null;
+
+    useEffect(() => {
+        if (!known || source) return;
+        const kept = readStored(SOURCE_KEY);
+        setSource(known.find((each) => each.url === kept)?.url ?? known[0]?.url ?? "");
+    }, [known, source]);
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            setQ(typed.trim());
+            setPage(1);
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [typed]);
+
+    const list = useRead<Listed>(
+        source ? { source, state, q, page: String(page) } : null,
+        turn
+    );
+    const pick = (url: string) => {
+        setSource(url);
+        writeStored(SOURCE_KEY, url);
+        setNumber(null);
+        setPage(1);
+    };
+    const again = () => setTurn((now) => now + 1);
+    const listed = list && !failed(list) ? list : null;
+
+    return (
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 p-3">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <h1 className="me-auto text-sm font-semibold">{t("issues.title")}</h1>
+                <div className="w-64 max-w-full min-w-0">
+                    <ui.Select
+                        searchable
+                        value={source}
+                        onValueChange={pick}
+                        options={(known ?? []).map((each) => ({
+                            value: each.url,
+                            label: each.name
+                        }))}
+                        aria-label={t("issues.repository")}
+                        disabled={!known}
+                    />
+                </div>
+                <ui.Button
+                    size="sm"
+                    disabled={!listed?.source.login}
+                    onClick={() => setWriting(true)}
+                    className="[@media(pointer:coarse)]:h-11"
+                >
+                    <Plus className="size-4" aria-hidden />
+                    {t("issues.new")}
+                </ui.Button>
+            </div>
+            {sources && failed(sources) ? (
+                <Problem error={sources.error} />
+            ) : known && known.length === 0 ? (
+                <ui.EmptyState icon={<CircleDot />} title={t("issues.noRepositories")} />
+            ) : (
+                <div className="flex min-h-0 min-w-0 flex-1 gap-3">
+                    <div
+                        className={ui.cn(
+                            "flex min-h-0 min-w-0 flex-1 flex-col gap-2 lg:max-w-md",
+                            number !== null && "hidden lg:flex"
+                        )}
+                    >
+                        <div className="flex min-w-0 flex-wrap gap-2">
+                            <ui.Input
+                                value={typed}
+                                maxLength={200}
+                                aria-label={t("issues.search")}
+                                placeholder={t("issues.search")}
+                                onChange={(event) => setTyped(event.target.value)}
+                                className="min-w-0 flex-1"
+                            />
+                            <div role="group" aria-label={t("issues.state")} className="flex gap-1">
+                                {shapes.ISSUE_STATES.map((each) => (
+                                    <ui.Button
+                                        key={each}
+                                        size="sm"
+                                        variant={state === each ? "outline" : "ghost"}
+                                        aria-pressed={state === each}
+                                        className="[@media(pointer:coarse)]:h-11"
+                                        onClick={() => {
+                                            setState(each);
+                                            setPage(1);
+                                        }}
+                                    >
+                                        {t(`issues.states.${each}`)}
+                                    </ui.Button>
+                                ))}
+                            </div>
+                        </div>
+                        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                            {list && failed(list) ? (
+                                <Problem error={list.error} onRetry={again} />
+                            ) : !listed ? (
+                                <Lines />
+                            ) : listed.items.length === 0 ? (
+                                <p className="p-2 text-[0.8125rem] text-muted-foreground">
+                                    {t("issues.none")}
+                                </p>
+                            ) : (
+                                <ul>
+                                    {listed.items.map((issue) => (
+                                        <li key={issue.number}>
+                                            <button
+                                                type="button"
+                                                aria-current={issue.number === number || undefined}
+                                                onClick={() => setNumber(issue.number)}
+                                                className="flex w-full min-w-0 items-start gap-2 rounded-md p-2 text-start hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring aria-[current=true]:bg-foreground/10"
+                                            >
+                                                <StateIcon open={issue.open} />
+                                                <span className="min-w-0 flex-1">
+                                                    <span className="block break-words text-[0.8125rem]">
+                                                        {issue.title}
+                                                    </span>
+                                                    <span className="block truncate text-xs text-muted-foreground">
+                                                        #{issue.number} {issue.author}
+                                                        {issue.labels.length
+                                                            ? ` - ${issue.labels.join(", ")}`
+                                                            : ""}
+                                                    </span>
+                                                </span>
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </div>
+                        {page > 1 || listed?.more ? (
+                            <div className="flex justify-between gap-2">
+                                <ui.Button
+                                    size="sm"
+                                    variant="ghost"
+                                    disabled={page === 1}
+                                    onClick={() => setPage(page - 1)}
+                                >
+                                    {t("issues.previous")}
+                                </ui.Button>
+                                <ui.Button
+                                    size="sm"
+                                    variant="ghost"
+                                    disabled={!listed?.more}
+                                    onClick={() => setPage(page + 1)}
+                                >
+                                    {t("issues.next")}
+                                </ui.Button>
+                            </div>
+                        ) : null}
+                    </div>
+                    <div
+                        className={ui.cn(
+                            "min-h-0 min-w-0 flex-[2] overflow-y-auto overscroll-contain",
+                            number === null && "hidden lg:block"
+                        )}
+                    >
+                        {number === null ? (
+                            <p className="p-2 text-[0.8125rem] text-muted-foreground">
+                                {t("issues.pickOne")}
+                            </p>
+                        ) : (
+                            <Detail
+                                key={`${source}#${number}`}
+                                source={source}
+                                number={number}
+                                onBack={() => setNumber(null)}
+                                onChanged={again}
+                            />
+                        )}
+                    </div>
+                </div>
+            )}
+            {writing && listed?.source.login ? (
+                <NewIssue
+                    source={listed.source}
+                    onClose={() => setWriting(false)}
+                    onMade={(made) => {
+                        setWriting(false);
+                        setNumber(made);
+                        again();
+                    }}
+                />
+            ) : null}
+        </div>
+    );
+}
+
+function StateIcon({ open }: { open: boolean }) {
+    const t = useTranslations("polar");
+    const Icon = open ? CircleDot : CircleCheck;
+    return (
+        <Icon
+            role="img"
+            aria-label={t(open ? "issues.states.open" : "issues.states.closed")}
+            className={ui.cn(
+                "mt-0.5 size-4 shrink-0",
+                open ? "text-success-ink" : "text-muted-foreground"
+            )}
+        />
+    );
+}
+
+function Lines() {
+    return (
+        <div className="space-y-2 p-2" aria-busy>
+            {[70, 90, 55, 80].map((width) => (
+                <ui.Skeleton key={width} className="h-4" style={{ width: `${width}%` }} />
+            ))}
+        </div>
+    );
+}
+
+function Problem({ error, onRetry }: { error: Failure; onRetry?: () => void }) {
+    const t = useTranslations("polar");
+    return (
+        <div role="alert" className="space-y-2 p-2 text-[0.8125rem] text-muted-foreground">
+            <p>{t(`issues.problem.${error}`)}</p>
+            {error === "notConnected" || error === "denied" ? (
+                <ui.Button asChild size="sm" variant="outline">
+                    <Link href="/account/connections" prefetch={false}>
+                        {t("issues.connections")}
+                    </Link>
+                </ui.Button>
+            ) : onRetry ? (
+                <ui.Button size="sm" variant="outline" onClick={onRetry}>
+                    {t("code.retry")}
+                </ui.Button>
+            ) : null}
+        </div>
+    );
+}
+
+function Detail({
+    source,
+    number,
+    onBack,
+    onChanged
+}: {
+    source: string;
+    number: number;
+    onBack: () => void;
+    onChanged: () => void;
+}) {
+    const t = useTranslations("polar");
+    const toast = ui.useToast();
+    const [confirm, confirmDialog] = useConfirm();
+    const [turn, setTurn] = useState(0);
+    const [draft, setDraft] = useState(() => readStored(draftKey(source, number)) ?? "");
+    const [labels, setLabels] = useState<string | null>(null);
+    const [busy, setBusy] = useState(false);
+    // The last one read stays on screen while it is read again.
+    const fresh = useRead<Read>({ source, number: String(number) }, turn);
+    const [kept, setKept] = useState<Read | null>(null);
+    useEffect(() => {
+        if (fresh && !failed(fresh)) setKept(fresh);
+    }, [fresh]);
+    const read = fresh && !failed(fresh) ? fresh : kept;
+
+    if (!read)
+        return fresh && failed(fresh) ? (
+            <Problem error={fresh.error} onRetry={() => setTurn((now) => now + 1)} />
+        ) : (
+            <Lines />
+        );
+    const { issue } = read;
+    const { login, host, name } = read.source;
+    const where = HOSTS[host];
+    const write = (text: string) => {
+        setDraft(text);
+        writeStored(draftKey(source, number), text);
+    };
+    const send = async (body: shapes.IssueChange) => {
+        setBusy(true);
+        const answer = await change(body);
+        setBusy(false);
+        if (failed(answer)) {
+            toast.show({ title: t(`issues.problem.${answer.error}`) });
+            return false;
+        }
+        setTurn((now) => now + 1);
+        onChanged();
+        return true;
+    };
+    const toggle = async () => {
+        const yes = await confirm({
+            title: t(issue.open ? "issues.closeTitle" : "issues.reopenTitle", { number }),
+            description: t("issues.actsAs", { login: login ?? "", host: where, name }),
+            confirmLabel: t(issue.open ? "issues.close" : "issues.reopen")
+        });
+        if (yes) await send({ op: "state", source, number, open: !issue.open });
+    };
+    const start = new URLSearchParams({
+        session: "new",
+        prompt: t("issues.taskPrompt", { number, title: issue.title, url: issue.url })
+    });
+    if (host === "github") start.set("repo", name);
+
+    return (
+        <article className="min-w-0 space-y-3 p-2">
+            {confirmDialog}
+            <ui.Button size="sm" variant="ghost" className="lg:hidden" onClick={onBack}>
+                {t("issues.back")}
+            </ui.Button>
+            <header className="space-y-1">
+                <h2 className="flex items-start gap-2 text-sm font-semibold">
+                    <StateIcon open={issue.open} />
+                    <span className="min-w-0 break-words">
+                        {issue.title} <span className="text-muted-foreground">#{number}</span>
+                    </span>
+                </h2>
+                <p className="break-words text-xs text-muted-foreground">
+                    {[issue.author, issue.assignees.join(", ")].filter(Boolean).join(" - ")}
+                </p>
+                <div className="flex flex-wrap gap-2 pt-1">
+                    <ui.Button asChild size="sm" variant="primary">
+                        <Link href={`/polar?${start.toString()}`} prefetch={false}>
+                            {t("issues.startTask")}
+                        </Link>
+                    </ui.Button>
+                    {login ? (
+                        <ui.Button size="sm" variant="outline" disabled={busy} onClick={toggle}>
+                            {t(issue.open ? "issues.close" : "issues.reopen")}
+                        </ui.Button>
+                    ) : null}
+                    {issue.url ? (
+                        <ui.Button asChild size="sm" variant="ghost">
+                            <a href={issue.url} target="_blank" rel="noopener noreferrer">
+                                <ExternalLink className="size-4" aria-hidden />
+                                {where}
+                            </a>
+                        </ui.Button>
+                    ) : null}
+                </div>
+            </header>
+            {host !== "gitea" && login ? (
+                <form
+                    className="flex min-w-0 flex-wrap gap-2"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        const next = (labels ?? "")
+                            .split(",")
+                            .map((each) => each.trim())
+                            .filter(Boolean)
+                            .slice(0, 30);
+                        void send({ op: "labels", source, number, labels: next }).then((done) => {
+                            if (done) setLabels(null);
+                        });
+                    }}
+                >
+                    <ui.Input
+                        value={labels ?? issue.labels.join(", ")}
+                        aria-label={t("issues.labels")}
+                        placeholder={t("issues.labels")}
+                        onChange={(event) => setLabels(event.target.value)}
+                        className="min-w-0 flex-1"
+                    />
+                    {labels !== null ? (
+                        <ui.Button type="submit" size="sm" variant="outline" disabled={busy}>
+                            {t("issues.saveLabels")}
+                        </ui.Button>
+                    ) : null}
+                </form>
+            ) : issue.labels.length ? (
+                <p className="text-xs text-muted-foreground">{issue.labels.join(", ")}</p>
+            ) : null}
+            <Text body={issue.body || t("issues.noDescription")} />
+            <ul className="space-y-2">
+                {issue.thread.map((comment, index) => (
+                    <li key={index} className="rounded-lg border border-border p-2">
+                        <p className="flex gap-2 text-xs text-muted-foreground">
+                            <span className="min-w-0 truncate font-medium" title={comment.author}>{comment.author}</span>
+                            {comment.at ? <RelativeTime iso={comment.at} /> : null}
+                        </p>
+                        <Text body={comment.body} />
+                    </li>
+                ))}
+            </ul>
+            {login ? (
+                <form
+                    className="space-y-2"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        if (!draft.trim() || busy) return;
+                        void send({ op: "comment", source, number, body: draft }).then((done) => {
+                            if (done) write("");
+                        });
+                    }}
+                >
+                    <ui.Textarea
+                        value={draft}
+                        rows={3}
+                        maxLength={shapes.BODY_MAX}
+                        aria-label={t("issues.comment")}
+                        placeholder={t("issues.comment")}
+                        onChange={(event) => write(event.target.value)}
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs text-muted-foreground">
+                            {t("issues.actsAs", { login, host: where, name })}
+                        </p>
+                        <ui.Button type="submit" size="sm" disabled={busy || !draft.trim()}>
+                            {t("issues.send")}
+                        </ui.Button>
+                    </div>
+                </form>
+            ) : null}
+        </article>
+    );
+}
+
+/** A host's words, as written: never read as markup. */
+function Text({ body }: { body: string }) {
+    return <p className="whitespace-pre-wrap break-words text-[0.8125rem] leading-5">{body}</p>;
+}
+
+function NewIssue({
+    source,
+    onClose,
+    onMade
+}: {
+    source: shapes.IssueSource;
+    onClose: () => void;
+    onMade: (number: number) => void;
+}) {
+    const t = useTranslations("polar");
+    const toast = ui.useToast();
+    const key = draftKey(source.url, 0);
+    const [kept] = useState(() => (readStored(key) ?? "").split("\n"));
+    const [title, setTitle] = useState(kept[0] ?? "");
+    const [body, setBody] = useState(kept.slice(1).join("\n"));
+    const [asked, setAsked] = useState("");
+    const [busy, setBusy] = useState(false);
+    useEffect(() => {
+        writeStored(key, title || body ? `${title}\n${body}` : "");
+    }, [key, title, body]);
+    useEffect(() => {
+        const timer = setTimeout(() => setAsked(title.trim()), 500);
+        return () => clearTimeout(timer);
+    }, [title]);
+    // Ones already filed with these words, to be read before another is.
+    const like = useRead<Listed>(
+        asked.length >= 8 ? { source: source.url, state: "all", q: asked, page: "1" } : null
+    );
+    const similar = like && !failed(like) ? like.items.slice(0, 5) : [];
+    const submit = async () => {
+        if (!title.trim() || busy) return;
+        setBusy(true);
+        const answer = await change({
+            op: "create",
+            source: source.url,
+            title: title.trim(),
+            body
+        });
+        setBusy(false);
+        if (failed(answer)) return toast.show({ title: t(`issues.problem.${answer.error}`) });
+        writeStored(key, "");
+        onMade(answer.number);
+    };
+    return (
+        <ui.Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
+            <ui.DialogContent aria-describedby={undefined}>
+                <ui.DialogTitle>{t("issues.new")}</ui.DialogTitle>
+                <form
+                    className="space-y-3"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        void submit();
+                    }}
+                >
+                    <ui.Input
+                        autoFocus
+                        value={title}
+                        maxLength={shapes.TITLE_MAX}
+                        aria-label={t("issues.titleField")}
+                        placeholder={t("issues.titleField")}
+                        onChange={(event) => setTitle(event.target.value)}
+                    />
+                    {similar.length ? (
+                        <div className="rounded-lg bg-muted p-2 text-xs">
+                            <p className="font-medium">{t("issues.similar")}</p>
+                            <ul>
+                                {similar.map((issue) => (
+                                    <li key={issue.number} className="truncate">
+                                        <a
+                                            href={issue.url || undefined}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="hover:underline"
+                                        >
+                                            #{issue.number} {issue.title}
+                                        </a>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    ) : null}
+                    <ui.Textarea
+                        value={body}
+                        rows={6}
+                        maxLength={shapes.BODY_MAX}
+                        aria-label={t("issues.description")}
+                        placeholder={t("issues.description")}
+                        onChange={(event) => setBody(event.target.value)}
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs text-muted-foreground">
+                            {t("issues.actsAs", {
+                                login: source.login ?? "",
+                                host: HOSTS[source.host],
+                                name: source.name
+                            })}
+                        </p>
+                        <ui.Button type="submit" size="sm" disabled={busy || !title.trim()}>
+                            {t("issues.create")}
+                        </ui.Button>
+                    </div>
+                </form>
+            </ui.DialogContent>
+        </ui.Dialog>
+    );
+}

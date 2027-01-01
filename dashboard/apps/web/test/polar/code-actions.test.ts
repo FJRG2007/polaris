@@ -91,6 +91,7 @@ vi.mock("@polaris/db", () => ({
             findUnique: async () => contextRow.value,
             findFirst: async () => ({ state: session.state })
         },
+        agentSessionScheduleRun: { findMany: async () => [] },
         agentRepo: {
             findFirst: async ({ where }: { where: { id: string; ownerId: string } }) =>
                 where.id === "r1" && where.ownerId === "u1" ? { repoFullName: "acme/web" } : null

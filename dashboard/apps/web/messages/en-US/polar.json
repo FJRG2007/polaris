@@ -1693,6 +1693,13 @@
         "sendKey": {
             "label": "Send with Ctrl+Enter",
             "hint": "Enter adds a new line instead. Cmd+Enter on a Mac. This browser only."
+        },
+        "branch": {
+            "title": "Branch prefix",
+            "intro": "What new tasks put in front of their branch name",
+            "save": "Save",
+            "failed": "The prefix was not saved",
+            "wrong": "Use letters, numbers, - or _"
         }
     },
     "temporary": {
@@ -2404,7 +2411,8 @@
             "artifacts": "Artifacts",
             "browser": "Browser",
             "git": "Source control",
-            "find": "Search in files"
+            "find": "Search in files",
+            "ports": "Ports"
         },
         "preview": {
             "none": "No web server is running in this session yet.",
@@ -3412,6 +3420,36 @@
             "idle": "Ready",
             "terminated": "Ended",
             "no_signal": "No signal"
+        },
+        "viewLabel": "Board columns",
+        "viewDerived": "By progress",
+        "viewMine": "My statuses",
+        "own": {
+            "none": "No status",
+            "add": "New status",
+            "edit": "Edit status",
+            "remove": "Delete status",
+            "removeTitle": "Delete {name}?",
+            "removeBody": "Its tasks go back to No status.",
+            "left": "Move left",
+            "right": "Move right",
+            "move": "Move to",
+            "options": "Options for {name}",
+            "name": "Name",
+            "color": "Color",
+            "icon": "Icon",
+            "save": "Save",
+            "saveFailed": "That change was not saved",
+            "icons": {
+                "dot": "Dot",
+                "circle": "Circle",
+                "clock": "Clock",
+                "eye": "Eye",
+                "flag": "Flag",
+                "star": "Star",
+                "check": "Check",
+                "pause": "Pause"
+            }
         }
     },
     "sourceProblems": {
@@ -5939,7 +5977,8 @@
             "done": "Ready",
             "off": "Stopped",
             "queued": "Waiting for a free slot",
-            "asleep": "Asleep"
+            "asleep": "Asleep",
+            "monitoring": "Watching something in the background"
         },
         "colors": {
             "none": "No color",
@@ -5977,7 +6016,10 @@
             "reviews": "Review boards",
             "artifacts": "Artifacts",
             "live": "Live",
-            "show": "Show on the rail"
+            "show": "Show on the rail",
+            "autoHide": "Hide until needed",
+            "reveal": "Show the rail",
+            "issues": "Issues"
         },
         "chatGone": "This chat was deleted.",
         "chatFailed": "This chat could not be read.",
@@ -6028,7 +6070,10 @@
             "autoSave": "Auto save",
             "copyContext": "Copy with lines",
             "copyContextHint": "Copy the file, line numbers and code",
-            "copyFailed": "It could not be copied."
+            "copyFailed": "It could not be copied.",
+            "acceptCurrent": "Accept current",
+            "acceptIncoming": "Accept incoming",
+            "acceptBoth": "Accept both"
         },
         "unsaved": {
             "title": "{count, plural, one {Save this file?} other {Save # files?}}",
@@ -6117,7 +6162,14 @@
                 "deletedByThem": "Deleted there",
                 "addedByUs": "Added here",
                 "addedByThem": "Added there"
-            }
+            },
+            "baseBehind": "{branch} has {count, plural, one {# new commit} other {# new commits}}",
+            "bringIn": "Bring them in",
+            "brought": "Brought in",
+            "shallow": "Only recent history was downloaded",
+            "allHistory": "Download all history",
+            "submodules": "{count, plural, one {# submodule is not downloaded} other {# submodules are not downloaded}}",
+            "getSubmodules": "Download"
         },
         "problem": {
             "badBranch": "That branch name cannot be used.",
@@ -6151,7 +6203,8 @@
             "refused": "The commit was refused.",
             "missing": "This session is not there anymore.",
             "failed": "That did not work. Try again.",
-            "pattern": "That search pattern is not valid."
+            "pattern": "That search pattern is not valid.",
+            "shallow": "Download all history first"
         },
         "find": {
             "text": "Search in files",
@@ -6249,14 +6302,20 @@
                 "working": "Working",
                 "terminal": "Floating terminal",
                 "commands": "Saved commands",
-                "resources": "CPU and memory"
+                "resources": "CPU and memory",
+                "connections": "Machines"
             },
             "usedBy": "CPU {cpu}% - {memory}",
             "machine": "This session's machine",
             "stop": "Stop",
             "stopTitle": "Stop port {port}",
             "stopWhy": "The process serving it is ended. Anything it has not saved is lost.",
-            "stopFailed": "Nothing was stopped."
+            "stopFailed": "Nothing was stopped.",
+            "readAgain": "Look again",
+            "connections": "Machines",
+            "noConnections": "No computers or servers yet",
+            "online": "Online",
+            "offline": "Offline"
         },
         "float": {
             "title": "Floating terminal",
@@ -6360,7 +6419,13 @@
                 "title": "The session's files",
                 "body": "Open a file to edit it, preview it or see who wrote each line."
             }
-        }
+        },
+        "borrow": "From the task beside",
+        "sendMessage": "Send a message",
+        "hideAutomated": "Hide automated",
+        "machineFilter": "Machine",
+        "anyMachine": "Any machine",
+        "myComputers": "My computers"
     },
     "planUsage": {
         "title": "Plan usage",
@@ -8051,6 +8116,49 @@
             "invalid": "Add a name, at least one model and positive limits.",
             "gone": "That group no longer exists.",
             "tooMany": "You have the most groups allowed."
+        }
+    },
+    "issues": {
+        "title": "Issues",
+        "repository": "Repository",
+        "new": "New issue",
+        "noRepositories": "Connect a repository to see its issues",
+        "search": "Search issues",
+        "state": "State",
+        "none": "No issues here",
+        "previous": "Previous",
+        "next": "Next",
+        "pickOne": "Choose an issue to read it",
+        "back": "Back",
+        "connections": "Connections",
+        "closeTitle": "Close issue #{number}?",
+        "reopenTitle": "Reopen issue #{number}?",
+        "actsAs": "As {login} on {host}, in {name}",
+        "close": "Close issue",
+        "reopen": "Reopen",
+        "startTask": "Start a task",
+        "taskPrompt": "Resolve issue #{number}: {title}\n{url}",
+        "labels": "Labels, separated by commas",
+        "saveLabels": "Save labels",
+        "noDescription": "No description",
+        "comment": "Write a comment",
+        "send": "Comment",
+        "titleField": "Title",
+        "similar": "Possibly already reported",
+        "description": "Description",
+        "create": "Create issue",
+        "states": {
+            "open": "Open",
+            "closed": "Closed",
+            "all": "All"
+        },
+        "problem": {
+            "denied": "Your account may not do that here",
+            "missing": "It is not there anymore",
+            "busy": "The code host asks to wait a little",
+            "unreachable": "The code host did not answer",
+            "notConnected": "Connect your account on that code host first",
+            "offline": "Polaris could not be reached"
         }
     }
 }
