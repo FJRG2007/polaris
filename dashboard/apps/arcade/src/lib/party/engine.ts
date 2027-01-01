@@ -226,6 +226,7 @@ export function maxPlayers(
     if (match.kind === "dominoes") return Number((match.rules ?? defaultRules(match.kind)).players);
     if (isPuzzleKind(match.kind))
         return Number((match.rules ?? defaultRules(match.kind)).players);
+    if (match.kind === "pool") return match.rules?.teams ? 4 : 2;
     if (!isAsking(match.kind)) return 2;
     return match.turns ? MAX_LOCAL_PLAYERS : MAX_QUIZ_PLAYERS;
 }
@@ -1141,14 +1142,27 @@ function acted(
                 dominoes: dominoes.actDominoes(match.dominoes, index, action, match.rules)
             });
         case "pool": {
-            if (match.phase !== "playing" || !match.pool || seat === null) return null;
-            if (match.turn !== seat) return null;
-            const played = pool.playShot(match.pool, seat, action, match.rules);
+            // Any of four may sit here; the side is the seat's parity
+            const shooter: number = match.turn;
+            if (match.phase !== "playing" || !match.pool || shooter !== index) return null;
+            const side = (shooter % 2) as pool.Seat;
+            const played = pool.playShot(match.pool, side, action, match.rules);
             if (!played) return null;
             const next = copy(match);
             next.pool = played.state;
-            if (played.winner !== null) finish(next, played.winner, []);
-            else next.turn = played.turn;
+            if (played.winner !== null) {
+                const winners = next.players
+                    .map((_, at) => at)
+                    .filter((at) => at % 2 === played.winner);
+                next.pool = { ...played.state, winners };
+                finish(next, played.winner, []);
+                for (const at of winners.slice(1)) next.players[at]!.score += 1;
+            } else
+                next.turn = pool.nextShooter(
+                    shooter,
+                    played.turn === side,
+                    next.players.length
+                ) as grid.Seat;
             return next;
         }
         case "place":
@@ -1389,6 +1403,8 @@ export function viewFor(match: Match, actor: Actor, now: number): MatchView {
             : null;
     // A puzzle seats up to four, so its seat is not one of a board game's two
     const chair = index < 0 ? null : index;
+    // So does a pool table, whose screen reads the seat like a board game's
+    const held = match.kind === "pool" ? (chair as grid.Seat | null) : seat;
     // A question's points are not known until it closes
     const open = match.phase === "question";
     const placed = me && (match.phase === "reveal" || match.phase === "over");
@@ -1411,7 +1427,7 @@ export function viewFor(match: Match, actor: Actor, now: number): MatchView {
         you: {
             host: actor.host,
             playerId: me?.id ?? null,
-            seat,
+            seat: held,
             choice: me?.choice ?? null,
             gain: open ? 0 : (me?.gain ?? 0),
             place: placed ? ranked(match.players).indexOf(me) + 1 : null

@@ -1156,7 +1156,8 @@
                     "game": "Juego",
                     "guide": "Línea guía",
                     "skill": "Nivel del rival",
-                    "turnTimer": "Cronómetro"
+                    "turnTimer": "Cronómetro",
+                    "teams": "Equipos (2 vs 2)"
                 }
             },
             "values": {
@@ -1547,7 +1548,8 @@
                     }
                 }
             },
-            "change": "Cambiar reglas"
+            "change": "Cambiar reglas",
+            "changed": "{count} cambiadas"
         },
         "popOut": "Sacar",
         "popColumn": "Sacar de la columna {column}",
@@ -2005,7 +2007,7 @@
             }
         },
         "pool": {
-            "table": "Mesa: arrastra y apunta",
+            "table": "Mesa de billar: arrastra atrás desde la blanca y suelta",
             "power": "Fuerza",
             "shoot": "Tirar",
             "spin": "Efecto",
@@ -2016,13 +2018,20 @@
             "open": "Mesa abierta",
             "break": "Rompe el triángulo",
             "hand": "Bola en mano: mueve la blanca",
-            "keys": "Flechas apuntan, OK carga y tira",
+            "keys": "Flechas apuntan (Shift: fino), OK carga la fuerza y tira",
             "fouls": {
                 "scratch": "Falta: entró la blanca",
                 "miss": "Falta: no tocaste bola",
                 "wrong": "Falta: bola equivocada",
                 "rail": "Falta: nada llegó a banda"
-            }
+            },
+            "fine": "Tiro fino",
+            "team": "Equipo {team}",
+            "teamWins": "Gana el equipo {team}",
+            "practiceTitle": "Práctica",
+            "practiceBody": "A solas en la mesa, sin rival.",
+            "single": "1 vs 1",
+            "doubles": "2 vs 2"
         },
         "turnLeft": "Quedan {count} s",
         "ranking": {
@@ -2086,7 +2095,9 @@
             "auto": "El mío",
             "en": "Inglés",
             "es": "Español"
-        }
+        },
+        "howToPlay": "Cómo jugar",
+        "chooseMode": "Elige cómo jugar"
     },
     "controllers": {
         "title": "Mandos",
