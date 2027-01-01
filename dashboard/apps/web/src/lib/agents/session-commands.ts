@@ -31,6 +31,7 @@ import { POLICY_PATHS } from "@/lib/polar/agents/cli-policies";
 import { STATE_DIR_MARK, TOOLS_NO_NODE_FILE, TOOLS_SERVER_FILE } from "./session-tools-mcp";
 import { BROWSER_SERVER_FILE } from "./session-browser-protocol";
 import { INSTALL_GH, PREINSTALL_GH } from "./session-gh";
+import { SESSION_ANSWERS_FILE, SESSION_ANSWERS_PROGRAM } from "./session-answers";
 import { GH_PROMPT, GIT_IDENTITY_MARK, GIT_PROMPT, SET_GIT_IDENTITY } from "./session-git-identity";
 import { DELIVERABLES_DIR } from "./artifacts/artifact-files";
 import {
@@ -1419,6 +1420,18 @@ export const LAUNCH_SCRIPT = [
     // A turn reads its prompt from the file, so no part of it is ever a shell
     // word or a keystroke.
     'if [ -n "$turn" ]; then line="$line < \\"$turn\\""; fi',
+    // Claude Code exits at once when asked to skip permissions as root, which
+    // is what an enrolled server signed in as root is. It is not a sandbox and
+    // is not called one: the flags go, and it asks.
+    'if [ "$POLARIS_AS_ROOT" != "yes" ] && [ "$POLARIS_AGENT_CONFIG" = "claude" ] && [ "${IS_SANDBOX:-}" != "1" ] && [ "$(id -u)" = "0" ]; then',
+    `  asked="$line"`,
+    `  line="$(printf %s "$line" | sed -e 's/ --allow-dangerously-skip-permissions//g' -e 's/ --dangerously-skip-permissions//g' -e 's/ --permission-mode bypassPermissions//g')"`,
+    '  if [ "$line" != "$asked" ]; then echo "polaris: this machine runs the session as root, and Claude Code does not skip permission checks as root, so it asks before it acts"; fi',
+    "fi",
+    // Only in a home Polaris made: see SESSION_ANSWERS_PROGRAM.
+    `if [ -n "\${POLARIS_HOME:-}" ] && [ -f "$POLARIS_STATE_DIR/${SESSION_ANSWERS_FILE}" ] && command -v node >/dev/null 2>&1; then`,
+    `  if [ "$POLARIS_AS_ROOT" = "yes" ]; then su -p "$POLARIS_RUNAS" -c "node \\"$POLARIS_STATE_DIR/${SESSION_ANSWERS_FILE}\\"" || true; else node "$POLARIS_STATE_DIR/${SESSION_ANSWERS_FILE}" || true; fi`,
+    "fi",
     'if [ "$POLARIS_AS_ROOT" = "yes" ]; then',
     '  su -p "$POLARIS_RUNAS" -c "cd \\"$POLARIS_WORKDIR\\" && $line"',
     "else",
@@ -1754,8 +1767,10 @@ export const CLAUDE_MODE_CYCLE = ["ask", "edits", "plan", "full"] as const;
 const CLAUDE_AUTO_CYCLE = [...CLAUDE_MODE_CYCLE, "auto"] as const;
 
 /** How many Shift+Tab presses move the agent from one mode to another. */
-export function modePresses(from: string | null, to: string): number {
-    const cycle: readonly string[] = from === "auto" || to === "auto" ? CLAUDE_AUTO_CYCLE : CLAUDE_MODE_CYCLE;
+export function modePresses(from: string | null, to: string, bypass = true): number {
+    const all: readonly string[] = from === "auto" || to === "auto" ? CLAUDE_AUTO_CYCLE : CLAUDE_MODE_CYCLE;
+    // As root, Claude Code has no bypass in its cycle (see LAUNCH_SCRIPT).
+    const cycle = bypass ? all : all.filter((mode) => mode !== "full");
     const start = cycle.indexOf(from ?? "");
     const end = cycle.indexOf(to);
     if (start < 0 || end < 0) return 0;
@@ -2005,6 +2020,7 @@ export function relaunchedReadyCommand(session = TMUX_SESSION): string {
  *  boot then opens a terminal on the work instead of starting the agent again. */
 export const SESSION_ENDED_FILE = "ended";
 
+const SESSION_ANSWERS_BASE64 = Buffer.from(SESSION_ANSWERS_PROGRAM, "utf8").toString("base64");
 const LAUNCH_SCRIPT_BASE64 = Buffer.from(LAUNCH_SCRIPT, "utf8").toString("base64");
 
 /** Where the answers land on the way in. Beside the other scripts the setup
@@ -2249,6 +2265,7 @@ const START_AGENT = [
     "export POLARIS_AS_ROOT POLARIS_WORKDIR POLARIS_STATE_DIR",
     `printf %s ${LAUNCH_SCRIPT_BASE64} | base64 -d > "$POLARIS_STATE_DIR/launch.sh"`,
     'chmod 0755 "$POLARIS_STATE_DIR/launch.sh"',
+    `printf %s ${SESSION_ANSWERS_BASE64} | base64 -d > "$POLARIS_STATE_DIR/${SESSION_ANSWERS_FILE}"`,
     // The runner and the interface window, for a tool that runs a turn without
     // its interface. Written either way: a script nothing starts costs nothing.
     `printf %s ${RUNNER_SCRIPT_BASE64} | base64 -d > "$POLARIS_STATE_DIR/runner.sh"`,

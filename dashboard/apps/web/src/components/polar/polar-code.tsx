@@ -3513,6 +3513,7 @@ export function CodeMessage({
     actions: CodeMessageActions;
 }) {
     const t = useTranslations("polar");
+    const agents = useTranslations("agents");
     const toast = useToast();
     const format = useDisplayFormat();
     const { copied, copy } = useCopied();
@@ -3524,7 +3525,7 @@ export function CodeMessage({
     if (entry.role === "system")
         return (
             <p role="status" className="min-w-0 break-words text-xs text-muted-foreground">
-                {entry.text.replace(ISO_TIME, (iso) => format.dateTime(iso))}
+                {agentText(agents, entry.text).replace(ISO_TIME, (iso) => format.dateTime(iso))}
             </p>
         );
     const from = entry.role === "user" ? "user" : "assistant";
