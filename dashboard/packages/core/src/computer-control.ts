@@ -59,10 +59,12 @@ export const computerMarkSchema = z.discriminatedUnion("kind", [
 export type ComputerMark = z.infer<typeof computerMarkSchema>;
 
 /** One step asked of a computer. `image` is whether the model can see. */
+export const POINTER_PACES = ["instant", "smooth", "slow"] as const;
+
 export const computerOpSchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("list_apps") }),
     z.object({ kind: z.literal("look"), app: appName.optional(), screen: z.boolean().optional(), image: z.boolean() }),
-    z.object({ kind: z.literal("act"), step: computerActionSchema, image: z.boolean() }),
+    z.object({ kind: z.literal("act"), step: computerActionSchema, image: z.boolean(), pointer: z.enum(POINTER_PACES).optional() }),
     z.object({ kind: z.literal("open_app"), app: appName, image: z.boolean() }),
     z.object({ kind: z.literal("point"), marks: z.array(computerMarkSchema).max(COMPUTER_CONTROL_LIMITS.marks) }),
     /** Acted on at once, ahead of any step waiting its turn. */
@@ -70,8 +72,11 @@ export const computerOpSchema = z.discriminatedUnion("kind", [
     /** A new instruction: steps asked before it are not done. */
     z.object({ kind: z.literal("redirect") }),
     z.object({ kind: z.literal("stop") }),
+    /** The apps this computer has an answer kept for, and forgetting one. */
+    z.object({ kind: z.literal("grants") }),
+    z.object({ kind: z.literal("revoke"), key: z.string().min(1).max(1_000) }),
     /** The turn is over: the computer is free for another task. */
-    z.object({ kind: z.literal("end") })
+    z.object({ kind: z.literal("end"), restore: z.boolean().optional() })
 ]);
 export type ComputerOp = z.infer<typeof computerOpSchema>;
 
@@ -126,6 +131,7 @@ export const computerAnswerSchema = z.discriminatedUnion("ok", [
         text: z.string().max(COMPUTER_CONTROL_LIMITS.textChars),
         app: z.string().max(200).optional(),
         scene: computerSceneSchema.optional(),
+        grants: z.array(z.object({ key: z.string().max(1_000), name: z.string().max(200), answer: z.enum(["always", "deny"]) })).max(500).optional(),
         image: z
             .object({
                 data: z.string().max(COMPUTER_CONTROL_LIMITS.imageChars).regex(/^[A-Za-z0-9+/]*={0,2}$/),

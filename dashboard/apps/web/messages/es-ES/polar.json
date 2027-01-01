@@ -1913,7 +1913,48 @@
             }
         },
         "bar": {
-            "readsText": "{model} lee la pantalla como texto"
+            "readsText": "{model} lee la pantalla como texto",
+            "new": "Tarea nueva",
+            "expand": "Abrir el chat",
+            "collapse": "Encoger"
+        },
+        "controls": {
+            "pause": "Pausar",
+            "resume": "Seguir",
+            "takeOver": "Tomar control",
+            "stop": "Detener",
+            "paused": "En pausa",
+            "yours": "El equipo es tuyo",
+            "handBack": "Devolvérselo",
+            "handBackMessage": "Sigue con la tarea. Mira antes la pantalla, puede que haya cambiado algo.",
+            "waiting": "Esperando tu respuesta",
+            "thinking": "Pensando",
+            "ready": "Listo",
+            "failed": "El equipo no respondió"
+        },
+        "settings": {
+            "title": "Polar en tu equipo",
+            "instructions": "Tus instrucciones",
+            "instructionsHint": "Por ejemplo: usa el perfil de trabajo del navegador",
+            "pointer": "Velocidad del puntero",
+            "speeds": {
+                "instant": "Al instante",
+                "smooth": "Suave",
+                "slow": "Lento"
+            },
+            "remember": "Recordar entre tareas",
+            "restoreFocus": "Devolver el foco al terminar",
+            "failed": "No se guardó. Inténtalo otra vez."
+        },
+        "apps": {
+            "failed": "Tus equipos no respondieron.",
+            "retry": "Reintentar",
+            "noComputer": "No hay ningún equipo conectado con esto activado.",
+            "unreadable": "Actualiza Polaris en este equipo para ver sus apps.",
+            "none": "Ninguna app tiene respuesta aún.",
+            "always": "Permitida siempre",
+            "deny": "Nunca",
+            "remove": "Quitar"
         }
     },
     "web": {

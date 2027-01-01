@@ -72,6 +72,8 @@ function setup(patch: Partial<World> = {}) {
         }),
         kept: () => log.kept,
         keep: (key, answer) => void log.kept.set(key, answer),
+        grants: () => [...log.kept].map(([key, answer]) => ({ key, name: key, answer })),
+        forget: (key) => void log.kept.delete(key),
         ask: async (name) => {
             log.asked.push(name);
             return world.answer;
@@ -277,6 +279,19 @@ describe("the person steering a task", () => {
         await engine.run("t1", look);
         expect(await engine.run("t2", { kind: "stop" })).toMatchObject({ ok: false });
         expect((await engine.run("t1", look)).ok).toBe(true);
+    });
+});
+
+describe("the apps list", () => {
+    it("is read and trimmed from Polaris, and a removed app asks again", async () => {
+        const { engine, log, look } = setup({ answer: "always" });
+        await engine.run("t1", look);
+        const listed = await engine.run("u", { kind: "grants" });
+        expect(listed.ok && listed.grants).toHaveLength(1);
+        await engine.run("u", { kind: "revoke", key: "c:\\apps\\sheets.exe" });
+        expect(log.kept.size).toBe(0);
+        await engine.run("t1", look);
+        expect(log.asked).toHaveLength(2);
     });
 });
 

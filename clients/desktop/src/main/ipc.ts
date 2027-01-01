@@ -12,7 +12,7 @@ import { registerPluginIpc } from "./plugins/electron";
 import { registerDiscordIpc } from "./discord/electron";
 import { registerKeyboardCaptureIpc } from "./keyboard-capture-ipc";
 import { registerRemoteControlIpc } from "./remote-control";
-import { glanceFor, openComputerSettings, toggleBar } from "./computer-control";
+import { glanceFor, openComputerSettings, sizeBar, toggleBar } from "./computer-control";
 import { registerReceiptPrinterIpc } from "./receipt-printers-electron";
 import { registerRemoteDesktopIpc } from "./remote-desktop-electron";
 import { z } from "zod";
@@ -683,6 +683,9 @@ export function registerIpc(host: IpcHost): void {
     });
     ipcMain.handle(CHANNELS.computerGlance, (event, image: unknown) =>
         fromPolaris(event) ? glanceFor(event.sender, image === true) : null);
+    ipcMain.handle(CHANNELS.computerBarSize, (event, expanded: unknown) => {
+        if (fromPolaris(event)) sizeBar(event.sender, expanded === true);
+    });
     ipcMain.handle(CHANNELS.computerToggleBar, (event): boolean => {
         if (!fromPolaris(event)) return false;
         toggleBar();

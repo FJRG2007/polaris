@@ -1913,7 +1913,48 @@
             }
         },
         "bar": {
-            "readsText": "{model} reads the screen as text"
+            "readsText": "{model} reads the screen as text",
+            "new": "New task",
+            "expand": "Open the chat",
+            "collapse": "Shrink"
+        },
+        "controls": {
+            "pause": "Pause",
+            "resume": "Resume",
+            "takeOver": "Take over",
+            "stop": "Stop",
+            "paused": "Paused",
+            "yours": "You have the computer",
+            "handBack": "Hand it back",
+            "handBackMessage": "Continue the task. Look at the screen first, I may have changed it.",
+            "waiting": "Waiting for your answer",
+            "thinking": "Thinking",
+            "ready": "Ready",
+            "failed": "The computer did not answer"
+        },
+        "settings": {
+            "title": "Polar on your computer",
+            "instructions": "Your own instructions",
+            "instructionsHint": "For example: use the work browser profile",
+            "pointer": "Pointer speed",
+            "speeds": {
+                "instant": "Instant",
+                "smooth": "Smooth",
+                "slow": "Slow"
+            },
+            "remember": "Remember between tasks",
+            "restoreFocus": "Give focus back when done",
+            "failed": "That was not saved. Try again."
+        },
+        "apps": {
+            "failed": "Your computers did not answer.",
+            "retry": "Try again",
+            "noComputer": "No computer is connected with this turned on.",
+            "unreadable": "Update Polaris on this computer to see its apps.",
+            "none": "No app has an answer yet.",
+            "always": "Always allowed",
+            "deny": "Never",
+            "remove": "Remove"
         }
     },
     "web": {

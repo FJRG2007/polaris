@@ -355,6 +355,11 @@ export const engine = new ComputerEngine({
     hands,
     kept: () => new Map(Object.entries(store().apps).map(([key, entry]) => [key, entry.answer])),
     keep: (key, answer, name) => save({ ...store(), apps: { ...store().apps, [key]: { name: name.slice(0, 200), answer } } }),
+    grants: () => Object.entries(store().apps).map(([key, entry]) => ({ key, name: entry.name, answer: entry.answer })),
+    forget: (key) => {
+        const { [key]: _gone, ...apps } = store().apps;
+        save({ ...store(), apps });
+    },
     ask: askPerson,
     startApps,
     launch: async (found) => void (await shell.openPath(found.shortcut)),
@@ -456,6 +461,19 @@ export function openComputerSettings(): void {
         return;
     }
     settingsWindow = panelWindow(settingsHtml(), { width: 520, height: 520 }, pressSettings);
+}
+
+const BAR_COMPACT = 150;
+
+/** The floating Polar grown or shrunk from its bottom edge, asked by its own page alone. */
+export function sizeBar(sender: Electron.WebContents, expanded: boolean): void {
+    if (!bar || bar.isDestroyed() || bar.webContents !== sender) return;
+    const now = bar.getBounds();
+    const area = screen.getDisplayMatching(now).workArea;
+    const height = expanded ? Math.min(BAR.height, area.height - 32) : BAR_COMPACT;
+    bar.setMinimumSize(360, BAR_COMPACT);
+    const y = Math.max(area.y, Math.min(now.y + now.height - height, area.y + area.height - height));
+    bar.setBounds({ x: now.x, y, width: now.width, height });
 }
 
 /** The screen for the live conversation, given to the floating Polar alone. */

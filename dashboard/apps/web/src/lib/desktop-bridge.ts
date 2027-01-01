@@ -186,6 +186,8 @@ export interface DesktopComputer {
         | null
     >;
     removeFolder?(folder: string): Promise<readonly string[] | null>;
+    /** Grows or shrinks the floating Polar, asked by its page. Absent on an older app. */
+    barSize?(expanded: boolean): Promise<void>;
     /** The screen for a live conversation, in the floating Polar only. Absent on an older app. */
     glance?(image: boolean): Promise<ComputerGlance | null>;
 }

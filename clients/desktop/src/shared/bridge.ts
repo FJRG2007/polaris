@@ -507,6 +507,8 @@ export interface ComputerBridge {
     openAccess?(): Promise<boolean>;
     /** Show or hide the floating Polar. */
     toggleBar?(): Promise<boolean>;
+    /** Grows or shrinks the floating Polar, asked by its page. Absent on an older app. */
+    barSize?(expanded: boolean): Promise<void>;
     /** The screen for a live conversation, in the floating Polar only. Absent on an older app. */
     glance?(image: boolean): Promise<{ image: string | null; text: string | null; app: string | null; blocked: "off" | "protected" | "not-allowed" | null; } | null>;
 }
@@ -957,6 +959,7 @@ export const CHANNELS = {
     computerOpenAccess: "desktop:computer-open-access",
     computerToggleBar: "desktop:computer-toggle-bar",
     computerGlance: "desktop:computer-glance",
+    computerBarSize: "desktop:computer-bar-size",
     defaultBrowser: "desktop:default-browser",
     systemIdle: "desktop:system-idle",
     receiptPrintersList: "desktop:receipt-printers-list",

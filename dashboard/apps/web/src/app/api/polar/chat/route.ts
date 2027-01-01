@@ -94,6 +94,7 @@ import {
 import { trimEarlierResults, withCachedHistory } from "@/lib/polar/history-trim";
 import { isComputerTool } from "@/lib/polar/computer-steps";
 import { runComputerStep } from "@/lib/computers/computer-workspace";
+import { computerSettingsOf } from "@/lib/polar/computer-settings-store";
 import { controllableComputers, keepLastShots, polarComputerTools } from "@/lib/polar/computer-tools";
 import { namedApps } from "@/lib/mcp/search-intent";
 import { POLAR_REFINES, polarSystemPrompt, refineLine, timeZoneLine } from "@/lib/polar/prompt";
@@ -799,7 +800,9 @@ export async function POST(request: Request): Promise<Response> {
               console.error("polar: could not read the computers", error);
               return [];
           });
+    const computerPrefs = computers.length > 0 ? await computerSettingsOf(user.id).catch(() => null) : null;
     const computerUse = polarComputerTools(computers, {
+        ...(computerPrefs ? { pointer: computerPrefs.pointer, restoreFocus: computerPrefs.restoreFocus } : {}),
         taskId: body.data.threadId ?? user.id,
         images:
             resolved.option.inputs.includes("image") ||
@@ -1182,6 +1185,9 @@ export async function POST(request: Request): Promise<Response> {
             refineLine(body.data.refine),
             body.data.columnPrompt
                 ? `The person's instructions for this answer:\n${body.data.columnPrompt}`
+                : "",
+            computerPrefs?.instructions && "computer_act" in computerTools
+                ? `How the person wants their computer used:\n${computerPrefs.instructions}`
                 : "",
             submitted.context.length > 0
                 ? `<user-prompt-submit-hook>\n${submitted.context.join("\n")}\n</user-prompt-submit-hook>`

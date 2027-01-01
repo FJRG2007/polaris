@@ -67,6 +67,9 @@ export interface EngineDeps {
     readonly hands: () => Hands | null;
     readonly kept: () => ReadonlyMap<string, "always" | "deny">;
     readonly keep: (key: string, answer: "always" | "deny", name: string) => void;
+    /** Every kept answer with its app's name, and forgetting one. */
+    readonly grants: () => { key: string; name: string; answer: "always" | "deny"; }[];
+    readonly forget: (key: string) => void;
     /** Null when the prompt was closed or left unanswered. */
     readonly ask: (name: string, canAlways: boolean) => Promise<access.AppChoice | null>;
     readonly startApps: () => Promise<StartApp[]>;
@@ -111,6 +114,9 @@ interface Task {
     wholeScreen: boolean;
     unknownSite: boolean;
     hands: Hands | null;
+    pointer: "instant" | "smooth" | "slow";
+    /** The window that was in front before the task touched anything. */
+    before: number | null;
 }
 
 /** The app of a window: its program decides, its file name is what it is called. */
@@ -171,6 +177,13 @@ export class ComputerEngine {
 
     /** One step. Steps run one after another; Stop does not wait its turn. */
     run(taskId: string, op: ComputerOp): Promise<ComputerAnswer> {
+        // The list of apps is read and trimmed whoever holds the computer.
+        if (op.kind === "grants") return Promise.resolve({ ok: true, text: "", grants: this.deps.grants().slice(0, 500) });
+        if (op.kind === "revoke") {
+            this.deps.forget(op.key);
+            this.#task?.allowed.delete(op.key);
+            return Promise.resolve({ ok: true, text: "" });
+        }
         if (op.kind === "hold" || op.kind === "redirect" || op.kind === "stop") return Promise.resolve(this.#steer(taskId, op));
         const epoch = this.#epoch;
         const next = this.#queue.then(() => this.#run(taskId, op, epoch));
@@ -218,10 +231,12 @@ export class ComputerEngine {
         this.deps.indicator(null);
     }
 
-    async #run(taskId: string, op: Exclude<ComputerOp, { kind: "hold" | "redirect" | "stop"; }>, epoch: number): Promise<ComputerAnswer> {
+    async #run(taskId: string, op: Exclude<ComputerOp, { kind: "hold" | "redirect" | "stop" | "grants" | "revoke"; }>, epoch: number): Promise<ComputerAnswer> {
         try {
             if (op.kind === "end") {
                 if (this.#task?.id === taskId) {
+                    const before = op.restore ? this.#task.before : null;
+                    if (before !== null) await this.deps.eye().focus(before).catch(() => undefined);
                     this.#drop(this.#task);
                     this.#task = null;
                 }
@@ -256,17 +271,18 @@ export class ComputerEngine {
         }
         if (held && !held.stopped && this.deps.now() - held.lastUsed < TASK_IDLE_MS) throw new Refused("busy");
         if (held) this.#drop(held);
-        this.#task = { id: taskId, allowed: new Set(), stopped: false, held: false, epoch: this.#epoch, lastUsed: this.deps.now(), ownInputAt: 0, mapping: null, elements: new Map(), window: null, bounds: null, wholeScreen: false, unknownSite: false, hands: null };
+        this.#task = { id: taskId, allowed: new Set(), stopped: false, held: false, epoch: this.#epoch, lastUsed: this.deps.now(), ownInputAt: 0, mapping: null, elements: new Map(), window: null, bounds: null, wholeScreen: false, unknownSite: false, hands: null, pointer: "instant", before: null };
         return this.#task;
     }
 
-    async #step(task: Task, op: Exclude<ComputerOp, { kind: "end" | "hold" | "redirect" | "stop"; }>, state: view.EyeState): Promise<ComputerAnswer> {
+    async #step(task: Task, op: Exclude<ComputerOp, { kind: "end" | "hold" | "redirect" | "stop" | "grants" | "revoke"; }>, state: view.EyeState): Promise<ComputerAnswer> {
         switch (op.kind) {
             case "list_apps":
                 return this.#list();
             case "look":
                 return this.#look(task, state, op);
             case "act":
+                task.pointer = op.pointer ?? "instant";
                 await this.#yieldToPerson(task);
                 await this.#act(task, op.step);
                 return this.#look(task, state, { image: op.image, screen: false });
@@ -339,6 +355,7 @@ export class ComputerEngine {
         await this.#refuseOwnPage(target);
         const app = appOf(target);
         await this.#require(task, app);
+        task.before ??= windows.find((window) => window.front)?.handle ?? null;
         if (op.app) await eye.focus(target.handle);
         this.deps.indicator(app.name);
         windows = await eye.windows();
@@ -481,11 +498,29 @@ export class ComputerEngine {
         return found?.name;
     }
 
+    /** The pointer to a place, slowly enough to follow when the person wants. */
+    async #move(task: Task, at: { x: number; y: number; }): Promise<void> {
+        const hands = this.#hands(task);
+        const steps = task.pointer === "slow" ? 30 : task.pointer === "smooth" ? 10 : 1;
+        const from = steps > 1 ? ((await this.deps.eye().state())?.cursor ?? null) : null;
+        if (from) {
+            for (let step = 1; step < steps; step += 1) {
+                this.#current(task);
+                hands.move(Math.round(from.x + ((at.x - from.x) * step) / steps), Math.round(from.y + ((at.y - from.y) * step) / steps));
+                await this.deps.sleep(16);
+            }
+        }
+        this.#current(task);
+        hands.move(at.x, at.y);
+        // What is under the place may have changed on the way.
+        if (from) await this.#requirePoint(task, at);
+    }
+
     async #click(task: Task, at: { x: number; y: number; }, button: 0 | 2, times: number): Promise<void> {
         this.#refuseAllowing(task, this.#nameAt(task, at));
         await this.#requirePoint(task, at);
+        await this.#move(task, at);
         const hands = this.#hands(task);
-        hands.move(at.x, at.y);
         for (let time = 0; time < times; time += 1)
             hands.apply([{ t: "button", b: button, down: true }, { t: "button", b: button, down: false }]);
     }

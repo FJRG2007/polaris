@@ -283,6 +283,7 @@ import type { PolarMark } from "@/lib/polar/answer-feedback";
 import type { PolarRefine } from "@/lib/polar/prompt";
 import * as answerActions from "@/components/polar/polar-answer-actions";
 import { PolarCall } from "@/components/polar/polar-call";
+import { PolarBarHead, usePolarBar } from "@/components/polar/computer/polar-bar";
 import { readsImages } from "@/lib/polar/router/capabilities";
 import type { VoiceNotice } from "@/components/polar/polar-voice";
 import {
@@ -659,10 +660,13 @@ export function PolarChat({
     site,
     chatScope = null,
     onConversation,
-    userName = null
+    userName = null,
+    bar = false
 }: {
     onClose?: () => void;
     fullPage?: boolean;
+    /** The floating Polar over the computer: compact until opened up. */
+    bar?: boolean;
     /** The reader's name, for a greeting that uses it; none leaves those out. */
     userName?: string | null;
     /** A conversation of its own to come back to - the extension's panel, one
@@ -1145,6 +1149,12 @@ export function PolarChat({
     useEffect(() => {
         if (!busy) setStopping(false);
     }, [busy]);
+    const barState = usePolarBar(bar, {
+        messages: chat.messages,
+        waiting: !!waitingApproval,
+        choice,
+        setChoice: (next) => setChoice(next as ModelChoice)
+    });
     const stopTurn = () => {
         setStopping(true);
         setStopped(chat.messages.at(-1)?.id ?? null);
@@ -2815,6 +2825,7 @@ export function PolarChat({
                     provider={choice?.provider ?? null}
                     messages={chat.messages}
                     status={chat.status}
+                    computer={barState.computer}
                     chatSees={chatReadsImages(providers, choice)}
                     onSend={(text, frame) => void sendSpoken(text, frame)}
                     onSaved={(said) => chat.setMessages((list) => [...list, ...said])}
@@ -3147,129 +3158,143 @@ export function PolarChat({
                         <PolarModeSwitch code={code} />
                     </div>
                 ) : null}
-                <PolarHead pane={pane !== null} fullPage={fullPage}>
-                    {fullPage && wide && collapsed ? (
-                        <MessageAction
-                            ref={drawerButton}
-                            label={t("history.show")}
-                            onClick={() => setSidebarHidden(false)}
-                        >
-                            <PanelLeftOpen />
-                        </MessageAction>
-                    ) : null}
-                    {pane ? null : (
-                        <>
-                            <PolarAvatar state={avatarState} size={24} label={t(`mood.${mood}`)} />
-                            <span className="polar-head-title min-w-0 truncate text-sm font-semibold text-foreground">
-                                {t("page.title")}
-                            </span>
-                        </>
-                    )}
-                    {pane ? null : <PolarModeSwitch code={code} />}
-                    {pane ? null : <span className="flex-1" />}
-                    {/* Commands, usage and settings belong to Polar, not to the
-                        chat, so they stay in Code too; temporary and sharing are
-                        the chat's own. */}
-                    <>
-                        {!threadShown ? null : !chatStarted ? (
+                {bar ? (
+                    <PolarBarHead
+                        state={barState}
+                        avatar={<PolarAvatar state={avatarState} size={24} label={t(`mood.${mood}`)} />}
+                        threadId={threadId}
+                        busy={busy}
+                        waiting={!!waitingApproval}
+                        onStopAnswer={stopTurn}
+                        onHandBack={(text) => void sendWithRoom({ text })}
+                        onNew={() => startNew()}
+                    />
+                ) : null}
+                {barState.compact ? null : (
+                    <PolarHead pane={pane !== null} fullPage={fullPage}>
+                        {fullPage && wide && collapsed ? (
                             <MessageAction
-                                label={temporary ? t("temporary.off") : t("temporary.on")}
-                                aria-pressed={temporary}
-                                className={cn(temporary && "bg-muted text-foreground")}
-                                onClick={() => setTemporary(!temporary)}
+                                ref={drawerButton}
+                                label={t("history.show")}
+                                onClick={() => setSidebarHidden(false)}
                             >
-                                <Ghost />
+                                <PanelLeftOpen />
                             </MessageAction>
-                        ) : temporary ? (
-                            <MessageAction
-                                label={t("temporary.keep")}
-                                disabled={!chatAnswered}
-                                onClick={() => void keepTemporary()}
-                            >
-                                <Bookmark />
-                            </MessageAction>
-                        ) : (
-                            <MessageAction
-                                label={t("temporary.shareChat")}
-                                disabled={!chatAnswered}
-                                onClick={() => setSharingChat(true)}
-                            >
-                                <Share2 />
-                            </MessageAction>
+                        ) : null}
+                        {pane ? null : (
+                            <>
+                                <PolarAvatar state={avatarState} size={24} label={t(`mood.${mood}`)} />
+                                <span className="polar-head-title min-w-0 truncate text-sm font-semibold text-foreground">
+                                    {t("page.title")}
+                                </span>
+                            </>
                         )}
-                        {pane ? null : <PlanUsagePopover sessionId={code.mode === "code" ? (code.selected ?? null) : null} />}
-                        {pane && !threadShown ? null : pane ? (
-                            <MessageAction
-                                label={t("commands.manage")}
-                                onClick={() => setManaging(true)}
-                            >
-                                <SquareSlash />
-                            </MessageAction>
-                        ) : (
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <MessageAction label={t("actions.more")}>
-                                    <MoreHorizontal />
-                                </MessageAction>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="min-w-48">
-                                <DropdownMenuItem onSelect={() => setManaging(true)}>
-                                    <SquareSlash />
-                                    {t("commands.manage")}
-                                </DropdownMenuItem>
-                                <DropdownMenuItem onSelect={() => setShowUsage(true)}>
-                                    <Gauge />
-                                    {t("usage.title")}
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                    onSelect={() =>
-                                        settingsPath.openFromChat((href) => router.push(href))
-                                    }
+                        {pane ? null : <PolarModeSwitch code={code} />}
+                        {pane ? null : <span className="flex-1" />}
+                        {/* Commands, usage and settings belong to Polar, not to the
+                            chat, so they stay in Code too; temporary and sharing are
+                            the chat's own. */}
+                        <>
+                            {!threadShown ? null : !chatStarted ? (
+                                <MessageAction
+                                    label={temporary ? t("temporary.off") : t("temporary.on")}
+                                    aria-pressed={temporary}
+                                    className={cn(temporary && "bg-muted text-foreground")}
+                                    onClick={() => setTemporary(!temporary)}
                                 >
-                                    <Settings2 />
-                                    {t("settings.open")}
-                                </DropdownMenuItem>
-                            </DropdownMenuContent>
-                        </DropdownMenu>
-                        )}
-                    </>
-                    {pane ? null : fullPage ? (
-                        !wide || collapsed ? (
-                            <MessageAction
-                                label={chatMode ? t("actions.new") : t("code.newTask")}
-                                onClick={startNewHere}
-                            >
-                                <SquarePen />
-                            </MessageAction>
-                        ) : null
-                    ) : (
-                        <>
-                            <MessageAction
-                                label={chatMode ? t("actions.new") : t("code.newTask")}
-                                onClick={startNewHere}
-                            >
-                                <Plus />
-                            </MessageAction>
-                            <MessageAction
-                                label={t("history.title")}
-                                onClick={() => setShowHistory(true)}
-                            >
-                                <History />
-                            </MessageAction>
-                            <Link
-                                href="/polar"
-                                aria-label={t("actions.openPage")}
-                                title={t("actions.openPage")}
-                                className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-card-hover hover:text-foreground"
-                            >
-                                <Maximize2 className="h-3.5 w-3.5" />
-                            </Link>
-                            <MessageAction label={t("actions.close")} onClick={() => onClose?.()}>
-                                <X />
-                            </MessageAction>
+                                    <Ghost />
+                                </MessageAction>
+                            ) : temporary ? (
+                                <MessageAction
+                                    label={t("temporary.keep")}
+                                    disabled={!chatAnswered}
+                                    onClick={() => void keepTemporary()}
+                                >
+                                    <Bookmark />
+                                </MessageAction>
+                            ) : (
+                                <MessageAction
+                                    label={t("temporary.shareChat")}
+                                    disabled={!chatAnswered}
+                                    onClick={() => setSharingChat(true)}
+                                >
+                                    <Share2 />
+                                </MessageAction>
+                            )}
+                            {pane ? null : <PlanUsagePopover sessionId={code.mode === "code" ? (code.selected ?? null) : null} />}
+                            {pane && !threadShown ? null : pane ? (
+                                <MessageAction
+                                    label={t("commands.manage")}
+                                    onClick={() => setManaging(true)}
+                                >
+                                    <SquareSlash />
+                                </MessageAction>
+                            ) : (
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <MessageAction label={t("actions.more")}>
+                                        <MoreHorizontal />
+                                    </MessageAction>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="min-w-48">
+                                    <DropdownMenuItem onSelect={() => setManaging(true)}>
+                                        <SquareSlash />
+                                        {t("commands.manage")}
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem onSelect={() => setShowUsage(true)}>
+                                        <Gauge />
+                                        {t("usage.title")}
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem
+                                        onSelect={() =>
+                                            settingsPath.openFromChat((href) => router.push(href))
+                                        }
+                                    >
+                                        <Settings2 />
+                                        {t("settings.open")}
+                                    </DropdownMenuItem>
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                            )}
                         </>
-                    )}
-                </PolarHead>
+                        {pane ? null : fullPage ? (
+                            !wide || collapsed ? (
+                                <MessageAction
+                                    label={chatMode ? t("actions.new") : t("code.newTask")}
+                                    onClick={startNewHere}
+                                >
+                                    <SquarePen />
+                                </MessageAction>
+                            ) : null
+                        ) : (
+                            <>
+                                <MessageAction
+                                    label={chatMode ? t("actions.new") : t("code.newTask")}
+                                    onClick={startNewHere}
+                                >
+                                    <Plus />
+                                </MessageAction>
+                                <MessageAction
+                                    label={t("history.title")}
+                                    onClick={() => setShowHistory(true)}
+                                >
+                                    <History />
+                                </MessageAction>
+                                <Link
+                                    href="/polar"
+                                    aria-label={t("actions.openPage")}
+                                    title={t("actions.openPage")}
+                                    className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-card-hover hover:text-foreground"
+                                >
+                                    <Maximize2 className="h-3.5 w-3.5" />
+                                </Link>
+                                <MessageAction label={t("actions.close")} onClick={() => onClose?.()}>
+                                    <X />
+                                </MessageAction>
+                            </>
+                        )}
+                    </PolarHead>
+                )}
 
                 {/* Chat stays mounted under Code, so a draft or an answer on its
                     way is still there when the switch goes back. */}
@@ -3339,6 +3364,8 @@ export function PolarChat({
                                 if (answered) askTitle(id);
                             }}
                         />
+                    ) : barState.compact ? (
+                        <div className="min-w-0 shrink-0 p-2">{composer}</div>
                     ) : welcome ? (
                         <PolarWelcome
                             avatar={<PolarAvatar state={avatarState} size={64} />}

@@ -17,6 +17,7 @@ import { z } from "zod";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { fenceUntrusted } from "@/lib/polar/web";
+import type { ComputerSettings } from "@/lib/polar/computer-settings";
 import { tool, type ModelMessage, type ToolSet } from "ai";
 import { isOnline } from "@/lib/computers/computer-service";
 import { runComputerStep } from "@/lib/computers/computer-workspace";
@@ -87,6 +88,9 @@ export interface ComputerToolsOptions {
     /** Whether the answering model reads images. */
     readonly images: boolean;
     readonly run?: typeof runComputerStep;
+    readonly pointer?: ComputerSettings["pointer"];
+    /** Give the window that was in front back when the task ends. */
+    readonly restoreFocus?: boolean;
 }
 
 /** The turn's computer tools, their approval and the end of the task. */
@@ -157,7 +161,7 @@ export function polarComputerTools(computers: readonly ControllableComputer[], o
                     const under = stepElement(scene, step.element, step.x, step.y) ?? scene.focus;
                     if (isAllowWords(`${target ?? ""} ${under?.name ?? ""}`)) return Promise.resolve({ ok: false, text: REFUSED.protected });
                 }
-                return ask(computer, { kind: "act", step, image: options.images }, toolCallId);
+                return ask(computer, { kind: "act", step, image: options.images, ...(options.pointer ? { pointer: options.pointer } : {}) }, toolCallId);
             }
         }),
         [COMPUTER_TOOLS.open]: tool({
@@ -186,7 +190,7 @@ export function polarComputerTools(computers: readonly ControllableComputer[], o
         /** Free the computers this turn used, so another task can have them. */
         async end(): Promise<void> {
             shots.clear();
-            await Promise.all([...used].map((id) => run(id, options.taskId, { kind: "end" }).catch(() => null)));
+            await Promise.all([...used].map((id) => run(id, options.taskId, { kind: "end", ...(options.restoreFocus ? { restore: true } : {}) }).catch(() => null)));
             used.clear();
         }
     };

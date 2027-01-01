@@ -6,6 +6,7 @@
  * stream in behind skeletons shaped like them.
  */
 
+import { ComputerSection } from "@/components/polar/computer/computer-section";
 import Link from "next/link";
 import { Suspense } from "react";
 import * as core from "@polaris/core";
@@ -369,6 +370,9 @@ export async function SettingsSectionPage({
                         {polar("permissionMode.settingsTitle")}
                     </h2>
                     <PolarPermissionSettings readOnly={Boolean(user.viewingAs)} />
+                    <div className="mt-4 min-w-0">
+                        <ComputerSection />
+                    </div>
                     <div className="mt-4 min-w-0">
                         <h2 className="text-sm font-medium text-foreground">
                             {account("polarTools.title")}
