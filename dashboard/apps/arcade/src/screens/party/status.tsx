@@ -103,6 +103,7 @@ export function BoardStatus({
                     line={lines[outcome][pick]}
                     winner={champion === null ? undefined : winnerName}
                     color={champion === null ? undefined : colors[champion]}
+                    account={champion === null ? undefined : view.players[champion]?.account}
                 >
                     {rematch}
                 </GameOverBanner>

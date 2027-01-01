@@ -173,7 +173,15 @@ function actorFor(entry: Entry, held: string): engine.Actor | null {
 /** The view as it goes over the wire: an image as an address, not its bytes,
  *  which answers only a seat of this match. */
 function viewOf(entry: Entry, actor: engine.Actor, held: string): engine.MatchView {
-    const view = engine.viewFor(entry.match, actor, Date.now());
+    const seen = engine.viewFor(entry.match, actor, Date.now());
+    // Each signed-in player's face, drawn from their account
+    const view = {
+        ...seen,
+        players: seen.players.map((player) => {
+            const account = entry.people.get(player.id);
+            return account ? { ...player, account } : player;
+        })
+    };
     // The drawing travels as its changes, never with the view
     if (view.draw) return { ...view, draw: { ...view.draw, ops: [] } };
     if (!view.question?.image) return view;

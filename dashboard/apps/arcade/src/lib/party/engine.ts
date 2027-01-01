@@ -1139,6 +1139,8 @@ export interface PublicPlayer {
     readonly score: number;
     readonly computer: boolean;
     readonly color?: ColorWish;
+    /** The account a signed-in player plays with, for their picture. */
+    readonly account?: string;
 }
 
 export interface QuestionView {
