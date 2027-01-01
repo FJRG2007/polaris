@@ -13,6 +13,7 @@ export interface MachineSettings {
     readonly memoryGb: string;
     readonly idlePauseMinutes: string;
     readonly mostHours: string;
+    readonly sharedPreviews: boolean;
 }
 
 const numberOrNull = (text: string): number | null => (text.trim() === "" ? null : Number(text));
@@ -35,7 +36,8 @@ export function MachinesCard({ values }: { values: MachineSettings }) {
                     cpus: numberOrNull(draft.cpus),
                     memoryGb: numberOrNull(draft.memoryGb),
                     idlePauseMinutes: numberOrNull(draft.idlePauseMinutes),
-                    mostHours: numberOrNull(draft.mostHours)
+                    mostHours: numberOrNull(draft.mostHours),
+                    sharedPreviews: draft.sharedPreviews
                 }),
             setError
         );
@@ -46,7 +48,7 @@ export function MachinesCard({ values }: { values: MachineSettings }) {
         toast.show({ title: t("agents.machines.saved") });
     };
 
-    const field = (key: keyof MachineSettings, placeholder: string, step: number) => (
+    const field = (key: Exclude<keyof MachineSettings, "sharedPreviews">, placeholder: string, step: number) => (
         <label className="flex min-w-0 flex-col gap-1">
             <span className={ui.settingType.small}>{t(`agents.machines.${key}`)}</span>
             <ui.Input
@@ -73,6 +75,14 @@ export function MachinesCard({ values }: { values: MachineSettings }) {
                     {field("memoryGb", "4", 0.5)}
                     {field("idlePauseMinutes", "0", 1)}
                     {field("mostHours", "0", 1)}
+                </div>
+                <div className="flex min-w-0 items-center justify-between gap-2">
+                    <span className={ui.cn(ui.settingType.small, "min-w-0")}>{t("agents.machines.sharedPreviews")}</span>
+                    <ui.Switch
+                        aria-label={t("agents.machines.sharedPreviews")}
+                        checked={draft.sharedPreviews}
+                        onChange={(sharedPreviews) => setDraft({ ...draft, sharedPreviews })}
+                    />
                 </div>
                 {error ? <p className={ui.settingType.error}>{error}</p> : null}
                 {changed ? (

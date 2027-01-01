@@ -11238,6 +11238,7 @@ model AgentSession {
     artifacts AgentSessionArtifact[]
     webhooks  AgentSessionWebhook[]
     machine   AgentMachine?
+    previewShares AgentPreviewShare[]
     // The Code environment it runs in (`lib/agents/environments`): its network
     // policy, variables, secrets and setup script, read again on every start,
     // so a change reaches the session the next time it starts. Null is none,
@@ -25829,6 +25830,23 @@ model AgentMachine {
     @@index([pausedAt])
     @@index([startedFromId])
     @@index([runFrom])
+}
+
+/// A link to one port of a session's preview, for somebody else. Only the hash
+/// of its secret is kept.
+model AgentPreviewShare {
+    id           String       @id @db.Uuid
+    sessionId    String       @db.Uuid
+    session      AgentSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+    ownerId      String       @db.Uuid
+    port         Int
+    tokenHash    String
+    passwordHash String?
+    expiresAt    DateTime?
+    createdAt    DateTime     @default(now())
+
+    @@index([sessionId, createdAt])
+    @@index([expiresAt])
 }
 
 /// The machine an environment's sessions start on, and their limits.

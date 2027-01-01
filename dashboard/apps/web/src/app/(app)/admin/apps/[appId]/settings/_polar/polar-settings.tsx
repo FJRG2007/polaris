@@ -9,7 +9,7 @@
  */
 
 import { getSetting } from "@/lib/setting-store";
-import { IDLE_PAUSE_KEY, MOST_HOURS_KEY } from "@/lib/agents/machine/settings";
+import { IDLE_PAUSE_KEY, MOST_HOURS_KEY, SHARED_PREVIEWS_KEY } from "@/lib/agents/machine/settings";
 import { CPUS_KEY, MEMORY_KEY } from "@/lib/agents/session-capacity";
 import { MachinesCard, type MachineSettings } from "./machines-card";
 import { sharedWorkspaceAllowed } from "@/lib/agents/session-capacity";
@@ -44,14 +44,15 @@ export async function PolarChatSettings() {
 
 /** What was saved about Code machines, blank where nothing was. */
 async function machineSettings(): Promise<MachineSettings> {
-    const [cpus, memoryMb, idle, hours] = await Promise.all(
-        [CPUS_KEY, MEMORY_KEY, IDLE_PAUSE_KEY, MOST_HOURS_KEY].map((key) => getSetting(key).catch(() => null))
+    const [cpus, memoryMb, idle, hours, shared] = await Promise.all(
+        [CPUS_KEY, MEMORY_KEY, IDLE_PAUSE_KEY, MOST_HOURS_KEY, SHARED_PREVIEWS_KEY].map((key) => getSetting(key).catch(() => null))
     );
     return {
         cpus: cpus ?? "",
         memoryGb: memoryMb ? String(Number(memoryMb) / 1024) : "",
         idlePauseMinutes: idle ?? "",
-        mostHours: hours ?? ""
+        mostHours: hours ?? "",
+        sharedPreviews: shared !== "off"
     };
 }
 

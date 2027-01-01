@@ -13,6 +13,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { MachineAnswer, MachineView } from "@/lib/agents/machine/view";
 import { MACHINE_SIZES, SIZE_SHAPES, type SizeChoice } from "@/lib/agents/machine/size";
+import { SharedPorts } from "@/components/polar/machine/shared-ports";
 import { postLifecycle, readLifecycle } from "@/components/polar/session-lifecycle/lifecycle-client";
 
 export const MACHINE_PATH = "/api/polar/code/machine";
@@ -163,6 +164,12 @@ export function MachineSection({
             ) : (
                 <>
                     <Machine machine={answer.machine} />
+                    <SharedPorts
+                        sessionId={sessionId}
+                        machine={answer.machine}
+                        path={MACHINE_PATH}
+                        refresh={refresh}
+                    />
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                         {answer.machine.state === "paused" ? (
                             <ui.Button

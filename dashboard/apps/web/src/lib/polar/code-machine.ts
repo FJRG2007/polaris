@@ -15,6 +15,7 @@ import { rebuildSessionMachine } from "@/lib/agents/session-runtime";
 import { addSessionMessage } from "@/lib/agents/session-service";
 import { polarCodeStartLike } from "@/lib/polar/code";
 import * as saved from "@/lib/agents/machine/saved";
+import * as share from "@/lib/agents/machine/share";
 import { after } from "next/server";
 import { pausedSessionIds } from "@/lib/agents/machine/db";
 import { z } from "zod";
@@ -29,11 +30,15 @@ import { machineView, type MachineAnswer } from "@/lib/agents/machine/view";
 import { machineSupported, resizeEngine } from "@/lib/agents/machine/engine";
 import { machineTarget, pauseMachine, wakeMachine } from "@/lib/agents/machine/pause";
 
-export const machineQuerySchema = z.object({
-    sessionId: z.string().uuid(),
-    /** Only whether it is paused, for the line above the workspace. */
-    only: z.enum(["paused", "saved", "console"]).optional()
-});
+export const machineQuerySchema = z.union([
+    z.object({
+        sessionId: z.string().uuid(),
+        /** Only whether it is paused, for the line above the workspace. */
+        only: z.enum(["paused", "saved", "console"]).optional()
+    }),
+    // The saved machines alone, for a task that has no session yet.
+    z.object({ sessionId: z.undefined().optional(), only: z.literal("saved") })
+]);
 
 const id = z.string().uuid();
 
@@ -49,7 +54,19 @@ export const machineActionSchema = z.discriminatedUnion("action", [
     z.object({ action: z.literal("restore"), sessionId: id, savedId: id }),
     z.object({ action: z.literal("forget"), sessionId: id, savedId: id }),
     z.object({ action: z.literal("start"), sessionId: id, savedId: id }),
-    z.object({ action: z.literal("copy"), sessionId: id, count: z.number().int().min(1).max(5) })
+    z.object({ action: z.literal("copy"), sessionId: id, count: z.number().int().min(1).max(5) }),
+    z.object({
+        action: z.literal("share"),
+        sessionId: id,
+        port: z.number().int().min(1).max(65535),
+        hours: z.union([z.literal(1), z.literal(24), z.literal(168), z.literal(0)]),
+        // Empty is no password.
+        password: z
+            .string()
+            .max(share.SHARE_PASSWORD_MAX)
+            .refine((value) => value === "" || value.length >= share.SHARE_PASSWORD_MIN)
+    }),
+    z.object({ action: z.literal("unshare"), sessionId: id, shareId: id })
 ]);
 
 export type MachineAction = z.infer<typeof machineActionSchema>;
@@ -70,6 +87,10 @@ export async function codeMachineRead(
     const t = await getTranslations("polar");
     const parsed = machineQuerySchema.safeParse(raw);
     if (!parsed.success) return { error: t("machine.errors.invalid") };
+    if (parsed.data.sessionId === undefined) {
+        if (!(await userHasManage(user, "agents.read"))) return { error: t("machine.errors.notYours") };
+        return { saved: await saved.listSaved(user.id, null) };
+    }
     if (!(await allowed(user, "read", parsed.data.sessionId))) return { error: t("machine.errors.notYours") };
     try {
         if (parsed.data.only === "paused")
@@ -89,15 +110,20 @@ export async function codeMachineRead(
 export async function codeMachineAction(
     user: SessionUser,
     raw: unknown
-): Promise<{ error?: string; id?: string }> {
+): Promise<{ error?: string; id?: string; path?: string }> {
     const t = await getTranslations("polar");
     const parsed = machineActionSchema.safeParse(raw);
     if (!parsed.success) return { error: t("machine.errors.invalid") };
     const input = parsed.data;
     if (!(await allowed(user, "manage", input.sessionId))) return { error: t("machine.errors.notYours") };
     let made: string | undefined;
+    let path: string | undefined;
     try {
-        if (input.action === "start") {
+        if (input.action === "share") {
+            const shared = await share.createShare(user.id, input.sessionId, input);
+            if ("refusal" in shared) return { error: t(`machine.errors.${shared.refusal}`) };
+            path = shared.path;
+        } else if (input.action === "start") {
             const started = await startFromSaved(user, input.sessionId, input.savedId);
             if (started.error || !started.id)
                 return { error: started.error ?? t("machine.errors.failed") };
@@ -113,9 +139,14 @@ export async function codeMachineAction(
     await recordAudit({
         actorId: user.id,
         action: `agents.machine.${input.action}`,
-        metadata: { sessionId: input.sessionId }
+        metadata: {
+            sessionId: input.sessionId,
+            ...(input.action === "share"
+                ? { port: input.port, hours: input.hours, password: input.password !== "" }
+                : {})
+        }
     });
-    return made ? { id: made } : {};
+    return { ...(made ? { id: made } : {}), ...(path ? { path } : {}) };
 }
 
 /** A new session like this one, on a machine saved earlier. */
@@ -145,7 +176,8 @@ type Refusal =
     | "duplicate"
     | "noSaved"
     | "elsewhere"
-    | "noRepo";
+    | "noRepo"
+    | "noShare";
 
 /** Put this session back to a saved machine, which must be on its server. */
 async function restore(user: SessionUser, sessionId: string, savedId: string): Promise<Refusal | null> {
@@ -205,7 +237,12 @@ async function copy(user: SessionUser, sessionId: string, count: number): Promis
     return null;
 }
 
-async function run(user: SessionUser, input: Exclude<MachineAction, { action: "start" }>): Promise<Refusal | null> {
+async function run(
+    user: SessionUser,
+    input: Exclude<MachineAction, { action: "start" | "share" }>
+): Promise<Refusal | null> {
+    if (input.action === "unshare")
+        return (await share.revokeShare(user.id, input.sessionId, input.shareId)) ? null : "noShare";
     if (input.action === "restore") return restore(user, input.sessionId, input.savedId);
     if (input.action === "copy") return copy(user, input.sessionId, input.count);
     if (input.action === "forget")

@@ -416,12 +416,13 @@ export async function requestSession(
     sessionId: string,
     port: number,
     outgoing: Outgoing,
-    now = Date.now()
+    now = Date.now(),
+    wake = true
 ): Promise<Sent> {
     const target = await targetOf(sessionId, now);
     if (!target) throw new PreviewError("gone");
     try {
-        await wakeForVisit(sessionId, now);
+        if (wake) await wakeForVisit(sessionId, now);
         return await send(target, sessionId, port, outgoing, now);
     } catch (error) {
         throw error instanceof PreviewError ? error : new PreviewError(failureOf(error));
