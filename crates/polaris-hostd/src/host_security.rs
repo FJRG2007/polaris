@@ -112,6 +112,12 @@ pub const WATCHDOG_OFF_SCRIPT: &str = r#"U=/etc/systemd/system/polaris-watchdog.
 /// dashboard's `disk-health/repair-script.ts`.
 pub const DISK_REPAIR_SCRIPT: &str = r#"C=/etc/default/grub.d/99-polaris-disk-repair.cfg; U=/etc/systemd/system/polaris-disk-repaired.service; F=/etc/fstab; B="cmp -s $F $F.polaris-new && mv -f $F.polaris-old $F; rm -f $F.polaris-old $F.polaris-new"; say() { echo "POLARIS_DISK_REPAIR=$1"; exit 0; }; undo() { rm -f $C $U; sh -c "$B"; systemctl daemon-reload; update-grub >/dev/null 2>&1; say "$1"; }; [ -d /run/systemd/system ] || say unsupported; sh -c "$B"; mkdir -p /etc/default/grub.d 2>/dev/null && : > $C 2>/dev/null || say read-only; { command -v update-grub && command -v e2fsck; } >/dev/null 2>&1 || { rm -f $C; say unsupported; }; echo 'GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT fsck.mode=force fsck.repair=yes"' > $C; printf '%s\n' '[Unit]' 'Description=Finish the disk repair' 'ConditionKernelCommandLine=fsck.repair=yes' '' '[Service]' 'Type=oneshot' "ExecStart=/bin/sh -c 'rm -f $C; $B; update-grub; systemctl disable polaris-disk-repaired.service; rm -f $U'" '' '[Install]' 'WantedBy=multi-user.target' > $U || undo read-only; { cp -p $F $F.polaris-old && cp -p $F $F.polaris-new && awk '!/^[ \t]*#/ && NF > 3 && $3 ~ /^ext[234]$/ && $6 + 0 == 0 { if (NF < 5) $5 = 0; $6 = $2 == "/" ? 1 : 2 } { print }' $F.polaris-old > $F.polaris-new && cp -p $F.polaris-new $F.polaris-tmp && mv -f $F.polaris-tmp $F; } 2>/dev/null || undo read-only; systemctl daemon-reload; systemctl enable -q polaris-disk-repaired.service 2>/dev/null || undo unsupported; update-grub >/dev/null 2>&1 && grep -qs 'fsck.repair=yes' /boot/grub/grub.cfg || undo unsupported; shutdown -r +1 'Polaris: restarting in a minute to repair the disk' >/dev/null 2>&1 && say scheduled; undo unsupported"#;
 
+/// The Docker Hub mirror: the engine's own list, changed and read again without a
+/// restart, or put back as it was. Runs beside the host's root rather than inside it,
+/// for `jq`. Prints `POLARIS_MIRROR=on|off|unsupported|refused`. The same script is in
+/// the dashboard's `registries/mirror-script.ts`.
+pub const MIRROR_SCRIPT: &str = r#"H=/host; F=$H/etc/docker/daemon.json; K=$H/var/lib/polaris/registry-mirrors.json; T=$F.polaris; O=$F.polaris-old; say() { rm -f $T $O; echo "POLARIS_MIRROR=$1"; exit 0; }; p=; for q in $(pidof dockerd); do [ "$(readlink /proc/$q/ns/mnt)" = "$(readlink /proc/1/ns/mnt)" ] && p=$q && break; done; [ -n "$p" ] || say unsupported; tr '\0' '\n' < /proc/$p/cmdline | grep -Eq '^--?(registry-mirror|config-file)(=|$)' && say unsupported; [ -L $F ] && say unsupported; [ $# -eq 0 ] && [ ! -s $K ] && say off; command -v jq >/dev/null 2>&1 || apk add --no-cache --quiet jq >/dev/null 2>&1 || exit 20; old='{}'; if [ -s $F ]; then old=$(jq -cse 'select(length == 1) | .[0] | select(type == "object")' $F 2>/dev/null) || say unsupported; fi; mine=$(jq -ce 'select(type == "array")' $K 2>/dev/null) || mine='[]'; own=$(printf '%s' "$old" | jq -c --argjson mine "$mine" '((."registry-mirrors" // []) | map(rtrimstr("/"))) - $mine') || say unsupported; next=$(printf '%s' "$old" | jq -c --argjson own "$own" '($own + ($ARGS.positional - $own)) as $all | if ($all | length) > 0 then ."registry-mirrors" = $all else del(."registry-mirrors") end' --args "$@") || say refused; kept=$(jq -nc --argjson own "$own" '$ARGS.positional - $own' --args "$@") || say refused; want=$(printf '%s' "$next" | jq -c '(."registry-mirrors" // []) | unique'); settled() { [ "$(timeout 20 chroot $H docker info -f '{{json .RegistryConfig.Mirrors}}' 2>/dev/null | jq -c '(. // []) | map(rtrimstr("/")) | unique' 2>/dev/null)" = "$want" ]; }; finish() { mkdir -p ${K%/*}; if [ "$kept" = '[]' ]; then rm -f $K; else printf '%s' "$kept" > $K; fi; if [ $# -gt 0 ]; then say on; else say off; fi; }; [ "$next" = "$old" ] && settled && finish "$@"; mkdir -p ${F%/*} || say refused; if [ -e $F ]; then cp -p $F $O && cp -p $F $T || say refused; fi; printf '%s' "$next" | jq --indent 4 . > $T || say refused; if ! v=$(chroot $H dockerd --validate --config-file /etc/docker/daemon.json.polaris 2>&1); then case $v in *'unknown flag'*) ;; *) say refused ;; esac; fi; mv -f $T $F || say refused; kill -HUP $p; n=0; while [ $n -lt 10 ]; do settled && finish "$@"; sleep 1; n=$((n + 1)); done; if [ -e $O ]; then mv -f $O $F; else rm -f $F; fi; kill -HUP $p; say refused"#;
+
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum HostAction {
@@ -140,6 +146,7 @@ pub enum HostAction {
     WatchdogOn,
     WatchdogOff,
     DiskRepair,
+    MirrorSet,
 }
 
 #[derive(Deserialize, Debug)]
@@ -158,6 +165,9 @@ pub struct HostSecurityRequest {
     /// The ports a firewall change leaves open, as `tcp:N` or `udp:N`.
     #[serde(default)]
     pub ports: Option<Vec<String>>,
+    /// The Docker Hub mirror to use; left out, the one Polaris put there goes.
+    #[serde(default)]
+    pub mirror: Option<String>,
 }
 
 /// Most ports one firewall change may name.
@@ -187,6 +197,27 @@ pub fn valid_port_word(word: &str) -> bool {
         && number
             .parse::<u32>()
             .is_ok_and(|n| (1..=65535).contains(&n))
+}
+
+/// A mirror's address: `https://`, a host, and maybe a port. Nothing after it.
+pub fn valid_mirror(address: &str) -> bool {
+    let Some(rest) = address.strip_prefix("https://") else {
+        return false;
+    };
+    let (host, port) = match rest.split_once(':') {
+        Some((host, port)) => (host, Some(port)),
+        None => (rest, None),
+    };
+    let label = |l: &str| {
+        !l.is_empty()
+            && l.len() <= 63
+            && !l.starts_with('-')
+            && !l.ends_with('-')
+            && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    };
+    host.len() <= 253
+        && host.split('.').all(label)
+        && port.is_none_or(|p| valid_port_word(&format!("tcp:{p}")))
 }
 
 /// A package name as dpkg and rpm write them: letters, digits and `+._-`,
@@ -246,6 +277,11 @@ impl HostSecurityRequest {
                     && ports.iter().all(|p| valid_port_word(p)) => {}
             _ => return None,
         }
+        match (&self.mirror, self.action == HostAction::MirrorSet) {
+            (None, _) => {}
+            (Some(address), true) if valid_mirror(address) => {}
+            _ => return None,
+        }
         match (&self.package, takes_package) {
             (None, false) => {}
             (Some(name), true) if valid_package(name) => {}
@@ -262,6 +298,7 @@ impl HostSecurityRequest {
                 .chain(self.version.iter())
                 .chain(self.apply.iter())
                 .chain(self.ports.iter().flatten())
+                .chain(self.mirror.iter())
                 .cloned()
                 .collect(),
         )
@@ -292,6 +329,19 @@ pub fn argv(action: HostAction, arguments: &[String]) -> Vec<String> {
             "/bin/sh",
             "-c",
             AUDIT_SCRIPT,
+        ]),
+        HostAction::MirrorSet => args.extend([
+            "--privileged",
+            "--pid",
+            "host",
+            "--network",
+            "host",
+            "-v",
+            "/:/host",
+            TOOLS_IMAGE,
+            "/bin/sh",
+            "-c",
+            MIRROR_SCRIPT,
         ]),
         _ => {
             let script = match action {
@@ -1094,5 +1144,47 @@ mod tests {
         ] {
             assert!(!script.bytes().any(|b| b < 0x20 || b == 0x7f));
         }
+    }
+
+    #[test]
+    fn a_mirror_is_one_https_address_and_only_the_mirror_action_takes_it() {
+        for good in [
+            "https://mirror.example.com",
+            "https://10.0.0.5:5000",
+            "https://cache",
+        ] {
+            assert!(valid_mirror(good), "{good}");
+        }
+        for bad in [
+            "http://mirror.example.com",
+            "https://",
+            "https://a b",
+            "https://user@host",
+            "https://host/path",
+            "https://host:0",
+            "https://host:99999",
+            "https://-host",
+            "--registry-mirror=x",
+        ] {
+            assert!(!valid_mirror(bad), "{bad}");
+        }
+        assert_eq!(
+            request(r#"{"action":"mirror-set","mirror":"https://m.example.com"}"#),
+            Some(vec!["https://m.example.com".to_string()])
+        );
+        assert_eq!(request(r#"{"action":"mirror-set"}"#), Some(vec![]));
+        assert_eq!(
+            request(r#"{"action":"updates-on","mirror":"https://m.example.com"}"#),
+            None
+        );
+        let args = argv(
+            HostAction::MirrorSet,
+            &["https://m.example.com".to_string()],
+        );
+        assert_eq!(
+            &args[args.len() - 3..],
+            [MIRROR_SCRIPT, "polaris", "https://m.example.com"]
+        );
+        assert!(!MIRROR_SCRIPT.bytes().any(|b| b < 0x20 || b == 0x7f));
     }
 }

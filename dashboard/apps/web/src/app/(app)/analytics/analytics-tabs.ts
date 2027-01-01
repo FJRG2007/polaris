@@ -25,6 +25,8 @@ export const ANALYTICS_TABS = [
     "funnels",
     "journeys",
     "goals",
+    "experiments",
+    "surveys",
     "retention",
     "revenue",
     "site"
@@ -33,7 +35,7 @@ export const ANALYTICS_TABS = [
 export type AnalyticsTab = (typeof ANALYTICS_TABS)[number];
 
 /** The saved-report kinds, which live together on /analytics/reports. */
-export const REPORT_TABS = ["funnels", "journeys", "goals", "retention", "revenue"] as const satisfies readonly AnalyticsTab[];
+export const REPORT_TABS = ["funnels", "journeys", "goals", "experiments", "surveys", "retention", "revenue"] as const satisfies readonly AnalyticsTab[];
 
 export type ReportTab = (typeof REPORT_TABS)[number];
 

@@ -26,6 +26,9 @@ import {
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { deliveryText } from "@/lib/notifications/delivery-words";
+import { ClientMessages } from "@/components/i18n/client-namespaces";
+import { SecretDialog } from "@/app/(app)/automations/webhooks/secret-dialog";
+import { DeliveryLogDialog } from "@/app/(app)/automations/webhooks/delivery-log-dialog";
 import type { ProjectWebhookView } from "@/lib/deploy-project-service";
 import type { NamespaceKey, NamespaceTranslator } from "@/lib/i18n/types";
 import {
@@ -42,7 +45,17 @@ import {
     Switch,
     useOptimisticRemove
 } from "@polaris/ui";
-import { CheckCircle2, CircleAlert, Loader2, Plus, Send, Trash2, Webhook } from "lucide-react";
+import {
+    CheckCircle2,
+    CircleAlert,
+    KeyRound,
+    Loader2,
+    Plus,
+    ScrollText,
+    Send,
+    Trash2,
+    Webhook
+} from "lucide-react";
 import {
     PROJECT_WEBHOOK_EVENTS,
     WEBHOOK_FORMAT_LABEL,
@@ -50,11 +63,13 @@ import {
     type WebhookFormat
 } from "@polaris/core";
 
-/** A deploy event as the catalog names it: `webhooks.events.<event>`. */
+/** An event as the catalog names it: `webhooks.events.<event>`. */
 const EVENT_KEYS: Readonly<Record<string, NamespaceKey<"components">>> = {
     "deploy.succeeded": "webhooks.events.succeeded",
     "deploy.failed": "webhooks.events.failed",
-    "deploy.started": "webhooks.events.started"
+    "deploy.started": "webhooks.events.started",
+    "domain.down": "webhooks.events.domainDown",
+    "domain.up": "webhooks.events.domainUp"
 };
 
 function eventLabel(t: NamespaceTranslator<"components">, id: string): string {
@@ -64,8 +79,11 @@ function eventLabel(t: NamespaceTranslator<"components">, id: string): string {
 import {
     createProjectWebhookAction,
     deleteProjectWebhookAction,
+    listProjectWebhookDeliveriesAction,
     listProjectWebhooksAction,
     projectWebhookTakenAction,
+    redeliverProjectWebhookAction,
+    rotateProjectWebhookSecretAction,
     setProjectWebhookEnabledAction,
     testProjectWebhookAction
 } from "@/app/(app)/apps/deploy/project-actions";
@@ -83,6 +101,9 @@ export function ProjectWebhooks({
     const [canManage, setCanManage] = useState(false);
     const [adding, setAdding] = useState(false);
     const [deleting, setDeleting] = useState<ProjectWebhookView | null>(null);
+    const [log, setLog] = useState<ProjectWebhookView | null>(null);
+    const [rotating, setRotating] = useState<ProjectWebhookView | null>(null);
+    const [secret, setSecret] = useState<string | null>(null);
     const t = useTranslations("components");
     const [testResult, setTestResult] = useState<Record<string, string>>({});
     const [error, setError] = useState<string | null>(null);
@@ -124,6 +145,17 @@ export function ProjectWebhooks({
                 [hook.id]: result.error ? deliveryText(t, result.error) : t("webhooks.delivered")
             }));
             load();
+        });
+    }
+
+    function rotate() {
+        if (!rotating) return;
+        const id = rotating.id;
+        startTransition(async () => {
+            const result = await rotateProjectWebhookSecretAction({ projectId, id });
+            setRotating(null);
+            if (result.secret) setSecret(result.secret);
+            else setError(result.error ?? null);
         });
     }
 
@@ -190,6 +222,11 @@ export function ProjectWebhooks({
                                         ? ` - ${t("webhooks.lastSent", { when: display.dateTime(hook.lastUsedAt) })}`
                                         : ""}
                                 </p>
+                                {hook.switchedOff && (
+                                    <p className="text-xs text-warning">
+                                        {t("webhooks.switchedOff")}
+                                    </p>
+                                )}
                                 {hook.status === "error" && hook.lastError && (
                                     <p className="truncate text-xs text-danger">
                                         {deliveryText(t, hook.lastError)}
@@ -218,6 +255,32 @@ export function ProjectWebhooks({
                                     >
                                         <Send className="size-4" />
                                     </Button>
+                                    {hook.signed && (
+                                        <>
+                                            <Button
+                                                variant="ghost"
+                                                size="icon"
+                                                onClick={() => setLog(hook)}
+                                                aria-label={t("webhooks.logNamed", {
+                                                    name: hook.name
+                                                })}
+                                                title={t("webhooks.log")}
+                                            >
+                                                <ScrollText className="size-4" />
+                                            </Button>
+                                            <Button
+                                                variant="ghost"
+                                                size="icon"
+                                                onClick={() => setRotating(hook)}
+                                                aria-label={t("webhooks.secretNamed", {
+                                                    name: hook.name
+                                                })}
+                                                title={t("webhooks.secret")}
+                                            >
+                                                <KeyRound className="size-4" />
+                                            </Button>
+                                        </>
+                                    )}
                                     <Button
                                         variant="ghost"
                                         size="icon"
@@ -258,12 +321,50 @@ export function ProjectWebhooks({
                 <AddWebhookForm
                     projectId={projectId}
                     onCancel={() => setAdding(false)}
-                    onCreated={() => {
+                    onCreated={(made) => {
                         setAdding(false);
+                        setSecret(made);
                         load();
                     }}
                 />
             )}
+
+            {(log || secret) && (
+                <ClientMessages namespaces={["accountNotifications"]} fallback={null}>
+                    {log && (
+                        <DeliveryLogDialog
+                            name={log.name}
+                            read={(cursor) =>
+                                listProjectWebhookDeliveriesAction({
+                                    projectId,
+                                    id: log.id,
+                                    cursor
+                                })
+                            }
+                            redeliver={(id) => redeliverProjectWebhookAction({ projectId, id })}
+                            onClose={() => {
+                                setLog(null);
+                                load();
+                            }}
+                        />
+                    )}
+                    {secret && <SecretDialog secret={secret} onClose={() => setSecret(null)} />}
+                </ClientMessages>
+            )}
+
+            <ConfirmDeleteDialog
+                open={rotating !== null}
+                onOpenChange={(open) => !open && setRotating(null)}
+                name={rotating?.name ?? ""}
+                requireTyping={false}
+                kind={t("webhooks.kind")}
+                title={t("webhooks.secret")}
+                question={t("webhooks.secretBody", { name: rotating?.name ?? "" })}
+                confirmLabel={t("webhooks.secretMake")}
+                pendingLabel={t("webhooks.secretMake")}
+                pending={pending}
+                onConfirm={rotate}
+            />
 
             <ConfirmDeleteDialog
                 open={deleting !== null}
@@ -285,7 +386,8 @@ function AddWebhookForm({
 }: {
     projectId: string;
     onCancel: () => void;
-    onCreated: () => void;
+    /** With its signing secret, when it is one that is signed. */
+    onCreated: (secret: string | null) => void;
 }) {
     const t = useTranslations("components");
     const tcommon = useTranslations("common");
@@ -323,7 +425,7 @@ function AddWebhookForm({
                 setError(result.error);
                 return;
             }
-            onCreated();
+            onCreated(result.secret ?? null);
         });
     }
 
@@ -370,6 +472,9 @@ function AddWebhookForm({
                             />
                         </label>
                     </div>
+                    {format === "generic" && (
+                        <p className="text-xs text-muted-foreground">{t("webhooks.signedHint")}</p>
+                    )}
                     <label className="flex flex-col gap-1.5">
                         <span className="text-xs font-medium text-muted-foreground">
                             {t("webhooks.url")}

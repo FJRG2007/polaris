@@ -89,7 +89,10 @@ export function NoteAssist({
                 size="sm"
                 // Keeps the selection in the editor while the button is pressed.
                 onMouseDown={(event) => event.preventDefault()}
-                onClick={() => setAt(editor.current?.selection() ?? null)}
+                onClick={() => {
+                    setRequest("");
+                    setAt(editor.current?.selection() ?? null);
+                }}
             >
                 <AppLogo appId="polar" size={16} />
                 {t("noteAssist.open")}
@@ -103,7 +106,7 @@ export function NoteAssist({
                             </DialogTitle>
                         </DialogHeader>
                         {selected ? (
-                            <blockquote className="max-h-32 overflow-y-auto whitespace-pre-wrap break-words border-l-2 border-border pl-3 text-sm text-muted-foreground">
+                            <blockquote className="max-h-32 overflow-y-auto whitespace-pre-wrap break-words border-s-2 border-border ps-3 text-sm text-muted-foreground">
                                 {at.plain}
                             </blockquote>
                         ) : null}
@@ -124,7 +127,7 @@ export function NoteAssist({
                             </div>
                         ) : null}
                         {problem ? (
-                            <p role="alert" className="text-sm text-destructive">
+                            <p role="alert" className="text-sm text-danger">
                                 {problem}
                             </p>
                         ) : null}
@@ -143,7 +146,7 @@ export function NoteAssist({
                             ) : null}
                             <Button
                                 type="button"
-                                variant={result === null ? "default" : "outline"}
+                                variant={result === null ? "primary" : "outline"}
                                 disabled={working || !request.trim()}
                                 onClick={() => void ask()}
                             >

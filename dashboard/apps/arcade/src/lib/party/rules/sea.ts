@@ -21,7 +21,8 @@ export const PAPER_FLEET: readonly number[] = [4, 3, 3, 2, 2, 2, 1, 1, 1, 1];
 export const MAX_SHIPS = PAPER_FLEET.length;
 
 export const SEA_OPTIONS: RuleOptions = {
-    hitAgain: toggle(false),
+    // The usual table rule: a hit shoots again, until a miss.
+    hitAgain: toggle(true),
     weapons: toggle(true),
     fleet: choice("classic", "paper"),
     touching: toggle(false)

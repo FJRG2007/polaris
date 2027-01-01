@@ -129,7 +129,7 @@ export function IgnoredTraffic({
                     </Button>
                 ) : null}
             </CardHeader>
-            <CardBody className="flex flex-col gap-3 pt-0">
+            <CardBody className="flex flex-col gap-3">
                 {all.length > 0 ? (
                     <div className="flex flex-col gap-2 sm:flex-row">
                         <div className="relative min-w-0 flex-1">

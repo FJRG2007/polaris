@@ -8,9 +8,10 @@
  * deployment dialogs, the update log and the game server console, so every log in
  * Polaris reads the same.
  *
- * A reader narrows it three ways: by level (errors, warnings, info - several at
- * once), by text (highlighted, stepped through with next and previous), and by
- * folding repeats - a server that logs the same line every few seconds would
+ * A reader narrows it by level (errors, warnings, info - several at once), by text
+ * (highlighted, stepped through with next and previous, with the lines around each
+ * match on request), by moment, by the fields structured lines carry, and by folding
+ * repeats - a server that logs the same line every few seconds would
  * otherwise bury everything else. The level and folding choices are kept per
  * viewer.
  *
@@ -34,9 +35,17 @@ import {
     Download,
     ListCollapse,
     ListFilter,
-    Search
+    Search,
+    UnfoldVertical,
+    X
 } from "lucide-react";
 import * as logLines from "@/lib/log-lines";
+import * as explore from "@/lib/log-explore";
+import { LogFields } from "./log-tools/log-fields";
+import { LogSearches } from "./log-tools/log-searches";
+import { LogTimeline, useRangeText, type LogRange } from "./log-tools/log-timeline";
+import { logTail } from "@/lib/polar/excerpt";
+import { AskPolarButton } from "./polar/ask-polar-button";
 import { writeClipboardText } from "@polaris/ui/clipboard";
 
 const LEVEL_CLASS: Record<logLines.LogLevel, string> = {
@@ -58,6 +67,9 @@ const MAX_LOG_ROWS = 3000;
 /** How near the top counts as having scrolled back to the start of what is loaded. */
 const NEAR_START = 64;
 
+/** Lines shown on each side of a match, when asked for. */
+const SURROUNDING = 3;
+
 const STORAGE_PREFIX = "polaris.logViewer.";
 
 /** What a viewer remembers between visits. Read back from the browser, so it is
@@ -65,7 +77,8 @@ const STORAGE_PREFIX = "polaris.logViewer.";
 const viewSchema = z.object({
     levels: z.array(z.enum(["error", "warn", "info"])).min(1),
     collapse: z.boolean(),
-    onlyMatches: z.boolean()
+    onlyMatches: z.boolean(),
+    surrounding: z.boolean().default(false)
 });
 
 type ViewOptions = z.infer<typeof viewSchema>;
@@ -73,7 +86,8 @@ type ViewOptions = z.infer<typeof viewSchema>;
 const DEFAULT_VIEW: ViewOptions = {
     levels: [...logLines.LOG_BUCKETS],
     collapse: true,
-    onlyMatches: true
+    onlyMatches: true,
+    surrounding: false
 };
 
 function readView(key: string): ViewOptions {
@@ -135,6 +149,9 @@ export function LogViewer({
     const [copiedAll, setCopiedAll] = useState(false);
     const [view, setView] = useState<ViewOptions>(DEFAULT_VIEW);
     const [current, setCurrent] = useState<number | null>(null);
+    const [range, setRange] = useState<LogRange | null>(null);
+    const [fields, setFields] = useState<explore.LogSearch["fields"]>({});
+    const rangeText = useRangeText(withDates);
     const viewKey = storageKey ?? name;
     const loaded = useRef<string | null>(null);
 
@@ -162,11 +179,20 @@ export function LogViewer({
     const entries = useMemo(() => (log ? logLines.parseLog(log) : []), [log]);
     const counts = useMemo(() => logLines.countBuckets(entries), [entries]);
     const levelKey = view.levels.join(",");
+    const times = useMemo(() => explore.entryTimes(entries), [entries]);
+    const bars = useMemo(() => explore.logBars(entries, times), [entries, times]);
+    const facets = useMemo(() => explore.logFacets(entries.slice(-MAX_LOG_ROWS)), [entries]);
     const leveled = useMemo(() => {
         const allowed = new Set(levelKey.split(","));
-        if (allowed.size === logLines.LOG_BUCKETS.length) return entries;
-        return entries.filter((entry) => allowed.has(logLines.bucketOf(entry.level)));
-    }, [entries, levelKey]);
+        const everyLevel = allowed.size === logLines.LOG_BUCKETS.length;
+        if (everyLevel && !range && Object.keys(fields).length === 0) return entries;
+        return entries.filter((entry, index) => {
+            if (!everyLevel && !allowed.has(logLines.bucketOf(entry.level))) return false;
+            const at = times[index] ?? null;
+            if (range && (at === null || at < range.from || at >= range.to)) return false;
+            return explore.matchesFields(entry.text, fields);
+        });
+    }, [entries, times, levelKey, range, fields]);
     const folded = useMemo(
         () => (view.collapse ? logLines.foldRepeats(leveled) : logLines.unfoldedRows(leveled)),
         [leveled, view.collapse]
@@ -183,17 +209,31 @@ export function LogViewer({
     // Each kept row notes whether it is the first of its repeat block still
     // shown, so the count stays visible when the block's first line is filtered out.
     const matched = useMemo(() => {
-        const filter = Boolean(query && view.onlyMatches);
-        const result: Array<{ row: logLines.LogRow; lead: boolean }> = [];
+        const found = (row: logLines.LogRow) => row.entry.text.toLowerCase().includes(query);
+        let positions = folded.map((_, index) => index);
+        if (query && view.onlyMatches) {
+            positions = positions.filter((index) => found(folded[index]!));
+            if (view.surrounding)
+                positions = explore.withSurrounding(positions, SURROUNDING, folded.length);
+        }
+        const result: Array<{ row: logLines.LogRow; lead: boolean; aside: boolean; gap: boolean }> = [];
         let lastBlock = -1;
-        folded.forEach((row, index) => {
-            if (filter && !row.entry.text.toLowerCase().includes(query)) return;
+        let last = -1;
+        for (const index of positions) {
+            const row = folded[index]!;
             const block = index - row.offset;
-            result.push({ row, lead: block !== lastBlock });
+            const around = Boolean(query && view.onlyMatches && view.surrounding);
+            result.push({
+                row,
+                lead: block !== lastBlock,
+                aside: around && !found(row),
+                gap: around && last !== -1 && index !== last + 1
+            });
             lastBlock = block;
-        });
+            last = index;
+        }
         return result;
-    }, [folded, query, view.onlyMatches]);
+    }, [folded, query, view.onlyMatches, view.surrounding]);
     // Logs are read tail-first, so cap the rendered rows to the most recent slice -
     // this keeps the DOM light on a huge stream without losing what matters.
     const shown = useMemo(
@@ -238,7 +278,10 @@ export function LogViewer({
         previous.current = { height: element.scrollHeight, first, last };
     }, [log, onReachStart, follow]);
 
-    useEffect(() => setCurrent(null), [query, levelKey, view.collapse, view.onlyMatches]);
+    useEffect(
+        () => setCurrent(null),
+        [query, levelKey, view.collapse, view.onlyMatches, view.surrounding, range, fields]
+    );
 
     const position = current !== null ? hits.indexOf(current) : -1;
     const active = position >= 0 ? position : null;
@@ -342,11 +385,33 @@ export function LogViewer({
                                 >
                                     <ListFilter />
                                 </Button>
+                                {view.onlyMatches && (
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        onClick={() => updateView({ surrounding: !view.surrounding })}
+                                        aria-pressed={view.surrounding}
+                                        aria-label={t("logViewer.surrounding")}
+                                        title={t("logViewer.surrounding")}
+                                        className={cn(view.surrounding && "bg-muted text-foreground")}
+                                    >
+                                        <UnfoldVertical />
+                                    </Button>
+                                )}
                             </>
                         )}
                     </div>
                 )}
                 <div className="ms-auto flex shrink-0 items-center gap-2">
+                    {/* The lines on screen, so narrowing the log narrows the question. */}
+                    <AskPolarButton
+                        iconOnly
+                        disabled={shown.length === 0}
+                        label={t("logViewer.askPolar")}
+                        question={t("logViewer.polarQuestion")}
+                        quote={() => logTail(shown.map(({ row }) => row.entry.text).join("\n"))}
+                    />
                     <Button
                         type="button"
                         variant="outline"
@@ -405,6 +470,40 @@ export function LogViewer({
                         );
                     })}
                 </div>
+                {(facets.length > 0 || Object.keys(fields).length > 0) && (
+                    <LogFields
+                        facets={facets}
+                        chosen={fields}
+                        onToggle={(key, value) => setFields(explore.toggleField(fields, key, value))}
+                        className={cn(CHIP_CLASS, CHIP_OFF)}
+                    />
+                )}
+                {searchable && (
+                    <LogSearches
+                        current={{ query: search.trim(), levels: view.levels, fields }}
+                        active={
+                            query !== "" ||
+                            view.levels.length < logLines.LOG_BUCKETS.length ||
+                            Object.keys(fields).length > 0
+                        }
+                        onApply={(saved) => {
+                            setSearch(saved.query);
+                            setFields(saved.fields);
+                            updateView({ levels: saved.levels });
+                        }}
+                        className={cn(CHIP_CLASS, CHIP_OFF)}
+                    />
+                )}
+                {Object.entries(fields).flatMap(([key, values]) =>
+                    values.map((value) => (
+                        <FilterChip
+                            key={`${key}=${value}`}
+                            text={`${key}: ${value}`}
+                            onRemove={() => setFields(explore.toggleField(fields, key, value))}
+                        />
+                    ))
+                )}
+                {range && <FilterChip text={rangeText(range)} onRemove={() => setRange(null)} />}
                 <button
                     type="button"
                     onClick={() => updateView({ collapse: !view.collapse })}
@@ -416,6 +515,10 @@ export function LogViewer({
                     {t("logViewer.collapse")}
                 </button>
             </div>
+
+            {bars.length > 0 && (
+                <LogTimeline bars={bars} range={range} onRange={setRange} withDates={withDates} />
+            )}
 
             <div
                 ref={follow.ref}
@@ -444,7 +547,7 @@ export function LogViewer({
                                 })}
                             </p>
                         )}
-                        {shown.map(({ row, lead }, index) => (
+                        {shown.map(({ row, lead, aside, gap }, index) => (
                             <LogRow
                                 key={hiddenCount + index}
                                 index={hiddenCount + index}
@@ -457,6 +560,8 @@ export function LogViewer({
                                 query={query}
                                 active={hiddenCount + index === current}
                                 gutter={hasTimes}
+                                aside={aside}
+                                gap={gap}
                                 withDates={withDates}
                             />
                         ))}
@@ -464,6 +569,23 @@ export function LogViewer({
                 )}
             </div>
         </div>
+    );
+}
+
+/** One thing the log is narrowed to, with the way back. */
+function FilterChip({ text, onRemove }: { text: string; onRemove: () => void }) {
+    const t = useTranslations("components");
+    return (
+        <button
+            type="button"
+            onClick={onRemove}
+            aria-label={t("logViewer.removeFilter", { filter: text })}
+            title={text}
+            className={cn(CHIP_CLASS, CHIP_ON, "min-w-0 max-w-64")}
+        >
+            <span className="min-w-0 truncate">{text}</span>
+            <X className="size-3 shrink-0" aria-hidden />
+        </button>
     );
 }
 
@@ -499,6 +621,8 @@ const LogRow = memo(function LogRow({
     query,
     active,
     gutter,
+    aside,
+    gap,
     withDates
 }: {
     index: number;
@@ -512,6 +636,10 @@ const LogRow = memo(function LogRow({
     query: string;
     active: boolean;
     gutter: boolean;
+    /** Here for the match next to it, not for what it says. */
+    aside: boolean;
+    /** Lines between this one and the one above are not shown. */
+    gap: boolean;
     withDates: boolean;
 }) {
     const t = useTranslations("components");
@@ -536,7 +664,9 @@ const LogRow = memo(function LogRow({
             className={cn(
                 "group relative flex gap-2 px-3 pe-9 hover:bg-white/5",
                 repeated && "border-s-2 border-zinc-600 ps-2.5",
-                active && "bg-warning-soft"
+                active && "bg-warning-soft",
+                aside && "opacity-60",
+                gap && "mt-1 border-t border-dashed border-white/20 pt-1"
             )}
         >
             {gutter && (

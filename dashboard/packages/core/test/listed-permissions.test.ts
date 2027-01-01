@@ -53,6 +53,8 @@ describe("listedPermissions", () => {
         const none = listedPermissions([]);
         expect(none).toContain("mail.use");
         expect(none).not.toContain("mailserver.manage");
+        expect(none).not.toContain("mailserver.send");
+        expect(listedPermissions(["mail-server"])).toContain("mailserver.send");
     });
 
     it("lists an app's organization permissions only with the app installed", () => {

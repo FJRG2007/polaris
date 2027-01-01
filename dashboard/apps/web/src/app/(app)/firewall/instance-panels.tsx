@@ -67,6 +67,7 @@ import {
     TimeSeriesChart
 } from "@polaris/ui";
 import * as polls from "./firewall-polls";
+import { RequestLog } from "./request-log";
 import { AddressLink } from "./address-link";
 import { TrustedTable } from "./trusted-table";
 import { overviewParts, type InstanceSection } from "./firewall-sections";
@@ -199,6 +200,7 @@ export function FirewallInstancePanels({
                         onTrust={trust}
                         onInspect={setInspecting}
                     />
+                    <RequestLog hours={hours} callerIp={callerIp} onInspect={setInspecting} />
                 </>
             ) : null}
             {section === "trusted" ? (
@@ -263,7 +265,7 @@ function TrafficPanel({
     const format = useDisplayFormat();
     return (
         <Card>
-            <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
                 <CardTitle className="flex items-center gap-2">
                     <Activity className="size-4 text-muted-foreground" />
                     {t("panels.traffic")}
@@ -437,7 +439,7 @@ function AnomaliesPanel({
 
     return (
         <Card>
-            <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
                 <CardTitle className="flex items-center gap-2">
                     <RadarIcon className="size-4 text-muted-foreground" />
                     {t("anomalies.title")}
@@ -748,7 +750,7 @@ function BansPanel({
 
     return (
         <Card>
-            <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
                 <CardTitle className="flex items-center gap-2">
                     <Ban className="size-4 text-muted-foreground" />
                     {t("bans.title")}
@@ -910,7 +912,7 @@ function JailsPanel({
 
     return (
         <Card>
-            <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
                 <CardTitle className="flex items-center gap-2">
                     <Timer className="size-4 text-muted-foreground" />
                     {t("jails.title")}

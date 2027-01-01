@@ -1,7 +1,11 @@
 /**
  * The tide pool on a canvas. It holds what the frames add and remove, glides
  * everything from the last frame to the newest, and moves the reader's own
- * creature a little ahead of the server so it answers at once.
+ * creature a little ahead of the server so it answers at once. What is drawn
+ * eases toward where things are rather than jumping there, so a frame that comes
+ * late or early never shows as a stop or a jolt, and the camera rides the
+ * reader's creature, which stays in the middle of the screen where the mouse
+ * steers from.
  */
 
 import { POOL_COLORS } from "./colors";
@@ -16,6 +20,10 @@ interface Entity {
     fromX: number;
     fromY: number;
     fromR: number;
+    /** Where it was drawn last. */
+    shownX: number;
+    shownY: number;
+    shownR: number;
     readonly kind: number;
     readonly ref: number;
 }
@@ -29,6 +37,10 @@ export interface ArenaScene {
     cam: readonly [number, number, number];
     fromCam: readonly [number, number, number];
     at: number;
+    /** The camera and the lead as drawn last, and when. */
+    shown: [number, number, number] | null;
+    lead: [number, number];
+    drawnAt: number;
 }
 
 export const newScene = (): ArenaScene => ({
@@ -39,7 +51,10 @@ export const newScene = (): ArenaScene => ({
     me: 0,
     cam: [0, 0, 500],
     fromCam: [0, 0, 500],
-    at: 0
+    at: 0,
+    shown: null,
+    lead: [0, 0],
+    drawnAt: 0
 });
 
 export function takeFrame(scene: ArenaScene, frame: ArenaFrame, now: number): void {
@@ -48,6 +63,7 @@ export function takeFrame(scene: ArenaScene, frame: ArenaFrame, now: number): vo
         scene.names.clear();
         scene.moved.clear();
         scene.cam = frame.cam;
+        scene.shown = null;
     }
     // What moved last time and not now has arrived
     for (const id of scene.moved) {
@@ -70,6 +86,9 @@ export function takeFrame(scene: ArenaScene, frame: ArenaFrame, now: number): vo
                 fromX: x!,
                 fromY: y!,
                 fromR: r!,
+                shownX: x!,
+                shownY: y!,
+                shownR: r!,
                 kind,
                 ref: ref!
             });
@@ -84,6 +103,12 @@ export function takeFrame(scene: ArenaScene, frame: ArenaFrame, now: number): vo
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
+/** How long the drawing takes to catch up with a change, and the lead with a turn. */
+const EASE_MS = 45;
+const LEAD_EASE_MS = 140;
+/** How far past the newest frame motion carries on while the next one is late. */
+const CARRY = 1.6;
+
 export function drawArena(
     context: CanvasRenderingContext2D,
     scene: ArenaScene,
@@ -93,10 +118,27 @@ export function drawArena(
     steer: { x: number; y: number },
     still: boolean
 ): void {
-    const t = Math.min(1, (now - scene.at) / TICK_MS);
-    const camX = mix(scene.fromCam[0], scene.cam[0], t);
-    const camY = mix(scene.fromCam[1], scene.cam[1], t);
-    const half = mix(scene.fromCam[2], scene.cam[2], still ? 1 : t);
+    // A late frame carries the motion on a little instead of stopping it
+    const t = Math.min(CARRY, (now - scene.at) / TICK_MS);
+    const step = scene.drawnAt ? Math.min(100, Math.max(0, now - scene.drawnAt)) : 0;
+    scene.drawnAt = now;
+    const ease = still ? 1 : 1 - Math.exp(-step / EASE_MS);
+    const turn = still ? 1 : 1 - Math.exp(-step / LEAD_EASE_MS);
+    const me = [...scene.entities.values()].find(
+        (each) => each.kind === ENTITY.cell && each.ref === scene.me
+    );
+    const reach = me ? (speedOf((me.r / 4) ** 2) * TICK_MS) / 1000 : 0;
+    scene.lead[0] += (steer.x * reach - scene.lead[0]) * turn;
+    scene.lead[1] += (steer.y * reach - scene.lead[1]) * turn;
+    const aimed: [number, number, number] = [
+        mix(scene.fromCam[0], scene.cam[0], t) + (me ? scene.lead[0] : 0),
+        mix(scene.fromCam[1], scene.cam[1], t) + (me ? scene.lead[1] : 0),
+        mix(scene.fromCam[2], scene.cam[2], Math.min(1, t))
+    ];
+    const shown = scene.shown ?? aimed;
+    for (let axis = 0; axis < 3; axis++) shown[axis] += (aimed[axis]! - shown[axis]!) * ease;
+    scene.shown = shown;
+    const [camX, camY, half] = shown;
     // The longer side of the screen shows what the server sends
     const scale = Math.max(width, height) / (half * 2);
     context.setTransform(1, 0, 0, 1, 0, 0);
@@ -140,13 +182,15 @@ export function drawArena(
         }
         let x = mix(each.fromX, each.x, t);
         let y = mix(each.fromY, each.y, t);
-        const r = mix(each.fromR, each.r, t);
+        const r = mix(each.fromR, each.r, Math.min(1, t));
         if (each.kind === ENTITY.cell && each.ref === scene.me) {
-            const lead = (speedOf((r / 4) ** 2) * TICK_MS) / 1000;
-            x += steer.x * lead;
-            y += steer.y * lead;
+            x += scene.lead[0];
+            y += scene.lead[1];
         }
-        rest.push([each, x, y, r]);
+        each.shownX += (x - each.shownX) * ease;
+        each.shownY += (y - each.shownY) * ease;
+        each.shownR += (r - each.shownR) * ease;
+        rest.push([each, each.shownX, each.shownY, each.shownR]);
     }
     for (const [hue, list] of pellets) {
         context.fillStyle = `hsl(${hue} 90% 70%)`;

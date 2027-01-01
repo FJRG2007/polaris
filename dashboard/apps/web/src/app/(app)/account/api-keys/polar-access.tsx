@@ -15,6 +15,7 @@ import { useState, useTransition, type ReactNode } from "react";
 import { useAppUrl } from "@/components/app-url";
 import { useConfirm } from "@/components/confirm-dialog";
 import { RelativeTime } from "@/components/relative-time";
+import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { GatewayProfile, GatewayView, UrlTokenView } from "@/lib/polar/gateway/profiles";
 import {
@@ -47,6 +48,7 @@ export function PolarKeyAccess({
     models: string[];
     readOnly: boolean;
 }) {
+    const format = useDisplayFormat();
     const t = useTranslations("account");
     const toast = useToast();
     const origin = useAppUrl();
@@ -197,6 +199,11 @@ export function PolarKeyAccess({
                                         profile.monthlyRequests !== null
                                             ? t("apiKeys.polar.profiles.requestCap", {
                                                   count: profile.monthlyRequests
+                                              })
+                                            : null,
+                                        profile.monthlyUsd !== null
+                                            ? t("apiKeys.polar.profiles.moneyCap", {
+                                                  amount: format.currency(profile.monthlyUsd)
                                               })
                                             : null
                                     ]
@@ -481,6 +488,13 @@ function countOf(text: string): number | null | "bad" {
     return Number.isInteger(value) && value > 0 ? value : "bad";
 }
 
+/** An amount as typed, with either decimal mark; empty is none. */
+function moneyOf(typed: string): number | null | "bad" {
+    const trimmed = typed.trim().replace(",", ".");
+    if (!trimmed) return null;
+    return /^\d{1,8}(\.\d{1,2})?$/.test(trimmed) && Number(trimmed) > 0 ? Number(trimmed) : "bad";
+}
+
 function ProfileDialog({
     profile,
     models,
@@ -498,6 +512,7 @@ function ProfileDialog({
     const [model, setModel] = useState(profile?.model ?? NONE);
     const [tokens, setTokens] = useState(profile?.monthlyTokens?.toString() ?? "");
     const [requests, setRequests] = useState(profile?.monthlyRequests?.toString() ?? "");
+    const [money, setMoney] = useState(profile?.monthlyUsd?.toString() ?? "");
     const [error, setError] = useState<string | null>(null);
     const [pending, startTransition] = useTransition();
     const modelOptions = [
@@ -514,13 +529,19 @@ function ProfileDialog({
             setError(t("apiKeys.polar.errors.wholeNumber"));
             return;
         }
+        const monthlyUsd = moneyOf(money);
+        if (monthlyUsd === "bad") {
+            setError(t("apiKeys.polar.errors.amount"));
+            return;
+        }
         startTransition(async () => {
             const result = await actions.saveProfile(profile?.id ?? null, {
                 name,
                 systemPrompt: prompt,
                 model: model === NONE ? null : model,
                 monthlyTokens,
-                monthlyRequests
+                monthlyRequests,
+                monthlyUsd
             });
             if (!result.ok) setError(result.error);
             else onSaved();
@@ -597,6 +618,20 @@ function ProfileDialog({
                             />
                         </label>
                     </div>
+                    <label className={cn(settingType.body, "flex flex-col gap-1.5")}>
+                        <span className="font-medium">
+                            {t("apiKeys.polar.profiles.monthlyUsd")}
+                        </span>
+                        <Input
+                            inputMode="decimal"
+                            value={money}
+                            placeholder={t("apiKeys.polar.profiles.noCap")}
+                            onChange={(event) => setMoney(event.target.value)}
+                        />
+                        <span className={settingType.hint}>
+                            {t("apiKeys.polar.profiles.monthlyUsdHint")}
+                        </span>
+                    </label>
                     {error ? <p className={settingType.error}>{error}</p> : null}
                 </div>
                 <DialogFooter>

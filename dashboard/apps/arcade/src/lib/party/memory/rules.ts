@@ -5,6 +5,7 @@
  * names no card that lies face down.
  */
 
+import { levelRules } from "./levels";
 import { dayOf, pickOne, seeded, shuffled, type Random } from "../puzzle/seeded";
 import { bounded, choice, toggle, type HouseRules, type RuleOptions } from "../rules/options";
 
@@ -70,7 +71,10 @@ export interface MemoryState {
     } | null;
     readonly startedAt: number | null;
     readonly endedAt: number | null;
+    /** Empty where a level was lost. */
     readonly winners: readonly number[] | null;
+    /** The level of the path this table is, or null in free play. */
+    readonly level: number | null;
 }
 
 export function startMemory(
@@ -78,10 +82,15 @@ export function startMemory(
     players: number,
     starter: number,
     seed: string,
-    now: number
+    now: number,
+    level: number | null = null
 ): MemoryState {
-    const [cols, rows] = String(rules.size).split("x").map(Number) as [number, number];
-    const random = seeded(rules.daily === true ? `daily:${dayOf(now)}:${rules.size}` : seed);
+    const path = level === null ? null : levelRules(level);
+    const [cols, rows] = path
+        ? [path.cols, path.rows]
+        : (String(rules.size).split("x").map(Number) as [number, number]);
+    const daily = !path && rules.daily === true;
+    const random = seeded(daily ? `daily:${dayOf(now)}:${rules.size}` : seed);
     const faces = shuffled(
         Array.from({ length: FACES }, (_, face) => face),
         random
@@ -104,13 +113,15 @@ export function startMemory(
         players,
         cols,
         rows,
-        theme: rules.theme as MemoryTheme,
+        theme: path
+            ? MEMORY_THEMES[(path.level - 1) % MEMORY_THEMES.length]!
+            : (rules.theme as MemoryTheme),
         keepTurn: rules.keepTurn !== false,
         boards: Array.from({ length: mode === "race" ? players : 1 }, () => board),
         turn: starter % players,
         pairs: Array.from({ length: players }, () => 0),
         powers: Array.from({ length: players }, () => ({
-            peek: charges,
+            peek: path ? path.peeks : charges,
             shuffle: rivals,
             freeze: rivals
         })),
@@ -119,7 +130,8 @@ export function startMemory(
         last: null,
         startedAt: mode === "race" ? now : null,
         endedAt: null,
-        winners: null
+        winners: null,
+        level: path?.level ?? null
     };
 }
 
@@ -152,14 +164,27 @@ const mayPlay = (state: MemoryState, seat: number, now: number) =>
     seat < state.players &&
     (state.mode === "race" ? now >= state.boards[seat]!.frozenUntil : state.turn === seat);
 
+/** The table with its level lost: over, and nobody's. */
+const lost = (state: MemoryState, endedAt: number): MemoryState => ({
+    ...state,
+    winners: [],
+    endedAt
+});
+
 /** The state after `seat` turns a card over, or null where it may not. */
 export function flipCard(
     state: MemoryState,
     seat: number,
     card: number,
-    now: number
+    now: number,
+    random: Random = Math.random
 ): MemoryState | null {
     if (!mayPlay(state, seat, now)) return null;
+    const path = state.level === null ? null : levelRules(state.level);
+    // A card turned after the clock ran out ends the level instead
+    if (path?.timeLimitMs && state.startedAt !== null && now - state.startedAt > path.timeLimitMs)
+        return stamp(lost(state, state.startedAt + path.timeLimitMs), "miss", seat);
+    const spentAll = (moves: number) => path?.moveLimit != null && moves >= path.moveLimit;
     const at = boardOf(state, seat);
     const board = state.boards[at]!;
     // A pair that did not match goes back before the next card comes up
@@ -181,6 +206,7 @@ export function flipCard(
             seen,
             moves
         });
+        if (spentAll(moves)) return stamp(lost(missed, now), "miss", seat);
         return stamp(state.mode === "race" ? missed : pass(missed), "miss", seat);
     }
     const taken = board.taken.map((owner, index) =>
@@ -201,7 +227,10 @@ export function flipCard(
                 ? [seat]
                 : pairs.flatMap((count, index) => (count === best ? [index] : []));
         matched = { ...matched, winners, endedAt: now };
-    } else if (state.mode === "turns" && !state.keepTurn) matched = pass(matched);
+    } else if (spentAll(moves)) matched = lost(matched, now);
+    else if (path?.shuffleEvery && pairs[seat]! % path.shuffleEvery === 0)
+        matched = withBoard(matched, at, reshuffled(matched.boards[at]!, random));
+    else if (state.mode === "turns" && !state.keepTurn) matched = pass(matched);
     return stamp(matched, "match", seat);
 }
 
@@ -277,6 +306,7 @@ export interface MemoryView {
     readonly elapsedMs: number;
     readonly running: boolean;
     readonly winners: readonly number[] | null;
+    readonly level: number | null;
 }
 
 export function memoryView(state: MemoryState, seat: number | null, now: number): MemoryView {
@@ -308,7 +338,8 @@ export function memoryView(state: MemoryState, seat: number | null, now: number)
         last: state.last,
         elapsedMs: state.startedAt === null ? 0 : (state.endedAt ?? now) - state.startedAt,
         running: state.startedAt !== null && !over,
-        winners: state.winners
+        winners: state.winners,
+        level: state.level
     };
 }
 

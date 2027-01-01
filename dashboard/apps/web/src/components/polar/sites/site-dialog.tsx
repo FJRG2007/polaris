@@ -7,9 +7,11 @@
 
 import Link from "next/link";
 import { findPeople } from "./find-people";
+import { useAppUrl } from "@/components/app-url";
 import { useCallback, useEffect, useState } from "react";
 import { SiteVisits, siteRefusalKey } from "./site-parts";
 import { RelativeTime } from "@/components/relative-time";
+import { SendLinkButton } from "@/components/send-link-button";
 import { writeClipboardText } from "@polaris/ui/clipboard";
 import type { SiteDetail } from "@/lib/polar/sites/service";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -40,6 +42,7 @@ export function SiteDialog({
 }) {
     const t = useTranslations("polar");
     const toast = useToast();
+    const appUrl = useAppUrl();
     const [site, setSite] = useState<SiteDetail | null>(null);
     const [failed, setFailed] = useState(false);
     const [shown, setShown] = useState<number | null>(null);
@@ -102,7 +105,7 @@ export function SiteDialog({
 
     const copy = async () => {
         if (!site) return;
-        const done = await writeClipboardText(`${window.location.origin}/sites/${site.slug}`)
+        const done = await writeClipboardText(`${appUrl}/sites/${site.slug}`)
             .then(() => true)
             .catch(() => false);
         toast.show({ title: t(done ? "sites.copied" : "sites.errors.failed") });
@@ -143,12 +146,15 @@ export function SiteDialog({
                             className="h-80 w-full rounded-md border border-border bg-background"
                         />
                         <div className="flex flex-wrap items-center gap-2">
-                            <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={`/sites/${site.slug}`}>
+                            <span className="min-w-0 flex-[1_1_12rem] truncate text-xs text-muted-foreground" title={`/sites/${site.slug}`}>
                                 /sites/{site.slug}
                             </span>
                             <Button type="button" variant="outline" size="sm" onClick={() => void copy()}>
                                 {t("sites.copy")}
                             </Button>
+                            {site.published && site.audience !== "private" ? (
+                                <SendLinkButton text={`${appUrl}/sites/${site.slug}`} />
+                            ) : null}
                             <Button asChild variant="outline" size="sm">
                                 <Link href={`/sites/${site.slug}`} target="_blank" rel="noreferrer" prefetch={false}>
                                     {t("sites.open")}
@@ -211,7 +217,7 @@ export function SiteDialog({
                                 <label className="flex items-center gap-2 text-sm">
                                     <Checkbox
                                         checked={remixable}
-                                        onCheckedChange={(next) => setRemixable(next === true)}
+                                        onChange={(event) => setRemixable(event.target.checked)}
                                     />
                                     {t("sites.remixable")}
                                 </label>
@@ -220,7 +226,7 @@ export function SiteDialog({
                                 <label className="flex items-start gap-2 text-sm">
                                     <Checkbox
                                         checked={confirmPublic}
-                                        onCheckedChange={(next) => setConfirmPublic(next === true)}
+                                        onChange={(event) => setConfirmPublic(event.target.checked)}
                                     />
                                     {t("sites.confirmPublic")}
                                 </label>
@@ -277,7 +283,7 @@ export function SiteDialog({
                                         <button
                                             type="button"
                                             aria-current={shown === row.version ? "true" : undefined}
-                                            className="min-w-0 flex-1 truncate rounded text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-[current]:font-medium"
+                                            className="min-w-0 flex-1 truncate rounded text-start hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-[current]:font-medium"
                                             title={row.note || undefined}
                                             onClick={() => setShown(row.version)}
                                         >

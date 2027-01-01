@@ -29,6 +29,11 @@ export function PublishSiteAction({ source }: { source: string }) {
     const [working, setWorking] = useState(false);
     const [siteId, setSiteId] = useState<string | null>(null);
 
+    const ask = () => {
+        setRequest("");
+        setAsking(true);
+    };
+
     const make = async () => {
         setWorking(true);
         const response = await fetch("/api/polar/sites", {
@@ -45,13 +50,12 @@ export function PublishSiteAction({ source }: { source: string }) {
             return toast.show({ title: t(siteRefusalKey(answer?.error)) });
         }
         setAsking(false);
-        setRequest("");
         setSiteId(answer.id);
     };
 
     return (
         <>
-            <MessageAction label={t("sites.publishAs")} onClick={() => setAsking(true)}>
+            <MessageAction label={t("sites.publishAs")} onClick={ask}>
                 <Globe />
             </MessageAction>
             {asking ? (

@@ -13,6 +13,7 @@ import { Loader2, PlugZap } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
     Button,
+    DateInput,
     Dialog,
     DialogContent,
     DialogFooter,
@@ -57,7 +58,8 @@ export function RegistryDialog({
         name: registry?.name === registry?.registry ? "" : (registry?.name ?? ""),
         host: registry?.registry ?? "",
         username: registry?.username ?? "",
-        password: ""
+        password: "",
+        expires: registry?.expires ?? ""
     };
     const [values, setValues] = useState<RegistryFormValues>(initial);
     const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({});
@@ -203,6 +205,17 @@ export function RegistryDialog({
                             autoComplete="off"
                             onChange={(event) => set("password", event.target.value)}
                             aria-invalid={issueOf("password") !== null}
+                        />
+                    </Labelled>
+                    <Labelled
+                        label={t("form.expires")}
+                        hint={t("form.expiresHint")}
+                        issue={issueOf("expires")}
+                    >
+                        <DateInput
+                            value={values.expires ?? ""}
+                            onValueChange={(day) => set("expires", day)}
+                            aria-label={t("form.expires")}
                         />
                     </Labelled>
                     {testNote && (

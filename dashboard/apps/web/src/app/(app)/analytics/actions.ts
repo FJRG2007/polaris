@@ -8,15 +8,15 @@
  * not a right. Reading takes `view`, changing the site takes `edit`.
  */
 
+import { crawlersReport, type CrawlersReport } from "@/lib/analytics-crawlers";
 import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { revalidatePath } from "next/cache";
 import { recordAudit } from "@/lib/audit-service";
-import { listProjectScopes } from "@/lib/deploy-service";
 import { requireApplicationAccess } from "@/lib/deploy-project-access";
+import { siteOptionsFor } from "./site-options";
 import { type SiteOption } from "./site-catalog";
 import { requirePermission } from "@/lib/session";
-import { grantedSubjects } from "@/lib/access/grants";
 import { scopeFor } from "@polaris/auth";
 import { operatesAnalytics, requireAnalyticsReader, seesPolarisSite } from "./reader";
 import { allows, siteAccess, siteScopeKey, type SiteAccess, type SiteLevel } from "./site-access";
@@ -32,6 +32,7 @@ import {
     type AnalyticsSiteView
 } from "@/lib/analytics-service";
 import * as reports from "@/lib/analytics-reports";
+import * as surveys from "@/lib/analytics-surveys";
 import * as lists from "@/lib/analytics-lists";
 import * as alerts from "@/lib/analytics-alerts";
 import * as shareLinks from "@/lib/analytics-share";
@@ -40,13 +41,14 @@ import * as recordings from "@/lib/analytics-recordings";
 import * as trackerOptions from "@/lib/analytics-tracker-options";
 import * as annotations from "@/lib/analytics-annotations";
 import * as rejections from "@/lib/analytics-rejections";
+import * as payments from "@/lib/analytics-revenue/service";
+import { StripeError, stripeKeySchema } from "@/lib/analytics-revenue/stripe";
 import { externalSiteSchema } from "./site-input";
 import {
     createExternalSite,
     deleteExternalSite,
     externalSiteOwner,
     firstRecorded,
-    ownedExternalSites,
     updateExternalSite
 } from "@/lib/analytics-service";
 import { getTranslations } from "@/lib/i18n/request";
@@ -103,6 +105,8 @@ export interface AnalyticsOverview {
     readonly canExport: boolean;
     /** Notes pinned inside the window, for the traffic chart. */
     readonly annotations: readonly annotations.AnnotationView[];
+    /** Releases of the site's service inside the window, for the same chart. */
+    readonly deploys: readonly annotations.DeployMark[];
 }
 
 /**
@@ -115,86 +119,7 @@ export interface AnalyticsOverview {
  */
 export async function listAnalyticsSitesAction(): Promise<{ sites: SiteOption[] }> {
     const { user, lent } = await requireAnalyticsReader();
-    const limit = await scopeFor(user.id, "analytics");
-    if (limit) return { sites: await limitedSiteOptions([...limit.keys()]) };
-    const held = lent ?? new Set((await grantedSubjects(user.id, "analytics.site")).keys());
-    const sites: SiteOption[] = [];
-    const seen = new Set<string>();
-    if (!lent) {
-        const projects = await listProjectScopes(user.id);
-        for (const project of projects) {
-            for (const environment of project.environments) {
-                for (const application of environment.applications) {
-                    seen.add(application.id);
-                    sites.push({
-                        id: application.id,
-                        label: `${project.name} / ${environment.name} / ${application.name}`
-                    });
-                }
-            }
-        }
-    }
-    const external = await externalSiteOptions(user.id, held);
-    const extra = [...held].filter((id) => !seen.has(id)).slice(0, 500);
-    if (extra.length) {
-        const rows = await prisma.application.findMany({
-            where: { id: { in: extra } },
-            orderBy: { name: "asc" },
-            select: { id: true, name: true }
-        });
-        for (const row of rows) sites.push({ id: row.id, label: row.name });
-    }
-    return { sites: [...sites, ...external] };
-}
-
-/** The sites a limit names, as the picker lists them. Polaris's own is added by
- *  the screens that ask `seesPolarisSite`. */
-async function limitedSiteOptions(keys: readonly string[]): Promise<SiteOption[]> {
-    const idsOf = (prefix: string) =>
-        keys.filter((key) => key.startsWith(prefix)).map((key) => key.slice(prefix.length));
-    const [services, external] = await Promise.all([
-        prisma.application.findMany({
-            where: { id: { in: idsOf("application:") } },
-            orderBy: { name: "asc" },
-            select: { id: true, name: true }
-        }),
-        prisma.analyticsSite.findMany({
-            where: { scopeType: "external", scopeId: { in: idsOf("external:") } },
-            orderBy: { name: "asc" },
-            select: { scopeId: true, name: true }
-        })
-    ]);
-    return [
-        ...services.map((row) => ({ id: row.id, label: row.name })),
-        ...external.map((row) => ({ id: row.scopeId, label: row.name, scope: "external" as const }))
-    ];
-}
-
-/** The sites run elsewhere this account owns, and the ones shared with it. */
-async function externalSiteOptions(
-    userId: string,
-    held: ReadonlySet<string>
-): Promise<SiteOption[]> {
-    const owned = await ownedExternalSites(userId);
-    const ownedIds = new Set(owned.map((site) => site.scopeId));
-    // Shared under the site record's id, which a service id never matches.
-    const lentIds = [...held].slice(0, 500);
-    const lent = lentIds.length
-        ? await prisma.analyticsSite.findMany({
-              where: {
-                  scopeType: "external",
-                  id: { in: lentIds },
-                  scopeId: { notIn: [...ownedIds] }
-              },
-              orderBy: { name: "asc" },
-              select: { scopeId: true, name: true }
-          })
-        : [];
-    return [...owned, ...lent].map((site) => ({
-        id: site.scopeId,
-        label: site.name,
-        scope: "external" as const
-    }));
+    return { sites: await siteOptionsFor(user.id, lent) };
 }
 
 const sitePageSchema = z.object({
@@ -532,13 +457,14 @@ export async function getAnalyticsOverviewAction(input: {
         getAnalyticsSettings(),
         reports.listReports(access.site.id)
     ]);
-    const [previous, notes] = await Promise.all([
+    const [previous, notes, deploys] = await Promise.all([
         reports.previousPeriod(
             { siteId: access.site.id, from: view.from, to: view.to, filters },
             view.source,
             core.visitCompareSchema.parse(input.compare)
         ),
-        annotations.annotationsBetween(access.site.id, view.from, view.to)
+        annotations.annotationsBetween(access.site.id, view.from, view.to),
+        annotations.deploysBetween(access.site, view.from, view.to)
     ]);
     return {
         site: access.site,
@@ -556,7 +482,8 @@ export async function getAnalyticsOverviewAction(input: {
         canShare: access.level === "own",
         canExport: access.canExport,
         shared: access.shared,
-        annotations: notes
+        annotations: notes,
+        deploys
     };
 }
 
@@ -569,6 +496,14 @@ const reportRequestSchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("funnel"), definition: core.funnelDefinitionSchema }),
     z.object({ kind: z.literal("journey"), definition: core.journeyDefinitionSchema }),
     z.object({ kind: z.literal("goals") }),
+    z.object({ kind: z.literal("experiment"), definition: core.experimentDefinitionSchema }),
+    z.object({ kind: z.literal("surveys") }),
+    z.object({ kind: z.literal("survey"), id: z.string().uuid() }),
+    z.object({
+        kind: z.literal("surveyAnswers"),
+        id: z.string().uuid(),
+        cursor: z.string().max(100).nullish()
+    }),
     z.object({ kind: z.literal("retention") }),
     z.object({ kind: z.literal("sessions"), before: z.string().datetime().optional() }),
     z.object({ kind: z.literal("session"), id: z.string().trim().min(8).max(128) }),
@@ -586,6 +521,7 @@ const reportRequestSchema = z.discriminatedUnion("kind", [
     }),
     z.object({ kind: z.literal("realtime") }),
     z.object({ kind: z.literal("vitals") }),
+    z.object({ kind: z.literal("crawlers") }),
     z.object({ kind: z.literal("peakHours"), timeZone: z.string().trim().min(1).max(64) }),
     z.object({ kind: z.literal("engagement") })
 ]);
@@ -594,7 +530,13 @@ export type AnalyticsReportRequest = z.infer<typeof reportRequestSchema>;
 export type AnalyticsReportAnswer =
     | { kind: "events"; rows: reports.EventNameRow[] }
     | { kind: "properties"; name: string; rows: reports.EventPropertyRow[] }
-    | { kind: "revenue"; report: reports.RevenueReport }
+    | {
+          kind: "revenue";
+          report: reports.RevenueReport;
+          /** From the connected Stripe account; null without one, or for a reader who may
+           *  not see it. */
+          payments: payments.PaymentsReport | null;
+      }
     | { kind: "funnel"; steps: reports.FunnelStep[] }
     | { kind: "journey"; rows: reports.JourneyRow[] }
     | {
@@ -602,6 +544,10 @@ export type AnalyticsReportAnswer =
           total: number;
           results: (reports.GoalResult & { name: string; goal: core.GoalDefinition })[];
       }
+    | { kind: "experiment"; results: core.VariantResult[]; mixed: number }
+    | { kind: "surveys"; surveys: surveys.SurveyRow[] }
+    | { kind: "survey"; counts: surveys.SurveyCount[] }
+    | ({ kind: "surveyAnswers" } & Awaited<ReturnType<typeof surveys.surveyAnswerPage>>)
     | { kind: "retention"; cells: reports.RetentionCell[] }
     | { kind: "sessions"; rows: Awaited<ReturnType<typeof recentVisits>>; more: boolean }
     | {
@@ -615,6 +561,7 @@ export type AnalyticsReportAnswer =
     | ({ kind: "realtime" } & lists.RealtimeSnapshot)
     | { kind: "vitals"; report: reports.VitalsReport }
     | { kind: "peakHours"; report: reports.PeakHoursReport }
+    | { kind: "crawlers"; report: CrawlersReport }
     | { kind: "engagement"; report: reports.EngagementReport };
 
 const SESSIONS_PAGE = 50;
@@ -659,9 +606,19 @@ export async function runAnalyticsReportAction(input: {
                 rows: await reports.eventProperties(window, ask.name)
             };
         case "revenue":
-            return { kind: "revenue", report: await reports.revenue(window) };
+            return {
+                kind: "revenue",
+                report: await reports.revenue(window),
+                // The business's own books: for whoever works on the site, not for
+                // everybody its traffic is shown to.
+                payments: allows(reached.access.level, "edit")
+                    ? await payments.paymentsReport(siteId, window.from, window.to)
+                    : null
+            };
         case "vitals":
             return { kind: "vitals", report: await reports.vitals(window) };
+        case "crawlers":
+            return { kind: "crawlers", report: await crawlersReport(window) };
         case "peakHours":
             return { kind: "peakHours", report: await reports.peakHours(window, ask.timeZone) };
         case "engagement":
@@ -687,6 +644,27 @@ export async function runAnalyticsReportAction(input: {
                     name: saved[index]!.name,
                     goal: list[index]!.goal
                 }))
+            };
+        }
+        case "experiment": {
+            const { counts, mixed } = await reports.experiment(window, ask.definition);
+            return {
+                kind: "experiment",
+                results: core.compareVariants(counts, ask.definition.control),
+                mixed
+            };
+        }
+        case "surveys":
+            return { kind: "surveys", surveys: await surveys.listSurveys(siteId) };
+        case "survey":
+        case "surveyAnswers": {
+            const survey = await surveys.readSurvey(siteId, ask.id);
+            if (!survey) return { error: await say("errors.survey") };
+            if (ask.kind === "survey")
+                return { kind: "survey", counts: await surveys.surveyCounts(survey) };
+            return {
+                kind: "surveyAnswers",
+                ...(await surveys.surveyAnswerPage(survey, ask.cursor))
             };
         }
         case "retention":
@@ -762,6 +740,49 @@ export async function deleteAnalyticsReportAction(input: {
     await recordAudit({
         actorId: reached.userId,
         action: "analytics.report.delete",
+        targetType: "analytics",
+        targetId: reached.access.site.id
+    });
+    return {};
+}
+
+// --- surveys ---------------------------------------------------------------------
+
+export async function saveSurveyAction(input: {
+    scopeType: string;
+    scopeId: string;
+    id?: string;
+    survey: unknown;
+}): Promise<{ error?: string; id?: string }> {
+    const reached = await reach(input, "edit");
+    if ("error" in reached) return reached;
+    const survey = core.surveyInputSchema.safeParse(input.survey);
+    const id = z.string().uuid().optional().safeParse(input.id);
+    if (!survey.success || !id.success) return { error: await say("errors.survey") };
+    const siteId = reached.access.site.id;
+    const saved = await surveys.saveSurvey(siteId, reached.userId, survey.data, id.data);
+    if (!saved) return { error: await say(id.data ? "errors.survey" : "errors.tooManySurveys") };
+    await recordAudit({
+        actorId: reached.userId,
+        action: id.data ? "analytics.survey.update" : "analytics.survey.create",
+        targetType: "analytics",
+        targetId: siteId
+    });
+    return { id: saved };
+}
+
+export async function deleteSurveyAction(input: {
+    scopeType: string;
+    scopeId: string;
+    id: string;
+}): Promise<{ error?: string }> {
+    const reached = await reach(input, "edit");
+    if ("error" in reached) return reached;
+    if (!z.string().uuid().safeParse(input.id).success) return { error: await say("errors.survey") };
+    await surveys.deleteSurvey(reached.access.site.id, input.id);
+    await recordAudit({
+        actorId: reached.userId,
+        action: "analytics.survey.delete",
         targetType: "analytics",
         targetId: reached.access.site.id
     });
@@ -1025,6 +1046,67 @@ export async function deleteShareLinkAction(input: {
     await recordAudit({
         actorId: reached.userId,
         action: "analytics.share.delete",
+        targetType: "analytics",
+        targetId: reached.access.site.id
+    });
+    return {};
+}
+
+// --- payments ----------------------------------------------------------------------
+
+/** How long connecting waits for the first payments; the rest arrive behind it. */
+const FIRST_PAYMENTS_MS = 12_000;
+
+export async function paymentSourceAction(input: {
+    scopeType: string;
+    scopeId: string;
+}): Promise<{ error?: string; source?: payments.PaymentSource | null }> {
+    const reached = await reach(input, "own");
+    if ("error" in reached) return reached;
+    return { source: await payments.paymentSource(reached.access.site.id) };
+}
+
+/** Connect the site's Stripe account. Only its owner: the key opens the business's books. */
+export async function connectPaymentsAction(input: {
+    scopeType: string;
+    scopeId: string;
+    key: unknown;
+}): Promise<{ error?: string; source?: payments.PaymentSource | null }> {
+    const reached = await reach(input, "own");
+    if ("error" in reached) return reached;
+    const key = stripeKeySchema.safeParse(input.key);
+    if (!key.success) return { error: await say("payments.problems.shape") };
+    const siteId = reached.access.site.id;
+    try {
+        await payments.connectPayments(siteId, key.data);
+    } catch (caught) {
+        if (caught instanceof StripeError)
+            return { error: await say(`payments.problems.${caught.problem}`) };
+        throw caught;
+    }
+    await recordAudit({
+        actorId: reached.userId,
+        action: "analytics.payments.connect",
+        targetType: "analytics",
+        targetId: siteId
+    });
+    const first = payments.syncPayments(siteId).catch((caught: unknown) => {
+        console.error("polaris: a site's first payments could not be read:", caught);
+    });
+    await Promise.race([first, new Promise((done) => setTimeout(done, FIRST_PAYMENTS_MS))]);
+    return { source: await payments.paymentSource(siteId) };
+}
+
+export async function disconnectPaymentsAction(input: {
+    scopeType: string;
+    scopeId: string;
+}): Promise<{ error?: string }> {
+    const reached = await reach(input, "own");
+    if ("error" in reached) return reached;
+    await payments.disconnectPayments(reached.access.site.id);
+    await recordAudit({
+        actorId: reached.userId,
+        action: "analytics.payments.disconnect",
         targetType: "analytics",
         targetId: reached.access.site.id
     });
