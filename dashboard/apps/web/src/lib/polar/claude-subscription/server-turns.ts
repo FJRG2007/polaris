@@ -26,6 +26,7 @@ import { join } from "node:path";
 import * as core from "@polaris/core";
 import { randomUUID } from "node:crypto";
 import { mkdir, rm } from "node:fs/promises";
+import { isSignInRefusal } from "@/lib/agents/signin-refusal";
 import { TURN_IDLE_MS } from "@/lib/polar/claude-subscription/turns";
 import type { PreparedSdk } from "@/lib/polar/claude-subscription/server-runtime";
 import {
@@ -47,16 +48,24 @@ export interface ServerTurnDeps {
     /** The person's stored subscription token, or null for none. `account` is the
      *  sign-in row to spend; absent, the first by priority. */
     token(userId: string, account?: string): Promise<string | null>;
+    /** The row `token` would spend, and resting it once Claude refused it. */
+    spending?(userId: string, account?: string): Promise<string | null>;
+    refused?(accountId: string): Promise<void>;
 }
 
 async function defaultDeps(): Promise<ServerTurnDeps> {
-    const [{ prepareServerSdk }, { signinSecretFor }] = await Promise.all([
-        import("@/lib/polar/claude-subscription/server-runtime"),
-        import("@/lib/agents/model-keys")
-    ]);
+    const [{ prepareServerSdk }, { signinSecretFor, signinRowFor }, { restRefusedAccount }] =
+        await Promise.all([
+            import("@/lib/polar/claude-subscription/server-runtime"),
+            import("@/lib/agents/model-keys"),
+            import("@/lib/agents/signin-refusal")
+        ]);
     return {
         prepare: prepareServerSdk,
-        token: (userId, account) => signinSecretFor(userId, SUBSCRIPTION_ENV, account)
+        token: (userId, account) => signinSecretFor(userId, SUBSCRIPTION_ENV, account),
+        spending: async (userId, account) =>
+            (await signinRowFor(userId, SUBSCRIPTION_ENV, account))?.id ?? null,
+        refused: (accountId) => restRefusedAccount(accountId)
     };
 }
 
@@ -153,6 +162,15 @@ async function notePlanLimit(
     }
 }
 
+/** Whether one SDK message is Claude refusing the token. Pure. */
+function refusedBy(message: Parameters<typeof mapClaudeMessage>[0]): boolean {
+    if (message.parent_tool_use_id) return false;
+    if (message.type === "assistant")
+        return message.error === "authentication_failed" || message.error === "oauth_org_not_allowed";
+    if (message.type !== "result" || !message.is_error) return false;
+    return message.api_error_status === 401 || isSignInRefusal(message.result);
+}
+
 /** Drive the SDK for one turn, pushing every event onto the turn's queue. */
 async function drive(
     turnId: string,
@@ -167,7 +185,15 @@ async function drive(
         turn.wake?.();
     };
     let home: string | null = null;
+    let spent: string | null = null;
+    // Claude refusing the token rests that account, so another of theirs is
+    // taken first. Only its own words for that: "log in" elsewhere is not one.
+    const noteRefusal = async (refused: boolean) => {
+        if (!refused || !spent || turn.cancelled) return;
+        await deps.refused?.(spent).catch(() => undefined);
+    };
     try {
+        spent = (await deps.spending?.(input.userId, input.account)) ?? null;
         const token = await deps.token(input.userId, input.account);
         if (!token) return emit({ kind: "error", code: "signed-out" });
         const ready = await deps.prepare();
@@ -225,6 +251,7 @@ async function drive(
             // What is left of the plan, as Claude Code saw it on this turn.
             if (limit.type === "rate_limit_event")
                 void notePlanLimit(input.userId, input.account, limit.rate_limit_info);
+            await noteRefusal(refusedBy(message as Parameters<typeof mapClaudeMessage>[0]));
             for (const event of mapClaudeMessage(
                 message as Parameters<typeof mapClaudeMessage>[0],
                 state
@@ -244,6 +271,7 @@ async function drive(
                 `[polar] server subscription turn ${turnId} failed:`,
                 error instanceof Error ? error.message : "unknown"
             );
+            await noteRefusal(isSignInRefusal(error instanceof Error ? error.message : null));
             emit({ kind: "error", code: claudeFailureCode(error) });
         }
     } finally {
