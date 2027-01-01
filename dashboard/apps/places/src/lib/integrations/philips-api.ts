@@ -174,6 +174,19 @@ export class PhilipsSession {
         return answer ? reportedOf(answer.payload) : null;
     }
 
+    /** Ask to be told of every change of the status, or ask again: the unit's
+     *  answers carry `token` and arrive unclaimed once one has been read. */
+    observe(token: Buffer): void {
+        this.link.send({
+            type: CoapType.NON,
+            code: CoapCode.GET,
+            messageId: this.nextId(),
+            token,
+            path: STATUS_PATH,
+            observe: 0
+        });
+    }
+
     /** Set these values. True once the unit said success. */
     async control(values: Readonly<Record<string, unknown>>): Promise<boolean> {
         if (!this.cipher) await this.sync();
@@ -225,6 +238,36 @@ export async function readPhilips(address: string): Promise<PhilipsStatus> {
         } finally {
             session.close();
         }
+        await wait(RETRY_DELAY_MS);
+    }
+    throw quiet();
+}
+
+/**
+ * A link left observing a unit's status (`observe_status`), with what it said
+ * first. Retried once on a fresh link, as a read is.
+ */
+export async function observedPhilips(
+    address: string
+): Promise<{ status: PhilipsStatus; session: PhilipsSession; token: Buffer }> {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+        const session = await PhilipsSession.open(address);
+        try {
+            await session.sync();
+            const token = randomBytes(4);
+            const first = await session.request(CoapCode.GET, STATUS_PATH, { observe: 0, token });
+            const status = first ? reportedOf(first.payload) : null;
+            if (status) return { status, session, token };
+            if (session.link.refused) throw localOff();
+        } catch (error) {
+            const quietOnce =
+                error instanceof DriverError && error.message === PHILIPS_QUIET && attempt === 0;
+            if (!quietOnce) {
+                session.close();
+                throw error;
+            }
+        }
+        session.close();
         await wait(RETRY_DELAY_MS);
     }
     throw quiet();
