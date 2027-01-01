@@ -53,3 +53,4 @@ vi.mock("@/app/(app)/polar/settings/checks-actions", () => {
 
 // And a session's shared ports, whose link is sent to somebody from the server.
 vi.mock("@/components/polar/machine/shared-ports", () => ({ SharedPorts: () => null }));
+vi.mock("@/components/polar/sites/site-dialog", () => ({ SiteDialog: () => null }));
