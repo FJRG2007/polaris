@@ -41,6 +41,8 @@ on:
       - "dashboard/apps/streamdeck/src/backoff.ts"
       - "dashboard/apps/streamdeck/src/update.ts"
   pull_request:
+    # A draft waits: its jobs run once it is marked ready (docs/ci.md).
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "dashboard/apps/companion/**"
       - "dashboard/apps/streamdeck/src/polaris.ts"
@@ -73,6 +75,7 @@ env:
 
 jobs:
   plan:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:

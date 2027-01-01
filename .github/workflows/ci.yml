@@ -42,6 +42,8 @@ on:
   # The polaris-core crates are rust-core.yml's (see above); the daemons are
   # checked here, since no publish runs for a pull request.
   pull_request:
+    # A draft waits: its jobs run once it is marked ready (docs/ci.md).
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "crates/**"
       - "!crates/polaris-core*/**"
@@ -84,6 +86,7 @@ env:
 
 jobs:
   rust:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -161,7 +164,7 @@ jobs:
   # the publish refuses to move the tag either way, this only says so before the
   # merge. Test-only changes need no new version (see the script).
   tunnel-version:
-    if: ${{ github.event_name == 'pull_request' }}
+    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
