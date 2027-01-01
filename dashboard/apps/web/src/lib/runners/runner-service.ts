@@ -18,6 +18,7 @@
 
 import { prisma } from "@polaris/db";
 import { parseLabels } from "./runner-labels";
+import { resourceColumns, storedResources } from "./resources";
 import { recordAudit } from "@/lib/audit-service";
 import { runnerPlatform } from "./runner-release";
 import { poolUsage, usageFor } from "./runner-usage";
@@ -39,6 +40,7 @@ import {
     type RunnerIsolation,
     type RunnerJobState,
     type RunnerLimits,
+    type RunnerResources,
     type RunnerScope,
     type RunnerScopeInput,
     type RunnerTargetKind,
@@ -78,6 +80,7 @@ export interface RunnerPoolView {
     labels: string[];
     maxConcurrent: number;
     limits: RunnerLimits;
+    resources: RunnerResources;
     isolation: RunnerIsolation;
     enabled: boolean;
     error: string | null;
@@ -180,6 +183,7 @@ export async function listRunnerPools(ownerId: string): Promise<RunnerPoolView[]
             labels: parseLabels(pool.labels),
             maxConcurrent: pool.maxConcurrent,
             limits,
+            resources: storedResources(pool),
             isolation: pool.isolation as RunnerIsolation,
             enabled: pool.enabled,
             error: pool.error,
@@ -339,6 +343,7 @@ export async function createRunnerPool(ownerId: string, input: CreateRunnerPoolI
             minutesWindow: input.limits.minutesWindow,
             jobsPerDay: input.limits.jobsPerDay,
             onExhausted: input.limits.onExhausted,
+            ...resourceColumns(input.resources),
             targetsResolvedAt: new Date(),
             targets: {
                 create: resolution.targets.map((target) => ({
@@ -418,6 +423,7 @@ export async function updateRunnerPool(ownerId: string, input: UpdateRunnerPoolI
                       jobsPerDay: input.limits.jobsPerDay,
                       onExhausted: input.limits.onExhausted
                   }),
+            ...(input.resources === undefined ? {} : resourceColumns(input.resources)),
             // A changed scope is re-resolved on the next pass rather than here, so
             // the edit returns as soon as it is stored and the runners follow.
             ...(scope === null ? {} : { ...scope, targetsResolvedAt: null })

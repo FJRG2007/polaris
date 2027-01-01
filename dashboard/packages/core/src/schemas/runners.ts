@@ -22,7 +22,7 @@
 
 import { z } from "zod";
 import { serverIdSchema } from "./host.js";
-import { MAX_RUNNER_CONCURRENCY, MAX_RUNNER_TARGETS, normalizeRunnerLabels, RUNNER_ISOLATIONS, RUNNER_JOB_STATES } from "../runners.js";
+import { RUNNER_BUSY_FREE_MEMORY_PERCENT, RUNNER_BUSY_LOAD_PERCENT, RUNNER_PRIORITIES, MAX_RUNNER_CONCURRENCY, MAX_RUNNER_TARGETS, normalizeRunnerLabels, RUNNER_ISOLATIONS, RUNNER_JOB_STATES } from "../runners.js";
 import {
     MAX_JOBS_PER_DAY,
     MAX_MINUTES_BUDGET,
@@ -97,6 +97,19 @@ export const runnerLimitsSchema = z.object({
 
 export type RunnerLimitsInput = z.infer<typeof runnerLimitsSchema>;
 
+/** How much of the server a pool's runners may take, and when they wait. A null
+ *  limit is decided from the machine each time a runner starts. */
+export const runnerResourcesSchema = z.object({
+    priority: z.enum(RUNNER_PRIORITIES).default("low"),
+    cpus: z.coerce.number().int().min(1).max(256).nullable().default(null),
+    memoryMb: z.coerce.number().int().min(1024).max(1_048_576).nullable().default(null),
+    pauseWhenBusy: z.boolean().default(true),
+    busyLoadPercent: z.coerce.number().int().min(10).max(400).default(RUNNER_BUSY_LOAD_PERCENT),
+    freeMemoryPercent: z.coerce.number().int().min(1).max(90).default(RUNNER_BUSY_FREE_MEMORY_PERCENT)
+});
+
+export type RunnerResources = z.infer<typeof runnerResourcesSchema>;
+
 /** Labels a workflow selects with `runs-on`. Normalized the way GitHub normalizes
  *  them, so what the form shows is what the runner registers with. */
 const runnerLabelsSchema = z
@@ -123,7 +136,8 @@ export const createRunnerPoolSchema = z.object({
         .max(MAX_RUNNER_CONCURRENCY, `At most ${MAX_RUNNER_CONCURRENCY} runners`)
         .default(1),
     isolation: runnerIsolationSchema,
-    limits: runnerLimitsSchema.default({})
+    limits: runnerLimitsSchema.default({}),
+    resources: runnerResourcesSchema.default({})
 });
 
 export type CreateRunnerPoolInput = z.infer<typeof createRunnerPoolSchema>;
@@ -140,6 +154,7 @@ export const updateRunnerPoolSchema = z.object({
     labels: runnerLabelsSchema.optional(),
     maxConcurrent: z.coerce.number().int().min(1).max(MAX_RUNNER_CONCURRENCY).optional(),
     limits: runnerLimitsSchema.optional(),
+    resources: runnerResourcesSchema.optional(),
     enabled: z.boolean().optional()
 });
 

@@ -26,6 +26,8 @@ on:
       - "dashboard/apps/web/test/e2e/notes/**"
       - ".github/workflows/notes-e2e.yml"
   pull_request:
+    # A draft waits: its jobs run once it is marked ready (docs/ci.md).
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "dashboard/apps/web/src/app/(app)/notes/**"
       - "dashboard/apps/web/src/app/api/notes/**"
@@ -70,6 +72,8 @@ env:
 
 jobs:
   browser:
+    # Nor after a merge: its pull request ran this already.
+    if: ${{ !github.event.pull_request.draft && !(github.event_name == 'push' && startsWith(github.event.head_commit.message, '🔧 chore(merge)') && contains(github.event.head_commit.message, '(#')) }}
     name: notes flows
     runs-on: ubuntu-24.04  # Playwright's --with-deps names packages Ubuntu 26.04 dropped
     # The build takes about 20 minutes and the scenarios a few.

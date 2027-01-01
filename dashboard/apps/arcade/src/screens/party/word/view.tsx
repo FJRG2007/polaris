@@ -41,7 +41,7 @@ function Grid({ board, typed, small }: { board: rules.WordBoard; typed: string; 
             aria-label={t("party.board")}
             className={cn(
                 "grid w-full gap-1",
-                small ? "max-w-[6rem]" : "max-w-[min(22rem,45vh)]"
+                small ? "max-w-[6rem]" : "max-w-[min(22rem,45cqh)]"
             )}
         >
             {Array.from({ length: rules.TRIES }, (_, row) => {

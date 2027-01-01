@@ -1871,6 +1871,11 @@
         "withVideo": "With video",
         "show": "Show"
     },
+    "callStageView": {
+        "show": "Show {name}",
+        "hideStrip": "Hide participants",
+        "showStrip": "Show participants"
+    },
     "callStage": {
         "calling": "{name} is calling",
         "incomingCall": "Incoming call",
@@ -2406,7 +2411,6 @@
         "start": "Start",
         "join": "Join",
         "leave": "Leave",
-        "oneAtATime": "Another game is running in this call.",
         "started": "{name} started {game}",
         "someone": "Someone",
         "someGame": "a game",

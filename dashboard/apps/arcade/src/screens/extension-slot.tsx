@@ -21,8 +21,10 @@ export function ArcadeSlot({ slot, host }: { slot: AppSlot; host?: CallActivityH
         case "call-activity": {
             const game = findGame((slot.props as { gameId: string }).gameId);
             if (!game) return null;
-            // A party game is the call's one match of it, not a page in a frame
+            // A party or live game is the call's one match or room of it, not a
+            // page in a frame
             if (game.party) return <CallMatch kind={game.party} host={host} />;
+            if (game.live) return <CallMatch live={game.live} host={host} />;
             return <GameFrame game={game} call={host} />;
         }
         case "game-cover": {

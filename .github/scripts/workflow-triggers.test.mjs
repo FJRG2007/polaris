@@ -51,6 +51,32 @@ test("every push and pull_request trigger is filtered by path", () => {
     }
 });
 
+/**
+ * The checks every pull request gets, drafts included, and the clean-up after
+ * one. Anything else waits for the draft to be marked ready (docs/ci.md): one
+ * draft pushed 21 times in 90 minutes started 300 runs, 274 of them canceled.
+ */
+const onDrafts = new Set(["cache-cleanup.yml", "dashboard-ci.yml", "workflow-guards.yml"]);
+
+test("a draft starts no job of an area workflow", () => {
+    for (const name of files) {
+        const source = readFileSync(path.join(workflows, name), "utf8").replace(/\r\n/g, "\n");
+        const pull = readTriggers(source).find(({ event }) => event === "pull_request");
+        if (!pull || onDrafts.has(name)) continue;
+        assert.ok(pull.keys.types?.includes("ready_for_review"), `${name}: nothing starts it when a draft becomes ready`);
+        for (const job of source.split(/^jobs:\n/m)[1].split(/^(?= {2}[\w-]+:\n)/m).filter((text) => /^ {2}[\w-]+:/.test(text))) {
+            const condition = /^ {4}if: (.*)$/m.exec(job)?.[1] ?? "";
+            // A job that needs another is skipped with it, unless it runs whatever happened before.
+            if (/^ {4}needs:/m.test(job) && !/always\(\)/.test(condition)) continue;
+            assert.match(
+                condition,
+                /!github\.event\.pull_request\.draft|github\.event_name != 'pull_request'/,
+                `${name}: job ${job.trim().split(":")[0]} runs on a draft`
+            );
+        }
+    }
+});
+
 test("a bug or vulnerability report starts no workflow", () => {
     const reports = [
         "docs/bugs/ci-and-releases/BUG-0278-workflows-started-for-nothing.md",

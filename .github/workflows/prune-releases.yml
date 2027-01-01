@@ -32,6 +32,8 @@ on:
         default: true
         type: boolean
   pull_request:
+    # A draft waits: its jobs run once it is marked ready (docs/ci.md).
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - ".github/scripts/prune-releases*"
       - ".github/scripts/fixtures/releases.json"
@@ -43,7 +45,7 @@ permissions:
 
 jobs:
   test:
-    if: github.event_name == 'pull_request'
+    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

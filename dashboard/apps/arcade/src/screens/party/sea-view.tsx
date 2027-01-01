@@ -188,7 +188,7 @@ export function SeaView({ view, send, shared, coach }: MatchProps) {
                     {t("party.waitingFleet")}
                 </p>
                 {ships && (
-                    <div className="w-full max-w-[min(24rem,50vh)]">
+                    <div className="w-full max-w-[min(24rem,50cqh)]">
                         <SeaBoard
                             label={t("party.yourFleet")}
                             ships={drawn(ships)}
@@ -257,7 +257,7 @@ export function SeaView({ view, send, shared, coach }: MatchProps) {
                     return (
                         <section
                             key={each}
-                            className="flex w-full min-w-0 max-w-[min(32rem,54vh)] flex-col items-center gap-2 lg:flex-1"
+                            className="flex w-full min-w-0 max-w-[min(32rem,54cqh)] flex-col items-center gap-2 lg:flex-1"
                         >
                             <h2 className="max-w-full truncate font-semibold" title={label}>
                                 {label}

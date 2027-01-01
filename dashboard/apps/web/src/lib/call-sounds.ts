@@ -104,6 +104,9 @@ export type CallSound =
     | "pttOff"
     | "viewerJoin"
     | "viewerLeave"
+    | "activityStart"
+    | "activityJoin"
+    | "activityLeave"
     | "ring"
     | "ringBack";
 
@@ -245,6 +248,25 @@ export const SOUNDS: Record<CallSound, readonly Note[]> = {
     viewerJoin: [{ from: 783.99, to: 1046.5, at: 0, seconds: 0.12, gain: 0.06, wave: "triangle" }],
     viewerLeave: [{ from: 1046.5, to: 783.99, at: 0, seconds: 0.12, gain: 0.06, wave: "triangle" }],
     /**
+     * A game started in the call, somebody joined one, somebody left one. A
+     * climbing four-note figure, longer than a screen's three, and a pair of
+     * slides up or down for the other two.
+     */
+    activityStart: [
+        { from: 523.25, at: 0, seconds: 0.06, wave: "triangle" },
+        { from: 659.25, at: 0.06, seconds: 0.06, wave: "triangle" },
+        { from: 783.99, at: 0.12, seconds: 0.06, wave: "triangle" },
+        { from: 1046.5, at: 0.18, seconds: 0.18, wave: "triangle" }
+    ],
+    activityJoin: [
+        { from: 440, to: 659.25, at: 0, seconds: 0.08 },
+        { from: 659.25, to: 987.77, at: 0.1, seconds: 0.12 }
+    ],
+    activityLeave: [
+        { from: 987.77, to: 659.25, at: 0, seconds: 0.08 },
+        { from: 659.25, to: 440, at: 0.1, seconds: 0.12 }
+    ],
+    /**
      * You hung up, or the call ended under you.
      *
      * Three notes falling away rather than two, and the last one held: the same
@@ -333,7 +355,10 @@ export const RECAST: readonly CallSound[] = [
     "pttOn",
     "pttOff",
     "viewerJoin",
-    "viewerLeave"
+    "viewerLeave",
+    "activityStart",
+    "activityJoin",
+    "activityLeave"
 ];
 
 /** What a season does to an ordinary sound: a pitch it moves to, and a touch. */

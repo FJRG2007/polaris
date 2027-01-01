@@ -28,6 +28,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { knownRunnerText, runnerText } from "@/lib/runners/words";
 import type { RunnerHostReadiness } from "@/lib/runners/runner-service";
 import { createRunnerPoolAction } from "./actions";
+import { resourceDraft, ResourceFields, toResources } from "./resources-fields";
 import { EMPTY_SCOPE, ScopeField, toScope, type ScopeState } from "./scope-field";
 import {
     Button,
@@ -43,6 +44,8 @@ import {
 } from "@polaris/ui";
 import {
     createRunnerPoolSchema,
+    runnerContainerLimits,
+    runnerVmLimits,
     DEFAULT_RUNNER_LABELS,
     VM_DEFAULT_LABEL,
     LOCAL_SERVER_ID,
@@ -114,6 +117,7 @@ export function PoolDialog({
     const [readiness, setReadiness] = useState<RunnerHostReadiness | null>(null);
     const [probing, setProbing] = useState(false);
     const [probeError, setProbeError] = useState<string | null>(null);
+    const [resources, setResources] = useState(resourceDraft);
     const [error, setError] = useState<string | null>(null);
     useResetOnOpen(open, () => {
         setName("");
@@ -129,6 +133,7 @@ export function PoolDialog({
         setJobsPerDay("");
         setOnExhausted("pause");
         setProbeError(null);
+        setResources(resourceDraft());
         setError(null);
     });
     const [pending, setPending] = useState(false);
@@ -148,6 +153,7 @@ export function PoolDialog({
         labels: labels.split(","),
         maxConcurrent,
         isolation,
+        resources: toResources(resources),
         limits: {
             perTargetConcurrent: optional(perTarget),
             minutesBudget: optional(minutes),
@@ -262,6 +268,7 @@ export function PoolDialog({
         setOnExhausted("pause");
         setReadiness(null);
         setProbeError(null);
+        setResources(resourceDraft());
         setError(null);
     }
 
@@ -540,6 +547,21 @@ export function PoolDialog({
                             </div>
                         ) : null}
                     </div>
+
+                    {isolation === "workspace" ? null : (
+                        <ResourceFields
+                            draft={resources}
+                            onChange={setResources}
+                            automatic={
+                                readiness === null
+                                    ? null
+                                    : (isolation === "vm" ? runnerVmLimits : runnerContainerLimits)(
+                                          readiness.resources,
+                                          Number(maxConcurrent) || 1
+                                      )
+                            }
+                        />
+                    )}
 
                     <RunsOnSnippet labels={poolLabels} />
 

@@ -16,6 +16,8 @@ on:
   # Only the version guard and the scripts' tests, so a plugin changed under a
   # version already out is red on its pull request instead of on main's publish.
   pull_request:
+    # A draft waits: its jobs run once it is marked ready (docs/ci.md).
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "clients/device-plugins/**"
       # The native modules packaged into plugins (version-guard.mjs NATIVE_SOURCES).
@@ -40,7 +42,7 @@ jobs:
   # the same refusal `publish` makes on main, found before the merge. Seconds on
   # one Linux runner; the native builds below stay off pull requests.
   version-guard:
-    if: github.event_name == 'pull_request'
+    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}
     timeout-minutes: 5
     runs-on: ubuntu-latest
     steps:
