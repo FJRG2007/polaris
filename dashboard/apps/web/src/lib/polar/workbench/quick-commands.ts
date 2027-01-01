@@ -1,12 +1,13 @@
 /** Commands somebody saved to run again: for every repository, or for one.
- *  Kept on this device. */
+ *  Kept with the
+ *  workbench's layout, so they follow the person between devices. */
 
 import { z } from "zod";
 
 export const QUICK_MAX = 50;
 export const QUICK_LENGTH = 2000;
 
-const commandSchema = z.object({
+export const commandSchema = z.object({
     id: z.string().min(1).max(100),
     command: z.string().trim().min(1).max(QUICK_LENGTH),
     /** `owner/name`, or null for every repository. */
@@ -50,4 +51,41 @@ export function commandsFor(
         ...list.filter((entry) => repo !== null && entry.repo === repo),
         ...list.filter((entry) => entry.repo === null)
     ];
+}
+
+/** Something that keeps saved commands: the workbench's layout. */
+interface Keeps {
+    readonly commands?: readonly QuickCommand[];
+}
+
+/** The same object when nothing is added, so nothing is stored for it. */
+export function withCommand<T extends Keeps>(
+    kept: T,
+    id: string,
+    command: string,
+    repo: string | null
+): T {
+    const list = kept.commands ?? [];
+    const next = addCommand(list, id, command, repo);
+    return next === list ? kept : { ...kept, commands: [...next] };
+}
+
+export function withoutCommand<T extends Keeps>(kept: T, id: string): T {
+    const list = kept.commands ?? [];
+    const next = list.filter((entry) => entry.id !== id);
+    return next.length === list.length ? kept : { ...kept, commands: next };
+}
+
+/** What a device kept by itself, added after what is already there. */
+export function withDeviceCommands<T extends Keeps>(kept: T, device: readonly QuickCommand[]): T {
+    const list = kept.commands ?? [];
+    const more = device.filter(
+        (one) =>
+            !list.some(
+                (entry) =>
+                    entry.id === one.id || (entry.command === one.command && entry.repo === one.repo)
+            )
+    );
+    const next = [...list, ...more].slice(0, QUICK_MAX);
+    return next.length === list.length ? kept : { ...kept, commands: next };
 }

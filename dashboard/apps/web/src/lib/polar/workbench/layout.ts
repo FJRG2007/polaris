@@ -10,6 +10,7 @@
  */
 
 import { z } from "zod";
+import { commandSchema, QUICK_MAX } from "./quick-commands";
 
 /** The most tabs one layout keeps open. */
 export const MAX_TABS = 200;
@@ -113,7 +114,9 @@ const rawLayoutSchema = z.object({
     focused: id,
     /** The tabs as they were last looked at, the latest first. */
     recent: z.array(id).max(MAX_TABS),
-    closed: z.array(closedSchema).max(MAX_CLOSED)
+    closed: z.array(closedSchema).max(MAX_CLOSED),
+    /** Saved commands, for every task or one repository's. */
+    commands: z.array(commandSchema).max(QUICK_MAX).optional()
 });
 export type WorkbenchLayout = z.infer<typeof rawLayoutSchema>;
 
@@ -201,7 +204,7 @@ function settled(layout: WorkbenchLayout): WorkbenchLayout {
     let root = pruned(layout.root, (group) => full.has(group));
     if (!root) {
         const last = groups.find((group) => group.id === layout.focused) ?? groups[0];
-        if (!last) return { ...emptyLayout(), closed: layout.closed };
+        if (!last) return { ...emptyLayout(), closed: layout.closed, commands: layout.commands };
         root = { type: "group", group: last.id };
     }
     const order = groupsOf(root);

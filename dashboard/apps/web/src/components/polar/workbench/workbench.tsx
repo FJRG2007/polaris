@@ -51,7 +51,8 @@ import { usePolarSidebar } from "@/components/polar/use-polar-sidebar";
 import { tryProviderOf } from "@/lib/polar/try-provider";
 import { trialFromAddress } from "@/components/polar/polar-skill-trial";
 import { CHAT_MODEL_PARAM, modelFromAddress } from "@/lib/polar/chat-link";
-import { readStored, REPLY_TO_KEY, SIDEBAR_KEY, writeStored } from "@/lib/polar/stored";
+import { readStored, REPLY_TO_KEY, SIDEBAR_KEY, takeStored, writeStored } from "@/lib/polar/stored";
+import { parseCommands, withDeviceCommands, type QuickCommand } from "@/lib/polar/workbench/quick-commands";
 import {
     Bot,
     Code2,
@@ -80,6 +81,8 @@ import {
     type PointerEvent as ReactPointerEvent
 } from "react";
 
+const DEVICE_COMMANDS_KEY = "polar-quick-commands";
+const NO_COMMANDS: readonly QuickCommand[] = [];
 const DOCK_KEY = "polar.bench.dock";
 const DOCK_WIDTH_KEY = "polar.bench.dockWidth";
 const SIDE_WIDTH_KEY = "polar.bench.sideWidth";
@@ -147,6 +150,12 @@ export function PolarWorkbench({
     const keyboard = useKeyboardInset();
     const [layout, setLayout] = useLayout(userId, first, saves);
     const { change, unsaved, leaving, settle } = useUnsavedGuard(layout, setLayout);
+    // Commands saved on this device before they were kept with the layout.
+    useEffect(() => {
+        if (!saves) return;
+        const device = parseCommands(takeStored(DEVICE_COMMANDS_KEY));
+        if (device.length > 0) setLayout((now) => withDeviceCommands(now, device));
+    }, [saves, setLayout]);
     const root = useRef<HTMLDivElement>(null);
     const [slots, setSlots] = useState<Readonly<Record<string, HTMLElement | null>>>({});
     const onSlot = useCallback(
@@ -1056,6 +1065,8 @@ export function PolarWorkbench({
                     onTerminal={codeOpen && (session || floats.length > 0) ? toggleFloat : null}
                     repo={(session && byRow.get(session)?.repo) || null}
                     onRun={codeOpen && session ? runSaved : null}
+                    commands={layout.commands ?? NO_COMMANDS}
+                    onCommands={change}
                     onPreview={
                         codeOpen && session
                             ? () =>

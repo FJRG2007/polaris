@@ -8,6 +8,7 @@
 import * as ui from "@polaris/ui";
 import { useEffect, useState } from "react";
 import { Globe, Network } from "lucide-react";
+import { askPreviewPort } from "@/lib/polar/preview-port";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import * as polls from "@/components/agents/sessions/sessions-polls";
 
@@ -66,6 +67,7 @@ export function StatusPorts({
                             type="button"
                             onClick={() => {
                                 setOpen(false);
+                                askPreviewPort(sessionId, port, "");
                                 onPreview();
                             }}
                             className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-start text-[0.8125rem] hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [@media(pointer:coarse)]:h-11"

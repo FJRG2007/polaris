@@ -7,35 +7,31 @@ import * as ui from "@polaris/ui";
 import { SIDE_ACTION } from "./side";
 import { sendAction } from "@/lib/poll-fetch";
 import { useState, type FormEvent } from "react";
-import { readStored, writeStored } from "@/lib/polar/stored";
 import * as quick from "@/lib/polar/workbench/quick-commands";
 import { Send, SquareTerminal, Trash2, Zap } from "lucide-react";
+import type { WorkbenchLayout } from "@/lib/polar/workbench/layout";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-
-const KEPT_KEY = "polar-quick-commands";
 
 export function StatusCommands({
     sessionId,
     repo,
-    onRun
+    onRun,
+    list,
+    onChange
 }: {
     sessionId: string;
     repo: string | null;
     onRun: (command: string) => void;
+    list: readonly quick.QuickCommand[];
+    onChange: (step: (layout: WorkbenchLayout) => WorkbenchLayout) => void;
 }) {
     const t = useTranslations("polar");
     const toast = ui.useToast();
     const [open, setOpen] = useState(false);
-    const [list, setList] = useState<readonly quick.QuickCommand[]>([]);
     const [command, setCommand] = useState("");
     const [here, setHere] = useState(true);
-    const change = (next: readonly quick.QuickCommand[]) => {
-        setList(next);
-        writeStored(KEPT_KEY, JSON.stringify(next));
-    };
     const show = (next: boolean) => {
         if (next) {
-            setList(quick.parseCommands(readStored(KEPT_KEY)));
             setCommand("");
             setHere(true);
         }
@@ -43,9 +39,10 @@ export function StatusCommands({
     };
     const save = (event: FormEvent) => {
         event.preventDefault();
-        const next = quick.addCommand(list, crypto.randomUUID(), command, here ? repo : null);
-        if (next === list) return;
-        change(next);
+        const id = crypto.randomUUID();
+        const kept = { commands: list };
+        if (quick.withCommand(kept, id, command, here ? repo : null) === kept) return;
+        onChange((layout) => quick.withCommand(layout, id, command, here ? repo : null));
         setCommand("");
     };
     const send = async (text: string) => {
@@ -108,7 +105,9 @@ export function StatusCommands({
                                         command: entry.command
                                     })}
                                     onClick={() =>
-                                        change(list.filter((other) => other.id !== entry.id))
+                                        onChange((layout) =>
+                                            quick.withoutCommand(layout, entry.id)
+                                        )
                                     }
                                 >
                                     <Trash2 />

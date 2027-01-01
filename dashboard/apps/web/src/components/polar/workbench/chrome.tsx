@@ -8,7 +8,7 @@ import * as ui from "@polaris/ui";
 import { StatusPorts } from "./status-ports";
 import { StatusCommands } from "./status-commands";
 import { SIDE_ACTION } from "./side";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { readStored, writeStored } from "@/lib/polar/stored";
 import * as status from "@/lib/polar/workbench/status-items";
@@ -177,7 +177,9 @@ export function StatusBar({
     onPreview,
     onTerminal,
     repo,
-    onRun
+    onRun,
+    commands,
+    onCommands
 }: {
     sessionId: string | null;
     working: number;
@@ -192,6 +194,9 @@ export function StatusBar({
     repo: string | null;
     /** Types a command into its floating terminal; absent where there is none. */
     onRun: ((command: string) => void) | null;
+    /** The saved commands, and how they are changed. */
+    commands: ComponentProps<typeof StatusCommands>["list"];
+    onCommands: ComponentProps<typeof StatusCommands>["onChange"];
 }) {
     const t = useTranslations("polar");
     const [hidden, setHidden] = useState<readonly status.StatusItem[]>([]);
@@ -226,6 +231,8 @@ export function StatusBar({
                             sessionId={sessionId}
                             repo={repo}
                             onRun={onRun}
+                            list={commands}
+                            onChange={onCommands}
                         />
                     ) : null}
                     <span className="flex-1" />
