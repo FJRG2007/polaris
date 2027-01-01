@@ -22,6 +22,7 @@
  * Server-only, pure but for the tools it wraps.
  */
 
+import { COMPUTER_TOOLS, isComputerTool } from "@/lib/polar/computer-steps";
 import type { ToolSet } from "ai";
 import * as perm from "@/lib/polar/permission-mode";
 import { browserHighRisk } from "@polaris/core/browser-agent";
@@ -135,6 +136,10 @@ export function callKind(
             inBrowser: true
         };
     }
+    // The computer asks per app itself. An action there is left to the tool's
+    // own approval, which knows what the window calls the thing acted on.
+    if (isComputerTool(name))
+        return { category: null, risky: name === COMPUTER_TOOLS.act, highRisk: false, host: null };
     if (name === SERVER_COMMAND_TOOL)
         return { category: "run_commands", risky: true, highRisk: false, host: null };
     if (MEMORY_TOOLS.has(name))

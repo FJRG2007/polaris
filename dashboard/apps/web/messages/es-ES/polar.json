@@ -1868,6 +1868,51 @@
         "unfolding": "Desplegando",
         "snowballing": "Amasando nieve"
     },
+    "computer": {
+        "thisComputer": "tu equipo",
+        "steps": {
+            "apps": {
+                "running": "Buscando apps",
+                "done": "Apps listadas"
+            },
+            "look": {
+                "running": "Mirando {target}",
+                "done": "Ha mirado {target}"
+            },
+            "click": {
+                "running": "Haciendo clic en {target}",
+                "done": "Clic en {target}"
+            },
+            "drag": {
+                "running": "Arrastrando {target}",
+                "done": "Ha arrastrado {target}"
+            },
+            "scroll": {
+                "running": "Desplazando {target}",
+                "done": "Ha desplazado {target}"
+            },
+            "type": {
+                "running": "Escribiendo en {target}",
+                "done": "Ha escrito en {target}"
+            },
+            "keys": {
+                "running": "Pulsando {target}",
+                "done": "Ha pulsado {target}"
+            },
+            "wait": {
+                "running": "Esperando",
+                "done": "Ha esperado"
+            },
+            "open": {
+                "running": "Abriendo {target}",
+                "done": "Ha abierto {target}"
+            },
+            "point": {
+                "running": "Dibujando en tu pantalla",
+                "done": "Ha dibujado en tu pantalla"
+            }
+        }
+    },
     "web": {
         "signingInStep": "Entrando",
         "signedInStep": "Acceso",

@@ -92,6 +92,8 @@ import {
     usedInMessages
 } from "@/lib/polar/tool-relevance";
 import { trimEarlierResults, withCachedHistory } from "@/lib/polar/history-trim";
+import { isComputerTool } from "@/lib/polar/computer-steps";
+import { controllableComputers, keepLastShots, polarComputerTools } from "@/lib/polar/computer-tools";
 import { namedApps } from "@/lib/mcp/search-intent";
 import { POLAR_REFINES, polarSystemPrompt, refineLine, timeZoneLine } from "@/lib/polar/prompt";
 import { agentSkills, enabledSkills } from "@/lib/polar/skills/store";
@@ -491,6 +493,7 @@ export async function POST(request: Request): Promise<Response> {
             ...weatherTools,
             ...repoTools,
             ...browserTools,
+            ...polarComputerTools([], { taskId: user.id, images: false }).tools,
             ...polarSignInTools(user.id, { asker: CHAT_ASKER, blocked: [] }),
             ...askTools,
             ...serverTools,
@@ -787,8 +790,24 @@ export async function POST(request: Request): Promise<Response> {
                   .map((rule) => rule.pattern)
           })
         : {};
+    // The person's paired computers, while one has this switched on. Never
+    // under lockdown mode: a window on it can say anything and reach anywhere.
+    const computers = lockedDown
+        ? []
+        : await controllableComputers(user.id).catch((error: unknown) => {
+              console.error("polar: could not read the computers", error);
+              return [];
+          });
+    const computerUse = polarComputerTools(computers, {
+        taskId: body.data.threadId ?? user.id,
+        images:
+            resolved.option.inputs.includes("image") ||
+            (resolved.option.inputs.length === 0 && resolved.option.attachment)
+    });
+    const computerTools = computers.length > 0 && !automationChat ? computerUse.tools : {};
     const tools = withAgentRules(
         {
+            ...computerTools,
             ...screenTools,
             ...Object.fromEntries(Object.entries(toolset.tools).filter(([name]) => !off.has(name))),
             ...(remembers ? memoryTools : {}),
@@ -837,6 +856,7 @@ export async function POST(request: Request): Promise<Response> {
                 ...(remembers ? MEMORY_APPROVAL : {}),
                 ...(web ? WEB_APPROVAL : {}),
                 ...(web ? browserApprovalFor(user.id) : {}),
+                ...computerUse.approval,
                 ...(mayRunCommands ? serverCommandApprovalFor(body.data.server) : {})
             },
             [...Object.keys(tools), ...(mayRunCommands ? Object.keys(serverTools) : [])],
@@ -873,7 +893,8 @@ export async function POST(request: Request): Promise<Response> {
     const taskTools = subagentTasks.polarTaskTools({
         userId: user.id,
         threadId: body.data.threadId,
-        tools,
+        // A subagent works out of sight: never the person's screen.
+        tools: Object.fromEntries(Object.entries(tools).filter(([name]) => !isComputerTool(name))),
         approval: approvalRules as never,
         webNames: new Set([
             ...Object.keys(webTools),
@@ -941,6 +962,7 @@ export async function POST(request: Request): Promise<Response> {
         ...Object.keys(web && !automationChat ? weatherTools : {}),
         ...(repoOffered ? Object.keys(repoTools) : []),
         ...(browserOffered ? [BROWSER_TOOL] : []),
+        ...Object.keys(computerTools),
         ...(SIGN_IN_TOOL in tools ? [SIGN_IN_TOOL] : []),
         // Skills are listed in the system prompt, so the tool that reads them goes with it.
         ...(USE_SKILL in skillTools ? [USE_SKILL] : []),
@@ -1183,7 +1205,7 @@ export async function POST(request: Request): Promise<Response> {
             ...(stepNumber === 0 && made && made in turnTools
                 ? { toolChoice: { type: "tool" as const, toolName: made }, activeTools: [made] }
                 : {}),
-            messages: withCachedHistory(sent)
+            messages: withCachedHistory(keepLastShots(sent))
         }),
         toolApproval: approvalRules,
         // Without a length the provider reserves the model's whole output
@@ -1421,6 +1443,11 @@ export async function POST(request: Request): Promise<Response> {
         onFinish: async ({ messages: finished, responseMessage }) => {
             const endedAt = Date.now();
             await save(finished);
+            // A task waiting on a card keeps the computer; a finished one gives it up.
+            const waiting = (responseMessage?.parts ?? []).some(
+                (part) => "state" in part && part.state === "approval-requested"
+            );
+            if (!waiting) void computerUse.end();
             // A model that wrote its tool calls out as text cannot drive this
             // turn's tools: Automatic keeps it off such turns for a while.
             const said = (responseMessage?.parts ?? [])

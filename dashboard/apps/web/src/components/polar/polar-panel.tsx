@@ -13,6 +13,7 @@
  * one by one when the turn ends - stopping a turn keeps them.
  */
 
+import { computerStepOf, isComputerTool } from "@/lib/polar/computer-steps";
 import { readProblems, type SourceProblem } from "@/lib/polar/source-problems";
 import { CHAT_MODEL_PARAM, modelFromAddress } from "@/lib/polar/chat-link";
 import * as serverCommand from "@/lib/polar/server-command";
@@ -3841,6 +3842,11 @@ function MessageView({
                 : t(`${group}.${repo.kind}`, { repo: repo.repo, path: repo.detail });
         }
         if (name === SIGN_IN_TOOL) return t(done ? "web.signedInStep" : "web.signingInStep");
+        const computer = computerStepOf(name, input);
+        if (computer) {
+            const target = computer.target || t("computer.thisComputer");
+            return t(`computer.steps.${computer.kind}.${done ? "done" : "running"}`, { target });
+        }
         const browser = browserStepOf(name, input);
         if (browser) {
             // The element it acted on, else the site it was on (`step-words.ts`).
@@ -4313,7 +4319,8 @@ function MessageView({
                                     (name !== "polar_remember" &&
                                         name !== "polar_update_memory" &&
                                         !isWebTool(name) &&
-                                        !isBrowserTool(name))
+                                        !isBrowserTool(name) &&
+                                        !isComputerTool(name))
                                 }
                                 input={tool.input}
                                 tool={

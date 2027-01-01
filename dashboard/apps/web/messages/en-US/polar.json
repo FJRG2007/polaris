@@ -1868,6 +1868,51 @@
         "unfolding": "Unfolding",
         "snowballing": "Snowballing"
     },
+    "computer": {
+        "thisComputer": "your computer",
+        "steps": {
+            "apps": {
+                "running": "Listing apps",
+                "done": "Listed apps"
+            },
+            "look": {
+                "running": "Looking at {target}",
+                "done": "Looked at {target}"
+            },
+            "click": {
+                "running": "Clicking {target}",
+                "done": "Clicked {target}"
+            },
+            "drag": {
+                "running": "Dragging {target}",
+                "done": "Dragged {target}"
+            },
+            "scroll": {
+                "running": "Scrolling {target}",
+                "done": "Scrolled {target}"
+            },
+            "type": {
+                "running": "Typing in {target}",
+                "done": "Typed in {target}"
+            },
+            "keys": {
+                "running": "Pressing {target}",
+                "done": "Pressed {target}"
+            },
+            "wait": {
+                "running": "Waiting",
+                "done": "Waited"
+            },
+            "open": {
+                "running": "Opening {target}",
+                "done": "Opened {target}"
+            },
+            "point": {
+                "running": "Drawing on your screen",
+                "done": "Drew on your screen"
+            }
+        }
+    },
     "web": {
         "signingInStep": "Signing in",
         "signedInStep": "Sign-in step",
