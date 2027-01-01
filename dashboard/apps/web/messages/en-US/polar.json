@@ -262,8 +262,6 @@
         "page": "Attach what this page shows",
         "file": "Attach a file from Drive",
         "tools": "See what Polar can do here",
-        "call": "Talk to Polar out loud",
-        "later": "Coming in a later update",
         "toolsPrompt": "What can you do for me on this page? List the tools you have, briefly.",
         "groups": {
             "polar": "Polar",

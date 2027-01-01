@@ -262,8 +262,6 @@
         "page": "Adjuntar lo que muestra la página",
         "file": "Adjuntar un archivo de Drive",
         "tools": "Ver qué puede hacer Polar aqui",
-        "call": "Hablar con Polar en voz alta",
-        "later": "Llega en una versión posterior",
         "toolsPrompt": "¿Qué puedes hacer por mí en esta página? Enumera tus herramientas, en breve.",
         "groups": {
             "polar": "Polar",
