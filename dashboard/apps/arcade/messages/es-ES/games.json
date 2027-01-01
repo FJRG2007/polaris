@@ -970,49 +970,49 @@
                 "three": {
                     "board": "Tablero",
                     "misere": "Hacer línea pierde",
-                    "turnTimer": "Tiempo por turno"
+                    "turnTimer": "Cronómetro"
                 },
                 "four": {
                     "board": "Tablero",
                     "popOut": "Sacar tus fichas de abajo",
-                    "turnTimer": "Tiempo por turno"
+                    "turnTimer": "Cronómetro"
                 },
                 "sea": {
                     "hitAgain": "Si aciertas, repites",
                     "weapons": "Armas especiales",
                     "fleet": "Flota",
                     "touching": "Pueden tocarse",
-                    "turnTimer": "Tiempo por turno"
+                    "turnTimer": "Cronómetro"
                 },
                 "gomoku": {
                     "size": "Tablero",
                     "line": "Línea ganadora",
-                    "turnTimer": "Tiempo por turno"
+                    "turnTimer": "Cronómetro"
                 },
                 "reversi": {
                     "opening": "Apertura",
                     "fewest": "Gana quien tenga menos",
-                    "turnTimer": "Tiempo por turno"
+                    "turnTimer": "Cronómetro"
                 },
                 "checkers": {
                     "forcedCapture": "Capturar es obligatorio",
                     "flyingKings": "Dama voladora",
                     "backwardCapture": "Comen hacia atrás",
                     "giveaway": "Pierde: gana quien se queda sin",
-                    "turnTimer": "Tiempo por turno"
+                    "turnTimer": "Cronómetro"
                 },
                 "dots": {
                     "extraTurn": "Cerrar una caja repite turno",
                     "maxExtra": "Turnos extra seguidos",
                     "size": "Cajas por lado",
                     "border": "Empezar con el borde trazado",
-                    "turnTimer": "Tiempo por turno"
+                    "turnTimer": "Cronómetro"
                 },
                 "mancala": {
                     "stones": "Piedras por hoyo",
                     "emptyCapture": "Capturar aunque enfrente esté vacío",
                     "leftovers": "Piedras sobrantes",
-                    "turnTimer": "Tiempo por turno"
+                    "turnTimer": "Cronómetro"
                 },
                 "parchis": {
                     "players": "Jugadores",
@@ -1028,14 +1028,14 @@
                     "captureAtExit": "Al salir comes a la rival",
                     "allOutSix": "Un seis con todas fuera",
                     "teams": "Parejas enfrentadas (4, 6 u 8)",
-                    "turnTimer": "Tiempo por turno"
+                    "turnTimer": "Cronómetro"
                 },
                 "goose": {
                     "players": "Jugadores",
                     "dice": "Dados",
                     "death": "La muerte manda a la salida",
                     "bounce": "Rebotar si te pasas",
-                    "turnTimer": "Tiempo por turno"
+                    "turnTimer": "Cronómetro"
                 },
                 "shed": {
                     "players": "Jugadores",
@@ -1050,7 +1050,7 @@
                     "sevenZero": "7 cambia y 0 rota las manos",
                     "drawUntil": "Robar hasta poder jugar",
                     "forcePlay": "La carta robada se juega",
-                    "turnTimer": "Tiempo por turno"
+                    "turnTimer": "Cronómetro"
                 },
                 "trivia": {
                     "goal": "Meta",
@@ -1123,14 +1123,14 @@
                     "teams": "Por parejas, dos contra dos",
                     "mode": "Si no puedes jugar",
                     "target": "Puntos para ganar",
-                    "turnTimer": "Tiempo por turno"
+                    "turnTimer": "Cronómetro"
                 },
                 "brisca": {
                     "players": "Jugadores",
                     "deals": "Duración",
                     "exchange": "Cambiar triunfo con 7 o 2",
                     "songs": "Cantes de rey y caballo",
-                    "turnTimer": "Tiempo por turno"
+                    "turnTimer": "Cronómetro"
                 },
                 "chinchon": {
                     "players": "Jugadores",
@@ -1139,13 +1139,13 @@
                     "chinchonWins": "Chinchón gana la partida",
                     "jokers": "Comodines",
                     "eightNine": "Jugar con 8 y 9",
-                    "turnTimer": "Tiempo por turno"
+                    "turnTimer": "Cronómetro"
                 },
                 "pool": {
                     "game": "Juego",
                     "guide": "Línea guía",
                     "skill": "Nivel del rival",
-                    "turnTimer": "Tiempo por turno"
+                    "turnTimer": "Cronómetro"
                 }
             },
             "values": {
