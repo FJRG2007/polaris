@@ -19,7 +19,12 @@ function failure(error: unknown): Response {
               ? "missing"
               : status === 429
                 ? "busy"
-                : "unreachable";
+                : // A merge the host will not make, and a branch that moved under it.
+                  status === 405 || status === 422
+                  ? "refused"
+                  : status === 409
+                    ? "moved"
+                    : "unreachable";
     if (status === null) console.error("polaris: could not work on issues:", error);
     // i18n-ignore: a code the screen words
     return NextResponse.json({ error: code });

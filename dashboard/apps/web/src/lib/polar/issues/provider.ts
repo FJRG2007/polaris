@@ -138,6 +138,10 @@ export async function listIssues(
     const page = `page=${input.page}`;
     const pulls = input.kind === "pull";
     const segment = !pulls ? "issues" : host === "gitlab" ? "merge_requests" : "pulls";
+    // Gitea's list of pull requests takes no search words; its issues do.
+    const searched = pulls && host === "gitea" && words !== "";
+    // GitLab's "closed" leaves the merged ones out, which elsewhere are closed.
+    const anyState = pulls && host === "gitlab" && input.state === "closed";
     let raw: shapes.RawIssue[];
     if (host === "github" && words) {
         const state = input.state === "all" ? "" : ` is:${input.state}`;
@@ -148,26 +152,31 @@ export async function listIssues(
         );
         raw = found.items;
     } else {
-        const state =
-            host === "gitlab" && input.state === "open"
-                ? "opened"
-                : input.state;
+        const state = anyState
+            ? "all"
+            : host === "gitlab" && input.state === "open"
+              ? "opened"
+              : input.state;
         const asked = host === "gitlab" ? "search" : "q";
         const size = host === "gitea" ? "limit" : "per_page";
         const extra = [
-            host === "gitlab" && input.state === "all" ? "" : `state=${state}`,
-            host === "gitea" && !pulls ? "type=issues" : "",
+            host === "gitlab" && state === "all" ? "" : `state=${state}`,
+            host === "gitea" && (!pulls || searched) ? `type=${searched ? "pulls" : "issues"}` : "",
             host === "github" ? "sort=updated" : "",
             words ? `${asked}=${encodeURIComponent(words)}` : "",
             `${size}=${shapes.PAGE_SIZE}`,
             page
         ];
-        raw = await repo.ask(`${repo.root}/${segment}?${extra.filter(Boolean).join("&")}`, rows);
+        const list = searched ? "issues" : segment;
+        raw = await repo.ask(`${repo.root}/${list}?${extra.filter(Boolean).join("&")}`, rows);
     }
     return {
         source: repo.source,
         // GitHub lists pull requests among its issues.
-        items: raw.filter((each) => pulls || !each.pull_request).map(shapes.issueFrom),
+        items: raw
+            .filter((each) => pulls || !each.pull_request)
+            .filter((each) => !anyState || each.state !== "opened")
+            .map(shapes.issueFrom),
         more: raw.length === shapes.PAGE_SIZE
     };
 }
@@ -248,7 +257,8 @@ export async function changeIssue(
             );
         else await repo.ask(`${at}/merge`, any, { sha: change.sha }, "PUT");
     } else if (change.op === "assignees") {
-        if (!gitlab) await repo.ask(at, any, { assignees: change.assignees }, "PATCH");
+        // A pull request's people are kept with the issues on GitHub and Gitea.
+        if (!gitlab) await repo.ask(talk, any, { assignees: change.assignees }, "PATCH");
         else {
             // GitLab names people by number.
             const ids = await Promise.all(
@@ -261,7 +271,8 @@ export async function changeIssue(
                     return found[0].id;
                 })
             );
-            await repo.ask(at, any, { assignee_ids: ids }, "PUT");
+            // Zero is how GitLab is told to leave nobody.
+            await repo.ask(at, any, { assignee_ids: ids.length ? ids : [0] }, "PUT");
         }
     } else if (change.op === "comment")
         await repo.ask(
@@ -283,7 +294,7 @@ export async function changeIssue(
     else if (host === "gitea") return null;
     else
         await repo.ask(
-            at,
+            talk,
             any,
             { labels: gitlab ? change.labels.join(",") : change.labels },
             gitlab ? "PUT" : "PATCH"

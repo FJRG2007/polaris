@@ -30,7 +30,15 @@ const HOSTS: Record<shapes.IssueHost, string> = {
     jira: "Jira"
 };
 
-type Failure = "denied" | "missing" | "busy" | "unreachable" | "notConnected" | "offline";
+type Failure =
+    | "denied"
+    | "missing"
+    | "busy"
+    | "refused"
+    | "moved"
+    | "unreachable"
+    | "notConnected"
+    | "offline";
 type Answer<T> = T | { error: Failure };
 
 interface Source {

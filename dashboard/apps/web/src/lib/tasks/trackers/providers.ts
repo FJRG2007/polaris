@@ -290,7 +290,8 @@ function jiraClient(credential: TrackerCredential): TrackerClient {
         });
     };
 
-    const jql = credential.query.trim() || "order by updated DESC";
+    // Jira Cloud's search refuses a query that restricts nothing.
+    const jql = credential.query.trim() || "updated >= -520w order by updated DESC";
     const fields = "summary,description,status,assignee,updated";
 
     return {

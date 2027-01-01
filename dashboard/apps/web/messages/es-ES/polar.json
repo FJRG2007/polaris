@@ -8216,7 +8216,9 @@
             "busy": "El servidor de código pide esperar",
             "unreachable": "El servidor de código no respondió",
             "notConnected": "Conecta antes tu cuenta de ese servidor",
-            "offline": "No se pudo contactar con Polaris"
+            "offline": "No se pudo contactar con Polaris",
+            "refused": "El servidor no lo permite ahora. Compruébalo allí.",
+            "moved": "Ha cambiado desde que lo viste. Recárgalo."
         },
         "projects": {
             "title": "Proyectos",
@@ -8227,7 +8229,8 @@
             "partial": "Se muestran las primeras {count} tarjetas.",
             "move": "Mover",
             "moveTitle": "¿Mover a {column}?",
-            "actsAs": "Mueve {card} en GitHub como {login}, en {project}."
+            "actsAs": "Mueve {card} en GitHub como {login}, en {project}.",
+            "appSignIn": "El acceso de una GitHub App no ve proyectos. Conecta un token clásico con el permiso project."
         },
         "assignees": "Asignados, separados por comas",
         "saveAssignees": "Guardar asignados",

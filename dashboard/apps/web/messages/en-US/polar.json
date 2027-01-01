@@ -8216,7 +8216,9 @@
             "busy": "The code host asks to wait a little",
             "unreachable": "The code host did not answer",
             "notConnected": "Connect your account on that code host first",
-            "offline": "Polaris could not be reached"
+            "offline": "Polaris could not be reached",
+            "refused": "The host will not do that now. Check it there.",
+            "moved": "It changed since you looked. Reload it."
         },
         "projects": {
             "title": "Projects",
@@ -8227,7 +8229,8 @@
             "partial": "Showing the first {count} cards.",
             "move": "Move",
             "moveTitle": "Move to {column}?",
-            "actsAs": "Moves {card} on GitHub as {login}, in {project}."
+            "actsAs": "Moves {card} on GitHub as {login}, in {project}.",
+            "appSignIn": "A GitHub App sign-in cannot see projects. Connect a classic token with the project scope."
         },
         "assignees": "Assignees, separated by commas",
         "saveAssignees": "Save assignees",

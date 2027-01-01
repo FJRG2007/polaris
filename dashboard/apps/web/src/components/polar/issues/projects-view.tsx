@@ -135,6 +135,7 @@ export function ProjectsView() {
             {problem ? (
                 <div role="alert" className="space-y-2 text-[0.8125rem] text-muted-foreground">
                     <p>{t(`issues.problem.${problem}`)}</p>
+                    {problem === "denied" ? <p>{t("issues.projects.appSignIn")}</p> : null}
                     {problem === "notConnected" || problem === "denied" ? (
                         <ui.Button asChild size="sm" variant="outline">
                             <Link href="/account/connections" prefetch={false}>
@@ -148,7 +149,18 @@ export function ProjectsView() {
                     )}
                 </div>
             ) : projects && projects.length === 0 ? (
-                <ui.EmptyState icon={<SquareKanban />} title={t("issues.projects.none")} />
+                <ui.EmptyState
+                    icon={<SquareKanban />}
+                    title={t("issues.projects.none")}
+                    description={t("issues.projects.appSignIn")}
+                    action={
+                        <ui.Button asChild size="sm" variant="outline">
+                            <Link href="/account/connections" prefetch={false}>
+                                {t("issues.connections")}
+                            </Link>
+                        </ui.Button>
+                    }
+                />
             ) : !board ? (
                 <ui.Skeleton className="h-40 w-full" />
             ) : (
