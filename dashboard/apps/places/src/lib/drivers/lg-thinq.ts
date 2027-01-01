@@ -14,9 +14,11 @@
  * not reachable through it, so they never appear here. A type LG adds later
  * arrives on its own, drawn from its profile like the rest.
  *
- * Read on the cloud cadence. The list of devices and each profile change
- * rarely and are held; a state is read fresh at each turn, and pressing
- * refresh or a control throws what is held away.
+ * An appliance says when it changes (`thinq-mqtt`), and its state is read
+ * again then; the rest of the account is only read to reconcile. Without that
+ * channel it is read on the cloud cadence. The list of devices and each profile
+ * change rarely and are held, and pressing refresh or a control throws what is
+ * held away.
  *
  * Server-only.
  */
@@ -25,6 +27,7 @@ import { createHash } from "node:crypto";
 import { HomeError } from "../home-error";
 import * as profiles from "../profile-kinds";
 import * as thinq from "../integrations/thinq-api";
+import { listenThinq } from "../integrations/thinq-mqtt";
 import { readThinqProfile, thinqControlBody } from "../integrations/thinq-profile";
 import { DriverError, type Credentials, type DeviceDriver, type DeviceSnapshot } from "./contract";
 
@@ -38,6 +41,9 @@ const STATE_TTL_MS = 20_000;
 /** How long a state read before still stands in for one LG was too busy, slow
  *  or limited to answer this turn. */
 const STALE_STATE_MS = 10 * 60_000;
+/** How long a state stands while the appliance would have said it changed: a
+ *  little under the account's reconciliation. */
+const LISTENED_STATE_MS = 4 * 60_000;
 /** Appliances read at once in one turn. */
 const READ_CONCURRENCY = 4;
 
@@ -52,6 +58,8 @@ interface Held {
     devices?: { at: number; list: thinq.ThinqDevice[] };
     profiles: Map<string, { at: number; profile: unknown }>;
     states: Map<string, { at: number; state: unknown }>;
+    /** Every appliance's events are arriving. */
+    listening?: boolean;
 }
 
 /** Held answers per account. The key is a hash so no token sits in a map key. */
@@ -106,7 +114,8 @@ interface StateRead {
 async function stateOf(keys: thinq.ThinqCredentials, deviceId: string): Promise<StateRead> {
     const cache = heldFor(keys);
     const kept = cache.states.get(deviceId);
-    if (kept && Date.now() - kept.at < STATE_TTL_MS) return { state: kept.state, missed: null };
+    const stands = cache.listening ? LISTENED_STATE_MS : STATE_TTL_MS;
+    if (kept && Date.now() - kept.at < stands) return { state: kept.state, missed: null };
     try {
         const state = await thinq.thinqState(keys, deviceId);
         cache.states.set(deviceId, { at: Date.now(), state });
@@ -171,8 +180,31 @@ export function thinqSnapshot(
 
 export const lgThinqDriver: DeviceDriver = {
     connection: LG_THINQ,
-    polledBecause:
-        "Not built yet: ThinQ Connect offers MQTT events.",
+    /** Hear the appliances' events (`thinq-mqtt`). */
+    async listen(credentials, changed, signal, live) {
+        const keys = credentialsOf(credentials);
+        try {
+            await listenThinq(
+                keys,
+                (deviceId) => {
+                    // Read again now; still there to stand in if LG cannot say.
+                    const kept = heldFor(keys).states.get(deviceId);
+                    if (kept) kept.at = Math.min(kept.at, Date.now() - LISTENED_STATE_MS);
+                    changed([deviceId]);
+                },
+                signal,
+                (every) => {
+                    // What moved while nothing was heard is read now.
+                    heldFor(keys).states.clear();
+                    heldFor(keys).listening = every;
+                    if (every) live(true);
+                    changed([]);
+                }
+            );
+        } finally {
+            heldFor(keys).listening = false;
+        }
+    },
 
     /** ThinQ Connect names no account, so the token is what tells two
      *  connections apart: the same one twice is one LG account twice. Hashed,

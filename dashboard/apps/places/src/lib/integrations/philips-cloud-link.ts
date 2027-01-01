@@ -94,6 +94,10 @@ const SLOW_PORTS_MS = 10 * 60 * 1000;
 /** A unit heard from within this long is online even if this read was lost. */
 const HEARD_RECENTLY_MS = 2 * 60 * 1000;
 
+/** A listened-to link's heard state is trusted this long before the unit is
+ *  asked again: a little under the account's reconciliation. */
+export const LISTENED_READ_MS = 4 * 60 * 1000;
+
 const NCP_OK = 0;
 const NCP_BUSY = 1;
 
@@ -216,6 +220,10 @@ export class CloudLink {
     private abandon: (() => void) | null = null;
     private readonly pending = new Map<string, (reply: Reply | null) => void>();
     private slowReadAt = 0;
+    private portAt = 0;
+    private portAnswered = false;
+    private readonly listeners = new Set<() => void>();
+    private opened = 0;
     private current: {
         properties: Record<string, CloudValue>;
         powerOn: boolean | null;
@@ -232,6 +240,12 @@ export class CloudLink {
         return { ...this.current, properties: { ...this.current.properties } };
     }
 
+    /** Which opening of the socket this is: a different one has missed what was
+     *  said in between. */
+    get generation(): number {
+        return this.opened;
+    }
+
     get connected(): boolean {
         return this.client?.connected === true;
     }
@@ -242,6 +256,17 @@ export class CloudLink {
 
     private shadow(which: "get" | "update"): string {
         return `$aws/things/${this.thing}/shadow/${which}`;
+    }
+
+    /** Be told when the unit says something new. */
+    subscribe(listener: () => void): () => void {
+        this.listeners.add(listener);
+        return () => this.listeners.delete(listener);
+    }
+
+    /** Somebody is still listening: the link is not idle. */
+    hold(): void {
+        this.touch();
     }
 
     /** Somebody used the link: push back the moment it closes for idleness. */
@@ -374,6 +399,8 @@ export class CloudLink {
                         this.failures = 0;
                         this.retryAt = 0;
                         this.slowReadAt = 0;
+                        this.portAt = 0;
+                        this.opened += 1;
                         settled = true;
                         this.abandon = null;
                         resolve();
@@ -427,6 +454,13 @@ export class CloudLink {
     }
 
     private heard(topic: string, payload: string): void {
+        const before = JSON.stringify([this.current.properties, this.current.powerOn]);
+        this.take(topic, payload);
+        if (JSON.stringify([this.current.properties, this.current.powerOn]) === before) return;
+        for (const listener of this.listeners) listener();
+    }
+
+    private take(topic: string, payload: string): void {
         for (const message of cloudMessages(payload)) {
             if (topic.includes("/shadow/")) {
                 const state = message.state as { reported?: Record<string, unknown> } | undefined;
@@ -533,11 +567,19 @@ export class CloudLink {
         }
     ): Promise<{ state: CloudState; online: boolean }> {
         await this.ensure(auth);
+        // Listened to, its changes have already arrived: the unit, which serves
+        // one request at a time, is not asked for them again.
+        if (this.listeners.size > 0 && Date.now() - this.portAt < LISTENED_READ_MS) {
+            const recent = Date.now() - this.current.heardAt < HEARD_RECENTLY_MS;
+            return { state: this.state, online: this.portAnswered || recent };
+        }
         const slow = Date.now() - this.slowReadAt > SLOW_PORTS_MS || !this.current.model;
         if (this.shadowGranted && (slow || this.current.powerOn === null)) {
             await this.publish(this.shadow("get"), "{}", 0).catch(() => {});
         }
         const answered = await this.readPort(ports.status);
+        this.portAt = Date.now();
+        this.portAnswered = answered;
         if (answered && slow) {
             this.slowReadAt = Date.now();
             for (const port of ports.slow) await this.readPort(port);

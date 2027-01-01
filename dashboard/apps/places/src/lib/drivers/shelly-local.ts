@@ -251,8 +251,25 @@ function channelOf(externalId: string): string {
 
 export const shellyLocalDriver: DeviceDriver = {
     connection: SHELLY_LOCAL,
-    polledBecause:
-        "Not built yet: Gen2 units notify over a WebSocket.",
+    /** Second generation and later over the unit's WebSocket. A first-generation
+     *  unit has only CoIoT, which is not built: it is never said to be live, and
+     *  is polled. */
+    async listen(credentials, changed, signal, live) {
+        const address = addressOf(credentials);
+        if (shelly.generationOf(await shelly.shellyInfo(address)) !== 2) {
+            await new Promise<void>((resolve) => {
+                if (signal.aborted) return resolve();
+                signal.addEventListener("abort", () => resolve(), { once: true });
+            });
+            return;
+        }
+        await shelly.listenShelly(
+            address,
+            () => changed([]),
+            signal,
+            () => live(true)
+        );
+    },
 
     /** Whether it answers, lets Polaris in, and has something to switch. A
      *  Shelly that only measures, or one in roller mode, answers perfectly and
