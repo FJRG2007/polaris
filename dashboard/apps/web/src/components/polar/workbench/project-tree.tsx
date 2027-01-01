@@ -88,8 +88,8 @@ export function ProjectTree({
     };
 
     const all = useMemo(
-        () => tree.treeGroups(rows ?? [], slot.projects, view, unread, kept?.order),
-        [rows, slot.projects, view, unread, kept?.order]
+        () => tree.treeGroups(rows ?? [], slot.projects, view, unread, kept?.order, current),
+        [rows, slot.projects, view, unread, kept?.order, current]
     );
     const hidden = new Set(view.hidden);
     const groups = all.filter((group) => !hidden.has(group.key));
@@ -276,6 +276,7 @@ export function ProjectTree({
                         <TreeMenu
                             view={view}
                             agents={history ? tree.agentsOf(rows ?? []) : null}
+                            machines={tree.machinesOf(rows ?? [])}
                             hidden={all.length - groups.length}
                             anyOpen={groups.some(isOpen)}
                             onView={change}
@@ -334,12 +335,24 @@ export function ProjectTree({
                 </div>
             ) : groups.length === 0 ? (
                 <p className="px-2 py-1.5 text-[0.8125rem] leading-5 text-muted-foreground">
-                    {view.agent !== "" || view.hideEnded || view.hideAsleep ? (
+                    {view.agent !== "" ||
+                    view.machine !== "" ||
+                    view.hideAutomated ||
+                    view.hideEnded ||
+                    view.hideAsleep ? (
                         <>
                             {t("bench.noMatch")}{" "}
                             <button
                                 type="button"
-                                onClick={() => change({ agent: "", hideEnded: false, hideAsleep: false })}
+                                onClick={() =>
+                                    change({
+                                        agent: "",
+                                        machine: "",
+                                        hideAutomated: false,
+                                        hideEnded: false,
+                                        hideAsleep: false
+                                    })
+                                }
                                 className="text-foreground underline underline-offset-2 hover:no-underline"
                             >
                                 {t("bench.clearFilters")}

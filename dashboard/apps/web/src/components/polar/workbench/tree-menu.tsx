@@ -26,6 +26,7 @@ import {
 export function TreeMenu({
     view,
     agents,
+    machines,
     hidden,
     anyOpen,
     onView,
@@ -34,6 +35,8 @@ export function TreeMenu({
     view: tree.TreeView;
     /** The agents there are sessions of; null when Code is not open here. */
     agents: readonly string[] | null;
+    /** The machines they run on. */
+    machines: readonly string[];
     /** How many projects are kept off the list. */
     hidden: number;
     anyOpen: boolean;
@@ -41,7 +44,18 @@ export function TreeMenu({
     onOpenAll: (open: boolean) => void;
 }) {
     const t = useTranslations("polar");
-    const filtered = view.agent !== "" || view.hideEnded || view.hideAsleep;
+    const filtered =
+        view.agent !== "" ||
+        view.machine !== "" ||
+        view.hideAutomated ||
+        view.hideEnded ||
+        view.hideAsleep;
+    const machineName = (machine: string) =>
+        machine === "polaris"
+            ? "Polaris"
+            : machine === "computer"
+              ? t("bench.myComputers")
+              : machine;
     const kept = useContext(SidebarKept);
     const toggle = (words: string, on: boolean, onSelect: () => void) => (
         <ui.DropdownMenuItem
@@ -124,6 +138,9 @@ export function TreeMenu({
                         {toggle(t("bench.hideAsleep"), view.hideAsleep, () =>
                             onView({ hideAsleep: !view.hideAsleep })
                         )}
+                        {toggle(t("bench.hideAutomated"), view.hideAutomated, () =>
+                            onView({ hideAutomated: !view.hideAutomated })
+                        )}
                         {toggle(t("bench.compact"), view.compact, () =>
                             onView({ compact: !view.compact })
                         )}
@@ -174,6 +191,26 @@ export function TreeMenu({
                                                 </span>
                                             </>,
                                             () => onView({ agent: id })
+                                        )
+                                    )}
+                                </ui.DropdownMenuSubContent>
+                            </ui.DropdownMenuSub>
+                        ) : null}
+                        {machines.length > 1 || view.machine ? (
+                            <ui.DropdownMenuSub>
+                                <ui.DropdownMenuSubTrigger>
+                                    {t("bench.machineFilter")}
+                                </ui.DropdownMenuSubTrigger>
+                                <ui.DropdownMenuSubContent>
+                                    {choice("any", view.machine === "", t("bench.anyMachine"), () =>
+                                        onView({ machine: "" })
+                                    )}
+                                    {machines.map((machine) =>
+                                        choice(
+                                            machine,
+                                            view.machine === machine,
+                                            machineName(machine),
+                                            () => onView({ machine })
                                         )
                                     )}
                                 </ui.DropdownMenuSubContent>

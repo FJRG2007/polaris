@@ -31,6 +31,10 @@ export interface TreeView {
     readonly compact: boolean;
     /** Only one agent's sessions; empty for every one. */
     readonly agent: string;
+    /** Only one machine's sessions; empty for every one. */
+    readonly machine: string;
+    /** Leave out what a schedule or another session started. */
+    readonly hideAutomated: boolean;
     /** Projects kept off the list, by group key. */
     readonly hidden: readonly string[];
 }
@@ -42,6 +46,8 @@ export const FIRST_VIEW: TreeView = {
     hideAsleep: false,
     compact: false,
     agent: "",
+    machine: "",
+    hideAutomated: false,
     hidden: []
 };
 
@@ -64,6 +70,8 @@ export function readView(stored: string | null): TreeView {
         hideAsleep: kept.hideAsleep === true,
         compact: kept.compact === true,
         agent: typeof kept.agent === "string" ? kept.agent.slice(0, 80) : "",
+        machine: typeof kept.machine === "string" ? kept.machine.slice(0, 200) : "",
+        hideAutomated: kept.hideAutomated === true,
         hidden: Array.isArray(kept.hidden)
             ? kept.hidden.filter((key): key is string => typeof key === "string").slice(0, 500)
             : []
@@ -128,15 +136,25 @@ function comparing(sort: SessionSort, unread: ReadonlySet<string>, order: readon
 export function shownRows(
     rows: readonly PolarCodeRow[],
     view: TreeView,
-    unread: ReadonlySet<string>
+    unread: ReadonlySet<string>,
+    /** The one on screen, listed whatever the filters say. */
+    current: string | null = null
 ): PolarCodeRow[] {
     return rows.filter(
         (row) =>
-            (!view.agent || row.cli === view.agent) &&
+            row.id === current ||
+            ((!view.agent || row.cli === view.agent) &&
+            (!view.machine || row.machine === view.machine) &&
+            (!view.hideAutomated || !row.automated) &&
             (!view.hideEnded || statusOf(row, unread.has(row.id)) !== "ended") &&
             // One that waits for a person stays, asleep or not.
-            (!view.hideAsleep || !row.asleep || statusOf(row, unread.has(row.id)) === "needs")
+            (!view.hideAsleep || !row.asleep || statusOf(row, unread.has(row.id)) === "needs"))
     );
+}
+
+/** The machines the sessions run on, for the filter. */
+export function machinesOf(rows: readonly PolarCodeRow[]): string[] {
+    return [...new Set(rows.flatMap((row) => (row.machine ? [row.machine] : [])))].sort();
 }
 
 /** The agents the sessions were made with, for the filter. */
@@ -168,12 +186,13 @@ export function treeGroups(
     projects: readonly PolarProjectRow[],
     view: TreeView,
     unread: ReadonlySet<string> = new Set(),
-    order: readonly string[] = []
+    order: readonly string[] = [],
+    current: string | null = null
 ): TreeGroup[] {
     const compare = comparing(view.sort, unread, order);
     // Placing sessions by hand does not shuffle the projects around them.
     const byGroup = view.sort === "manual" ? comparing("recent", unread) : compare;
-    const shown = shownRows(rows, view, unread).filter((row) => !row.pinnedAt);
+    const shown = shownRows(rows, view, unread, current).filter((row) => !row.pinnedAt);
     /** A project by itself: its chats, with no session of its own under it. */
     const folder = (project: PolarProjectRow): TreeGroup => ({
         key: groupKey("", project.id),

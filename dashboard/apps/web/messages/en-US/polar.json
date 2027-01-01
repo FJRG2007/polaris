@@ -6320,7 +6320,11 @@
             }
         },
         "borrow": "From the task beside",
-        "sendMessage": "Send a message"
+        "sendMessage": "Send a message",
+        "hideAutomated": "Hide automated",
+        "machineFilter": "Machine",
+        "anyMachine": "Any machine",
+        "myComputers": "My computers"
     },
     "planUsage": {
         "title": "Plan usage",

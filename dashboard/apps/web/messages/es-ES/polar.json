@@ -6320,7 +6320,11 @@
             }
         },
         "borrow": "De la tarea de al lado",
-        "sendMessage": "Enviar un mensaje"
+        "sendMessage": "Enviar un mensaje",
+        "hideAutomated": "Ocultar automáticas",
+        "machineFilter": "Equipo",
+        "anyMachine": "Cualquiera",
+        "myComputers": "Mis equipos"
     },
     "planUsage": {
         "title": "Uso del plan",
