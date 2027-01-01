@@ -8,7 +8,8 @@
 import { attachedKnowledge, attachedNote } from "@/lib/polar/knowledge/service";
 import { allowsAgentsFeature } from "@/lib/polar/company/rules";
 import * as tell from "./notify";
-import { byHand, triggersOf } from "./shared";
+import { byHand, limitsOf, triggersOf } from "./shared";
+import { spentSince } from "./spend";
 import { homeThreadId } from "./home-thread";
 import { PLAIN_TURN } from "@/lib/polar/automatic";
 import { notesPrompt } from "./memory";
@@ -351,6 +352,17 @@ export async function runChat(
         return spent.costUsd ?? 0;
     };
     const paid: LanguageModelUsage[] = [];
+    // A run nobody started by hand stops between steps once the day's money is gone.
+    const { spendPerDay } = limitsOf(agent.limits);
+    const room =
+        !byHand(run.trigger) && spendPerDay > 0
+            ? spendPerDay - (await spentSince(agent, new Date()))
+            : Infinity;
+    const outOfMoney = () =>
+        paid.reduce(
+            (sum, used) => sum + (usage.answerUsage(used, resolved.option).costUsd ?? 0),
+            0
+        ) >= room;
     const answer = await generateText({
         model: resolved.model,
         maxRetries: 0,
@@ -374,7 +386,7 @@ export async function runChat(
         activeTools: activeFor(new Set()),
         prepareStep: ({ stepNumber, steps }) =>
             relevance.nextStep(stepNumber, STEPS, steps as never, activeFor),
-        stopWhen: stepCountIs(STEPS),
+        stopWhen: [stepCountIs(STEPS), outOfMoney],
         onStepFinish: async (step) => {
             paid.push(step.usage);
             done.push(step as never);

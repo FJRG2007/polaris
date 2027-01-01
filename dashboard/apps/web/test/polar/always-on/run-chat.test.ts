@@ -9,6 +9,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({
     steps: [] as unknown[],
     fails: false,
+    spent: 0,
+    stops: [] as boolean[],
     record: vi.fn(async (_row: unknown) => undefined)
 }));
 const usage = (input: number, output: number): LanguageModelUsage =>
@@ -26,8 +28,14 @@ const usage = (input: number, output: number): LanguageModelUsage =>
 
 vi.mock("ai", () => ({
     stepCountIs: () => () => false,
-    generateText: async ({ onStepFinish }: { onStepFinish: (step: unknown) => Promise<void> }) => {
-        for (const step of state.steps)
+    generateText: async ({
+        onStepFinish,
+        stopWhen
+    }: {
+        onStepFinish: (step: unknown) => Promise<void>;
+        stopWhen: (() => boolean)[];
+    }) => {
+        for (const step of state.steps) {
             await onStepFinish({
                 usage: step,
                 content: [],
@@ -35,6 +43,8 @@ vi.mock("ai", () => ({
                 toolCalls: [],
                 toolResults: []
             });
+            state.stops.push(stopWhen.some((stop) => stop()));
+        }
         if (state.fails) throw new Error("the provider hung up");
         return { text: "Done.", totalUsage: state.steps.at(-1) };
     }
@@ -88,15 +98,20 @@ vi.mock("@/lib/polar/always-on/toolkit", () => ({
 vi.mock("@/lib/polar/always-on/memory", () => ({ notesPrompt: async () => "" }));
 vi.mock("@/lib/polar/always-on/notify", () => ({ waiting: async () => undefined }));
 vi.mock("@/lib/polar/always-on/db", () => ({
-    alwaysOnDb: () => ({ polarAgentRun: { updateMany: async () => ({ count: 1 }) } })
+    alwaysOnDb: () => ({
+        polarAgentRun: {
+            updateMany: async () => ({ count: 1 }),
+            aggregate: async () => ({ _sum: { costUsd: state.spent } })
+        }
+    })
 }));
 
 import { runChat, usageOfSteps } from "@/lib/polar/always-on/run-chat";
 
-const run = () =>
+const run = (trigger = "schedule") =>
     runChat(
         { id: "agent", name: "Sales", instructions: "Sell.", permission: null } as never,
-        { id: "run", userId: "owner", trigger: "schedule", input: "", threadId: null } as never,
+        { id: "run", userId: "owner", trigger, input: "", threadId: null } as never,
         new AbortController().signal
     );
 
@@ -104,6 +119,8 @@ beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     state.fails = false;
+    state.spent = 0;
+    state.stops = [];
     state.steps = [usage(1000, 500), usage(2000, 500)];
 });
 
@@ -119,6 +136,21 @@ describe("a run that fails", () => {
         state.steps = [];
         expect(await run()).toEqual({ ok: false, error: "failed", costUsd: 0 });
         expect(state.record).not.toHaveBeenCalled();
+    });
+});
+
+describe("the day's spending", () => {
+    // The default limit is 2; the steps cost 1.5 and 2.5.
+    it("stops a run between steps once it is spent, unless started by hand", async () => {
+        await run();
+        expect(state.stops).toEqual([false, true]);
+        state.stops = [];
+        state.spent = 0.6;
+        await run();
+        expect(state.stops).toEqual([true, true]);
+        state.stops = [];
+        await run("manual");
+        expect(state.stops).toEqual([false, false]);
     });
 });
 

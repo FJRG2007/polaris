@@ -12,6 +12,7 @@ import * as tell from "./notify";
 import * as core from "@polaris/core";
 import { dropRunThreads } from "./run-threads";
 import { alwaysOnDb, type AgentRecord, type RunRecord } from "./db";
+import { spentSince } from "./spend";
 import {
     admitWake,
     byHand,
@@ -67,19 +68,6 @@ export function nextScheduled(triggers: unknown, after: Date): Date | null {
     } catch {
         return null;
     }
-}
-
-/** What the agent's runs cost its owner over the last day. */
-async function spentSince(agent: AgentRecord, now: Date): Promise<number> {
-    const spent = await alwaysOnDb().polarAgentRun.aggregate({
-        where: {
-            agentId: agent.id,
-            userId: agent.ownerId,
-            createdAt: { gte: new Date(now.getTime() - DAY) }
-        },
-        _sum: { costUsd: true }
-    });
-    return spent._sum.costUsd ?? 0;
 }
 
 async function admission(agent: AgentRecord, trigger: RunTrigger, now: Date): Promise<Admission> {
