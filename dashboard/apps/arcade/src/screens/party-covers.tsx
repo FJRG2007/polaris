@@ -16,7 +16,6 @@ import { MemoryCover, MinesCover, SparkCover, WordCover } from "./party-covers-p
 import { DrawCover } from "./party-covers-draw";
 import { BriscaCover } from "./party/brisca/cover";
 import { ChinchonCover } from "./party/chinchon/cover";
-import { MemoryCover, MinesCover } from "./party-covers-puzzles";
 import { BingoCover, DominoesCover } from "./party-covers-tables";
 import { PoolCover } from "./party-covers-pool";
 

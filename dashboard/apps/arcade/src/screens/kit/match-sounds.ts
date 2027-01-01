@@ -98,16 +98,15 @@ function strike(prev: MatchView, next: MatchView): Sfx[] {
  *  or one that only watches, celebrates whoever won. */
 function ending(view: MatchView, shared: boolean): Sfx {
     if (view.kind === "quiz" || view.kind === "trivia") return "win";
-    const winners =
-        view.memory?.winners ??
-        view.mines?.winners ??
-        view.word?.winners ??
-        view.reaction?.winners;
     if (view.draw?.winners) {
         const mine = view.players.findIndex((player) => player.id === view.you.playerId);
         return shared || mine < 0 || view.draw.winners.includes(mine) ? "win" : "lose";
     }
-    const winners = view.memory?.winners ?? view.mines?.winners;
+    const winners =
+        view.memory?.winners ??
+        view.mines?.winners ??
+        view.word?.winners ??
+        view.reaction?.winners ??
         view.bingo?.winners ??
         view.dominoes?.winners;
     if (winners) {
@@ -153,14 +152,14 @@ export function soundsFor(prev: MatchView, next: MatchView, shared = false): Sfx
     if (made?.event && prev.position && made.ply > prev.position.ply)
         sounds.push(made.event === "move" ? "place" : made.event);
     sounds.push(...strike(prev, next));
-    const lastOf = (view: MatchView) =>
-        view.memory?.last ?? view.mines?.last ?? view.word?.last ?? view.reaction?.last;
-    const puzzle = lastOf(next);
-    if (puzzle && puzzle.seq !== lastOf(prev)?.seq)
     if (next.draw && prev.draw) sounds.push(...drawing(prev.draw, next.draw, next.you.playerId));
-    const puzzle = next.memory?.last ?? next.mines?.last;
-    if (puzzle && puzzle.seq !== (prev.memory?.last ?? prev.mines?.last)?.seq)
-        view.memory?.last ?? view.mines?.last ?? view.bingo?.last ?? view.dominoes?.last;
+    const lastOf = (view: MatchView) =>
+        view.memory?.last ??
+        view.mines?.last ??
+        view.word?.last ??
+        view.reaction?.last ??
+        view.bingo?.last ??
+        view.dominoes?.last;
     const puzzle = lastOf(next);
     if (puzzle && puzzle.seq !== lastOf(prev)?.seq)
         sounds.push(PUZZLE_SOUNDS[puzzle.event]!);

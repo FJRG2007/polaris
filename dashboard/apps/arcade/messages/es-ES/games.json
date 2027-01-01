@@ -1082,9 +1082,9 @@
                     "players": "Jugadores",
                     "mode": "Modo",
                     "language": "Idioma",
-                    "daily": "Palabra del día",
+                    "daily": "Reto diario",
                     "hard": "Usar las letras halladas",
-                    "listed": "Solo palabras de la lista"
+                    "listed": "Solo de la lista"
                 },
                 "reaction": {
                     "players": "Jugadores",
@@ -1102,7 +1102,7 @@
                     "twoLines": "Premio a dos líneas",
                     "pattern": "Figura ganadora",
                     "pace": "Ritmo del bombo",
-                    "autoMark": "Los cartones se marcan solos",
+                    "autoMark": "Marcado automático",
                     "penalty": "Cantar en falso penaliza",
                     "players": "Jugadores aquí o contra PC"
                 },
@@ -1659,8 +1659,8 @@
         },
         "word": {
             "daily": "Palabra del día, {day}",
-            "practice": "Palabra de práctica",
-            "find": "Descubre la palabra",
+            "practice": "Práctica",
+            "find": "Busca la palabra",
             "together": "Un tablero, por turnos",
             "found": "¡Acertada!",
             "lost": "La palabra era {word}",
@@ -1676,7 +1676,7 @@
             "right": "en su sitio",
             "near": "en otro sitio",
             "absent": "no está",
-            "share": "Copiar resultado",
+            "share": "Copiar",
             "copied": "Copiado",
             "other": "Tablero de {name}"
         },
@@ -1693,7 +1693,7 @@
             "best": "Mejor {ms} ms",
             "average": "Media {ms} ms",
             "points": "{name}: {count} rondas",
-            "pad": "Panel de señal",
+            "pad": "Pulsador",
             "results": "Resultados"
         },
         "drawing": {
@@ -1791,7 +1791,7 @@
             "draw": "Robar ficha",
             "pass": "Pasar",
             "passed": "{name} ha pasado.",
-            "next": "Siguiente mano",
+            "next": "Otra mano",
             "goal": "A {count} puntos",
             "stock": "Por robar: {count}",
             "tiles": "{count, plural, one {# ficha} other {# fichas}}",
@@ -2148,7 +2148,7 @@
         "length": "Largo: {length}",
         "best": "Mejor: {score}",
         "newBest": "¡Nueva marca!",
-        "snakeOver": "Fin de la partida",
+        "snakeOver": "Se acabó",
         "snakeScore": "Has recogido {score}"
     }
 }
