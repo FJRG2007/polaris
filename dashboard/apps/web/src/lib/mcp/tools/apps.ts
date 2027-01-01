@@ -5,21 +5,25 @@
  */
 
 import { z } from "zod";
-import * as api from "@/lib/polar/gateway/app-api";
 import { appChangeSchema } from "@/lib/polar/gateway/app-api-schema";
 import { McpRefusal, type McpCaller, type McpTool } from "../protocol";
+
+/** Loaded when a tool runs: it reads accounts and keys, which listing the tools
+ *  never needs. */
+const appApi = () => import("@/lib/polar/gateway/app-api");
 
 async function may(caller: McpCaller, writing: boolean): Promise<void> {
     if (writing && caller.sessionId)
         throw new McpRefusal("An agent session may not change apps. A person changes them in Account.");
-    await refused(api.mayManageApps(caller.userId, caller.keyId ?? null));
+    await refused((await appApi()).mayManageApps(caller.userId, caller.keyId ?? null));
 }
 
 async function refused<T>(work: Promise<T>): Promise<T> {
     try {
         return await work;
     } catch (error) {
-        if (error instanceof api.AppApiRefusal) throw new McpRefusal(error.message);
+        const { AppApiRefusal } = await appApi();
+        if (error instanceof AppApiRefusal) throw new McpRefusal(error.message);
         throw error;
     }
 }
@@ -39,6 +43,7 @@ const listTool: McpTool<z.infer<typeof listInput>> = {
     readOnly: true,
     async run(_input, caller) {
         await may(caller, false);
+        const api = await appApi();
         const [apps, connections] = await Promise.all([
             api.listApps(caller.userId),
             api.listAppConnections(caller.userId)
@@ -67,7 +72,7 @@ const saveTool: McpTool<z.infer<typeof saveInput>> = {
     async run(input, caller) {
         await may(caller, true);
         const { appId, ...change } = input;
-        const app = await refused(api.saveApp(caller.userId, appId ?? null, change));
+        const app = await refused((await appApi()).saveApp(caller.userId, appId ?? null, change));
         return { text: `${app.id}  ${app.name}`, structured: { app } };
     }
 };
