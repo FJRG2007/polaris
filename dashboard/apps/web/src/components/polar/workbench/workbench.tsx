@@ -31,6 +31,7 @@ import * as bench from "@/lib/polar/workbench/layout";
 import { useTabDrag, type TabDrop } from "./use-tab-drag";
 import type { StoredLayout } from "@/lib/polar/workbench/layout-keeper";
 import { chatTabState, sessionTabState } from "./tab-state";
+import { useSessionsActivity } from "./activity";
 import { WorkbenchTour } from "./tour";
 import { TabSwitcher } from "./tab-switcher";
 import { paletteActions } from "./palette-actions";
@@ -518,6 +519,21 @@ export function PolarWorkbench({
         () => new Map((sidebar.rows ?? []).map((row) => [row.id, row])),
         [sidebar.rows]
     );
+    // The plans of the turns running in open tasks, for their tabs' marks.
+    const activity = useSessionsActivity(
+        useMemo(
+            () =>
+                (layout?.groups ?? []).flatMap((group) =>
+                    group.tabs.flatMap(({ target }) =>
+                        target.kind === "session" &&
+                        byRow.get(target.sessionId)?.state === "working"
+                            ? [target.sessionId]
+                            : []
+                    )
+                ),
+            [layout, byRow]
+        )
+    );
     const faceOf = (tab: bench.Tab): TabFace => {
         const { target } = tab;
         if (target.kind === "new") {
@@ -550,7 +566,8 @@ export function PolarWorkbench({
                 title: session,
                 full: row?.repo ? `${session} - ${row.repo}` : session,
                 info: row ? sessionDetails(row, session) : undefined,
-                state: row ? sessionTabState(row, unread.has(row.id)) : null
+                state: row ? sessionTabState(row, unread.has(row.id)) : null,
+                plan: activity.get(target.sessionId)?.plan
             };
         if (target.kind === "file")
             return {

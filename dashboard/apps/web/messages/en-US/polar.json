@@ -5999,7 +5999,8 @@
             "queued": "Waiting for a free slot",
             "asleep": "Asleep",
             "monitoring": "Watching something in the background",
-            "interrupted": "Stopped by you"
+            "interrupted": "Stopped by you",
+            "progress": "Working: {done} of {total} steps"
         },
         "colors": {
             "none": "No color",

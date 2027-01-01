@@ -5999,7 +5999,8 @@
             "queued": "Esperando un hueco libre",
             "asleep": "Dormida",
             "monitoring": "Vigilando algo en segundo plano",
-            "interrupted": "La detuviste"
+            "interrupted": "La detuviste",
+            "progress": "Trabajando: {done} de {total} pasos"
         },
         "colors": {
             "none": "Sin color",

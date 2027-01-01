@@ -64,9 +64,26 @@ export const STATE_RANK: Record<TabState, number> = {
     off: 9
 };
 
-export function StateMark({ state, className }: { state: TabState; className?: string }) {
+/** The turn's plan as a fraction, when the agent keeps one. */
+export interface TurnPlan {
+    readonly done: number;
+    readonly total: number;
+}
+
+export function StateMark({
+    state,
+    plan,
+    className
+}: {
+    state: TabState;
+    plan?: TurnPlan | null;
+    className?: string;
+}) {
     const t = useTranslations("polar");
-    const label = t(`bench.state.${state}`);
+    const ring = state === "working" && plan && plan.total > 0 ? plan : null;
+    const label = ring
+        ? t("bench.state.progress", { done: ring.done, total: ring.total })
+        : t(`bench.state.${state}`);
     return (
         <span
             role="img"
@@ -75,7 +92,22 @@ export function StateMark({ state, className }: { state: TabState; className?: s
             data-state={state}
             className={cn("flex size-3 shrink-0 items-center justify-center", className)}
         >
-            {state === "working" ? (
+            {ring ? (
+                <svg viewBox="0 0 12 12" className="size-3 -rotate-90" aria-hidden>
+                    <circle cx="6" cy="6" r="4.5" fill="none" strokeWidth="2" className="stroke-warning-edge" />
+                    <circle
+                        cx="6"
+                        cy="6"
+                        r="4.5"
+                        fill="none"
+                        strokeWidth="2"
+                        pathLength="100"
+                        // A sliver at nothing done, so the ring is seen to be one.
+                        strokeDasharray={`${Math.max(8, (ring.done / ring.total) * 100)} 100`}
+                        className="stroke-warning"
+                    />
+                </svg>
+            ) : state === "working" ? (
                 <span className="size-2 rounded-full border-[1.5px] border-warning-edge border-t-warning motion-safe:animate-spin motion-reduce:border-warning" />
             ) : state === "queued" ? (
                 <Clock className="size-3 text-muted-foreground" aria-hidden />

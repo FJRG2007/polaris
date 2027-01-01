@@ -656,7 +656,8 @@ function TrackerStatus({
     const t = useTranslations("polar");
     const read = useRead<{ statuses: readonly string[] }>(
         { source, number: String(number), part: "statuses" },
-        0
+        // Read again once a change is done: where it can go next has changed.
+        disabled ? 1 : 0
     );
     if (!read || failed(read)) return null;
     // Jira offers only where it can go from here, not where it is.
