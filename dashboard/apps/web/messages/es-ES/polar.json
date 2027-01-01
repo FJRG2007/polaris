@@ -6490,6 +6490,15 @@
         }
     },
     "alwaysOn": {
+        "filter": {
+            "label": "Mostrar",
+            "all": "Todo",
+            "unread": "Nuevo",
+            "done": "Hecho",
+            "failed": "Fallido",
+            "skipped": "Omitido",
+            "none": "Nada con este filtro."
+        },
         "title": "Agentes",
         "none": "Crea un agente que trabaje mientras no estás",
         "loadFailed": "No se pudo cargar. Reintentar",

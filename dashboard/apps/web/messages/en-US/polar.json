@@ -6490,6 +6490,15 @@
         }
     },
     "alwaysOn": {
+        "filter": {
+            "label": "Show",
+            "all": "All",
+            "unread": "New",
+            "done": "Done",
+            "failed": "Failed",
+            "skipped": "Skipped",
+            "none": "Nothing here with this filter."
+        },
         "title": "Agents",
         "none": "Make an agent that works while you are away",
         "loadFailed": "Could not load. Try again",
