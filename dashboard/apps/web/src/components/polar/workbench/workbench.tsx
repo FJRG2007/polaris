@@ -622,7 +622,14 @@ export function PolarWorkbench({
         }
     });
     // A shell that floats over the tabs, on the task it was opened for.
-    const [float, setFloat] = useState<{ sessionId: string; shown: boolean } | null>(null);
+    const [float, setFloat] = useState<{
+        sessionId: string;
+        shown: boolean;
+        run?: { command: string; id: number };
+    } | null>(null);
+    // A saved command goes to the shell of the task on screen.
+    const runSaved = (command: string) =>
+        setFloat({ sessionId: session!, shown: true, run: { command, id: Date.now() } });
     const toggleFloat = () => {
         if (!wide || !codeOpen || (!float && !session)) return false;
         setFloat((now) =>
@@ -1028,6 +1035,8 @@ export function PolarWorkbench({
                     asking={waitingRows.length}
                     onAsking={openWaiting}
                     onTerminal={codeOpen && (session || float) ? toggleFloat : null}
+                    repo={(session && byRow.get(session)?.repo) || null}
+                    onRun={codeOpen && session ? runSaved : null}
                     onPreview={
                         codeOpen && session
                             ? () =>
@@ -1044,6 +1053,7 @@ export function PolarWorkbench({
                     key={float.sessionId}
                     sessionId={float.sessionId}
                     shown={float.shown}
+                    run={float.run}
                     onHide={() => setFloat({ ...float, shown: false })}
                     onClose={() => setFloat(null)}
                 />

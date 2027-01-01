@@ -202,6 +202,7 @@ export function TerminalPanel({
     onMoved,
     polarPlace,
     toolbar,
+    run,
     fill = false,
     menuContainer,
     height = "h-80"
@@ -222,6 +223,9 @@ export function TerminalPanel({
     polarPlace?: string;
     /** More buttons for the header, after the panel's own. */
     toolbar?: ReactNode;
+    /** A command typed into the shell and entered, once per `id`, as soon as
+     *  it is connected. */
+    run?: { readonly command: string; readonly id: number };
     /** Fill the parent's height instead of the fixed `height`. */
     fill?: boolean;
     /** Where the right-click menu is portalled: the element shown full screen,
@@ -245,6 +249,14 @@ export function TerminalPanel({
     const lookedForServer = useRef(false);
     // A Retry returns to the session this panel was on, not a fresh one.
     const sessionRef = useRef(resumeId);
+    const sendRef = useRef<((data: string) => void) | null>(null);
+    const ran = useRef<number | null>(null);
+    useEffect(() => {
+        if (!run || ran.current === run.id || status.kind !== "connected") return;
+        if (!sendRef.current) return;
+        ran.current = run.id;
+        sendRef.current(`${run.command}\r`);
+    }, [run, status.kind]);
     const callbacks = useRef({ onSession, onClosed });
     callbacks.current = { onSession, onClosed };
 
@@ -339,10 +351,15 @@ export function TerminalPanel({
             // pasting `{"flow":"pause"}` would otherwise have stopped the
             // terminal it was pasted into.
             const encoder = new TextEncoder();
-            sink.input((data) => {
+            const send = (data: string) => {
                 if (ws.readyState === WebSocket.OPEN) ws.send(encoder.encode(data));
+            };
+            sink.input(send);
+            sendRef.current = send;
+            undo.push(() => {
+                sink.input(null);
+                sendRef.current = null;
             });
-            undo.push(() => sink.input(null));
             // Every size change is told to the shell.
             undo.push(sink.onResize(sendSize));
         })();

@@ -1,7 +1,7 @@
 /** What the bar along the bottom shows, and what somebody took off it. Kept on
  *  this device, so the ones taken off are stored: a new one is shown. */
 
-export const STATUS_ITEMS = ["usage", "ports", "terminal", "asking", "working"] as const;
+export const STATUS_ITEMS = ["usage", "ports", "terminal", "commands", "asking", "working"] as const;
 export type StatusItem = (typeof STATUS_ITEMS)[number];
 
 export function parseHidden(kept: string | null): readonly StatusItem[] {

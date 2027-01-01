@@ -5961,7 +5961,8 @@
                 "ports": "Ports",
                 "asking": "Waiting for you",
                 "working": "Working",
-                "terminal": "Floating terminal"
+                "terminal": "Floating terminal",
+                "commands": "Saved commands"
             }
         },
         "float": {
@@ -5973,6 +5974,17 @@
             "restore": "Restore its size",
             "close": "Close and end the shell",
             "noShell": "This task runs where no second shell can be opened."
+        },
+        "commands": {
+            "title": "Commands",
+            "empty": "No saved commands yet.",
+            "new": "New command",
+            "save": "Save",
+            "onlyRepo": "Only for {repo}",
+            "run": "Run {command} in the terminal",
+            "ask": "Send {command} to the agent",
+            "remove": "Delete {command}",
+            "sent": "Sent to the agent"
         }
     },
     "planUsage": {

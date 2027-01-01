@@ -6,6 +6,7 @@
 import Link from "next/link";
 import * as ui from "@polaris/ui";
 import { StatusPorts } from "./status-ports";
+import { StatusCommands } from "./status-commands";
 import { SIDE_ACTION } from "./side";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -174,7 +175,9 @@ export function StatusBar({
     asking,
     onAsking,
     onPreview,
-    onTerminal
+    onTerminal,
+    repo,
+    onRun
 }: {
     sessionId: string | null;
     working: number;
@@ -185,6 +188,10 @@ export function StatusBar({
     onPreview: (() => void) | null;
     /** Shows or hides the floating terminal; absent where there is none. */
     onTerminal: (() => void) | null;
+    /** The repository of the session on screen. */
+    repo: string | null;
+    /** Types a command into its floating terminal; absent where there is none. */
+    onRun: ((command: string) => void) | null;
 }) {
     const t = useTranslations("polar");
     const [hidden, setHidden] = useState<readonly status.StatusItem[]>([]);
@@ -212,6 +219,14 @@ export function StatusBar({
                             <SquareTerminal className="size-3" aria-hidden />
                             {t("bench.float.title")}
                         </button>
+                    ) : null}
+                    {shown("commands") && sessionId && onRun ? (
+                        <StatusCommands
+                            key={sessionId}
+                            sessionId={sessionId}
+                            repo={repo}
+                            onRun={onRun}
+                        />
                     ) : null}
                     <span className="flex-1" />
                     {shown("asking") && asking > 0 ? (

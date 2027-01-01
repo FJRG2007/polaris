@@ -25,12 +25,15 @@ const viewNow = (): float.FloatView => ({ width: window.innerWidth, height: wind
 export function FloatingTerminal({
     sessionId,
     shown,
+    run,
     onHide,
     onClose
 }: {
     sessionId: string;
     /** Hidden keeps the shell; closing ends it. */
     shown: boolean;
+    /** A saved command to type into the shell. */
+    run?: { readonly command: string; readonly id: number };
     onHide: () => void;
     onClose: () => void;
 }) {
@@ -165,6 +168,7 @@ export function FloatingTerminal({
                         target={{ kind: "agent", sessionId, shell: 1 }}
                         label={title}
                         height="h-full min-h-0"
+                        run={run}
                     />
                 ) : failed || thread === null ? (
                     <p role="alert" className="p-2 text-sm text-muted-foreground">

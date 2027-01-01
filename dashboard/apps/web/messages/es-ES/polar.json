@@ -5961,7 +5961,8 @@
                 "ports": "Puertos",
                 "asking": "Te esperan",
                 "working": "Trabajando",
-                "terminal": "Terminal flotante"
+                "terminal": "Terminal flotante",
+                "commands": "Comandos guardados"
             }
         },
         "float": {
@@ -5973,6 +5974,17 @@
             "restore": "Restaurar su tamaño",
             "close": "Cerrar y terminar la shell",
             "noShell": "Esta tarea corre donde no se puede abrir otra shell."
+        },
+        "commands": {
+            "title": "Comandos",
+            "empty": "Aún no hay comandos.",
+            "new": "Nuevo comando",
+            "save": "Guardar",
+            "onlyRepo": "Solo para {repo}",
+            "run": "Ejecutar {command} en la terminal",
+            "ask": "Enviar {command} al agente",
+            "remove": "Eliminar {command}",
+            "sent": "Enviado al agente"
         }
     },
     "planUsage": {
