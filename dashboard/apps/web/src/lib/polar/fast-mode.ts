@@ -17,7 +17,7 @@ export function offersFastMode(session: {
     readonly provider: string | null | undefined;
     readonly model: string | null | undefined;
 }): boolean {
-    if (session.cli !== "claude-code" || session.place === "computer") return false;
+    if (session.cli !== "claude" || session.place === "computer") return false;
     const provider = session.provider ?? "";
     // Anthropic itself: other providers say fast mode is not available on them.
     if (provider !== "anthropic" && !isClaudePlanProvider(provider)) return false;

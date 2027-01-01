@@ -18,6 +18,7 @@ import { sweepShares } from "@/lib/agents/machine/share";
 import { sweepSavedMachines } from "@/lib/agents/machine/saved";
 import { sweepMachineLimits } from "@/lib/agents/machine/limit";
 import { sweepIdleMachines } from "@/lib/agents/machine/pause";
+import { sweepIdleCompaction } from "@/lib/agents/idle-compact";
 import { purgeRecycleBin } from "@/lib/deploy/recycle-bin";
 import { pruneOldRestorePoints } from "@/lib/restore-points/service";
 import { withLease } from "./lease";
@@ -1764,6 +1765,8 @@ async function sweepAgentLeftovers(): Promise<void> {
     await sweepSilentSessions().catch(() => 0);
     // Sessions that never came up, ended with the reason (BUG-0279).
     await sweepStalledStarts().catch(() => 0);
+    // Long idle conversations compacted first, while their machine is awake.
+    await sweepIdleCompaction().catch(() => 0);
     // Machines nobody has used for a while sleep, keeping their memory.
     await sweepIdleMachines().catch(() => 0);
     await sweepMachineLimits().catch(() => 0);

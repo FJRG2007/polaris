@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { argumentsProblem, launchOptionsSchema } from "@/lib/agents/launch-options";
 
-const saved = { cli: "claude-code", args: "", variables: [] };
+const saved = { cli: "claude", args: "", variables: [] };
 
 describe("a person's own launch options", () => {
     it("takes plain arguments", () => {

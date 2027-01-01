@@ -11755,6 +11755,9 @@ model AgentSession {
     // overloaded. Back to 0 when a turn finishes.
     limitRetries   Int       @default(0)
     // Whether the wait above ends by sending the turn again on its own.
+    // Compacted on its own when idle and long, if its owner asked.
+    autoCompact     Boolean   @default(false)
+    autoCompactedAt DateTime?
     autoResume     Boolean   @default(true)
     // The "/" commands its agent last said it runs: [{name, description}].
     agentCommands Json?

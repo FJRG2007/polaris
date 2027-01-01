@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { offersFastMode } from "@/lib/polar/fast-mode";
 
-const on = { cli: "claude-code", place: "local", provider: "anthropic", model: "claude-opus-5-5" };
+const on = { cli: "claude", place: "local", provider: "anthropic", model: "claude-opus-5-5" };
 
 describe("which session may be switched to fast mode", () => {
     it("offers it for the models Anthropic documents it for", () => {
