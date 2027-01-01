@@ -13,7 +13,7 @@ import { RunnerHost } from "./runner-host";
 import type { CallbackRoute } from "./callback-route";
 import type { RunnerRelease } from "./runner-release";
 import { LocalRunnerHost } from "./local-runner-host";
-import { LOCAL_SERVER_ID, type JobFacts, type MachineResources, type RunnerContainerLimits, type RunnerIsolation, type VmSupport } from "@polaris/core";
+import { LOCAL_SERVER_ID, type JobFacts, type MachineResources, type RunnerContainerLimits, type RunnerIsolation, type RunnerPriority, type VmSupport } from "@polaris/core";
 
 /** Where one ephemeral runner can be found again on the machine. */
 export interface RunnerHandle {
@@ -43,6 +43,8 @@ export interface RunnerStart {
     /** What a contained runner may take from the machine. */
     /** `diskGb` is set for a virtual machine. */
     readonly limits: RunnerContainerLimits & { readonly diskGb?: number };
+    /** Whether it yields to everything else on the machine. */
+    readonly priority: RunnerPriority;
     /** Polaris's own private address, for a repository whose jobs report back. */
     readonly callback: CallbackRoute;
     /**

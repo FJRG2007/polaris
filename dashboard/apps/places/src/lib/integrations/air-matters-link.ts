@@ -40,6 +40,9 @@ const KEEPALIVE_S = 30;
 const RETRY_FIRST_MS = 1000;
 const RETRY_MAX_MS = 5 * 60 * 1000;
 export const SHADOW_IDLE_MS = 15 * 60 * 1000;
+/** A listened-to link's heard state is trusted this long before the shadow is
+ *  asked for again: a little under the account's reconciliation. */
+const LISTENED_READ_MS = 4 * 60 * 1000;
 
 function quiet(): DriverError {
     return new DriverError("The device did not answer through Philips' cloud.", "unreachable");
@@ -93,6 +96,8 @@ export class ShadowLink {
     private retryAt = 0;
     private idleTimer: NodeJS.Timeout | null = null;
     private waiting: (() => void)[] = [];
+    private readonly listeners = new Set<() => void>();
+    private opened = 0;
     private current: { reported: Record<string, ShadowValue>; heardAt: number } = {
         reported: {},
         heardAt: 0
@@ -112,6 +117,12 @@ export class ShadowLink {
         return this.current.heardAt;
     }
 
+    /** Which opening of the socket this is: a different one has missed what was
+     *  said in between. */
+    get generation(): number {
+        return this.opened;
+    }
+
     get connected(): boolean {
         return this.client?.connected === true;
     }
@@ -124,6 +135,17 @@ export class ShadowLink {
         if (this.idleTimer) clearTimeout(this.idleTimer);
         this.idleTimer = setTimeout(() => this.close(), SHADOW_IDLE_MS);
         this.idleTimer.unref?.();
+    }
+
+    /** Be told when the device says something new. */
+    subscribe(listener: () => void): () => void {
+        this.listeners.add(listener);
+        return () => this.listeners.delete(listener);
+    }
+
+    /** Somebody is still listening: the link is not idle. */
+    hold(): void {
+        this.touch();
     }
 
     close(): void {
@@ -166,7 +188,7 @@ export class ShadowLink {
 
     /** Open the link if it is not, with a fresh address: one is good for one
      *  connection only. */
-    private async ensure(target: () => Promise<AirMattersTarget>): Promise<void> {
+    async ensure(target: () => Promise<AirMattersTarget>): Promise<void> {
         this.touch();
         if (this.connected) return;
         if (Date.now() < this.retryAt) throw quiet();
@@ -229,6 +251,7 @@ export class ShadowLink {
                         settled = true;
                         this.failures = 0;
                         this.retryAt = 0;
+                        this.opened += 1;
                         resolve();
                     }
                 );
@@ -246,6 +269,7 @@ export class ShadowLink {
     private heard(topic: string, payload: string): void {
         const message = shadowReported(topic, payload);
         if (!message) return;
+        const before = JSON.stringify(this.current.reported);
         this.current = {
             reported: message.whole
                 ? message.reported
@@ -253,6 +277,8 @@ export class ShadowLink {
             heardAt: Date.now()
         };
         if (message.whole) this.release();
+        if (JSON.stringify(this.current.reported) !== before)
+            for (const listener of this.listeners) listener();
     }
 
     private publish(topic: string, payload: string): Promise<void> {
@@ -291,6 +317,8 @@ export class ShadowLink {
         target: () => Promise<AirMattersTarget>
     ): Promise<{ reported: Readonly<Record<string, ShadowValue>>; answered: boolean }> {
         await this.ensure(target);
+        if (this.listeners.size > 0 && Date.now() - this.current.heardAt < LISTENED_READ_MS)
+            return { reported: this.reported, answered: true };
         const answered = await this.pull();
         return { reported: this.reported, answered };
     }

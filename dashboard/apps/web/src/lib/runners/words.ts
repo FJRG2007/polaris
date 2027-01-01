@@ -14,7 +14,12 @@ import type { NamespaceKey, NamespaceTranslator } from "@/lib/i18n/types";
 type Words = NamespaceTranslator<"runners">;
 type Key = NamespaceKey<"runners">;
 
+/** The note on a pool that is waiting for its server. The reconciler also reads
+ *  it back, to know it was already waiting. */
+export const RUNNER_HOST_BUSY = "Waiting: the server is busy with its own apps.";
+
 const EXACT: Readonly<Record<string, Key>> = {
+    [RUNNER_HOST_BUSY]: "notes.hostBusy",
     "Could not reconcile this pool": "notes.couldNotReconcile",
     "This server cannot run virtual machines: its processor virtualization (KVM) is off or not available. A rented virtual server needs nested virtualization turned on by the provider.":
         "vm.noKvm",

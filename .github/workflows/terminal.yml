@@ -31,6 +31,8 @@ on:
       - ".github/workflows/terminal.yml"
       - ".github/actions/terminal-*/**"
   pull_request:
+    # A draft waits: its jobs run once it is marked ready (docs/ci.md).
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "clients/terminal/**"
       - ".github/workflows/terminal.yml"
@@ -66,6 +68,7 @@ env:
 
 jobs:
   changes:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # Reading this workflow's past runs on main, for a branch's first push.
@@ -369,7 +372,7 @@ jobs:
   # job above passed, or was skipped because nothing it checks changed.
   terminal:
     needs: [changes, lints, test, launch]
-    if: always()
+    if: ${{ always() && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
