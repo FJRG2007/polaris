@@ -18,6 +18,8 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { SelectKeys } from "@/components/polar/thread-selection";
 import type { SessionActivity } from "@/lib/polar/code-activity-shape";
 import { sessionTabState, StateMark } from "@/components/polar/workbench/tab-state";
+import { HoverInfo } from "./hover-info";
+import { sessionDetails } from "./session-info";
 import { SessionActivityLines } from "@/components/polar/workbench/activity";
 import { SIDE_ACTION, type OpenFromList } from "@/components/polar/workbench/side";
 import {
@@ -173,7 +175,13 @@ export function SessionCard({
     return (
         <ui.ContextMenu>
             <ui.ContextMenuTrigger asChild>
-                <div
+                <HoverInfo
+                    side="right"
+                    info={
+                        renaming || selecting
+                            ? null
+                            : sessionDetails(row, row.title || t("board.untitled"))
+                    }
                     data-session-id={row.id}
                     data-current={current || undefined}
                     className={ui.cn(
@@ -204,7 +212,6 @@ export function SessionCard({
                             <button
                                 type="button"
                                 aria-current={current ? "true" : undefined}
-                                title={row.title}
                                 data-session-open
                                 onMouseDown={(event) => {
                                     // A stretch is chosen, not the text between the presses.
@@ -288,7 +295,7 @@ export function SessionCard({
                         ) : null}
                     </div>
                     {activity ? <SessionActivityLines activity={activity} /> : null}
-                </div>
+                </HoverInfo>
             </ui.ContextMenuTrigger>
             <ui.ContextMenuContent onCloseAutoFocus={afterMenu}>
                 {menu(ui.ContextMenuItem, ui.ContextMenuSeparator)}

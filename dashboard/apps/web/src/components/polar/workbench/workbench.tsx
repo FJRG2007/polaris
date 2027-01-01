@@ -27,6 +27,8 @@ import * as bench from "@/lib/polar/workbench/layout";
 import { useTabDrag, type TabDrop } from "./use-tab-drag";
 import type { StoredLayout } from "@/lib/polar/workbench/layout-keeper";
 import { chatTabState, sessionTabState } from "./tab-state";
+import { TabSwitcher } from "./tab-switcher";
+import { sessionDetails } from "./session-info";
 import { usePolarCode } from "@/components/polar/polar-code";
 import { usePolarRuns } from "@/components/polar/polar-runs";
 import { usePageNavDrawer } from "@/components/page-nav-drawer";
@@ -431,6 +433,7 @@ export function PolarWorkbench({
                 ),
                 title: session,
                 full: row?.repo ? `${session} - ${row.repo}` : session,
+                info: row ? sessionDetails(row, session) : undefined,
                 state: row ? sessionTabState(row.state, unread.has(row.id)) : null
             };
         if (target.kind === "file")
@@ -438,6 +441,10 @@ export function PolarWorkbench({
                 icon: <FileCode2 />,
                 title: target.path.split("/").at(-1) ?? target.path,
                 full: target.path,
+                info: {
+                    title: target.path.split("/").at(-1) ?? target.path,
+                    lines: [{ text: target.path, code: true }, { text: session }]
+                },
                 state: null,
                 unsaved: unsaved.has(fileKey(target.sessionId, target.path))
             };
@@ -528,6 +535,7 @@ export function PolarWorkbench({
         (tab) => change((now) => bench.activate(now, tab))
     );
     const [palette, setPalette] = useState(false);
+    const [switching, setSwitching] = useState<number | null>(null);
     const paletteEntries = useMemo<PaletteEntry[]>(
         () => [
             ...(rows ?? []).map((row) => ({
@@ -573,7 +581,17 @@ export function PolarWorkbench({
         "code.splitRight": () => splitHere("right"),
         "code.splitDown": () => splitHere("down"),
         "code.nextPane": () => change((now) => bench.cycleGroup(now, 1)),
-        "code.previousPane": () => change((now) => bench.cycleGroup(now, -1))
+        "code.previousPane": () => change((now) => bench.cycleGroup(now, -1)),
+        "code.switchTab": () => {
+            const count = bench.switcherTabs(layout).length;
+            if (count < 2) return false;
+            setSwitching((at) => ((at ?? 0) + 1) % count);
+        },
+        "code.goToTab": (event) => {
+            const position = Number(event.code.replace("Digit", ""));
+            if (!(position >= 1 && position <= 9)) return false;
+            change((now) => bench.activateAt(now, position));
+        }
     });
     const waitingRows = (rows ?? []).filter((row) => row.state === "waiting");
     const rail = (
@@ -671,6 +689,19 @@ export function PolarWorkbench({
                 />
             ) : null}
             <UnsavedDialog leaving={leaving} settle={settle} />
+            <TabSwitcher
+                entries={
+                    switching === null
+                        ? []
+                        : bench.switcherTabs(layout).map((tab) => {
+                              const face = faceOf(tab);
+                              return { id: tab.id, icon: face.icon, title: tab.name || face.title };
+                          })
+                }
+                at={switching}
+                onAt={setSwitching}
+                onChoose={(id) => change((now) => bench.activate(now, id))}
+            />
             <WorkbenchPalette
                 open={palette}
                 onOpenChange={setPalette}
@@ -772,6 +803,15 @@ export function PolarWorkbench({
                                     dragged={dragged}
                                     onSlot={onSlot}
                                     codeOpen={codeOpen}
+                                    session={
+                                        codeOpen
+                                            ? sessionOf(
+                                                  group.tabs.find(
+                                                      (tab) => tab.id === group.active
+                                                  ) ?? null
+                                              )
+                                            : null
+                                    }
                                     splits={wide}
                                     lead={
                                         wide && sideHidden && atLeft ? (

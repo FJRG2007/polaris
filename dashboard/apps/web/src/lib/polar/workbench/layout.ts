@@ -674,6 +674,38 @@ export function editTab(
     }));
 }
 
+/** One place along its own strip, stopping at the ends. */
+export function shiftTab(layout: WorkbenchLayout, tabId: string, step: 1 | -1): WorkbenchLayout {
+    const found = findTab(layout, tabId);
+    const to = found ? found.index + step : -1;
+    if (!found || to < 0 || to >= found.group.tabs.length) return layout;
+    return mapGroup(layout, found.group.id, (group) => {
+        const tabs = [...group.tabs];
+        tabs.splice(found.index, 1);
+        tabs.splice(to, 0, found.tab);
+        return { ...group, tabs };
+    });
+}
+
+/** The tab at a position of the focused strip; 9 is the last one, as in a browser. */
+export function activateAt(layout: WorkbenchLayout, position: number): WorkbenchLayout {
+    const group = layout.groups.find((entry) => entry.id === layout.focused);
+    const tab = position === 9 ? group?.tabs.at(-1) : group?.tabs[position - 1];
+    return tab ? activate(layout, tab.id) : layout;
+}
+
+/** Every open tab for the switcher: the one on screen, then as last looked at. */
+export function switcherTabs(layout: WorkbenchLayout): Tab[] {
+    const all = new Map(
+        layout.groups.flatMap((group) => group.tabs.map((tab) => [tab.id, tab] as const))
+    );
+    const ids = [
+        ...layout.recent.filter((id) => all.has(id)),
+        ...[...all.keys()].filter((id) => !layout.recent.includes(id))
+    ];
+    return ids.map((id) => all.get(id)!);
+}
+
 /** The next tab along the strip, round the ends. */
 export function cycleTab(layout: WorkbenchLayout, step: 1 | -1): WorkbenchLayout {
     const group = layout.groups.find((entry) => entry.id === layout.focused);

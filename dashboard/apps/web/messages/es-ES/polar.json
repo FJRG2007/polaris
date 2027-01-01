@@ -5928,7 +5928,16 @@
         "deleteMany": "¿Eliminar {count} sesiones?",
         "deleteManyQuestion": "Las que sigan en curso se paran y todas salen de la lista.",
         "noProjects": "Sin proyectos aún.",
-        "projectEmpty": "Aún no hay nada."
+        "projectEmpty": "Aún no hay nada.",
+        "moveTabLeft": "Mover a la izquierda",
+        "moveTabRight": "Mover a la derecha",
+        "copyPath": "Copiar ruta",
+        "copyTabId": "Copiar ID",
+        "copied": "Copiado",
+        "closeFiles": "Cerrar archivos",
+        "duplicate": "Duplicar",
+        "inSession": "En esta tarea",
+        "switcher": "Pestañas recientes"
     },
     "planUsage": {
         "title": "Uso del plan",

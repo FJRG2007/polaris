@@ -5928,7 +5928,16 @@
         "deleteMany": "Delete {count} sessions?",
         "deleteManyQuestion": "Any still running are stopped, and all of them leave the list.",
         "noProjects": "No projects yet.",
-        "projectEmpty": "Nothing here yet."
+        "projectEmpty": "Nothing here yet.",
+        "moveTabLeft": "Move left",
+        "moveTabRight": "Move right",
+        "copyPath": "Copy path",
+        "copyTabId": "Copy ID",
+        "copied": "Copied",
+        "closeFiles": "Close all files",
+        "duplicate": "Duplicate",
+        "inSession": "In this task",
+        "switcher": "Recent tabs"
     },
     "planUsage": {
         "title": "Plan usage",

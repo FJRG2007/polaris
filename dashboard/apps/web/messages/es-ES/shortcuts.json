@@ -197,7 +197,9 @@
             "previousPane": "Panel anterior",
             "goTo": "Ir a un archivo, sesión o chat",
             "findInFiles": "Buscar en archivos",
-            "sourceControl": "Abrir control de código"
+            "sourceControl": "Abrir control de código",
+            "switchTab": "Cambiar entre pestañas recientes",
+            "goToTab": "Ir a una pestaña por su posición"
         },
         "notes": {
             "switcher": "Ir a una nota",
