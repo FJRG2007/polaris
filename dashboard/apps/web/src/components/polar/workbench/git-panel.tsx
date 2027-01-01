@@ -13,6 +13,7 @@ import { runAction } from "@/lib/run-action";
 import { useState, type ReactNode } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
 import * as gitView from "@/lib/polar/workbench/git-view";
+import { BranchSwitch } from "./branch-switch";
 import { drawGit, refreshGit, useGitFeed } from "./git-feed";
 import type { TabTarget } from "@/lib/polar/workbench/layout";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -245,12 +246,13 @@ export function GitPanel({
         <div className="flex min-h-0 flex-1 flex-col">
             {confirmDialog}
             <div className="flex h-8 shrink-0 items-center gap-0.5 px-3">
+                <BranchSwitch sessionId={sessionId} branch={status.branch} />
                 <span
                     className="me-auto min-w-0 truncate text-xs text-muted-foreground"
                     role="status"
                 >
                     {status.branch === null
-                        ? t("bench.problem.detached")
+                        ? ""
                         : !status.hasRemote
                           ? t("bench.git.noRemote")
                           : !status.upstream

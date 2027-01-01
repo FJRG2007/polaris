@@ -93,6 +93,11 @@ const STEPS: Record<string, (request: Request) => Promise<Response>> = {
         { message: z.string().trim().min(1).max(10_000), all: z.boolean(), amend: z.boolean() },
         checkout.commitSession
     ),
+    branches: step({}, (session) => checkout.sessionBranches(session), { read: true }),
+    switch: step(
+        { name: z.string().trim().min(1).max(255), create: z.boolean() },
+        checkout.switchSessionBranch
+    ),
     sync: step({ step: z.enum(SYNC_STEPS) }, (session, input) =>
         checkout.syncSession(session, input.step)
     )

@@ -254,6 +254,47 @@ export function diffScript(workdir: string, input: { all: boolean; amend: boolea
     ].join("\n");
 }
 
+/** The branches there are: the checkout's own, then those only the remote has. */
+export function branchesScript(workdir: string): string {
+    return [
+        ...start(workdir),
+        "g rev-parse --git-dir >/dev/null 2>&1 || { say nocheckout; exit 0; }",
+        'say "branches $(g symbolic-ref --quiet --short HEAD)"',
+        `g for-each-ref --sort=-committerdate --format='%(refname)' refs/heads refs/remotes/origin 2>/dev/null | head -n 2000 | gzip -c | head -c ${STATUS_PACKED_BYTES} | base64 | tr -d '\\n'`,
+        "echo"
+    ].join("\n");
+}
+
+/**
+ * Moves the checkout to another branch, or makes one here. Refused where work
+ * would be lost: changes the other branch would overwrite (git's own answer), a
+ * merge or rebase half done, and commits on no branch.
+ */
+export function switchScript(workdir: string, name: string, create: boolean): string {
+    return [
+        ...start(workdir),
+        "dir=$(g rev-parse --git-dir 2>/dev/null) || { say nocheckout; exit 0; }",
+        `b=${q(name)}`,
+        'case $b in -*) say badBranch; exit 0;; esac',
+        'g check-ref-format "refs/heads/$b" 2>/dev/null || { say badBranch; exit 0; }',
+        '{ [ -d "$dir/rebase-merge" ] || [ -d "$dir/rebase-apply" ] || [ -f "$dir/MERGE_HEAD" ] || [ -f "$dir/CHERRY_PICK_HEAD" ]; } && { say halfway; exit 0; }',
+        'if ! g symbolic-ref --quiet HEAD >/dev/null && g rev-parse --verify --quiet HEAD >/dev/null; then',
+        '  [ -n "$(g for-each-ref --contains HEAD --count=1 refs/heads refs/remotes refs/tags)" ] || { say unreferenced; exit 0; }',
+        "fi",
+        ...(create
+            ? [
+                  'g rev-parse --verify --quiet "refs/heads/$b" >/dev/null && { say exists; exit 0; }',
+                  'out=$(g switch -q -c "$b" 2>&1) && { say done; exit 0; }'
+              ]
+            : ['out=$(g switch -q "$b" 2>&1) && { say done; exit 0; }']),
+        "case $out in",
+        "  *'would be overwritten'*) say dirty;;",
+        "  *'already used by worktree'*|*'already checked out'*) say elsewhere;;",
+        "  *) say failed;;",
+        "esac"
+    ].join("\n");
+}
+
 /** Commits what is staged, or everything when `all`. Signed as the checkout is
  *  set up to, which is the person the session belongs to. */
 export function commitScript(input: {

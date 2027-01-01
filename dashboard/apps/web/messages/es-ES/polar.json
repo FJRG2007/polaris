@@ -5670,6 +5670,12 @@
         }
     },
     "bench": {
+        "branch": {
+            "switch": "Rama {branch}. Cambiar o crear",
+            "title": "Cambiar de rama",
+            "find": "Busca o nombra una rama",
+            "create": "Crear {name}"
+        },
         "tabs": "Pestañas",
         "pane": "Panel",
         "chat": "Chat",
@@ -5863,6 +5869,10 @@
             }
         },
         "problem": {
+            "badBranch": "Ese nombre de rama no sirve.",
+            "halfway": "Termina antes el merge o el rebase.",
+            "unreferenced": "Estos commits no están en ninguna rama. Crea una antes.",
+            "elsewhere": "Esa rama está abierta en otra carpeta.",
             "over": "Esta sesión está parada. Iníciala para trabajar con sus archivos.",
             "computer": "Los archivos de tu ordenador aquí solo se pueden leer.",
             "unreachable": "La máquina de la sesión no respondió. Reintenta.",

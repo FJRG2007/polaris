@@ -36,6 +36,10 @@ export const CHECKOUT_PROBLEMS = [
     "conflicts",
     "nothing",
     "detached",
+    "badBranch",
+    "halfway",
+    "unreferenced",
+    "elsewhere",
     "behind",
     "diverged",
     "dirty",
@@ -277,6 +281,42 @@ export async function commitSession(
     if (word === "done") return { ok: true, commit: rest };
     if (word === "refused") return { ok: false, problem: "refused", said: after };
     return no(problemOf(word));
+}
+
+export async function sessionBranches(
+    session: SessionView
+): Promise<CheckoutAnswer<{ current: string | null; branches: string[] }>> {
+    const ran = await run(session, scripts.branchesScript, false);
+    if ("problem" in ran) return no(ran.problem);
+    const { word, rest, after } = ran.said;
+    if (word !== "branches") return no(problemOf(word));
+    try {
+        return {
+            ok: true,
+            current: rest || null,
+            branches: branchNames(unpacked(after).toString("utf8"))
+        };
+    } catch {
+        return no("unreachable");
+    }
+}
+
+/** Full ref names as branch names, each once: one the remote also has is the
+ *  local one. Pure. */
+export function branchNames(refs: string): string[] {
+    const names = new Set<string>();
+    for (const ref of refs.split("\n")) {
+        const name = /^refs\/(?:heads|remotes\/origin)\/(.+)$/.exec(ref.trim())?.[1];
+        if (name && name !== "HEAD") names.add(name);
+    }
+    return [...names];
+}
+
+export async function switchSessionBranch(
+    session: SessionView,
+    input: { name: string; create: boolean }
+) {
+    return step(session, (workdir) => scripts.switchScript(workdir, input.name, input.create));
 }
 
 /** A push is held to what the repository allows, as opening a pull request is:

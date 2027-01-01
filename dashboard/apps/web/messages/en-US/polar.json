@@ -5670,6 +5670,12 @@
         }
     },
     "bench": {
+        "branch": {
+            "switch": "Branch {branch}. Switch or create",
+            "title": "Switch branch",
+            "find": "Find or name a branch",
+            "create": "Create {name}"
+        },
         "tabs": "Open tabs",
         "pane": "Pane",
         "chat": "Chat",
@@ -5863,6 +5869,10 @@
             }
         },
         "problem": {
+            "badBranch": "That branch name cannot be used.",
+            "halfway": "Finish the merge or rebase first.",
+            "unreferenced": "These commits are on no branch. Create one first.",
+            "elsewhere": "That branch is open in another folder.",
             "over": "This session has stopped. Start it again to work on its files.",
             "computer": "Files on your own computer can only be read here.",
             "unreachable": "The session's machine did not answer. Try again.",

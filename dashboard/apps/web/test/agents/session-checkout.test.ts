@@ -382,3 +382,28 @@ describe("a file uploaded from the reader's device", () => {
         SLOW
     );
 });
+
+describe("switching the branch of a session", () => {
+    it(
+        "creates, lists and comes back, and is refused where changes would be lost",
+        async () => {
+            const go = (name: string, create = false) =>
+                checkout.switchSessionBranch(session, { name, create });
+            git("checkout", "-q", "--", ".");
+            expect(await go("side", true)).toEqual({ ok: true });
+            expect(await go("side", true)).toEqual({ ok: false, problem: "exists" });
+            expect(await go("bad..name", true)).toEqual({ ok: false, problem: "badBranch" });
+            fs.writeFileSync(at("a.ts"), "on side\n");
+            git("commit", "-qam", "side");
+            expect(await go("main")).toEqual({ ok: true });
+            fs.writeFileSync(at("a.ts"), "not committed\n");
+            expect(await go("side")).toEqual({ ok: false, problem: "dirty" });
+            expect(read("a.ts")).toBe("not committed\n");
+            const listed = await checkout.sessionBranches(session);
+            expect(listed.ok && listed.current).toBe("main");
+            expect(listed.ok && listed.branches).toContain("side");
+            git("checkout", "-q", "--", ".");
+        },
+        SLOW
+    );
+});

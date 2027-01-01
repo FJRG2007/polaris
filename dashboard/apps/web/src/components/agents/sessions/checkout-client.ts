@@ -84,5 +84,11 @@ export const commit = (
 export const writeMessage = (sessionId: string, input: { all: boolean; amend: boolean }) =>
     ask<CommitMessageAnswer>("message", sessionId, input);
 
+export const branches = (sessionId: string, signal?: AbortSignal) =>
+    ask<Awaited<ReturnType<typeof checkout.sessionBranches>>>("branches", sessionId, {}, signal);
+
+export const switchBranch = (sessionId: string, name: string, create: boolean): Promise<Done> =>
+    ask("switch", sessionId, { name, create });
+
 export const sync = (sessionId: string, step: SyncStep): Promise<Done> =>
     ask("sync", sessionId, { step });
