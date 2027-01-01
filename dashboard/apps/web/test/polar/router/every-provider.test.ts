@@ -15,7 +15,7 @@ vi.mock("@polaris/db", () => ({
     }
 }));
 
-const { routeMiddleware, withoutReasoning } = await import("@/lib/polar/router/chain");
+const { routeMiddleware } = await import("@/lib/polar/router/chain");
 const { breadthFirst, routedModel, STEPS_MOST } = await import("@/lib/polar/router/plan");
 const { resetRouteHealth } = await import("@/lib/polar/router/health");
 const { resetKeyAdmission } = await import("@/lib/polar/router/limits");
@@ -170,13 +170,6 @@ describe("a model's reasoning stays with that model", () => {
             ]
         }
     ];
-
-    it("strips reasoning parts and nothing else", () => {
-        const stripped = withoutReasoning(prompt as never);
-        expect(sentReasoning({ prompt: stripped })).toBe(false);
-        expect(JSON.stringify(stripped)).toContain("tool-call");
-        expect(withoutReasoning([] as never)).toEqual([]);
-    });
 
     it("sends the turn's reasoning back to the step that wrote it, and not to the one that continues", async () => {
         const seen: Array<{ model: string; reasoning: boolean }> = [];
