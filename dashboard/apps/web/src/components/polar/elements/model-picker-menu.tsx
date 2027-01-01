@@ -607,13 +607,18 @@ export function ModelPickerMenu<R extends PickerRow>({
                         <span className="flex min-w-0 flex-1 items-center gap-2">
                             <span
                                 className="min-w-0 truncate"
-                                title={owner && named ? `${row.name} - ${owner.title}` : row.name}
+                                title={
+                                    owner && named
+                                        ? `${row.name} - ${owner.blocked ?? owner.title}`
+                                        : row.name
+                                }
                             >
                                 {row.name}
                             </span>
                             {named && owner ? (
                                 <span className="max-w-[45%] shrink-0 truncate text-xs text-muted-foreground">
-                                    {owner.title}
+                                    {/* A sorted list has no headings, so the row says why. */}
+                                    {owner.blocked ?? owner.title}
                                 </span>
                             ) : null}
                             {key === picked ? <Mark on /> : null}
