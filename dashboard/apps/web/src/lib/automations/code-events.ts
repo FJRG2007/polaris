@@ -12,6 +12,7 @@
 import * as core from "@polaris/core";
 import { emitAppEvent } from "./app-events";
 import type { AgentTrigger } from "@polaris/core";
+import type { RepoNews } from "@/lib/agents/repo-news";
 import { sessionCan, type SessionUser } from "@/lib/session";
 
 /** The event each repository trigger is sent as; `manual` is never one. */
@@ -50,6 +51,15 @@ export function repoEvent(happening: RepoHappening) {
     };
 }
 
+/** Only the account that connected the repository, while it may see agent work. */
+function onlyItsOwner(repo: RepoHappening["repo"]) {
+    return async (runner: Omit<SessionUser, "email" | "name" | "sessionId">) => {
+        if (runner.id !== repo.ownerId) return false;
+        const user: SessionUser = { ...runner, email: "", name: "", sessionId: "" };
+        return sessionCan(user, "agents.read");
+    };
+}
+
 /**
  * Send it; whether any automation took it. `delivery` is GitHub's id for the
  * webhook, so a delivery GitHub retries starts nothing twice; without one the
@@ -63,10 +73,32 @@ export async function announceRepoEvent(
     const { name, payload } = repoEvent(happening);
     return emitAppEvent(name, payload, {
         key: `${happening.repo.id}:${delivery ?? `${number}:${Math.floor(Date.now() / 60_000)}`}`,
-        mayReceive: async (runner) => {
-            if (runner.id !== happening.repo.ownerId) return false;
-            const user: SessionUser = { ...runner, email: "", name: "", sessionId: "" };
-            return sessionCan(user, "agents.read");
-        }
+        mayReceive: onlyItsOwner(happening.repo)
     });
+}
+
+/** A push or a failed workflow, which no agent rule is about. */
+export async function announceRepoNews(
+    repo: RepoHappening["repo"],
+    news: RepoNews,
+    delivery: string | null
+): Promise<boolean> {
+    return emitAppEvent(
+        news.name,
+        {
+            repoId: repo.id,
+            repo: repo.repoFullName,
+            number: null,
+            pullRequest: false,
+            title: news.title.slice(0, 500),
+            actor: news.actor.slice(0, 100),
+            labels: [],
+            branch: news.branch?.slice(0, 255) ?? null,
+            body: news.body.slice(0, 4000)
+        },
+        {
+            key: `${repo.id}:${delivery ?? `${news.name}:${Math.floor(Date.now() / 60_000)}`}`,
+            mayReceive: onlyItsOwner(repo)
+        }
+    );
 }
