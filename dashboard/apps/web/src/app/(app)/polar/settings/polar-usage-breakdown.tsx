@@ -196,7 +196,7 @@ export function UsageBreakdown({
                                 >
                                     <button
                                         type="button"
-                                        className="inline-flex items-center gap-1 hover:underline"
+                                        className="inline-flex items-center gap-1 hover:underline pointer-coarse:min-h-8"
                                         onClick={() =>
                                             setSort((current) => ({
                                                 key: column.key,

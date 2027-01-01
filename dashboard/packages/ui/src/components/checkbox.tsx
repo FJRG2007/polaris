@@ -52,7 +52,8 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
                     ref={input}
                     type="checkbox"
                     checked={checked}
-                    className="peer absolute inset-0 m-0 cursor-pointer opacity-0 disabled:cursor-default"
+                    // A finger needs more than the box: the input reaches past it.
+                    className="peer absolute inset-0 m-0 size-full cursor-pointer opacity-0 disabled:cursor-default pointer-coarse:-inset-1.5 pointer-coarse:size-7"
                     {...props}
                 />
                 <Check

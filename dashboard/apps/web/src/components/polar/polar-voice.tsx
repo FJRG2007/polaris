@@ -1205,7 +1205,7 @@ export function TranscribedNotice({ live, onLive }: { live: boolean; onLive: () 
             </p>
             <Link
                 href="/polar/settings/providers"
-                className="max-w-full truncate text-xs text-primary hover:underline"
+                className="max-w-full truncate text-xs text-primary hover:underline pointer-coarse:py-2"
             >
                 {t("voice.transcribed.connect")}
             </Link>

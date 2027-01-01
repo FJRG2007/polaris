@@ -331,7 +331,7 @@ export function SessionsScreen({
                                 <Link
                                     href={`/polar?session=${encodeURIComponent(row.id)}`}
                                     prefetch={false}
-                                    className="truncate text-[0.875rem] font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    className="truncate text-[0.875rem] font-medium hover:underline pointer-coarse:py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                     title={row.title}
                                 >
                                     {row.title}

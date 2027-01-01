@@ -218,7 +218,10 @@ describe("what Polar does", () => {
         await reads("Tour reply for TOUR-SWITCH.");
         const asked = (await code.stubRequests()).filter(
             (request) =>
-                request.path.endsWith("/messages") && JSON.stringify(request.body).includes("TOUR-SWITCH")
+                request.path.endsWith("/messages") &&
+                // Not the next-message suggestion, which reads only the end.
+                !JSON.stringify(request.body).includes("You predict the next message") &&
+                JSON.stringify(request.body).includes("TOUR-SWITCH")
         );
         expect(asked.length).toBeGreaterThan(0);
         expect(JSON.stringify(asked.at(-1)!.body)).toContain("TOUR-THINK");
@@ -269,7 +272,8 @@ describe("what Polar does", () => {
             const asked = (await code.stubRequests()).filter((request) =>
                 JSON.stringify(request.body).includes("TOUR-COMPARE")
             );
-            return new Set(asked.map((request) => request.path)).size >= 2 ? asked : null;
+            const models = asked.map((request) => (request.body as { model?: string }).model);
+            return new Set(models).size >= 2 ? asked : null;
         });
         await settled(page);
         await shoot(page, "chat-comparison");
@@ -302,8 +306,9 @@ describe("what Polar does", () => {
         const dock = page.getByRole("tablist", { name: word("bench.dock.title") });
         await dock.getByRole("tab", { name: word("code.pane.files"), exact: true }).click();
         await page.getByRole("button", { name: word("bench.files.newFile") }).click();
-        await page.keyboard.type("tour.txt");
-        await page.keyboard.press("Enter");
+        const field = page.getByRole("textbox", { name: word("bench.files.newFile") });
+        await field.fill("tour.txt");
+        await field.press("Enter");
         await page.getByText("tour.txt").first().waitFor({ timeout: WAIT });
         await shoot(page, "code-editor");
         for (const view of ["git", "changes"]) {

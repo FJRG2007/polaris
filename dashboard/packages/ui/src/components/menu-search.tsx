@@ -148,7 +148,7 @@ export function MenuSearch({
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
-                className="w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+                className="w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground pointer-coarse:min-h-9"
             />
         </div>
     );
