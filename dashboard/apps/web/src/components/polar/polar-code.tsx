@@ -21,6 +21,7 @@
  * somebody who can only read sessions can follow them but not start one.
  */
 
+import { useKeptDraft } from "@/components/polar/use-kept-draft";
 import { keptFetch, onPhone } from "@/lib/polar/phone/kept";
 import { newClientKey } from "@/lib/offline/outbox";
 import { keepPrompt } from "@/lib/polar/phone/offline-sends";
@@ -1435,6 +1436,7 @@ function CodeStart({
         prompt,
         setPrompt
     );
+    useKeptDraft(draft ? null : "code-new", prompt, setPrompt);
     const slash = useCodeSlash({
         menu: {
             slashGroups: START_SLASH_GROUPS,
@@ -1986,6 +1988,7 @@ function CodeThread({
     // A running session has its skill already; Code's commands and the
     // person's own apply.
     const [mentions, setMentions] = useDraftMentions(`code:${sessionId}`, reply, setReply);
+    useKeptDraft(`code:${sessionId}`, reply, setReply);
     const slash = useCodeSlash({
         menu: {
             // Claude Code and Polaris's own agent read commands from the
