@@ -420,7 +420,8 @@
             "revertStale": "The file changed since it was shown. Look at it again and retry.",
             "revertLarge": "This change is too large to revert alone. Revert the whole file instead.",
             "revertFailed": "Could not revert it. Try again.",
-            "revertOver": "The session has ended, so its files can no longer be changed."
+            "revertOver": "The session has ended, so its files can no longer be changed.",
+            "loadAnyway": "Load anyway"
         },
         "ship": {
             "open": "Open a pull request",

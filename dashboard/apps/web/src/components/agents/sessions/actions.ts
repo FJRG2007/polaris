@@ -1249,7 +1249,8 @@ const changesInputSchema = z.object({
 
 const fileDiffInputSchema = z.object({
     sessionId: sessionIdSchema,
-    path: z.string().min(1).max(4096).refine(safeChangePath)
+    path: z.string().min(1).max(4096).refine(safeChangePath),
+    anyway: z.boolean().optional()
 });
 
 const revertInputSchema = z.object({
@@ -1296,7 +1297,7 @@ export async function sessionFileDiffAction(
     if (!parsed.success) return { error: t("session.changes.errors.invalid") };
     const session = await controlledSession(parsed.data.sessionId);
     if (!session) return { error: t("sessions.errors.gone") };
-    return { answer: await review.sessionFileDiff(session, parsed.data.path) };
+    return { answer: await review.sessionFileDiff(session, parsed.data.path, parsed.data.anyway) };
 }
 
 /** Put one changed file, or one hunk of it, back the way the branch started.

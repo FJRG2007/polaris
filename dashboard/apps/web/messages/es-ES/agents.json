@@ -420,7 +420,8 @@
             "revertStale": "El archivo cambió desde que se mostró. Míralo de nuevo y reintenta.",
             "revertLarge": "Este cambio es muy grande para revertirlo solo. Revierte el archivo entero.",
             "revertFailed": "No se pudo revertir. Inténtalo de nuevo.",
-            "revertOver": "La sesión terminó, así que ya no se pueden cambiar sus archivos."
+            "revertOver": "La sesión terminó, así que ya no se pueden cambiar sus archivos.",
+            "loadAnyway": "Cargar igual"
         },
         "ship": {
             "open": "Abrir una pull request",

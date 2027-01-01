@@ -29,6 +29,9 @@ export const DIFF_CHUNK_BYTES = 11_000;
 /** The largest diff shown. Past this the file is listed with its counts and the
  *  page says it is too large, rather than reading it in dozens of round trips. */
 export const MAX_DIFF_BYTES = 160_000;
+/** The largest one read when the person asks for it anyway: still bounded, since
+ *  every chunk is a round trip to the session's machine. */
+export const MAX_DIFF_BYTES_ASKED = 600_000;
 
 /** How many times a diff that changed mid-read is read again from the start. */
 const MAX_DIFF_ATTEMPTS = 3;
@@ -213,6 +216,8 @@ export function fileDiffScript(input: {
     baseRef: string;
     path: string;
     offset: number;
+    /** The person asked for a diff past the usual limit. */
+    anyway?: boolean;
 }): string {
     const offset = Math.max(0, Math.floor(input.offset));
     const path = shellQuote(input.path);
@@ -229,7 +234,7 @@ export function fileDiffScript(input: {
         `  echo "${MARK} gone"; exit 0`,
         "fi",
         "size=$(wc -c < \"$tmp\" | tr -d ' ')",
-        `if [ "$size" -gt ${MAX_DIFF_BYTES} ]; then echo "${MARK} large $size"; exit 0; fi`,
+        `if [ "$size" -gt ${input.anyway ? MAX_DIFF_BYTES_ASKED : MAX_DIFF_BYTES} ]; then echo "${MARK} large $size"; exit 0; fi`,
         "sum=$(cksum < \"$tmp\" | awk '{ print $1 }')",
         `echo "${MARK} chunk $size $sum"`,
         `tail -c +${offset + 1} "$tmp" | head -c ${DIFF_CHUNK_BYTES} | base64 | tr -d '\\n'`,

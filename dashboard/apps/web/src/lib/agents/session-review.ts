@@ -95,7 +95,11 @@ export type DiffAnswer =
     | { kind: "unreachable" };
 
 /** One file's diff against the session's base. */
-export async function sessionFileDiff(session: SessionView, path: string): Promise<DiffAnswer> {
+export async function sessionFileDiff(
+    session: SessionView,
+    path: string,
+    anyway = false
+): Promise<DiffAnswer> {
     const computer = computerCheckout(session);
     if (computer) {
         const answer = await readComputerWorkspace(computer, {
@@ -114,7 +118,8 @@ export async function sessionFileDiff(session: SessionView, path: string): Promi
                 workdir: machine.workdir,
                 baseRef: session.baseRef,
                 path,
-                offset
+                offset,
+                anyway
             });
             return (await runInSession(session.id, script, { evenIfFinished: true })).output;
         });

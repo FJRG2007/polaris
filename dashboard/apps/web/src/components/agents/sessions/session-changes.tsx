@@ -19,7 +19,12 @@ import type { SessionView } from "@/lib/agents/session-service";
 import { TOUCH_TARGET } from "@/components/use-phone";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useConfirm } from "@/components/confirm-dialog";
-import { splitHunks, type ChangedFile, type FileDiff } from "@/lib/agents/session-changes";
+import {
+    MAX_DIFF_BYTES_ASKED,
+    splitHunks,
+    type ChangedFile,
+    type FileDiff
+} from "@/lib/agents/session-changes";
 import type { ChangesAnswer, DiffAnswer } from "@/lib/agents/session-review";
 import { withTemplate } from "@/lib/agents/pull-draft";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
@@ -300,13 +305,22 @@ export function SessionChanges({
         }
     };
 
+    /** Files whose large diff the person asked to see. */
+    const asked = useRef(new Set<string>());
     const open = useCallback(
-        async (path: string) => {
+        async (path: string, anyway = false) => {
             const at = generation;
+            if (anyway) asked.current.add(path);
             setSelected(path);
             setPending((current) => new Set(current).add(path));
             const result = await runAction(
-                () => sessionFileDiffAction({ sessionId: session.id, path }),
+                () =>
+                    sessionFileDiffAction({
+                        sessionId: session.id,
+                        path,
+                        // Once asked for, a refresh keeps reading it whole.
+                        ...(asked.current.has(path) ? { anyway: true } : {})
+                    }),
                 setProblem
             );
             setPending((current) => {
@@ -600,6 +614,11 @@ export function SessionChanges({
                             diff={selected ? diffs[selected]?.diff : undefined}
                             loading={selected ? pending.has(selected) : false}
                             retry={() => selected && void open(selected)}
+                            loadAnyway={
+                                selected && !asked.current.has(selected)
+                                    ? () => void open(selected, true)
+                                    : null
+                            }
                             actions={(() => {
                                 const file = listing.files.find((row) => row.path === selected);
                                 if (over || !file) return null;
@@ -646,6 +665,7 @@ function DiffPane({
     diff,
     loading,
     retry,
+    loadAnyway,
     actions = null,
     review
 }: {
@@ -653,6 +673,8 @@ function DiffPane({
     diff: FileDiff | "unreachable" | undefined;
     loading: boolean;
     retry: () => void;
+    /** Reads a diff past the usual limit, or null once that was tried. */
+    loadAnyway: (() => void) | null;
     /** Accepting and reverting, or null where nothing can be changed. */
     actions?: FileActions | null;
     /** Commenting on lines, or null once the agent can no longer read them. */
@@ -773,7 +795,25 @@ function DiffPane({
                         {diff.kind === "binary"
                             ? said(t("session.changes.binary"))
                             : diff.kind === "large"
-                              ? said(t("session.changes.large"))
+                              ? (
+                                  <div className="flex flex-col items-start gap-2">
+                                      {said(t("session.changes.large"))}
+                                      {loadAnyway && diff.size <= MAX_DIFF_BYTES_ASKED ? (
+                                          <Button
+                                              size="sm"
+                                              variant="outline"
+                                              className={TOUCH_TARGET}
+                                              disabled={loading}
+                                              onClick={loadAnyway}
+                                          >
+                                              {loading ? (
+                                                  <Loader2 className="size-4 shrink-0 animate-spin" />
+                                              ) : null}
+                                              {t("session.changes.loadAnyway")}
+                                          </Button>
+                                      ) : null}
+                                  </div>
+                              )
                               : diff.kind === "gone"
                                 ? said(t("session.changes.gone"))
                                 : diff.kind === "failed"
