@@ -12848,6 +12848,9 @@ model ChatChannel {
     lastMessageAt DateTime?
     order         Float     @default(1024)
     archived      Boolean   @default(false)
+    /// The conversation of a game match: listed nowhere, never counted unread,
+    /// and deleted with its match (`lib/chat/match-room.ts`).
+    matchRoom     Boolean   @default(false)
     /// How long a message sent here lasts, in seconds; 0 is forever. Stamped on
     /// each message as `expiresAt` when it is sent, so changing it never moves
     /// a message already written. Only read for a dm or a group for now.
@@ -12905,6 +12908,7 @@ model ChatChannel {
     followers     ChatChannelFollow[] @relation("ChatFollowSource")
     following     ChatChannelFollow[] @relation("ChatFollowTarget")
 
+    @@index([matchRoom, lastMessageAt])
     @@index([spaceId, order])
     @@index([categoryId, order])
     @@index([orgId])

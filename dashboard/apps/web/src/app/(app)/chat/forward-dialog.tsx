@@ -176,7 +176,11 @@ export function ForwardDialog({
 
     // A forum takes posts, not loose messages: nothing is forwarded into one.
     const open = useMemo(
-        () => channels.filter((channel) => !channel.archived && !core.isForumKind(channel.kind)),
+        () =>
+            channels.filter(
+                (channel) =>
+                    !channel.archived && !channel.matchRoom && !core.isForumKind(channel.kind)
+            ),
         [channels]
     );
 
