@@ -33,7 +33,7 @@ export function EngagementCard(props: PanelProps) {
                     {t("engagement.title")}
                 </CardTitle>
             </CardHeader>
-            <CardBody className="flex flex-col gap-3 pt-0">
+            <CardBody className="flex flex-col gap-3">
                 <Failure message={error} />
                 {!report && loading ? (
                     <Rows count={4} />

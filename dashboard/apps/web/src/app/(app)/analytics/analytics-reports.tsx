@@ -21,6 +21,8 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useDisplayFormat } from "@/components/display-format";
 import { IgnoredTraffic } from "./ignored-traffic";
 import { AlertSettingsCard } from "./alert-settings";
+import { PaymentsCard } from "./payments-card";
+import type { PaymentsReport } from "@/lib/analytics-revenue/service";
 import { ShareLinksCard } from "./share-links";
 import { TrackerOptionsCard } from "./tracker-options";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -78,7 +80,9 @@ import { REPORT_TABS, type AnalyticsTab } from "./analytics-tabs";
 import { RankList } from "./analytics-sections";
 import { SessionsPanel } from "./sessions-panel";
 import { HeatmapsPanel } from "./heatmaps-panel";
-import { grouped } from "./analytics-format";
+import { ExperimentsPanel } from "./experiments-panel";
+import { SurveysPanel } from "./surveys-panel";
+import { grouped, money } from "./analytics-format";
 
 function share(part: number, whole: number): string {
     return whole > 0 ? `${Math.round((part / whole) * 1000) / 10}%` : "-";
@@ -535,7 +539,7 @@ export function BarList({
                     <span
                         aria-hidden
                         className="absolute inset-y-0.5 start-0 rounded bg-primary/10"
-                        style={{ width: `${top > 0 ? Math.max(2, (row.value / top) * 100) : 0}%` }}
+                        style={{ width: `${row.value > 0 ? Math.max(2, (row.value / top) * 100) : 0}%` }}
                     />
                     <span className="relative min-w-0 flex-1 truncate ps-2">{row.label}</span>
                     {row.note ? (
@@ -566,6 +570,10 @@ export function ReportPanel(props: PanelProps & { tab: Exclude<AnalyticsTab, "ov
             return <JourneysPanel {...props} />;
         case "goals":
             return <GoalsPanel {...props} />;
+        case "experiments":
+            return <ExperimentsPanel {...props} />;
+        case "surveys":
+            return <SurveysPanel {...props} />;
         case "retention":
             return <RetentionPanel {...props} />;
         case "revenue":
@@ -603,7 +611,7 @@ function EventsPanel(props: PanelProps) {
                 <CardHeader>
                     <CardTitle className="text-sm">{t("events.title")}</CardTitle>
                 </CardHeader>
-                <CardBody className="pt-0">
+                <CardBody>
                     <RankList
                         props={props}
                         dimension="event"
@@ -621,7 +629,7 @@ function EventsPanel(props: PanelProps) {
                             : t("events.properties")}
                     </CardTitle>
                 </CardHeader>
-                <CardBody className="flex flex-col gap-4 pt-0">
+                <CardBody className="flex flex-col gap-4">
                     <Failure message={properties.error} />
                     {!chosen ? (
                         <Empty>{t("events.pick")}</Empty>
@@ -647,7 +655,7 @@ function EventsPanel(props: PanelProps) {
 
 // --- matches: one step, one goal ------------------------------------------------------
 
-function MatchFields({
+export function MatchFields({
     match,
     onChange,
     label
@@ -692,7 +700,7 @@ function MatchFields({
 }
 
 /** Saved reports of one kind: load one, or delete it. */
-function SavedList({
+export function SavedList({
     props,
     kind,
     onLoad
@@ -763,7 +771,7 @@ function SavedList({
 }
 
 /** Name the report on screen and keep it. Only offered to whoever may edit the site. */
-function SaveForm({
+export function SaveForm({
     props,
     report
 }: {
@@ -845,7 +853,7 @@ function FunnelsPanel(props: PanelProps) {
             <CardHeader>
                 <CardTitle className="text-sm">{t("funnels.title")}</CardTitle>
             </CardHeader>
-            <CardBody className="flex flex-col gap-4 pt-0">
+            <CardBody className="flex flex-col gap-4">
                 <p className="text-sm text-muted-foreground">{t("funnels.intro")}</p>
                 <SavedList
                     props={props}
@@ -996,7 +1004,7 @@ function JourneysPanel(props: PanelProps) {
             <CardHeader>
                 <CardTitle className="text-sm">{t("journeys.title")}</CardTitle>
             </CardHeader>
-            <CardBody className="flex flex-col gap-4 pt-0">
+            <CardBody className="flex flex-col gap-4">
                 <p className="text-sm text-muted-foreground">{t("journeys.intro")}</p>
                 <SavedList
                     props={props}
@@ -1110,7 +1118,7 @@ function GoalsPanel(props: PanelProps) {
             <CardHeader>
                 <CardTitle className="text-sm">{t("goals.title")}</CardTitle>
             </CardHeader>
-            <CardBody className="flex flex-col gap-4 pt-0">
+            <CardBody className="flex flex-col gap-4">
                 <p className="text-sm text-muted-foreground">{t("goals.intro")}</p>
                 <Failure message={error ?? failure} />
                 {!answer && loading ? (
@@ -1257,7 +1265,7 @@ function RetentionPanel(props: PanelProps) {
             <CardHeader>
                 <CardTitle className="text-sm">{t("retention.title")}</CardTitle>
             </CardHeader>
-            <CardBody className="flex flex-col gap-3 pt-0">
+            <CardBody className="flex flex-col gap-3">
                 <p className="text-sm text-muted-foreground">{t("retention.intro")}</p>
                 <Failure message={error} />
                 {!answer && loading ? (
@@ -1332,32 +1340,91 @@ function RetentionPanel(props: PanelProps) {
 
 // --- revenue -------------------------------------------------------------------------
 
-function money(numberLocale: string, total: string, currency: string): string {
-    const amount = Number(total);
-    if (/^[A-Z]{3}$/.test(currency)) {
-        try {
-            return new Intl.NumberFormat(numberLocale, {
-                style: "currency",
-                currency,
-                maximumFractionDigits: 2
-            }).format(amount);
-        } catch {
-            /* an unknown code: shown as written */
-        }
-    }
-    return `${amount.toFixed(2)}${currency ? ` ${currency}` : ""}`;
+/** What the connected Stripe account took in the window, and what its subscriptions bring. */
+function StripeRevenue({ paid, filtered }: { paid: PaymentsReport; filtered: boolean }) {
+    const { numberLocale } = useDisplayFormat();
+    const t = useTranslations("analytics");
+    const tile = "flex min-w-0 flex-col gap-0.5 rounded-md border border-border p-3";
+    const amount = "truncate text-xl font-semibold tabular-nums";
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle className="text-sm">{t("payments.reportTitle")}</CardTitle>
+            </CardHeader>
+            <CardBody className="flex flex-col gap-4">
+                {paid.source.problem ? (
+                    <p role="alert" className="text-sm text-danger">
+                        {t(`payments.problems.${paid.source.problem}` as NamespaceKey<"analytics">)}
+                    </p>
+                ) : null}
+                {paid.totals.length === 0 ? (
+                    <Empty>{t(paid.source.lastSyncAt ? "revenue.none" : "payments.firstRead")}</Empty>
+                ) : (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                        {paid.totals.map((row) => (
+                            <div key={row.currency} className={tile}>
+                                <span className="text-xs text-muted-foreground">
+                                    {t("payments.received", { currency: row.currency })}
+                                </span>
+                                <span className={amount}>
+                                    {money(numberLocale, row.total, row.currency)}
+                                </span>
+                                <span className="text-xs text-muted-foreground">
+                                    {t("payments.count", { count: row.payments })}
+                                    {Number(row.refunded) > 0
+                                        ? ` · ${t("payments.refunded", { amount: money(numberLocale, row.refunded, row.currency) })}`
+                                        : null}
+                                </span>
+                            </div>
+                        ))}
+                    </div>
+                )}
+                {paid.recurring.length > 0 ? (
+                    <div className="flex flex-col gap-2">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                            {paid.recurring.map((row) => (
+                                <div key={row.currency} className={tile}>
+                                    <span className="text-xs text-muted-foreground">
+                                        {t("payments.monthly", { currency: row.currency })}
+                                    </span>
+                                    <span className={amount}>
+                                        {money(numberLocale, row.amount, row.currency)}
+                                    </span>
+                                    <span className="text-xs text-muted-foreground">
+                                        {t("payments.subscribers", { count: row.subscribers })}
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
+                        <p className="text-xs text-muted-foreground">{t("payments.monthlyHint")}</p>
+                    </div>
+                ) : null}
+                {filtered || paid.source.reading ? (
+                    <p className="text-xs text-muted-foreground">
+                        {[
+                            filtered ? t("payments.unfiltered") : "",
+                            paid.source.reading ? t("payments.readingNote") : ""
+                        ]
+                            .filter(Boolean)
+                            .join(" ")}
+                    </p>
+                ) : null}
+            </CardBody>
+        </Card>
+    );
 }
 
 function RevenuePanel(props: PanelProps) {
     const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("analytics");
     const { answer, error, loading } = useReport<"revenue">(props, { kind: "revenue" });
-    return (
+    const paid = answer?.payments ?? null;
+    const events = (
         <Card>
             <CardHeader>
                 <CardTitle className="text-sm">{t("revenue.title")}</CardTitle>
             </CardHeader>
-            <CardBody className="flex flex-col gap-4 pt-0">
+            <CardBody className="flex flex-col gap-4">
                 <p className="text-sm text-muted-foreground">{t("revenue.intro")}</p>
                 <Failure message={error} />
                 {!answer && loading ? (
@@ -1399,6 +1466,14 @@ function RevenuePanel(props: PanelProps) {
                 )}
             </CardBody>
         </Card>
+    );
+    if (!paid) return events;
+    return (
+        <div className="flex flex-col gap-4">
+            <StripeRevenue paid={paid} filtered={Boolean(props.filtersParam)} />
+            {/* A shop that only uses Stripe has no use for an empty second card. */}
+            {answer && answer.report.totals.length > 0 ? events : null}
+        </div>
     );
 }
 
@@ -1450,12 +1525,18 @@ function SitePanel(props: PanelProps) {
                 )}
             </AnalyticsSection>
 
+            {may(props.data.level, "own") ? (
+                <AnalyticsSection title={t("groups.payments")}>
+                    <PaymentsCard scope={props.scope} siteId={props.siteId} />
+                </AnalyticsSection>
+            ) : null}
+
             <AnalyticsSection title={t("groups.data")}>
                 <Card>
                     <CardHeader>
                         <CardTitle className="text-sm">{t("site.dataTitle")}</CardTitle>
                     </CardHeader>
-                    <CardBody className="flex flex-col gap-3 pt-0">
+                    <CardBody className="flex flex-col gap-3">
                         {props.data.canExport ? (
                             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                                 <p className="text-sm text-muted-foreground">
@@ -1545,13 +1626,17 @@ function SitePanel(props: PanelProps) {
                     <CardHeader>
                         <CardTitle className="text-sm">{t("site.trackerTitle")}</CardTitle>
                     </CardHeader>
-                    <CardBody className="flex flex-col gap-2 pt-0 text-sm">
+                    <CardBody className="flex flex-col gap-2 text-sm">
                         {(
                             [
                                 ['polaris.event("signup", { plan: "pro" })', "site.apiEvent"],
                                 [
                                     'polaris.event("purchase", { revenue: 19.9, currency: "EUR" })',
                                     "site.apiRevenue"
+                                ],
+                                [
+                                    'polaris.experiment("checkout", "green")',
+                                    "site.apiExperiment"
                                 ],
                                 [
                                     'polaris.identify("user-42", { plan: "pro" })',

@@ -4,7 +4,7 @@
  */
 
 import { grantedSubjects } from "@/lib/access/grants";
-import type { TelemetryActor } from "@/lib/telemetry/project-service";
+import * as projects from "@/lib/telemetry/project-service";
 import { requirePermission, requireUser, sessionCan } from "@/lib/session";
 
 /**
@@ -15,7 +15,7 @@ import { requirePermission, requireUser, sessionCan } from "@/lib/session";
  * passed to anything that changes a project.
  */
 export async function requireTelemetryReader(): Promise<{
-    actor: TelemetryActor;
+    actor: projects.TelemetryActor;
     lent: ReadonlySet<string>;
     editable: ReadonlySet<string>;
     /** Whether this account runs services, which is what making a project of
@@ -37,4 +37,17 @@ export async function requireTelemetryReader(): Promise<{
         editable,
         manages
     };
+}
+
+/** The project, when this caller may change it: as its owner or an
+ *  administrator who still runs services, or through an `edit` share. An
+ *  owner who lost `deploy.manage` is refused changes, as before shares. */
+export async function requireEditable(
+    caller: projects.TelemetryActor,
+    projectId: string,
+    editable: ReadonlySet<string>,
+    manages: boolean
+): ReturnType<typeof projects.requireProject> {
+    if (!manages && !editable.has(projectId)) throw new projects.TelemetryAccessError();
+    return projects.requireProject(caller, projectId, editable);
 }

@@ -27,7 +27,9 @@
         "remove": "Quitar",
         "value": "Valor",
         "signalHint": "Usa la misma comprobación que la regla gestionada, así que se puede limitar a parte del tráfico en lugar de desactivarla en todo el ámbito.",
-        "tooDeep": "Una regla no admite más anidamiento"
+        "tooDeep": "Una regla no admite más anidamiento",
+        "headerName": "Cabecera",
+        "placeHint": "Una dirección sin ubicación conocida, como las de tu propia red, nunca coincide."
     },
     "rules": {
         "fields": {
@@ -36,7 +38,13 @@
             "path": "Ruta",
             "method": "Método",
             "user_agent": "User agent",
-            "query": "Consulta"
+            "query": "Consulta",
+            "referer": "Referer",
+            "header": "Cabecera",
+            "country": "País",
+            "asn": "Red (número AS)",
+            "ip_list": "Lista de IP",
+            "label": "Etiqueta"
         },
         "signals": {
             "sql_injection": "Inyección SQL",
@@ -63,7 +71,9 @@
         "or": " o ",
         "signalOn": "{label} salta",
         "signalOff": "{label} no salta",
-        "moreValues": "{field} {operator} {shown} y {rest} más"
+        "moreValues": "{field} {operator} {shown} y {rest} más",
+        "namedHeader": "Cabecera {name}",
+        "invalidNetwork": "Escribe un número de red, como AS64500."
     },
     "list": {
         "title": "Reglas propias",
@@ -101,7 +111,8 @@
     "actions": {
         "block": "Bloquear",
         "allow": "Permitir",
-        "skip": "Omitir"
+        "skip": "Omitir",
+        "challenge": "Comprobar"
     },
     "editor": {
         "newName": "Regla {number}",
@@ -125,7 +136,8 @@
         "effects": {
             "block": "Rechaza las peticiones que coinciden con un 403 y deja de evaluar las reglas siguientes.",
             "allow": "Admite las peticiones que coinciden y deja de evaluar las reglas siguientes, así que una regla de más abajo no puede bloquearlas.",
-            "skip": "Se salta las comprobaciones de abajo para las peticiones que coinciden y deja que el resto siga decidiendo. No puede saltarse las reglas de direcciones, que se aplican antes de cualquier regla."
+            "skip": "Se salta las comprobaciones de abajo para las peticiones que coinciden y deja que el resto siga decidiendo. No puede saltarse las reglas de direcciones, que se aplican antes de cualquier regla.",
+            "challenge": "Pide la comprobación del navegador a las visitas que coinciden. Cuando la pasan, las reglas de abajo siguen decidiendo."
         },
         "whatToSkip": "Qué omitir",
         "skip": {
@@ -148,6 +160,14 @@
             "challenge": {
                 "title": "El desafío del navegador",
                 "detail": "La página de comprobación que un servicio pide superar mientras está bajo ataque. Omítela en webhooks y APIs a las que llaman máquinas."
+            },
+            "rate_limits": {
+                "title": "Los límites",
+                "detail": "Los límites de peticiones y de intentos de acceso."
+            },
+            "bot_checks": {
+                "title": "Protección de bots",
+                "detail": "La comprobación de bots, las políticas de rastreadores de IA y la protección de imágenes."
             }
         },
         "order": "Orden de ejecución",
@@ -254,6 +274,16 @@
             "rules": {
                 "0": "Rutas de sondeo CMS",
                 "1": "PHP en un servicio que no tiene"
+            }
+        },
+        "knownExploits": {
+            "label": "Bloquear exploits",
+            "description": "Bloquea el acceso a rutas del sistema, comandos en un parámetro, Log4Shell y las direcciones de fallos muy conocidos.",
+            "rules": {
+                "0": "Salto de carpetas",
+                "1": "Comandos",
+                "2": "User agents hostiles",
+                "3": "Rutas de exploits"
             }
         },
         "aiCrawlers": {
@@ -568,6 +598,30 @@
         "block": "No se pudo bloquear esa dirección",
         "outOfReach": "La regla nombra a alguien que no puedes elegir"
     },
+    "requests": {
+        "title": "Peticiones",
+        "search": "Dirección, ruta, IP o navegador",
+        "method": "Método",
+        "anyMethod": "Todo método",
+        "outcome": "Respuesta",
+        "outcomes": {
+            "all": "Toda respuesta",
+            "refused": "Rechazada",
+            "slow": "Más de 1 s"
+        },
+        "noMatch": "No hay coincidencias.",
+        "failed": "No se pudieron leer las peticiones. Reintenta.",
+        "more": "Cargar más",
+        "at": "Hora",
+        "from": "Desde",
+        "took": "Tardó",
+        "size": "Tamaño",
+        "referer": "Viene de",
+        "agent": "User agent",
+        "copy": "Copiar",
+        "previous": "Anterior",
+        "next": "Siguiente"
+    },
     "panels": {
         "whatDoing": "Qué ha estado haciendo {ip}",
         "youHint": "La dirección desde la que lees esta página. La comparte toda tu red.",
@@ -630,7 +684,10 @@
             "ip_banned": "Dirección bloqueada por ti",
             "custom": "Mensaje de la regla",
             "account_refused": "Cuenta bloqueada",
-            "account_not_admitted": "Cuenta sin acceso"
+            "account_not_admitted": "Cuenta sin acceso",
+            "leaked_password": "Contraseña filtrada",
+            "certificate": "Sin certificado",
+            "unknown_address": "Ruta no listada"
         },
         "address": "Dirección",
         "site": "Sitio",
@@ -933,6 +990,285 @@
             "empty": "No hay tráfico registrado en este periodo.",
             "unavailable": "Ahora mismo no se puede leer el tráfico.",
             "note": "Se lee del registro del borde, así que llega tan atrás como el registro. Bloqueadas cuenta las respuestas 403, también las que devuelva tu propio sitio."
+        }
+    },
+    "protections": {
+        "title": "Protecciones",
+        "search": "Buscar protecciones",
+        "none": "No hay resultados.",
+        "above": "Activa desde un ámbito mayor",
+        "aboveWhy": "La activó un ámbito más amplio y uno más concreto no puede apagarla. Añade una regla que la omita para hacer una excepción.",
+        "localOnly": "Funciona en servicios de este servidor con una sola copia.",
+        "groups": {
+            "bots": "Bots",
+            "accounts": "Accesos",
+            "attacks": "Ataques",
+            "traffic": "Tráfico",
+            "content": "Tu contenido"
+        },
+        "botFight": {
+            "title": "Frenar bots",
+            "hint": "Los scripts y navegadores automatizados reciben una comprobación. Las personas no la ven. Omítela con una regla para webhooks y API."
+        },
+        "challenge": {
+            "title": "Duración del control",
+            "hint": "Cuánto tiempo no se vuelve a preguntar a quien pasó la comprobación.",
+            "inherit": "Normal (30 minutos)"
+        },
+        "crawlers": {
+            "title": "Bots de IA",
+            "hint": "Bloquea la IA según lo que hace con tus páginas. Solo frena a los que se identifican.",
+            "kinds": {
+                "training": "Entrenar",
+                "search": "Búsqueda IA",
+                "assistant": "Asistentes",
+                "agent": "Agentes"
+            },
+            "kindHints": {
+                "training": "Recogen páginas para entrenar modelos: GPTBot, ClaudeBot, CCBot.",
+                "search": "Indexan páginas para búsquedas con IA: OAI-SearchBot, PerplexityBot.",
+                "assistant": "Abren una página porque alguien lo pidió: ChatGPT-User, Claude-User.",
+                "agent": "Navegan y actúan por alguien: ChatGPT agent, Manus."
+            }
+        },
+        "labyrinth": {
+            "title": "Laberinto",
+            "hint": "Los rastreadores bloqueados reciben páginas inventadas sin fin en vez de un error: pierden su tiempo, no el tuyo."
+        },
+        "loginLimit": {
+            "title": "Limitar accesos",
+            "hint": "Las páginas de acceso se reconocen solas. Una dirección que se pasa tiene que esperar.",
+            "attempts": "Intentos",
+            "every": "Cada",
+            "wait": "Y espera"
+        },
+        "loginPaths": {
+            "title": "Otras páginas de acceso",
+            "hint": "Solo si tu acceso está en un sitio poco habitual.",
+            "invalid": "Empieza por / y no incluyas la consulta."
+        },
+        "leaked": {
+            "title": "Claves filtradas",
+            "hint": "Compara la contraseña de cada acceso con filtraciones conocidas. La contraseña nunca sale de este servidor.",
+            "options": {
+                "off": "No",
+                "mark": "Avisar al servicio",
+                "block": "Bloquear el acceso"
+            },
+            "markHint": "El servicio recibe la cabecera X-Polaris-Leaked-Password: 1 y decide."
+        },
+        "safeLibraries": {
+            "title": "Cambiar scripts inseguros",
+            "hint": "Las páginas que aún cargan polyfill.io, que distribuyó malware, reciben una copia segura."
+        },
+        "limits": {
+            "title": "Límites",
+            "hint": "Cuántas peticiones puede hacer una dirección a una parte del sitio.",
+            "add": "Añadir",
+            "edit": "Editar límite",
+            "empty": "Aún no hay límites.",
+            "summary": "{requests} peticiones cada {window} en {path}",
+            "name": "Nombre",
+            "path": "Dirección",
+            "pathHint": "Cuenta todo lo que haya debajo. / es el sitio entero.",
+            "methods": "Métodos",
+            "allMethods": "Todos",
+            "requests": "Peticiones",
+            "every": "Cada",
+            "action": "Al superarlo",
+            "actions": {
+                "block": "Bloquear",
+                "challenge": "Comprobar"
+            },
+            "wait": "Cuánto tiempo",
+            "enable": "Activar {name}",
+            "kind": "límite",
+            "full": "Como máximo {max} límites.",
+            "deleteBody": "Las direcciones que frenaba vuelven a llegar al sitio."
+        },
+        "hotlink": {
+            "title": "Proteger imágenes",
+            "hint": "Otros sitios no pueden mostrar tus imágenes en sus páginas.",
+            "allow": "Sitios que sí",
+            "invalid": "Escribe un sitio como example.com."
+        },
+        "managedHint": "Parte de las reglas. Ábrela para cambiarla.",
+        "flood": {
+            "title": "Ante avalanchas",
+            "hint": "Cuando un servicio recibe de golpe mucho más tráfico del habitual, se pide a sus visitas la comprobación del navegador hasta que pase. Cubre los servicios a los que se llega por este servidor.",
+            "levels": {
+                "off": "No",
+                "low": "Solo las grandes",
+                "normal": "Normal",
+                "high": "A la primera señal"
+            }
+        },
+        "sessionWatch": {
+            "title": "Vigilar las visitas",
+            "hint": "Vuelve a pedir la comprobación del navegador cuando una visita empieza a recorrer tus páginas como un programa."
+        }
+    },
+    "lists": {
+        "title": "Listas de IP",
+        "intro": "Direcciones guardadas con un nombre. Una regla puede usar una lista, y al cambiar la lista cambian todas las reglas que la usan.",
+        "create": "Crear lista",
+        "createTitle": "Crear lista de IP",
+        "editTitle": "Editar lista de IP",
+        "name": "Nombre",
+        "namePlaceholder": "Oficina, socios, bots...",
+        "entries": "Direcciones",
+        "entriesHint": "Una dirección o rango por línea. Se ignora lo que va tras #.",
+        "fromFile": "Añadir archivo",
+        "count": "{count, plural, one {# dirección} other {# direcciones}}",
+        "usedBy": "{count, plural, one {en uso en # sitio} other {en uso en # sitios}}",
+        "unused": "sin usar",
+        "search": "Buscar listas",
+        "empty": "Aún no hay listas. Crea una para usar las mismas direcciones en varias reglas.",
+        "none": "Aún no tienes listas de IP.",
+        "manage": "Ver listas",
+        "unknown": "No disponible",
+        "invalid": "{count, plural, one {No es una dirección: {shown}} other {# entradas no son direcciones: {shown}}}",
+        "tooMany": "Una lista admite hasta {max} direcciones.",
+        "deleteTitle": "¿Eliminar {name}?",
+        "deleteBody": "Ninguna regla la usa.",
+        "errors": {
+            "save": "No se pudo guardar la lista. Inténtalo otra vez.",
+            "read": "No se pudo leer la lista. Inténtalo otra vez.",
+            "gone": "Esa lista ya no existe o no puedes usarla.",
+            "nameTaken": "Ya tienes una lista con ese nombre.",
+            "used": "Una regla usa esta lista. Cambia antes la regla."
+        }
+    },
+    "tester": {
+        "open": "Probar",
+        "title": "Probar petición",
+        "method": "Método",
+        "url": "Dirección",
+        "ip": "Desde IP",
+        "userAgent": "User agent",
+        "headers": "Más cabeceras",
+        "run": "Probar",
+        "badUrl": "Una dirección completa o una ruta que empiece por /.",
+        "badIp": "Eso no es una dirección IP.",
+        "badHeaders": "Una por línea, como Nombre: valor.",
+        "failed": "No se pudo probar la petición.",
+        "country": "Desde {country}",
+        "above": "Regla de un ámbito mayor",
+        "counts": "Cuenta para: {names}.",
+        "signInLimit": "inicios de sesión",
+        "note": "Los bloqueos vigentes y los límites ya alcanzados no entran en la prueba.",
+        "outcomes": {
+            "allow": "Pasa",
+            "block": "Bloqueada",
+            "challenge": "Se le pide la comprobación",
+            "login": "Va al login"
+        },
+        "checks": {
+            "allowlist": "IP permitidas",
+            "denylist": "IP bloqueadas",
+            "custom": "Reglas propias",
+            "managed": "Gestionadas",
+            "injection": "Inyecciones",
+            "integrity": "Navegador íntegro",
+            "crawlers": "Robots de IA",
+            "hotlink": "Imágenes",
+            "bots": "Automatizados",
+            "login": "Login Polaris",
+            "certificate": "Certificado",
+            "address": "Rutas conocidas"
+        },
+        "results": {
+            "passed": "Pasa",
+            "skipped": "Omitida",
+            "block": "Bloquea",
+            "challenge": "Pide la comprobación",
+            "allow": "Deja entrar",
+            "skip": "Omite pasos",
+            "login": "Pide login"
+        }
+    },
+    "pageLoads": {
+        "title": "Vigilar lo que cargan",
+        "hint": "Lista los scripts que ejecutan tus páginas y los sitios con los que hablan, según los navegadores de las visitas, y te avisa cuando aparece algo nuevo.",
+        "empty": "Aún nada. La lista se llena con las visitas.",
+        "search": "Buscar en lo que cargan",
+        "new": "Nuevo",
+        "accept": "Es mío",
+        "acceptAll": "Todo es mío",
+        "showAll": "Ver los {count}",
+        "since": "desde {date}",
+        "kinds": {
+            "script": "Script",
+            "connection": "Conexión"
+        }
+    },
+    "clientCerts": {
+        "title": "Solo con certificado",
+        "hint": "Solo se abre en los móviles, ordenadores y programas donde instales un certificado creado aquí. Tienen que llegar al servicio directamente por su dominio: por un túnel o una dirección comodín queda cerrado.",
+        "above": "Un ámbito más amplio pide certificado. Los que abren esto se crean allí.",
+        "empty": "Aún no hay certificados, así que no entra nadie. Crea uno para cada dispositivo.",
+        "search": "Buscar certificados",
+        "create": "Crear certificado",
+        "name": "Equipo",
+        "namePlaceholder": "Móvil de Sara",
+        "lasts": "Dura",
+        "days": {
+            "30": "30 días",
+            "90": "90 días",
+            "365": "1 año",
+            "1095": "3 años",
+            "3650": "10 años"
+        },
+        "ownKey": "Tengo una solicitud de firma",
+        "request": "Solicitud de firma",
+        "readyTitle": "Certificado listo",
+        "readyBody": "Descárgalo ahora y ábrelo en el dispositivo, que pedirá esta contraseña. No se vuelve a mostrar.",
+        "readyOwnKey": "Descárgalo e instálalo junto a la clave que ya tienes.",
+        "password": "Contraseña",
+        "downloadDevice": "Descargar para instalar",
+        "forPrograms": "Los scripts y servidores suelen querer el certificado y su clave en dos archivos.",
+        "downloadCert": "Certificado",
+        "downloadKey": "Clave privada",
+        "done": "Listo",
+        "revoke": "Anular",
+        "revokeTitle": "¿Anular \"{name}\"?",
+        "revokeBody": "El dispositivo que lo tiene deja de entrar en menos de un minuto. No se puede deshacer.",
+        "until": "hasta {date}",
+        "revokedOn": "anulado {date}",
+        "states": {
+            "active": "Activo",
+            "soon": "Caduca pronto",
+            "expired": "Caducado",
+            "revoked": "Anulado"
+        },
+        "errors": {
+            "create": "No se ha podido crear el certificado. Inténtalo de nuevo.",
+            "revoke": "No se ha podido anular el certificado. Inténtalo de nuevo.",
+            "limit": "Este ámbito ya tiene todos los certificados que admite.",
+            "request": "Esto no es una solicitud de firma que se pueda leer."
+        }
+    },
+    "endpoints": {
+        "title": "Solo rutas conocidas",
+        "hint": "Anota las rutas que responde tu servicio y rechaza todas las demás.",
+        "empty": "Aún no hay rutas.",
+        "none": "Ninguna coincide.",
+        "search": "Buscar rutas",
+        "add": "Añadir ruta",
+        "edit": "Editar ruta",
+        "full": "Como máximo {max} rutas.",
+        "pathHint": "Pon entre llaves lo que cambia, como /orders/'{id}'. Acaba en /* para incluir todo lo que haya debajo.",
+        "invalidPath": "Empieza por / y sin la consulta: /orders/'{id}' o /files/*.",
+        "label": "Etiqueta",
+        "labelHint": "Un nombre para usar en tus reglas. Varias rutas pueden compartirlo.",
+        "invalidLabel": "Solo letras, números, espacios y guiones.",
+        "fromTraffic": "Ver en tráfico",
+        "trafficHint": "Rutas que han respondido a visitas recientes y no están en tu lista. Deja fuera las que no reconozcas.",
+        "nothingNew": "En el tráfico reciente no hay nada que no esté en tu lista.",
+        "requests": "{count, plural, one {# petición} other {# peticiones}}",
+        "addFound": "{count, plural, =0 {Añadir} one {Añadir # ruta} other {Añadir # rutas}}",
+        "errors": {
+            "traffic": "No se pudo leer el tráfico reciente."
         }
     }
 }

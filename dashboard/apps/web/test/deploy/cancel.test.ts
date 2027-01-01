@@ -54,7 +54,7 @@ vi.mock("@polaris/db", () => ({
         domain: { deleteMany: vi.fn(async () => ({ count: 0 })) }
     }
 }));
-vi.mock("@/lib/notifications/deploy-events", () => ({ notifyDeployFinished }));
+vi.mock("@/lib/notifications/deploy-events", () => ({ notifyDeployFinished, notifyDeployStarted: async () => undefined }));
 vi.mock("@/lib/deploy/log-file", () => ({
     deployLogDir: () => "/tmp/deploy-logs",
     deployLogPath: (id: string) => `/tmp/deploy-logs/${id}.log`,

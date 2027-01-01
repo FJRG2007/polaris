@@ -32,7 +32,8 @@ const REGISTRY = {
     orgId: "org-1",
     updatedAt: new Date(0).toISOString(),
     lastTestedAt: null,
-    lastTestOk: null
+    lastTestOk: null,
+    expires: null as string | null
 };
 
 afterEach(() => {
@@ -60,6 +61,24 @@ describe("the Registries screen", () => {
         expect(
             (screen.getByRole("button", { name: /Add registry/ }) as HTMLButtonElement).disabled
         ).toBe(false);
+    });
+
+    it("says when a token is about to expire, and nothing while it is far off", async () => {
+        const inDays = (days: number) =>
+            new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+        listRegistriesAction.mockResolvedValue({
+            registries: [3, 90, -1].map((days, index) => ({
+                ...REGISTRY,
+                id: `r${index}`,
+                expires: inDays(days)
+            })),
+            canManage: true,
+            orgId: null
+        });
+        render(<RegistriesView />, { wrapper: MessagesWrapper });
+        expect(await screen.findByText("3 days left")).toBeTruthy();
+        expect(screen.getByText("Expired")).toBeTruthy();
+        expect(screen.queryByText("90 days left")).toBeNull();
     });
 
     it("shows a member the list without actions, and says why", async () => {

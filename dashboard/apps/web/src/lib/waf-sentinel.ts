@@ -15,7 +15,9 @@ import { pruneReputation } from "@/lib/reputation";
 import { trimEdgeLog } from "@/lib/edge-access-log";
 import { runWafJails } from "@/lib/waf-ban-service";
 import { runSshJails } from "@/lib/waf-ssh-service";
-import { armPolarisPresets } from "@/lib/waf-service";
+import { armLaterPacks, armPolarisPresets } from "@/lib/waf-service";
+import { collectPageLoads } from "@/lib/page-loads";
+import { publishWafPlaces } from "@/lib/waf-places";
 import { syncDashboardRoute } from "@/lib/domain-edge";
 import { runFloodWatch } from "@/lib/deploy/flood-watch";
 import { runWafAnomalies } from "@/lib/waf-anomaly-service";
@@ -54,6 +56,17 @@ export function startWafSentinel(): void {
         .then((changed) => (changed ? syncDashboardRoute() : undefined))
         .catch((error: unknown) =>
             console.error("polaris: arming the dashboard's firewall scope failed:", error)
+        );
+
+    void armLaterPacks()
+        .then(async (changed) => {
+            if (!changed) return;
+            await syncDashboardRoute();
+            const { syncAppRoutes } = await import("@/lib/deploy-service");
+            await syncAppRoutes();
+        })
+        .catch((error: unknown) =>
+            console.error("polaris: switching on a new firewall pack failed:", error)
         );
 
     const tick = async () => {
@@ -95,6 +108,8 @@ export function startWafSentinel(): void {
             // the edge. Publishing on the ban path alone meant a group change might not
             // reach a guard until something unrelated banned an address.
             await publishWafIntel();
+            await publishWafPlaces();
+            await collectPageLoads();
         } catch (error) {
             console.error("polaris: the firewall sentinel tick failed:", error);
         } finally {

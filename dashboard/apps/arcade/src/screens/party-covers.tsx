@@ -12,7 +12,12 @@ import * as boards from "./party-covers-boards";
 import { GooseCover, ParchisCover } from "./party-covers-race";
 import { ChessCover } from "./party/chess/cover";
 import { ShedCover } from "./party/shed/cover";
-import { MemoryCover, MinesCover } from "./party-covers-puzzles";
+import { MemoryCover, MinesCover, SparkCover, WordCover } from "./party-covers-puzzles";
+import { DrawCover } from "./party-covers-draw";
+import { BriscaCover } from "./party/brisca/cover";
+import { ChinchonCover } from "./party/chinchon/cover";
+import { BingoCover, DominoesCover } from "./party-covers-tables";
+import { PoolCover } from "./party-covers-pool";
 
 type PartyId = NonNullable<GameDefinition["party"]>;
 
@@ -282,12 +287,20 @@ const COVERS: Readonly<Record<PartyId, () => ReactElement>> = {
     checkers: boards.CheckersCover,
     chess: ChessCover,
     shed: ShedCover,
+    brisca: BriscaCover,
+    chinchon: ChinchonCover,
     dots: boards.DotsCover,
     mancala: boards.MancalaCover,
     parchis: ParchisCover,
     goose: GooseCover,
     memory: MemoryCover,
-    mines: MinesCover
+    mines: MinesCover,
+    word: WordCover,
+    reaction: SparkCover,
+    draw: DrawCover,
+    bingo: BingoCover,
+    dominoes: DominoesCover,
+    pool: PoolCover
 };
 
 /** A party game's cover; decorative, since the card names the game under it. */

@@ -66,6 +66,9 @@
  *   polaris.event(name, props?)     - a custom event; a numeric `revenue` and a
  *                                     `currency` prop are reported as revenue
  *   polaris.track(name, props?)     - the same as polaris.event
+ *   polaris.experiment(name, version)
+ *                                   - this visitor was shown that version of something;
+ *                                     sent once per page load for each name and version
  *   polaris.identify(id, traits?)   - name this visitor in the site's own terms; the
  *                                     traits are merged into what is already known
  *   polaris.consent(true | false)   - grant or withdraw consent for the visitor id
@@ -243,16 +246,17 @@
     }
 
     /**
-     * Heatmaps and session replay are separate files, fetched only when the site
-     * (or the tag, with data-heatmaps / data-replay) switches them on. They share this
+     * Heatmaps, session replay and surveys are separate files, fetched only when the
+     * site (or the tag, with data-heatmaps / data-replay) switches them on. They share this
      * script's key, address, tag and silencing rules through one object.
      */
     function loadRecorders(options) {
         for (const [name, file] of [
             ["data-heatmaps", "analytics-heatmap.js"],
-            ["data-replay", "analytics-replay.js"]
+            ["data-replay", "analytics-replay.js"],
+            ["data-surveys", "analytics-survey.js"]
         ]) {
-            const on = script.hasAttribute(name) ? script.getAttribute(name) === "true" : options[name] === true;
+            const on = script.hasAttribute(name) ? script.getAttribute(name) === "true" : Boolean(options[name]);
             if (!on || document.querySelector(`script[data-polaris-recorder="${file}"]`)) continue;
             window.polarisRecorder = window.polarisRecorder || { key, host, tag: script, silenced, privatePaths, options: {} };
             Object.assign(window.polarisRecorder.options, options);
@@ -461,6 +465,12 @@
         const body = { ...base("event"), name: String(name).slice(0, 120) };
         if (props && typeof props === "object") body.props = props;
         send(body, false);
+        // A survey can wait for one of these.
+        try {
+            document.dispatchEvent(new CustomEvent("polaris:event", { detail: body.name }));
+        } catch {
+            /* ignore */
+        }
     }
 
     function identify(id, data) {
@@ -475,6 +485,17 @@
         send(body, false);
     }
 
+    const shown = new Set();
+
+    /** Which version of something this visitor was shown, said once per page load. */
+    function experiment(name, variant) {
+        const props = { experiment: String(name).slice(0, 120), variant: String(variant).slice(0, 120) };
+        const told = JSON.stringify(props);
+        if (!name || !variant || shown.has(told)) return;
+        shown.add(told);
+        event("experiment", props);
+    }
+
     /** The site's banner decided. Granting starts the visitor id; withdrawing drops it. */
     function setConsent(granted) {
         consent = granted === true;
@@ -486,6 +507,7 @@
         view,
         event,
         track: event,
+        experiment,
         identify,
         consent: setConsent,
         // Read by the heatmap and replay recorders: null until the page answers.

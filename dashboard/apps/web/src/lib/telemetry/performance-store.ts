@@ -29,6 +29,8 @@ const HOURS_KEPT_MS = 2 * DAY;
 const BASELINE_MS = 7 * DAY;
 /** How many slow transactions each route keeps whole. */
 export const SAMPLES_PER_ROUTE = 20;
+/** Different routes one batch of requests may add to. */
+const ROUTES_PER_BATCH = 50;
 /** Routes one pass of the job looks at, and how many passes it may make. */
 const BATCH = 200;
 const MAX_BATCHES = 5;
@@ -132,6 +134,46 @@ export async function recordTransaction(
         }
     } catch (error) {
         console.error("polaris: could not store a telemetry transaction:", error);
+    }
+}
+
+/**
+ * Count many requests at once, whatever client timed them. One statement per route and
+ * one for all their hours: a batch of spans is one report, not hundreds of them.
+ */
+export async function recordDurations(
+    projectId: string,
+    timed: readonly { readonly op: string; readonly name: string; readonly durationMs: number; readonly at: Date }[],
+    now: Date = new Date()
+): Promise<void> {
+    const routes = new Map<string, { op: string; name: string; hours: Map<number, { count: number; sum: number; hist: number[] }> }>();
+    for (const one of timed) {
+        const key = `${one.op}\n${one.name}`;
+        const route = routes.get(key) ?? { op: one.op, name: one.name, hours: new Map() };
+        if (!routes.has(key) && routes.size >= ROUTES_PER_BATCH) continue;
+        routes.set(key, route);
+        const at = hourOf(one.at, now).getTime();
+        const held = route.hours.get(at) ?? { count: 0, sum: 0, hist: [] };
+        route.hours.set(at, {
+            count: held.count + 1,
+            sum: held.sum + one.durationMs,
+            hist: perf.mergeHistograms(held.hist, perf.histogramOf(one.durationMs))
+        });
+    }
+    try {
+        const writes: BucketWrite[] = [];
+        for (const { op, name, hours } of routes.values()) {
+            const { id: routeId } = await prisma.telemetryPerfRoute.upsert({
+                where: { projectId_op_name: { projectId, op, name } },
+                create: { projectId, op, name, lastSeen: now },
+                update: { lastSeen: now },
+                select: { id: true }
+            });
+            for (const [at, sums] of hours) writes.push({ routeId, metric: "duration", grain: 60, at: new Date(at), ...sums });
+        }
+        await addBuckets(writes);
+    } catch (error) {
+        console.error("polaris: could not count a batch of requests:", error);
     }
 }
 

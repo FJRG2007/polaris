@@ -14,33 +14,29 @@
 import * as core from "@polaris/core";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/session";
-import { getSetting } from "@/lib/setting-store";
-import { recordAudit } from "@/lib/audit-service";
 import { stepUpRefusal } from "@/lib/step-up-gate";
 import { getTranslations } from "@/lib/i18n/request";
-import { setInstanceSessionLimits } from "@/lib/session-limits";
+import { secondPerson } from "@/lib/second-person/service";
+import { applySessionLimits, sessionLimitsNow } from "@/lib/second-person/changes";
 
 export async function saveInstanceSessionLimitsAction(
     input: unknown
-): Promise<{ error?: string; ok?: string; stepUp?: boolean }> {
+): Promise<{ error?: string; ok?: string; stepUp?: boolean; held?: boolean }> {
     const admin = await requireAdmin();
     const t = await getTranslations("components");
     const parsed = core.sessionLimitLayerInputSchema.safeParse(input);
     if (!parsed.success) return { error: t("sessionLimits.errors.checkForm") };
     const next = parsed.data;
-    const previous = core.parseSessionLimitLayer(await getSetting(core.SESSION_LIMITS_SETTING_KEY));
+    const previous = await sessionLimitsNow();
     if (JSON.stringify(previous) === JSON.stringify(next)) return { ok: t("sessionLimits.saved") };
     const lowering = core.lowersSessionLimits(previous, next);
     if (lowering) {
         const unproved = await stepUpRefusal(admin, "lower-security");
         if (unproved) return unproved;
+        const held = await secondPerson(admin, "security.sessions", next);
+        if (held) return held;
     }
-    await setInstanceSessionLimits(next);
-    await recordAudit({
-        actorId: admin.id,
-        action: "instance.security.session-limits",
-        metadata: { before: previous, after: next, ...(lowering ? { lowered: true } : {}) }
-    });
+    await applySessionLimits(admin.id, next);
     revalidatePath("/admin/security");
     return { ok: t("sessionLimits.saved") };
 }
