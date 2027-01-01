@@ -54,10 +54,12 @@ export function originOf(provider: string, model: string, keyId: string | undefi
 }
 
 /** Whether `provider`'s `model` takes the reasoning of an earlier turn back.
- *  The others refuse it (DeepSeek, OpenRouter's upstreams) or never read it. */
+ *  The others refuse it (OpenRouter's upstreams) or never read it. */
 function replaysReasoning(provider: string, model: string): boolean {
     if (provider === "anthropic" || provider === "openai" || provider === "azure") return true;
-    if (provider === "google-ai") return true;
+    // DeepSeek and Moonshot require their own reasoning back with tools, and
+    // Z.AI asks for it unchanged (`quality/provider-request.ts` fills the rest).
+    if (provider === "google-ai" || provider === "deepseek" || provider === "moonshot" || provider === "zai") return true;
     return (provider === "amazon-bedrock" || provider === "google-vertex") && /claude|anthropic|gemini/i.test(model);
 }
 

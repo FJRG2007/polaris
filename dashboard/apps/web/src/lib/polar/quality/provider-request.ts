@@ -36,7 +36,15 @@
  * the fetch wrapper only composes them. Server-only by use, safe anywhere.
  */
 
-export type Family = "parallel-off" | "strict-messages" | "mistral";
+export type Family =
+    | "parallel-off"
+    | "strict-messages"
+    | "mistral"
+    | "nameless-messages"
+    | "reasoning-back"
+    | "fixed-sampling"
+    | "no-penalties"
+    | "effort-high-only";
 
 /**
  * The providers whose requests differ, one row each, matched by the provider's
@@ -47,14 +55,28 @@ export const FAMILY_RULES: ReadonlyArray<{ match: RegExp; families: readonly Fam
     { match: /nvidia/, families: ["parallel-off"] },
     { match: /(?:^|[.-])amd(?:$|[.-])|radeon/, families: ["parallel-off"] },
     { match: /mistral/, families: ["strict-messages", "mistral"] },
-    { match: /groq/, families: ["strict-messages"] },
-    { match: /cerebras/, families: ["strict-messages"] }
+    // Groq answers 400 to `messages[].name` (console.groq.com/docs/openai).
+    { match: /groq/, families: ["strict-messages", "nameless-messages"] },
+    { match: /cerebras/, families: ["strict-messages"] },
+    // With tools, DeepSeek answers 400 to an assistant turn that comes back
+    // without its `reasoning_content` (api-docs.deepseek.com/guides/thinking_mode);
+    // Moonshot asks for the same (platform.kimi.ai, thinking models).
+    { match: /deepseek/, families: ["reasoning-back"] },
+    { match: /moonshot/, families: ["reasoning-back", "fixed-sampling"] },
+    // Grok refuses both penalties on Chat Completions (docs.x.ai, reasoning).
+    { match: /^xai$|(?:^|\.)x\.ai$/, families: ["no-penalties"] },
+    // Cohere's compatible API reads `reasoning_effort` as `none` or `high`,
+    // and does not take `parallel_tool_calls` (docs.cohere.com, compatibility).
+    { match: /cohere/, families: ["effort-high-only"] }
 ];
 
 /** Keys a strict API reads on a message. */
 const MESSAGE_KEYS: ReadonlySet<string> = new Set(["role", "content", "name", "tool_calls", "tool_call_id"]);
 /** Mistral also reads `prefix` (an assistant message the answer continues). */
 const MISTRAL_KEYS: ReadonlySet<string> = new Set([...MESSAGE_KEYS, "prefix"]);
+/** The same for an API that refuses a message's `name`. */
+const NAMELESS_KEYS: ReadonlySet<string> = new Set([...MESSAGE_KEYS].filter((key) => key !== "name"));
+
 /** Keys of one tool call a strict API reads. */
 const TOOL_CALL_KEYS: ReadonlySet<string> = new Set(["id", "type", "function", "index"]);
 
@@ -103,7 +125,11 @@ export function sanitizeChatBody(body: Body, families: ReadonlySet<Family>): Bod
         edit().parallel_tool_calls = false;
     }
     if (families.has("strict-messages") && Array.isArray(body.messages)) {
-        const keys = families.has("mistral") ? MISTRAL_KEYS : MESSAGE_KEYS;
+        const keys = families.has("mistral")
+            ? MISTRAL_KEYS
+            : families.has("nameless-messages")
+              ? NAMELESS_KEYS
+              : MESSAGE_KEYS;
         let changed = false;
         const messages = body.messages.map((message) => {
             if (!isRecord(message)) return message;
@@ -115,6 +141,33 @@ export function sanitizeChatBody(body: Body, families: ReadonlySet<Family>): Bod
             return next;
         });
         if (changed) edit().messages = messages;
+    }
+    if (families.has("reasoning-back") && Array.isArray(body.tools) && body.tools.length > 0) {
+        const messages = (out.messages ?? []) as unknown[];
+        const without = (message: unknown): message is Body =>
+            isRecord(message) && message.role === "assistant" && typeof message.reasoning_content !== "string";
+        // A turn another model wrote has no reasoning to give back; the field
+        // still has to be there.
+        if (messages.some(without)) {
+            edit().messages = messages.map((message) =>
+                without(message) ? { ...message, reasoning_content: "" } : message
+            );
+        }
+    }
+    // Kimi K2.5 and later fix their own sampling and say not to send it.
+    if (families.has("fixed-sampling") && /kimi-k(?:2\.[5-9]|[3-9])/i.test(String(body.model))) {
+        for (const key of ["temperature", "top_p"] as const) if (body[key] !== undefined) delete edit()[key];
+    }
+    if (families.has("no-penalties")) {
+        for (const key of ["presence_penalty", "frequency_penalty"] as const) {
+            if (body[key] !== undefined) delete edit()[key];
+        }
+    }
+    if (families.has("effort-high-only")) {
+        if (typeof body.reasoning_effort === "string" && !["none", "high"].includes(body.reasoning_effort)) {
+            edit().reasoning_effort = "high";
+        }
+        if (body.parallel_tool_calls !== undefined) delete edit().parallel_tool_calls;
     }
     if (isOpenAIReasoningModel(body.model) && body.max_tokens !== undefined && body.max_completion_tokens === undefined) {
         const next = edit();
@@ -133,7 +186,8 @@ export type RetryKind =
     | "lower-effort"
     | "drop-effort"
     | "drop-temperature"
-    | "drop-top-p";
+    | "drop-top-p"
+    | "drop-stop";
 
 /** How a refusal of a value, as against a complaint about something else that
  *  names the field, reads. */
@@ -171,6 +225,8 @@ export function retryKind(status: number, text: string, body: Body, tried: Reado
         return "drop-temperature";
     }
     if (said.includes("top_p") && body.top_p !== undefined && !tried.has("drop-top-p")) return "drop-top-p";
+    // Grok's reasoning models refuse `stop` (docs.x.ai, reasoning).
+    if (/\bstop\b/.test(said) && body.stop !== undefined && !tried.has("drop-stop")) return "drop-stop";
     return null;
 }
 
@@ -203,6 +259,9 @@ export function retryBody(body: Body, kind: RetryKind): Body {
             break;
         case "drop-top-p":
             delete out.top_p;
+            break;
+        case "drop-stop":
+            delete out.stop;
             break;
     }
     return out;

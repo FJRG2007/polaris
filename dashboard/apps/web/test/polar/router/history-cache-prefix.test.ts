@@ -40,12 +40,12 @@ const WIRES: Record<string, Wire> = {
         build: (fetch) => createOpenAI({ apiKey: "k", fetch }).responses("gpt-5")
     },
     "Chat Completions": {
-        provider: "deepseek",
-        model: "deepseek-reasoner",
+        provider: "groq",
+        model: "gpt-oss-120b",
         items: "messages",
         build: (fetch) =>
-            createOpenAICompatible({ name: "deepseek", apiKey: "k", baseURL: "https://example.test/v1", fetch })(
-                "deepseek-reasoner"
+            createOpenAICompatible({ name: "groq", apiKey: "k", baseURL: "https://example.test/v1", fetch })(
+                "gpt-oss-120b"
             )
     },
     Gemini: {
@@ -143,7 +143,7 @@ describe("the cached prefix from one turn to the next", () => {
             // Chat Completions sends earlier reasoning to nobody, so the turn in
             // progress is the one place it can differ.
             const expected = first.map((item) => JSON.stringify(item));
-            if (wire.provider === "deepseek" || wire.provider === "mistral") {
+            if (wire.provider === "groq" || wire.provider === "mistral") {
                 expect(prefix.join()).not.toContain("Look first.");
                 expect(prefix[0]).toBe(expected[0]);
                 expect(prefix.at(-1)).toBe(expected.at(-1));

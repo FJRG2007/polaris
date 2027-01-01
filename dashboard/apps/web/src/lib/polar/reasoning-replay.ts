@@ -6,8 +6,7 @@
  * for anybody else (`router/history-fit.ts`). The rest goes: a provider that
  * does not take reasoning back
  * refuses the whole call for it (OpenRouter's upstreams answer 400 "property
- * 'reasoning_content' is unsupported") and DeepSeek documents a 400 for its own
- * `reasoning_content` sent back. The answer the turn is still writing - a tool call waiting on its
+ * 'reasoning_content' is unsupported"). The answer the turn is still writing - a tool call waiting on its
  * approval - keeps its own, which Anthropic's signed thinking needs to carry
  * on; the router strips it again if another model continues
  * (`router/chain.ts`).
