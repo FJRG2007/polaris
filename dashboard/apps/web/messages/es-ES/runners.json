@@ -416,12 +416,12 @@
         "preferLabel": "Ejecutar en",
         "prefer": {
             "github": "Máquinas de GitHub",
-            "polaris": "Mis servidores",
+            "polaris": "Mis equipos",
             "shorter": "El menos ocupado"
         },
         "fallbackLabel": "Si GitHub no tiene máquinas",
         "fallback": {
-            "use": "Usar mis servidores",
+            "use": "Usar los míos",
             "wait": "Esperar a GitHub"
         },
         "limit": "GitHub sigue iniciando cada trabajo en una de sus máquinas. Si GitHub Actions se cae del todo, nada se ejecuta.",
@@ -642,7 +642,7 @@
             "repository": "Añadir repo",
             "machine": "Ver pools",
             "workflow": "Preparar workflow",
-            "job": "Ver ejecuciones"
+            "job": "Ver runs"
         }
     }
 }
