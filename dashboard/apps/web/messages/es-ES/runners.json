@@ -492,7 +492,10 @@
             "next": "Después",
             "page": "Página {page} de {pages}",
             "loadMore": "Cargar más",
-            "allRuns": "Ejecuciones"
+            "allRuns": "Ejecuciones",
+            "on": "Activo",
+            "pin": "Fijar",
+            "unpin": "Soltar"
         },
         "tabs": {
             "runs": "Ejecuciones",

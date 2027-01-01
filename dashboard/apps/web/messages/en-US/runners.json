@@ -492,7 +492,10 @@
             "next": "Next",
             "page": "Page {page} of {pages}",
             "loadMore": "Load more",
-            "allRuns": "All runs"
+            "allRuns": "All runs",
+            "on": "On",
+            "pin": "Pin",
+            "unpin": "Unpin"
         },
         "tabs": {
             "runs": "All runs",

@@ -10,6 +10,7 @@ import { liveTarget } from "@/lib/runners/live-log-target";
 import { readLiveChunk, type Chunk } from "@/lib/runners/live-log";
 import { runningFacts, type RunningFacts } from "@/lib/runners/running-facts";
 import { requirePermission } from "@/lib/session";
+import { readPins } from "@/lib/runners/workflow-pins";
 import { mapLimit } from "@/lib/runners/map-limit";
 import { listCiRepos } from "@/lib/runners/ci-repos";
 import { canWriteActions, findServedRepo, listServedRepos } from "@/lib/runners/served-repos";
@@ -98,18 +99,34 @@ export async function readRun(input: z.infer<typeof runQuery>): Promise<api.Read
     const [run, jobs] = await Promise.all([api.getRun(repo, input.run), api.listJobs(repo, input.run)]);
     if (!run.data) return { problem: run.problem };
     if (!jobs.data) return { problem: jobs.problem };
-    const [graph, writable, ci] = await Promise.all([
+    const [graph, locked] = await Promise.all([
         api.graphOfRun(repo, run.data, jobs.data),
-        canWriteActions(repo.owner),
-        listCiRepos(user.id)
+        lockOf(user.id, repo.owner, input.repo)
     ]);
-    const locked: Locked = !ci.some((entry) => entry.key === input.repo) ? "notCi" : writable ? null : "permission";
     return { data: { run: run.data, jobs: jobs.data, graph, locked }, problem: run.problem ?? jobs.problem };
 }
 
-export async function readWorkflows({ repo: key }: z.infer<typeof repoQuery>): Promise<api.Read<api.WorkflowView[]>> {
-    const { repo } = await served(key);
-    return repo ? api.listRepoWorkflows(repo) : { problem: "missing" };
+export type PinnableWorkflow = api.WorkflowView & { pinned: boolean };
+
+export async function readWorkflows({ repo: key }: z.infer<typeof repoQuery>): Promise<api.Read<PinnableWorkflow[]>> {
+    const { user, repo } = await served(key);
+    if (!repo) return { problem: "missing" };
+    const [answer, pins] = await Promise.all([api.listRepoWorkflows(repo), readPins(user.id)]);
+    if (!answer.data) return { problem: answer.problem };
+    const data = answer.data.map((entry) => ({ ...entry, pinned: pins.includes(`${key}#${entry.id}`) }));
+    return { data: data.sort((a, b) => Number(b.pinned) - Number(a.pinned)), problem: answer.problem };
+}
+
+/** Whether the buttons that write to this repository are on, and why not. */
+export async function readAccess({ repo: key }: z.infer<typeof repoQuery>): Promise<api.Read<{ locked: Locked }>> {
+    const { user, repo } = await served(key);
+    if (!repo) return { problem: "missing" };
+    return { data: { locked: await lockOf(user.id, repo.owner, key) } };
+}
+
+async function lockOf(userId: string, owner: string, key: string): Promise<Locked> {
+    const [writable, ci] = await Promise.all([canWriteActions(owner), listCiRepos(userId)]);
+    return !ci.some((entry) => entry.key === key) ? "notCi" : writable ? null : "permission";
 }
 
 export async function readWorkflowGraph(input: z.infer<typeof graphQuery>): Promise<api.Read<WorkflowGraph>> {
