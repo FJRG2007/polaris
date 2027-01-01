@@ -29,7 +29,7 @@ export function CodeSubagents({
     stopping = false
 }: {
     sessionId: string;
-    subagents: readonly PolarCodeSubagent[];
+    subagents: readonly (PolarCodeSubagent & { tokens?: number | null })[];
     /** Stops the agent's turn, which is the only stop Claude Code offers for a
      *  subagent; null where this reader may not steer the session. */
     onStop: (() => void) | null;
@@ -86,7 +86,7 @@ function SubagentRow({
     stopping,
     onOpen
 }: {
-    node: PolarCodeSubagent;
+    node: PolarCodeSubagent & { tokens?: number | null };
     now: number;
     onStop: (() => void) | null;
     stopping: boolean;
@@ -118,6 +118,7 @@ function SubagentRow({
                     <span className="ms-auto flex shrink-0 gap-2 whitespace-nowrap text-xs tabular-nums text-muted-foreground">
                         {duration ? <span>{duration}</span> : null}
                         <span>{t("subagents.steps", { count: node.steps.length })}</span>
+                        {node.tokens ? <span>{t("subagents.tokens", { count: node.tokens })}</span> : null}
                     </span>
                 </button>
                 {node.status === "running" && onStop ? (
@@ -135,7 +136,7 @@ function SubagentRow({
                         {stopping ? t("subagents.stopping") : t("subagents.stop")}
                     </Button>
                 ) : null}
-                {node.status !== "running" && node.agentId ? (
+                {node.agentId ? (
                     <Button
                         type="button"
                         size="sm"
@@ -150,6 +151,11 @@ function SubagentRow({
                     </Button>
                 ) : null}
             </div>
+            {!open && node.status === "running" && node.steps.length > 0 ? (
+                <p className="ms-7 truncate text-xs text-muted-foreground">
+                    {toolLine(t, node.steps.at(-1)!.tool, node.steps.at(-1)!.status)}
+                </p>
+            ) : null}
             {open ? (
                 node.steps.length === 0 ? (
                     <p className="ms-7 py-1 text-xs text-muted-foreground">{t("code.subagents.noSteps")}</p>

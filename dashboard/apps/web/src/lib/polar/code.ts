@@ -91,6 +91,7 @@ import {
     type SessionView
 } from "@/lib/agents/session-service";
 import { subagentTreeFromEvents, type SubagentNode } from "@/lib/agents/session-subagents";
+import { scrubOutput } from "@/lib/polar/live/shape";
 import { withCodeMentions } from "@/lib/polar/menu/code";
 import { readSubagentTranscript, type SubagentTranscriptAnswer } from "@/lib/agents/session-files";
 import { keepSpare } from "@/lib/agents/session-spares";
@@ -1165,7 +1166,12 @@ export async function polarCodeSubagentTranscript(
     if (!parsed.success) return null;
     const { sessionId, agentId } = parsed.data;
     if (!(await getSession(sessionId, user.id))) return null;
-    return readSubagentTranscript(sessionId, await subagentTranscriptRef(sessionId, agentId));
+    const read = await readSubagentTranscript(
+        sessionId,
+        await subagentTranscriptRef(sessionId, agentId)
+    );
+    if (read.kind !== "rows") return read;
+    return { ...read, rows: read.rows.map((row) => ({ ...row, body: scrubOutput(row.body) })) };
 }
 
 /** Change a running Claude session's model from its thread. */

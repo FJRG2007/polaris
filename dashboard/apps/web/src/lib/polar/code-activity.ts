@@ -39,6 +39,22 @@ export async function polarCodeActivity(
     });
     if (sessions.length === 0) return [];
     const rows = await prisma.$queryRaw<EventRow[]>(activitySql(sessions.map(({ id }) => id)));
+    return activityFrom(rows, sessions);
+}
+
+/** What sessions the caller already reached are doing: one query for them all. */
+export async function sessionActivity(
+    sessions: readonly { id: string; todos: Prisma.JsonValue }[]
+): Promise<shape.SessionActivity[]> {
+    if (sessions.length === 0) return [];
+    const rows = await prisma.$queryRaw<EventRow[]>(activitySql(sessions.map(({ id }) => id)));
+    return activityFrom(rows, sessions);
+}
+
+function activityFrom(
+    rows: readonly EventRow[],
+    sessions: readonly { id: string; todos: Prisma.JsonValue }[]
+): shape.SessionActivity[] {
     return sessions.map(({ id, todos }) => {
         const own = rows.filter((row) => row.sessionId === id);
         const turn = own.find((row) => row.part === "turn");

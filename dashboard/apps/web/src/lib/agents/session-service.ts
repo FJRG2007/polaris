@@ -14,6 +14,7 @@
 import type { PermissionRule } from "@/lib/polar/agents/permissions";
 import { prisma, Prisma } from "@polaris/db";
 import { applyTaskTool, storedTodos } from "@/lib/agents/session-asks";
+import { applyBackground, mayEndTasks, NO_LIVE_STATE, storedLiveState } from "@/lib/agents/session-background";
 import { touchSession } from "./session-live";
 import { createdSessionBranch } from "./session-branch";
 import { expirePermissions, settlesPermissions } from "./session-permissions";
@@ -723,6 +724,7 @@ const AGENT_FIELDS = {
 export type SessionAgentBefore = Prisma.AgentSessionGetPayload<{ select: typeof AGENT_FIELDS }> & {
     readonly todos: Prisma.JsonValue;
     readonly contextUsage: Prisma.JsonValue;
+    readonly liveState: Prisma.JsonValue;
 };
 
 /**
@@ -738,7 +740,7 @@ export async function changeSessionAgent(
 ): Promise<{ session: SessionView; token: string; before: SessionAgentBefore } | null> {
     const before = await prisma.agentSession.findUnique({
         where: { id: sessionId },
-        select: { ...AGENT_FIELDS, todos: true, contextUsage: true }
+        select: { ...AGENT_FIELDS, todos: true, contextUsage: true, liveState: true }
     });
     if (!before) return null;
     const token = generateToken();
@@ -772,6 +774,7 @@ export async function changeSessionAgent(
             contextModel: null,
             contextUsage: Prisma.DbNull,
             todos: Prisma.DbNull,
+            liveState: Prisma.DbNull,
             limitSeq: null,
             limitWaitUntil: null,
             limitRetries: 0,
@@ -793,12 +796,13 @@ export async function restoreSessionAgent(
     token: string,
     before: SessionAgentBefore
 ): Promise<void> {
-    const { todos, contextUsage, ...rest } = before;
+    const { todos, contextUsage, liveState, ...rest } = before;
     await prisma.agentSession.updateMany({
         where: { id: sessionId, tokenHash: hashToken(token) },
         data: {
             ...rest,
             todos: (todos as Prisma.InputJsonValue | null) ?? Prisma.DbNull,
+            liveState: (liveState as Prisma.InputJsonValue | null) ?? Prisma.DbNull,
             contextUsage: (contextUsage as Prisma.InputJsonValue | null) ?? Prisma.DbNull
         }
     });
@@ -968,6 +972,11 @@ export async function recordSessionEvents(
                     notices.noteScheduledTurnsFinished(sessionId, next.state, events)
                 )
                 .catch(() => undefined);
+        // How much the checkout changed, once the turn that wrote it is over.
+        if (!next.stale && events.some((event) => TURN_SETTLING.has(event.kind)))
+            void import("./session-lines")
+                .then((lines) => lines.measureSessionLines(sessionId))
+                .catch(() => undefined);
         // Named by a model once a turn ends, whichever way the turn ran (hook,
         // Chat, Codex). Behind the reply: nothing here waits for it.
         if (events.some((event) => event.kind === "turn.end"))
@@ -999,6 +1008,25 @@ export function turnFailureMark(
         if (kind === "turn.end" || kind === "prompt") return { turnFailedAt: null };
     }
     return {};
+}
+
+/** Keep what a hook said about background work and a subagent's cost. Two
+ *  tools answering at once are applied one after the other, on a locked row. */
+export async function recordSessionBackground(sessionId: string, payload: unknown): Promise<void> {
+    if (!applyBackground(NO_LIVE_STATE, payload, 0) && !mayEndTasks(payload)) return;
+    const changed = await prisma.$transaction(async (tx) => {
+        const rows = await tx.$queryRaw<{ liveState: unknown }[]>`
+            SELECT "liveState" FROM "AgentSession" WHERE "id" = ${sessionId}::uuid FOR UPDATE`;
+        if (rows.length === 0) return false;
+        const next = applyBackground(storedLiveState(rows[0]!.liveState), payload, Date.now());
+        if (!next) return false;
+        await tx.agentSession.update({
+            where: { id: sessionId },
+            data: { liveState: next as unknown as Prisma.InputJsonValue }
+        });
+        return true;
+    });
+    if (changed) touchSession(sessionId);
 }
 
 /** Keep the agent's todo list as its last todo call wrote it. */
@@ -1170,7 +1198,20 @@ export async function subagentTranscriptRef(
         orderBy: { createdAt: "desc" },
         select: { ref: true }
     });
-    return record?.ref ?? null;
+    if (record?.ref) return record.ref;
+    // Still working: Claude Code writes it in `subagents/` beside the session's
+    // own transcript, the layout its SubagentStop reports.
+    const [session, seen] = await Promise.all([
+        prisma.agentSession.findUnique({
+            where: { id: sessionId },
+            select: { cli: true, transcriptPath: true }
+        }),
+        prisma.agentSessionEvent.findFirst({ where: { sessionId, agentId }, select: { id: true } })
+    ]);
+    const own = session?.cli === "claude" ? session.transcriptPath : null;
+    if (!seen || !own?.endsWith(".jsonl")) return null;
+    const file = agentId.startsWith("agent-") ? agentId : `agent-${agentId}`;
+    return `${own.slice(0, -".jsonl".length)}/subagents/${file}.jsonl`;
 }
 
 /** The events a session's subagent tree is drawn from, oldest first. */

@@ -5743,7 +5743,8 @@
             "board": "Tablero",
             "scheduled": "Programadas",
             "review": "Code review",
-            "artifacts": "Artefactos"
+            "artifacts": "Artefactos",
+            "live": "En vivo"
         },
         "chatGone": "Este chat se eliminó.",
         "chatFailed": "No se pudo leer este chat.",
@@ -7377,6 +7378,55 @@
             "rateLimited": "Demasiadas peticiones seguidas. Espera un minuto.",
             "failed": "No ha funcionado. Inténtalo de nuevo.",
             "moved": "Ese texto ha cambiado mientras tanto. Selecciónalo otra vez."
+        }
+    },
+    "live": {
+        "title": "En vivo",
+        "allStates": "Todos los estados",
+        "stateFilter": "Filtrar por estado",
+        "state": {
+            "waiting": "Te esperan",
+            "working": "Trabajando",
+            "failed": "Con error",
+            "finished": "Terminadas"
+        },
+        "empty": "Aún no hay sesiones",
+        "noMatch": "Ninguna sesión coincide",
+        "more": "Ver más",
+        "loadFailed": "No se pudo cargar. Revisa tu conexión.",
+        "gone": "Ya no tienes acceso a esta sesión.",
+        "refresh": "Actualizar",
+        "showList": "Lista",
+        "showOpen": "Abiertas ({count})",
+        "close": "Cerrar",
+        "openSession": "Abrir la sesión",
+        "stopTurn": "Detener turno",
+        "message": "Escribe al agente",
+        "background": "En segundo plano",
+        "kind": {
+            "shell": "Comando",
+            "monitor": "Monitor"
+        },
+        "task": {
+            "running": "En marcha",
+            "stopped": "Detenido",
+            "ended": "Terminado"
+        },
+        "askStop": "Pedir que pare",
+        "askStopNote": "Solo su agente puede detenerlo. Esto deja la petición escrita para enviarla.",
+        "stopRequest": "Detén la tarea en segundo plano {id}.",
+        "output": {
+            "unreported": "El agente no ha dicho dónde escribe su salida.",
+            "unavailable": "Ahora no se puede leer la salida.",
+            "cut": "Solo se ve el final.",
+            "empty": "Aún sin salida."
+        },
+        "open": "Abrir {port}",
+        "notReported": "{agent} no informa de: {parts}.",
+        "parts": {
+            "subagents": "subagentes",
+            "tasks": "lista de tareas",
+            "background": "comandos en segundo plano"
         }
     }
 }
