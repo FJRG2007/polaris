@@ -1,0 +1,95 @@
+/**
+ * Seeds the database the Polar screen tour runs against, through the product's
+ * own functions: two administrators (one reading English, one Spanish), the
+ * instance keys that end at the scripted model, an API key to start Code
+ * sessions with, and one knowledge collection each so that screen is not empty.
+ *
+ * Fixture data only. `vitest run --config .../vitest.config.ts seed.setup`.
+ */
+
+import { it } from "vitest";
+import { prisma } from "@polaris/db";
+import { writeFileSync } from "node:fs";
+import { createApiKeySchema } from "@polaris/core";
+import * as modelKeys from "@/lib/agents/model-keys";
+import * as knowledge from "@/lib/polar/knowledge/service";
+import { assignRole, createApiKey, createAuth, provisionUser, seedDefaultRoles, setUserAdmin } from "@polaris/auth";
+
+const PEOPLE = [
+    { username: "tour", name: "Tour Guide", locale: "en-US", collection: "Office handbook" },
+    { username: "gira", name: "Guia de Gira", locale: "es-ES", collection: "Manual de la oficina" }
+] as const;
+
+it("seeds the Polar tour", { timeout: 120_000 }, async () => {
+    const password = process.env.E2E_PASSWORD ?? "";
+    const seedFile = process.env.E2E_SEED_FILE ?? "";
+    const stub = process.env.E2E_STUB_LOCAL_URL ?? "";
+    if (password.length < 10) throw new Error("E2E_PASSWORD must be set to at least 10 characters");
+    if (!seedFile || !stub) throw new Error("E2E_SEED_FILE and E2E_STUB_LOCAL_URL must be set");
+
+    const auth = createAuth();
+    await seedDefaultRoles();
+    const factor = JSON.stringify({
+        requireSecondFactor: false,
+        acceptedFactors: ["totp", "email"],
+        challengeConnectionSignIn: false,
+        requireLoginApproval: false,
+        requirePhishingResistant: "off",
+        requirePhone: false,
+        secondFactorRiskAccepted: { by: "polar tour seed", at: new Date().toISOString() }
+    });
+    await prisma.setting.upsert({
+        where: { key: "security.second-factor" },
+        create: { key: "security.second-factor", value: factor, scope: "global" },
+        update: { value: factor }
+    });
+
+    const ids: Record<string, string> = {};
+    for (const person of PEOPLE) {
+        const { id } = await provisionUser(auth, {
+            email: `${person.username}@example.com`,
+            name: person.name,
+            username: person.username,
+            password
+        });
+        await setUserAdmin(id);
+        await assignRole(id, "admin");
+        await prisma.user.update({ where: { id }, data: { locale: person.locale } });
+        const collection = await knowledge.createKnowledge(id, null, {
+            name: person.collection,
+            description: "Fixture collection"
+        });
+        await knowledge.addSource(id, collection, {
+            kind: "text",
+            title: "Opening hours",
+            text: "The office opens at nine and closes at five, Monday to Friday."
+        });
+        ids[person.username] = id;
+    }
+
+    await modelKeys.setInstanceKeysShared(true);
+    // Claude Code in a session and the second model of the chat: the dashboard
+    // and the session image point Anthropic's address at the scripted model.
+    await modelKeys.createModelKey(modelKeys.INSTANCE, {
+        provider: "anthropic",
+        name: "Tour model B",
+        secret: "sk-ant-tour-not-a-secret",
+        config: {}
+    });
+    // Two keys of one endpoint, so a refusal has somewhere to rotate to.
+    for (const name of ["one", "two"]) {
+        await modelKeys.createModelKey(modelKeys.INSTANCE, {
+            provider: "enigma",
+            name: `Tour endpoint ${name}`,
+            secret: `tour-endpoint-key-${name}-not-a-secret`,
+            config: { baseUrl: `${stub}/v1`, model: "e2e-model", context: 100_000, maxOutput: 8_000 }
+        });
+    }
+
+    const cli = await createApiKey(
+        ids.tour!,
+        createApiKeySchema.parse({ name: "tour", scopes: ["agents.read", "agents.manage"] })
+    );
+    writeFileSync(seedFile, `${JSON.stringify({ userId: ids.tour, cliToken: cli.secret }, null, 4)}\n`);
+    await prisma.$disconnect();
+});

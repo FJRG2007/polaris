@@ -1,0 +1,372 @@
+/**
+ * The Polar screen tour: a production build, a real database, real Code
+ * sessions and a scripted model (../polar-code/stub/model-stub.mjs, the TOUR-
+ * scripts). First what Polar does, then a picture of every screen, dark and
+ * light at desktop width, on a phone, and in Spanish, each held to the checks
+ * in support/checks.ts. The pictures and their index are the run's artifact.
+ */
+
+import { join } from "node:path";
+import { prisma } from "@polaris/db";
+import { fileURLToPath } from "node:url";
+import * as checks from "./support/checks";
+import { pastNewYear } from "../new-year-seen";
+import { STOPS, type Stop } from "./support/stops";
+import * as code from "../polar-code/support/session";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+
+const OUT = process.env.E2E_ARTIFACTS_DIR ?? "tour-artifacts";
+const SHOTS = join(OUT, "screens");
+const DESKTOP = { width: 1440, height: 900 };
+const PHONE = { width: 390, height: 844 };
+const WAIT = 60_000;
+
+type Locale = "en-US" | "es-ES";
+
+/** One catalog string of the `polar` namespace in the language asked for. */
+function word(key: string, locale: Locale = "en-US"): string {
+    const file = fileURLToPath(new URL(`../../../messages/${locale}/polar.json`, import.meta.url));
+    let node: unknown = JSON.parse(readFileSync(file, "utf8"));
+    for (const part of key.split(".")) node = (node as Record<string, unknown> | undefined)?.[part];
+    if (typeof node !== "string") throw new Error(`polar.${key} is not in messages/${locale}/polar.json`);
+    return node;
+}
+
+let browser: Browser;
+let context: BrowserContext;
+let page: Page;
+let userId = "";
+let thread = "";
+let session = "";
+const errors: string[] = [];
+const shots: { stop: string; variant: string; file: string }[] = [];
+
+function watch(target: Page): void {
+    target.on("pageerror", (error) => errors.push(`${new URL(target.url()).pathname}: ${error.message}`));
+    target.on("console", (message) => {
+        if (message.type() !== "error") return;
+        const text = `${new URL(target.url()).pathname}: ${message.text()} ${message.location().url}`;
+        if (!/favicon|ERR_ABORTED/.test(text)) errors.push(text.slice(0, 400));
+    });
+}
+
+async function open(locale: Locale, username: string, viewport: { width: number; height: number }) {
+    const phone = viewport.width < 500;
+    // No permission is granted, so the voice screen is toured as it looks when
+    // the microphone is refused.
+    const made = await browser.newContext({
+        baseURL: code.BASE_URL,
+        locale,
+        viewport,
+        isMobile: phone,
+        hasTouch: phone
+    });
+    await pastNewYear(made);
+    const signed = await code.signIn(made, username);
+    watch(signed);
+    return { context: made, page: signed };
+}
+
+const composer = () => page.getByRole("textbox", { name: word("composer.label") }).last();
+
+async function say(text: string): Promise<void> {
+    await composer().waitFor({ timeout: WAIT });
+    await composer().fill(text);
+    await page.getByRole("button", { name: word("actions.send"), exact: true }).last().click();
+}
+
+/** Text a person can read in the conversation. */
+async function reads(text: string, timeout = WAIT): Promise<void> {
+    await page.getByText(text).last().waitFor({ state: "visible", timeout });
+}
+
+/** Choose a model in the composer's picker by what its row says. */
+async function chooseModel(search: string): Promise<void> {
+    const trigger = `button[title="${word("picker.title")}"]:visible, button[aria-label^="${word("code.model")}:"]:visible`;
+    await page.locator(trigger).last().click();
+    await page.getByPlaceholder(word("picker.search")).fill(search);
+    await page.getByRole("menu").last().getByText(new RegExp(search, "i")).first().click();
+    await page.keyboard.press("Escape");
+}
+
+/** Wait for a page to stop loading: the network quiet and no busy region. */
+async function settled(target: Page): Promise<void> {
+    await target.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => undefined);
+    await target
+        .waitForFunction(() => !document.querySelector('[aria-busy="true"]'), undefined, { timeout: 15_000 })
+        .catch(() => undefined);
+}
+
+async function shoot(target: Page, stop: string, variant = "dark-1440"): Promise<void> {
+    const file = `${stop}--${variant}.png`;
+    await target.screenshot({ path: join(SHOTS, file) });
+    shots.push({ stop, variant, file });
+}
+
+/** The account's own theme, read by the server on the next page. */
+async function theme(id: "dark" | "light"): Promise<void> {
+    await prisma.user.update({ where: { id: userId }, data: { displayPrefs: JSON.stringify({ theme: id }) } });
+}
+
+/** Start a Code session. Queued or not, it opens as a tab. */
+async function startSession(prompt: string): Promise<string> {
+    const response = await fetch(`${code.BASE_URL}/api/v1/sessions`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${code.readSeed().cliToken}`, "content-type": "application/json" },
+        body: JSON.stringify({ prompt, agent: code.AGENT })
+    });
+    const body = (await response.json().catch(() => null)) as { session?: { id?: string } } | null;
+    if (!body?.session?.id)
+        throw new Error(`starting a session answered ${response.status}: ${JSON.stringify(body)}`);
+    return body.session.id;
+}
+
+beforeAll(async () => {
+    mkdirSync(SHOTS, { recursive: true });
+    userId = code.readSeed().userId;
+    browser = await chromium.launch({ headless: true, args: code.browserArgs() });
+    ({ context, page } = await open("en-US", "tour", DESKTOP));
+    await context.tracing.start({ screenshots: true, snapshots: true });
+});
+
+afterEach(async (test) => {
+    if (test.task.result?.state !== "fail") return;
+    const name = test.task.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase();
+    await page.screenshot({ path: join(OUT, `failed-${name}.png`) }).catch(() => undefined);
+    writeFileSync(join(OUT, `failed-${name}.url.txt`), `${page.url()}\n`);
+});
+
+afterAll(async () => {
+    const rows = [...new Set(shots.map((shot) => shot.stop))].map((stop) => {
+        const cells = shots
+            .filter((shot) => shot.stop === stop)
+            .map(
+                (shot) =>
+                    `<figure><a href="screens/${shot.file}"><img loading="lazy" width="320" src="screens/${shot.file}" alt="${stop} ${shot.variant}"></a><figcaption>${shot.variant}</figcaption></figure>`
+            )
+            .join("");
+        return `<h2 id="${stop}">${stop}</h2><div style="display:flex;gap:12px;align-items:flex-start">${cells}</div>`;
+    });
+    writeFileSync(
+        join(OUT, "index.html"),
+        `<!doctype html>\n<meta charset="utf-8"><title>Polar tour</title>\n<body style="font:14px sans-serif">\n${rows.join("\n")}\n`
+    );
+    await context?.tracing.stop({ path: join(OUT, "trace.zip") }).catch(() => undefined);
+    await browser?.close();
+    await prisma.$disconnect();
+});
+
+describe("what Polar does", () => {
+    it("answers, with its thinking", async () => {
+        await page.goto("/polar?new=1");
+        await composer().waitFor({ timeout: WAIT });
+        await chooseModel("e2e-model");
+        await say("TOUR-THINK what can you do?");
+        await reads("The tour answer is ready.");
+        const row = await prisma.polarThread.findFirstOrThrow({
+            where: { userId },
+            orderBy: { createdAt: "desc" },
+            select: { id: true }
+        });
+        thread = row.id;
+        await shoot(page, "chat-thinking");
+    });
+
+    it("draws a visual answer", async () => {
+        await say("TOUR-CHART show a bar chart of runs per day");
+        await reads("Chart drawn.");
+        await reads("Runs per day");
+        await shoot(page, "chat-visual");
+    });
+
+    it("shows a refused request as a failure the person can act on", async () => {
+        await say("TOUR-ERROR please fail");
+        await page.getByRole("button", { name: word("actions.tryAgain") }).last().waitFor({ timeout: WAIT });
+        await shoot(page, "chat-error");
+    });
+
+    it("moves to the next key on a 429 and still answers", async () => {
+        await say("TOUR-429 are you there?");
+        await reads("Tour reply for TOUR-429.");
+        const asked = (await code.stubRequests()).filter(
+            (request) =>
+                request.path.endsWith("/chat/completions") &&
+                code.userTexts([request]).at(-1)?.includes("TOUR-429")
+        );
+        const keys = asked.map((request) => (request as unknown as { key: string }).key);
+        expect(new Set(keys).size).toBe(2);
+    });
+
+    it("changes the model mid-conversation and carries the context", async () => {
+        await chooseModel("Claude");
+        await say("TOUR-SWITCH and now?");
+        await reads("Tour reply for TOUR-SWITCH.");
+        const asked = (await code.stubRequests()).filter(
+            (request) =>
+                request.path.endsWith("/messages") && JSON.stringify(request.body).includes("TOUR-SWITCH")
+        );
+        expect(asked.length).toBeGreaterThan(0);
+        expect(JSON.stringify(asked.at(-1)!.body)).toContain("TOUR-THINK");
+        await chooseModel("e2e-model");
+    });
+
+    it("loses nothing to a reload in the middle of an answer", async () => {
+        await say("TOUR-SLOW count slowly");
+        await reads("tour-3");
+        await page.reload();
+        await reads("TOUR-SLOW count slowly");
+        await reads("tour-slow-end", 90_000);
+        await reads("The tour answer is ready.");
+    });
+
+    it("opens the / and @ menus", async () => {
+        await page.goto("/polar?new=1");
+        await composer().waitFor({ timeout: WAIT });
+        for (const [mark, name] of [["/", "slash"], ["@", "mention"]] as const) {
+            await composer().fill("");
+            await composer().pressSequentially(mark);
+            await page.getByRole("listbox").last().waitFor({ timeout: WAIT });
+            await shoot(page, `chat-${name}-menu`);
+            await page.keyboard.press("Escape");
+        }
+        await composer().fill("");
+    });
+
+    it("holds a goal and shows where it stands", async () => {
+        await say("/goal finish the tour TOUR-GOAL");
+        const clear = page.getByRole("button", { name: word("goal.clear") });
+        await clear.waitFor({ timeout: WAIT });
+        await shoot(page, "chat-goal");
+        await clear.click();
+    });
+
+    it("asks several models at once", async () => {
+        await page.goto("/polar?new=1");
+        await composer().waitFor({ timeout: WAIT });
+        await composer().fill("TOUR-COMPARE which is better?");
+        await page.getByRole("button", { name: word("compare.open") }).last().click();
+        const send = page.getByRole("button", { name: word("compare.send") });
+        await send.waitFor({ timeout: WAIT });
+        if (await send.isDisabled()) await page.getByRole("button", { name: word("compare.add") }).click();
+        await send.click();
+        await code.eventually("both models were asked", WAIT, async () => {
+            const asked = (await code.stubRequests()).filter((request) =>
+                JSON.stringify(request.body).includes("TOUR-COMPARE")
+            );
+            return new Set(asked.map((request) => request.path)).size >= 2 ? asked : null;
+        });
+        await settled(page);
+        await shoot(page, "chat-comparison");
+    });
+
+    it("runs two Code sessions as tabs", async () => {
+        session = await startSession("E2E-TOOLS tour session one");
+        const second = await startSession("E2E-TOUR tour session two");
+        await page.goto(`/polar?session=${session}`);
+        await code.replyBox(page).waitFor({ timeout: 240_000 });
+        await page.goto(`/polar?session=${second}`);
+        const tabs = page.getByRole("tablist", { name: word("bench.tabs") }).first().getByRole("tab");
+        await expect.poll(() => tabs.count(), { timeout: WAIT }).toBeGreaterThanOrEqual(2);
+        await shoot(page, "code-tabs");
+    });
+
+    it("splits the workbench in two", async () => {
+        const menus = page.getByRole("button", { name: word("bench.paneMenu") });
+        await menus.first().click();
+        await page.getByRole("menuitem", { name: word("bench.splitRight") }).click();
+        await expect.poll(() => menus.count(), { timeout: WAIT }).toBeGreaterThanOrEqual(2);
+        await shoot(page, "code-split");
+    });
+
+    it("shows files, an editor, source control and changes", async () => {
+        await page.goto(`/polar?session=${session}`);
+        await code.replyBox(page).waitFor({ timeout: 240_000 });
+        const show = page.getByRole("button", { name: word("bench.dock.show") });
+        if (await show.isVisible()) await show.click();
+        const dock = page.getByRole("tablist", { name: word("bench.dock.title") });
+        await dock.getByRole("tab", { name: word("code.pane.files") }).click();
+        await page.getByRole("button", { name: word("bench.files.newFile") }).click();
+        await page.keyboard.type("tour.txt");
+        await page.keyboard.press("Enter");
+        await page.getByText("tour.txt").first().waitFor({ timeout: WAIT });
+        await shoot(page, "code-editor");
+        for (const view of ["git", "changes"]) {
+            await dock.getByRole("tab", { name: word(`code.pane.${view}`) }).click();
+            await settled(page);
+            await shoot(page, `code-${view}`);
+        }
+    });
+
+    it("pauses the session's machine and says so", async () => {
+        await page.goto(`/polar?session=${session}`);
+        await page.getByRole("button", { name: word("sessionLifecycle.details.open") }).first().click();
+        await page.getByRole("button", { name: word("machine.pause"), exact: true }).click({ timeout: WAIT });
+        await page.keyboard.press("Escape");
+        await reads(word("machine.banner"));
+        await shoot(page, "code-paused");
+        await page.getByRole("button", { name: word("machine.resume") }).first().click();
+    });
+});
+
+const VARIANTS = [
+    { name: "dark-1440", locale: "en-US", user: "tour", viewport: DESKTOP, theme: "dark" },
+    { name: "light-1440", locale: "en-US", user: "tour", viewport: DESKTOP, theme: "light" },
+    { name: "phone-390", locale: "en-US", user: "tour", viewport: PHONE, theme: "dark" },
+    { name: "es-ES-1440", locale: "es-ES", user: "gira", viewport: DESKTOP, theme: "dark" }
+] as const;
+
+/** Go to a stop, open what it opens, take its picture and hold it to the checks. */
+async function visit(target: Page, stop: Stop, variant: (typeof VARIANTS)[number]): Promise<void> {
+    // The Spanish reader has no conversation or session of their own.
+    const own = variant.user === "tour";
+    const needsOwn = stop.path.includes("{");
+    const path = own
+        ? stop.path.replace("{thread}", thread).replace("{session}", session)
+        : needsOwn
+          ? "/polar"
+          : stop.path;
+    errors.length = 0;
+    await target.goto(path);
+    await settled(target);
+    const label = `${stop.name} (${variant.name})`;
+    if (stop.press && (own || !needsOwn)) {
+        const name = word(stop.press, variant.locale);
+        const control = target
+            .getByRole("button", { name })
+            .or(target.locator(`button[title="${name}"]`))
+            .last();
+        // A control the phone layout keeps elsewhere is reported, not a crash.
+        const pressed = await control.click({ timeout: 10_000 }).then(
+            () => true,
+            () => false
+        );
+        expect.soft(pressed, `${label}: "${name}" can be pressed`).toBe(true);
+        await settled(target);
+    }
+    await shoot(target, stop.name, variant.name);
+    const found = await checks.controls(target, variant.viewport.width < 500);
+    expect.soft(await checks.rawKeys(target), `${label}: raw translation keys`).toEqual([]);
+    expect.soft(await checks.overflow(target), `${label}: wider than the window`).toEqual([]);
+    expect.soft(found.unnamed, `${label}: controls with no name`).toEqual([]);
+    expect.soft(found.small, `${label}: touch targets under 44 px`).toEqual([]);
+    expect.soft(errors, `${label}: console errors`).toEqual([]);
+}
+
+describe.each(VARIANTS)("every screen, $name", (variant) => {
+    let own: { context: BrowserContext; page: Page };
+
+    beforeAll(async () => {
+        if (variant.user === "tour") await theme(variant.theme);
+        own = await open(variant.locale, variant.user, variant.viewport);
+    });
+
+    afterAll(async () => {
+        await own?.context.close();
+    });
+
+    it.each(STOPS)("$name", { timeout: 90_000 }, async (stop) => {
+        await visit(own.page, stop, variant);
+    });
+});
