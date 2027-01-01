@@ -214,10 +214,14 @@ export function UpdateChangelog({
                 setRead(answer);
                 return;
             }
+            // An install with no build recorded before it has no list to wait for:
+            // that is an answer, so it replaces whatever was remembered.
+            if (kind === "installed" && answer && !answer.from) {
+                setRead(answer);
+                return;
+            }
             // A list already on screen outlives a read that failed.
             if (!known?.changelog) setRead((current) => answer ?? current ?? null);
-            // An install with no build recorded before it has no list to wait for.
-            if (kind === "installed" && answer && !answer.from) return;
             const wait = RETRY_MS[attempt];
             if (wait !== undefined) timer = setTimeout(() => void ask(attempt + 1), wait);
         };
