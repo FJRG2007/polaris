@@ -195,6 +195,7 @@
             "memoryGb": "Memoria (GB)",
             "idlePauseMinutes": "Pausar tras (minutos, 0 nunca)",
             "mostHours": "Cerrar tras (horas, 0 nunca)",
+            "sharedPreviews": "Permitir compartir vistas por enlace",
             "save": "Guardar",
             "saved": "Ajustes guardados"
         }

@@ -105,10 +105,10 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 -- Grants on a collection, or a shared database connection, whose row is gone
 -- (an account deleted takes its rows with it, not what was shared of them).
 DELETE FROM "AccessGrant" g
-    WHERE g."subjectType" = 'polar.knowledge' AND NOT EXISTS (SELECT 1 FROM "PolarKnowledge" t WHERE t."id"::text = g."subjectId");
+    WHERE g."subjectType" = 'polar.knowledge' AND NOT EXISTS (SELECT 1 FROM "PolarKnowledge" t WHERE t."id" = g."subjectId");
 DELETE FROM "GrantUse" g
-    WHERE g."subjectType" = 'polar.knowledge' AND NOT EXISTS (SELECT 1 FROM "PolarKnowledge" t WHERE t."id"::text = g."subjectId");
+    WHERE g."subjectType" = 'polar.knowledge' AND NOT EXISTS (SELECT 1 FROM "PolarKnowledge" t WHERE t."id" = g."subjectId");
 DELETE FROM "AccessGrant" g
-    WHERE g."subjectType" = 'data.connection' AND NOT EXISTS (SELECT 1 FROM "DataConnection" t WHERE t."id"::text = g."subjectId");
+    WHERE g."subjectType" = 'data.connection' AND NOT EXISTS (SELECT 1 FROM "DataConnection" t WHERE t."id" = g."subjectId");
 DELETE FROM "GrantUse" g
-    WHERE g."subjectType" = 'data.connection' AND NOT EXISTS (SELECT 1 FROM "DataConnection" t WHERE t."id"::text = g."subjectId");
+    WHERE g."subjectType" = 'data.connection' AND NOT EXISTS (SELECT 1 FROM "DataConnection" t WHERE t."id" = g."subjectId");

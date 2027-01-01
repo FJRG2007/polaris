@@ -6677,7 +6677,11 @@
             "duplicate": "Ya tienes una con ese nombre.",
             "noSaved": "Esa máquina guardada ya no está.",
             "elsewhere": "Se guardó en otro servidor.",
-            "noRepo": "Solo se copian sesiones de un repositorio."
+            "noRepo": "Solo se copian sesiones de un repositorio.",
+            "shareOff": "Compartir vistas está desactivado.",
+            "sharePort": "No hay nada escuchando en ese puerto.",
+            "shareFull": "Esta sesión ya tiene todos los enlaces permitidos. Para uno.",
+            "noShare": "Ese enlace ya no está."
         },
         "banner": "La máquina está en pausa. Se conserva todo.",
         "environment": {
@@ -6724,6 +6728,42 @@
             "title": "Consola",
             "hint": "Lo que la máquina escribió al arrancar y ejecutar su script de preparación.",
             "empty": "Aún no ha escrito nada."
+        },
+        "share": {
+            "open": "Compartir puerto",
+            "title": "Compartir un puerto",
+            "hint": "Quien tenga el enlace usa ese puerto mientras la sesión siga. Nada más de Polaris.",
+            "choosePort": "Puerto",
+            "port": "Puerto {port}",
+            "duration": "Duración",
+            "hours": {
+                "h1": "1 hora",
+                "h24": "1 día",
+                "h168": "7 días",
+                "h0": "Hasta que lo pare"
+            },
+            "password": "Contraseña",
+            "passwordOptional": "Contraseña (opcional)",
+            "short": "Mínimo {count} caracteres.",
+            "make": "Crear enlace",
+            "link": "Enlace",
+            "once": "Cópialo ahora: no se vuelve a mostrar.",
+            "until": "Hasta {date}",
+            "untilStopped": "Hasta que se pare",
+            "stop": "Parar",
+            "visitor": {
+                "title": "Vista compartida",
+                "open": "Abrir",
+                "wrong": "Esa no es la contraseña.",
+                "tooMany": "Demasiados intentos. Espera unos minutos.",
+                "unavailable": "Este enlace no está disponible.",
+                "paused": "Esta vista está en pausa.",
+                "down": "Ahora no responde nada. Inténtalo de nuevo."
+            }
+        },
+        "pick": {
+            "label": "Máquina inicial",
+            "standard": "Base estándar"
         }
     },
     "localEngine": {

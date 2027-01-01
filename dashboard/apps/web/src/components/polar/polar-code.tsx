@@ -69,6 +69,11 @@ import { CodeAgentSwitch, canSwitchAgent } from "@/components/polar/code-agent-s
 import { KNOWN_ENGINES } from "@/components/polar/session-engine";
 import { CodeStartOptions } from "@/components/polar/code-start-options";
 import {
+    SavedMachinePicker,
+    STANDARD_MACHINE,
+    useSavedMachines
+} from "@/components/polar/machine/saved-machine-picker";
+import {
     AUTO as AUTO_ENVIRONMENT,
     CodeEnvironmentPicker,
     SessionEnvironmentButton,
@@ -1316,6 +1321,8 @@ function CodeStart({
     // the person's default, as the server resolves it.
     const environments = useCodeEnvironments(canStart);
     const [environmentPick, setEnvironmentPick] = useState<string>(AUTO_ENVIRONMENT);
+    const savedMachines = useSavedMachines(canStart);
+    const [machinePick, setMachinePick] = useState<string>(STANDARD_MACHINE);
     useEffect(() => setEffort(readCodeEffort(readStored(CODE_EFFORT_KEY))), []);
     const chooseEffort = (next: core.AgentEffortLevel) => {
         setEffort(next);
@@ -1560,6 +1567,10 @@ function CodeStart({
                                 computerId || localFolder
                                     ? null
                                     : environmentField(environmentPick),
+                            savedMachineId:
+                                polar || computerId || localFolder || machinePick === STANDARD_MACHINE
+                                    ? null
+                                    : machinePick,
                             sharedHome: false,
                             baseRef: workspace || localFolder ? "" : baseRef.trim(),
                             prompt: text,
@@ -1754,6 +1765,14 @@ function CodeStart({
                             value={environmentPick}
                             onChange={setEnvironmentPick}
                             repository={repoId === NO_REPO ? null : (repoName ?? null)}
+                            disabled={busy || pending}
+                        />
+                    ) : null}
+                    {!polar && !computerId && !localFolder ? (
+                        <SavedMachinePicker
+                            saved={savedMachines}
+                            value={machinePick}
+                            onChange={setMachinePick}
                             disabled={busy || pending}
                         />
                     ) : null}
@@ -2132,7 +2151,7 @@ function CodeThread({
                               ...message,
                               mentions: slash.mentions,
                               ...(onPhone() ? { clientKey } : {})
-                          }).catch(async (error: unknown) => {
+                          }).catch(async (error: unknown): Promise<{ error?: string; queued?: boolean; denied?: boolean; kept?: boolean }> => {
                               // No network: it waits here and goes once it returns.
                               const away =
                                   error instanceof TypeError ||

@@ -195,6 +195,7 @@
             "memoryGb": "Memory (GB)",
             "idlePauseMinutes": "Pause after (minutes, 0 never)",
             "mostHours": "End after (hours, 0 never)",
+            "sharedPreviews": "Let people share a preview by link",
             "save": "Save",
             "saved": "Machine settings saved"
         }
