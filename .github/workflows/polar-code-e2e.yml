@@ -30,6 +30,8 @@ on:
       - ci-polar-code-e2e
     paths:
       - "dashboard/apps/web/src/lib/agents/**"
+      - "dashboard/apps/web/src/lib/code-review/**"
+      - "dashboard/apps/web/src/app/api/deploy/github/webhook/**"
       - "dashboard/apps/web/src/lib/polar/**"
       - "dashboard/apps/web/src/components/polar/**"
       - "dashboard/apps/web/src/app/(app)/polar/**"
@@ -118,6 +120,8 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "dashboard/apps/web/src/lib/agents/**"
+      - "dashboard/apps/web/src/lib/code-review/**"
+      - "dashboard/apps/web/src/app/api/deploy/github/webhook/**"
       - "dashboard/apps/web/src/lib/polar/**"
       - "dashboard/apps/web/src/components/polar/**"
       - "dashboard/apps/web/src/app/(app)/polar/**"
@@ -240,7 +244,7 @@ jobs:
     if: ${{ !github.event.pull_request.draft && !(github.event_name == 'push' && startsWith(github.event.head_commit.message, '🔧 chore(merge)') && contains(github.event.head_commit.message, '(#')) }}
     name: one Code session
     runs-on: ubuntu-24.04  # Playwright's --with-deps names packages Ubuntu 26.04 dropped
-    timeout-minutes: 150
+    timeout-minutes: 210
     defaults:
       run:
         working-directory: dashboard
@@ -498,6 +502,23 @@ jobs:
           export NODE_OPTIONS="--import $PWD/test/e2e/polar-code/stub/redirect.mjs"
           npx vitest run --config test/e2e/polar-code/vitest.config.ts night.e2e
 
+      # Code review from a signed webhook to the comment (section 5), and a
+      # session's pull request read from the session. On the night step's stubs.
+      - name: Run the review scenarios
+        if: ${{ !cancelled() && steps.dashboard.outcome == 'success' }}
+        timeout-minutes: 60
+        working-directory: dashboard/apps/web
+        env:
+          E2E_PROVIDER_STUB: http://127.0.0.1:4020
+          E2E_PROVIDER_STUB_HOSTS: api.groq.com
+          E2E_PROVIDER_STUB_MAP: api.github.com=http://127.0.0.1:4030,api.anthropic.com=http://127.0.0.1:4010,api.openai.com=http://127.0.0.1:4010
+          POLARIS_PULL_FACTS_SWEEP_MS: "15000"
+        run: |
+          export E2E_GITHUB_APP_KEY="$RUNNER_TEMP/github-app.pem"
+          curl -fsS -o /dev/null http://127.0.0.1:4030/_gh/state
+          export NODE_OPTIONS="--import $PWD/test/e2e/polar-code/stub/redirect.mjs"
+          npx vitest run --config test/e2e/polar-code/vitest.config.ts review.e2e
+
       - name: Collect the session containers and hostd log
         if: always()
         working-directory: .
@@ -505,6 +526,9 @@ jobs:
           out="$E2E_ARTIFACTS_DIR/containers"
           mkdir -p "$out"
           docker ps -a --format '{{.Names}} {{.Status}} {{.Image}}' > "$out/ps.txt" 2>&1 || true
+          for name in $(docker ps -a --filter label=polaris.agent-run --format '{{.Names}}'); do
+            docker logs "$name" > "$out/$name.log" 2>&1 || true
+          done
           for name in $(docker ps -a --filter label=polaris.agent-session --format '{{.Names}}'); do
             docker logs "$name" > "$out/$name.log" 2>&1 || true
             docker exec "$name" sh -c 'tmux capture-pane -p -S -2000 2>/dev/null' > "$out/$name.tmux.txt" 2>&1 || true
@@ -515,7 +539,7 @@ jobs:
               ls -la "$HOME/.claude" "$HOME/.claude/debug" 2>&1 | head -60' > "$out/$name.env.txt" 2>&1 || true
           done
           sudo cat "$E2E_ARTIFACTS_DIR/hostd.log" > "$out/hostd.log" 2>/dev/null || true
-          for table in AgentSession AgentSessionEvent AgentSessionMessage; do
+          for table in AgentSession AgentSessionEvent AgentSessionMessage AgentRun; do
             PGPASSWORD=polaris psql -h localhost -U polaris -d polaris -At \
               -c "SELECT row_to_json(t) FROM \"$table\" t LIMIT 500" > "$out/$table.jsonl" 2>&1 || true
           done

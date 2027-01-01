@@ -11,6 +11,12 @@
  *     credential helper and TLS verification are the real ones;
  *   - inside that tunnel, git.
  *
+ * review.e2e.ts also drives it: `/_gh/commit` and `/_gh/pull` are a developer
+ * pushing and opening a pull request, `/_gh/resolve` resolves a thread, and the
+ * tunnel also takes api.github.com (a review run's container calls it) while
+ * every other host is tunneled through to the real one. Reviews, comments and
+ * threads are kept in memory and listed in `/_gh/state`.
+ *
  * Every call needs one of the fixture tokens (or the App's signed JWT), so a
  * lost sign-in fails the test. A path it does not know is logged, listed in
  * `/_gh/state` and answered 404. A pull request's check fails while its head
@@ -22,6 +28,7 @@
  */
 
 import { join } from "node:path";
+import { connect } from "node:net";
 import { createServer } from "node:http";
 import { execFileSync, spawn } from "node:child_process";
 import { generateKeyPairSync, verify } from "node:crypto";
@@ -42,6 +49,7 @@ const USER = { id: 4242, login: OWNER, name: "Night Owner", email: null, avatar_
 const PERMISSIONS = { contents: "write", pull_requests: "write", checks: "read", metadata: "read" };
 const BROKEN = "night-broken.txt";
 
+const BOT = { id: 7, login: "night-app[bot]", type: "Bot" };
 const bare = join(DIR, "repos", `${FULL}.git`);
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 
@@ -51,6 +59,12 @@ const pushes = [];
 const merges = [];
 /** @type {{ number: number, title: string, body: string, head: string, base: string, draft: boolean, mergedSha: string | null }[]} */
 const pulls = [];
+const reviews = [];
+const reviewComments = [];
+const issueComments = [];
+const checks = [];
+let ids = 1000;
+const nextId = () => ++ids;
 
 const IDENTITY = {
     GIT_AUTHOR_NAME: "Stub",
@@ -77,6 +91,59 @@ function branches() {
     const lines = git(["for-each-ref", "--format=%(refname:lstrip=2) %(objectname)", "refs/heads"]);
     return Object.fromEntries(lines.split("\n").filter(Boolean).map((line) => line.split(" ")));
 }
+
+/** GitHub keeps every pull request's head under refs/pull/N/head. */
+function syncPullRefs() {
+    for (const pull of pulls) {
+        const sha = shaOf(pull.head);
+        if (sha) git(["update-ref", `refs/pull/${pull.number}/head`, sha]);
+    }
+}
+
+/** A developer's commit on a branch, made in the bare repository. */
+function commitFile({ branch, path, content, message, from = "main" }) {
+    const parent = shaOf(branch) ?? shaOf(from);
+    const index = join(DIR, `index-${nextId()}`);
+    const env = { ...process.env, ...IDENTITY, GIT_INDEX_FILE: index };
+    const run = (args, input) => execFileSync("git", args, { cwd: bare, env, input, encoding: "utf8" }).trim();
+    run(["read-tree", parent]);
+    const blob = run(["hash-object", "-w", "--stdin"], content);
+    run(["update-index", "--add", "--cacheinfo", `100644,${blob},${path}`]);
+    const commit = run(["commit-tree", run(["write-tree"]), "-p", parent, "-m", message]);
+    run(["update-ref", `refs/heads/${branch}`, commit]);
+    rmSync(index, { force: true });
+    syncPullRefs();
+    return commit;
+}
+
+function filesBetween(base, head) {
+    const lines = git(["diff", "--name-status", `${base}...${head}`]).split("\n").filter(Boolean);
+    return lines.map((line) => {
+        const [code, filename] = line.split("\t");
+        const text = git(["diff", `${base}...${head}`, "--", filename]);
+        const patch = text.slice(text.indexOf("\n@@") + 1);
+        const count = (mark) => patch.split("\n").filter((row) => row.startsWith(mark)).length;
+        return {
+            sha: head,
+            filename,
+            status: code === "A" ? "added" : code === "D" ? "removed" : "modified",
+            additions: count("+"),
+            deletions: count("-"),
+            changes: count("+") + count("-"),
+            patch
+        };
+    });
+}
+
+const commitsIn = (range) => git(["rev-list", "--reverse", range]).split("\n").filter(Boolean).map(commitJson);
+
+const commitJson = (sha) => ({
+    sha,
+    html_url: `https://github.com/${FULL}/commit/${sha}`,
+    commit: { message: git(["log", "-1", "--format=%B", sha]), author: { name: "Stub", date: new Date().toISOString() } },
+    author: USER,
+    parents: []
+});
 
 function checkFails(sha) {
     try {
@@ -107,6 +174,8 @@ const repository = () => ({
     owner: { login: OWNER, type: "User" },
     private: true,
     fork: false,
+    html_url: `https://github.com/${FULL}`,
+    clone_url: `https://github.com/${FULL}.git`,
     default_branch: "main",
     permissions: { admin: true, push: true, pull: true }
 });
@@ -130,8 +199,12 @@ function pullJson(pull) {
         mergeable: true,
         mergeable_state: sha && checkFails(sha) ? "unstable" : "clean",
         user: USER,
-        head: { ref: pull.head, sha, label: `${OWNER}:${pull.head}` },
-        base: { ref: pull.base, sha: shaOf(pull.base) }
+        node_id: `PR_${pull.number}`,
+        labels: [],
+        requested_reviewers: [],
+        author_association: "OWNER",
+        head: { ref: pull.head, sha, label: `${OWNER}:${pull.head}`, repo: repository() },
+        base: { ref: pull.base, sha: shaOf(pull.base), label: `${OWNER}:${pull.base}`, repo: repository() }
     };
 }
 
@@ -174,9 +247,215 @@ function pullNode(pull) {
         headRefName: pull.head,
         baseRefName: pull.base,
         commits: { nodes: [{ commit: { statusCheckRollup: rollup } }] },
-        reviewThreads: { nodes: [] },
+        reviewThreads: { nodes: threadsOf(pull.number), pageInfo: { hasNextPage: false, endCursor: null } },
         reviews: { nodes: [] }
     };
+}
+
+/** One thread per comment that answers no other one. */
+function threadsOf(number) {
+    const roots = reviewComments.filter((comment) => comment.pull === number && !comment.in_reply_to_id);
+    return roots.map((root) => {
+        const all = reviewComments.filter((c) => c.id === root.id || c.in_reply_to_id === root.id);
+        return {
+            id: `THREAD_${root.id}`,
+            isResolved: Boolean(root.resolvedBy),
+            isOutdated: false,
+            resolvedBy: root.resolvedBy ? { login: root.resolvedBy } : null,
+            path: root.path,
+            line: root.line,
+            startLine: null,
+            diffSide: "RIGHT",
+            comments: {
+                totalCount: all.length,
+                pageInfo: { hasNextPage: false, endCursor: null },
+                nodes: all.map((c) => ({
+                    id: `COMMENT_${c.id}`,
+                    databaseId: c.id,
+                    body: c.body,
+                    path: c.path,
+                    line: c.line,
+                    startLine: null,
+                    originalLine: c.line,
+                    originalStartLine: null,
+                    diffHunk: "",
+                    createdAt: c.created_at,
+                    url: c.html_url,
+                    author: { login: c.user.login.replace("[bot]", ""), __typename: c.user.type },
+                    pullRequestReview: { databaseId: c.pull_request_review_id, author: { login: c.user.login } },
+                    reactionGroups: [],
+                    reactions: { nodes: [] }
+                }))
+            }
+        };
+    });
+}
+
+const userOf = (who) => (who === "user" ? { ...USER, type: "User" } : BOT);
+
+function addComment(pull, review, input, who, replyTo = null) {
+    const id = nextId();
+    const comment = {
+        id,
+        node_id: `COMMENT_${id}`,
+        pull: pull.number,
+        pull_request_review_id: review?.id ?? null,
+        in_reply_to_id: replyTo,
+        path: input.path,
+        line: input.line ?? null,
+        original_line: input.line ?? null,
+        side: input.side ?? "RIGHT",
+        body: String(input.body ?? ""),
+        commit_id: review?.commit_id ?? shaOf(pull.head),
+        user: userOf(who),
+        author_association: who === "user" ? "OWNER" : "NONE",
+        created_at: new Date().toISOString(),
+        html_url: `https://github.com/${FULL}/pull/${pull.number}#discussion_r${id}`
+    };
+    reviewComments.push(comment);
+    return comment;
+}
+
+const EVENT_STATES = { APPROVE: "APPROVED", REQUEST_CHANGES: "CHANGES_REQUESTED", COMMENT: "COMMENTED" };
+
+function noContent(res) {
+    res.writeHead(204);
+    res.end();
+}
+
+/** Reviews, comments, reactions, checks and the reads a review run makes. */
+function reviewApi(res, method, url, path, body, who) {
+    const repo = `/repos/${FULL}`;
+    if (!path.startsWith(`${repo}/`)) return null;
+    const rest = path.slice(repo.length);
+    const pullAt = (number) => pulls.find((entry) => entry.number === Number(number));
+    const later = Number(url.searchParams.get("page") ?? 1) > 1;
+    const notFound = () => json(res, 404, { message: "Not Found" });
+    let found;
+    if ((found = /^\/pulls\/(\d+)\/files$/.exec(rest))) {
+        const pull = pullAt(found[1]);
+        return json(res, 200, later ? [] : filesBetween(pull.base, headShaOf(pull)));
+    }
+    if ((found = /^\/pulls\/(\d+)\/commits$/.exec(rest))) {
+        const pull = pullAt(found[1]);
+        return json(res, 200, later ? [] : commitsIn(`${pull.base}..${headShaOf(pull)}`));
+    }
+    if ((found = /^\/compare\/(.+)\.\.\.(.+)$/.exec(rest))) {
+        const [base, head] = [found[1], found[2]].map((ref) => decodeURIComponent(ref).replace(/^[^:]*:/, ""));
+        const count = (range) => Number(git(["rev-list", "--count", range]));
+        return json(res, 200, {
+            status: "ahead",
+            ahead_by: count(`${base}..${head}`),
+            behind_by: count(`${head}..${base}`),
+            total_commits: count(`${base}..${head}`),
+            merge_base_commit: { sha: git(["merge-base", base, head]) },
+            commits: commitsIn(`${base}..${head}`),
+            files: filesBetween(base, head)
+        });
+    }
+    if ((found = /^\/commits\/([0-9a-f]{40})$/.exec(rest))) return json(res, 200, commitJson(found[1]));
+    if ((found = /^\/pulls\/(\d+)\/reviews$/.exec(rest))) {
+        const pull = pullAt(found[1]);
+        if (method === "GET") return json(res, 200, later ? [] : reviews.filter((entry) => entry.pull === pull.number));
+        const id = nextId();
+        const review = {
+            id,
+            node_id: `REVIEW_${id}`,
+            pull: pull.number,
+            state: EVENT_STATES[body.event] ?? "PENDING",
+            body: String(body.body ?? ""),
+            commit_id: body.commit_id ?? shaOf(pull.head),
+            user: userOf(who),
+            submitted_at: new Date().toISOString(),
+            html_url: `https://github.com/${FULL}/pull/${pull.number}#pullrequestreview-${id}`
+        };
+        reviews.push(review);
+        for (const comment of body.comments ?? []) addComment(pull, review, comment, who);
+        return json(res, 200, review);
+    }
+    if ((found = /^\/pulls\/(\d+)\/reviews\/(\d+)(\/events|\/comments)?$/.exec(rest))) {
+        const review = reviews.find((entry) => entry.id === Number(found[2]));
+        if (!review) return notFound();
+        if (found[3] === "/comments")
+            return json(res, 200, later ? [] : reviewComments.filter((c) => c.pull_request_review_id === review.id));
+        if (method === "POST") {
+            review.state = EVENT_STATES[body.event] ?? "COMMENTED";
+            review.body = body.body ?? review.body;
+        }
+        if (method === "DELETE") reviews.splice(reviews.indexOf(review), 1);
+        return json(res, 200, review);
+    }
+    if ((found = /^\/pulls\/(\d+)\/comments$/.exec(rest)) && method === "GET")
+        return json(res, 200, later ? [] : reviewComments.filter((c) => c.pull === Number(found[1])));
+    if ((found = /^\/pulls\/(\d+)\/comments\/(\d+)\/replies$/.exec(rest))) {
+        const root = reviewComments.find((c) => c.id === Number(found[2]));
+        if (!root) return notFound();
+        const input = { path: root.path, line: root.line, body: body.body };
+        return json(res, 201, addComment(pullAt(found[1]), null, input, who, root.id));
+    }
+    if ((found = /^\/pulls\/comments\/(\d+)$/.exec(rest))) {
+        const comment = reviewComments.find((c) => c.id === Number(found[1]));
+        if (!comment) return notFound();
+        if (method === "PATCH") comment.body = body.body;
+        return json(res, 200, comment);
+    }
+    if ((found = /^\/issues\/(\d+)\/comments$/.exec(rest))) {
+        const number = Number(found[1]);
+        if (method === "GET") return json(res, 200, later ? [] : issueComments.filter((c) => c.issue === number));
+        const id = nextId();
+        const now = new Date().toISOString();
+        const comment = {
+            id,
+            node_id: `IC_${id}`,
+            issue: number,
+            body: String(body.body ?? ""),
+            user: userOf(who),
+            created_at: now,
+            updated_at: now,
+            html_url: `https://github.com/${FULL}/pull/${number}#issuecomment-${id}`
+        };
+        issueComments.push(comment);
+        return json(res, 201, comment);
+    }
+    if ((found = /^\/issues\/comments\/(\d+)$/.exec(rest))) {
+        const comment = issueComments.find((c) => c.id === Number(found[1]));
+        if (!comment) return notFound();
+        if (method === "PATCH") comment.body = String(body.body ?? "");
+        if (method === "DELETE") {
+            issueComments.splice(issueComments.indexOf(comment), 1);
+            return noContent(res);
+        }
+        return json(res, 200, comment);
+    }
+    if (/\/reactions(\/\d+)?$/.test(rest))
+        return method === "GET" ? json(res, 200, []) : json(res, 201, { id: nextId() });
+    if ((found = /^\/issues\/(\d+)$/.exec(rest)) && method === "GET") {
+        const pull = pullAt(found[1]);
+        if (!pull) return notFound();
+        return json(res, 200, { ...pullJson(pull), pull_request: { url: pullJson(pull).html_url } });
+    }
+    if (/^\/collaborators\/[^/]+\/permission$/.test(rest)) return json(res, 200, { permission: "admin" });
+    if (rest === "/check-runs" && method === "POST") {
+        const check = { id: nextId(), ...body };
+        checks.push(check);
+        return json(res, 201, check);
+    }
+    if ((found = /^\/check-runs\/(\d+)$/.exec(rest))) {
+        const check = checks.find((entry) => entry.id === Number(found[1]));
+        if (!check) return notFound();
+        if (method === "PATCH") Object.assign(check, body);
+        return json(res, 200, check);
+    }
+    if (/^\/statuses\/[0-9a-f]{40}$/.test(rest)) return json(res, 201, { id: nextId(), ...body });
+    if (rest === "/git/refs" && method === "POST") {
+        git(["update-ref", body.ref, body.sha]);
+        return json(res, 201, { ref: body.ref, object: { sha: body.sha } });
+    }
+    if (rest.startsWith("/git/refs/") && method === "DELETE") {
+        git(["update-ref", "-d", decodeURIComponent(rest.slice("/git/".length))]);
+        return noContent(res);
+    }
+    return null;
 }
 
 function json(res, status, body, headers = {}) {
@@ -278,6 +557,7 @@ function createPull(res, body) {
         mergedSha: null
     };
     pulls.push(pull);
+    syncPullRefs();
     return json(res, 201, pullJson(pull));
 }
 
@@ -299,7 +579,11 @@ function repositoryApi(res, method, url, path, body, who) {
     if ((found = new RegExp(`^${repo}/pulls/(\\d+)(/merge)?$`).exec(path))) {
         const pull = pulls.find((entry) => entry.number === Number(found[1]));
         if (!pull) return json(res, 404, { message: "Not Found" });
-        if (method === "GET" && !found[2]) return json(res, 200, pullJson(pull));
+        if (method === "GET" && !found[2]) {
+            if (!String(res.req.headers.accept).includes(".diff")) return json(res, 200, pullJson(pull));
+            res.writeHead(200, { "content-type": "text/plain" });
+            return void res.end(git(["diff", `${pull.base}...${headShaOf(pull)}`]));
+        }
         if (method === "PUT" && found[2]) {
             const answer = merge(pull, body.sha, who);
             return json(res, answer.status, answer.body);
@@ -314,6 +598,23 @@ function repositoryApi(res, method, url, path, body, who) {
     return null;
 }
 
+/** The pull request, and resolving or reopening one of its threads. */
+function graphql(res, body, who) {
+    const vars = body.variables ?? {};
+    const resolve = /\b(resolve|unresolve)ReviewThread\b/.exec(body.query ?? "");
+    if (resolve) {
+        const id = Number(String(vars.threadId ?? vars.thread_id ?? vars.id).replace("THREAD_", ""));
+        const root = reviewComments.find((c) => c.id === id);
+        const resolved = resolve[1] === "resolve";
+        if (root) root.resolvedBy = resolved ? userOf(who).login : null;
+        const thread = { id: `THREAD_${id}`, isResolved: resolved };
+        return json(res, 200, { data: { [`${resolve[1]}ReviewThread`]: { thread } } });
+    }
+    const number = vars.number ?? vars.prNumber ?? vars.pullNumber;
+    const pull = pulls.find((entry) => entry.number === number);
+    return json(res, 200, { data: { repository: { pullRequest: pull ? pullNode(pull) : null } } });
+}
+
 /** One API call, its path without the `/_to/api.github.com` the redirect adds. */
 async function api(req, res, url, path) {
     const raw = await readBody(req);
@@ -324,10 +625,12 @@ async function api(req, res, url, path) {
     let answered;
     if (path === "/app" || path.startsWith("/app/")) answered = appApi(res, req.method, path, who);
     else if (path === "/user" || path.startsWith("/user/")) answered = userApi(res, req.method, path);
-    else if (path === "/graphql" && req.method === "POST") {
-        const pull = pulls.find((entry) => entry.number === body.variables?.number);
-        answered = json(res, 200, { data: { repository: { pullRequest: pull ? pullNode(pull) : null } } });
-    } else answered = repositoryApi(res, req.method, url, path, body, who);
+    else if (path === "/installation/token" && req.method === "DELETE") answered = noContent(res);
+    else if (path === "/graphql" && req.method === "POST") answered = graphql(res, body, who);
+    else {
+        answered = reviewApi(res, req.method, url, path, body, who);
+        if (answered === null) answered = repositoryApi(res, req.method, url, path, body, who);
+    }
     // `json` answers undefined, a path nobody knows null.
     if (answered !== null) return;
     unknown.push(`${req.method} ${path}${url.search}`);
@@ -385,6 +688,7 @@ async function smartHttp(req, res, url) {
             else headers[name] = value;
         }
         if (before) {
+            syncPullRefs();
             for (const [branch, sha] of Object.entries(branches())) {
                 if (before[branch] !== sha) pushes.push({ at: Date.now(), branch, sha, by: who });
             }
@@ -398,9 +702,38 @@ async function handle(req, res) {
     try {
         const url = new URL(req.url ?? "/", "http://stub");
         if (url.pathname.startsWith(`/${FULL}.git/`)) return await smartHttp(req, res, url);
+        // A remote written without `.git`, which GitHub also serves.
+        if (url.pathname.startsWith(`/${FULL}/`) && /\/(info\/refs|git-(upload|receive)-pack)$/.test(url.pathname)) {
+            url.pathname = url.pathname.replace(`/${FULL}/`, `/${FULL}.git/`);
+            return await smartHttp(req, res, url);
+        }
+        if (req.method === "POST" && url.pathname.startsWith("/_gh/")) {
+            const body = JSON.parse((await readBody(req)).toString("utf8"));
+            if (url.pathname === "/_gh/commit") return json(res, 200, { sha: commitFile(body) });
+            if (url.pathname === "/_gh/pull") return createPull(res, body);
+            if (url.pathname === "/_gh/resolve") {
+                const root = reviewComments.find((c) => c.id === body.commentId);
+                if (root) root.resolvedBy = body.by;
+                return json(res, root ? 200 : 404, {});
+            }
+        }
         if (url.pathname === "/_gh/requests") return json(res, 200, requests);
         if (url.pathname === "/_gh/state")
-            return json(res, 200, { branches: branches(), pulls: pulls.map(pullJson), pushes, merges, unknown });
+            return json(res, 200, {
+                branches: branches(),
+                pulls: pulls.map(pullJson),
+                pushes,
+                merges,
+                reviews: reviews.filter((review) => review.state !== "PENDING"),
+                reviewComments,
+                issueComments,
+                unknown
+            });
+        if (url.pathname.startsWith("/_gh/text/")) {
+            const [branch, ...file] = url.pathname.slice("/_gh/text/".length).split("/");
+            res.writeHead(200, { "content-type": "text/plain" });
+            return void res.end(git(["show", `${shaOf(branch)}:${file.join("/")}`]));
+        }
         if (url.pathname.startsWith("/_gh/files/")) {
             const sha = shaOf(decodeURIComponent(url.pathname.slice("/_gh/files/".length)));
             return json(res, 200, sha ? git(["ls-tree", "-r", "--name-only", sha]).split("\n") : []);
@@ -423,8 +756,16 @@ if (TLS_DIR) {
     );
     server.on("connect", (req, socket, head) => {
         socket.on("error", () => undefined);
-        if (req.url !== "github.com:443") {
-            socket.end("HTTP/1.1 403 Forbidden\r\n\r\n");
+        if (req.url !== "github.com:443" && req.url !== "api.github.com:443") {
+            // A review run installs its tools through the same proxy.
+            const [host, port] = String(req.url).split(":");
+            const upstream = connect(Number(port), host, () => {
+                socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+                upstream.write(head);
+                upstream.pipe(socket).pipe(upstream);
+            });
+            upstream.on("error", () => socket.destroy());
+            socket.on("close", () => upstream.destroy());
             return;
         }
         socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");

@@ -22,6 +22,11 @@
  *   NIGHT-...  the night test's scripts (`nightPlan`): the agent's turn of a task
  *              left to finish on its own, with a 500 and a 429 on the way, and
  *              the goal judge's answers (not met once, then met).
+ *   REVIEW-... a review run's turn (review.e2e.ts, `reviewPlan`): OK checks the
+ *              pull request out and posts one finding, SLOW does the same once
+ *              `POST /_e2e/release` is sent, ERR refuses, NOISE answers words.
+ *              ANSWER-ME-<id> replies to that review comment, and an autofix
+ *              request fixes the finding and pushes.
  *   anything   "E2E-ACK <marker> <sha256 prefix> len=<bytes>" of that text, the
  *              marker being its first E2E-... word, so the test can tell which
  *              prompt an answer on the screen belongs to.
@@ -425,6 +430,96 @@ function judgePlan(text) {
             : { verdict: "met", reason: "The commit is shown." };
     return { tag: "judge", words: [JSON.stringify(verdict)] };
 }
+/** The review scripts' turns, and which held ones may go on (`/_e2e/release`). */
+const released = new Set();
+
+/** The finding the review scripts report, in the fixture file of review.e2e.ts. */
+const FINDING = {
+    path: "shipping.js",
+    line: 3,
+    side: "RIGHT",
+    severity: "major",
+    title: "The loop reads one item past the end",
+    body: "`i <= items.length` reads `items[items.length]`, which is undefined.",
+    evidence: "for (let i = 0; i <= items.length; i++) sum += items[i].price;"
+};
+
+const personTexts = (messages) =>
+    messages.filter((message) => message?.role === "user").map((message) => textOf(message.content)).join("\n");
+
+/** What each tool call of this script answered so far, in order, as [step, text]. */
+function reviewResults(messages) {
+    const results = [];
+    for (const message of messages) {
+        const parts = Array.isArray(message?.content) ? message.content : [];
+        for (const part of parts) {
+            const id = String(part?.tool_use_id ?? "");
+            if (part?.type === "tool_result" && id.startsWith("call_review_"))
+                results.push([id.split("_")[2], textOf(part.content)]);
+        }
+    }
+    return results;
+}
+
+/** A review run's turn: a tool call, or words once it is done. Null when the
+ *  request is none of the review scripts'. */
+function reviewPlan(body, messages) {
+    const tools = toolsOf(body);
+    const checkout = pick(tools, /(^|__)checkout_pr$/);
+    if (!checkout) return null;
+    const asked = personTexts(messages);
+    const answer = /ANSWER-ME-(\d+)/.exec(asked)?.[1];
+    const autofix = /Autofix pull request #/.test(asked);
+    const kind = /REVIEW-(OK|SLOW|ERR|NOISE)/.exec(asked)?.[1];
+    if (!answer && !autofix && !kind) return null;
+    const number = Number(/pull request #(\d+)/.exec(asked)?.[1] ?? 0);
+    const results = reviewResults(messages);
+    const done = (words) => ({ tag: "review", words: [words] });
+    const call = (step, tool, args) => ({
+        tag: "review",
+        tool: { id: `call_review_${step}_${results.length}`, name: tool.name, args }
+    });
+    const ran = (step) => results.some(([name]) => name === step);
+    if (answer) {
+        const reply = pick(tools, /(^|__)reply_to_review_comment$/);
+        if (!reply || ran("reply")) return done("Answered.");
+        const text = "POLAR-ANSWER: the last pass reads past the end of the list.";
+        return call("reply", reply, argsFor(reply, { pull_number: number, comment_id: Number(answer), body: text }));
+    }
+    if (autofix) {
+        const shell = pick(tools, /^Bash$|(^|__)shell$/);
+        const push = pick(tools, /(^|__)push_branch$/);
+        if (!ran("checkout")) return call("checkout", checkout, { pull_number: number });
+        const command = "sed -i 's/i <= items.length/i < items.length/' shipping.js && git commit -qam 'review: fix the finding'";
+        if (!ran("fix") && shell)
+            return call("fix", shell, argsFor(shell, { command: push ? command : `${command} && git push`, description: "Fix the finding" }));
+        if (!ran("push") && push) return call("push", push, {});
+        return done("The finding is fixed and pushed.");
+    }
+    if (kind === "ERR") return { tag: "review", status: 400, error: "invalid_request_error" };
+    if (kind === "NOISE") return done("Bananas are yellow. I have nothing else to add.");
+    const review = pick(tools, /(^|__)create_pull_request_review$/);
+    if (!review) return null;
+    const post = () =>
+        call("post", review, {
+            pull_number: number,
+            body: "> [!IMPORTANT]\n> One change is needed before merging.",
+            comments: [FINDING]
+        });
+    const hold = kind === "SLOW" ? "SLOW" : undefined;
+    if (!ran("checkout")) return { ...call("checkout", checkout, { pull_number: number }), hold };
+    const posts = results.filter(([name]) => name === "post");
+    if (posts.length === 0) return post();
+    const [lastStep, last] = results[results.length - 1];
+    if (posts.length > 3) return done("Done.");
+    // The product asks for proof once, may list unread parts once, and says when
+    // commits landed meanwhile: a model does what it is told.
+    if (lastStep === "checkout") return post();
+    if (/new commits were pushed/i.test(last)) return call("checkout", checkout, { pull_number: number });
+    if (/verification pass|pre-flight|unread/i.test(last)) return post();
+    return done("The review is posted.");
+}
+
 /** The key that was refused first: it stays refused for the rest of the run. */
 let limitedKey = "";
 
@@ -445,6 +540,8 @@ function planFor(body, messages) {
     // title, a check) is told apart by not streaming.
     if (tour && (agentTurn || body.stream)) return tour;
     if (!agentTurn) return { tag: "ack", words: [answerFor(text)] };
+    const review = reviewPlan(body, messages);
+    if (review) return review;
     const night = nightName(messages);
     if (night) return nightPlan(night, body, messages);
     // The note an agent starts with after a switch quotes what was said before,
@@ -498,6 +595,11 @@ const server = createServer(async (req, res) => {
             res.end(JSON.stringify({ object: "list", data: [{ id: MODEL, object: "model", owned_by: "e2e", type: "model", display_name: "E2E model" }] }));
             return;
         }
+        if (req.method === "POST" && path === "/_e2e/release") {
+            released.add("SLOW");
+            res.writeHead(204).end();
+            return;
+        }
         if (req.method !== "POST") {
             res.writeHead(404).end();
             return;
@@ -535,6 +637,10 @@ const server = createServer(async (req, res) => {
             : path.endsWith("count_tokens")
               ? { tag: "count", words: [] }
               : planFor(body, messages);
+        // A held turn waits for the test; a client that gave up ends the wait.
+        while (plan.hold && !released.has(plan.hold) && !res.destroyed)
+            await new Promise((resolve) => setTimeout(resolve, 500));
+        if (res.destroyed) return;
         if (plan.status) {
             res.writeHead(plan.status, { "content-type": "application/json", ...plan.headers });
             res.end(JSON.stringify({ type: "error", error: { type: plan.error, message: "Scripted night failure" } }));
