@@ -54,11 +54,14 @@ function harness(
     lost?: boolean;
     dismissed?: string[];
     allowed?: string[];
+    /** What each account may do here; one not listed cannot be read. */
+    access?: Record<string, string>;
   } = {}
 ) {
   const published: Array<{ id: number; body: string; state: string; user: { type: string } }> = [];
   let lose = options.lost ?? false;
   const sent: Sent[] = [];
+  const asked: string[] = [];
   const submitted: string[] = [];
   const createReview = vi.fn(async (params: Sent) => {
     if (options.refuse && params.comments?.length)
@@ -74,6 +77,14 @@ function harness(
   primary.commentableLinesCheckoutSha = sha;
   const octokit = {
     rest: {
+      repos: {
+        getCollaboratorPermissionLevel: async ({ username }: { username: string }) => {
+          asked.push(username);
+          const permission = (options.access ?? { maintainer: "write" })[username];
+          if (!permission) throw Object.assign(new Error("Not Found"), { status: 404 });
+          return { data: { permission } };
+        },
+      },
       pulls: {
         get: async () => ({ data: { head: { sha }, user: { login: "someone" } } }),
         createReview,
@@ -120,7 +131,7 @@ function harness(
     };
     return result.content[0]!.text;
   };
-  return { review, sent, submitted, toolState, ctx };
+  return { review, sent, submitted, toolState, ctx, asked };
 }
 
 const finding = (over: Record<string, unknown> = {}) => ({
@@ -225,6 +236,43 @@ describe("create_pull_request_review", () => {
   });
 });
 
+describe("a thumbs down", () => {
+  const raisedAgain = async (by: Array<string | null>, access: Record<string, string>) => {
+    const first = harness();
+    await first.review(post([finding()]));
+    const thread = {
+      isResolved: true,
+      path: "cart.js",
+      comments: {
+        nodes: [
+          {
+            body: inline(first.sent)[0]!.body,
+            author: { login: "polaris-acme", __typename: "Bot" },
+            reactions: { nodes: by.map((login) => ({ user: login ? { login } : null })) },
+          },
+        ],
+      },
+    };
+    const again = harness({ threads: [thread, thread], access });
+    await again.review(post([finding()]));
+    return { raised: inline(again.sent).length === 1, asked: again.asked };
+  };
+
+  it("counts only from somebody who can write here", async () => {
+    expect((await raisedAgain(["passer-by"], { "passer-by": "read" })).raised).toBe(true);
+    expect((await raisedAgain(["passer-by"], { "passer-by": "none" })).raised).toBe(true);
+    expect((await raisedAgain(["passer-by", "owner"], { "passer-by": "read", owner: "admin" })).raised).toBe(false);
+  });
+
+  it("does not count when the access cannot be read or the account is gone", async () => {
+    expect((await raisedAgain(["unknown", null], {})).raised).toBe(true);
+  });
+
+  it("asks about each person once", async () => {
+    expect((await raisedAgain(["passer-by"], { "passer-by": "read" })).asked).toEqual(["passer-by"]);
+  });
+});
+
 describe("a finding somebody thumbed down", () => {
   it("is not raised again once resolved, while a fixed one may be", async () => {
     const first = harness();
@@ -234,7 +282,7 @@ describe("a finding somebody thumbed down", () => {
       isResolved: true,
       path: "cart.js",
       comments: {
-        nodes: [{ body, author: { login: "polaris-acme", __typename: "Bot" }, reactions: { totalCount: down } }],
+        nodes: [{ body, author: { login: "polaris-acme", __typename: "Bot" }, reactions: { nodes: down ? [{ user: { login: "maintainer" } }] : [] } }],
       },
     });
     const again = harness({ threads: [thread(dismissed!.body, 1), thread(fixed!.body, 0)] });
@@ -290,7 +338,7 @@ describe("the findings Polaris keeps", () => {
           {
             body: `**Sum starts wrong**\n\n${mark}`,
             author: { login: "polaris-acme", __typename: "Bot" },
-            reactions: { totalCount: 1 },
+            reactions: { nodes: [{ user: { login: "maintainer" } }] },
           },
         ],
       },

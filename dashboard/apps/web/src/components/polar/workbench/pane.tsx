@@ -38,6 +38,8 @@ export interface PolarPane {
     readonly open: (target: TabTarget, options?: { title?: string; beside?: boolean }) => void;
     /** This tab shows something else now: a new chat got its first message. */
     readonly become: (target: TabTarget) => void;
+    /** What this tab shows was deleted: the tab goes, for good. */
+    readonly gone: () => void;
     readonly toggleSidebar: () => void;
 }
 

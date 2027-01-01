@@ -8,6 +8,10 @@ import { blocked } from "@/lib/polar/rules/errors";
 import type { Rule } from "@/lib/polar/rules/schema";
 import { decide, pendingFrom, Redactor, type Decision, type Facts } from "@/lib/polar/rules/engine";
 
+/** Work each character of an answer adds to what its request may spend: a long
+ *  answer is read again as every piece of it arrives. */
+const STEPS_PER_CHARACTER = 1000;
+
 /** Characters already let out that are still read as what came before. */
 const BEHIND = 64;
 
@@ -28,6 +32,7 @@ export class StreamGuard {
     push(delta: string): string {
         this.pending += delta;
         this.seen += delta.length;
+        if (this.facts.budget) this.facts.budget.left += delta.length * STEPS_PER_CHARACTER;
         return this.release(false);
     }
 
@@ -38,7 +43,7 @@ export class StreamGuard {
     private release(final: boolean): string {
         const text = this.behind + this.pending;
         const floor = this.behind.length;
-        let cut = final ? text.length : Math.max(floor, pendingFrom(this.rules, this.facts.phase, text));
+        let cut = final ? text.length : Math.max(floor, pendingFrom(this.rules, this.facts.phase, text, this.facts.budget));
         const decision = decide(this.rules, { ...this.facts, text, size: this.seen });
         const hits = decision.redactions.filter((hit) => hit.end > floor);
         // A match reaching into what is held is redacted once it is whole.

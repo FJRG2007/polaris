@@ -623,7 +623,11 @@ query ($owner: String!, $name: String!, $prNumber: Int!, $cursor: String) {
           isResolved
           path
           comments(first: 1) {
-            nodes { body author { login __typename } reactions(content: THUMBS_DOWN) { totalCount } }
+            nodes {
+              body
+              author { login __typename }
+              reactions(first: 100, content: THUMBS_DOWN) { nodes { user { login } } }
+            }
           }
         }
       }
@@ -644,7 +648,7 @@ type OpenFindingsResponse = {
             nodes?: Array<{
               body?: string;
               author?: { login: string; __typename?: string } | null;
-              reactions?: { totalCount: number };
+              reactions?: { nodes?: Array<{ user?: { login: string } | null } | null> | null };
             }>;
           };
         }>;
@@ -681,8 +685,47 @@ async function alreadyPosted(ctx: ToolContext, pullNumber: number, marker: strin
   }
 }
 
+/** Whether a person can write to the repository. On a public one anybody may
+ *  react, so access that cannot be read counts as none. */
+function writerCheck(ctx: ToolContext): (login: string) => Promise<boolean> {
+  const known = new Map<string, Promise<boolean>>();
+  return (login) => {
+    let answer = known.get(login);
+    if (!answer) {
+      answer = (async () => {
+        try {
+          const { data } = await ctx.octokit.rest.repos.getCollaboratorPermissionLevel({
+            owner: ctx.repo.owner,
+            repo: ctx.repo.name,
+            username: login,
+          });
+          return data.permission === "admin" || data.permission === "write";
+        } catch (error) {
+          log.debug(`» could not read the access of ${login}: ${error}`);
+          return false;
+        }
+      })();
+      known.set(login, answer);
+    }
+    return answer;
+  };
+}
+
+/** Hand what is open, fixed or dismissed on a pull request to the dashboard. */
+async function reportFindings(
+  ctx: ToolContext,
+  pullNumber: number,
+  found: readonly SeenFinding[]
+): Promise<void> {
+  const items = found.slice(0, REPORT_MAX);
+  if (items.length > 0)
+    await patchWorkflowRunFields(ctx, {
+      reviewFindings: JSON.stringify({ pr: pullNumber, items }),
+    });
+}
+
 /** The findings not to say again on this pull request, as `path` and mark: the
- *  ones still open, and the ones somebody gave a thumbs down. A failure
+ *  ones still open, and the ones somebody who can write here gave a thumbs down. A failure
  *  answers none: saying one twice is better than saying nothing. */
 export async function openFindingMarks(
   ctx: ToolContext,
@@ -691,6 +734,7 @@ export async function openFindingMarks(
 ): Promise<Set<string>> {
   const marks = new Set<string>(ctx.dismissedFindings);
   const allowed = new Set(ctx.allowedFindings);
+  const canWrite = writerCheck(ctx);
   let cursor: string | null = null;
   try {
     for (let page = 0; page < 30; page += 1) {
@@ -709,7 +753,11 @@ export async function openFindingMarks(
         if (!root || root.author?.__typename !== "Bot") continue;
         const mark = markOf(root.body ?? "");
         if (!mark) continue;
-        const down = Boolean(root.reactions?.totalCount);
+        let down = false;
+        for (const reaction of root.reactions?.nodes ?? []) {
+          down = Boolean(reaction?.user && (await canWrite(reaction.user.login)));
+          if (down) break;
+        }
         const key = `${thread.path}\n${mark}`;
         seen.push({
           path: thread.path,
@@ -997,6 +1045,12 @@ export function CreatePullRequestReviewTool(ctx: ToolContext) {
         if (skip) {
           ctx.toolState.noopReviewSubmissions += 1;
           log.info(`skipping review submission: ${skip.reason}`);
+          // nothing new to say still settles what was said before.
+          if (ctx.toolState.noopReviewSubmissions === 1) {
+            const settled: SeenFinding[] = [];
+            await openFindingMarks(ctx, pull_number, settled);
+            await reportFindings(ctx, pull_number, settled);
+          }
           // an agent that keeps submitting nothing is not converging. refuse
           // rather than let it keep guessing - the next thing it guesses is an
           // invented body, which posts permanently. see
@@ -1085,9 +1139,9 @@ export function CreatePullRequestReviewTool(ctx: ToolContext) {
         if (unproven > 0) log.info(`» leaving out ${unproven} finding(s) the code does not show`);
 
         // never say one thing twice: within this call, or over what is open.
+        // read for a clean review too, so what was fixed since is recorded.
         const seen: SeenFinding[] = [];
-        const said =
-          proven.length > 0 ? await openFindingMarks(ctx, pull_number, seen) : new Set<string>();
+        const said = await openFindingMarks(ctx, pull_number, seen);
         const posted = new Map<ReviewComment, SeenFinding>();
         const reviewComments: ReviewComment[] = [];
         let repeated = 0;
@@ -1178,6 +1232,7 @@ export function CreatePullRequestReviewTool(ctx: ToolContext) {
         // after dropping, an empty non-approve review has nothing left to post.
         if (!approved && !body && !params.comments?.length) {
           log.info("review has no body and all inline comments were dropped - skipping submission");
+          await reportFindings(ctx, pull_number, seen);
           return {
             success: true,
             skipped: true,
@@ -1355,14 +1410,10 @@ export function CreatePullRequestReviewTool(ctx: ToolContext) {
         ctx.toolState.wasUpdated = true;
 
         // what is now open, fixed or dismissed, for the dashboard to keep.
-        const items = [
+        await reportFindings(ctx, pull_number, [
           ...seen,
           ...(params.comments ?? []).flatMap((c) => posted.get(c) ?? []),
-        ].slice(0, REPORT_MAX);
-        if (items.length > 0)
-          await patchWorkflowRunFields(ctx, {
-            reviewFindings: JSON.stringify({ pr: pull_number, items }),
-          });
+        ]);
 
         // a submitted review obsoletes the progress comment - the review IS the
         // durable artifact. owned here (not in main.ts) so cleanup is atomic with

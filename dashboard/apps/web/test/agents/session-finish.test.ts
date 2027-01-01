@@ -21,7 +21,9 @@ const world = vi.hoisted(() => ({
     review: null as { state: string; verdict: string | null } | null,
     ship: { kind: "opened", pull: { number: 7, url: "u", title: "t", state: "open", draft: false } } as any,
     merge: vi.fn(),
-    update: vi.fn(async () => true),
+    update: vi.fn(async () => "updated"),
+    idle: [] as { id: string }[],
+    asked: null as any,
     notice: vi.fn(async () => undefined),
     open: vi.fn(),
     push: vi.fn(async () => ({ kind: "pushed", commits: 1, branch: "polaris/x" })),
@@ -32,6 +34,10 @@ vi.mock("@polaris/db", () => ({
     Prisma: { DbNull: null },
     prisma: {
         agentSession: {
+            findMany: async (args: any) => {
+                world.asked = args;
+                return world.idle;
+            },
             findUnique: async () => (world.row ? structuredClone(world.row) : null),
             updateMany: async ({ where, data }: any) => {
                 const goal = world.row?.goal;
@@ -89,7 +95,7 @@ function given(mode: FinishMode, over: Partial<goals.PolarGoal> = {}, state = "i
 const met = { status: "met" as const, verdict: "met" as const, endedAt: 1 };
 const openedAt = (mode: FinishMode, minutesAgo: number) => ({
     ...met,
-    finish: { mode, status: "opened" as const, number: 7, at: Date.now() - minutesAgo * 60_000, reason: null }
+    finish: { mode, status: "opened" as const, number: 7, at: Date.now() - minutesAgo * 60_000, reason: null, head: "abc" }
 });
 const now = () => world.row!.goal.finish;
 
@@ -102,6 +108,8 @@ beforeEach(() => {
     world.mergeableState = "clean";
     world.review = null;
     world.setting = "enabled";
+    world.idle = [{ id: SESSION }];
+    world.update.mockResolvedValue("updated");
     world.open.mockResolvedValue({ kind: "opened", pull: { number: 7, url: "u", title: "t", state: "open", draft: false } });
     world.merge.mockResolvedValue({ ok: true });
 });
@@ -238,6 +246,74 @@ describe("followFinish", () => {
         await finish.followFinish(SESSION, "acme/app");
         expect(world.update).toHaveBeenCalledWith("acme", "app", 7, "abc", `token-of-${OWNER}`);
         expect(world.merge).not.toHaveBeenCalled();
+        expect(now().status).toBe("opened");
+    });
+
+    it("waits for the checks of a commit somebody else pushed before merging it", async () => {
+        const opened = openedAt("merge", 30);
+        given("merge", { ...opened, finish: { ...opened.finish, head: "older" } });
+        world.checks = [];
+        await finish.followFinish(SESSION, "acme/app");
+        await finish.followFinish(SESSION, "acme/app");
+        expect(world.merge).not.toHaveBeenCalled();
+        expect(now()).toMatchObject({ status: "opened", head: "abc" });
+        expect(now().at).toBeGreaterThan(opened.finish.at);
+    });
+
+    it("stops and tells the person when the branch cannot be brought up to date", async () => {
+        given("merge", openedAt("merge", 10));
+        world.mergeableState = "behind";
+        world.update.mockResolvedValue("refused");
+        await finish.followFinish(SESSION, "acme/app");
+        expect(now()).toMatchObject({ status: "stopped", reason: "behind" });
+        expect(world.notice).toHaveBeenCalledWith(SESSION, "stopped", { reason: "behind", number: 7 });
+    });
+
+    it("tries again later when the update got no answer", async () => {
+        given("merge", openedAt("merge", 10));
+        world.mergeableState = "behind";
+        world.update.mockResolvedValue("later");
+        await finish.followFinish(SESSION, "acme/app");
+        expect(now().status).toBe("opened");
+        expect(world.notice).not.toHaveBeenCalled();
+    });
+});
+
+describe("sweepFinishes", () => {
+    const ended = (minutesAgo: number) => ({ ...met, endedAt: Date.now() - minutesAgo * 60_000 });
+
+    it("looks only at idle sessions with work still to ship", async () => {
+        world.idle = [];
+        await finish.sweepFinishes();
+        expect(world.asked.where).toMatchObject({
+            state: "idle",
+            goal: { path: ["finish", "status"], equals: "working" }
+        });
+        expect(world.asked.take).toBeGreaterThan(0);
+    });
+
+    it("ships work whose first try failed", async () => {
+        given("pull", ended(10));
+        world.judged = world.row!.goal;
+        await finish.sweepFinishes();
+        expect(world.open).toHaveBeenCalledOnce();
+        expect(now().status).toBe("opened");
+    });
+
+    it("keeps trying for an hour, then stops and tells the person", async () => {
+        world.open.mockRejectedValue(new Error("GitHub is away"));
+        const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+        given("pull", ended(10));
+        world.judged = world.row!.goal;
+        await finish.sweepFinishes();
+        expect(now().status).toBe("working");
+        expect(world.notice).not.toHaveBeenCalled();
+        given("pull", ended(90));
+        world.judged = world.row!.goal;
+        await finish.sweepFinishes();
+        expect(now()).toMatchObject({ status: "stopped", reason: "github" });
+        expect(world.notice).toHaveBeenCalledOnce();
+        quiet.mockRestore();
     });
 });
 

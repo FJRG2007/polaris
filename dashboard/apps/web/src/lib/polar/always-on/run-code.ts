@@ -59,7 +59,28 @@ export function codeRunOutcome(
     }
 }
 
+/** Why this person may not start agent work where the agent lives, or null.
+ *  Asked on every run: a schedule outlives the access it was made with. */
+async function refusalFor(userId: string, orgId: string | null): Promise<"no_access" | "no_code" | null> {
+    const [{ actingUser }, { polarAccessFor }, { sessionCan }, { orgAccess }, { ORG_AGENTS_PERMISSION }] =
+        await Promise.all([
+            import("@/lib/mcp/acting-user"),
+            import("@/lib/polar/access"),
+            import("@/lib/session"),
+            import("@/lib/workspace-host"),
+            import("@/lib/agents/shelf")
+        ]);
+    const user = await actingUser(userId);
+    if (!user || !(await polarAccessFor(userId)).use) return "no_access";
+    if (!(await sessionCan(user, "agents.manage"))) return "no_code";
+    if (!orgId) return null;
+    const access = await orgAccess(user, orgId);
+    return access && core.hasOrgPermission(access.permissions, ORG_AGENTS_PERMISSION) ? null : "no_code";
+}
+
 export async function startCodeRun(agent: AgentRecord, run: RunRecord): Promise<Outcome | "later"> {
+    const refused = await refusalFor(run.userId, agent.orgId);
+    if (refused) return { ok: false, error: refused };
     const [queue, runtime, sessions] = await Promise.all([
         import("@/lib/agents/session-queue"),
         import("@/lib/agents/session-runtime"),

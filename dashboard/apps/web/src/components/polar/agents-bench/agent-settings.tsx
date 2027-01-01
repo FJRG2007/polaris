@@ -12,7 +12,7 @@ import * as core from "@polaris/core";
 import type { Send } from "./agent-page";
 import { AgentSharing } from "./agent-sharing";
 import { ALWAYS_ON_URL, request } from "./api";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode, type RefObject } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { AgentDetail, AgentPatch } from "@/lib/polar/always-on/shared";
 import { browserTimeZone, CronScheduleField } from "@/components/cron-schedule-field";
@@ -47,11 +47,14 @@ function formOf(agent: AgentDetail) {
 export function AgentSettings({
     agent,
     send,
-    save
+    save,
+    typed
 }: {
     agent: AgentDetail;
     send: Send;
     save: (patch: AgentPatch) => Promise<boolean>;
+    /** Told whether something typed here is not saved. */
+    typed: RefObject<boolean>;
 }) {
     const t = useTranslations("polar");
     const appUrl = useAppUrl();
@@ -70,6 +73,10 @@ export function AgentSettings({
 
     const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => setForm((now) => ({ ...now, [key]: value }));
     const changed = (Object.keys(form) as (keyof typeof form)[]).filter((key) => JSON.stringify(form[key]) !== JSON.stringify(saved[key]));
+    const unsaved = changed.length > 0;
+    useEffect(() => {
+        typed.current = unsaved;
+    }, [typed, unsaved]);
     const submit = async () => {
         if (changed.length === 0 || saving) return;
         setSaving(true);

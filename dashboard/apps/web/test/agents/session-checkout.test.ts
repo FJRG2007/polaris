@@ -6,9 +6,10 @@ import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-const place = vi.hoisted(() => ({ workdir: "" }));
+const place = vi.hoisted(() => ({ workdir: "", push: null as string | null }));
 vi.mock("@/lib/agents/session-review", () => ({
-    machineOf: async () => ({ workdir: place.workdir, hasMachine: true })
+    machineOf: async () => ({ workdir: place.workdir, hasMachine: true }),
+    sessionPushSetting: async () => place.push
 }));
 vi.mock("@/lib/agents/session-live", () => ({ touchSession: vi.fn() }));
 vi.mock("@/lib/agents/session-files", async () => ({
@@ -148,6 +149,28 @@ describe("git by hand", () => {
         expect(await checkout.syncSession(session, "push")).toEqual({ ok: true });
         expect(await status()).toMatchObject({ upstream: "origin/main", ahead: 0, behind: 0, staged: [] });
     }, SLOW);
+
+    it("keeps to the repository's push setting, and off its default branch", async () => {
+        const far = (branch: string) =>
+            spawnSync("git", ["-C", path.join(root, "far"), "rev-parse", branch], { encoding: "utf8" }).stdout.trim();
+        const before = far("main");
+        fs.writeFileSync(at("a.ts"), "for review\n");
+        git("commit", "-qam", "for review");
+        try {
+            place.push = "disabled";
+            expect(await checkout.syncSession(session, "push")).toEqual({ ok: false, problem: "readOnly" });
+            place.push = "enabled";
+            expect(await checkout.syncSession(session, "push")).toMatchObject({ ok: false, problem: "protected" });
+            expect(far("main")).toBe(before);
+            git("checkout", "-qb", "feature");
+            expect(await checkout.syncSession(session, "push")).toEqual({ ok: true });
+            expect(far("feature")).toBe(git("rev-parse", "HEAD"));
+        } finally {
+            place.push = null;
+            git("checkout", "-q", "main");
+            git("reset", "-q", "--hard", "origin/main");
+        }
+    }, SLOW);
 });
 
 describe("searching every file", () => {
@@ -180,6 +203,13 @@ describe("searching every file", () => {
         expect(await look("-e nothing like it")).toEqual([]);
         expect(await look("(", { regexp: true })).toBe("pattern");
         expect(await look("flood")).toHaveLength(200);
+    }, SLOW);
+    it("does not hang on a pattern that backtracks without end", async () => {
+        fs.writeFileSync(at("long.txt"), `${"a".repeat(3000)}!\n`);
+        const started = Date.now();
+        const found = await look("(a+)+$|!$", { regexp: true, where: "long.txt" });
+        expect(found).toHaveLength(1);
+        expect(Date.now() - started).toBeLessThan(60_000);
     }, SLOW);
     it("reads the files typed by hand", () => {
         expect(pathspecs(" src/, *.ts ,!*.test.ts, ,!")).toEqual([

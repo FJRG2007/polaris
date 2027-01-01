@@ -12,6 +12,7 @@
 
 import { Button } from "@polaris/ui";
 import Link from "next/link";
+import { sendAction } from "@/lib/poll-fetch";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { hasFreeMarker } from "@/lib/polar/credit";
 import type { ModelSelectorProvider } from "./elements/model-selector";
@@ -56,10 +57,12 @@ export function standIn(
     return models.find((model) => model.provider !== failure.slug) ?? null;
 }
 
-/** Loaded on the click: the notice is drawn far more often than a rule asks. */
+/** A route: a chat stays open across updates, and an action would not. */
 async function sendAnyway(ask: string): Promise<boolean> {
-    const actions = await import("@/app/(app)/polar/settings/rules-actions");
-    return (await actions.grantRuleAskAction(ask)).ok;
+    return sendAction<{ ok: boolean }>("/api/polar/rules/grant", { ask }).then(
+        (answer) => answer.ok,
+        () => false
+    );
 }
 
 /** The provider a failure names, with the model it refused when that is

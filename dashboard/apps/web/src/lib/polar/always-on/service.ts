@@ -8,6 +8,7 @@ import { prisma } from "@polaris/db";
 import { listNotes } from "./memory";
 import * as core from "@polaris/core";
 import { loadEnv } from "@polaris/config";
+import { dropRunThreads } from "./run-threads";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { encryptSecret } from "@polaris/storage";
 import { rulesOf } from "@/lib/polar/agents/permissions";
@@ -379,7 +380,15 @@ export async function deleteAlwaysOn(userId: string, agentId: string): Promise<R
     const found = await agentForUser(userId, agentId);
     if (!found) return "not_found";
     if (found.access !== "owner") return "forbidden";
-    await alwaysOnDb().polarAgent.deleteMany({ where: { id: agentId, ownerId: userId } });
+    const db = alwaysOnDb();
+    // Once the runs are gone, nothing else knows which chats were theirs.
+    await dropRunThreads(
+        await db.polarAgentRun.findMany({
+            where: { agentId, threadId: { not: null } },
+            select: { id: true, userId: true, trigger: true, threadId: true }
+        })
+    );
+    await db.polarAgent.deleteMany({ where: { id: agentId, ownerId: userId } });
     return null;
 }
 

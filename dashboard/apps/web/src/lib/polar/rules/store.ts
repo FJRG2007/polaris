@@ -1,9 +1,11 @@
 /**
  * The rules as stored, cached in each process.
  *
- * One revision number moves with every change. Each call reads that one row and
- * reloads only when it moved, so a change applies at once on every process. A
- * read that fails throws: nothing is sent while the rules are unknown.
+ * Each list (the whole Polaris, an organization, a person) has a revision that
+ * moves with every change to it. A call reads the revisions of the lists it is
+ * held to and reloads only those that moved, so a change applies at once on
+ * every process. A read that fails throws: nothing is sent while the rules are
+ * unknown.
  *
  * Server-only.
  */
@@ -13,12 +15,28 @@ import { randomUUID } from "node:crypto";
 import { unavailable } from "@/lib/polar/rules/errors";
 import type { Subject } from "@/lib/polar/rules/engine";
 import { rulesDb, type RuleRow, type RulesDb, type VersionRow } from "@/lib/polar/rules/db";
-import { definitionSchema, RULES_MOST, type Level, type Mode, type Rule, type RuleInput } from "@/lib/polar/rules/schema";
+import {
+    coverageSchema,
+    definitionSchema,
+    PHASES,
+    RULES_MOST,
+    type Definition,
+    type Level,
+    type Mode,
+    type Rule,
+    type RuleInput
+} from "@/lib/polar/rules/schema";
 
-let cache: { revision: number; rules: Rule[] } | null = null;
+/** Lists kept in memory, the one read longest ago dropped first. */
+const CACHED_MOST = 1000;
+const cache = new Map<string, { revision: number; rules: Rule[] }>();
 
-export function forgetRules(): void {
-    cache = null;
+const scopeKey = (scope: Scope): string => `${scope.level}:${scope.ownerId}`;
+
+/** Drops one list, or every one. */
+export function forgetRules(scope?: Scope): void {
+    if (scope) cache.delete(scopeKey(scope));
+    else cache.clear();
 }
 
 const RULE_COLUMNS = {
@@ -48,42 +66,104 @@ function toRule(row: RuleRow): Rule | null {
     };
 }
 
-/** Every rule that is on or watching. */
-export async function activeRules(): Promise<Rule[]> {
+/** What stands for a stored rule that no longer reads: as much of who it covers
+ *  as still does, so only they are stopped. */
+function unreadableRule(row: RuleRow): Rule {
+    const stored = (row.definition && typeof row.definition === "object" ? row.definition : {}) as Record<string, unknown>;
+    // Each on its own: one that no longer reads covers everybody.
+    const part = (key: "who" | "providers" | "models") => {
+        const parsed = coverageSchema.safeParse({ [key]: stored[key] });
+        return (parsed.success ? parsed.data : coverageSchema.parse({}))[key];
+    };
+    return {
+        id: row.id,
+        level: row.level as Level,
+        ownerId: row.ownerId,
+        position: row.position,
+        version: row.version,
+        name: row.name,
+        mode: row.mode as Mode,
+        unreadable: true,
+        definition: {
+            phases: [...PHASES],
+            who: part("who") as Definition["who"],
+            providers: part("providers") as string[],
+            models: part("models") as string[],
+            when: { match: "all", conditions: [] },
+            action: "block",
+            message: "",
+            restore: true,
+            routeTo: null
+        }
+    };
+}
+
+/** The lists a call is held to: the whole Polaris, the caller's organizations
+ *  and their own. */
+function scopesOf(subject: Subject): Scope[] {
+    return [
+        { level: "instance", ownerId: "" },
+        ...subject.orgIds.map((ownerId) => ({ level: "org" as const, ownerId })),
+        ...(subject.userId ? [{ level: "user" as const, ownerId: subject.userId }] : [])
+    ];
+}
+
+/** Every rule that is on or watching in the lists this caller is held to. */
+export async function activeRules(subject: Subject): Promise<Rule[]> {
     try {
         const db = rulesDb();
-        const state = await db.polarRuleState.findUnique({ where: { id: 1 } });
-        const revision = state?.revision ?? 0;
-        if (cache && cache.revision === revision) return cache.rules;
-        const rows = await db.polarRule.findMany({
-            where: { deletedAt: null, mode: { not: "off" } },
-            select: RULE_COLUMNS
+        const scopes = scopesOf(subject);
+        const states = await db.polarRuleRevision.findMany({ where: { scope: { in: scopes.map(scopeKey) } } });
+        const revisions = new Map(states.map((state) => [state.scope, state.revision]));
+        const held = new Map<string, Rule[]>();
+        const missing = scopes.filter((scope) => {
+            const key = scopeKey(scope);
+            const entry = cache.get(key);
+            if (entry?.revision !== (revisions.get(key) ?? 0)) return true;
+            held.set(key, entry.rules);
+            cache.delete(key);
+            cache.set(key, entry);
+            return false;
         });
-        const rules: Rule[] = [];
-        for (const row of rows) {
-            const rule = toRule(row);
-            // A rule that no longer reads cannot be enforced, so it closes.
-            if (!rule) throw new Error(`rule ${row.id} does not parse`);
-            rules.push(rule);
+        if (missing.length) {
+            missing.forEach((scope) => held.set(scopeKey(scope), []));
+            const rows = await db.polarRule.findMany({
+                where: {
+                    deletedAt: null,
+                    mode: { not: "off" },
+                    OR: missing.map(({ level, ownerId }) => ({ level, ownerId }))
+                },
+                select: RULE_COLUMNS
+            });
+            for (const row of rows) {
+                const rule = toRule(row);
+                if (!rule) console.error(`polar rules: rule ${row.id} does not parse`);
+                held.get(scopeKey(row as Scope))?.push(rule ?? unreadableRule(row));
+            }
+            for (const scope of missing) {
+                const key = scopeKey(scope);
+                cache.set(key, { revision: revisions.get(key) ?? 0, rules: held.get(key)! });
+            }
+            for (const key of cache.keys()) {
+                if (cache.size <= CACHED_MOST) break;
+                cache.delete(key);
+            }
         }
-        cache = { revision, rules };
-        return rules;
+        return [...held.values()].flat();
     } catch (error) {
         console.error("polar rules: could not read", error instanceof Error ? error.message : error);
         throw unavailable();
     }
 }
 
-/** Who a call is for, as the rules see them. Read only when a rule needs it. */
+/** Who a call is for, as the rules see them. */
 export async function subjectOfCall(
-    rules: readonly Rule[],
     userId: string | null,
     apiKeyId: string | null,
     agentId: string | null
 ): Promise<Subject> {
     const none: Subject = { userId, apiKeyId, agentId, orgIds: [], teamIds: [] };
-    const needs = rules.some((rule) => rule.level === "org" || rule.definition.who.teams.length > 0);
-    if (!userId || !needs) return none;
+    if (!userId) return none;
     try {
         const [memberships, owned, teams] = await Promise.all([
             prisma.organizationMember.findMany({ where: { userId }, select: { orgId: true } }),
@@ -121,10 +201,10 @@ export async function listRules(scope: Scope): Promise<Rule[]> {
     return rows.flatMap((row) => toRule(row) ?? []);
 }
 
-async function bump(tx: RulesDb): Promise<void> {
-    await tx.polarRuleState.upsert({
-        where: { id: 1 },
-        create: { id: 1, revision: 1 },
+async function bump(tx: RulesDb, scope: Scope): Promise<void> {
+    await tx.polarRuleRevision.upsert({
+        where: { scope: scopeKey(scope) },
+        create: { scope: scopeKey(scope), revision: 1 },
         update: { revision: { increment: 1 } }
     });
 }
@@ -171,10 +251,10 @@ export async function createRule(scope: Scope, input: RuleInput, editor: Editor)
             }
         });
         await record(tx, row, "create", editor);
-        await bump(tx);
+        await bump(tx, scope);
         return id;
     });
-    forgetRules();
+    forgetRules(scope);
     return result;
 }
 
@@ -195,10 +275,10 @@ export async function updateRule(
             data: { name: input.name, mode: input.mode, definition: input.definition, version: version + 1 }
         });
         await record(tx, row, "update", editor);
-        await bump(tx);
+        await bump(tx, scope);
         return "ok" as const;
     });
-    forgetRules();
+    forgetRules(scope);
     return result;
 }
 
@@ -211,10 +291,10 @@ export async function removeRule(scope: Scope, id: string, editor: Editor): Prom
             data: { deletedAt: new Date(), version: current.version + 1 }
         });
         await record(tx, row, "delete", editor);
-        await bump(tx);
+        await bump(tx, scope);
         return true;
     });
-    forgetRules();
+    forgetRules(scope);
     return result;
 }
 
@@ -233,9 +313,9 @@ export async function reorderRules(scope: Scope, ids: readonly string[]): Promis
                 await tx.polarRule.update({ where: { id: row.id }, data: { position: index + 1 } });
             }
         }
-        await bump(tx);
+        await bump(tx, scope);
     });
-    forgetRules();
+    forgetRules(scope);
 }
 
 export interface VersionView {
@@ -288,10 +368,10 @@ export async function restoreVersion(scope: Scope, id: string, version: number, 
             }
         });
         await record(tx, row, "restore", editor);
-        await bump(tx);
+        await bump(tx, scope);
         return true;
     });
-    forgetRules();
+    forgetRules(scope);
     return result;
 }
 

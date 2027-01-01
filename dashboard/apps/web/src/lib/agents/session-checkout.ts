@@ -9,7 +9,7 @@
  */
 
 import * as core from "@polaris/core";
-import { machineOf } from "./session-review";
+import { machineOf, sessionPushSetting } from "./session-review";
 import { touchSession } from "./session-live";
 import * as scripts from "./checkout-scripts";
 import { checkoutPath } from "./session-files";
@@ -40,6 +40,8 @@ export const CHECKOUT_PROBLEMS = [
     "dirty",
     "untracked",
     "protected",
+    "readOnly",
+    "viewing",
     "pattern",
     "denied",
     "failed"
@@ -218,6 +220,13 @@ export async function commitSession(
     return no(problemOf(word));
 }
 
-export async function syncSession(session: SessionView, which: scripts.SyncStep) {
-    return step(session, (workdir) => scripts.syncScript(workdir, which));
+/** A push is held to what the repository allows, as opening a pull request is:
+ *  none where pushing is off, and never to its default branch. */
+export async function syncSession(
+    session: SessionView,
+    which: scripts.SyncStep
+): Promise<CheckoutAnswer<object>> {
+    const setting = which === "push" ? await sessionPushSetting(session.id) : null;
+    if (setting === "disabled") return no("readOnly");
+    return step(session, (workdir) => scripts.syncScript(workdir, which, setting !== null));
 }

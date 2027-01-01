@@ -315,6 +315,14 @@ export async function polarCaller(): Promise<SessionUser | NextResponse> {
     return user;
 }
 
+/** `polarCaller` for a route that changes something or reveals a secret:
+ *  somebody viewing as another account only looks. */
+export async function polarWriter(): Promise<SessionUser | NextResponse> {
+    const user = await polarCaller();
+    if (user instanceof NextResponse) return user;
+    return user.viewingAs ? NextResponse.json({ error: "view_as" }, { status: 403 }) : user;
+}
+
 /**
  * The organization whose provider keys a Polar call may spend: the one its
  * credential was made for when the caller said, otherwise the shelf the person

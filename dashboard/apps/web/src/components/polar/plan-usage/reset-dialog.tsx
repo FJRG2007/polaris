@@ -19,7 +19,10 @@ import {
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { PlanResetCredits } from "@/lib/polar/plan-usage/shape";
-import { redeemCodexResetAction } from "@/app/(app)/polar/settings/usage/plan-actions";
+import { sendAction } from "@/lib/poll-fetch";
+import type { redeemCodexResetAction } from "@/app/(app)/polar/settings/usage/plan-actions";
+
+type Redeemed = Awaited<ReturnType<typeof redeemCodexResetAction>>;
 
 export function ResetDialog({
     accountId,
@@ -42,7 +45,8 @@ export function ResetDialog({
     const use = () => {
         setWorking(true);
         setMessage(null);
-        void redeemCodexResetAction({ accountId, key })
+        // A route: the chat it opens from stays open across updates.
+        void sendAction<Redeemed>("/api/polar/plan-usage/reset", { accountId, key })
             .then((result) => {
                 if (!result.outcome || result.outcome === "failed" || result.outcome === "not-yours") {
                     setMessage(result.error ?? t("planUsage.reset.failed"));

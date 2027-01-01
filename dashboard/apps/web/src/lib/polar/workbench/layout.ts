@@ -120,10 +120,30 @@ export type WorkbenchLayout = z.infer<typeof rawLayoutSchema>;
 export type DropZone = "center" | "left" | "right" | "up" | "down";
 
 let counter = 0;
+let given: { readonly ids: string[]; at: number } | null = null;
 /** An id of its own; unique in a layout, not a secret. */
 export function newId(prefix: string): string {
+    const again = given?.ids[given.at];
+    if (given && again?.startsWith(`${prefix}-`)) {
+        given.at += 1;
+        return again;
+    }
     counter += 1;
-    return `${prefix}-${Date.now().toString(36)}${counter.toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+    const fresh = `${prefix}-${Date.now().toString(36)}${counter.toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+    if (given) given.ids.splice(given.at++, 0, fresh);
+    return fresh;
+}
+
+/** Runs a change handing out the ids it was given the last time, and writes
+ *  down in `ids` the ones it needs new. */
+export function sameIds<T>(ids: string[], run: () => T): T {
+    const outer = given;
+    given = { ids, at: 0 };
+    try {
+        return run();
+    } finally {
+        given = outer;
+    }
 }
 
 export function emptyLayout(): WorkbenchLayout {

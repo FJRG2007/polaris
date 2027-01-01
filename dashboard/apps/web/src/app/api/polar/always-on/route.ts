@@ -4,7 +4,7 @@
  */
 
 import { NextResponse } from "next/server";
-import { polarCaller } from "@/lib/polar/access";
+import { polarCaller, polarWriter } from "@/lib/polar/access";
 import { polarShelfOrg } from "@/lib/polar/shelf";
 import { createAlwaysOn, listAlwaysOn, switchableAgents } from "@/lib/polar/always-on/service";
 
@@ -18,7 +18,7 @@ export async function GET(): Promise<Response> {
 }
 
 export async function POST(request: Request): Promise<Response> {
-    const user = await polarCaller();
+    const user = await polarWriter();
     if (user instanceof NextResponse) return user;
     const org = await polarShelfOrg(user);
     if (!org) return NextResponse.json({ error: "not_found" }, { status: 404 });

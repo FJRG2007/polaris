@@ -223,8 +223,9 @@ export const SYNC_STEPS = ["fetch", "pull", "push"] as const;
 export type SyncStep = (typeof SYNC_STEPS)[number];
 
 /** Talks to the remote with the session's own sign-in. A pull only moves
- *  forward, and a push never overwrites what somebody else pushed. */
-export function syncScript(workdir: string, step: SyncStep): string {
+ *  forward, and a push never overwrites what somebody else pushed, nor goes to
+ *  the branch the remote calls its default when `keepDefault`. */
+export function syncScript(workdir: string, step: SyncStep, keepDefault = false): string {
     const command =
         step === "fetch"
             ? "g fetch --prune origin"
@@ -234,6 +235,15 @@ export function syncScript(workdir: string, step: SyncStep): string {
     return [
         ...start(workdir),
         "branch=$(g symbolic-ref --quiet --short HEAD) || { say detached; exit 0; }",
+        ...(step === "push" && keepDefault
+            ? [
+                  // The remote says which one it is; what the clone remembers
+                  // stands in when it does not answer.
+                  "main=$(g ls-remote --symref origin HEAD 2>/dev/null | sed -n 's#^ref: refs/heads/\\([^[:space:]]*\\).*#\\1#p')",
+                  "[ -n \"$main\" ] || main=$(g symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##')",
+                  '[ "$branch" = "$main" ] && { say protected; exit 0; }'
+              ]
+            : []),
         `out=$(${command} 2>&1) && { say done; exit 0; }`,
         "case $out in",
         "  *'fetch first'*|*'non-fast-forward'*|*'[rejected]'*) say behind;;",

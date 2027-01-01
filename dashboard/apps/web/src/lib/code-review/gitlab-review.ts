@@ -350,24 +350,69 @@ async function considerReview(
     return runId;
 }
 
+/** How long a status that could not be written is tried again. */
+const STATUS_RETRY_MS = 24 * 60 * 60_000;
+/** Interrupted reviews closed in one pass. */
+const STALE_TAKE = 50;
+
+const staleBefore = (now: number) => ({ state: "running", createdAt: { lt: new Date(now - GITLAB_STALE_MS) } });
+
+/** Close interrupted reviews and say so on their commits. A commit GitLab would
+ *  not take the status for is left for the next pass, for a day. */
+async function closeRuns(
+    runs: readonly { id: string; headSha: string; createdAt: Date }[],
+    token: string | null,
+    projectId: number,
+    now: number
+): Promise<void> {
+    for (const run of runs) {
+        const { count } = await prisma.gitlabReviewRun.updateMany({
+            where: { id: run.id, state: "running" },
+            data: { state: "failed", error: STALE_MESSAGE }
+        });
+        if (count === 0) continue;
+        const told =
+            token !== null &&
+            (await reportGitlabStatus(token, projectId, run.headSha, {
+                state: "failed",
+                description: STALE_MESSAGE
+            }));
+        if (!told && now - run.createdAt.getTime() < STATUS_RETRY_MS)
+            await prisma.gitlabReviewRun.updateMany({
+                where: { id: run.id, state: "failed", error: STALE_MESSAGE },
+                data: { state: "running", error: null }
+            });
+    }
+}
+
 async function closeStaleRuns(repoId: string, token: string, projectId: number): Promise<void> {
+    const now = Date.now();
     const stale = await prisma.gitlabReviewRun.findMany({
-        where: {
-            repoId,
-            state: "running",
-            createdAt: { lt: new Date(Date.now() - GITLAB_STALE_MS) }
-        },
-        select: { id: true, headSha: true },
+        where: { repoId, ...staleBefore(now) },
+        select: { id: true, headSha: true, createdAt: true },
         take: 20
     });
-    if (stale.length === 0) return;
-    await prisma.gitlabReviewRun.updateMany({
-        where: { id: { in: stale.map((run) => run.id) }, state: "running" },
-        data: { state: "failed", error: STALE_MESSAGE }
+    await closeRuns(stale, token, projectId, now);
+}
+
+/** Every review a restart interrupted, without waiting for its project's next
+ *  delivery: a commit left "running" can hold a merge back. */
+export async function sweepStaleGitlabReviews(now = Date.now()): Promise<void> {
+    const stale = await prisma.gitlabReviewRun.findMany({
+        where: staleBefore(now),
+        select: {
+            id: true,
+            headSha: true,
+            createdAt: true,
+            repo: { select: { ownerId: true, projectId: true } }
+        },
+        orderBy: { createdAt: "desc" },
+        take: STALE_TAKE
     });
-    for (const run of stale)
-        await reportGitlabStatus(token, projectId, run.headSha, {
-            state: "failed",
-            description: STALE_MESSAGE
-        });
+    const tokens = new Map<string, string | null>();
+    for (const run of stale) {
+        const { ownerId, projectId } = run.repo;
+        if (!tokens.has(ownerId)) tokens.set(ownerId, await gitlabTokenForUser(ownerId).catch(() => null));
+        await closeRuns([run], tokens.get(ownerId) ?? null, projectId, now);
+    }
 }

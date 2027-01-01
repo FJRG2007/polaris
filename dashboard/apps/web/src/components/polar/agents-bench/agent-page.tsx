@@ -9,7 +9,7 @@ import { HeldCall } from "./held-call";
 import * as ui from "@polaris/ui";
 import { AgentAvatar } from "./avatar";
 import { STATE_DOT } from "./bench-agents";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { errorKey } from "./new-agent-dialog";
 import { AgentSettings } from "./agent-settings";
 import { RelativeTime } from "@/components/relative-time";
@@ -27,11 +27,20 @@ type Tab = (typeof TABS)[number];
 
 export function AgentPage({ agentId }: { agentId: string }) {
     const t = useTranslations("polar");
+    const pane = usePolarPane();
     const url = `${ALWAYS_ON_URL}/${encodeURIComponent(agentId)}`;
     const { data: agent, error, reload } = useLive<AgentDetail>(url, (now) =>
         now.runs.some((run) => run.status === "running" || run.status === "queued")
     );
     const [tab, setTab] = useState<Tab>("activity");
+    // Drawn on the first look and then kept, so what is typed in it stays; with
+    // nothing typed, each look starts from how the agent is now.
+    const [settings, setSettings] = useState(0);
+    const typed = useRef(false);
+    const show = (next: Tab) => {
+        setTab(next);
+        if (next === "settings" && !typed.current) setSettings((turn) => turn + 1);
+    };
     const [problem, setProblem] = useState<string | null>(null);
     const [confirm, setConfirm] = useState<"reset" | "delete" | null>(null);
 
@@ -132,14 +141,26 @@ export function AgentPage({ agentId }: { agentId: string }) {
 
                 <ui.SegmentedControl
                     value={tab}
-                    onValueChange={(value: string) => setTab(value as Tab)}
+                    onValueChange={(value: string) => show(value as Tab)}
                     options={tabs.map((each) => ({ value: each, label: t(`alwaysOn.tabs.${each}`) }))}
                     aria-label={t("alwaysOn.title")}
                 />
 
-                {tab === "activity" ? <Activity agent={agent} send={send} /> : null}
+                <div hidden={tab !== "activity"}>
+                    <Activity agent={agent} send={send} />
+                </div>
                 {tab === "memory" ? <Memory notes={agent.notes} send={send} /> : null}
-                {tab === "settings" ? <AgentSettings agent={agent} send={send} save={(patch) => act("PATCH", patch)} /> : null}
+                {settings > 0 && agent.access !== "chat" ? (
+                    <div hidden={tab !== "settings"}>
+                        <AgentSettings
+                            key={settings}
+                            agent={agent}
+                            send={send}
+                            save={(patch) => act("PATCH", patch)}
+                            typed={typed}
+                        />
+                    </div>
+                ) : null}
             </div>
             <ui.ConfirmDeleteDialog
                 open={confirm !== null}
@@ -153,8 +174,9 @@ export function AgentPage({ agentId }: { agentId: string }) {
                 onConfirm={async () => {
                     const which = confirm;
                     setConfirm(null);
-                    if (which === "delete") await act("DELETE");
-                    else await send({ action: "reset" });
+                    if (which === "delete") {
+                        if (await act("DELETE")) pane?.gone();
+                    } else await send({ action: "reset" });
                 }}
             />
         </div>
@@ -278,7 +300,7 @@ function Activity({ agent, send }: { agent: AgentDetail; send: Send }) {
     );
 }
 
-const FAILURES = ["no_access", "no_model", "limit", "no_repo", "interrupted", "session", "unfinished", "timeout"] as const;
+const FAILURES = ["no_access", "no_code", "no_model", "limit", "no_repo", "interrupted", "session", "unfinished", "timeout"] as const;
 
 /** Why a run failed, in words; a session's own sentence is shown as it is. */
 function failure(error: string | null, t: ReturnType<typeof useTranslations<"polar">>): string {

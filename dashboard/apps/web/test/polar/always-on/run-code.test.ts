@@ -9,8 +9,19 @@ const mocks = vi.hoisted(() => ({
     admit: vi.fn(),
     start: vi.fn(),
     repo: vi.fn(),
-    linked: vi.fn()
+    linked: vi.fn(),
+    user: vi.fn(),
+    use: true,
+    agents: true,
+    org: null as { permissions: string[] } | null
 }));
+vi.mock("@/lib/mcp/acting-user", () => ({ actingUser: mocks.user }));
+vi.mock("@/lib/polar/access", () => ({ polarAccessFor: async () => ({ use: mocks.use }) }));
+vi.mock("@/lib/session", () => ({
+    sessionCan: async (_user: unknown, permission: string) => permission === "agents.manage" && mocks.agents
+}));
+vi.mock("@/lib/workspace-host", () => ({ orgAccess: async () => mocks.org }));
+vi.mock("@/lib/agents/shelf", () => ({ ORG_AGENTS_PERMISSION: "org.agents.manage" }));
 vi.mock("@polaris/db", () => ({ prisma: { agentRepo: { findFirst: mocks.repo } } }));
 vi.mock("@/lib/polar/always-on/db", () => ({
     alwaysOnDb: () => ({ polarAgentRun: { updateMany: mocks.linked } })
@@ -50,6 +61,10 @@ const run = (userId = "owner") => ({ id: "run", userId }) as unknown as RunRecor
 
 beforeEach(() => {
     vi.clearAllMocks();
+    mocks.user.mockImplementation(async (id: string) => ({ id }));
+    mocks.use = true;
+    mocks.agents = true;
+    mocks.org = null;
     mocks.repo.mockResolvedValue({ id: "repo" });
     mocks.admit.mockResolvedValue({ session: { id: "session" }, queuedAt: null, startError: null });
 });
@@ -67,6 +82,27 @@ describe("a code run", () => {
         await startCodeRun(agent(), run("guest"));
         expect(mocks.admit.mock.calls[0]![0].repoId).toBeNull();
         expect(mocks.start).not.toHaveBeenCalled();
+    });
+});
+
+describe("a code run of somebody whose access ended", () => {
+    it.each([
+        ["Polar was taken away", "no_access", () => (mocks.use = false)],
+        ["the account is gone", "no_access", () => mocks.user.mockResolvedValue(null)],
+        ["agent work was taken away", "no_code", () => (mocks.agents = false)]
+    ])("starts nothing once %s", async (_, error, change) => {
+        change();
+        expect(await startCodeRun(agent(), run())).toEqual({ ok: false, error });
+        expect(mocks.admit).not.toHaveBeenCalled();
+    });
+
+    it("starts nothing in an organization that no longer lets them", async () => {
+        expect(await startCodeRun(agent({ orgId: "org" }), run())).toEqual({ ok: false, error: "no_code" });
+        mocks.org = { permissions: [] };
+        expect(await startCodeRun(agent({ orgId: "org" }), run())).toEqual({ ok: false, error: "no_code" });
+        expect(mocks.admit).not.toHaveBeenCalled();
+        mocks.org = { permissions: ["org.agents.manage"] };
+        expect(await startCodeRun(agent({ orgId: "org" }), run())).toBe("later");
     });
 });
 

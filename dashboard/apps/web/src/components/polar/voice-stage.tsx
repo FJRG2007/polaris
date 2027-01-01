@@ -336,7 +336,7 @@ export function VoiceStage(props: VoiceStageProps) {
                             <IconButton
                                 label={t(source?.kind === "camera" ? "voice.stage.stopCamera" : "voice.stage.camera")}
                                 pressed={source?.kind === "camera"}
-                                disabled={vision.refusal}
+                                disabled={source?.kind === "camera" ? null : vision.refusal}
                                 onClick={() => (source?.kind === "camera" ? vision.state.stop() : void vision.state.camera())}
                             >
                                 {source?.kind === "camera" ? <VideoOff /> : <Video />}
@@ -345,7 +345,7 @@ export function VoiceStage(props: VoiceStageProps) {
                                 <IconButton
                                     label={t(source?.kind === "screen" ? "voice.stage.stopScreen" : "voice.stage.screen")}
                                     pressed={source?.kind === "screen"}
-                                    disabled={vision.refusal}
+                                    disabled={source?.kind === "screen" ? null : vision.refusal}
                                     onClick={() => (source?.kind === "screen" ? vision.state.stop() : void vision.state.screen())}
                                 >
                                     {source?.kind === "screen" ? <MonitorX /> : <MonitorUp />}

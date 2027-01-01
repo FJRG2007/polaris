@@ -13,7 +13,7 @@ vi.mock("@/lib/polar/rules/store", async () => {
             if (state.broken) throw unavailable();
             return state.rules;
         },
-        subjectOfCall: async (_rules: unknown, userId: string) => ({
+        subjectOfCall: async (userId: string) => ({
             userId,
             orgIds: [],
             teamIds: [],

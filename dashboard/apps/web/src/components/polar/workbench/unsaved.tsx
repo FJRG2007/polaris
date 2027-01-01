@@ -10,9 +10,9 @@ import { saveDraft } from "./file-editor";
 import * as bench from "@/lib/polar/workbench/layout";
 import { useCallback, useEffect, useState } from "react";
 import * as drafts from "@/lib/polar/workbench/file-drafts";
+import type { ChangeLayout, LayoutStep as Step } from "@/lib/polar/workbench/layout-keeper";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
-type Step = (layout: bench.WorkbenchLayout) => bench.WorkbenchLayout;
 type FileTarget = Extract<bench.TabTarget, { kind: "file" }>;
 
 export interface Leaving {
@@ -28,7 +28,7 @@ function filesOf(layout: bench.WorkbenchLayout): Map<string, FileTarget> {
     return files;
 }
 
-export function useUnsavedGuard(layout: bench.WorkbenchLayout, setLayout: (step: Step) => void) {
+export function useUnsavedGuard(layout: bench.WorkbenchLayout, setLayout: ChangeLayout) {
     const unsaved = drafts.useDrafts();
     const [leaving, setLeaving] = useState<Leaving | null>(null);
     const change = useCallback(

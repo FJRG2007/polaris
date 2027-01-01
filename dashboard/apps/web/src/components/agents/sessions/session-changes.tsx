@@ -108,13 +108,16 @@ interface Listing {
 
 export function SessionChanges({
     session,
-    wake
+    wake,
+    active = true
 }: {
     session: SessionView;
     /** Moves each time the agent finishes a write, when the caller is told
      *  (the session's live stream): the list and the open diff are read again
      *  then, rather than on a timer. */
     wake?: string | null;
+    /** Whether anybody is looking at it: a tab behind another reads nothing. */
+    active?: boolean;
 }) {
     const t = useTranslations("agents");
     const [listing, setListing] = useState<Listing | null>(null);
@@ -213,25 +216,26 @@ export function SessionChanges({
     latestLoad.current = load;
 
     useEffect(() => {
+        if (!active) return;
         void latestLoad.current();
         if (over) return;
         const timer = setInterval(() => {
             if (document.visibilityState === "visible") void latestLoad.current();
         }, followed ? FOLLOWED_REFRESH_MS : REFRESH_MS);
         return () => clearInterval(timer);
-    }, [followed, over, session.id]);
+    }, [active, followed, over, session.id]);
 
     // Each write the agent finishes: the list again, and with it the open
     // diff. The write already on screen when this opened is not one.
     const seenWake = useRef(wake);
     useEffect(() => {
-        if (!followed || wake === seenWake.current) return;
+        if (!active || !followed || wake === seenWake.current) return;
         const timer = setTimeout(() => {
             seenWake.current = wake;
             void latestLoad.current();
         }, WAKE_SETTLE_MS);
         return () => clearTimeout(timer);
-    }, [followed, wake]);
+    }, [active, followed, wake]);
 
     const loadMore = async () => {
         if (!listing?.next) return;

@@ -274,6 +274,7 @@ export function LiveVoiceCall(props: LiveVoiceCallProps) {
     const open = useCallback(() => {
         setPermission("granted");
         setReconnecting(false);
+        const muted = current.current?.snapshot().muted ?? false;
         current.current?.close();
         report();
         ledger.current = EMPTY_LEDGER;
@@ -295,8 +296,9 @@ export function LiveVoiceCall(props: LiveVoiceCallProps) {
                 }
             }
         });
-        // Push to talk opens with the microphone off.
-        if (!free) next.setMuted(true);
+        // Push to talk opens with the microphone off, and somebody who muted
+        // stays muted on the connection that takes over.
+        if (!free || muted) next.setMuted(true);
         current.current = next;
         setLink(next);
     }, [locale, provider, runTool, onLive, report]);
@@ -378,6 +380,12 @@ export function LiveVoiceCall(props: LiveVoiceCallProps) {
     useEffect(() => {
         link?.see?.(sees ? vision.source : null);
     }, [link, sees, vision.source]);
+    // Nothing stays shared with a model that cannot look at it.
+    const blind = !!model && !sees;
+    const { source: shared, stop: stopSharing } = vision;
+    useEffect(() => {
+        if (blind && shared) stopSharing();
+    }, [blind, shared, stopSharing]);
 
     const onMinimize = props.onMinimize;
     useEffect(() => {

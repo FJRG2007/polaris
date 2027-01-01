@@ -286,7 +286,7 @@ export function SessionPane({
     const [stepped, setStepped] = useState(0);
     return (
         pane === "files" ? (
-            <FilesPane sessionId={session.id} live={live} />
+            <FilesPane sessionId={session.id} live={live} active={active} />
         ) : pane === "artifacts" ? (
             // A Markdown deliverable draws with the Drive viewer's words.
             <ClientMessages
@@ -301,11 +301,12 @@ export function SessionPane({
                 place={session.place}
                 repoId={session.repoId}
                 live={live}
+                active={active}
                 lastEdit={wake}
                 onPick={onPick}
             />
         ) : pane === "browser" ? (
-            <BrowserPane sessionId={session.id} live={live} />
+            <BrowserPane sessionId={session.id} live={live} active={active} />
         ) : pane === "changes" ? (
             <div className="h-full overflow-y-auto overscroll-contain">
                 {/* Code lives under Polar, whose routes hand down no Agents catalog. */}
@@ -314,7 +315,11 @@ export function SessionPane({
                     fallback={<ui.Skeleton className="h-24 w-full" />}
                 >
                     <SessionTurns session={session} onStepped={() => setStepped((n) => n + 1)} />
-                    <SessionChanges session={session} wake={stepped ? `${wake ?? ""}#${stepped}` : wake} />
+                    <SessionChanges
+                        session={session}
+                        wake={stepped ? `${wake ?? ""}#${stepped}` : wake}
+                        active={active}
+                    />
                 </ClientMessages>
             </div>
         ) : pane === "pull" ? (
@@ -323,7 +328,7 @@ export function SessionPane({
                     namespaces={["agents"]}
                     fallback={<ui.Skeleton className="h-24 w-full" />}
                 >
-                    <SessionPullTab session={session} />
+                    <SessionPullTab session={session} active={active} />
                 </ClientMessages>
             </div>
         ) : live ? (
@@ -487,7 +492,7 @@ function InterfaceButton({ sessionId }: { sessionId: string }) {
     );
 }
 
-function FilesPane({ sessionId, live }: { sessionId: string; live: boolean }) {
+function FilesPane({ sessionId, live, active }: { sessionId: string; live: boolean; active: boolean }) {
     const t = useTranslations("polar");
     const [list, setList] = useState<FilesAnswer | null>(null);
     const [failed, setFailed] = useState(false);
@@ -510,6 +515,7 @@ function FilesPane({ sessionId, live }: { sessionId: string; live: boolean }) {
     );
 
     useEffect(() => {
+        if (!active) return;
         const controller = new AbortController();
         read(controller.signal);
         if (!live) return () => controller.abort();
@@ -520,7 +526,7 @@ function FilesPane({ sessionId, live }: { sessionId: string; live: boolean }) {
             controller.abort();
             window.clearInterval(timer);
         };
-    }, [read, live]);
+    }, [read, live, active]);
 
     const shown = useMemo(() => {
         if (list?.kind !== "files") return [];
@@ -624,6 +630,7 @@ function PreviewPane({
     place,
     repoId,
     live,
+    active,
     lastEdit,
     onPick
 }: {
@@ -631,6 +638,7 @@ function PreviewPane({
     place: SessionView["place"];
     repoId: string | null;
     live: boolean;
+    active: boolean;
     lastEdit: string | null;
     onPick?: (element: PickedElement) => void;
 }) {
@@ -650,13 +658,13 @@ function PreviewPane({
     // edit already on screen when the pane opened is not one.
     const seenEdit = useRef(lastEdit);
     useEffect(() => {
-        if (!follow || lastEdit === seenEdit.current) return;
+        if (!active || !follow || lastEdit === seenEdit.current) return;
         const timer = window.setTimeout(() => {
             seenEdit.current = lastEdit;
             setVersion((n) => n + 1);
         }, RELOAD_SETTLE_MS);
         return () => window.clearTimeout(timer);
-    }, [follow, lastEdit]);
+    }, [active, follow, lastEdit]);
 
     const read = useCallback(
         (signal?: AbortSignal) => {
@@ -676,7 +684,7 @@ function PreviewPane({
     // Only a session in a container Polaris manages has ports to show.
     const contained = place === "local";
     useEffect(() => {
-        if (!live || !contained) return;
+        if (!live || !contained || !active) return;
         const controller = new AbortController();
         read(controller.signal);
         const timer = window.setInterval(() => {
@@ -686,7 +694,7 @@ function PreviewPane({
             controller.abort();
             window.clearInterval(timer);
         };
-    }, [read, live, contained]);
+    }, [read, live, contained, active]);
 
     const open = useMemo(() => (answer?.kind === "ports" ? answer.open : []), [answer]);
     // The first server, until the one picked stops answering.
