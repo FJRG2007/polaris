@@ -37,6 +37,21 @@ const json = (res, status, body, headers = {}) => {
     res.writeHead(status, { "content-type": "application/json", ...headers });
     res.end(JSON.stringify(body));
 };
+/** SAP's orchestration request, read as the chat request it carries. */
+function fromOrchestration(body) {
+    const templating = body.config?.modules?.prompt_templating ?? refuse("config.modules.prompt_templating is required");
+    const { template, tools, response_format } = templating.prompt ?? {};
+    const params = templating.model?.params ?? {};
+    return {
+        ...params,
+        model: templating.model?.name,
+        messages: template ?? refuse("prompt.template is required"),
+        tools,
+        response_format,
+        stream: Boolean(body.config.stream?.enabled)
+    };
+}
+
 const open = (res, type = "text/event-stream") => res.writeHead(200, { "content-type": type, "cache-control": "no-cache" });
 const sse = (res, data, event) =>
     res.write(`${event ? `event: ${event}\n` : ""}data: ${typeof data === "string" ? data : JSON.stringify(data)}\n\n`);
@@ -46,7 +61,12 @@ const pieces = (text) => [text.slice(0, 3), text.slice(3)];
 function errorBody(wire, status, words) {
     const type = { 400: "invalid_request_error", 401: "authentication_error", 429: "rate_limit_error", 529: "overloaded_error" }[status];
     if (wire === "anthropic") return { type: "error", error: { type, message: words } };
-    if (wire === "gemini") return { error: { code: status, message: words, status: status === 429 ? "RESOURCE_EXHAUSTED" : "INVALID_ARGUMENT" } };
+    if (wire === "gemini") {
+        const named = { 401: "UNAUTHENTICATED", 429: "RESOURCE_EXHAUSTED", 529: "UNAVAILABLE" }[status] ?? "INVALID_ARGUMENT";
+        // Google puts the wait in the body, not in a header.
+        const details = status === 429 ? [{ "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "120s" }] : [];
+        return { error: { code: status, message: words, status: named, details } };
+    }
     if (wire === "bedrock") return { message: words };
     return { error: { message: words, type, code: null } };
 }
@@ -71,7 +91,19 @@ function strict(wire, host, body) {
         const mistral = host === "api.mistral.ai";
         const closed = mistral || /groq|cerebras/.test(host);
         const called = new Set();
+        const groq = host === "api.groq.com";
+        const thinks = /deepseek|moonshot/.test(host) && body.tools?.length > 0;
+        if (host === "api.x.ai" && (body.presence_penalty !== undefined || body.frequency_penalty !== undefined))
+            refuse("Argument not supported on this model: presencePenalty");
+        if (/cohere/.test(host)) {
+            if (body.parallel_tool_calls !== undefined) refuse("unknown field: parameter 'parallel_tool_calls'");
+            if (body.reasoning_effort !== undefined && !["none", "high"].includes(body.reasoning_effort))
+                refuse("invalid reasoning_effort: only 'none' and 'high' are supported");
+        }
         for (const message of messages) {
+            if (groq && "name" in message) refuse("property 'name' is unsupported");
+            if (thinks && message.role === "assistant" && typeof message.reasoning_content !== "string")
+                refuse("The reasoning_content in the thinking mode must be passed back to the API.");
             if (closed && ("reasoning_content" in message || "reasoning" in message))
                 refuse("property 'reasoning_content' is unsupported");
             for (const call of message.tool_calls ?? []) {
@@ -123,17 +155,20 @@ const chatUsage = { prompt_tokens: USAGE.prompt, completion_tokens: USAGE.comple
 function chat(res, body, plan) {
     const call = plan.tool ? { id: plan.tool, type: "function", function: { name: "get_weather", arguments: ARGS } } : null;
     const base = { id: "chatcmpl-e2e", created: 1, model: body.model ?? "e2e" };
+    // SAP wraps the answer, and each piece of it, in `final_result`.
+    const wrap = (value) => (plan.orchestration ? { request_id: "e2e", final_result: value } : value);
     if (!plan.stream) {
         const message = call ? { role: "assistant", content: null, tool_calls: [call] } : { role: "assistant", content: plan.text };
-        return json(res, 200, {
+        return json(res, 200, wrap({
             ...base,
             object: "chat.completion",
             choices: [{ index: 0, message, finish_reason: call ? "tool_calls" : "stop" }],
             usage: chatUsage
-        });
+        }));
     }
     open(res);
-    const chunk = (delta, finish = null) => ({ ...base, object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason: finish }] });
+    const chunk = (delta, finish = null) =>
+        wrap({ ...base, object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason: finish }] });
     sse(res, chunk({ role: "assistant", content: "" }));
     if (call) {
         // The arguments in pieces, as every provider streams them.
@@ -147,7 +182,8 @@ function chat(res, body, plan) {
     }
     // Mistral sends usage with the last chunk unasked; the rest only when asked.
     const asked = body.stream_options?.include_usage || plan.host === "api.mistral.ai";
-    sse(res, { ...chunk({}, call ? "tool_calls" : "stop"), ...(asked ? { usage: chatUsage } : {}) });
+    const last = { ...base, object: "chat.completion.chunk", choices: [{ index: 0, delta: {}, finish_reason: call ? "tool_calls" : "stop" }] };
+    sse(res, wrap({ ...last, ...(asked ? { usage: chatUsage } : {}) }));
     sse(res, "[DONE]");
     res.end();
 }
@@ -290,6 +326,19 @@ function bedrock(res, plan, path) {
 /** The sign-in hosts that trade a stored credential for a token. */
 const TOKEN_HOSTS = { "oauth2.googleapis.com": "google-vertex", "iam.cloud.ibm.com": "watsonx" };
 
+/** How each provider says how long to wait after a 429, two minutes in all. */
+function waitHeaders(wire, host) {
+    if (wire === "gemini") return {};
+    if (wire === "bedrock") return { "retry-after": "120", "x-amzn-errortype": "ThrottlingException" };
+    if (host === "api.openai.com") return { "x-ratelimit-remaining-requests": "0", "x-ratelimit-reset-requests": "2m0s" };
+    // OpenRouter: the reset as milliseconds since the epoch.
+    if (host === "openrouter.ai") return { "x-ratelimit-reset": String(Date.now() + 120_000) };
+    if (host.endsWith(".openai.azure.com")) return { "retry-after-ms": "120000" };
+    return { "retry-after": "120" };
+}
+
+const WEATHER_SCHEMA_MARK = "verdict_e2e";
+
 /** Which provider's fixture key a request carries. */
 function keyOf(req) {
     const held = [req.headers.authorization, req.headers["x-api-key"], req.headers["api-key"], req.headers["x-goog-api-key"]].join(" ");
@@ -301,36 +350,53 @@ createServer(async (req, res) => {
     let wire = "chat";
     try {
         if (url.pathname === "/_e2e/refusals") return json(res, 200, refusals);
-        const [, host = "", path = ""] = /^\/_to\/([^/]+)(\/.*)?$/.exec(url.pathname) ?? [];
+        // A tool in a session machine calls this address itself, with no `_to`:
+        // only Gemini CLI does.
+        const [, host = "generativelanguage.googleapis.com", path = url.pathname] =
+            /^\/_to\/([^/]+)(\/.*)?$/.exec(url.pathname) ?? [];
         const chunks = [];
         for await (const piece of req) chunks.push(piece);
         const raw = Buffer.concat(chunks).toString("utf8");
         if (LOG) appendFileSync(LOG, `${JSON.stringify({ at: Date.now(), method: req.method, host, path, key: keyOf(req), body: raw.slice(0, 20_000) })}\n`);
         if (TOKEN_HOSTS[host]) return json(res, 200, { access_token: `e2e-key--${TOKEN_HOSTS[host]}--x`, expires_in: 3600, token_type: "Bearer" });
-        wire = req.method === "POST" ? wireOf(decodeURIComponent(path)) : null;
+        // SAP AI Core: the token, then the running orchestration deployment.
+        if (host.endsWith(".hana.ondemand.com") && path === "/oauth/token")
+            return json(res, 200, { access_token: "e2e-key--sap-ai-core--x", expires_in: 3600 });
+        if (req.method === "GET" && path.endsWith("/lm/deployments")) return json(res, 200, { resources: [{ id: "de2e" }] });
+        if (req.method === "GET" && host === "api.githubcopilot.com" && path === "/models")
+            return json(res, 200, {
+                data: [{ id: "e2e-chat", model_picker_enabled: true, capabilities: { type: "chat", supports: { tool_calls: true, vision: true } } }]
+            });
+        const orchestration = path.endsWith("/v2/completion") && path.includes("/inference/deployments/");
+        wire = req.method === "POST" ? (orchestration ? "chat" : wireOf(decodeURIComponent(path))) : null;
         if (!wire) return json(res, 404, { error: { message: `The stub does not serve ${req.method} ${host}${path}` } });
-        const body = JSON.parse(raw);
+        const body = orchestration ? fromOrchestration(JSON.parse(raw)) : JSON.parse(raw);
         const provider = keyOf(req);
         const script = [...raw.matchAll(/SCN-([A-Z0-9]+)/g)].at(-1)?.[1] ?? "ANSWER";
         if (script === "401") return json(res, 401, errorBody(wire, 401, "Incorrect API key provided"));
-        if (script === "429") return json(res, 429, errorBody(wire, 429, "Rate limit reached"), { "retry-after": "120" });
+        if (script === "429") return json(res, 429, errorBody(wire, 429, "Rate limit reached"), waitHeaders(wire, host));
         if (script === "529") return json(res, 529, errorBody(wire, 529, "Overloaded"), { "retry-after": "120" });
         strict(wire, host, body);
         if (script === "IMAGE" && !raw.includes(PIXEL)) refuse("the image did not arrive");
+        // Structured output is only answered when the schema arrived.
+        if (script === "SCHEMA" && !raw.includes(WEATHER_SCHEMA_MARK)) refuse("the response schema did not arrive");
         const called = script === "TOOL" && !raw.includes("RESULT-7c");
         const plan = {
             host,
             stream: Boolean(body.stream) || /(converse-stream|:streamGenerateContent|chat_stream)$/.test(path),
             // An id no other provider takes as it stands, as some models write them.
             tool: called ? (host === "api.mistral.ai" ? "AbCd12345" : wire === "chat" ? "functions.get_weather:0" : "call_e2e_0") : null,
-            text: `ACK ${provider}${script === "IMAGE" ? " image" : script === "TOOL" ? " tool" : ""}`,
+            text:
+                script === "SCHEMA"
+                    ? JSON.stringify({ [WEATHER_SCHEMA_MARK]: provider })
+                    : `ACK ${provider}${script === "IMAGE" ? " image" : script === "TOOL" ? " tool" : ""}`,
             cut: script === "CUT"
         };
         if (wire === "bedrock") return bedrock(res, plan, path);
         if (wire === "gemini") return gemini(res, plan, path);
         if (wire === "anthropic") return anthropic(res, { ...body, model: body.model }, { ...plan, stream: plan.stream || path.endsWith("streamRawPredict") });
         if (wire === "responses") return responses(res, body, plan);
-        return chat(res, body, plan);
+        return chat(res, body, { ...plan, orchestration });
     } catch (caught) {
         if (caught instanceof Refused) {
             refusals.push({ at: Date.now(), path: url.pathname, message: caught.message });

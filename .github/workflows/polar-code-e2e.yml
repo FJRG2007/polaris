@@ -249,6 +249,12 @@ jobs:
           done
           cat "$E2E_ARTIFACTS_DIR/stub.log"; exit 1
 
+      # The strict scripted providers, for the sessions on Gemini and Groq.
+      - name: Start the scripted providers
+        run: |
+          nohup node apps/web/test/e2e/polar-code/stub/providers-stub.mjs \
+            > "$E2E_ARTIFACTS_DIR/providers-stub.log" 2>&1 &
+
       - name: Migrate the database
         run: npm run db:migrate
 
@@ -282,7 +288,11 @@ jobs:
         working-directory: dashboard/apps/web
         env:
           NODE_ENV: production
+          # Only Groq's calls are moved to the scripted providers.
+          E2E_PROVIDER_STUB: http://127.0.0.1:4020
+          E2E_PROVIDER_STUB_HOSTS: api.groq.com
         run: |
+          export NODE_OPTIONS="--import $PWD/test/e2e/polar-code/stub/redirect.mjs"
           # The browser's 127.0.0.1:80 reaches the dashboard on 3000.
           sudo iptables -t nat -I OUTPUT -o lo -p tcp -d 127.0.0.1 --dport 80 -j REDIRECT --to-ports 3000
           nohup npx next start -H 0.0.0.0 -p 3000 > "$E2E_ARTIFACTS_DIR/server.log" 2>&1 &
@@ -314,6 +324,23 @@ jobs:
         if: ${{ !cancelled() && steps.dashboard.outcome == 'success' }}
         working-directory: dashboard/apps/web
         run: npx vitest run --config test/e2e/polar-code/vitest.config.ts engines.e2e
+
+      # Changing engine inside one session. The tools are switched to on the
+      # machine's own login, so the session image is made a signed-in machine
+      # first, after the scenarios that start on the seeded keys.
+      - name: Sign the session machine's tools in
+        if: ${{ !cancelled() && steps.dashboard.outcome == 'success' }}
+        working-directory: .
+        run: bash dashboard/apps/web/test/e2e/polar-code/ci/switch-overlay.sh
+      - name: Change engine in one session
+        if: ${{ !cancelled() && steps.dashboard.outcome == 'success' }}
+        working-directory: dashboard/apps/web
+        run: npx vitest run --config test/e2e/polar-code/vitest.config.ts switch.e2e
+
+      - name: Run sessions on other providers
+        if: ${{ !cancelled() && steps.dashboard.outcome == 'success' }}
+        working-directory: dashboard/apps/web
+        run: npx vitest run --config test/e2e/polar-code/vitest.config.ts sessions-providers.e2e
 
       - name: Collect the session containers and hostd log
         if: always()

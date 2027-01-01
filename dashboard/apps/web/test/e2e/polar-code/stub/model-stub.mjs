@@ -326,6 +326,9 @@ function planFor(body, messages) {
     // title, a check) is told apart by not streaming.
     if (tour && (agentTurn || body.stream)) return tour;
     if (!agentTurn) return { tag: "ack", words: [answerFor(text)] };
+    // The note an agent starts with after a switch quotes what was said before,
+    // the scripts' markers included: it is answered, not acted on.
+    if (text.includes("<polaris-handoff")) return { tag: "handoff", words: [answerFor(text)] };
     if (text.includes("E2E-SLOW")) {
         return { tag: "slow", words: Array.from({ length: 300 }, (_, index) => `slow-${index} `), delayMs: 400 };
     }

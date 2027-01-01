@@ -820,6 +820,9 @@ export async function switchSessionAgentAction(input: unknown): Promise<{
             )
         };
     }
+    // Without a branch there is nowhere to carry the work: the agent that is
+    // running stays.
+    if (!session.repoId) return { error: t("session.switch.errors.noRepo") };
     let saved: Awaited<ReturnType<typeof runtime.stopSession>>;
     try {
         saved = await runtime.stopSession(session.id);

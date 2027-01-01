@@ -11,6 +11,8 @@
  */
 
 const STUB = process.env.E2E_PROVIDER_STUB ?? "";
+/** Comma-separated hosts to move; empty moves every one. */
+const ONLY = (process.env.E2E_PROVIDER_STUB_HOSTS ?? "").split(",").filter(Boolean);
 const LOCAL = /^(localhost|127\.|0\.0\.0\.0|\[::1\]|172\.1[67]\.)/;
 
 if (STUB) {
@@ -19,7 +21,8 @@ if (STUB) {
     globalThis.fetch = (input, init) => {
         const address = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
         const url = new URL(address, stub);
-        if (url.host === stub.host || LOCAL.test(url.hostname) || !url.protocol.startsWith("http")) {
+        const kept = ONLY.length > 0 && !ONLY.includes(url.hostname);
+        if (kept || url.host === stub.host || LOCAL.test(url.hostname) || !url.protocol.startsWith("http")) {
             return real(input, init);
         }
         const moved = `${stub.origin}/_to/${url.host}${url.pathname}${url.search}`;

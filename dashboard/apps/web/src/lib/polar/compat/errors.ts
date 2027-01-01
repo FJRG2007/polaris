@@ -16,6 +16,7 @@
  * Pure.
  */
 
+import { retryAfterMs } from "@/lib/polar/router/retry-after";
 import { ruleStopOf } from "@/lib/polar/rules/errors";
 import { isContextOverflow } from "@/lib/polar/native/model-wire";
 import {
@@ -158,6 +159,9 @@ function providerErrorOf(error: unknown): CompatError {
         };
     }
     const failure = classifyProviderFailure(error);
+    // The provider's own wait goes to the caller, who would otherwise guess.
+    const asked = retryAfterMs(error);
+    const wait = asked === null ? undefined : Math.max(1, Math.ceil(asked / 1000));
     switch (failure.kind) {
         case "key":
             return compatError(
@@ -173,12 +177,14 @@ function providerErrorOf(error: unknown): CompatError {
         case "rate":
             return compatError(
                 "rate_limit_error",
-                "The model provider is rate limiting this key. Try again shortly."
+                "The model provider is rate limiting this key. Try again shortly.",
+                wait
             );
         case "busy":
             return compatError(
                 "overloaded_error",
-                "The model is overloaded right now. Try again shortly."
+                "The model is overloaded right now. Try again shortly.",
+                wait
             );
         case "model":
             return compatError(

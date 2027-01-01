@@ -62,7 +62,7 @@ import {
     noteRefusal,
     retryAfterMs
 } from "@/lib/polar/router/health";
-import { fitHistory } from "@/lib/polar/router/history-fit";
+import * as fit from "@/lib/polar/router/history-fit";
 import { reasoningForRoute, type RouteReasoning, type SdkReasoning } from "@/lib/polar/routing";
 import { effortCallOptions, mergeProviderOptions } from "@/lib/polar/effort";
 import { withPairedToolCalls } from "@/lib/polar/tool-pairing";
@@ -438,30 +438,6 @@ export function withoutProviderTools(
     };
 }
 
-/**
- * The prompt without any reasoning part. A model's reasoning is its own: sent
- * to another model it is at best ignored and at worst refused (OpenRouter's
- * upstreams answer 400 "property 'reasoning_content' is unsupported"), and an
- * Anthropic signature is only valid where it was made. Pure.
- */
-export function withoutReasoning(prompt: CallParams["prompt"]): CallParams["prompt"] {
-    if (!prompt.some((message) => message.role === "assistant" && hasReasoning(message.content))) {
-        return prompt;
-    }
-    return prompt.map((message) =>
-        message.role === "assistant" && hasReasoning(message.content)
-            ? { ...message, content: message.content.filter((part) => part.type !== "reasoning") }
-            : message
-    );
-}
-
-function hasReasoning(content: unknown): boolean {
-    return (
-        Array.isArray(content) &&
-        content.some((part: { type?: string }) => part.type === "reasoning")
-    );
-}
-
 /** The call as one step receives it: its effort, the answer length and
  *  reasoning another provider accepts, and the turn's earlier reasoning only
  *  when `ownReasoning` - this step wrote it and may need it back (Anthropic's
@@ -481,12 +457,12 @@ function adjust(
         { provider: step.provider, model: step.modelId, reasoning: step.reasoning },
         neutral
     );
-    // Tool call ids and stored item ids another model wrote (`history-fit.ts`).
-    const prompt = fitHistory(
-        ownReasoning ? params.prompt : withoutReasoning(params.prompt),
-        step.provider,
-        step.modelId
-    );
+    // Tool call ids, reasoning and stored item ids another model wrote
+    // (`history-fit.ts`).
+    const prompt = fit.fitHistory(params.prompt, step.provider, step.modelId, {
+        keyId: step.keyId,
+        ownReasoning
+    });
     let next: CallParams = {
         ...params,
         prompt: handoff ? withHandoff(prompt, handoff) : prompt,
@@ -699,9 +675,11 @@ export function routeMiddleware(
                     step.model(),
                     adjust(step, params, origin, index === producedBy, noteFor(step))
                 );
+                const writer = fit.originOf(step.provider, step.modelId, step.keyId, started);
                 if (streams) {
+                    const streamed = result as StreamResult;
                     const answered = (await heldStream(
-                        result as StreamResult,
+                        { ...streamed, stream: fit.stampOrigin(streamed.stream, writer) },
                         release,
                         resumeFrom(index)
                     )) as T;
@@ -710,7 +688,10 @@ export function routeMiddleware(
                 }
                 firstAt = Date.now();
                 release();
-                return result;
+                const whole = result as { content?: { type: string }[] };
+                return Array.isArray(whole.content)
+                    ? ({ ...whole, content: whole.content.map((part) => fit.stamped(part, writer)) } as unknown as T)
+                    : result;
             } catch (error) {
                 admission.release();
                 throw error;

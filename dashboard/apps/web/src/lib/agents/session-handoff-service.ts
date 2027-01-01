@@ -68,6 +68,7 @@ export async function handoffFor(
         at,
         originalTask: turns.find((turn) => turn.userRequest)?.userRequest ?? "",
         turns,
+        files: handoff.changedFiles(messages),
         // Only where the file is written: a note naming one that is not there
         // sends the agent looking for it.
         fullHistoryPath: withFile ? handoff.HANDOFF_FILE : ""
