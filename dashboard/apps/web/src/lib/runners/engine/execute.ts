@@ -50,6 +50,8 @@ const MAX_ATTEMPTS = 3;
 /** Past the job's own limit, which the driver keeps, before it is ended. */
 const OVERTIME_MS = 10 * 60_000;
 const LOG_KEPT = 200_000;
+/** As long as GitHub leaves a job queued. */
+const QUEUE_MS = 24 * 60 * 60 * 1000;
 
 type Run = Awaited<ReturnType<typeof activeRuns>>[number];
 type QueuedRow = Run["jobs"][number];
@@ -487,7 +489,7 @@ async function startOne(run: Run, row: QueuedRow, workflow: Workflow, job: Job):
 }
 
 /** Start what is waiting, oldest run first. */
-export async function startJobs(): Promise<void> {
+export async function startJobs(now = Date.now()): Promise<void> {
     for (const run of await activeRuns()) {
         if (run.state !== "running") continue;
         const read = readWorkflow(run.source);
@@ -495,6 +497,10 @@ export async function startJobs(): Promise<void> {
         for (const row of run.jobs.filter((each) => each.state === "queued").sort((a, b) => a.index - b.index)) {
             const job = read.workflow.jobs.find((each) => each.id === row.jobId);
             if (!job) continue;
+            if (now - run.createdAt.getTime() > QUEUE_MS) {
+                await refuse(row.id, "No runner became free for this job within a day");
+                continue;
+            }
             try {
                 await startOne(run, row, read.workflow, job);
             } catch (error) {

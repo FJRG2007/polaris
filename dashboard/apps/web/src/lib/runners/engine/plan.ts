@@ -34,12 +34,8 @@ function eventPayload(repository: string, context: RunContext): Record<string, V
         repository?: { default_branch?: string };
         pull_request?: { head?: { repo?: { full_name?: string } | null } };
     };
-    const repo = {
-        full_name: repository,
-        name,
-        owner: { login: owner },
-        ...(facts.repository?.default_branch ? { default_branch: facts.repository.default_branch } : {})
-    };
+    const repo: Record<string, Value> = { full_name: repository, name, owner: { login: owner } };
+    if (facts.repository?.default_branch) repo.default_branch = facts.repository.default_branch;
     if (context.event !== "pull_request") return { ref: context.ref, after: context.sha, repository: repo };
     return {
         action: context.action ?? "",

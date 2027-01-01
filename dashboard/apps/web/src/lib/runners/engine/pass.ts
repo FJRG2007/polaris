@@ -54,7 +54,7 @@ export async function runEngine(now = Date.now()): Promise<void> {
             console.error("polaris: could not move a run on:", error);
         }
     }
-    await startJobs();
+    await startJobs(now);
 
     if (now - prunedAt < PRUNE_EVERY_MS) return;
     prunedAt = now;

@@ -234,7 +234,7 @@ describe("a run", () => {
         world.runs = [run({ state: "running" })];
         const { advanceRun, activeRuns } = await import("@/lib/runners/engine/advance");
         await advanceRun((await activeRuns())[0]!);
-        await Promise.all([startJobs(), startJobs()]);
+        await Promise.all([startJobs(NOW), startJobs(NOW)]);
         expect(world.started).toHaveLength(2);
         expect(new Set(world.started).size).toBe(2);
         expect(world.jobs.map((job) => job.attempts)).toEqual([1, 1]);
