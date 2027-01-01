@@ -418,9 +418,13 @@ export async function openSessionPullRequest(
         return { kind: "refused", reason: "push", pushReason: pushed.reason };
     }
 
+    // The branch that went up, which is another one than the session was given
+    // when somebody switched it since.
+    const head = ("branch" in pushed && pushed.branch) || session.branch;
+
     // A merged one only stands for the branch while nothing came after it: work
     // the agent did since is a new proposal.
-    const found = await deps.pullsForBranch(owner, repo, session.branch, token);
+    const found = await deps.pullsForBranch(owner, repo, head, token);
     const existing = found?.find((pull) => pull.state === "open") ?? null;
     if (existing) {
         await deps.record(session.id, existing);
@@ -430,11 +434,11 @@ export async function openSessionPullRequest(
 
     const base = session.baseRef || (await deps.defaultBranch(owner, repo, token));
     if (!base) return { kind: "refused", reason: "github" };
-    if (base === session.branch) return { kind: "refused", reason: "noChanges" };
+    if (base === head) return { kind: "refused", reason: "noChanges" };
     const created = await deps.create(
         owner,
         repo,
-        { head: session.branch, base, title: draft.title, body: draft.body },
+        { head, base, title: draft.title, body: draft.body },
         token
     );
     if (created.ok) {
@@ -442,7 +446,7 @@ export async function openSessionPullRequest(
         return { kind: "opened", pull: created.pull };
     }
     if (created.reason === "exists") {
-        const again = await deps.pullsForBranch(owner, repo, session.branch, token);
+        const again = await deps.pullsForBranch(owner, repo, head, token);
         const pull = again ? reusablePull(again) : null;
         if (pull) {
             await deps.record(session.id, pull);

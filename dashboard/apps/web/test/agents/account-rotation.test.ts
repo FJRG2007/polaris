@@ -57,7 +57,10 @@ vi.mock("@polaris/db", () => ({
                 Object.assign(row, data);
                 return { count: 1 };
             },
-            findMany: async () => (db.session ? [{ ...db.session }] : [])
+            findMany: async ({ where }: { where: { autoResume?: boolean } }) =>
+                db.session && (db.session.autoResume ?? true) === (where.autoResume ?? true)
+                    ? [{ ...db.session }]
+                    : []
         },
         userModelKey: {
             findFirst: async ({ where }: { where: { id: string } }) =>
@@ -292,6 +295,16 @@ describe("handleTurnFailure", () => {
         expect(db.session!.limitWaitUntil).toBeNull();
         expect(seen.notices).toEqual(["Carrying on with first@example.test now that its limit has reset."]);
         expect(seen.resent).toEqual([SESSION]);
+    });
+
+    it("leaves a session waiting when carrying on by itself is switched off", async () => {
+        db.session!.limitWaitUntil = new Date(NOW - 1);
+        db.session!.autoResume = false;
+        db.keys[0]!.coolingUntil = new Date(NOW - 1);
+        const seen = ports();
+        expect(await rotation.resumeLimitedSessions(seen.ports, NOW)).toBe(0);
+        expect(db.session!.limitWaitUntil).toEqual(new Date(NOW - 1));
+        expect(seen.resent).toEqual([]);
     });
 
     it("sends an overloaded turn again after a wait, without rotating, at most twice", async () => {
