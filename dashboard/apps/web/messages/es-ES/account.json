@@ -1118,6 +1118,34 @@
                 },
                 "getAppsConnections": {
                     "summary": "Ver lo que puede usar una app"
+                },
+                "getSessionsByIdPermission": {
+                    "summary": "Leer a qué espera una sesión",
+                    "description": "Una herramienta por permitir, un plan o preguntas; request es null si no espera nada. Requiere agents.read.",
+                    "params": {
+                        "id": "Id de sesión"
+                    }
+                },
+                "postSessionsByIdPermission": {
+                    "summary": "Responder a lo que espera una sesión",
+                    "description": "Permitir, denegar o permitir siempre; una pregunta lleva sus respuestas. Requiere agents.manage.",
+                    "params": {
+                        "id": "Id de sesión"
+                    }
+                },
+                "getSessionsByIdPorts": {
+                    "summary": "Listar qué escucha en la máquina de una sesión",
+                    "description": "Los puertos TCP de los servidores web que corren allí. Requiere agents.manage.",
+                    "params": {
+                        "id": "Id de sesión"
+                    }
+                },
+                "postSessionsByIdCopy": {
+                    "summary": "Clonar la máquina de sesión",
+                    "description": "Inicia hasta cinco sesiones en copias de esta máquina, cada una con su tarea. Responde antes de que empiecen; si una falla, se dice en esta sesión. Requiere agents.manage.",
+                    "params": {
+                        "id": "Id de sesión"
+                    }
                 }
             }
         },

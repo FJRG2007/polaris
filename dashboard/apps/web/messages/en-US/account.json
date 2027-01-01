@@ -1118,6 +1118,34 @@
                 },
                 "getAppsConnections": {
                     "summary": "List what an AI app may use"
+                },
+                "getSessionsByIdPermission": {
+                    "summary": "Read what a session is waiting on",
+                    "description": "A tool call to allow, a plan or questions; request is null when nothing waits. Needs agents.read.",
+                    "params": {
+                        "id": "A session id"
+                    }
+                },
+                "postSessionsByIdPermission": {
+                    "summary": "Answer what a session is waiting on",
+                    "description": "Allow, deny or always allow; a question takes its answers. Needs agents.manage.",
+                    "params": {
+                        "id": "A session id"
+                    }
+                },
+                "getSessionsByIdPorts": {
+                    "summary": "List what listens on a session's machine",
+                    "description": "The TCP ports of the web servers running there. Needs agents.manage.",
+                    "params": {
+                        "id": "A session id"
+                    }
+                },
+                "postSessionsByIdCopy": {
+                    "summary": "Copy a session's machine",
+                    "description": "Starts up to five sessions on copies of this one's machine, each with the task given. Answers before they start; one that fails is said on this session. Needs agents.manage.",
+                    "params": {
+                        "id": "A session id"
+                    }
                 }
             }
         },
