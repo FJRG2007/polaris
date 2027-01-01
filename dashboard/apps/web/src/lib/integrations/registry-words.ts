@@ -61,6 +61,7 @@ const CATEGORY_KEY: Readonly<Record<IntegrationCategory, string>> = {
     Games: "games",
     Chat: "chat",
     Translation: "translation",
+    Mobile: "mobile",
     Models: "models"
 };
 

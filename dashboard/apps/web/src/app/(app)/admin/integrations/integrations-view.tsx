@@ -79,6 +79,8 @@ import {
     DialogDescription,
     isDirty
 } from "@polaris/ui";
+import { IphoneView } from "./iphone/iphone-view";
+import type { AccountView } from "@/lib/ios-install/shared";
 import { categoryWords, dymoRule } from "@/lib/integrations/registry-words";
 import { RelativeTime } from "@/components/relative-time";
 import { imageryKeySchema } from "@/lib/map-imagery-schema";
@@ -145,6 +147,9 @@ export interface IntegrationCard {
     failure?: ConnectionFailure;
     /** Where a licensed call filter is served from. Set for that card only. */
     filterModuleUrl?: string;
+    /** iPhone app signing: the account on file, and whether this Polaris has an
+     *  address iOS will install from. Set for that card only. */
+    iosSigning?: { account: AccountView | null; secure: boolean };
     /** The Apple push key's identifiers. Set for that card only. */
     applePush?: { keyId: string; teamId: string; bundleId: string; sandbox: boolean };
     /** Whether a linked account of this service may sign anybody in here, for the
@@ -198,6 +203,7 @@ export function dialogFor(card: IntegrationCard): ComponentType<IntegrationDialo
     if (card.slug === "krisp") return LicensedFilterDialog;
     if (card.slug === "satellite-imagery") return SatelliteImageryDialog;
     if (card.slug === "apple-push") return ApplePushDialog;
+    if (card.slug === "apple-signing") return IosSigningDialog;
     if (OAUTH_APPS[card.slug]) return OAuthAppDialog;
     return null;
 }
@@ -247,6 +253,9 @@ export function IntegrationsView({
     const [configuring, setConfiguring] = useState<IntegrationCard | null>(asked);
     const [query, setQuery] = useState(asked?.name ?? "");
     const ConfigureDialog = configuring ? dialogFor(configuring) : null;
+    // The newest read of that card: a dialog that saves without closing would
+    // otherwise go on showing what it opened with.
+    const shown = configuring && (cards.find((card) => card.slug === configuring.slug) ?? configuring);
 
     const needle = query.trim().toLowerCase();
     const matches = useMemo(
@@ -413,9 +422,9 @@ export function IntegrationsView({
                 )}
             </div>
 
-            {configuring && ConfigureDialog ? (
+            {shown && ConfigureDialog ? (
                 <RunnerAccessContext.Provider value={runnerAccess ?? null}>
-                    <ConfigureDialog card={configuring} onClose={closeDialog} />
+                    <ConfigureDialog card={shown} onClose={closeDialog} />
                 </RunnerAccessContext.Provider>
             ) : null}
         </>
@@ -1656,6 +1665,25 @@ function TenorDialog({ card, onClose }: { card: IntegrationCard; onClose: () => 
                         </Button>
                     </div>
                 </div>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+/** Signing the iPhone app with the operator's own Apple Developer account. The
+ *  form saves on its own, so the dialog stays open over what it made. */
+function IosSigningDialog({ card, onClose }: IntegrationDialogProps) {
+    return (
+        <Dialog open onOpenChange={(open) => !open && onClose()}>
+            <DialogContent className="max-w-2xl">
+                <DialogHeader>
+                    <DialogTitle className="flex items-center gap-2">
+                        <IntegrationLogo slug={card.slug} className="size-5" />
+                        {card.name}
+                    </DialogTitle>
+                    <DialogDescription>{card.description}</DialogDescription>
+                </DialogHeader>
+                {card.iosSigning ? <IphoneView {...card.iosSigning} /> : null}
             </DialogContent>
         </Dialog>
     );

@@ -2163,7 +2163,7 @@
                 "enroll": "Registra primero tu iPhone.",
                 "processing": "Apple aún está registrando tu dispositivo. En una cuenta nueva puede tardar hasta 72 horas; esta página se actualiza sola.",
                 "preparing": "Firmando la app para tu dispositivo...",
-                "failed": "No se pudo preparar la app. Un administrador puede ver el motivo en Gestión > App en iPhone."
+                "failed": "No se pudo preparar la app. Un administrador puede ver el motivo en Gestión > Integraciones."
             },
             "paidFix": {
                 "off": "Añadir la cuenta",

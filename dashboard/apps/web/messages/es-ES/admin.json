@@ -1,7 +1,5 @@
 {
     "iphone": {
-        "title": "App en iPhone",
-        "description": "Firma la app para iPhone con tu cuenta de Apple Developer para que la gente la instale desde este Polaris, sin ordenador ni App Store.",
         "off": "Desactivado hasta que añadas una clave de API. Requiere una suscripción de pago al Apple Developer Program (99 USD al año).",
         "insecure": "Este Polaris no tiene una dirección HTTPS con un certificado de confianza, y iOS la exige. Configura una en Dominios o usa Polaris Cloud.",
         "check": "Comprobar con Apple",
@@ -2422,6 +2420,10 @@
             "cloudflare": "Eso no es un token de túnel de Cloudflare. Copia el token del comando de instalación del conector."
         },
         "categories": {
+            "mobile": {
+                "name": "Móviles",
+                "hint": "Cómo consiguen los teléfonos la app de Polaris."
+            },
             "security": {
                 "name": "Seguridad",
                 "hint": "Lo que revisa un archivo, una dirección o un visitante antes de que Polaris confíe en él."
@@ -2448,6 +2450,10 @@
             }
         },
         "catalog": {
+            "appleSigning": {
+                "summary": "Opcional. Instala la app para iPhone desde este Polaris, sin la App Store.",
+                "description": "Opcional. Firma la app para iPhone con tu propia cuenta de Apple Developer para que la gente la instale desde este Polaris sin la App Store."
+            },
             "virustotal": {
                 "summary": "Analiza los archivos subidos con más de 70 motores antivirus.",
                 "description": "Analiza automáticamente los archivos subidos a tus puntos de entrega con la API pública de VirusTotal y te avisa cuando se marca algo. Elige si una detección bloquea, pone en cuarentena o solo avisa.",
@@ -2932,10 +2938,6 @@
         "title": "Gestión",
         "description": "Administra Polaris: usuarios y acceso, políticas, dominios, integraciones y actualizaciones.",
         "sections": {
-            "iphone": {
-                "title": "App en iPhone",
-                "description": "Firma la app para iPhone con tu cuenta de Apple Developer para que la gente la instale desde este Polaris, sin ordenador ni App Store."
-            },
             "cloud": {
                 "title": "Polaris Cloud",
                 "description": "La dirección gratuita de tu servidor en onpolaris.app, con HTTPS para cada app."

@@ -24,7 +24,7 @@ export type { FreeTier } from "@/lib/integrations/model-providers";
  * server at Steam.
  */
 export type IntegrationCategory =
-    "Security" | "OAuth apps" | "Networking" | "Games" | "Chat" | "Translation" | "Models";
+    "Security" | "OAuth apps" | "Networking" | "Games" | "Chat" | "Translation" | "Mobile" | "Models";
 
 /** The order the screen shows them in, and the line under each heading. Security
  *  first because it is the one group that is about refusing things rather than
@@ -53,7 +53,9 @@ export const INTEGRATION_CATEGORIES: ReadonlyArray<{ name: IntegrationCategory; 
     // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
     { name: "Chat", hint: "What conversations and calls here can reach." },
     // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
-    { name: "Translation", hint: "The services the Translate app can send text to." }
+    { name: "Translation", hint: "The services the Translate app can send text to." },
+    // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
+    { name: "Mobile", hint: "How phones get the Polaris app." }
 ];
 
 /**
@@ -639,6 +641,17 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
         requiresApiKey: true,
         apiKeyLabel: "Token",
         apiKeyHelp: "Whatever the filter authenticates with. Leave blank if yours needs none."
+    },
+    {
+        slug: "apple-signing",
+        name: "iPhone app signing",
+        category: "Mobile",
+        summary: "Optional. Install the iPhone app from this Polaris, without the App Store.",
+        description:
+            // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
+            "Optional. Sign the iPhone app with your own Apple Developer account so people install it from this Polaris without the App Store.",
+        docsUrl: "https://developer.apple.com/programs/",
+        requiresApiKey: true
     },
     {
         slug: "apple-push",
