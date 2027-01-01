@@ -181,11 +181,14 @@ export function SudokuView(props: MatchProps) {
         event.preventDefault();
     };
 
-    const line = solo
-        ? t(over ? "party.puzzle.cleared" : "party.sudoku.find")
-        : mode === "coop"
-          ? t(over ? "party.sudoku.teamWon" : "party.sudoku.together")
-          : undefined;
+    const full = !over && table.values.length > 0 && table.values.every(Boolean);
+    const line = full
+        ? t("party.sudoku.full")
+        : solo
+          ? t(over ? "party.puzzle.cleared" : "party.sudoku.find")
+          : mode === "coop"
+            ? t(over ? "party.sudoku.teamWon" : "party.sudoku.together")
+            : undefined;
 
     return (
         <div

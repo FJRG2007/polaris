@@ -35,6 +35,9 @@ vi.mock("@polaris/app-host", () => ({
 
 import { progressOf } from "../../../../arcade/src/lib/progress/read";
 import * as store from "../../../../arcade/src/lib/party/match-store";
+import { dayOf } from "../../../../arcade/src/lib/party/puzzle/seeded";
+import { generate } from "../../../../arcade/src/lib/party/sudoku/generator";
+import type { MatchView } from "../../../../arcade/src/lib/party/engine";
 import { recordMatch } from "../../../../arcade/src/lib/progress/record";
 import type { MatchResult } from "../../../../arcade/src/lib/progress/round";
 import { leaderboard } from "../../../../arcade/src/lib/progress/leaderboard";
@@ -109,6 +112,80 @@ describe("recording a match", () => {
         const after = await progressOf("ana", "chess");
         expect(after.achievements.filter((each) => each.secret)).toHaveLength(2);
         expect(JSON.stringify(after)).toContain("chess.scholar");
+    });
+});
+
+describe("a sudoku", () => {
+    const openSolo = (extra = {}) =>
+        open(
+            send({
+                kind: "sudoku",
+                play: true,
+                guests: false,
+                solo: true,
+                rules: { difficulty: "expert", players: 4, daily: true },
+                ...extra
+            })
+        );
+    const names = () => state.db.arcadeAchievement.rows.map((row: any) => row.achievementId);
+
+    /** Solves the opener's grid through the route, the first `hints` by hint. */
+    async function solve(code: string, token: string, hints: number) {
+        const shown: { view?: MatchView } = {};
+        const stop = store.watchMatch(
+            code,
+            token,
+            (event) => void (event.type === "view" && (shown.view = event.view)),
+            () => {}
+        );
+        const table = shown.view!.sudoku!;
+        // Everybody gets the same daily grid, so its answer is known here
+        const values = generate(`daily:${dayOf(Date.now())}`, "expert").solution;
+        // Slower than the cap on a seat's actions, whatever the machine
+        const clock = vi.spyOn(Date, "now");
+        let now = Date.now();
+        let done = 0;
+        for (const [cell, given] of table.given.entries()) {
+            if (given) continue;
+            clock.mockReturnValue((now += 1000));
+            const action =
+                done++ < hints
+                    ? { type: "hint", cell }
+                    : { type: "fill", cell, digit: values[cell] };
+            const answer = await act(send({ token, action }), {
+                params: Promise.resolve({ code })
+            });
+            expect(answer.status).toBe(200);
+        }
+        clock.mockRestore();
+        stop?.();
+    }
+
+    it("played alone is held by the server and earns its achievements", async () => {
+        state.together = false;
+        const answer = await openSolo();
+        expect(answer.status).toBe(200);
+        const { code, token } = await answer.json();
+        await solve(code, token, 0);
+        await vi.waitFor(() =>
+            expect(names()).toEqual(
+                expect.arrayContaining(["sudoku.flawlessGrid", "sudoku.mastermind"])
+            )
+        );
+        expect(state.db.arcadeMatchResult.rows[0]).toMatchObject({ outcome: "solo" });
+    });
+
+    it("solved by hints earns neither", async () => {
+        const { code, token } = await (await openSolo()).json();
+        await solve(code, token, 81);
+        await vi.waitFor(() => expect(state.db.arcadeMatchResult.rows).toHaveLength(1));
+        expect(names()).toEqual([]);
+    });
+
+    it("is the only game opened this way, and only for one", async () => {
+        const computer = { level: "hard", name: "Computer" };
+        for (const bad of [{ kind: "mines" }, { play: false }, { computer }, { level: 1 }])
+            expect((await openSolo(bad)).status).toBe(400);
     });
 });
 

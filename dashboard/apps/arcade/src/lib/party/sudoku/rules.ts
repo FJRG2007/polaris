@@ -27,12 +27,15 @@ interface Change {
     readonly cell: number;
     readonly value: number;
     readonly note: number;
+    readonly by: number;
 }
 
 export interface SudokuBoard {
     readonly values: readonly number[];
     /** Pencil marks, bits 1-9 a cell. */
     readonly notes: readonly number[];
+    /** The seat that wrote each cell itself, or -1: a clue, a hint or nobody. */
+    readonly by: readonly number[];
     /** One entry a move, each with every cell it changed. */
     readonly history: readonly (readonly Change[])[];
 }
@@ -82,6 +85,7 @@ export function startSudoku(
         boards: Array.from({ length: mode === "race" ? players : 1 }, () => ({
             values: givens,
             notes: new Array<number>(81).fill(0),
+            by: new Array<number>(81).fill(-1),
             history: []
         })),
         mistakes: new Array<number>(players).fill(0),
@@ -105,6 +109,14 @@ export type SudokuMove =
 
 const boardOf = (state: SudokuState, seat: number) => (state.mode === "race" ? seat : 0);
 
+/** Whether `seat` wrote at least half of an equal share of the digits itself,
+ *  so a grid its team or its hints filled is not counted as its own. */
+export function solvedByOwnHand(state: SudokuState, seat: number): boolean {
+    const own = state.boards[boardOf(state, seat)]!.by.filter((each) => each === seat).length;
+    const sharers = state.mode === "race" ? 1 : state.players;
+    return own * sharers * 2 >= state.givens.filter((value) => !value).length;
+}
+
 /** The state after `seat` plays `move`, or null where it may not. */
 export function playSudoku(
     state: SudokuState,
@@ -117,6 +129,7 @@ export function playSudoku(
     const board = state.boards[at]!;
     const values = [...board.values];
     const notes = [...board.notes];
+    const by = [...board.by];
     let history = board.history;
     let mistakes = state.mistakes;
     let hints = state.hints;
@@ -126,17 +139,17 @@ export function playSudoku(
         const before = changed.map((each) => ({
             cell: each,
             value: board.values[each]!,
-            note: board.notes[each]!
+            note: board.notes[each]!,
+            by: board.by[each]!
         }));
         history = [...history, before].slice(-HISTORY);
     };
     /** Puts a digit down and clears it from the notes it now rules out. */
-    const set = (target: number, digit: number) => {
-        const cleared = digit
-            ? PEERS[target]!.filter((peer) => notes[peer]! & (1 << digit))
-            : [];
+    const set = (target: number, digit: number, writer: number) => {
+        const cleared = digit ? PEERS[target]!.filter((peer) => notes[peer]! & (1 << digit)) : [];
         keep([target, ...cleared]);
         values[target] = digit;
+        by[target] = writer;
         notes[target] = 0;
         for (const peer of cleared) notes[peer]! &= ~(1 << digit);
     };
@@ -150,6 +163,7 @@ export function playSudoku(
         for (const change of step) {
             values[change.cell] = change.value;
             notes[change.cell] = change.note;
+            by[change.cell] = change.by;
         }
         cell = step[0]!.cell;
         event = "undo";
@@ -164,7 +178,7 @@ export function playSudoku(
                 : (nextStep(sound)?.cell ?? values.findIndex((_, each) => wrong(each)));
         if (found < 0) return null;
         cell = found;
-        set(cell, state.solution[cell]!);
+        set(cell, state.solution[cell]!, -1);
         hints = count(hints);
         event = "hint";
     } else {
@@ -180,14 +194,14 @@ export function playSudoku(
             if (values[cell] === digit && !(digit === 0 && notes[cell])) return null;
             // A digit proven right stays
             if (state.check && values[cell] && values[cell] === state.solution[cell]) return null;
-            set(cell, digit);
+            set(cell, digit, digit ? seat : -1);
             const wrong = state.check && digit !== 0 && digit !== state.solution[cell];
             if (wrong) mistakes = count(mistakes);
             event = digit === 0 ? "erase" : wrong ? "wrong" : "fill";
         }
     }
     const boards = state.boards.map((each, index) =>
-        index === at ? { values, notes, history } : each
+        index === at ? { values, notes, by, history } : each
     );
     const solved = values.every((value, each) => value === state.solution[each]);
     const winners = !solved
@@ -282,7 +296,9 @@ export function sudokuBot(
     if (step && step.digit === state.solution[step.cell])
         return { type: "fill", cell: step.cell, digit: step.digit };
     if (view.mode !== "race" && level === "easy") return null;
-    const open = view.values.flatMap((value, cell) => (value !== state.solution[cell] ? [cell] : []));
+    const open = view.values.flatMap((value, cell) =>
+        value !== state.solution[cell] ? [cell] : []
+    );
     if (!open.length) return null;
     const cell = pickOne(open, random);
     return { type: "fill", cell, digit: state.solution[cell]! };

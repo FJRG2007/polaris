@@ -42,6 +42,8 @@ const bodySchema = z
             .optional(),
         /** A level of the Twin cards path, played alone under its own rules. */
         level: z.number().int().min(1).max(LEVEL_COUNT).optional(),
+        /** A sudoku played alone, held here so it counts towards progress. */
+        solo: z.literal(true).optional(),
         /** The color the opener plays; checked against the game's own at the seat. */
         color: colorWishSchema.optional(),
         /** The house rules, checked against the game's own below. */
@@ -72,11 +74,22 @@ export async function POST(request: Request): Promise<Response> {
         (body.kind !== "memory" || !body.play || body.computer || body.names || body.quizId)
     )
         return http.refuse("invalid");
-    const alone = level !== undefined || (body.computer !== undefined && !isAsking(body.kind));
+    if (
+        body.solo &&
+        (body.kind !== "sudoku" || !body.play || body.computer || body.names || body.quizId)
+    )
+        return http.refuse("invalid");
+    const alone =
+        level !== undefined ||
+        body.solo === true ||
+        (body.computer !== undefined && !isAsking(body.kind));
     if (!body.names && !alone && !(await host.session.sessionCan(user, "arcade.calls")))
         return http.refuse("denied");
     // A level sets its own rules, whatever was sent
-    const sent = level === undefined ? (body.rules ?? {}) : { players: 1 };
+    const sent =
+        level !== undefined
+            ? { players: 1 }
+            : { ...body.rules, ...(body.solo ? { players: 1 } : {}) };
     const rules = parseRules(body.kind, sent);
     if (!rules) return http.refuse("invalid");
     // Levels are short and opened one after another, so they count apart

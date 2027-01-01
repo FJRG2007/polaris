@@ -329,7 +329,12 @@ function sheet(open: readonly number[]) {
         const rules = { ...defaultRules("sudoku"), players: 1 };
         const match = seated("sudoku", text, now, rules);
         const givens = SOLVED.map((value, cell) => (open.includes(cell) ? 0 : value));
-        const board = { values: givens, notes: new Array<number>(81).fill(0), history: [] };
+        const board = {
+            values: givens,
+            notes: new Array<number>(81).fill(0),
+            by: new Array<number>(81).fill(-1),
+            history: []
+        };
         return {
             ...match,
             sudoku: { ...match.sudoku!, givens, solution: SOLVED, boards: [board] }

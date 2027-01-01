@@ -2,6 +2,7 @@
  *  a seat is shown and the computer. */
 
 import { describe, expect, it } from "vitest";
+import { endEvents } from "../../../../arcade/src/lib/progress/events";
 import * as engine from "../../../../arcade/src/lib/party/engine";
 import * as rules from "../../../../arcade/src/lib/party/sudoku/rules";
 import { actionSchema } from "../../../../arcade/src/lib/party/schema";
@@ -26,6 +27,16 @@ const fill = (state: rules.SudokuState, cell: number, digit: number, seat = 0) =
     rules.playSudoku(state, seat, { type: "fill", cell, digit }, NOW + 1000);
 
 const wrongDigit = (state: rules.SudokuState, cell: number) => (state.solution[cell]! % 9) + 1;
+
+/** A match of two, as the engine runs it. */
+const table = (more: Input = {}) => {
+    let match = engine.createMatch("sudoku", {
+        rules: parseRules("sudoku", more)!,
+        seed: "t"
+    });
+    match = engine.joinMatch(match, { id: "a", name: "Ana" }, NOW)!;
+    return engine.joinMatch(match, { id: "b", name: "Ben" }, NOW)!;
+};
 
 describe("the deal", () => {
     for (const difficulty of deal.DIFFICULTIES)
@@ -158,15 +169,6 @@ describe("playing", () => {
 });
 
 describe("the match", () => {
-    const table = (more: Input = {}) => {
-        let match = engine.createMatch("sudoku", {
-            rules: parseRules("sudoku", more)!,
-            seed: "t"
-        });
-        match = engine.joinMatch(match, { id: "a", name: "Ana" }, NOW)!;
-        return engine.joinMatch(match, { id: "b", name: "Ben" }, NOW)!;
-    };
-
     it("checks every move against the schema and the rules", () => {
         for (const bad of [
             { type: "fill", cell: 81, digit: 1 },
@@ -208,6 +210,42 @@ describe("the match", () => {
         }
         expect(current.winners).toBeNull();
         expect(current.mistakes).toEqual([0, 0]);
+    });
+});
+
+describe("who a solved grid counts for", () => {
+    const solveAs = (seatOf: (index: number) => number) => {
+        let match = table({ mode: "coop", difficulty: "expert" });
+        for (const [index, cell] of empties(match.sudoku!).entries()) {
+            const playerId = seatOf(index) ? "b" : "a";
+            const digit = match.sudoku!.solution[cell]!;
+            match = engine.act(
+                match,
+                { host: false, playerId },
+                { type: "fill", cell, digit },
+                NOW
+            )!;
+        }
+        const found: string[] = [];
+        endEvents(match, new Map(), (id, name) => void found.push(`${id} ${name}`));
+        expect(match.sudoku!.winners).toEqual([0, 1]);
+        return found;
+    };
+
+    it("is every team mate that did a fair part of it", () => {
+        const both = ["a clean-grid", "a expert-grid", "b clean-grid", "b expert-grid"];
+        expect(solveAs((index) => index % 2)).toEqual(both);
+        expect(solveAs(() => 1)).toEqual(["b clean-grid", "b expert-grid"]);
+        expect(solveAs((index) => (index ? 1 : 0))).toEqual(["b clean-grid", "b expert-grid"]);
+    });
+
+    it("follows an undo back to whoever wrote the digit before", () => {
+        const state = start({ players: 2, mistakes: "off" });
+        const cell = empties(state)[0]!;
+        const second = fill(fill(state, cell, 1, 0)!, cell, 2, 1)!;
+        expect(second.boards[0]!.by[cell]).toBe(1);
+        const undone = rules.playSudoku(second, 0, { type: "undo" }, NOW)!;
+        expect(undone.boards[0]!.by[cell]).toBe(0);
     });
 });
 

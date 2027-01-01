@@ -823,7 +823,7 @@
                     },
                     "hint": {
                         "text": "Stuck? Press Hint.",
-                        "done": "A hint fills one cell, and counts against a best."
+                        "done": "A hint fills one cell, but that board no longer counts for your best."
                     }
                 },
                 "backgammon": {
@@ -1439,6 +1439,7 @@
         },
         "sudoku": {
             "find": "Fill the grid",
+            "full": "Grid full, but a digit is wrong",
             "together": "One grid, one team",
             "teamWon": "Solved together!",
             "mistakes": "Mistakes: {count}",
@@ -1461,9 +1462,9 @@
             "left": "To play: {dice}",
             "double": "Double",
             "take": "Take",
-            "drop": "Drop",
+            "drop": "Give up",
             "next": "Next game",
-            "offers": "{name} offers to double to {value}",
+            "offers": "{name} offers to double to {value}. Refusing loses this game.",
             "blocked": "{name} has no legal move",
             "crawford": "Crawford game: no doubling",
             "gameWon": "{name} wins the game: {points, plural, one {# point} other {# points}} ({kind})",

@@ -131,7 +131,7 @@ export function PartyHub({
         play: boolean,
         quizId?: string,
         names?: string[],
-        against?: () => void,
+        against?: "solo" | "computer",
         ready?: ReadyQuiz
     ) => {
         if (busy) return;
@@ -144,16 +144,17 @@ export function PartyHub({
             ready,
             play,
             guests,
-            // Against the computer a puzzle seats at least two
-            rules: against && isPuzzleKind(kind) ? seatedRules(kind, "computer", rules) : rules,
+            // Alone a puzzle seats one, and against the computer at least two
+            rules: against && isPuzzleKind(kind) ? seatedRules(kind, against, rules) : rules,
             locale,
             names,
             color: color ?? undefined,
-            computer: against && { level, name: t("party.computer") }
+            solo: against === "solo" || undefined,
+            computer: against === "computer" ? { level, name: t("party.computer") } : undefined
         });
         setBusy(false);
-        // The computer also plays on this device, where nothing is recorded
-        if (!answer.ok) return against ? against() : setError(answer.error);
+        // These also play on this device, where nothing is recorded
+        if (!answer.ok) return against ? startLocal(against) : setError(answer.error);
         if (against) sessionStorage.setItem(soloKey(answer.data.code), "1");
         setSolo(Boolean(against));
         sessionStorage.setItem(seatKey(answer.data.code), answer.data.token);
@@ -201,10 +202,11 @@ export function PartyHub({
         setMapping(true);
     };
 
-    /** Against the computer the server holds the match, so it counts. */
-    const play = (mode: "local" | "computer") => {
-        if (mode === "local") return startLocal(mode);
-        void open(true, undefined, undefined, () => startLocal(mode));
+    /** Against the computer, or a sudoku alone, the server holds the match, so
+     *  it counts. */
+    const play = (mode: "solo" | "local" | "computer") => {
+        if (mode === "local" || (mode === "solo" && kind !== "sudoku")) return startLocal(mode);
+        void open(true, undefined, undefined, mode);
     };
 
     const startLocal = (mode: "solo" | "local" | "computer", quiz?: Quiz, names?: string[]) => {
@@ -277,7 +279,6 @@ export function PartyHub({
         if (mode === "local" && kind === "trivia") setNaming(true);
         else if (mode === "screen" || mode === "online")
             void open(mode === "online", ownQuiz || undefined);
-        else if (mode === "solo") startLocal(mode);
         else play(mode);
     };
 

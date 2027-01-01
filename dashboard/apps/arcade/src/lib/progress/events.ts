@@ -5,6 +5,7 @@
 
 import * as sea from "../party/rules/sea";
 import type { Match } from "../party/engine";
+import { solvedByOwnHand } from "../party/sudoku/rules";
 
 /** Takes one event of one player. */
 export type Emit = (playerId: string, name: string) => void;
@@ -125,7 +126,7 @@ export function endEvents(
     const grid = match.sudoku;
     for (const winner of grid?.winners ?? []) {
         const player = match.players[winner];
-        if (!player) continue;
+        if (!player || !solvedByOwnHand(grid!, winner)) continue;
         if (grid!.check && !grid!.mistakes[winner] && !grid!.hints[winner])
             emit(player.id, "clean-grid");
         if (grid!.difficulty === "expert") emit(player.id, "expert-grid");

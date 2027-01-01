@@ -46,6 +46,18 @@ describe("the sudoku board", () => {
         expect(screen.getByText("party.rules.sudoku")).toBeTruthy();
     });
 
+    it("says a full grid is wrong where mistakes are not shown", () => {
+        const rules = parseRules("sudoku", { players: 1, mistakes: "off" })!;
+        render(<LocalMatch kind="sudoku" names={["Ana"]} rules={rules} />);
+        expect(screen.getByText("party.sudoku.find")).toBeTruthy();
+        for (const cell of document.querySelectorAll<HTMLElement>("[data-target]"))
+            if (!cell.dataset.given) fireEvent.keyDown(cell, { key: "1" });
+        expect(screen.getByText("party.sudoku.full")).toBeTruthy();
+        expect(document.querySelectorAll("[data-wrong]")).toHaveLength(0);
+        press('[data-action="undo"]');
+        expect(screen.queryByText("party.sudoku.full")).toBeNull();
+    });
+
     it("has a tutorial that can be finished", () => {
         render(<Tutorial kind="sudoku" onClose={() => {}} />);
         const next = () => fireEvent.click(screen.getByText("party.tutorial.next"));

@@ -823,7 +823,7 @@
                     },
                     "hint": {
                         "text": "¿Atascado? Pulsa Pista.",
-                        "done": "Una pista rellena una celda y no cuenta para tu récord."
+                        "done": "Una pista rellena una celda, pero ese tablero ya no cuenta para tu récord."
                     }
                 },
                 "backgammon": {
@@ -1439,6 +1439,7 @@
         },
         "sudoku": {
             "find": "Rellena todo",
+            "full": "Todo lleno, pero hay algún error",
             "together": "Un tablero, un equipo",
             "teamWon": "¡Resuelto en equipo!",
             "mistakes": "Errores: {count}",
@@ -1461,9 +1462,9 @@
             "left": "Por jugar: {dice}",
             "double": "Doblar",
             "take": "Aceptar",
-            "drop": "Pasar",
+            "drop": "Rendirse",
             "next": "Otra más",
-            "offers": "{name} propone doblar a {value}",
+            "offers": "{name} propone doblar a {value}. Rechazarlo es perder esta partida.",
             "blocked": "{name} no tiene jugada",
             "crawford": "Partida Crawford: sin doblar",
             "gameWon": "{name} gana la partida: {points, plural, one {# punto} other {# puntos}} ({kind})",
