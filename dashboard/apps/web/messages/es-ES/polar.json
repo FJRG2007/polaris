@@ -5980,7 +5980,7 @@
             "asks": "Pide",
             "done": "Listo",
             "clear": "Marcar lo acabado leído",
-            "undo": "Deshacer",
+            "undo": "Volver",
             "unread": "{count} sin leer"
         },
         "history": {
@@ -6146,7 +6146,7 @@
             "save": "Guardar"
         },
         "files": {
-            "undo": "Deshacer",
+            "undo": "Volver",
             "created": "Creado: {name}",
             "moved": "Movido a {name}",
             "deleted": "Eliminado: {name}",
