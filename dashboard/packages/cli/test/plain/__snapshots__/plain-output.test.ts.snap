@@ -30,6 +30,8 @@ Services
                          Status, source and domains
   plr service deploy SERVICE [--follow]
                          Deploy it again, and watch the build
+  plr service up SERVICE [FOLDER] [--follow]
+                         Build and deploy a folder of yours, this one by default
   plr service logs SERVICE [--follow] [--tail N]
                          Its runtime log
   plr service restart SERVICE
@@ -90,7 +92,8 @@ Shortcuts
 SERVICE is project/service, project/environment/service, or its id.
 --json prints read commands as JSON. --profile (or POLARIS_PROFILE) picks a
 profile for one command. POLARIS_TOKEN with POLARIS_URL uses an API key instead
-of a sign-in, for CI.
+of a sign-in, for CI. POLARIS_PROJECT with POLARIS_URL needs no key at all: a
+job of a repository the project trusts signs in as itself.
 ",
 }
 `;

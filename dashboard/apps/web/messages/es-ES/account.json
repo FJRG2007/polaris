@@ -555,7 +555,8 @@
                 "MCP": "MCP",
                 "Polar": "Polar",
                 "Alerts": "Alertas",
-                "Analytics": "Analítica"
+                "Analytics": "Analítica",
+                "Email": "Correo"
             },
             "statuses": {
                 "200": "OK",
@@ -573,6 +574,8 @@
             "params": {
                 "format": "text responde en texto plano en lugar de JSON",
                 "id": "El id de un servicio, o proyecto/servicio, o proyecto/entorno/servicio",
+                "x-polaris-name": "Nombre de la carpeta, en formato URI",
+                "idempotency-key": "Un texto tuyo que nombre este despliegue",
                 "x-polaris-commit": "El commit con el que se construyó la imagen",
                 "x-polaris-message": "Mensaje del commit, codificado URI",
                 "token": "Un token de URL de Polar, creado en Ajustes de Polar > API",
@@ -669,6 +672,10 @@
                 "postDeployServicesByIdImage": {
                     "summary": "Desplegar una imagen subida",
                     "description": "El cuerpo es un archivo de imagen comprimido con gzip de 16 GB como máximo."
+                },
+                "postDeployServicesByIdSource": {
+                    "summary": "Subir una carpeta",
+                    "description": "El cuerpo es un zip de la carpeta, de 200 MB como mucho. Para un servicio que se construye con carpetas subidas. Toda petición que cambia algo aquí admite la cabecera Idempotency-Key: si se repite con la misma en un día, recibe la misma respuesta y no se ejecuta dos veces."
                 },
                 "getDeployServicesByIdLogs": {
                     "summary": "Logs de un servicio"
@@ -975,6 +982,124 @@
                 },
                 "getOllamaTByToken": {
                     "summary": "Ollama con un token de URL: si está en marcha"
+                },
+                "postEmail": {
+                    "summary": "Enviar un correo",
+                    "description": "Por un servidor de correo que gestiona Polaris, como una dirección de uno de sus dominios. Envía la cabecera Idempotency-Key para poder repetir la petición sin riesgo. Una dirección que rebotó o se quejó antes se omite y se indica. Necesita mailserver.send, o la clave propia del proyecto."
+                },
+                "getEmailById": {
+                    "summary": "Ver qué fue de un correo",
+                    "description": "Se guarda 90 días. Necesita mailserver.send, o la clave propia del proyecto.",
+                    "params": {
+                        "id": "El id que devolvió al enviarlo"
+                    }
+                },
+                "postEmailCheck": {
+                    "summary": "Comprobar una dirección",
+                    "description": "Si está bien escrita, su dominio recibe correo y no ha rebotado ni se ha quejado antes. No se le envía nada; deliverable es null cuando no se pudo consultar su dominio. Necesita mailserver.send, o la clave propia del proyecto."
+                },
+                "postSessionsByIdExec": {
+                    "summary": "Ejecutar un comando en la máquina de una sesión",
+                    "description": "Responde cuando termina o al pasar waitSeconds, lo que llegue antes; si sigue en marcha, continúa y se consulta por su id. Requiere agents.manage.",
+                    "params": {
+                        "id": "Id de sesión"
+                    }
+                },
+                "getSessionsByIdExecByExec": {
+                    "summary": "Leer un comando en marcha",
+                    "description": "stdout y stderr indican desde dónde leer: pasa los offsets de la última respuesta. Hasta 1 MB de cada uno por llamada.",
+                    "params": {
+                        "id": "Id de sesión",
+                        "exec": "Id de un comando"
+                    }
+                },
+                "deleteSessionsByIdExecByExec": {
+                    "summary": "Parar un comando",
+                    "description": "Todo lo que haya iniciado termina con él.",
+                    "params": {
+                        "id": "Id de sesión",
+                        "exec": "Id de un comando"
+                    }
+                },
+                "getSessionsByIdFiles": {
+                    "summary": "Listar una carpeta de la máquina de una sesión",
+                    "description": "Una ruta completa o relativa al repositorio. Como mucho 10.000 entradas.",
+                    "params": {
+                        "id": "Id de sesión",
+                        "path": "Una ruta completa o relativa al repositorio"
+                    }
+                },
+                "deleteSessionsByIdFiles": {
+                    "summary": "Borrar un archivo o carpeta",
+                    "description": "Una carpeta se elimina con todo su contenido.",
+                    "params": {
+                        "id": "Id de sesión",
+                        "path": "Una ruta completa o relativa al repositorio"
+                    }
+                },
+                "getSessionsByIdFilesContent": {
+                    "summary": "Leer archivo",
+                    "description": "Responde con los bytes del archivo.",
+                    "params": {
+                        "id": "Id de sesión",
+                        "path": "Una ruta completa o relativa al repositorio"
+                    },
+                    "responses": {
+                        "200": "El archivo"
+                    }
+                },
+                "putSessionsByIdFilesContent": {
+                    "summary": "Guardar archivo",
+                    "description": "El cuerpo es el archivo tal cual, 512 MB como mucho. Se crean las carpetas que falten y, si ya existe, se sustituye cuando ha llegado entero.",
+                    "params": {
+                        "id": "Id de sesión",
+                        "path": "Una ruta completa o relativa al repositorio"
+                    }
+                },
+                "postStoreValues": {
+                    "summary": "Leer y escribir valores",
+                    "description": "Valores que las apps de un entorno guardan por nombre: get, set, delete, increment, expire y list. Envía una operación o hasta 100, que se ejecutan en orden. Un valor es cualquier JSON de hasta 1 MB. Usa la clave propia del entorno, en Proyecto > Ajustes > Almacén para tus apps."
+                },
+                "getStoreFiles": {
+                    "summary": "Archivos guardados",
+                    "description": "Por nombre. next es el after de la página siguiente. Usa la clave propia del entorno."
+                },
+                "postStoreFiles": {
+                    "summary": "Copiar, publicar o enlazar",
+                    "description": "copy crea otro con los mismos bytes, visibility decide si puede leerlo cualquiera que tenga su dirección, y link crea una dirección que caduca. Usa la clave propia del entorno."
+                },
+                "deleteStoreFiles": {
+                    "summary": "Borrar archivo guardado",
+                    "description": "removed es false si no existía. Usa la clave propia del entorno."
+                },
+                "getStoreFilesContent": {
+                    "summary": "Leer archivo guardado",
+                    "description": "Responde con sus bytes o con el rango pedido. Usa la clave propia del entorno.",
+                    "responses": {
+                        "200": "El archivo"
+                    }
+                },
+                "putStoreFilesContent": {
+                    "summary": "Escribir un archivo",
+                    "description": "El cuerpo es el archivo tal cual y se guarda su Content-Type. Si ya existe, se sustituye cuando el nuevo ha llegado entero. Usa la clave propia del entorno."
+                },
+                "getEmailReceived": {
+                    "summary": "Ver correos recibidos",
+                    "description": "Correos que llegaron a las direcciones del proyecto, del más antiguo al más nuevo, guardados 30 días. Pasa el último id en after para pedir solo los nuevos. Necesita mailserver.send, o la clave del proyecto.",
+                    "params": {
+                        "after": "Solo los que llegaron después de este id"
+                    }
+                },
+                "getEmailReceivedById": {
+                    "summary": "Leer un correo recibido",
+                    "description": "Su texto, HTML y adjuntos en base64. El HTML es tal como lo envió quien lo escribió: límpialo antes de mostrarlo. Necesita mailserver.send, o la clave del proyecto.",
+                    "params": {
+                        "id": "El id que dio el webhook o la lista"
+                    }
+                },
+                "postDeployCiToken": {
+                    "summary": "Cambiar la identidad de un pipeline por una clave",
+                    "description": "La identidad que GitHub Actions o GitLab CI firmó para el trabajo, dirigida a polaris-deploy: y el id del proyecto. El repositorio tiene que ser de confianza en los tokens del proyecto. La clave despliega ese proyecto durante media hora. No hace falta clave de API."
                 }
             }
         },
@@ -1081,7 +1206,10 @@
                 "monthlyRequests": "Peticiones al mes",
                 "noCap": "Sin límite",
                 "deleteTitle": "¿Eliminar {name}?",
-                "deleteHint": "Se revocan las claves y tokens que lo siguen, para que ningún cliente pierda sus reglas sin darse cuenta."
+                "deleteHint": "Se revocan las claves y tokens que lo siguen, para que ningún cliente pierda sus reglas sin darse cuenta.",
+                "moneyCap": "{amount} al mes",
+                "monthlyUsd": "Dólares al mes",
+                "monthlyUsdHint": "Se cuenta con el precio de cada modelo. Los que no tienen precio conocido no cuentan."
             },
             "secret": {
                 "title": "Cópialo ahora",
@@ -1102,7 +1230,8 @@
             "done": "Hecho",
             "errors": {
                 "wholeNumber": "Los límites son números enteros mayores que cero, o vacíos para ninguno.",
-                "invalid": "Revisa el formulario e inténtalo de nuevo."
+                "invalid": "Revisa el formulario e inténtalo de nuevo.",
+                "amount": "Escribe un importe como 20 o 12,50, o déjalo vacío para no poner límite."
             },
             "title": "Polar como API",
             "hint": "Tokens de URL y perfiles de cliente para los programas que llaman a Polar. Las claves son las de arriba: dale a una clave el permiso de Polar para usarla.",
@@ -2805,7 +2934,6 @@
         "page": {
             "title": "Tus terminales",
             "intro": "Cada Polaris Terminal con tu sesión, y los que te han compartido. Abre uno para verlo o escribir en él desde aquí.",
-            "noAccess": "Tu rol no incluye acceder a terminales. Un administrador puede añadirlo a tu rol.",
             "linkTitle": "Terminal compartido"
         },
         "list": {
@@ -2833,8 +2961,7 @@
             "sharedOfflineHintNoName": "Aparece aquí cuando su dueño abra Polaris Terminal en ese equipo."
         },
         "open": {
-            "button": "Abrir",
-            "offline": "Abrir (sin conexión)"
+            "button": "Abrir"
         },
         "share": "Compartir",
         "rename": {
@@ -2869,13 +2996,16 @@
             "offline": "El terminal se desconectó. Vuelve aquí cuando se reconecte.",
             "busy": "Demasiadas personas lo están viendo ahora. Prueba de nuevo en un momento.",
             "notFound": "Ya no puedes acceder a este terminal.",
-            "closed": "La conexión se cerró. Cierra esto y vuelve a abrir el terminal.",
+            "closed": "Se cerró la conexión.",
             "failed": "No se pudo acceder al terminal. Prueba de nuevo.",
             "timeout": "Esa terminal no respondió a tiempo. Comprueba que está abierta en ese equipo y reintenta.",
             "notReady": "Polaris Terminal aún arranca en ese equipo o no tiene ventana. Ábrela y reintenta.",
             "refused": "Esa terminal se negó: {reason}",
             "linkIntro": "Compartido contigo con un enlace. Puedes mirarlo, no escribir.",
-            "retry": "Reintentar"
+            "retry": "Reintentar",
+            "waiting": "Se reconecta solo.",
+            "typeHere": "Teclear",
+            "back": "Terminales"
         },
         "errors": {
             "gone": "Ese terminal ya no está aquí.",

@@ -23,8 +23,10 @@ import {
     DialogHeader,
     DialogTitle,
     ProgressBar,
+    Select,
     useResetOnOpen
 } from "@polaris/ui";
+import { PLATFORM_IDS, PlatformImport, type PlatformId } from "./platform-import";
 import type { KeptPick } from "@/components/file-picker/as-files";
 import { DropZone } from "@/components/drop-zone";
 import { useChooseFiles } from "@/components/file-picker/use-choose-files";
@@ -56,7 +58,13 @@ const WARNING_CODES = [
     "folderMissing",
     "domainTaken",
     "notDeploying",
-    "databaseUnlinked"
+    "databaseUnlinked",
+    "databaseEmpty",
+    "dataNotCopied",
+    "repositoryClosed",
+    "serviceFailed",
+    "volumesEmpty",
+    "filesNotCopied"
 ] as const;
 
 function warningKey(
@@ -165,12 +173,14 @@ export function ImportSiteButton({ allowed = true }: { allowed?: boolean }) {
     const [pickError, setPickError] = useState<string | null>(null);
     const [phase, setPhase] = useState<Phase>({ kind: "idle" });
     const [tick, setTick] = useState(0);
+    const [from, setFrom] = useState<"cpanel" | PlatformId>("cpanel");
     const job = phase.kind === "job" ? phase.job : null;
     const running = job?.status === "running";
     const busy = phase.kind === "uploading" || running;
     // The picked archive and its error start empty on every open; the phase is
     // left alone, since it follows an import the server is running.
     useResetOnOpen(open, () => {
+        setFrom("cpanel");
         setFile(null);
         setPickError(null);
     });
@@ -252,6 +262,14 @@ export function ImportSiteButton({ allowed = true }: { allowed?: boolean }) {
         setFile(next);
     }
 
+    /** An import the server has just taken, until its own row is read. */
+    function follow(id: string, step: ImportView["step"]) {
+        setPhase({
+            kind: "job",
+            job: { id, status: "running", step, done: 0, total: 0, projectId: null, result: null, error: null }
+        });
+    }
+
     async function start() {
         if (!file || busy) return;
         setPhase({ kind: "uploading", percent: 0 });
@@ -264,21 +282,8 @@ export function ImportSiteButton({ allowed = true }: { allowed?: boolean }) {
         }
         const started = z.object({ id: z.string() }).safeParse(body);
         if (status >= 200 && status < 300 && started.success) {
-            const id = started.data.id;
             setFile(null);
-            setPhase({
-                kind: "job",
-                job: {
-                    id,
-                    status: "running",
-                    step: "unpacking",
-                    done: 0,
-                    total: 0,
-                    projectId: null,
-                    result: null,
-                    error: null
-                }
-            });
+            follow(started.data.id, "unpacking");
             return;
         }
         const error = z.object({ error: z.string().min(1) }).safeParse(body);
@@ -326,17 +331,44 @@ export function ImportSiteButton({ allowed = true }: { allowed?: boolean }) {
                     if (!next) reset();
                 }}
             >
-                <DialogContent className="max-w-lg">
+                <DialogContent className={from === "cpanel" ? "max-w-lg" : "max-w-2xl"}>
                     <DialogHeader>
                         <DialogTitle>{t("importSite.title")}</DialogTitle>
                         <DialogDescription>{t("importSite.description")}</DialogDescription>
                     </DialogHeader>
+                    {!running && job?.status !== "succeeded" && (
+                        <div className="mb-4 flex flex-col gap-1.5">
+                            <span
+                                id="import-from"
+                                className="text-xs font-medium text-muted-foreground"
+                            >
+                                {t("importPlatform.from")}
+                            </span>
+                            <Select
+                                value={from}
+                                disabled={busy}
+                                aria-labelledby="import-from"
+                                onValueChange={(next) => {
+                                    if (job) markSeen(job.id);
+                                    setPhase({ kind: "idle" });
+                                    setFrom(next as typeof from);
+                                }}
+                                options={[
+                                    { value: "cpanel", label: t("importPlatform.cpanel") },
+                                    ...PLATFORM_IDS.map((value) => ({
+                                        value,
+                                        label: t(`importPlatform.name.${value}`)
+                                    }))
+                                ]}
+                            />
+                        </div>
+                    )}
 
                     {job?.status === "running" ? (
                         <div className="flex flex-col gap-3 text-sm">
                             <p className="flex items-center gap-2 font-medium">
                                 <Loader2 className="size-4 shrink-0 animate-spin" />
-                                {t(`importSite.step.${job.step}`, {
+                                {t(`importSite.step.${job.total > 0 || job.step === "finishing" ? job.step : "unpacking"}`, {
                                     done: Math.min(job.done + 1, job.total),
                                     total: job.total
                                 })}
@@ -357,6 +389,11 @@ export function ImportSiteButton({ allowed = true }: { allowed?: boolean }) {
                                     domains: job.result.domains.length
                                 })}
                             </p>
+                            {job.result.domains.length > 0 && (
+                                <p className="text-muted-foreground">
+                                    {t("importPlatform.pointDomains")}
+                                </p>
+                            )}
                             {job.result.warnings.length > 0 && (
                                 <div className="rounded-lg border border-warning-edge bg-warning-soft px-3 py-2 text-warning-ink">
                                     <p className="font-medium">{t("importSite.warnings")}</p>
@@ -394,6 +431,16 @@ export function ImportSiteButton({ allowed = true }: { allowed?: boolean }) {
                                 </Button>
                             </div>
                         </div>
+                    ) : from !== "cpanel" ? (
+                        <PlatformImport
+                            key={from}
+                            platform={from}
+                            onStarted={(id) => follow(id, "databases")}
+                            onCancel={() => {
+                                setOpen(false);
+                                reset();
+                            }}
+                        />
                     ) : (
                         <div className="flex flex-col gap-3 text-sm">
                             {/* The zone is the chooser: pressing it opens the

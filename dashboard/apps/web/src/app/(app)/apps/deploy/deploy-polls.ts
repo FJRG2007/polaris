@@ -23,6 +23,7 @@ import type * as external from "./external-actions";
 import type * as databases from "./database-actions";
 import type * as cutover from "./dns-cutover-actions";
 import type * as serverMoves from "./server-move-actions";
+import type * as impacts from "./impact-actions";
 
 type Answer<F extends (...args: never[]) => Promise<unknown>> = Awaited<ReturnType<F>>;
 
@@ -47,6 +48,9 @@ export const cutoverPanel = (domainId: string, signal?: AbortSignal) =>
         signal
     );
 
+export const deployImpact = (deploymentId: string, signal?: AbortSignal) =>
+    readPoll<Answer<typeof impacts.deployImpactAction>>("/api/deploy/impact", { deploymentId }, signal);
+
 export const serverMove = (applicationId: string, signal?: AbortSignal) =>
     readPoll<Answer<typeof serverMoves.serverMoveAction>>(
         "/api/deploy/server-move",
@@ -67,6 +71,9 @@ export const externalServiceStatus = (projectId: string, id: string, signal?: Ab
         { projectId, id },
         signal
     );
+
+export const attentionOverview = (signal?: AbortSignal) =>
+    readPoll<Answer<typeof glance.attentionOverviewAction>>("/api/deploy/attention", {}, signal);
 
 export const projectGlance = (projectId: string, signal?: AbortSignal) =>
     readPoll<Answer<typeof glance.projectGlanceAction>>(

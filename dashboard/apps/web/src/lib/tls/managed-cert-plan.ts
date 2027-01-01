@@ -57,6 +57,9 @@ function within(domain: string, parent: string): boolean {
 export function plannedCertificates(input: {
     readonly ownerDomains: readonly OwnerDomainFacts[];
     readonly wildcardHosts: readonly WildcardHostFacts[];
+    /** Names several servers answer, as `WildcardHostFacts` without the `*.`. No single
+     *  one of them can prove it holds the name, so each gets a certificate from here. */
+    readonly spreadHosts?: readonly WildcardHostFacts[];
     /** The operator's deploy base, whose wildcard has a service of its own. */
     readonly deployBase: string | null;
 }): WantedCertificate[] {
@@ -71,7 +74,18 @@ export function plannedCertificates(input: {
             ownerDomainId: entry.id
         });
     }
-    for (const host of input.wildcardHosts) {
+    // A name already covered by its owner's own certificate needs none of its own.
+    const spread = (input.spreadHosts ?? [])
+        .map((host) => ({ ...host, hostname: host.hostname.trim().toLowerCase() }))
+        .filter(
+            (host) =>
+                !host.hostname.startsWith("*.") &&
+                !verified.some(
+                    (entry) => entry.domain !== deployBase && covers(entry.domain, host.hostname)
+                )
+        )
+        .map((host) => ({ ...host, hostname: `*.${host.hostname}` }));
+    for (const host of [...input.wildcardHosts, ...spread]) {
         const hostname = host.hostname.trim().toLowerCase();
         if (!hostname.startsWith("*.") || host.hasUpload) continue;
         const base = hostname.slice(2);
@@ -143,12 +157,13 @@ export interface ServedNameFacts {
     readonly ownerIsAdmin: boolean;
     /** Who enrolled the server, and so who is root on it. */
     readonly hostOwnerId: string;
+    readonly spread?: boolean;
 }
 
 /**
  * Whether a name another server serves needs a certificate handed to it at all.
  *
- * Only a wildcard does. An exact name - `example.com`, `api.example.com` - is
+ * Only a wildcard does, and a name several servers answer. Any other exact name - `example.com`, `api.example.com` - is
  * ordered and renewed by that server's own edge over HTTP, with nothing from here,
  * which is what keeps it valid however long this machine is switched off. Handing it
  * a wildcard that covers it would take that away: the edge does not order a name a
@@ -157,8 +172,13 @@ export interface ServedNameFacts {
  * margin. A wildcard has no such choice - it needs the DNS challenge, and the DNS
  * credential stays here.
  */
-export function needsHandedCertificate(name: { readonly hostname: string }): boolean {
-    return name.hostname.startsWith("*.");
+export function needsHandedCertificate(name: {
+    readonly hostname: string;
+    /** Several servers answer it, so none can order its own: the check would reach any
+     *  of them. */
+    readonly spread?: boolean;
+}): boolean {
+    return name.spread === true || name.hostname.startsWith("*.");
 }
 
 /**

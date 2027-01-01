@@ -238,6 +238,10 @@ function parseJson(body: Buffer): unknown {
     }
 }
 
+/** A figure the engine has, or null: it says -1 for one it does not. */
+const known = (figure: number | null | undefined): number | null =>
+    typeof figure === "number" && figure >= 0 ? figure : null;
+
 export class IncusEngine implements VmEngine {
     constructor(private readonly options: IncusOptions) {}
 
@@ -706,9 +710,10 @@ export class IncusEngine implements VmEngine {
         const cpu = state.data.cpu?.usage;
         return {
             cpuSeconds: typeof cpu === "number" ? cpu / 1e9 : null,
-            memoryBytes: state.data.memory?.usage ?? null,
+            memoryBytes: known(state.data.memory?.usage),
             memoryTotalBytes: state.data.memory?.total || null,
-            diskBytes: root?.usage ?? null,
+            // -1 where the storage cannot tell, or has not looked yet.
+            diskBytes: known(root?.usage),
             diskTotalBytes: root?.total || null,
             processes: state.data.processes ?? null,
             networkBytes: state.data.network

@@ -364,6 +364,25 @@ export const nukiWebDriver: DeviceDriver = {
                 }
             }
         }
-        await speaking(() => nuki.performAction(token(credentials), device.externalId, code));
+        await sameAction(`${device.externalId}:${code}`, () =>
+            speaking(() => nuki.performAction(token(credentials), device.externalId, code))
+        );
     }
 };
+
+/** The cloud actions on their way, by lock and action. */
+const inFlight = new Map<string, Promise<void>>();
+
+/**
+ * A press of a door that is already being opened is the same press: it waits
+ * for the one on its way instead of sending another, which the lock would only
+ * refuse as busy (a key held or tapped twice used to turn into a row of
+ * refusals, and sometimes into none of them landing).
+ */
+function sameAction(key: string, run: () => Promise<void>): Promise<void> {
+    const pending = inFlight.get(key);
+    if (pending) return pending;
+    const started = run().finally(() => inFlight.delete(key));
+    inFlight.set(key, started);
+    return started;
+}

@@ -12,6 +12,7 @@
  *    This is the path the future build/webhook system builds on.
  */
 
+import { appsIn, type RepoApp } from "@/lib/deploy/repo-apps";
 import { readStack, STACK_FILE_NAMES, type StackInput } from "@/lib/deploy/stack-file";
 import { createHmac, createSign, timingSafeEqual } from "node:crypto";
 import * as scoping from "@/lib/github-installation-scope";
@@ -1308,6 +1309,8 @@ export interface RepoInspection {
     imported: ImportedConfig | null;
     /** Its Compose files, the one closest to the top first. */
     stackFiles?: string[];
+    /** The apps it holds in folders of their own, when there are several. */
+    apps?: RepoApp[];
 }
 
 /** The most of one file read from a repository for detection. */
@@ -1348,9 +1351,24 @@ async function repoText(
     repo: string,
     branch: string,
     path: string,
-    headers: HeadersInit
+    token: string | null
 ): Promise<string | undefined> {
+    const headers = optionalAuthHeaders(token);
     try {
+        if (!token) {
+            // Without an account the API answers 60 requests an hour, which following
+            // branches needs more than reading a manifest does.
+            const at = [owner, repo, ...branch.split("/"), ...path.split("/")];
+            const raw = await fetch(
+                `https://raw.githubusercontent.com/${at.map(encodeURIComponent).join("/")}`,
+                { headers: { "User-Agent": "polaris" }, cache: "no-store" }
+            );
+            if (raw.status === 404) return undefined;
+            if (raw.ok) {
+                const bytes = Buffer.from(await raw.arrayBuffer());
+                return bytes.byteLength > REPO_FILE_LIMIT ? undefined : bytes.toString("utf8");
+            }
+        }
         const res = await fetch(
             `${API}/repos/${owner}/${repo}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(branch)}`,
             { headers, cache: "no-store" }
@@ -1397,7 +1415,7 @@ export function githubReader(
     const headers = optionalAuthHeaders(token);
     return {
         tree: () => repoTree(owner, repo, branch, headers),
-        text: (path) => repoText(owner, repo, branch, path, headers)
+        text: (path) => repoText(owner, repo, branch, path, token)
     };
 }
 
@@ -1503,7 +1521,8 @@ export async function inspectRepo(reader: RepoReader): Promise<RepoInspection> {
         framework: setup?.framework ?? null,
         builder: dockerfile ? "dockerfile" : "nixpacks",
         imported: setup && importedAnything(setup.imported) ? setup.imported : null,
-        stackFiles: stackFilesIn(paths)
+        stackFiles: stackFilesIn(paths),
+        apps: await appsIn(reader, tree).catch(() => [])
     };
 }
 

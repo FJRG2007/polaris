@@ -172,8 +172,15 @@ env:
 jobs:
   # Where the jobs that need it run: GitHub's machines or this repository's
   # Polaris runners. Chosen in Polaris under Apps > Runners.
+  #
+  # Deciding must not wait in the queue it is there to avoid: this job and `plan`,
+  # seconds of work each, run on the repository's own small runner when the
+  # POLARIS_QUICK variable names its label. Only for a pull request from a branch
+  # of this repository opened by a person; a push and the publish stay on GitHub's
+  # machines, so a release never depends on the server it is for. Deleting the
+  # variable puts both back.
   polaris-pick:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type == 'User' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) && vars.POLARIS_QUICK || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -211,7 +218,7 @@ jobs:
   # selection is sharded by size: one job for a small one, up to eight.
   plan:
     name: plan
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type == 'User' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) && vars.POLARIS_QUICK || 'ubuntu-latest' }}
     timeout-minutes: 10
     outputs:
       tree: ${{ steps.records.outputs.tree }}
@@ -597,15 +604,28 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # What GitHub's machines have and a runner container does not. Without
+      # zstd the caches those machines saved are never found.
+      - name: Match GitHub's machines
+        if: ${{ runner.environment == 'self-hosted' }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends zstd make g++
+
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
-          cache: npm
+          # A gigabyte from GitHub's storage, minutes away from an own runner
+          # that installs from the registry in under one.
+          cache: ${{ runner.environment != 'self-hosted' && 'npm' || '' }}
           cache-dependency-path: dashboard/package-lock.json
 
       - run: npm ci --prefer-offline || npm ci --prefer-offline || npm ci --prefer-offline
       - run: npm run db:generate
       - uses: ./.github/actions/workspace-packages
+        env:
+          # Node sizes its heap to the container, and building every package needs more.
+          NODE_OPTIONS: ${{ runner.environment == 'self-hosted' && '--max-old-space-size=4096' || '' }}
       - if: ${{ needs.plan.outputs.mode == 'selected' }}
         uses: actions/download-artifact@v4
         with:
@@ -706,6 +726,10 @@ jobs:
     name: build
     needs: plan
     if: ${{ needs.plan.outputs.build_needed == 'true' }}
+    # Named here, where it is uploaded: running only the failed jobs again starts a
+    # new attempt, and the build it needs is still the earlier one's.
+    outputs:
+      next_artifact: next-build-${{ github.run_attempt }}
     runs-on: ubuntu-latest
     # A green build takes 21-36 min, so 40 cut the slower runners off before
     # the build step ended and the whole run had to go again (BUG-0280).
@@ -846,7 +870,7 @@ jobs:
     if: ${{ needs.plan.outputs.chat_e2ee == 'true' && needs.app.result == 'success' }}
     uses: ./.github/workflows/chat-e2ee-e2e.yml
     with:
-      next_artifact: next-build-${{ github.run_attempt }}
+      next_artifact: ${{ needs.app.outputs.next_artifact }}
       tree: ${{ needs.plan.outputs.tree }}
 
   # Record what this tree passed, for the next run of the same tree. Only a scope
@@ -856,7 +880,7 @@ jobs:
     name: record
     needs: [plan, checks, scripts, apps, web-tests, web-mls-native, app]
     if: ${{ always() && needs.plan.result == 'success' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type == 'User' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) && vars.POLARIS_QUICK || 'ubuntu-latest' }}
     timeout-minutes: 5
     defaults:
       run:

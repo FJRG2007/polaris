@@ -217,6 +217,19 @@
         "dialog": {
             "cancel": "Cancelar",
             "failed": "No funcionó. Inténtalo de nuevo."
+        },
+        "check": {
+            "action": "Comprobar",
+            "pending": "Comprobando...",
+            "failed": "No se pudo comprobar. Prueba otra vez.",
+            "works": "{issuer} lo acepta.",
+            "worksHere": "Sigue valiendo.",
+            "limited": "{issuer} lo acepta, con permisos limitados.",
+            "refused": "{issuer} ya no lo acepta. Cámbialo.",
+            "expired": "Ha caducado. Cámbialo.",
+            "unanswered": "{issuer} no respondió. Prueba más tarde.",
+            "unknown": "Polaris no sabe comprobar este valor.",
+            "until": "Caduca el {date}."
         }
     },
     "cron": {
@@ -234,6 +247,7 @@
             "timedOut": "Expirada",
             "skipped": "Omitida"
         },
+        "fromFile": "De polaris.yaml",
         "neverRun": "Sin ejecutar",
         "unreadable": "No se pudieron leer las tareas programadas",
         "title": "Tareas programadas",
@@ -435,5 +449,96 @@
         "name": "Etiqueta",
         "taken": "Ya la tiene.",
         "cancel": "Cancelar"
+    },
+    "source": {
+        "title": "Gestor de secretos",
+        "intro": "{name} toma sus valores de aquí y los mantiene al día.",
+        "offer": "¿Guardas estos valores en un gestor de secretos? El grupo puede seguirlo.",
+        "connect": "Conectar",
+        "change": "Cambiar",
+        "sync": "Actualizar",
+        "disconnect": "Desconectar",
+        "keeps": "{count, plural, one {mantiene # variable} other {mantiene # variables}}",
+        "disconnectTitle": "¿Desconectar el gestor de secretos?",
+        "disconnectText": "El grupo conserva los valores que tiene ahora y nada los vuelve a actualizar.",
+        "byHand": "Se dejan como están porque se añadieron aquí a mano: {names}",
+        "unusable": "No se traen porque una variable no admite su valor: {names}",
+        "kind": "Gestor de secretos",
+        "kinds": {
+            "doppler": "Doppler",
+            "infisical": "Infisical",
+            "vault": "HashiCorp Vault",
+            "onepassword": "1Password Connect",
+            "aws": "AWS Secrets Manager"
+        },
+        "fields": {
+            "doppler": {
+                "secret": "Token de servicio"
+            },
+            "infisical": {
+                "address": "Dirección",
+                "clientId": "ID cliente",
+                "secret": "Clave de cliente",
+                "project": "ID proyecto",
+                "environment": "Entorno",
+                "path": "Carpeta"
+            },
+            "vault": {
+                "address": "Dirección",
+                "clientId": "ID de rol",
+                "secret": "Token o ID secreto",
+                "mount": "Motor de secretos",
+                "path": "Ruta",
+                "namespace": "Namespace"
+            },
+            "onepassword": {
+                "address": "Dirección de Connect",
+                "secret": "Token de acceso",
+                "vaultName": "Bóveda",
+                "item": "Ítem"
+            },
+            "aws": {
+                "region": "Región",
+                "clientId": "ID de clave",
+                "secret": "Clave secreta",
+                "item": "Nombre o ARN"
+            }
+        },
+        "hints": {
+            "doppler": {
+                "secret": "En la pestaña Access de la configuración. Solo abre esa, así que basta con permiso de lectura."
+            },
+            "infisical": {
+                "address": "Usa https://eu.infisical.com en la UE, o tu propio servidor.",
+                "clientId": "De una identidad de máquina con Universal Auth que pueda leer el proyecto.",
+                "environment": "Su nombre corto, como prod.",
+                "path": "Déjala vacía para la carpeta principal."
+            },
+            "vault": {
+                "clientId": "Solo para entrar con AppRole. Déjalo vacío para usar un token.",
+                "mount": "Dónde está montado el motor clave/valor.",
+                "path": "La del secreto dentro del motor, como apps/shop."
+            },
+            "onepassword": {
+                "item": "Cada campo del elemento es una variable."
+            },
+            "aws": {
+                "region": "Como eu-west-1.",
+                "clientId": "De un usuario que solo pueda leer este secreto."
+            }
+        },
+        "secretKept": "Déjalo vacío para conservar el guardado.",
+        "invalid": "Revisa este valor.",
+        "redeploy": "Reiniciar los servicios si un valor cambia",
+        "redeployHint": "Si no, lo reciben en su próximo despliegue.",
+        "problems": {
+            "denied": "Rechazó estas credenciales o no pueden leer esto.",
+            "missing": "No se encontró nada ahí. Revisa los nombres.",
+            "unreachable": "No respondió. Se siguen usando los últimos valores.",
+            "private": "Esa dirección es de una red privada. Tiene que conectarla un administrador.",
+            "empty": "Ahí no hay valores. Se siguen usando los últimos.",
+            "failed": "No se entendió su respuesta. Se siguen usando los últimos valores.",
+            "again": "Escribe otra vez el secreto: se guardó para otra cosa."
+        }
     }
 }

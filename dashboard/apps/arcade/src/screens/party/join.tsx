@@ -36,8 +36,6 @@ export function JoinScreen({ code: given }: { code: string }) {
     const [ended, setEnded] = useState(false);
     const code = codeSchema.safeParse(typed);
     const nickname = nicknameSchema.safeParse(name);
-    /** Where signing in comes back to: this game. */
-    const back = `/play/${code.success ? code.data : ""}`;
     const ready = code.success && nickname.success && !busy;
 
     // A reloaded page takes its seat back; a match that needs an account goes
@@ -48,9 +46,14 @@ export function JoinScreen({ code: given }: { code: string }) {
         const token = sessionStorage.getItem(seatKey(parsed.data));
         if (token) return setSeat({ code: parsed.data, token });
         let live = true;
-        void call<{ signIn: boolean }>(`party/${parsed.data}/join`, "GET").then((answer) => {
-            if (live && answer.ok && answer.data.signIn) signIn(`/play/${parsed.data}`);
-        });
+        void call<{ signIn: boolean; name?: string | null }>(`party/${parsed.data}/join`, "GET").then(
+            (answer) => {
+                if (!live || !answer.ok) return;
+                if (answer.data.signIn) return signIn(`/play/${parsed.data}`);
+                // Signed in: their own name, and straight to the seat
+                if (answer.data.name) void take(parsed.data, answer.data.name);
+            }
+        );
         return () => {
             live = false;
         };
@@ -67,26 +70,29 @@ export function JoinScreen({ code: given }: { code: string }) {
     const join = async (event: React.FormEvent) => {
         event.preventDefault();
         if (!code.success || !nickname.success || busy) return;
+        await take(code.data, nickname.data);
+    };
+
+    async function take(at: string, as: string) {
         setBusy(true);
         setError(null);
-        const answer = await call<{ token: string; account?: boolean }>(
-            `party/${code.data}/join`,
-            "POST",
-            { name: nickname.data }
-        );
+        setName(as);
+        const answer = await call<{ token: string; account?: boolean }>(`party/${at}/join`, "POST", {
+            name: as
+        });
         setBusy(false);
-        if (!answer.ok && answer.error === "signin") return signIn(back);
+        if (!answer.ok && answer.error === "signin") return signIn(`/play/${at}`);
         if (!answer.ok) return setError(answer.error);
-        sessionStorage.setItem(seatKey(code.data), answer.data.token);
+        sessionStorage.setItem(seatKey(at), answer.data.token);
         // The same seat, inside the dashboard, where the match's conversation is
         if (answer.data.account && window.location.pathname.startsWith("/play"))
-            return window.location.assign(`/games/match?match=${code.data}`);
+            return window.location.assign(`/games/match?match=${at}`);
         // A reload looks for the seat under the code in the address
         if (window.location.pathname.startsWith("/play"))
-            window.history.replaceState(null, "", `/play/${code.data}`);
+            window.history.replaceState(null, "", `/play/${at}`);
         setEnded(false);
-        setSeat({ code: code.data, token: answer.data.token });
-    };
+        setSeat({ code: at, token: answer.data.token });
+    }
 
     const leave = async () => {
         if (!seat || busy) return;

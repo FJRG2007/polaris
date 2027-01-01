@@ -14,7 +14,7 @@
  */
 
 import { prisma } from "@polaris/db";
-import { PERSONAL_KIND } from "@polaris/core";
+import { formatBytes, PERSONAL_KIND } from "@polaris/core";
 import { Readable } from "node:stream";
 import type { Prisma } from "@polaris/db";
 import { loadEnv } from "@polaris/config";
@@ -23,7 +23,8 @@ import type { Locale } from "@polaris/core";
 import { appResourceKindWords, resourceKindInfo, sourceFor } from "./sources/registry";
 import { isSealedCopy, openSealed, plainName } from "./sealed-copies";
 import { purgePoints, startPurge } from "./purge";
-import { isAbandoned, lockCopies, STOPPED_EARLY } from "./runs";
+import { holdWork, isAbandoned, lockCopies, STOPPED_EARLY } from "./runs";
+import { reporterFor } from "./progress-store";
 import { settleSchedule, toSourceResource } from "./service";
 import { encryptCredentials } from "@polaris/storage";
 import { DEFAULT_LOCAL_DESTINATION, type ResourceKind } from "./kinds";
@@ -806,7 +807,10 @@ export async function openCopy(
         return { stream: reveal(stream), fileName, sizeBytes, dispose: async () => undefined };
     }
     const handle = await openDestination(copy.destination, ownerId);
-    const stream = await handle.get(copy.path);
+    const stream = await handle.get(copy.path).catch(async (error: unknown) => {
+        await handle.dispose();
+        throw error;
+    });
     return { stream: reveal(stream), fileName, sizeBytes, dispose: () => handle.dispose() };
 }
 
@@ -863,17 +867,38 @@ export async function restoreCopy(ownerId: string, copyId: string, actorId: stri
         select: { id: true }
     });
 
-    const opened = await openCopy(ownerId, copyId);
-    const dir = await stageDir();
-    const staged = `${dir}/${opened.fileName}`;
+    const release = holdWork([job.id]);
+    const report = reporterFor(job.id, null);
+    let dir: string | null = null;
     try {
-        const { pipeline } = await import("node:stream/promises");
-        const { createWriteStream } = await import("node:fs");
-        await pipeline(
-            Readable.fromWeb(opened.stream as import("node:stream/web").ReadableStream),
-            createWriteStream(staged)
-        );
-        await opened.dispose();
+        report.step("fetching", { name: resource.name.slice(0, 200) });
+        const opened = await openCopy(ownerId, copyId);
+        report.total(opened.sizeBytes || null);
+        let done = 0;
+        let staged: string;
+        try {
+            dir = await stageDir();
+            staged = `${dir}/${opened.fileName}`;
+            const { pipeline } = await import("node:stream/promises");
+            const { createWriteStream } = await import("node:fs");
+            await pipeline(
+                Readable.fromWeb(opened.stream as import("node:stream/web").ReadableStream),
+                async function* (chunks: AsyncIterable<Buffer>) {
+                    for await (const chunk of chunks) {
+                        done += chunk.length;
+                        report.bytes(done);
+                        yield chunk;
+                    }
+                },
+                createWriteStream(staged)
+            );
+        } finally {
+            await opened.dispose();
+        }
+        report.endStage(done);
+        report.step("fetched", { size: formatBytes(BigInt(done)) });
+        // How long putting it back takes is not a matter of bytes any more.
+        report.total(null);
 
         let metadata: Record<string, unknown> = {};
         try {
@@ -883,22 +908,36 @@ export async function restoreCopy(ownerId: string, copyId: string, actorId: stri
         } catch {
             metadata = {};
         }
+        report.step("restoring", { name: resource.name.slice(0, 200) });
         const body = Readable.toWeb(createReadStream(staged)) as ReadableStream<Uint8Array>;
-        await source.restore(resource, body, { ...metadata, fileName: opened.fileName }, actorId);
+        const restored = await source.restore(
+            resource,
+            body,
+            { ...metadata, fileName: opened.fileName, sizeBytes: done },
+            actorId
+        );
+        if (restored) report.restored(restored);
+        report.step("restored");
+        await report.flush();
         await prisma.backupJob.update({
             where: { id: job.id },
-            data: { status: "succeeded", finishedAt: new Date() }
+            data: { status: "succeeded", finishedAt: new Date(), bytes: BigInt(done) }
         });
     } catch (error) {
         const reason = error instanceof Error ? error.message : "The restore failed";
+        report.step("restoreFailed");
+        await report.flush();
         await prisma.backupJob.update({
             where: { id: job.id },
             data: { status: "failed", finishedAt: new Date(), error: reason }
         });
         throw error;
     } finally {
-        const { rm } = await import("node:fs/promises");
-        await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+        release();
+        if (dir) {
+            const { rm } = await import("node:fs/promises");
+            await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+        }
     }
 }
 

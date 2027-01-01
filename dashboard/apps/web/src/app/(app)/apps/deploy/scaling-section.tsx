@@ -35,6 +35,10 @@ interface Draft {
     requestsPerCopy: string;
     sticky: boolean;
     healthPath: string;
+    /** Blank is the usual time. */
+    startSeconds: string;
+    /** Blank is no limit. */
+    answerSeconds: string;
     cpus: string;
     memoryMb: string;
     sleeps: boolean;
@@ -53,6 +57,8 @@ function draftOf(view: ServiceScalingView): Draft {
             : "",
         sticky: view.balancing.sticky,
         healthPath: view.balancing.healthPath ?? "",
+        startSeconds: String(view.balancing.startSeconds ?? ""),
+        answerSeconds: String(view.balancing.answerSeconds ?? ""),
         cpus: view.limits.cpus === null ? "" : String(view.limits.cpus),
         memoryMb: view.limits.memoryMb === null ? "" : String(view.limits.memoryMb),
         sleeps: view.sleepAfterMinutes !== null,
@@ -74,7 +80,12 @@ function parse(draft: Draft, t: NamespaceTranslator<"deployService">) {
                       : null
               }
             : null,
-        balancing: { sticky: draft.sticky, healthPath: draft.healthPath.trim() || null },
+        balancing: {
+            sticky: draft.sticky,
+            healthPath: draft.healthPath.trim() || null,
+            startSeconds: draft.startSeconds.trim() ? Number(draft.startSeconds) : null,
+            answerSeconds: draft.answerSeconds.trim() ? Number(draft.answerSeconds) : null
+        },
         // Blank is no limit, not zero.
         limits: {
             cpus: draft.cpus.trim() ? Number(draft.cpus) : null,
@@ -98,12 +109,13 @@ function parse(draft: Draft, t: NamespaceTranslator<"deployService">) {
 const SNAPSHOT_MAX_AGE_MS = 24 * 3_600_000;
 
 /** The cards the scaling settings are split into, and the fields each saves. */
-type ScalingCard = "copies" | "sleep" | "resources" | "balancing";
+type ScalingCard = "copies" | "sleep" | "resources" | "balancing" | "patience";
 const CARD_KEYS: Record<ScalingCard, readonly (keyof Draft)[]> = {
     copies: ["replicas", "autoscale", "min", "max", "cpuPercent", "requestsPerCopy"],
     sleep: ["sleeps", "sleepAfter"],
     resources: ["cpus", "memoryMb"],
-    balancing: ["sticky", "healthPath"]
+    balancing: ["sticky", "healthPath"],
+    patience: ["startSeconds", "answerSeconds"]
 };
 
 export function ScalingSection({
@@ -191,6 +203,7 @@ export function ScalingSection({
                 <CardSkeleton entry="sleep" title={t("scaling.sleep")} rows={1} />
                 <CardSkeleton entry="resources" title={t("scaling.resources")} rows={1} />
                 <CardSkeleton entry="balancing" title={t("scaling.balancing")} rows={1} />
+                <CardSkeleton entry="patience" title={t("scaling.patience")} rows={1} />
             </>
         );
     }
@@ -476,6 +489,47 @@ export function ScalingSection({
                         <p className="text-xs text-muted-foreground">{t("scaling.emailShield")}</p>
                     )}
                     {note("balancing")}
+                </fieldset>
+            </SettingsCard>
+
+            <SettingsCard
+                entry="patience"
+                title={t("scaling.patience")}
+                description={t("scaling.patienceShort")}
+                footer={bar("patience")}
+            >
+                <fieldset disabled={kept} className="flex min-w-0 flex-col gap-3">
+                    <label className="flex flex-col gap-1">
+                        <span className="text-xs font-medium">{t("scaling.startSeconds")}</span>
+                        <Input
+                            type="number"
+                            min={10}
+                            max={1800}
+                            value={draft.startSeconds}
+                            onChange={(event) => set({ startSeconds: event.target.value })}
+                            placeholder="180"
+                            className="w-28"
+                        />
+                        <span className="text-xs text-muted-foreground">
+                            {t("scaling.startSecondsHint")}
+                        </span>
+                    </label>
+                    <label className="flex flex-col gap-1">
+                        <span className="text-xs font-medium">{t("scaling.answerSeconds")}</span>
+                        <Input
+                            type="number"
+                            min={1}
+                            max={3600}
+                            value={draft.answerSeconds}
+                            onChange={(event) => set({ answerSeconds: event.target.value })}
+                            placeholder={t("scaling.noLimit")}
+                            className="w-28"
+                        />
+                        <span className="text-xs text-muted-foreground">
+                            {t("scaling.answerSecondsHint")}
+                        </span>
+                    </label>
+                    {note("patience")}
                 </fieldset>
             </SettingsCard>
         </>

@@ -34,10 +34,13 @@ import {
     deleteDestinationAction,
     destinationTakenAction,
     setDestinationEnabledAction,
+    alertProjectsAction,
     setDestinationMinLevelAction,
+    setDestinationProjectsAction,
     testDestinationAction
 } from "./actions";
 import {
+    AsyncMultiSelect,
     Badge,
     Button,
     Card,
@@ -57,10 +60,13 @@ import {
 
 export function DestinationsCard({
     destinations,
-    smsReady
+    smsReady,
+    byProject = false
 }: {
     destinations: DestinationView[];
     smsReady: boolean;
+    /** Whether this account has Deploy, whose alerts can be kept to some projects. */
+    byProject?: boolean;
 }) {
     const router = useRouter();
     const t = useTranslations("accountNotifications");
@@ -209,6 +215,7 @@ export function DestinationsCard({
                                         </button>
                                     </div>
                                 </div>
+                                {byProject ? <DestinationProjects destination={destination} /> : null}
                                 {destination.kind === "sms" && !smsReady ? (
                                     <p className={cn(settingType.small, "text-warning")}>
                                         {t.rich("destinations.smsNotReady", {
@@ -267,6 +274,56 @@ export function DestinationsCard({
                 />
             ) : null}
         </Card>
+    );
+}
+
+const loadProjects = ({ query, cursor }: { query: string; cursor: string | null }) =>
+    alertProjectsAction({ query, cursor });
+
+/** The Deploy projects a destination is kept to, saved as they are picked. */
+function DestinationProjects({ destination }: { destination: DestinationView }) {
+    const t = useTranslations("accountNotifications");
+    const [chosen, setChosen] = useState(() => destination.projects.map((project) => project.id));
+    const [error, setError] = useState<string | null>(null);
+    const labels = Object.fromEntries(
+        destination.projects.map((project) => [
+            project.id,
+            project.name ?? t("destinations.projectGone")
+        ])
+    );
+
+    async function save(next: string[]) {
+        const before = chosen;
+        setError(null);
+        setChosen(next);
+        const result = await setDestinationProjectsAction({
+            id: destination.id,
+            projectIds: next
+        }).catch(() => ({ error: t("errors.notSaved") }));
+        if (result.error) {
+            setChosen(before);
+            setError(result.error);
+        }
+    }
+
+    return (
+        <>
+            <AsyncMultiSelect<{ id: string; name: string }>
+                aria-label={t("destinations.projectsFor", { name: destination.name })}
+                values={chosen}
+                onValuesChange={(next) => void save(next)}
+                selectedLabels={labels}
+                load={loadProjects}
+                cacheKey="alert-projects"
+                itemValue={(project) => project.id}
+                itemLabel={(project) => project.name}
+                placeholder={t("destinations.allProjects")}
+                searchPlaceholder={t("destinations.searchProjects")}
+                emptyText={t("destinations.noProjects")}
+                className={cn(settingType.body, "h-8 w-full sm:w-72")}
+            />
+            {error ? <p className={settingType.error}>{error}</p> : null}
+        </>
     );
 }
 

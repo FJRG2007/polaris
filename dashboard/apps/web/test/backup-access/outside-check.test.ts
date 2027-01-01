@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
     combineVerdicts,
     outsideScript,
-    readOutside
+    outsideWebScript,
+    readOutside,
+    readOutsideWeb
 } from "../../src/lib/backup-access/outside-check";
 import {
     decide,
@@ -120,5 +122,51 @@ describe("combineVerdicts", () => {
         }
         expect(move).toBe("to-backup");
         expect(state.serving).toBe("backup");
+    });
+});
+
+describe("outsideWebScript", () => {
+    it("asks for the name at the address that was vetted, with the name kept as sent", () => {
+        const script = outsideWebScript("203.0.113.7", "https://app.example.com/health?a=1", 4200);
+        expect(script).toContain("--resolve app.example.com:443:203.0.113.7");
+        expect(script).toContain("--max-time 5");
+        expect(script).toContain("'https://app.example.com/health?a=1'");
+        expect(outsideWebScript("2001:db8::1", "http://app.example.com:8080/", 1000)).toContain(
+            "--resolve 'app.example.com:8080:[2001:db8::1]'"
+        );
+        expect(outsideWebScript("203.0.113.7", "http://203.0.113.7/", 1000)).not.toContain(
+            "--resolve"
+        );
+    });
+
+    it("carries nothing else into the shell, whatever the address says", () => {
+        const script = outsideWebScript("203.0.113.7", "https://a.example/x';reboot;'$(id)", 1000);
+        const line = script.split("\n").find((one) => one.includes("curl -q"))!;
+        // Outside the quoted parts nothing of the path is left.
+        const bare = line.replace(/'[^']*'|\\'/g, "");
+        expect(bare).not.toMatch(/reboot|\(id\)/);
+        expect(() => outsideWebScript("203.0.113.7", "file:///etc/passwd", 1000)).toThrow();
+        expect(() => outsideWebScript("example.com", "https://example.com/", 1000)).toThrow();
+    });
+
+    it("reads the status, a silence, and a request that was never tried", () => {
+        expect(readOutsideWeb("hi\nPOLARIS_OUTSIDE web 0 200 0.0817\n")).toEqual({
+            verdict: "up",
+            ms: 82,
+            status: 200
+        });
+        expect(readOutsideWeb("POLARIS_OUTSIDE web 28 000 0.000")).toEqual({
+            verdict: "down",
+            ms: null,
+            status: null
+        });
+        expect(readOutsideWeb("POLARIS_OUTSIDE web 2 000 0.000")).toBeNull();
+        expect(readOutsideWeb("POLARIS_OUTSIDE nc 0")).toEqual({
+            verdict: "up",
+            ms: null,
+            status: null
+        });
+        expect(readOutsideWeb("POLARIS_OUTSIDE none")).toBeNull();
+        expect(readOutsideWeb("")).toBeNull();
     });
 });

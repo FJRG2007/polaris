@@ -1,7 +1,7 @@
 [
     {
         "id": "arcade",
-        "version": "0.1.19",
+        "version": "0.1.21",
         "name": {
             "en-US": "Games",
             "es-ES": "Juegos"
@@ -1098,7 +1098,7 @@
     },
     {
         "id": "home",
-        "version": "0.1.18",
+        "version": "0.1.23",
         "name": {
             "en-US": "Places",
             "es-ES": "Lugares"
@@ -2660,7 +2660,7 @@
     },
     {
         "id": "virtual-machines",
-        "version": "0.2.0",
+        "version": "0.2.1",
         "name": {
             "en-US": "Virtual machines",
             "es-ES": "Máquinas virtuales"

@@ -7,7 +7,7 @@
 import * as base from "./types";
 import { choice, toggle } from "../rules/options";
 import type { HouseRules } from "../rules/options";
-import { freshRace, passTurn, trail, withPawn, type SquareEffect } from "./track";
+import { comeIn, freshRace, passTurn, trail, withPawn, type SquareEffect } from "./track";
 
 export const FINISH = 63;
 /** From this square on one die is thrown, so the end can still be hit. */
@@ -88,7 +88,12 @@ function roll(state: base.RaceState, faces: readonly number[], rules: HouseRules
         last: { seat, pawn: 0 },
         trail: way
     };
-    if (at === FINISH) return { ...moved, winner: seat, events: [...events, "home"] };
+    if (at === FINISH)
+        return comeIn(
+            { ...moved, events: [...events, "home"] },
+            seat,
+            rules.finish === "ranking"
+        );
     return again ? moved : passTurn(moved);
 }
 

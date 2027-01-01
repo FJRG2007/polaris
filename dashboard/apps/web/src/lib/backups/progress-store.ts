@@ -8,7 +8,7 @@
  */
 
 import { prisma } from "@polaris/db";
-import { withStep, type ProgressStep, type StepCode } from "./progress";
+import { withStep, type ProgressStep, type Restored, type StepCode } from "./progress";
 
 const WRITE_EVERY_MS = 1_500;
 
@@ -33,6 +33,8 @@ export interface RunReporter {
     endStage(moved: number): void;
     /** What the whole run is now expected to move. */
     total(bytes: number | null): void;
+    /** What a restore put back. */
+    restored(report: Restored): void;
     /** Everything reported so far is written before this resolves. */
     flush(): Promise<void>;
 }
@@ -42,6 +44,7 @@ export function reporterFor(jobId: string, expected: number | null): RunReporter
     let finished = 0;
     let current = 0;
     let totalBytes = expected;
+    let restored: Restored | undefined;
     let lastWrite = 0;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let chain: Promise<void> = Promise.resolve();
@@ -52,7 +55,8 @@ export function reporterFor(jobId: string, expected: number | null): RunReporter
             doneBytes: finished + current,
             totalBytes,
             steps,
-            updatedAt: lastWrite
+            updatedAt: lastWrite,
+            ...(restored ? { restored } : {})
         });
         chain = chain.then(() =>
             prisma.backupJob
@@ -91,6 +95,10 @@ export function reporterFor(jobId: string, expected: number | null): RunReporter
         },
         total(bytes) {
             totalBytes = bytes;
+            soon();
+        },
+        restored(report) {
+            restored = report;
             soon();
         },
         async flush() {

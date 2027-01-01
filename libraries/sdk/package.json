@@ -1,0 +1,40 @@
+{
+    "name": "@onpolaris/sdk",
+    "version": "0.1.0",
+    "description": "Typed client for the Polaris API: Deploy, Email, Code sessions, Analytics, VPN and Polar.",
+    "license": "AGPL-3.0-only",
+    "type": "module",
+    "engines": {
+        "node": ">=20"
+    },
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "import": "./dist/index.js"
+        }
+    },
+    "types": "./dist/index.d.ts",
+    "files": ["dist"],
+    "sideEffects": false,
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/FJRG2007/polaris.git",
+        "directory": "libraries/sdk"
+    },
+    "publishConfig": {
+        "access": "public"
+    },
+    "scripts": {
+        "build": "tsc",
+        "typecheck": "tsc --noEmit",
+        "test": "node --test test/*.test.mjs",
+        "prepack": "tsc"
+    },
+    "dependencies": {
+        "@onpolaris/polar": "file:../polar"
+    },
+    "devDependencies": {
+        "@types/node": "20.19.43",
+        "typescript": "5.9.3"
+    }
+}

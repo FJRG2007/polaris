@@ -19,6 +19,7 @@ import * as core from "@polaris/core";
 import { ChipList } from "@/components/rules/chip-list";
 import { anyEmpty } from "./rule-editor";
 import { ruleDescription } from "./rule-language";
+import { useValueNames } from "./use-value-names";
 import { PageHeader, Section } from "@/components/rules/page-parts";
 import { ConditionBuilder } from "./condition-builder";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
@@ -83,6 +84,7 @@ export function FrameRuleList({
     onChange: (next: WafFrameRule[]) => void;
 }) {
     const t = useTranslations("firewall");
+    const nameOf = useValueNames();
     // By index, like the custom rules: a rule has a name but no identifier.
     const [deleting, setDeleting] = useState<number | null>(null);
     const max = core.FRAME_RULES_MAX;
@@ -131,9 +133,9 @@ export function FrameRuleList({
                                 </span>
                                 <span
                                     className="max-w-full truncate text-xs text-muted-foreground"
-                                    title={`${ruleDescription(rule, t)} - ${effect(rule, t)}`}
+                                    title={`${ruleDescription(rule, t, nameOf)} - ${effect(rule, t)}`}
                                 >
-                                    {ruleDescription(rule, t)} - {effect(rule, t)}
+                                    {ruleDescription(rule, t, nameOf)} - {effect(rule, t)}
                                 </span>
                             </button>
                             <Switch

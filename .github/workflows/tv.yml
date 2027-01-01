@@ -2,6 +2,8 @@ name: TV
 
 on:
   pull_request:
+    # A draft waits: its jobs run once it is marked ready (docs/ci.md).
+    types: [opened, synchronize, reopened, ready_for_review]
     paths: ["tv/**", ".github/workflows/tv.yml"]
   push:
     branches: [main]
@@ -21,7 +23,37 @@ concurrency:
   cancel-in-progress: ${{ !(github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) }}
 
 jobs:
+  changes:
+    if: ${{ !github.event.pull_request.draft }}
+    name: What changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      launcher: ${{ steps.diff.outputs.launcher }}
+      addons: ${{ steps.diff.outputs.addons }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          # The launcher and the add-ons are separate Gradle builds. On main both are built: the release needs them.
+          if [ -z "$BASE" ]; then
+            printf 'launcher=true\naddons=true\n' | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed="$(git diff --name-only "$(git merge-base "$BASE" HEAD)" HEAD)"
+          echo "$changed"
+          reaches() { grep -qE "$1" <<< "$changed" && echo true || echo false; }
+          echo "launcher=$(reaches '^(tv/launcher/|\.github/workflows/tv\.yml$)')" | tee -a "$GITHUB_OUTPUT"
+          echo "addons=$(reaches '^(tv/(addons|themes|tools)/|\.github/workflows/tv\.yml$)')" | tee -a "$GITHUB_OUTPUT"
+
   tools:
+    if: ${{ !github.event.pull_request.draft }}
     name: Lists, tools and docs
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -41,6 +73,8 @@ jobs:
         run: tools/venv/bin/python -m unittest discover -s tests
 
   launcher:
+    needs: changes
+    if: ${{ needs.changes.outputs.launcher == 'true' }}
     name: Launcher build and unit tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -75,6 +109,8 @@ jobs:
           if-no-files-found: error
 
   addons:
+    needs: changes
+    if: ${{ needs.changes.outputs.addons == 'true' }}
     name: Add-on builds and the catalog
     runs-on: ubuntu-latest
     timeout-minutes: 45

@@ -288,12 +288,14 @@ export function createIntegrityChecker(
         return updated;
     };
     /**
-     * A "changed" verdict whose every differing file is one the judged build does
-     * not list at all, and that another build this server answered lately lists
-     * with exactly that digest, is a page put together from two genuine builds:
-     * an update runs both behind the edge for a while (docs/bugs/BUG-0282). That
-     * page wants a reload, not a warning. A listed file that differs, or one no
-     * recent build has, keeps the warning.
+     * A "changed" verdict whose every differing file another build this server
+     * answered lately lists with exactly that digest is a page put together from
+     * two genuine builds: an update runs both behind the edge for a while
+     * (docs/bugs/BUG-0282). That page wants a reload, not a warning. A file under
+     * a prefix the build owns is named after its contents, so one the judged
+     * build lists with other bytes keeps the warning; one outside them, like
+     * /analytics.js, keeps its name from build to build (docs/bugs/BUG-0562). A
+     * file no recent build has keeps the warning too.
      */
     const acrossBuilds = async (
         verdict: IntegrityVerdict,
@@ -302,7 +304,10 @@ export function createIntegrityChecker(
         recent: readonly string[]
     ): Promise<PageVerdict> => {
         if (verdict.kind !== "changed" || !judged) return verdict;
-        if (verdict.paths.some((path) => path in judged.files)) return verdict;
+        const namedByContents = (path: string): boolean =>
+            judged.prefixes.some((prefix) => path.startsWith(prefix));
+        if (verdict.paths.some((path) => path in judged.files && namedByContents(path)))
+            return verdict;
         const others: IntegrityManifest[] = [];
         for (const build of recent) {
             if (build === verdict.build) continue;

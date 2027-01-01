@@ -35,9 +35,9 @@ function freePort(): Promise<number> {
 }
 
 /** A CONNECT through the proxy: the status line it answers with. */
-function connect(host: string, port: number): Promise<string> {
+function connect(host: string, port: number, through = proxyPort): Promise<string> {
     return new Promise((resolve, reject) => {
-        const socket = net.connect(proxyPort, "127.0.0.1", () => {
+        const socket = net.connect(through, "127.0.0.1", () => {
             socket.write(`CONNECT ${host}:${port} HTTP/1.1\r\nHost: ${host}:${port}\r\n\r\n`);
         });
         let said = "";
@@ -65,26 +65,14 @@ function plainGet(url: string, hostHeader?: string): Promise<{ status: number; b
     });
 }
 
-beforeAll(async () => {
-    target = http.createServer((req, res) =>
-        res.end(req.url === "/host" ? `host ${req.headers.host}` : "hello from the target")
-    );
-    await new Promise<void>((resolve) => target.listen(0, "127.0.0.1", resolve));
-    targetPort = (target.address() as net.AddressInfo).port;
-    proxyPort = await freePort();
-    const dir = mkdtempSync(join(tmpdir(), "polaris-egress-"));
-    const file = join(dir, "proxy.js");
+async function start(policy: unknown): Promise<{ child: ChildProcess; port: number }> {
+    const port = await freePort();
+    const file = join(mkdtempSync(join(tmpdir(), "polaris-egress-")), "proxy.js");
     writeFileSync(file, EGRESS_PROXY_SCRIPT);
-    proxy = spawn(process.execPath, [file], {
+    const child = spawn(process.execPath, [file], {
         env: {
-            ...egressProxyEnv({
-                // `localhost` listed as a public name: it resolves to loopback,
-                // which only a trusted entry may reach.
-                exact: ["localhost", "blocked-public.invalid"],
-                suffixes: [],
-                trusted: [`127.0.0.1:${targetPort}`]
-            }),
-            POLARIS_EGRESS_PORT: String(proxyPort),
+            ...egressProxyEnv(policy),
+            POLARIS_EGRESS_PORT: String(port),
             POLARIS_EGRESS_BIND: "127.0.0.1",
             PATH: process.env.PATH ?? ""
         },
@@ -92,14 +80,30 @@ beforeAll(async () => {
     });
     await new Promise<void>((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error("the proxy did not start")), 10_000);
-        proxy.stdout?.on("data", (chunk: Buffer) => {
+        child.stdout?.on("data", (chunk: Buffer) => {
             if (chunk.toString().includes("listening")) {
                 clearTimeout(timer);
                 resolve();
             }
         });
-        proxy.on("exit", (code) => reject(new Error(`the proxy exited with ${code}`)));
+        child.on("exit", (code) => reject(new Error(`the proxy exited with ${code}`)));
     });
+    return { child, port };
+}
+
+beforeAll(async () => {
+    target = http.createServer((req, res) =>
+        res.end(req.url === "/host" ? `host ${req.headers.host}` : "hello from the target")
+    );
+    await new Promise<void>((resolve) => target.listen(0, "127.0.0.1", resolve));
+    targetPort = (target.address() as net.AddressInfo).port;
+    ({ child: proxy, port: proxyPort } = await start({
+        // `localhost` listed as a public name: it resolves to loopback,
+        // which only a trusted entry may reach.
+        exact: ["localhost", "blocked-public.invalid"],
+        suffixes: [],
+        trusted: [`127.0.0.1:${targetPort}`]
+    }));
 }, 20_000);
 
 afterAll(() => {
@@ -127,6 +131,20 @@ describe("the egress proxy", () => {
         expect(await connect("127.0.0.1", 22)).toMatch(/^HTTP\/1\.1 403/);
         expect(await connect("169.254.169.254", 80)).toMatch(/^HTTP\/1\.1 403/);
         expect(await connect("[::1]", 443)).toMatch(/^HTTP\/1\.1 403/);
+    });
+
+    it("takes a service's name for the services beside it alone", async () => {
+        const { child, port } = await start({ exact: [], suffixes: [], trusted: [], beside: true });
+        try {
+            // Not a way back into the proxy, nor to an address written as a number.
+            expect(await connect("localhost", targetPort, port)).toMatch(/^HTTP\/1\.1 403/);
+            expect(await connect("2130706433", targetPort, port)).toMatch(/^HTTP\/1\.1 403/);
+            expect(await connect("example.com", 443, port)).toMatch(/^HTTP\/1\.1 403/);
+            // A name nothing beside it has.
+            expect(await connect("nobody.polaris.internal", 80, port)).toMatch(/^HTTP\/1\.1 502/);
+        } finally {
+            child.kill();
+        }
     });
 
     it("forwards plain HTTP only where allowed", async () => {

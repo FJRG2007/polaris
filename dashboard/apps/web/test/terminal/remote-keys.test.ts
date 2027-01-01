@@ -6,7 +6,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { TERMINAL_LIMITS, createTerminalRelay } from "../../terminal-relay.mjs";
-import { createKeySender, KEYS_FRAME_BYTES } from "@/app/(app)/account/terminals/key-sender";
+import { createKeySender, KEYS_FRAME_BYTES } from "@/app/(app)/terminals/key-sender";
 
 const INSTANCE = "11111111-1111-4111-8111-111111111111";
 

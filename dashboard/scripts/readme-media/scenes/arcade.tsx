@@ -8,6 +8,18 @@ export const arcade = defineScene({
     id: "arcade",
     app: "arcade",
     path: "/games",
+    // A TV signed in to the account, so each game offers to play on it.
+    api: (ctx) => ({
+        "GET /api/cast/devices": () => ({
+            devices: [
+                {
+                    id: "tv:living-room",
+                    name: ctx.say("Living room TV", "Tele del salón"),
+                    transport: "polaris"
+                }
+            ]
+        })
+    }),
     // The page `/games` draws: the library, for somebody not given calls.
     render: () => (
         <Chrome>

@@ -151,6 +151,9 @@ export {
     environmentNetwork,
     privateSubnet,
     isNamesNetwork,
+    isRoutelessNetwork,
+    limitedNamesNetwork,
+    limitedNetwork,
     isPrivateNetwork,
     joinsProxy,
     linksOfLayout,
@@ -200,6 +203,7 @@ export {
     type HttpLogEntry,
     type HttpMetricPoint
 } from "./http-logs.js";
+export { summarizeRoutes, type HttpRouteStats } from "./http-routes.js";
 export {
     detectBuild,
     type DetectedBuild,

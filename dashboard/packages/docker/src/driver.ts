@@ -315,6 +315,20 @@ export class DockerDriver {
         };
     }
 
+    /** A container exactly as the engine describes it, its variables' values
+     *  included: for reading one to run it again, never for a screen. */
+    public async inspectWhole(id: string): Promise<unknown> {
+        return this.json("GET", `/containers/${encodeURIComponent(id)}/json`);
+    }
+
+    /** An image by its id (`sha256:...`), as the engine describes it, or null
+     *  where it is gone or the machine does not answer for images. */
+    public async imageWhole(id: string): Promise<unknown> {
+        if (!/^sha256:[0-9a-f]{64}$/.test(id)) return null;
+        const response = await this.request("GET", `/images/${id}/json`);
+        return response.status === 200 ? (JSON.parse(response.body) as unknown) : null;
+    }
+
     /**
      * The last `tail` lines of a container's output. Non-TTY containers frame
      * stdout and stderr into the same stream, so the reply is de-multiplexed

@@ -10,7 +10,7 @@
 
 import Link from "next/link";
 import type { JobRow } from "./types";
-import { BackupRunProgress } from "./backup-run-progress";
+import { BackupRunProgress, RestoredReport } from "./backup-run-progress";
 import { readJson } from "@/lib/read-json";
 import { formatBytes } from "@polaris/core";
 import { useEffect, useState } from "react";
@@ -136,6 +136,11 @@ export function ActivityPanel() {
                                     ) : null}
                                     {job.error ? (
                                         <p className="text-xs text-danger">{job.error}</p>
+                                    ) : null}
+                                    {job.status === "succeeded" && job.progress?.restored ? (
+                                        <div className="mt-1 max-w-md">
+                                            <RestoredReport restored={job.progress.restored} />
+                                        </div>
                                     ) : null}
                                 </td>
                                 <td className="px-3 py-2.5 text-muted-foreground">

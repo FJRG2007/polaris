@@ -38,6 +38,16 @@ import { sendSignInUnavailable } from "./signin-unavailable.js";
 import { connect as netConnect } from "node:net";
 import { sendChallenge } from "./challenge-page.js";
 import { sendMaintenance } from "./maintenance-page.js";
+import { sendMaze } from "./maze.js";
+import { askWhatLoads, takePageReport } from "./page-reports.js";
+import { replaceUnsafeLibraries } from "./safe-libraries.js";
+import {
+    carriesCredentials,
+    isLeaked,
+    LEAKED_PASSWORD_HEADER,
+    passwordIn,
+    readBody
+} from "./leaked-password.js";
 import { sendPassword, settlePassword } from "./password-gate.js";
 import { request as httpsRequest } from "node:https";
 import {
@@ -61,6 +71,7 @@ import {
     frameHeadersFor,
     EMAIL_DECODE_PATH,
     EMAIL_DECODE_SCRIPT,
+    PAGE_REPORT_PATH,
     PASSWORD_ATTEMPT_HEADER,
     obfuscateEmailsInHtml,
     VACANT_PATH
@@ -127,19 +138,23 @@ function rewritable(res: IncomingMessage): boolean {
 /** The headers to forward upstream, minus the ones that are this connection's. */
 function upstreamHeaders(
     req: IncomingMessage,
-    obfuscating: boolean
+    rewriting: boolean,
+    leaked: boolean
 ): Record<string, string | string[]> {
     const out: Record<string, string | string[]> = {};
     for (const [name, value] of Object.entries(req.headers)) {
         if (value === undefined || HOP_BY_HOP.has(name)) continue;
         // The guard's own headers never reach the app.
         if (name === ORIGIN_HEADER || name === RULE_HEADER) continue;
+        // Only ever this guard's own word, never a visitor's.
+        if (name === LEAKED_PASSWORD_HEADER) continue;
         out[name] = value;
     }
+    if (leaked) out[LEAKED_PASSWORD_HEADER] = "1";
     // Ask for plain text when we intend to rewrite it, so there is nothing to
     // decompress. Left alone otherwise, so a passthrough route keeps the app's own
     // compression end to end.
-    if (obfuscating) out["accept-encoding"] = "identity";
+    if (rewriting) out["accept-encoding"] = "identity";
     return out;
 }
 
@@ -188,7 +203,9 @@ function guardRequestOf(req: IncomingMessage): GuardRequest {
         accept: header(req, "accept"),
         acceptLanguage: header(req, "accept-language"),
         acceptEncoding: header(req, "accept-encoding"),
-        cookie: header(req, "cookie")
+        cookie: header(req, "cookie"),
+        referer: header(req, "referer"),
+        headerOf: (name) => header(req, name)
     };
 }
 
@@ -253,6 +270,10 @@ export function createProxyServer(config: () => GuardConfig): Server {
         const wafHeader = header(req, "x-polaris-waf");
         const guardRequest = guardRequestOf(req);
         const answer = (decision: Exclude<GuardDecision, { status: 401 }>): void => {
+            if (decision.status === 403 && decision.maze && req.method === "GET") {
+                sendMaze(res, url);
+                return;
+            }
             if (decision.status === 403) {
                 // The same answer the forwardAuth path gives, with the same facts: a proxied
                 // route used to drop what decided, so its blocks could not be looked up and
@@ -270,7 +291,8 @@ export function createProxyServer(config: () => GuardConfig): Server {
                     cause: decision.cause,
                     message: decision.message,
                     until: decision.until,
-                    switchAccount: decision.switchAccount
+                    switchAccount: decision.switchAccount,
+                    limited: decision.limited
                 });
                 return;
             }
@@ -299,6 +321,7 @@ export function createProxyServer(config: () => GuardConfig): Server {
                 sendChallenge(res, {
                     challenge: decision.challenge,
                     bits: decision.bits,
+                    lasts: decision.lasts,
                     host: header(req, "x-forwarded-host") ?? header(req, "host"),
                     ip: clientIp(header(req, "x-forwarded-for")),
                     accept: header(req, "accept"),
@@ -314,12 +337,48 @@ export function createProxyServer(config: () => GuardConfig): Server {
             const framing =
                 frame === undefined
                     ? undefined
-                    : decideFraming(frame, rule.frameRules ?? [], requestFacts(guardRequest));
-            const shape: HeaderShape =
+                    : decideFraming(
+                          frame,
+                          rule.frameRules ?? [],
+                          requestFacts(guardRequest, cfg, rule.endpointScopes)
+                      );
+            const framed: HeaderShape =
                 framing === undefined
                     ? (headers) => headers
                     : (headers) => frameHeadersFor(headers, framing);
-            forward(req, res, origin, rule.emailObfuscation === true, shape);
+            const protections = rule.protections;
+            const host = guardRequest.forwardedHost;
+            const watched = protections?.watchScripts === true && host ? host : undefined;
+            const shape: HeaderShape =
+                watched === undefined
+                    ? framed
+                    : (headers) => framed(askWhatLoads(headers, watched));
+            const rewrite: Rewrite = {
+                emails: rule.emailObfuscation === true,
+                libraries: protections?.safeLibraries === true
+            };
+            const mode = protections?.leaked ?? "off";
+            const path = requestFacts(guardRequest).path ?? "/";
+            if (watched && path === PAGE_REPORT_PATH && req.method === "POST") {
+                void takePageReport(req, res, watched, clientIp(guardRequest.forwardedFor));
+                return;
+            }
+            if (mode === "off" || !carriesCredentials(req, path, protections?.loginPaths ?? [])) {
+                forward(req, res, origin, rewrite, shape);
+                return;
+            }
+            void checkCredentials(req)
+                .then(({ body, leaked }) => {
+                    if (body === null) return res.destroy();
+                    if (leaked && mode === "block")
+                        return answer({
+                            status: 403,
+                            reason: "leaked password",
+                            cause: "leaked_password"
+                        });
+                    forward(req, res, origin, rewrite, shape, { body, leaked });
+                })
+                .catch(() => res.destroy());
         };
         const decision = evaluate(guardRequest, cfg);
         if (decision.status !== 401) return answer(decision);
@@ -368,6 +427,22 @@ export function createProxyServer(config: () => GuardConfig): Server {
     return server;
 }
 
+/** What is changed in a page on its way out. */
+interface Rewrite {
+    readonly emails: boolean;
+    readonly libraries: boolean;
+}
+
+/** A sign-in's body, read whole, and whether the password in it is public. */
+async function checkCredentials(
+    req: IncomingMessage
+): Promise<{ readonly body: Buffer | null; readonly leaked: boolean }> {
+    const body = await readBody(req);
+    if (body === null) return { body, leaked: false };
+    const password = passwordIn(body.toString("utf8"), String(req.headers["content-type"] ?? ""));
+    return { body, leaked: password !== null && (await isLeaked(password)) };
+}
+
 /** What the route does to the response headers on their way out - framing protection,
  *  or nothing. Applied on every branch, so a body that is not rewritten still gets it. */
 type HeaderShape = (
@@ -380,9 +455,12 @@ function forward(
     req: IncomingMessage,
     res: ServerResponse,
     origin: string,
-    obfuscating: boolean,
-    shape: HeaderShape
+    rewrite: Rewrite,
+    shape: HeaderShape,
+    /** The body, where it had to be read before forwarding. */
+    read?: { readonly body: Buffer; readonly leaked: boolean }
 ): void {
+    const rewriting = rewrite.emails || rewrite.libraries;
     const target = new URL(req.url ?? "/", origin);
     const send = target.protocol === "https:" ? httpsRequest : httpRequest;
 
@@ -393,10 +471,10 @@ function forward(
             port: target.port,
             method: req.method,
             path: `${target.pathname}${target.search}`,
-            headers: upstreamHeaders(req, obfuscating)
+            headers: upstreamHeaders(req, rewriting, read?.leaked === true)
         },
         (response) => {
-            if (!obfuscating || !rewritable(response)) {
+            if (!rewriting || !rewritable(response)) {
                 res.writeHead(
                     response.statusCode ?? 502,
                     defined(shape(downstreamHeaders(response)))
@@ -404,7 +482,7 @@ function forward(
                 response.pipe(res);
                 return;
             }
-            collectAndRewrite(response, res, shape);
+            collectAndRewrite(response, res, shape, rewrite);
         }
     );
 
@@ -416,7 +494,8 @@ function forward(
         res.writeHead(502, { "content-type": "text/plain" });
         res.end("Bad gateway");
     });
-    req.pipe(upstream);
+    if (read) upstream.end(read.body);
+    else req.pipe(upstream);
 }
 
 /**
@@ -430,7 +509,8 @@ function forward(
 function collectAndRewrite(
     upstream: IncomingMessage,
     res: ServerResponse,
-    shape: HeaderShape
+    shape: HeaderShape,
+    rewrite: Rewrite
 ): void {
     const chunks: Buffer[] = [];
     let size = 0;
@@ -461,10 +541,17 @@ function collectAndRewrite(
         const body = Buffer.concat(chunks);
         let out = body;
         try {
-            const rewritten = obfuscateEmailsInHtml(body.toString("utf8"), { key: freshKey() });
+            const text = body.toString("utf8");
+            const swapped = rewrite.libraries
+                ? replaceUnsafeLibraries(text, header(upstream, "content-security-policy"))
+                : { html: text, replaced: 0 };
+            const hidden = rewrite.emails
+                ? obfuscateEmailsInHtml(swapped.html, { key: freshKey() })
+                : { html: swapped.html, replaced: 0 };
             // Nothing found means nothing to serve differently, script included: a page
             // with no address does not need a decoder on it.
-            if (rewritten.replaced > 0) out = Buffer.from(injectDecoder(rewritten.html), "utf8");
+            if (hidden.replaced > 0) out = Buffer.from(injectDecoder(hidden.html), "utf8");
+            else if (swapped.replaced > 0) out = Buffer.from(swapped.html, "utf8");
         } catch {
             // Any failure serves the original bytes. This is a cosmetic feature and it
             // does not get to break a page.

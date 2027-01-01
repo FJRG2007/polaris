@@ -2,7 +2,8 @@
     "project": {
         "nameRequired": "El proyecto necesita un nombre",
         "createFailed": "No se pudo crear el proyecto",
-        "deleteFailed": "No se pudo eliminar el proyecto"
+        "deleteFailed": "No se pudo eliminar el proyecto",
+        "sampleName": "App de prueba"
     },
     "environment": {
         "checkDetails": "Revisa los datos del entorno",
@@ -26,7 +27,17 @@
         "syncFailed": "No se pudo sincronizar el entorno",
         "syncNotAllowed": "No tienes permiso para aplicar ninguno de los cambios elegidos.",
         "syncNothing": "No queda nada que sincronizar. Los entornos ya coinciden.",
-        "syncCannotDeploy": "No puedes desplegar en ese entorno, así que no puedes sincronizarlo."
+        "syncCannotDeploy": "No puedes desplegar en ese entorno, así que no puedes sincronizarlo.",
+        "outgoingInvalid": "Una de las direcciones no es válida.",
+        "outgoing": {
+            "blocked": "Hay servicios con otra salida.",
+            "cluster": "{name} corre en un clúster.",
+            "compose": "{name} es un Compose con redes propias.",
+            "port": "{name} publica un puerto en el servidor.",
+            "networks": "{name} usa redes tuyas.",
+            "links": "{name} está enlazado a otro proyecto.",
+            "paths": "{name} se usa desde otro servidor."
+        }
     },
     "service": {
         "templateUnknown": "Esa plantilla no está en la lista",
@@ -49,7 +60,8 @@
         "pathsFailed": "No se pudieron actualizar las rutas del código",
         "serverFailed": "No se pudo cambiar el servidor",
         "deleteFailed": "No se pudo eliminar el servicio",
-        "duplicateFailed": "No se pudo duplicar el servicio"
+        "duplicateFailed": "No se pudo duplicar el servicio",
+        "nameTaken": "{name} ya es el nombre de un servicio de este entorno."
     },
     "files": {
         "gone": "Ese archivo ya no existe",
@@ -81,7 +93,8 @@
         "revealAllFailed": "No se mostraron los valores",
         "sealFailed": "No se pudo sellar la variable",
         "generatorInvalid": "Ese generador no es válido",
-        "generatorFailed": "No se guardó el generador"
+        "generatorFailed": "No se guardó el generador",
+        "checkFailed": "No se pudo comprobar la variable. Prueba en un minuto."
     },
     "notes": {
         "invalid": "No se puede publicar esa nota",
@@ -330,7 +343,8 @@
     },
     "behaviour": {
         "loadFailed": "No se pudo leer cómo se despliega este servicio",
-        "saveFailed": "No se pudo guardar cómo se despliega este servicio"
+        "saveFailed": "No se pudo guardar cómo se despliega este servicio",
+        "imageVersions": "Escribe las versiones a seguir, como 17.*"
     },
     "publicNet": {
         "notFound": "Ese servicio o dominio ya no existe.",
@@ -442,5 +456,86 @@
         "loadFailed": "No se han podido leer los ajustes de la contraseña",
         "saveFailed": "No se ha podido guardar. Vuelve a probar.",
         "invalid": "Revisa la contraseña y las rutas"
+    },
+    "appFlags": {
+        "loadFailed": "No se pudieron leer las feature flags",
+        "saveFailed": "No se pudo guardar",
+        "removeFailed": "No se pudo quitar",
+        "checkDetails": "Revisa lo que has escrito",
+        "notFound": "Ya no está en este proyecto, o no puedes cambiarlo.",
+        "limit": "Un proyecto puede tener {limit} flags como máximo.",
+        "taken": "Este proyecto ya tiene una flag con ese nombre.",
+        "changed": "Otra persona la cambió mientras tanto. Vuelve a abrirla."
+    },
+    "appStore": {
+        "loadFailed": "No se pudo leer lo guardado",
+        "saveFailed": "No se pudo guardar",
+        "removeFailed": "No se pudo eliminar",
+        "checkDetails": "Revisa lo que has escrito",
+        "notFound": "Eso ya no está aquí, o no puedes cambiarlo."
+    },
+    "platform": {
+        "failed": "No se ha podido leer. Prueba otra vez en un momento.",
+        "busy": "Hay otra importación en marcha. Espera a que termine y prueba otra vez.",
+        "none": "Elige al menos una cosa que importar.",
+        "notAllowed": "No puedes crear proyectos en esta organización.",
+        "changed": "Algo ha cambiado allí. Vuelve a leerlo.",
+        "missing": "Rellena primero los valores que faltan.",
+        "copyFrom": "La cadena de conexión de {name} no es de esa base de datos.",
+        "field": {
+            "address": "Escribe la dirección donde lo abres.",
+            "key": "Escribe la clave.",
+            "file": "Elige un archivo de menos de 512 KB.",
+            "repository": "Escribe la dirección del repositorio.",
+            "branch": "Escribe la rama."
+        },
+        "refusal": {
+            "address": "Polaris no puede abrir esa dirección.",
+            "privateAddress": "Esa dirección está en una red privada. Solo un administrador puede importar desde ahí.",
+            "unreachable": "Nadie responde en esa dirección. Comprueba que es correcta y que este servidor llega a ella.",
+            "certificate": "Su certificado no es válido para esa dirección, así que no se envió nada.",
+            "unauthorized": "No ha aceptado esa clave o contraseña.",
+            "codeNeeded": "Pide un código de doble factor. Escríbelo y prueba otra vez.",
+            "forbidden": "Esa clave no puede leer lo que hay allí. Usa una que pueda.",
+            "otherServer": "Algo responde, pero no es la plataforma elegida. Comprueba la dirección.",
+            "moved": "Esa dirección lleva a otra. Usa la que queda al final en tu navegador.",
+            "tooMuch": "Hay demasiado para leerlo de una vez.",
+            "clusterFile": "No es un archivo kubeconfig completo. Tiene que llevar la dirección del clúster y sus credenciales.",
+            "clusterProgram": "Ese archivo inicia sesión con un programa de tu ordenador. Usa uno con un token o un certificado dentro.",
+            "configFile": "No se puede leer su deploy.yml.",
+            "configMissing": "Ese repositorio no tiene config/deploy.yml en esa rama.",
+            "repository": "No se puede leer ese repositorio con tus cuentas conectadas.",
+            "empty": "Allí no hay nada en marcha que importar.",
+            "serverOwner": "Solo un administrador puede traer lo que hay en este servidor.",
+            "serverSilent": "Ese servidor no ha dicho qué tiene en marcha. Comprueba que está encendido y conectado y prueba otra vez."
+        },
+        "loose": "Contenedores"
+    },
+    "ownTemplates": {
+        "nameRequired": "Ponle un nombre a la plantilla.",
+        "nameLong": "Usa un nombre de hasta 80 caracteres.",
+        "descriptionLong": "Usa una descripción de hasta 300 caracteres.",
+        "taken": "Ya hay una plantilla de otra persona con ese nombre.",
+        "tooMany": "Caben {max} plantillas. Borra una antes.",
+        "missing": "Esa plantilla ya no está.",
+        "notYours": "Solo puede borrarla quien la guardó o el dueño del proyecto.",
+        "failed": "No ha funcionado. Inténtalo de nuevo."
+    },
+    "ci": {
+        "loadFailed": "No se han podido leer los repositorios",
+        "saveFailed": "No se pudo añadir el repositorio",
+        "removeFailed": "No se pudo quitar el repositorio",
+        "checkDetails": "Revisa lo que has escrito",
+        "exists": "Ya confías en ese repositorio con la misma rama y el mismo entorno."
+    },
+    "secretSources": {
+        "denied": "Rechazó estas credenciales o no pueden leer esto.",
+        "missing": "No se encontró nada ahí. Revisa los nombres.",
+        "unreachable": "No respondió. Revisa la dirección e inténtalo otra vez.",
+        "private": "Esa dirección es de una red privada. Tiene que conectarla un administrador.",
+        "empty": "Ahí no hay valores.",
+        "failed": "No se entendió su respuesta. Revisa la dirección.",
+        "invalid": "Revisa los campos: falta algo o no es válido.",
+        "again": "Escribe otra vez el secreto: se guardó para otra cosa."
     }
 }

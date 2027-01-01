@@ -722,11 +722,12 @@ export async function openBeforeStart(
  *  another project, or with a service that would start elsewhere. */
 async function spreadEnvironments(): Promise<string[]> {
     const by = ["environmentId", "targetId"] as const;
-    const [apps, databases, links, standbys] = await Promise.all([
+    const [apps, databases, links, standbys, others] = await Promise.all([
         prisma.application.groupBy({ by: [...by], where: { binnedAt: null } }),
         prisma.managedDatabase.groupBy({ by: [...by], where: { binnedAt: null } }),
         prisma.privateLink.findMany({ select: { sourceId: true } }),
-        prisma.serverStandby.findMany({ select: { applicationId: true } })
+        prisma.serverStandby.findMany({ select: { applicationId: true } }),
+        prisma.serviceServer.groupBy({ by: ["applicationId"] })
     ]);
     const servers = new Map<string, Set<string>>();
     for (const { environmentId, targetId } of [...apps, ...databases])
@@ -734,7 +735,8 @@ async function spreadEnvironments(): Promise<string[]> {
     const spread = new Set([...servers].filter(([, on]) => on.size > 1).map(([id]) => id));
     const named = [
         ...links.map((link) => link.sourceId),
-        ...standbys.map((standby) => standby.applicationId)
+        ...standbys.map((standby) => standby.applicationId),
+        ...others.map((other) => other.applicationId)
     ];
     if (named.length > 0) {
         const rows = await prisma.application.findMany({
@@ -748,17 +750,22 @@ async function spreadEnvironments(): Promise<string[]> {
 
 /** Every path something needs right now. */
 export async function pathsNeeded(): Promise<PathWanted[]> {
-    const standbys = new Map(
-        (
-            await prisma.serverStandby.findMany({ select: { applicationId: true, targetId: true } })
-        ).map((one) => [one.applicationId, one.targetId])
-    );
+    const select = { applicationId: true, targetId: true } as const;
+    const elsewhere = (
+        await Promise.all([
+            prisma.serverStandby.findMany({ select }),
+            prisma.serviceServer.findMany({ select })
+        ])
+    ).flat();
     const wants: PathWanted[] = [];
     for (const environmentId of await spreadEnvironments()) {
         for (const call of (await callsOf(environmentId)).filter(canCarry)) {
             const { caller, called } = call;
-            // Ready where the caller would start by itself, too.
-            for (const at of new Set([caller.targetId, standbys.get(caller.id) ?? caller.targetId]))
+            // Also where the caller would start by itself, and where it runs besides.
+            const besides = elsewhere
+                .filter((one) => one.applicationId === caller.id)
+                .map((one) => one.targetId);
+            for (const at of new Set([caller.targetId, ...besides]))
                 if (at !== called.targetId) wants.push(wanted(call, called.targetId, at, true));
         }
     }

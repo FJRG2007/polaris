@@ -17,6 +17,8 @@ on:
     paths:
       - "dashboard/apps/web/src/lib/server-moves/**"
       - "dashboard/apps/web/src/lib/private-paths/**"
+      - "dashboard/apps/web/src/lib/deploy/platform-import/**"
+      - "dashboard/apps/web/src/lib/deploy/page-previews.ts"
       - "dashboard/apps/web/src/lib/deploy/ports-ssh.ts"
       - "dashboard/apps/web/src/lib/deploy/server-edge.ts"
       - "dashboard/apps/web/src/lib/deploy/server-engine.ts"
@@ -27,9 +29,13 @@ on:
       - "dashboard/apps/web/test/e2e/deploy-servers/**"
       - ".github/workflows/deploy-servers-e2e.yml"
   pull_request:
+    # A draft waits: its jobs run once it is marked ready (docs/ci.md).
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "dashboard/apps/web/src/lib/server-moves/**"
       - "dashboard/apps/web/src/lib/private-paths/**"
+      - "dashboard/apps/web/src/lib/deploy/platform-import/**"
+      - "dashboard/apps/web/src/lib/deploy/page-previews.ts"
       - "dashboard/apps/web/src/lib/deploy/ports-ssh.ts"
       - "dashboard/apps/web/src/lib/deploy/server-edge.ts"
       - "dashboard/apps/web/src/lib/deploy/server-engine.ts"
@@ -68,6 +74,8 @@ env:
 
 jobs:
   servers:
+    # Nor after a merge: its pull request ran this already.
+    if: ${{ !github.event.pull_request.draft && !(github.event_name == 'push' && startsWith(github.event.head_commit.message, '🔧 chore(merge)') && contains(github.event.head_commit.message, '(#')) }}
     name: two servers
     runs-on: ubuntu-24.04
     timeout-minutes: 60

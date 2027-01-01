@@ -10,6 +10,7 @@ import {
 } from "@/lib/deploy-project-access";
 import { getOrCreateLocalTarget } from "@/lib/deploy-target-service";
 import { ProjectsGrid, type ProjectCardData } from "./projects-grid";
+import { previewsOf } from "@/lib/deploy/page-previews";
 import { reviewNetworkIsolation } from "@/lib/deploy/network-isolation";
 import { getApplicationDeployStatuses, listProjects } from "@/lib/deploy-service";
 
@@ -49,14 +50,14 @@ export default async function DeployPage() {
     // has ever been deployed, and can say a build is running before it has a release.
     // The projects Polaris runs for its own apps never reach here: `listProjects`
     // leaves them out.
-    const statuses = await getApplicationDeployStatuses(
-        shown.flatMap(({ environment }) =>
-            (environment?.applications ?? []).map((app) => ({
-                id: app.id,
-                currentDeploymentId: app.currentDeploymentId
-            }))
-        )
-    );
+    const listed = shown.flatMap(({ environment }) => environment?.applications ?? []);
+    const [statuses, previews] = await Promise.all([
+        getApplicationDeployStatuses(
+            listed.map((app) => ({ id: app.id, currentDeploymentId: app.currentDeploymentId }))
+        ),
+        // Decoration: a card without one is the card there always was.
+        previewsOf(listed.map((app) => app.id)).catch(() => new Map<string, number>())
+    ]);
     // What a limit forbids is not drawn; the actions refuse it either way.
     const limit = await deployLimit(user.id);
     const cards: ProjectCardData[] = shown.map(({ project, environment }) => {
@@ -71,8 +72,12 @@ export default async function DeployPage() {
                 .length +
             databases.filter((database) => ONLINE_DB_STATES.has(database.status.toLowerCase()))
                 .length;
+        const pictured = apps.find((app) => previews.has(app.id));
         return {
             id: project.id,
+            ...(pictured
+                ? { preview: `/api/deploy/apps/${pictured.id}/preview?at=${previews.get(pictured.id)}` }
+                : {}),
             manageable: !limit || limit.get(project.id)?.has("manage") === true,
             name: project.name,
             environmentName: environment?.name ?? "production",

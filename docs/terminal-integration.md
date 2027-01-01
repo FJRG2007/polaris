@@ -302,15 +302,18 @@ vocabulary, `XWarpPointer`) carries over unchanged.
     `terminal.control.ended` when the socket closes, access is withdrawn or
     five minutes pass without keys (a node that dies records no end). The
     terminal shows a notice when remote typing starts.
-  - **Web screen:** `/account/terminals` lists the account's terminals and the
-    ones shared with it (online = open relay socket), with open (live output,
-    pane picker, type into the pane via `input.keys` while control is on there,
+  - **Web screen:** `/terminals` lists the account's terminals and the ones
+    shared with it (online = open relay socket, refreshed every minute by the
+    sidecar holding it), and `/terminals/<id>` is one terminal filling the page
+    (live output, pane tabs, a "Type here" switch, type into the pane via `input.keys` while control is on there,
     or insert text via `input.insert` on a terminal too old for keys), rename (a `label`
     column the hello never overwrites), share (`terminal.instance` grant,
     `view`/`control`, people, or a watch-only link) and sign out (revokes
     the key, drops the row and its shares). It opens the relay as
     `?role=viewer` with a one-shot `DeployTicket` (mode `relay`) in
-    `Sec-WebSocket-Protocol`, bound to that one terminal.
+    `Sec-WebSocket-Protocol`, bound to that one terminal. A dropped socket or a
+    terminal that is away is retried with a fresh ticket (1 s up to 15 s); a
+    link waits for a click once it has spent an open.
 - **Code:** `apps/web/terminal-relay.mjs` (sidecar), `apps/web/ws-server.mjs`
   (wiring), `apps/web/src/lib/terminal/relay.ts` and
   `apps/web/src/app/api/terminal/relay/route.ts` (loopback),
@@ -509,7 +512,7 @@ vocabulary, `XWarpPointer`) carries over unchanged.
 | Approval page `/account/terminal` and Sessions label | `app/(app)/account/terminal/page.tsx`, `lib/device-sessions/kinds.ts` |
 | CI scaffold for `clients/terminal/**` | `.github/workflows/terminal.yml` |
 | Remote-control relay at `/api/deploy/ws/terminal`, scope `terminal.control`, `TerminalInstance` | `apps/web/terminal-relay.mjs`, `apps/web/src/lib/terminal/relay.ts`, `app/api/terminal/relay/route.ts` |
-| Live pane output, `/account/terminals`, `terminal.instance` shares (people and link) | `terminal-relay.mjs`, `lib/terminal/instances.ts`, `app/(app)/account/terminals/`, `/k/<token>` |
+| Live pane output, `/terminals`, `terminal.instance` shares (people and link) | `terminal-relay.mjs`, `lib/terminal/instances.ts`, `app/(app)/terminals/`, `/k/<token>` |
 | `plr terminal list` / `run`, `GET /api/terminal/instances`, `terminal.control` in `CLI_SCOPES` | `packages/cli/src/commands/terminal.ts`, `packages/cli/src/terminal-local.ts`, `app/api/terminal/instances/` |
 | Desktop shared sign-in, `POST /api/terminal/authorize/describe` and `/answer` | `clients/desktop/src/main/native-host/terminal-sign-in.ts`, `lib/cli/approval.ts` |
 
@@ -583,4 +586,4 @@ side before the tree exists. In order:
 10. **Verify:** `cargo nextest run` in `clients/terminal/` on the three systems through
     CI, `npm run build` in `dashboard/`, a sign-in from a fresh terminal against
     a real instance (browser path and Desktop path), `plr terminal run app.ping`
-    locally and through the relay, and a pane watched from `/account/terminals`.
+    locally and through the relay, and a pane watched from `/terminals`.

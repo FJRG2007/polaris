@@ -128,6 +128,17 @@ pub struct ServiceSpec {
     /// The most memory, in MB, the container may use. Absent is no limit.
     #[serde(default)]
     pub memory_mb: Option<u32>,
+    /// Relative processor weight, 2-1024. Below the default of 1024 the container
+    /// yields to everything else. Absent is the default.
+    #[serde(default)]
+    pub cpu_shares: Option<u32>,
+    /// Relative disk weight, 10-500, where the kernel supports it.
+    #[serde(default)]
+    pub blkio_weight: Option<u16>,
+    /// How much sooner than its neighbors the kernel ends this container when
+    /// memory runs out. Only ever raised, never lowered.
+    #[serde(default)]
+    pub oom_score_adj: Option<u16>,
     /// NVIDIA cards handed to the container: `"all"` or a count. Rendered as a
     /// device reservation, which the engine turns into a device request for the
     /// `nvidia` driver. Absent is no card.
@@ -162,6 +173,33 @@ pub struct ServiceSpec {
     /// Files written on the host and mounted read-only (see `service_files`).
     #[serde(default)]
     pub files: Vec<FileSpec>,
+    /// Whether the container's own filesystem is read-only: it writes to its
+    /// volumes and to `tmpfs`, and nowhere else.
+    #[serde(default)]
+    pub read_only: bool,
+    /// Folders kept in memory and emptied on every start, which a container with
+    /// a read-only filesystem may still write to.
+    #[serde(default)]
+    pub tmpfs: Vec<String>,
+}
+
+/// The most folders kept in memory one container may be given.
+const MAX_TMPFS: usize = 16;
+
+/// Whether `path` is a folder a container may keep in memory: absolute, of plain
+/// characters, no `..`, and never the root or one of the kernel's own trees.
+fn valid_tmpfs(path: &str) -> bool {
+    path.len() > 1
+        && path.len() <= 200
+        && path.starts_with('/')
+        && !path.ends_with('/')
+        && path
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'.' | b'_' | b'-'))
+        && path[1..]
+            .split('/')
+            .all(|part| !matches!(part, "" | "." | ".."))
+        && !matches!(path[1..].split('/').next(), Some("proc" | "sys" | "dev"))
 }
 
 /// The most addresses one fence may let through.
@@ -357,6 +395,17 @@ pub fn validate_spec(spec: &DeploySpec, config: &Config) -> Result<(), String> {
                 return Err(format!("invalid network alias: {alias}"));
             }
         }
+        if service.tmpfs.len() > MAX_TMPFS {
+            return Err(format!("too many temporary folders for {}", service.name));
+        }
+        for (index, path) in service.tmpfs.iter().enumerate() {
+            if !valid_tmpfs(path)
+                || service.tmpfs[..index].contains(path)
+                || service.volumes.iter().any(|volume| &volume.target == path)
+            {
+                return Err(format!("invalid temporary folder for {}", service.name));
+            }
+        }
         for (net, aliases) in &service.network_aliases {
             if !service.networks.contains(net) {
                 return Err(format!(
@@ -456,6 +505,20 @@ pub fn validate_spec(spec: &DeploySpec, config: &Config) -> Result<(), String> {
                     service.name
                 ));
             }
+        }
+        // Weights may only ever lower a container's standing, never raise it.
+        if service
+            .cpu_shares
+            .is_some_and(|shares| !(2..=1024).contains(&shares))
+            || service
+                .blkio_weight
+                .is_some_and(|weight| !(10..=500).contains(&weight))
+            || service.oom_score_adj.is_some_and(|score| score > 1000)
+        {
+            return Err(format!(
+                "resource weights for {} are out of range",
+                service.name
+            ));
         }
         if let Some(GpuCount::Count(count)) = service.gpus {
             if count == 0 || count > MAX_GPU_COUNT {
@@ -853,6 +916,9 @@ pub fn render_compose(spec: &DeploySpec, config: &Config) -> String {
         if let Some(restart) = &service.restart {
             out.push_str(&format!("    restart: {}\n", yaml_quote(restart)));
         }
+        if service.read_only {
+            out.push_str("    read_only: true\n");
+        }
         out.push_str(LOGGING);
         if !service.env.is_empty() {
             out.push_str("    environment:\n");
@@ -886,8 +952,15 @@ pub fn render_compose(spec: &DeploySpec, config: &Config) -> String {
                 ));
             }
         }
-        if !service.volumes.is_empty() || !service.files.is_empty() {
+        if !service.volumes.is_empty() || !service.files.is_empty() || !service.tmpfs.is_empty() {
             out.push_str("    volumes:\n");
+            // The long form, which swarm takes too: it ignores a `tmpfs:` key.
+            for path in &service.tmpfs {
+                out.push_str(&format!(
+                    "      - type: tmpfs\n        target: {}\n",
+                    yaml_quote(path)
+                ));
+            }
             for volume in &service.volumes {
                 let source = match volume.kind.as_str() {
                     "bind" => config
@@ -1012,6 +1085,15 @@ pub fn render_compose(spec: &DeploySpec, config: &Config) -> String {
             out.push_str("    sysctls:\n      - net.ipv6.conf.all.disable_ipv6=1\n");
         }
         out.push_str(&deploy_block(service));
+        if let Some(shares) = service.cpu_shares {
+            out.push_str(&format!("    cpu_shares: {shares}\n"));
+        }
+        if let Some(weight) = service.blkio_weight {
+            out.push_str(&format!("    blkio_config:\n      weight: {weight}\n"));
+        }
+        if let Some(score) = service.oom_score_adj {
+            out.push_str(&format!("    oom_score_adj: {score}\n"));
+        }
         if service.fenced {
             out.push_str(&fence_service(&service.name, &service.fence_allow));
         }
@@ -1718,34 +1800,38 @@ pub fn pull(image: &str) -> io::Result<Box<dyn Read + Send>> {
     stream_command(cmd)
 }
 
-/// A locally present image's declared exposed TCP ports (`Config.ExposedPorts`),
-/// used to default an app's container port to what the image actually listens on
-/// instead of a blind 80/3000 guess. The image must already be pulled (the deploy
-/// pulls it first). Returns the tcp ports ascending; udp entries are ignored. Not
-/// streamed - the output is a single small JSON object.
-pub fn inspect_image(image: &str) -> io::Result<Vec<u16>> {
+/// What a deploy asks of a locally present image: its declared exposed TCP ports
+/// (`Config.ExposedPorts`), used to default an app's container port to what the
+/// image actually listens on instead of a blind 80/3000 guess, and the user it
+/// runs as (`Config.User`, empty for root). The image must already be pulled (the
+/// deploy pulls it first). The tcp ports are ascending; udp entries are ignored.
+/// Not streamed - the output is one small JSON object.
+pub fn inspect_image(image: &str) -> io::Result<(Vec<u16>, String)> {
     let output = Command::new("docker")
         .arg("image")
         .arg("inspect")
         .arg(image)
         .arg("--format")
-        .arg("{{json .Config.ExposedPorts}}")
+        .arg("{{json .Config}}")
         .stdin(Stdio::null())
         .output()?;
     if !output.status.success() {
         return Err(io::Error::other("image inspect failed"));
     }
-    Ok(parse_exposed_ports(&output.stdout))
+    let config: serde_json::Value = serde_json::from_slice(&output.stdout)
+        .map_err(|_| io::Error::other("image inspect answered something else"))?;
+    Ok((exposed_ports(&config["ExposedPorts"]), image_user(&config)))
 }
 
-/// Parse docker's `ExposedPorts` map (`{"5601/tcp":{},"53/udp":{}}`) into the
-/// sorted, de-duplicated set of TCP port numbers. A `null` value (no exposed
-/// ports) or any malformed input yields an empty list.
-fn parse_exposed_ports(raw: &[u8]) -> Vec<u16> {
-    let value: serde_json::Value = match serde_json::from_slice(raw) {
-        Ok(v) => v,
-        Err(_) => return Vec::new(),
-    };
+/// The user an image runs as, empty when it names none, which is root.
+fn image_user(config: &serde_json::Value) -> String {
+    config["User"].as_str().unwrap_or("").to_string()
+}
+
+/// Docker's `ExposedPorts` map (`{"5601/tcp":{},"53/udp":{}}`) as the sorted,
+/// de-duplicated set of TCP port numbers. A `null` value (no exposed ports) or any
+/// other shape yields an empty list.
+fn exposed_ports(value: &serde_json::Value) -> Vec<u16> {
     let Some(map) = value.as_object() else {
         return Vec::new();
     };
@@ -2719,6 +2805,45 @@ mod tests {
     }
 
     #[test]
+    fn a_read_only_container_writes_to_its_temporary_folders_alone() {
+        let config = test_config();
+        let with = |tmpfs: &str| {
+            spec(&format!(
+                r#"{{"project":"p","services":[{{"name":"a","image":"nginx","readOnly":true,
+                "volumes":[{{"source":"data","target":"/data","kind":"volume"}}],
+                "tmpfs":[{tmpfs}]}}]}}"#
+            ))
+        };
+        let ok = with(r#""/tmp","/var/cache/nginx""#);
+        assert!(validate_spec(&ok, &config).is_ok());
+        let rendered = render_compose(&ok, &config);
+        assert!(rendered.contains("    read_only: true\n"));
+        assert!(rendered.contains("      - type: tmpfs\n        target: \"/tmp\"\n"));
+        for bad in [
+            r#""/""#,
+            r#""tmp""#,
+            r#""/tmp/""#,
+            r#""/a/../b""#,
+            r#""/proc/x""#,
+            r#""/a b""#,
+            r#""/data""#,
+            r#""/tmp","/tmp""#,
+        ] {
+            assert!(validate_spec(&with(bad), &config).is_err(), "{bad}");
+        }
+        let open = spec(r#"{"project":"p","services":[{"name":"a","image":"nginx"}]}"#);
+        assert!(!render_compose(&open, &config).contains("read_only"));
+    }
+
+    #[test]
+    fn reads_the_user_an_image_runs_as() {
+        let user = |raw: &str| image_user(&serde_json::from_str(raw).unwrap());
+        assert_eq!(user(r#"{"User":"node"}"#), "node");
+        assert_eq!(user(r#"{"User":""}"#), "");
+        assert_eq!(user("{}"), "");
+    }
+
+    #[test]
     fn rejects_bind_escaping_volume_root() {
         let config = test_config();
         let escape = spec(
@@ -2768,6 +2893,37 @@ mod tests {
     }
 
     #[test]
+    fn renders_the_weights_and_limits_of_a_runner_that_yields() {
+        let spec = spec(
+            r#"{"project":"p","services":[{"name":"run","image":"nginx","fenced":true,"cpus":2,"memoryMb":2048,"cpuShares":2,"blkioWeight":10,"oomScoreAdj":500}]}"#,
+        );
+        assert!(validate_spec(&spec, &test_config()).is_ok());
+        let rendered = render_compose(&spec, &test_config());
+        for line in [
+            "    cpu_shares: 2\n",
+            "    blkio_config:\n      weight: 10\n",
+            "    oom_score_adj: 500\n",
+            "          memory: 2048M\n",
+        ] {
+            assert!(rendered.contains(line), "missing {line}");
+        }
+    }
+
+    #[test]
+    fn refuses_weights_that_would_raise_a_container() {
+        for weights in [
+            r#""cpuShares":4096"#,
+            r#""blkioWeight":1000"#,
+            r#""oomScoreAdj":2000"#,
+        ] {
+            let spec = spec(&format!(
+                r#"{{"project":"p","services":[{{"name":"web","image":"nginx",{weights}}}]}}"#
+            ));
+            assert!(validate_spec(&spec, &test_config()).is_err(), "{weights}");
+        }
+    }
+
+    #[test]
     fn renders_quoted_scalars() {
         let config = test_config();
         let s = spec(
@@ -2797,14 +2953,17 @@ mod tests {
     #[test]
     fn parses_exposed_tcp_ports() {
         // A single tcp port (the common, unambiguous case).
-        assert_eq!(parse_exposed_ports(br#"{"5601/tcp":{}}"#), vec![5601]);
+        assert_eq!(
+            exposed_ports(&serde_json::json!({"5601/tcp":{}})),
+            vec![5601]
+        );
         // udp is ignored; tcp ports come back sorted.
         assert_eq!(
-            parse_exposed_ports(br#"{"80/tcp":{},"53/udp":{},"443/tcp":{}}"#),
+            exposed_ports(&serde_json::json!({"80/tcp":{},"53/udp":{},"443/tcp":{}})),
             vec![80, 443]
         );
         // No exposed ports (docker emits null) or garbage -> empty.
-        assert!(parse_exposed_ports(b"null").is_empty());
-        assert!(parse_exposed_ports(b"not json").is_empty());
+        assert!(exposed_ports(&serde_json::Value::Null).is_empty());
+        assert!(exposed_ports(&serde_json::json!("text")).is_empty());
     }
 }

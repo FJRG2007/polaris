@@ -198,7 +198,20 @@ async function initApp() {
     renderer.shadowMap.enabled = preset.shadows;
     // The level's render scale: Low draws fewer pixels and upscales, Ultra supersamples a high-density screen
     const density = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
-    renderer.setPixelRatio(renderScale(preset.resolutionScale, density, window.innerWidth, onTv()));
+    // The drawing buffer may never outgrow what the graphics card can hold: an ultrawide screen at full size and a
+    // supersampled level asked for more than that, and the city went black until the level was lowered
+    const largestTexture = () => {
+        const gpu = renderer.backend.device?.limits?.maxTextureDimension2D;
+        const gl = renderer.backend.gl;
+        const found = gpu ?? gl?.getParameter?.(gl.MAX_TEXTURE_SIZE);
+        return Number.isFinite(found) && found > 0 ? found : 4096;
+    };
+    const applyScale = () => {
+        const wanted = renderScale(preset.resolutionScale, density, window.innerWidth, onTv());
+        const side = Math.max(window.innerWidth, window.innerHeight, 1);
+        renderer.setPixelRatio(Math.min(wanted, largestTexture() / side));
+    };
+    applyScale();
     console.log(
         `[init] quality ${quality} (${qualitySetting}), ${renderer.backend.isWebGPUBackend ? "WebGPU" : "WebGL2"}`
     );
@@ -1171,6 +1184,7 @@ async function initApp() {
 
     window.addEventListener("resize", () => {
         cameraSystem.onResize(window.innerWidth, window.innerHeight);
+        applyScale();
         renderer.setSize(window.innerWidth, window.innerHeight);
         if (mapSystem.isFullMapOpen) {
             mapSystem.resizeFullCanvas();

@@ -175,6 +175,9 @@
         "office": {
             "description": "Documents, spreadsheets, slides and diagrams, written together"
         },
+        "terminals": {
+            "description": "Your computers' terminals, live from here"
+        },
         "watch": {
             "description": "Alarms on app health, spikes and outages"
         },
@@ -237,7 +240,7 @@
         "Device": "Device",
         "Device plugins": "Device plugins",
         "Heatmaps": "Heatmaps",
-        "Your terminals": "Your terminals",
+        "Terminals": "Terminals",
         "AI assistants": "AI assistants",
         "Polar settings": "Polar settings",
         "Polar permissions": "Polar permissions",
@@ -356,6 +359,7 @@
         "Trusted": "Trusted",
         "Blocked": "Blocked",
         "Jails": "Jails",
+        "Protections": "Protections",
         "Rules": "Rules",
         "Runners": "Runners",
         "Running it": "Running it",
@@ -549,7 +553,8 @@
         "Import from another POS": "Import from another POS",
         "Profiles": "Profiles",
         "Custom actions": "Custom actions",
-        "Official software": "Official software"
+        "Official software": "Official software",
+        "Outbound connections": "Outbound connections"
     },
     "errors": {
         "favoritesNotSaved": "Those favorites could not be saved.",

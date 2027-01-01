@@ -94,7 +94,7 @@ Counts on 2026-11-23: present 27, partial 10, missing 7.
 | Rollback to a previous deployment             | done    | P0   | kept images, no rebuild; pinned releases                                                                                                              |
 | Build cache reuse across deploys              | todo    | P1   | no `--cache-from` in the builders                                                                                                                     |
 | Commit SHA / message on a deployment          | done    | P1   |                                                                                                                                                       |
-| GitLab, Gitea and Forgejo sources              | done    | P2   |                                                                                                                                                       |
+| GitLab, Bitbucket, Gitea and Forgejo sources   | done    | P2   |                                                                                                                                                       |
 | Deploy when a tag is pushed | done | P2 | `lib/deploy/tags.ts`, `tag-deploys.ts`: patterns (`v* !*-rc*`) instead of a branch; the highest version wins, so an older line's fix never replaces a newer release |
 | Deploy from a Docker Compose file in the repo | done | P1 | From the repository or pasted (`lib/deploy/stack-file.ts`): each service in it becomes a service of its own, with its logs, domains and rollbacks; what has no setting here is said before creating it |
 | Update by itself when its image gets a new version | done | P1 | off by default; looked for every half hour, one try per version (`lib/deploy/update-scan.ts`) |
@@ -118,6 +118,8 @@ Counts on 2026-11-23: present 27, partial 10, missing 7.
 | Custom root directory (monorepo)                              | done    | P1   |                                                                                                                                                                                                             |
 | Settings from railway/render/netlify/vercel/Procfile/app.json | done    | P2   | read when a service is created from GitHub                                                                                                                                                                  |
 | Deploy an uploaded folder                                     | done    | P1   | folder or zip, built like a repository                                                                                                                                                                      |
+| Templates of your own | done | P1 | `lib/deploy/own-templates.ts`: a Compose file, or where one is in a repository, saved under a name and offered to everyone who adds services to the same person's or organization's projects. Kept encrypted |
+| Several apps from one repository | done | P1 | `lib/deploy/repo-apps.ts`: the folders that can be run are listed when a repository is picked; the chosen ones become a service each |
 | One-click templates                                           | done    | P1   | 19 apps: plain images, plus a managed database (Ghost, Umami), a companion service (Kafka) or setup run inside once serving (Gitea, FreshRSS, MinIO); ClickHouse, Convex, PostHog and Supabase are left out |
 | Pre-deploy / release command (migrations)                     | done    | P1   |                                                                                                                                                                                                             |
 
@@ -269,6 +271,12 @@ today. Checked against the code, not the UI copy.
   requests per copy between a min and max; up after 3 readings, down after 10,
   idle straight to the minimum, 5-minute cooldown. Compose runtime only: swarm
   tasks are not read. Streaks live in memory and reset on restart.
+- **Several servers at once** - a service with no files of its own can also run on
+  other servers (`lib/service-servers`, job `service-servers`). Each runs the same
+  release; an address whose DNS is on a connected Cloudflare account gets one
+  record per server that answers over HTTPS, and one that stops answering loses
+  its record within a minute. When the service's own server is gone, another
+  becomes its own with nothing started. Free addresses stay on one server.
 - **Who may run copies** - not a service with a volume, one deployed from its own
   compose file, or one that keeps previous releases (`singleCopyReason`).
 - **Zero-downtime deploys** - swarm start-first with rollback; compose starts the
@@ -286,8 +294,6 @@ today. Checked against the code, not the UI copy.
 
 | # | Gap | Why a Vercel customer needs it | Prio |
 |---|-----|--------------------------------|------|
-| G1 | Copies of one service on several servers | One machine is still one failure and one ceiling; Vercel runs functions across a fleet | P0 |
-| G2 | Load-balanced entry across servers | With G1, a domain has to reach copies on more than one machine and survive one of them going away | P0 |
 | G3 | Autoscaling past one machine, and on swarm | The loop only adds copies on the same host and skips swarm | P1 |
 | G4 | Faster scale-up signal | One-minute polling and 3 readings is 3+ minutes to react; a launch spike is over by then | P1 |
 | G5 | Zero-downtime for every service | Published ports, owner compose files, label-only server edges and volumes still restart in place | P1 |
@@ -312,13 +318,8 @@ calendar time.
    - G7: a quota row per user/org (max services, copies, servers), enforced in
      the create/scale actions and shown in the UI from the same check.
 2. **Phase 2 - several machines** (about 2-3 days)
-   - G1: a service may name a pool of servers rather than one target; copies are
-     placed round-robin with a spread constraint; the release is built once and
-     pulled on each server from the registry.
-   - G2: the per-server edges each route to their local copies, and the domain's
-     DNS gets one record per server (Cloudflare or Domain Connect, both already
-     integrated), health-checked so a dead server's record is withdrawn; an
-     optional paid load balancer is a later option, not a requirement.
+   - Done: the same release on several servers, one record per server that
+     answers. Left: copies placed by the pool rather than the same number on each.
    - G3 (multi-host half): the autoscaler adds a copy on the least-loaded server
      of the pool.
 3. **Phase 3 - edge caching** (about 1 day)

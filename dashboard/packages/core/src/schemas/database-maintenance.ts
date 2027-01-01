@@ -49,6 +49,45 @@ export function strictPipe(producer: string, consumer: string, marker: string): 
     ].join("\n");
 }
 
+const quoteShell = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`;
+
+/** The identifiers of a MongoDB database's collections. A time series keeps its rows in a
+ *  collection of the system's, which is the one that has an identifier. */
+const MONGO_COLLECTIONS =
+    'const target = db.getSiblingDB(NAME); const found = target.getCollectionInfos().filter((one) => one.info && one.info.uuid && (!one.name.startsWith("system.") || one.name.startsWith("system.buckets."))).map((one) => ({ name: one.name.replace("system.buckets.", ""), id: one.info.uuid.toString("hex").replace(/[^0-9a-fA-F]/g, "") }));';
+
+/**
+ * Run a `mongorestore` that leaves the database as the copy has it.
+ *
+ * Its `--drop` only replaces the collections the copy holds: one created since would
+ * stay, mixed in with the older data. A restored collection gets a new identifier, so
+ * the ones still under an identifier from before were not in the copy, and go once the
+ * copy has loaded. `login` is what the shell needs to sign in to the same server.
+ */
+export function mongoLoad(
+    login: readonly string[],
+    restore: readonly string[],
+    database: string
+): string[] {
+    const ask = (then: string): string => {
+        const code = `${MONGO_COLLECTIONS.replace("NAME", () => JSON.stringify(database))} ${then}`;
+        return `"$shell" --quiet ${login.map(quoteShell).join(" ")} --eval ${quoteShell(code)}`;
+    };
+    return [
+        "sh",
+        "-c",
+        [
+            // Before version 6 the image may only have the older shell.
+            'shell="$(command -v mongosh || command -v mongo)" || exit 1',
+            `before="$(${ask('print("ids:" + found.map((one) => one.id).join());')})" || { echo "$before"; exit 1; }`,
+            'before="$(printf "%s\\n" "$before" | sed -n "s/^ids://p" | tr -cd "0-9a-fA-F,")"',
+            `${restore.map(quoteShell).join(" ")} || exit $?`,
+            '[ -n "$before" ] || exit 0',
+            `${ask('const before = "').slice(0, -1)}'"$before"'".split(","); for (const one of found) if (before.includes(one.id)) target.getCollection(one.name).drop();'`
+        ].join("\n")
+    ];
+}
+
 function quoteIdent(name: string): string {
     return `"${name.replace(/"/g, '""')}"`;
 }
@@ -494,21 +533,29 @@ export function restoreCommands(target: RestoreTarget): MaintenanceCommand[] {
                   }
               ]
             : [];
+    const login = [
+        ...(target.seeds ? [`--host=${target.seeds}`] : []),
+        `--username=${target.adminUser}`,
+        `--password=${target.adminPassword}`,
+        "--authenticationDatabase=admin"
+    ];
     return [
+        { argv: ["gunzip", "-t", target.file], describe: "Checking the copy is whole" },
         ...drop,
         {
-            argv: [
-                "mongorestore",
-                ...(target.seeds ? [`--host=${target.seeds}`] : []),
-                `--username=${target.adminUser}`,
-                `--password=${target.adminPassword}`,
-                "--authenticationDatabase=admin",
-                `--archive=${target.file}`,
-                "--gzip",
-                "--drop",
-                `--nsInclude=${from}.*`,
-                ...rename
-            ],
+            argv: mongoLoad(
+                login,
+                [
+                    "mongorestore",
+                    ...login,
+                    `--archive=${target.file}`,
+                    "--gzip",
+                    "--drop",
+                    `--nsInclude=${from}.*`,
+                    ...rename
+                ],
+                target.database
+            ),
             describe: "Loading the copy"
         }
     ];

@@ -71,7 +71,12 @@ export async function closeAbandonedRuns(now: number = Date.now()): Promise<void
         data: { status: "failed", error: STOPPED_EARLY }
     });
     await prisma.backupJob.updateMany({
-        where: { type: "backup", status: "running", startedAt: before, id: notHeld },
+        where: {
+            type: { in: ["backup", "restore"] },
+            status: "running",
+            startedAt: before,
+            id: notHeld
+        },
         data: { status: "failed", finishedAt: new Date(now), error: STOPPED_EARLY }
     });
 }

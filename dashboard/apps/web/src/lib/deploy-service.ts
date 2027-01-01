@@ -6,7 +6,11 @@
  * in-memory queue - no external broker - so two deploys of one app never race.
  */
 
+import { otlpEndpointFor } from "@/lib/telemetry/traces";
+import { otlpEnv, withoutOurOtlp } from "@/lib/telemetry/otlp-env";
+import { flagEnv, withoutOurFlagKey } from "@/lib/deploy/app-flag-serve";
 import { deployServicesChanged } from "@/lib/deploy/live";
+import { hardeningPlan } from "@/lib/deploy/hardening";
 import { restartPolicyOf } from "@/lib/deploy/restart-policy";
 import { canDeployAnyway, checkReleaseImage, parseStoredWarning } from "@/lib/security/deploy-gate";
 import { queueDependencyScan } from "@/lib/security/lockfiles";
@@ -38,7 +42,7 @@ import { resolveMountTarget } from "./storage-service";
 import { DeviceNotConfirmed } from "./storage-whereabouts/follow";
 import { translate } from "./i18n/translate";
 import { getUserLocale } from "./i18n/locale-service";
-import type { Locale } from "@polaris/core";
+import { NO_WAF_PROTECTIONS, wafProtectionsNeedGuard, type Locale, type ResolvedWaf } from "@polaris/core";
 import * as sourceUpload from "./deploy/source-upload";
 import { edgeLoginKeys } from "@/lib/edge-signing-key";
 import { hostPortForApp } from "@/lib/deploy/host-port";
@@ -56,6 +60,8 @@ import {
 import { releaseEnvFor, releaseImageFor } from "./app-extensions/registry";
 import { findApp } from "@/lib/apps/catalog";
 import { hostNetworkImageFor } from "@/lib/deploy/host-network";
+import { holdToServiceRules } from "@/lib/deploy/service-rules";
+import * as outgoingRules from "@/lib/deploy/outgoing";
 import { dropGrantsOfGoneDomains } from "@/lib/access/grants";
 import { forgetSubject } from "@/lib/access/forget";
 import { speaksHttp } from "@/lib/deploy/portless";
@@ -74,7 +80,8 @@ import {
 } from "./deploy/failure-reason";
 import { getFlagsForEnvironment } from "./deploy-project-service";
 import { resolveRegistryLogin } from "./registry-credential-service";
-import { notifyDeployFinished } from "./notifications/deploy-events";
+import { notifyDeployFinished, notifyDeployStarted } from "./notifications/deploy-events";
+import { dropSubjectHooks, projectSubject } from "./notifications/outbound-hooks";
 import { copyScopeValues, decryptedValue } from "./deploy/env-values";
 import { filesForPlan } from "./deploy/service-files";
 import { challengeActive, floodedServices } from "./deploy/edge-state";
@@ -114,6 +121,8 @@ import {
 } from "./deploy/github-deployment";
 import { sourceRepository } from "./deploy/source-repository";
 import { cloneAccess, repoReach } from "./deploy/repository-access";
+import { RepoFileError } from "./deploy/repo-file";
+import { applyRepoFile, promoteFileJobs, storedJobs } from "./deploy/repo-config";
 import * as deployReleases from "./deploy/releases";
 import { downSupersededReleases } from "./deploy/release-sweep";
 import {
@@ -125,6 +134,7 @@ import {
 import { forgetVolumeNotice } from "./deploy/volume-watch";
 import { refuseWhileCopying } from "./apps/install-copy-hold";
 import * as serverMoves from "./server-moves/hooks";
+import * as serviceServers from "./service-servers/hooks";
 import { notifyVolumeHealth } from "./notifications/volume-events";
 import { nasBinding } from "./deploy/nas-binding";
 import * as quotas from "@/lib/orgs/quotas";
@@ -151,6 +161,8 @@ import {
 } from "@polaris/core";
 import {
     bucketHttpMetrics,
+    summarizeRoutes,
+    type HttpRouteStats,
     isReleaseImage,
     normalizeRoot,
     releaseImage,
@@ -171,7 +183,8 @@ import {
     type HttpMetricPoint,
     type RuntimeContext,
     type RuntimeDriver,
-    type RuntimePorts
+    type RuntimePorts,
+    isRoutelessNetwork
 } from "@polaris/deploy";
 
 /** Re-exported: a deploy is a row plus this file, and callers of this module ask
@@ -460,14 +473,26 @@ export async function renameEnvironment(
 export async function setEnvironmentNetworkMode(
     environmentId: string,
     ownerId: string,
-    networkMode: EnvironmentNetworkMode
+    networkMode: EnvironmentNetworkMode,
+    /** The addresses a "limited" one may connect to; left out keeps the list. */
+    outgoingHosts?: readonly string[]
 ): Promise<{ previous: string }> {
     const environment = await prisma.environment.findFirst({
         where: { id: environmentId, project: { ownerId } },
         select: { id: true, networkMode: true }
     });
     if (!environment) throw new Error("Environment not found");
-    await prisma.environment.update({ where: { id: environmentId }, data: { networkMode } });
+    const enters = networkMode === "limited" && environment.networkMode !== "limited";
+    if (enters) await outgoingRules.assertCanLimit(environmentId);
+    await prisma.environment.update({
+        where: { id: environmentId },
+        data: {
+            networkMode,
+            ...(outgoingHosts ? { outgoingHosts: JSON.stringify(outgoingHosts) } : {})
+        }
+    });
+    if (environment.networkMode === "limited" && networkMode !== "limited")
+        await outgoingRules.leaveOutgoing(environmentId);
     return { previous: environment.networkMode };
 }
 
@@ -661,6 +686,7 @@ export async function deleteProject(projectId: string, ownerId: string) {
     if (!project) throw new Error("Only the project's owner can delete it");
     await tearDownProject(projectId, ownerId);
     await prisma.project.delete({ where: { id: projectId } });
+    await dropSubjectHooks(projectSubject(projectId)).catch(() => undefined);
     await dropGrantsOfGoneDomains().catch(() => undefined);
 }
 
@@ -1492,35 +1518,51 @@ async function stagedCutoverRoutes(rows: readonly RouteDomain[]): Promise<RouteD
  * copy (see lib/server-moves).
  */
 async function leavingRoutes(rows: readonly RouteDomain[]): Promise<RouteDomain[]> {
-    const copies = new Map((await serverMoves.leavingCopies()).map((copy) => [copy.applicationId, copy]));
-    if (copies.size === 0) return [];
+    return routesAt(rows, await serverMoves.leavingCopies());
+}
+
+/** The routes of releases that answer somewhere besides their service's own server. */
+async function routesAt(
+    rows: readonly RouteDomain[],
+    held: readonly {
+        readonly applicationId: string;
+        readonly targetId: string;
+        readonly deploymentId: string;
+    }[]
+): Promise<RouteDomain[]> {
+    if (held.length === 0) return [];
+    const copies = new Map<string, (typeof held)[number][]>();
+    for (const copy of held)
+        copies.set(copy.applicationId, [...(copies.get(copy.applicationId) ?? []), copy]);
     const targets = new Map(
         (
             await prisma.deployTarget.findMany({
-                where: { id: { in: [...copies.values()].map((copy) => copy.targetId) } },
+                where: { id: { in: held.map((copy) => copy.targetId) } },
                 select: { id: true, kind: true, hostId: true, runtime: true }
             })
         ).map(({ id, ...target }) => [id, target])
     );
     return rows.flatMap((row) => {
-        const copy = copies.get(row.applicationId);
-        const target = copy && targets.get(copy.targetId);
-        if (!copy || !target || row.deploymentId) return [];
-        if (
-            dnsCutover.edgeKey(target, row.servedBy) ===
-            dnsCutover.edgeKey(row.application.target, row.servedBy)
-        )
-            return [];
-        return [
-            {
-                ...row,
-                application: {
-                    ...row.application,
-                    target,
-                    currentDeploymentId: copy.deploymentId
+        if (row.deploymentId) return [];
+        return (copies.get(row.applicationId) ?? []).flatMap((copy) => {
+            const target = targets.get(copy.targetId);
+            if (!target) return [];
+            if (
+                dnsCutover.edgeKey(target, row.servedBy) ===
+                dnsCutover.edgeKey(row.application.target, row.servedBy)
+            )
+                return [];
+            return [
+                {
+                    ...row,
+                    application: {
+                        ...row.application,
+                        target,
+                        currentDeploymentId: copy.deploymentId
+                    }
                 }
-            }
-        ];
+            ];
+        });
     });
 }
 
@@ -1563,7 +1605,21 @@ async function publishAppRoutes(
         console.error("polaris: the routes of services being moved could not be read:", error);
         return [];
     });
-    const domains = [...rows, ...staged, ...leaving];
+    // And one that runs on several servers is routed on the edge of each.
+    const elsewhere = await serviceServers.otherServers().catch((error: unknown) => {
+        console.error("polaris: the other servers of services could not be read:", error);
+        return [];
+    });
+    // What runs here is answered by this machine's edge whatever its addresses say, and
+    // by the edge of each other server it runs on.
+    const own = rows.map((row) =>
+        row.application.target.kind === "local" ? { ...row, servedBy: "server" } : row
+    );
+    const spread = await routesAt(own, elsewhere).catch((error: unknown) => {
+        console.error("polaris: the routes of services on several servers failed:", error);
+        return [];
+    });
+    const domains = [...rows, ...staged, ...leaving, ...spread];
     // While a service is stopped for its last files its visitors are handed to its new
     // server, where they wait until it answers (see lib/private-paths).
     const { openFronts } = await import("@/lib/private-paths/service");
@@ -1658,6 +1714,12 @@ async function publishAppRoutes(
     // Where this edge dials for a remote app it was asked to front. Read once for
     // the whole sync rather than per domain.
     const throughPolaris = localDomains.filter((domain) => domain.application.target.hostId);
+    const sharedOut = await serviceServers.sharedOutBy(throughPolaris, elsewhere, localIp).catch(
+        (error: unknown) => {
+            console.error("polaris: a service was not shared out over its servers:", error);
+            return new Map<string, string[]>();
+        }
+    );
     const serverAddress = new Map<string, string>();
     if (throughPolaris.length > 0) {
         const hosts = await prisma.host.findMany({
@@ -1729,7 +1791,8 @@ async function publishAppRoutes(
             ...localDomains.map((domain) => domain.applicationId),
             ...localTunnelApps.map((app) => app.id)
         ]);
-        const emptyWaf = {
+        const emptyWaf: ResolvedWaf = {
+            protections: NO_WAF_PROTECTIONS,
             allowLists: [],
             deny: [],
             requireLogin: false,
@@ -1792,6 +1855,11 @@ async function publishAppRoutes(
             // A domain pointed at a port of its own reaches the container by name on
             // that port: the host publishes only the service's own port.
             const pinnedPort = own && domain.portPinned ? domain.targetPort : null;
+            // One that also runs elsewhere is shared out over the servers that answer.
+            const servers =
+                !front && remoteHostId && !domain.deploymentId
+                    ? sharedOut.get(domain.applicationId)
+                    : undefined;
             const privately =
                 own &&
                 (!domain.application.publishPort || copies !== undefined || pinnedPort !== null);
@@ -1800,7 +1868,7 @@ async function publishAppRoutes(
                 : privately
                 ? ownName
                 : remoteHostId
-                  ? (serverAddress.get(remoteHostId) ?? "")
+                  ? (servers?.[0] ?? serverAddress.get(remoteHostId) ?? "")
                   : localIp;
             if (!dialHost) continue;
             localRoutes.push(
@@ -1819,7 +1887,10 @@ async function publishAppRoutes(
                             ? (pinnedPort ??
                               containerPortOf({ ...domain.application, domains: [domain] }))
                             : hostPortForApp(dialTarget(domain, isolated)),
-                        ...balancedOver(copies, edgeOf.get(domain.applicationId)?.edge),
+                        ...balancedOver(
+                            copies ?? servers,
+                            edgeOf.get(domain.applicationId)?.edge
+                        ),
                         ...canaryRoute(
                             edgeOf.get(domain.applicationId)?.edge?.canary,
                             liveCanaries,
@@ -1838,6 +1909,9 @@ async function publishAppRoutes(
                         browserIntegrity: rule.browserIntegrity,
                         sqlInjectionProtection: rule.sqlInjectionProtection,
                         xssProtection: rule.xssProtection,
+                        protections: rule.protections,
+                        clientCertScopes: rule.clientCertScopes,
+                        endpointScopes: rule.endpointScopes,
                         emailObfuscation: rule.emailObfuscation,
                         frameAncestors: frameRuleOf(rule),
                         frameRules: rule.frameRules,
@@ -1882,6 +1956,9 @@ async function publishAppRoutes(
                 browserIntegrity: rule.browserIntegrity,
                 sqlInjectionProtection: rule.sqlInjectionProtection,
                 xssProtection: rule.xssProtection,
+                protections: rule.protections,
+                clientCertScopes: rule.clientCertScopes,
+                endpointScopes: rule.endpointScopes,
                 emailObfuscation: rule.emailObfuscation,
                 frameAncestors: frameRuleOf(rule),
                 frameRules: rule.frameRules,
@@ -2133,6 +2210,9 @@ async function pushRemoteRoutes(
                             browserIntegrity: rule?.browserIntegrity ?? false,
                             sqlInjectionProtection: rule?.sqlInjectionProtection ?? true,
                             xssProtection: rule?.xssProtection ?? true,
+                            protections: rule?.protections,
+                            clientCertScopes: rule?.clientCertScopes,
+                            endpointScopes: rule?.endpointScopes,
                             // Never on a pushed remote route: rewriting a response means
                             // dialing that server's guard instead of the container, and
                             // Polaris cannot see whether it is listening. See
@@ -2638,6 +2718,18 @@ export async function readAppHttpMetrics(
     return bucketHttpMetrics(entries, from, to);
 }
 
+/** The same traffic by address: what is asked for, how often it fails and how long
+ *  it takes, over the requests the log still holds. */
+export async function readAppHttpRoutes(
+    applicationId: string,
+    ownerId: string,
+    from: number,
+    to: number
+): Promise<HttpRouteStats[]> {
+    const entries = await readAppHttpEntries(applicationId, ownerId, REQUESTS_READ);
+    return summarizeRoutes(entries, from, to);
+}
+
 /**
  * Raw stdout/stderr tail of an app's running container - the Deploy Logs view,
  * i.e. what the app itself prints at runtime (distinct from the build/pipeline
@@ -2717,6 +2809,19 @@ async function readAppHttpEntries(
         await ports.dispose();
     }
     return parseHttpLogs(Buffer.concat(chunks).toString("utf8"));
+}
+
+/** How many of a service's last requests its addresses are read from. */
+const REQUESTS_READ = 20_000;
+
+/** The last requests a service answered, for reading the addresses it has. */
+export function applicationRequests(applicationId: string, ownerId: string): Promise<HttpLogEntry[]> {
+    return readAppHttpEntries(applicationId, ownerId, REQUESTS_READ);
+}
+
+/** The same for a name whose site is hosted elsewhere. The caller has checked it is theirs. */
+export function hostRequests(hostname: string): Promise<HttpLogEntry[]> {
+    return readProxyAccessEntries(new Set([hostname.toLowerCase()]), REQUESTS_READ);
 }
 
 /** Parse the edge access log, keeping only requests for the given hostnames.
@@ -2818,6 +2923,7 @@ export async function setApplicationRunning(
             data: { status: "stopped" }
         });
     }
+    await serviceServers.downElsewhere(applicationId);
 }
 
 /**
@@ -2920,6 +3026,7 @@ export async function removeApplicationDeployment(
         where: { id: applicationId },
         data: { currentDeploymentId: null }
     });
+    await serviceServers.downElsewhere(applicationId);
 }
 
 /**
@@ -3194,6 +3301,7 @@ export async function duplicateApplication(
             keepReleases: app.keepReleases,
             preDeployCommand: app.preDeployCommand,
             drainSeconds: app.drainSeconds,
+            hardening: app.hardening,
             // A copy is reached the way the original is, and guarded the same way.
             publishPort: app.publishPort,
             publishPortChosen: app.publishPortChosen,
@@ -3326,6 +3434,8 @@ async function buildAppPlan(
               : base;
     const source = JSON.parse(app.sourceConfig) as Record<string, unknown>;
     const build = JSON.parse(app.buildConfig) as Record<string, unknown>;
+    // What a linked group follows in a secret manager may have changed since.
+    await (await import("@/lib/deploy/secret-sources/service")).refreshForDeploy(app.id);
     // References to other services and databases are read here, inside this
     // service's environment, so a cloned environment's copy finds the clone's
     // database under the same name. What cannot be resolved goes back to the
@@ -3379,6 +3489,7 @@ async function buildAppPlan(
         resolvedWaf.browserIntegrity ||
         resolvedWaf.sqlInjectionProtection ||
         resolvedWaf.xssProtection ||
+        wafProtectionsNeedGuard(resolvedWaf.protections) ||
         resolvedWaf.frameProtection ||
         challenge ||
         password
@@ -3652,6 +3763,7 @@ async function buildAppPlan(
         ...(files.length > 0 ? { files } : {}),
         healthcheck,
         restart,
+        ...hardeningPlan(app.hardening),
         // A move starts the release already serving, whose command has run.
         ...(app.preDeployCommand && !onto ? { preDeploy: app.preDeployCommand } : {}),
         // The image's command replaced, for a one-click service whose image does
@@ -3671,7 +3783,7 @@ async function buildAppPlan(
     // else its environment's own (or its links'), plus the proxy network only when
     // the edge has to dial it there.
     const routed = plan.domains.length > 0 || (await hasTunnel(app.id));
-    const healthPath = parseAppEdgeConfig(app.edgeConfig).balancing?.healthPath;
+    const { healthPath, startSeconds } = parseAppEdgeConfig(app.edgeConfig).balancing;
     // And its private names, `<name>.polaris.internal`, on a network of their own
     // (see `deploy/private-names.ts`), with the forwarder that answers port 80 for
     // it where it listens elsewhere - plain compose only.
@@ -3685,6 +3797,9 @@ async function buildAppPlan(
         target: app.target,
         kept
     });
+    // The proxy an environment that limits its outgoing connections goes out by,
+    // underneath a proxy of the service's own.
+    const outgoing = await outgoingRules.holdToOutgoing(app, app.environment, app.target);
     const networks = networksForService({
         environment: app.environment,
         serviceId: app.id,
@@ -3707,7 +3822,9 @@ async function buildAppPlan(
     const planned: AppDeployPlan = {
         ...plan,
         networks,
+        ...(outgoing ? { env: { ...outgoing, ...plan.env }, private: true } : {}),
         ...(routed ? { awaitPort: true } : {}),
+        ...(startSeconds ? { awaitMs: startSeconds * 1000 } : {}),
         ...(cutover && healthPath && plan.domains[0]
             ? { awaitPath: { path: healthPath, host: plan.domains[0].hostname } }
             : {}),
@@ -3895,8 +4012,8 @@ export async function redeployForEnvScope(
 }
 
 /**
- * Where a deployed application reports its crashes, handed to it without
- * anybody setting anything up.
+ * Where a deployed application reports its crashes, and where it reads its
+ * feature flags, handed to it without anybody setting anything up.
  *
  * The project it belongs to gets a telemetry project the first time one of its
  * services is deployed, and every service in it reports to the same address -
@@ -3920,6 +4037,7 @@ async function telemetryEnv(environmentId: string): Promise<Record<string, strin
             where: { id: environmentId },
             select: {
                 name: true,
+                flagKeyVersion: true,
                 project: {
                     select: { id: true, name: true, slug: true, ownerId: true, orgId: true }
                 }
@@ -3938,9 +4056,11 @@ async function telemetryEnv(environmentId: string): Promise<Record<string, strin
         if ((await polarisProjectIds()).has(environment.project.id)) return {};
         const project = await projectForDeploy(environment.project);
         return {
+            ...flagEnv(await appBaseUrl(), environmentId, environment.flagKeyVersion),
             SENTRY_DSN: dsnFor(project, await appBaseUrl()),
             POLARIS_TELEMETRY_DSN: dsnFor(project, await appBaseUrl()),
-            SENTRY_ENVIRONMENT: environment.name
+            SENTRY_ENVIRONMENT: environment.name,
+            ...otlpEnv(otlpEndpointFor(dsnFor(project, await appBaseUrl())), environment.name)
         };
     } catch (error) {
         // A deploy must not fail because the crash reporting could not be set up.
@@ -4017,6 +4137,41 @@ async function systemEnv(
     };
 }
 
+/** What lets a project that may send email do it, or nothing. */
+async function projectEmailEnv(environmentId: string): Promise<Record<string, string>> {
+    try {
+        const environment = await prisma.environment.findUnique({
+            where: { id: environmentId },
+            select: { projectId: true }
+        });
+        if (!environment) return {};
+        const [{ emailEnv }, { appBaseUrl }] = await Promise.all([
+            import("@/lib/mail-server/app-mail/senders"),
+            import("@/lib/domain-service")
+        ]);
+        return await emailEnv(environment.projectId, await appBaseUrl());
+    } catch (error) {
+        // A deploy must not fail because of the email it might send.
+        console.error("polaris: could not prepare a project's email address for a deploy:", error);
+        return {};
+    }
+}
+
+/** Where its apps keep values and files, or nothing. */
+async function projectStoreEnv(environmentId: string): Promise<Record<string, string>> {
+    try {
+        const [{ storeEnv }, { appBaseUrl }] = await Promise.all([
+            import("@/lib/deploy/app-store/env"),
+            import("@/lib/domain-service")
+        ]);
+        return await storeEnv(environmentId, await appBaseUrl());
+    } catch (error) {
+        // A deploy must not fail because of what the app might keep.
+        console.error("polaris: could not prepare a project's store for a deploy:", error);
+        return {};
+    }
+}
+
 export async function mergedEnv(
     environmentId: string,
     applicationId: string
@@ -4035,9 +4190,12 @@ export async function mergedEnv(
             (a.scopeType === "environment" ? -1 : 1) - (b.scopeType === "environment" ? -1 : 1)
     );
     // Underneath everything the operator set, so their own value wins.
+    const reported = await telemetryEnv(environmentId);
     const env: Record<string, string> = {
         ...(await systemEnv(environmentId, applicationId)),
-        ...(await telemetryEnv(environmentId))
+        ...(await projectEmailEnv(environmentId)),
+        ...(await projectStoreEnv(environmentId)),
+        ...reported
     };
     // Linked variable groups sit under the environment's shared variables and
     // the service's own, so either of those wins a key a group also sets.
@@ -4046,7 +4204,7 @@ export async function mergedEnv(
         const value = decryptedValue(row);
         if (value !== null) env[row.key] = value;
     }
-    return env;
+    return withoutOurFlagKey(withoutOurOtlp(env), reported);
 }
 
 /**
@@ -4090,14 +4248,11 @@ export async function deployApplication(
     await refuseWhileCopying(applicationId);
     const onto = meta?.onto;
     if (!onto) await serverMoves.refuseWhileMoving(applicationId);
-    const built = await buildAppPlan(
-        applicationId,
-        ownerId,
-        undefined,
-        meta?.closePort === true,
-        onto
-    );
-    const { plan, target, buildCommands, keepsHistory } = built;
+    const planNow = () =>
+        buildAppPlan(applicationId, ownerId, undefined, meta?.closePort === true, onto);
+    let built = await planNow();
+    let { plan, buildCommands } = built;
+    const { target, keepsHistory } = built;
     // A kept image was made from the image the service ran before, so a service
     // that now needs another one pulls it instead of running the kept one.
     const keptImage = built.imageRefChange ? undefined : rollback?.imageTag;
@@ -4122,7 +4277,7 @@ export async function deployApplication(
     // A rollback or an uploaded release runs an image that already exists, so
     // there is no source to reach and nothing to clone.
     const prebuilt = rollback ? undefined : meta?.prebuilt;
-    const gitSource = rollback || prebuilt ? undefined : built.gitSource;
+    let gitSource = rollback || prebuilt ? undefined : built.gitSource;
     const uploadArchive = rollback || prebuilt ? undefined : built.uploadArchive;
     const fromSource = plan.build.method === "dockerfile" || plan.build.method === "nixpacks";
     if (fromSource && !rollback && !prebuilt && !gitSource && !uploadArchive) {
@@ -4193,12 +4348,56 @@ export async function deployApplication(
         }
     }
 
+    // What the commit's own `polaris.yaml` says, before the release is planned from it.
+    // One that is wrong becomes a failed release rather than a refusal: a push has
+    // nobody waiting for the answer, and would be tried again forever.
+    let fileJobs =
+        rollback && (rollback.kind ?? "rollback") === "rollback"
+            ? await jobsOfRelease(rollback.deploymentId)
+            : null;
+    let fileProblem: string | null = null;
+    if (gitSource) {
+        try {
+            const applied = await applyRepoFile(
+                applicationId,
+                ownerId,
+                {
+                    repoUrl: gitSource.repoUrl,
+                    ref: commitSha ?? gitSource.branch ?? "HEAD",
+                    sha: commitSha
+                },
+                plan.expose?.container ?? 3000
+            );
+            fileJobs = storedJobs(applied.jobs);
+            if (applied.changed) {
+                built = await planNow();
+                ({ plan, buildCommands } = built);
+                gitSource = built.gitSource;
+            }
+        } catch (error) {
+            if (!(error instanceof RepoFileError)) throw error;
+            fileProblem = error.message;
+        }
+    }
+
+    // What an administrator lets services do is asked of a new release only: one already
+    // accepted is started again, put back or moved whatever the rules say today.
+    const held =
+        rollback || onto
+            ? { refuseRoot: false }
+            : await holdToServiceRules(
+                  applicationId,
+                  !prebuilt && plan.build.method === "image" ? (plan.build.imageRef ?? null) : null,
+                  ["variables", "settings", "scale"].includes(meta?.trigger ?? "")
+              );
+
     const deployment = await prisma.deployment.create({
         data: {
             targetId: target.id,
             deployableType: "application",
             deployableId: applicationId,
             status: "queued",
+            fileJobs,
             triggeredById: userId ?? ownerId,
             commitMessage,
             commitSha,
@@ -4247,6 +4446,15 @@ export async function deployApplication(
         targetId: applicationId,
         metadata: { deploymentId: deployment.id, trigger: deployment.trigger, ...meta?.audit }
     });
+    if (fileProblem !== null) {
+        await settleDeployment(deployment.id, {
+            status: "failed",
+            error: fileProblem,
+            finishedAt: new Date()
+        });
+        await notifyDeployFinished({ deploymentId: deployment.id, ownerId, ok: false });
+        return deployment.id;
+    }
     // A release that runs beside the one before it needs a project and names of its
     // own before the plan is handed to the runtime, and one that keeps its history
     // also the hostname it will answer on. Only those cases pay for the second plan.
@@ -4290,6 +4498,7 @@ export async function deployApplication(
             : {};
     planned = {
         ...planned,
+        ...(held.refuseRoot ? { refuseRoot: true } : {}),
         // Underneath what the operator set, like every variable of Polaris's own.
         env: { ...about, ...planned.env },
         build: {
@@ -4328,6 +4537,15 @@ export async function deployApplication(
         )
     );
     return deployment.id;
+}
+
+/** The jobs an earlier release declared, which going back to it brings back too. */
+async function jobsOfRelease(deploymentId: string): Promise<string | null> {
+    const row = await prisma.deployment.findUnique({
+        where: { id: deploymentId },
+        select: { fileJobs: true }
+    });
+    return row?.fileJobs ?? null;
 }
 
 /** What started a deployment, as the history names it. `settings` is the live
@@ -5344,6 +5562,15 @@ async function releaseCurrentOnly(applicationId: string, ownerId: string): Promi
     });
 }
 
+/** The service a deployment is of. */
+async function serviceOf(deploymentId: string): Promise<string> {
+    const row = await prisma.deployment.findUniqueOrThrow({
+        where: { id: deploymentId },
+        select: { deployableId: true }
+    });
+    return row.deployableId;
+}
+
 function runDeployment(
     deploymentId: string,
     plan: AppDeployPlan,
@@ -5381,6 +5608,8 @@ function runDeployment(
                               refs
                           })
                   };
+            if (plan.networks?.some(isRoutelessNetwork))
+                await outgoingRules.startOutgoing("application", await serviceOf(deploymentId), target, ownerId);
             const result = await driver.deployApplication(
                 plan,
                 scaling
@@ -5405,6 +5634,88 @@ function runDeployment(
         // An uploaded release is loaded onto its machine by now, or never will be.
         if (plan.build.prebuilt)
             await rm(plan.build.prebuilt.archive, { force: true }).catch(() => undefined);
+    });
+}
+
+/**
+ * Start the release a service is running on one more server, from the image already
+ * there. No deployment of its own: it is the same one, in another place (see
+ * lib/service-servers). Answers what stopped it, or null once it serves.
+ */
+export async function startReleaseOn(input: {
+    readonly applicationId: string;
+    readonly ownerId: string;
+    readonly targetId: string;
+    readonly releaseId: string;
+}): Promise<string | null> {
+    const { applicationId, ownerId, targetId } = input;
+    const release = await prisma.deployment.findUnique({
+        where: { id: input.releaseId },
+        select: {
+            id: true,
+            commitSha: true,
+            isolated: true,
+            cutover: true,
+            commitVars: true,
+            closesPort: true,
+            imageTag: true,
+            replicas: true
+        }
+    });
+    if (!release?.imageTag) return "The running version was not kept";
+    const built = await buildAppPlan(
+        applicationId,
+        ownerId,
+        release.isolated ? release : undefined,
+        release.closesPort,
+        targetId
+    );
+    if (built.unresolved.length > 0)
+        return `${built.unresolved.join(", ")} refers to nothing in this environment`;
+    const about = release.commitVars
+        ? commitEnv({
+              commitSha: release.commitSha,
+              branch: built.followsTags ? null : built.gitSource?.branch
+          })
+        : {};
+    const plan: AppDeployPlan = {
+        ...built.plan,
+        env: { ...about, ...built.plan.env },
+        ...(release.replicas ? { replicas: release.replicas } : {}),
+        build: { ...built.plan.build, rollbackImage: release.imageTag }
+    };
+    const said: string[] = [];
+    const log = (chunk: Buffer): void => {
+        said.push(chunk.toString("utf8"));
+        if (said.length > 40) said.shift();
+    };
+    return new Promise((resolve) => {
+        queue.enqueue(targetId, async () => {
+            let ports: RuntimePorts | undefined;
+            try {
+                ports = await getPorts(
+                    built.target,
+                    ownerId,
+                    AbortSignal.timeout(DEPLOY_DEADLINE_MS)
+                );
+                const { openBeforeStart } = await import("@/lib/private-paths/service");
+                await openBeforeStart(applicationId, targetId, (line) => log(Buffer.from(line)));
+                const result = await getDriver(built.target).deployApplication(plan, {
+                    ports,
+                    target: toTargetInfo(built.target),
+                    log
+                });
+                if (!result.ok)
+                    console.error(
+                        `polaris: service ${applicationId} did not start on target ${targetId}:\n${said.join("")}`
+                    );
+                resolve(result.ok ? null : result.error?.trim() || NO_REASON);
+            } catch (error) {
+                resolve((error instanceof Error && error.message.trim()) || NO_REASON);
+            } finally {
+                await ports?.dispose().catch(() => undefined);
+            }
+        });
     });
 }
 
@@ -5865,6 +6176,8 @@ export async function executeDeployment(
         data: { status: "deploying", startedAt: new Date(), logPath: `${deploymentId}.log` }
     });
     await announceDeployStarted(deploymentId);
+    // Not waited for: an endpoint slow to answer must not hold the deploy.
+    void notifyDeployStarted(deploymentId);
 
     const controller = new AbortController();
     running.set(deploymentId, controller);
@@ -6132,6 +6445,9 @@ async function promoteRelease(
             ...(closesPort ? { publishPort: false, publishPortChosen: false } : {})
         }
     });
+    await promoteFileJobs(dep.deployableId, deploymentId).catch((error) => {
+        console.error("polaris: could not take a release's scheduled jobs:", error);
+    });
     // Its private names count as live from here: it is the one serving them.
     await promoteStagedNames(dep.deployableId, deploymentId).catch((error) => {
         console.error("polaris: could not record a release's private names:", error);
@@ -6186,6 +6502,8 @@ async function promoteRelease(
     if (closesPort && app) {
         await repointConnectors(dep.deployableId, app.environment.project.ownerId);
     }
+    // Its other servers take the same release next.
+    await serviceServers.followElsewhere(dep.deployableId);
     // Cloudflare would keep serving the previous release's assets from its cache.
     void import("./cdn").then(({ purgeAfterPromotion }) => purgeAfterPromotion(dep.deployableId));
 }
@@ -6266,6 +6584,9 @@ export const cutoverClock = {
 function drain(seconds?: number | null): Promise<void> {
     return cutoverClock.drain(Math.max(CUTOVER_DRAIN_MS, (seconds ?? 0) * 1000));
 }
+
+/** The same wait, before a release replaced on another server is taken down. */
+export const drainBeforeRetiring = drain;
 
 /** Whether promoting leaves a release container to take down: one the change-over
  *  replaced, or a kept one fallen out of the window. */

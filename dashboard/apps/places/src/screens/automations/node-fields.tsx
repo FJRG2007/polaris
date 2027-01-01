@@ -19,6 +19,11 @@ import * as actions from "./actions";
 import * as fields from "./flow-fields";
 import { usePlacesT } from "../use-places-t";
 import { RoomsProvider } from "./add-block";
+import * as sun from "./sun-fields";
+import { DayNightFields } from "./day-night-fields";
+import { savePlaceLocationAction } from "../actions";
+import type { Coordinate } from "@polaris/core";
+import { dayNightOf, withDayNight } from "../../lib/automation-day-night";
 import * as auto from "../../lib/automation-kinds";
 import * as words from "../../lib/automation-words";
 import * as summary from "../../lib/automation-summary";
@@ -34,6 +39,8 @@ const { runAction } = hostUi.runAction;
 export interface HomeNodeFieldsProps {
     readonly node: { readonly id: string; readonly type: string; readonly config?: unknown };
     readonly setConfig: (config: unknown) => void;
+    /** Runs a change that is no undo step; absent on an older dashboard. */
+    readonly silently?: (work: () => void) => void;
     readonly disabled?: boolean;
 }
 
@@ -44,6 +51,8 @@ interface Listing {
     readonly labels: LabelView[];
     readonly siblings: { id: string; name: string }[];
     readonly privacyTargets: { target: string; label: string }[];
+    readonly location: Coordinate | null;
+    readonly canSetLocation: boolean;
 }
 
 const NO_ROOMS: RoomView[] = [];
@@ -63,11 +72,14 @@ export function seedConfig(
 ): Record<string, unknown> | null {
     const kind = type.split(".")[2] ?? "";
     if (type === nodes.CONDITION_NODE_TYPE) {
-        if (Array.isArray(config.groups) && config.groups.length > 0) return null;
+        // Picked with its conditions already said (day or night): only the place.
+        if (Array.isArray(config.groups) && config.groups.length > 0)
+            return typeof config.placeId === "string" ? null : { ...config, placeId };
         const group = { id: auto.nodeIdOf(), match: "all", items: [auto.blankCondition("device")] };
         return { placeId, match: "all", groups: [group] };
     }
-    if (typeof config.kind === "string") return null;
+    if (typeof config.kind === "string")
+        return typeof config.placeId === "string" ? null : { ...config, placeId };
     if (
         (nodes.TRIGGER_NODE_KINDS as readonly string[]).includes(kind) &&
         type === nodes.triggerNodeType(kind as nodes.TriggerNodeKind)
@@ -81,10 +93,19 @@ export function seedConfig(
     return null;
 }
 
-export function HomeNodeFields({ node, setConfig, disabled = false }: HomeNodeFieldsProps) {
+export function HomeNodeFields({
+    node,
+    setConfig,
+    silently = (work) => work(),
+    disabled = false
+}: HomeNodeFieldsProps) {
     const t = usePlacesT();
     const [listing, setListing] = useState<Listing | null>(null);
     const [error, setError] = useState("");
+    /** The node whose day or night choice was opened into the full condition. */
+    const [adjusting, setAdjusting] = useState<string | null>(null);
+    /** A location set from here, and the place it was set on. */
+    const [located, setLocated] = useState<{ placeId: string; location: Coordinate } | null>(null);
 
     const config = (node.config ?? {}) as Record<string, unknown>;
     const named = typeof config.placeId === "string" ? config.placeId : null;
@@ -117,7 +138,9 @@ export function HomeNodeFields({ node, setConfig, disabled = false }: HomeNodeFi
                 rooms: result.context.rooms ?? NO_ROOMS,
                 labels: result.context.labels ?? NO_LABELS,
                 siblings: result.context.siblings,
-                privacyTargets: result.context.privacyTargets ?? []
+                privacyTargets: result.context.privacyTargets ?? [],
+                location: result.context.location ?? null,
+                canSetLocation: result.context.canSetLocation ?? false
             });
         })();
         return () => {
@@ -130,7 +153,7 @@ export function HomeNodeFields({ node, setConfig, disabled = false }: HomeNodeFi
     const seed =
         listing && !disabled ? seedConfig(node.type, config, named ?? listing.placeId) : null;
     useEffect(() => {
-        if (seed) setConfig(seed);
+        if (seed) silently(() => setConfig(seed));
     }, [seed !== null, node.id]);
 
     const referenced = useMemo(() => referencedDeviceIds(node.config), [node.config]);
@@ -181,7 +204,15 @@ export function HomeNodeFields({ node, setConfig, disabled = false }: HomeNodeFi
             setConfig({ ...config, placeId, groups: next });
         if (groups.length > 0)
             sentence = summary.conditionSummary(match, groups, lookup, t);
-        body = (
+        const dayNight = adjusting === node.id ? null : dayNightOf(config);
+        body = dayNight ? (
+            <DayNightFields
+                value={dayNight}
+                disabled={disabled}
+                onChange={(choice) => setConfig(withDayNight({ ...config, placeId }, choice))}
+                onAdjust={() => setAdjusting(node.id)}
+            />
+        ) : (
             <div className="flex flex-col gap-3">
                 {groups.length > 1 && (
                     <Select
@@ -240,20 +271,35 @@ export function HomeNodeFields({ node, setConfig, disabled = false }: HomeNodeFi
         );
     }
 
+    const setLocation = async (location: Coordinate) => {
+        const saved = await savePlaceLocationAction(placeId, location);
+        if (saved.error) return saved.error;
+        if (saved.location) setLocated({ placeId, location: saved.location });
+    };
+    const scope = {
+        triggers: [],
+        lookup,
+        location: located?.placeId === placeId ? located.location : listing.location,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        setLocation: listing.canSetLocation && !disabled ? setLocation : undefined
+    };
+
     return (
-        <RoomsProvider value={listing.rooms ?? NO_ROOMS}>
-            <fields.TargetPlaceProvider value={{ labels: listing.labels }}>
-                <DevicesProvider value={known}>
-                <div className="flex min-w-0 flex-col gap-3">
-                    {sentence && (
-                        <p aria-live="polite" className="min-w-0 break-words text-sm font-medium">
-                            {sentence}
-                        </p>
-                    )}
-                    {body}
-                </div>
-                </DevicesProvider>
-            </fields.TargetPlaceProvider>
-        </RoomsProvider>
+        <sun.AutomationScopeProvider value={scope}>
+            <RoomsProvider value={listing.rooms ?? NO_ROOMS}>
+                <fields.TargetPlaceProvider value={{ labels: listing.labels }}>
+                    <DevicesProvider value={known}>
+                    <div className="flex min-w-0 flex-col gap-3">
+                        {sentence && (
+                            <p aria-live="polite" className="min-w-0 break-words text-sm font-medium">
+                                {sentence}
+                            </p>
+                        )}
+                        {body}
+                    </div>
+                    </DevicesProvider>
+                </fields.TargetPlaceProvider>
+            </RoomsProvider>
+        </sun.AutomationScopeProvider>
     );
 }

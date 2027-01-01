@@ -21,6 +21,7 @@
 import Link from "next/link";
 import { Notice } from "./notice";
 import { PoolDialog } from "./pool-dialog";
+import { ResourcesDialog } from "./resources-dialog";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import type { LocalServer } from "./pool-dialog";
@@ -229,7 +230,7 @@ function PoolCard({
 
     return (
         <Card inert={leaving || undefined} className={cn(leaving && removingRow)}>
-            <CardHeader className="flex items-start justify-between gap-3">
+            <CardHeader className="flex flex-row items-start justify-between gap-3">
                 <div className="flex flex-col gap-1">
                     <CardTitle className="flex items-center gap-2">
                         {pool.name}
@@ -279,6 +280,7 @@ function PoolCard({
                         </>
                     ) : (
                         <>
+                            <ResourcesDialog pool={pool} />
                             {many ? (
                                 <Button
                                     size="icon"

@@ -21,6 +21,7 @@ let accountsThrow = false;
 
 vi.mock("@polaris/db", () => ({
     prisma: {
+        dnsAccount: { findFirst: async () => null },
         setting: {
             findUnique: async ({ where }: { where: { key: string } }) => {
                 const value = settings.get(where.key);

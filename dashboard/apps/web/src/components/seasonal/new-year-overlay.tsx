@@ -6,7 +6,8 @@
  * `new-year-moment`'s, and the admin preview hands it its own numbers.
  *
  * It takes no focus, so whoever is typing keeps typing, and sits under every
- * dialog. It draws its own night sky in every theme, which is what keeps the
+ * dialog. The corner card also sits under the app's bars and lets presses
+ * through everywhere but its own buttons. It draws its own night sky in every theme, which is what keeps the
  * operator's colors and the white text readable.
  */
 
@@ -228,7 +229,7 @@ export function NewYearOverlay({
                 event.stopPropagation();
                 onDismiss();
             }}
-            className="inline-flex max-w-full items-center gap-2 rounded-full bg-white/15 px-4 py-2 text-sm font-medium text-white backdrop-blur transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+            className="pointer-events-auto inline-flex max-w-full items-center gap-2 rounded-full bg-white/15 px-4 py-2 text-sm font-medium text-white backdrop-blur transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
         >
             <Sparkles aria-hidden="true" className="size-4 shrink-0" />
             <span className="min-w-0 truncate">
@@ -258,7 +259,7 @@ export function NewYearOverlay({
                 top: compact ? "0.75rem" : "calc(var(--window-controls-height, 0px) + 0.75rem)"
             }}
             // Below the desktop app's window buttons where it fills the window.
-            className="absolute end-3 rounded-full p-2 text-white/80 hover:bg-white/10 hover:text-white"
+            className="pointer-events-auto absolute end-3 rounded-full p-2 text-white/80 hover:bg-white/10 hover:text-white"
         >
             <X aria-hidden="true" className="size-4" />
         </button>
@@ -269,7 +270,7 @@ export function NewYearOverlay({
             <div
                 data-new-year={moment.phase}
                 data-compact=""
-                className="new-year-sky fixed bottom-[calc(1rem+var(--safe-bottom))] end-4 z-40 flex w-64 max-w-[calc(100vw-2rem)] flex-col items-center gap-2 rounded-xl border border-white/15 px-4 pb-4 pt-10 text-center text-white shadow-lg"
+                className="new-year-sky pointer-events-none fixed bottom-[calc(1rem+var(--safe-bottom))] end-4 z-30 flex w-64 max-w-[calc(100vw-2rem)] flex-col items-center gap-2 rounded-xl border border-white/15 px-4 pb-4 pt-10 text-center text-white shadow-lg"
             >
                 {close}
                 <NewYearArt value={year} design={design} label={year} className="h-14 w-full" />

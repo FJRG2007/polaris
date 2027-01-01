@@ -1958,6 +1958,10 @@
             "routerWifi": {
                 "title": "Confirma que eres tú",
                 "description": "Esto muestra o comparte una contraseña de Wi-Fi, así que necesita una prueba reciente. Vale hasta dos minutos."
+            },
+            "secondPerson": {
+                "title": "Confirma que eres tú",
+                "description": "Vas a aprobar el cambio de otro administrador, así que hace falta confirmar quién eres. Vale durante dos minutos como mucho."
             }
         },
         "usePasskey": "Usar llave",
@@ -1999,6 +2003,24 @@
         }
     },
     "logViewer": {
+        "surrounding": "Mostrar las líneas de alrededor",
+        "timeline": "Líneas por hora",
+        "timelineBar": "{count, plural, one {# línea} other {# líneas}}, {errors, plural, one {# error} other {# errores}}",
+        "fields": "Campos",
+        "noFields": "Sin campos en estas líneas.",
+        "removeFilter": "Quitar filtro {filter}",
+        "saved": {
+            "title": "Guardadas",
+            "none": "Aún no hay búsquedas.",
+            "name": "Nombre de la búsqueda",
+            "nothing": "Filtra el registro antes",
+            "save": "Guardar",
+            "delete": "Borrar {name}",
+            "full": "Ya tienes {count, number} búsquedas guardadas. Borra una antes.",
+            "failed": "No se han podido actualizar las búsquedas. Reintenta."
+        },
+        "askPolar": "Preguntar a Polar por esto",
+        "polarQuestion": "¿Qué está pasando en este registro? ¿Hay algo mal?",
         "search": "Buscar texto",
         "copied": "Copiado",
         "copyAll": "Copiar todo",
@@ -2378,12 +2400,14 @@
         "events": {
             "succeeded": "Despliegue correcto",
             "failed": "Despliegue falló",
-            "started": "Despliegue iniciado"
+            "started": "Despliegue iniciado",
+            "domainDown": "Dirección caída",
+            "domainUp": "Dirección activa"
         },
         "sending": "Enviando...",
         "delivered": "Entregado. Revisa el endpoint.",
         "none": "No hay endpoints. Los despliegues se siguen avisando en la campana y según las reglas de notificación de la propia cuenta.",
-        "everyEvent": "Todo evento de despliegue",
+        "everyEvent": "Todo evento",
         "lastSent": "último envío el {when}",
         "enable": "Activar {name}",
         "testNamed": "Enviar una prueba a {name}",
@@ -2399,9 +2423,17 @@
         "url": "URL de destino",
         "urlHint": "Se guarda cifrada y no se vuelve a mostrar. En la lista solo aparece enmascarada.",
         "eventsLabel": "Eventos",
-        "noneMeansAll": "No elegir ninguno significa todos los eventos de despliegue.",
+        "noneMeansAll": "No elegir ninguno significa todos los eventos.",
         "addTitle": "Nuevo endpoint de webhook",
-        "addDescription": "Adónde enviar los eventos del proyecto."
+        "addDescription": "Adónde enviar los eventos del proyecto.",
+        "log": "Entregas",
+        "logNamed": "Entregas a {name}",
+        "secret": "Nueva clave de firma",
+        "secretNamed": "Nueva clave de firma para {name}",
+        "secretBody": "Las peticiones a {name} se firman desde ya con la nueva clave, y cualquier anterior deja de valer.",
+        "secretMake": "Crear clave nueva",
+        "signedHint": "Va firmado, para que tu programa sepa que viene de aquí. Si está caído, Polaris lo reintenta durante horas.",
+        "switchedOff": "Se desactivó tras cinco entregas fallidas seguidas. Arregla el endpoint y vuelve a activarlo."
     },
     "delivery": {
         "noSmsSender": "No hay ningún remitente de SMS que funcione.",
@@ -2435,7 +2467,8 @@
         "outsideSchedule": "Retenida: fuera del horario que le pusiste.",
         "recordedQuietly": "Guardada sin sonido ni contador: está silenciada o fuera de su horario.",
         "folded": "Sumada a la misma alerta que ya estaba en la campana; no se envió a ningún otro sitio.",
-        "heldBurst": "Retenida: llegaron demasiadas a la vez, así que se cuentan en una sola alerta."
+        "heldBurst": "Retenida: llegaron demasiadas a la vez, así que se cuentan en una sola alerta.",
+        "otherProject": "Este destino es solo para otros proyectos."
     },
     "runtimeLogs": {
         "live": "Directo",

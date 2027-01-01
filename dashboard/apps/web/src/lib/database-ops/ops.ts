@@ -249,6 +249,9 @@ export async function stageInto(
     if (onProgress) {
         let done = 0;
         let reported = 0;
+        // Counting alone would start the reading, and what is read before the way into the
+        // container is open goes nowhere. Paused, it starts when it is piped there.
+        body.pause();
         body.on("data", (chunk: Buffer | string) => {
             done += chunk.length;
             // Every couple of seconds rather than every chunk: each report is a

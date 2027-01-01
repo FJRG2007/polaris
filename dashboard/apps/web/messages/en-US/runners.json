@@ -47,6 +47,7 @@
         "repositories": "{count} repositories"
     },
     "notes": {
+        "hostBusy": "Waiting: the server is busy with its own apps.",
         "tooLong": "The job ran past the six hour limit and was stopped.",
         "tooLarge": "The job wrote more than 30 GB and was stopped.",
         "publicNeedsContainer": "This repository is public, so its jobs only run in containers. Make a contained pool for it.",
@@ -430,5 +431,21 @@
         "noMemory": "This server does not have enough free memory for another virtual machine right now.",
         "newPool": "New virtual machine pool",
         "tooSmall": "This server is too small for a virtual machine: each needs 4 GB of memory, 2 processors and 30 GB of free disk."
+    },
+    "resources": {
+        "title": "Resources",
+        "priority": "Priority",
+        "low": "Low",
+        "normal": "Normal",
+        "lowHint": "Your apps go first.",
+        "normalHint": "Shares the server equally.",
+        "cpus": "CPU cores per job",
+        "memoryMb": "Memory per job (MB)",
+        "auto": "Auto",
+        "autoValue": "Auto: {value}",
+        "pause": "Pause new jobs while the server is busy",
+        "busyLoadPercent": "CPU busy above (%)",
+        "freeMemoryPercent": "Free memory below (%)",
+        "save": "Save"
     }
 }

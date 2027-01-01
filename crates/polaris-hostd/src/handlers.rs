@@ -76,6 +76,7 @@ fn capabilities(config: &Config) -> serde_json::Value {
         // network of their own, and runs the forwarder that answers port 80 for
         // it. A dashboard newer than this daemon leaves both out until it updates.
         "privateNames": config.docker_socket.exists(),
+        "limitedNetworks": config.docker_socket.exists(),
         // Creates `polaris-net-i...` networks `--internal` and attaches only the
         // dashboard to them, so a Code session whose environment limits its
         // network can be sealed behind its egress proxy. A dashboard refuses to
@@ -101,6 +102,10 @@ fn capabilities(config: &Config) -> serde_json::Value {
         // older daemon refuses a spec that carries any, so a dashboard says so
         // before asking.
         "serviceFiles": true,
+        // Takes `readOnly` and `tmpfs` on a service, and says which user an image
+        // runs as. An older daemon refuses a spec that carries either, so a
+        // dashboard says so before asking.
+        "hardening": true,
         // Lets Polaris's own Matter bridge image, and nothing else, run on the
         // host's network (mDNS discovery needs it). A dashboard newer than this
         // daemon keeps the bridge on an isolated network until it updates.
@@ -832,7 +837,11 @@ fn deploy_inspect<R: Read>(req: &Request, body: &mut R) -> Response {
         return Response::bad_request("invalid image reference");
     }
     match deploy::inspect_image(&request.image) {
-        Ok(ports) => Response::json(200, "OK", &serde_json::json!({ "exposedPorts": ports })),
+        Ok((ports, user)) => Response::json(
+            200,
+            "OK",
+            &serde_json::json!({ "exposedPorts": ports, "user": user }),
+        ),
         Err(_) => Response::text(502, "Bad Gateway", "could not inspect the image"),
     }
 }
@@ -925,7 +934,7 @@ fn deploy_build<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Respo
     if std::fs::create_dir_all(&build_dir).is_err() {
         return Response::server_error();
     }
-    let tar_path = build_dir.join(format!("ctx-{}.tar", std::process::id()));
+    let tar_path = build_dir.join(format!("{}.tar", staged_name("ctx")));
     let mut file = match std::fs::File::create(&tar_path) {
         Ok(f) => f,
         Err(_) => return Response::server_error(),
@@ -941,7 +950,7 @@ fn deploy_build<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Respo
     // Nixpacks needs the context as a directory: unpack the tar, then build (the
     // build script removes the directory when it finishes).
     if builder == "nixpacks" {
-        let extract_dir = build_dir.join(format!("nixpacks-{}", std::process::id()));
+        let extract_dir = build_dir.join(staged_name("nixpacks"));
         if std::fs::create_dir_all(&extract_dir).is_err() {
             let _ = std::fs::remove_file(&tar_path);
             return Response::server_error();
@@ -1206,7 +1215,7 @@ fn deploy_fs_write<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Re
     if std::fs::create_dir_all(&build_dir).is_err() {
         return Response::server_error();
     }
-    let tmp = build_dir.join(format!("up-{}.bin", std::process::id()));
+    let tmp = build_dir.join(format!("{}.bin", staged_name("up")));
     let mut file = match std::fs::File::create(&tmp) {
         Ok(f) => f,
         Err(_) => return Response::server_error(),
@@ -2647,6 +2656,11 @@ mod tests {
     /// only ever hold the helper's own diagnostic - never a host-side path.
     #[cfg(unix)]
     #[test]
+    fn two_builds_never_stage_under_one_name() {
+        assert_ne!(staged_name("ctx"), staged_name("ctx"));
+    }
+
+    #[test]
     fn a_failed_detach_does_not_name_the_host_path() {
         let target =
             std::env::temp_dir().join(format!("polaris-hostd-test-detach-{}", std::process::id()));
@@ -2699,10 +2713,12 @@ mod tests {
         assert!(caps["privateNetworks"].is_boolean());
         assert!(caps["sealedNetworks"].is_boolean());
         assert!(caps["privateNames"].is_boolean());
+        assert!(caps["limitedNetworks"].is_boolean());
         assert_eq!(caps["countedRestart"], true);
         assert_eq!(caps["gpuDevices"], true);
         assert_eq!(caps["buildOptions"], true);
         assert_eq!(caps["buildNoCache"], true);
         assert_eq!(caps["serviceFiles"], true);
+        assert_eq!(caps["hardening"], true);
     }
 }
