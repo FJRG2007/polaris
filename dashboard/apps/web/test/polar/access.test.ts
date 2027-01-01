@@ -152,7 +152,8 @@ describe("Polar access", () => {
             // activity (`backgroundUser`), and asks the Polar policy itself.
             const background =
                 source.includes("backgroundUser()") && source.includes("polarAccessFor(");
-            if (!background) expect(source, path).toContain("polarCaller()");
+            // With or without the feature it is gated on (`company/rules.ts`).
+            if (!background) expect(source, path).toMatch(/polarCaller\((\"\w+\")?\)/);
             expect(source, path).not.toMatch(/\bapiUser\(/);
         }
     });
