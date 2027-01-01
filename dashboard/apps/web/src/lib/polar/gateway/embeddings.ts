@@ -18,6 +18,8 @@
  * Server-only apart from the pure helpers.
  */
 
+import { UNRESTRICTED, allowsModel } from "@/lib/polar/company/rules";
+import { companyLimitReached } from "@/lib/polar/company/limits";
 import { ruleStopOf } from "@/lib/polar/rules/errors";
 import { guardTexts } from "@/lib/polar/rules/guard";
 import { embedMany, type EmbeddingModel } from "ai";
@@ -247,6 +249,7 @@ export async function embedWithFailover(
     let limitRead: boolean | null = null;
     for (const member of memberOrder(family, asked)) {
         if (!held.has(member.provider)) continue;
+        if (!allowsModel(access.company ?? UNRESTRICTED, member.provider, member.model)) continue;
         for (const credential of await deps.credentials(userId, member.provider, access)) {
             if (credential.source === "instance") {
                 limitRead ??= await deps.limitReached(userId);
@@ -254,6 +257,10 @@ export async function embedWithFailover(
                     limited = true;
                     continue;
                 }
+            }
+            if (await companyLimitReached(userId, member.provider, member.model, credential)) {
+                limited = true;
+                continue;
             }
             const model = deps.modelFor(member, credential);
             if (!model) continue;

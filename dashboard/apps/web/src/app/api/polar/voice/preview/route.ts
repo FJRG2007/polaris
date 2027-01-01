@@ -29,7 +29,7 @@ const SENTENCES: Record<string, string> = {
 const refuse = (code: string, status: number) => NextResponse.json({ error: code }, { status });
 
 export async function POST(request: Request): Promise<Response> {
-    const user = await polarCaller();
+    const user = await polarCaller("voice");
     if (user instanceof NextResponse) return user;
     if (user.viewingAs) return refuse("view_as", 403);
     if (!(await rateLimit(`polar-voice-preview:${user.id}`, 20, 60_000)).ok) return refuse("rate_limited", 429);

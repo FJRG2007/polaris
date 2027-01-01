@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request): Promise<Response> {
-    const user = await polarCaller();
+    const user = await polarCaller("code");
     if (user instanceof NextResponse) return user;
     const body = await jsonBody(request);
     return codeAnswer(() => polarCodeSwitch(user, body), "/api/polar/code/switch");

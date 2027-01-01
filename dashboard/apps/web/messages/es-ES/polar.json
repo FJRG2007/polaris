@@ -759,7 +759,8 @@
             "timeLimit": "La llamada terminó tras una hora, lo máximo que puede durar. Vuelve a empezarla para seguir hablando.",
             "keyRefused": "El proveedor ha rechazado tu clave. Revísala y prueba otra vez.",
             "noCredit": "Tu cuenta del proveedor no tiene saldo o ha superado su límite.",
-            "ruleBlocked": "Una regla de IA de tu cuenta desactiva la voz en directo. Usa la voz por transcripción."
+            "ruleBlocked": "Una regla de IA de tu cuenta desactiva la voz en directo. Usa la voz por transcripción.",
+            "spendLimit": "Has llegado a un límite de gasto de tu organización."
         },
         "transcribed": {
             "label": "Voz por transcripción: más lenta. Conecta un proveedor con voz en directo para una conversación real.",
@@ -4219,7 +4220,10 @@
         "refusals": {
             "unknown_profile": "Ese perfil de enrutado ya no existe. Elige otro o Automático.",
             "no_tool_model": "Ninguno de los modelos a los que puede ir esto usa herramientas. Añade uno que pueda a tu enrutado.",
-            "no_vision_model": "Ninguno de los modelos a los que puede ir esto lee imágenes. Añade uno que pueda o envía el mensaje sin la imagen."
+            "no_vision_model": "Ninguno de los modelos a los que puede ir esto lee imágenes. Añade uno que pueda o envía el mensaje sin la imagen.",
+            "model_not_allowed": "Tu organización no permite este modelo. Elige otro.",
+            "spend_limit": "Has llegado a un límite de gasto de tu organización.",
+            "feature_off": "Tu organización ha desactivado esto para tu cuenta."
         },
         "errors": {
             "profileName": "Usa un nombre con letras o números que no sea una palabra de estrategia como fast o cheap.",
@@ -6691,6 +6695,139 @@
             "failedBody": "Mira su historial para saber por qué.",
             "stoppedTitle": "{agent} se ha detenido",
             "stoppedBody": "Falló tres veces seguidas."
+        }
+    },
+    "access": {
+        "nav": "Acceso",
+        "title": "Acceso y límites",
+        "howItCombines": "Los grupos suman: cada persona tiene todo lo que permita alguno de sus grupos, nunca más de lo que permita su organización.",
+        "adminsFree": "Sin regla, todo sigue abierto. Estas reglas nunca restringen a los administradores.",
+        "scope": "Reglas de",
+        "wholePolaris": "Todo Polaris",
+        "everyone": "Todos",
+        "kinds": {
+            "everyone": "Despliegue",
+            "org": "Organización",
+            "team": "Equipo",
+            "role": "Rol"
+        },
+        "groups": "Grupos",
+        "noGroups": "Añade equipos o roles a tu organización para darles sus propias reglas.",
+        "edit": "Editar",
+        "noRule": "Sin regla",
+        "everything": "Todo permitido",
+        "summary": {
+            "providers": "{count, plural, one {# proveedor} other {# proveedores}}",
+            "features": "{count, plural, one {# función} other {# funciones}}",
+            "agents": "{count, plural, one {# agente} other {# agentes}}",
+            "effort": "razonamiento hasta {level}"
+        },
+        "effort": {
+            "fast": "Rápido",
+            "balanced": "Equilibrado",
+            "deep": "Alto",
+            "max": "Máximo"
+        },
+        "dialogHint": "Lo que este grupo puede usar en Polar.",
+        "models": "Modelos",
+        "allModels": "Todos",
+        "onlyThese": "Solo estos",
+        "search": "Buscar proveedores y modelos",
+        "noProviders": "Aún no hay proveedores. Añade uno en Proveedores de IA.",
+        "allOf": "Todos los modelos de {name}",
+        "all": "Todos",
+        "chosen": "{count} elegidos",
+        "searchMore": "Busca para ver más modelos.",
+        "modelId": "ID modelo",
+        "add": "Añadir",
+        "ownEndpoint": "Modelos entrenados por tu empresa: añade su endpoint en Proveedores de IA y elígelo aquí. Un proveedor con modelos elegidos solo permite esos, también en imagen y voz.",
+        "featuresTitle": "Funciones",
+        "features": {
+            "chat": "Chat",
+            "code": "Code",
+            "voice": "Voz",
+            "media": "Imagen y vídeo",
+            "agents": "Agentes fijos"
+        },
+        "agentsTitle": "Agentes fijos",
+        "sharedAgents": "Los compartidos con ellos",
+        "noAgents": "Todavía no hay agentes siempre activos que ofrecer aquí.",
+        "advanced": "Avanzado",
+        "maxEffort": "Razonamiento",
+        "noCap": "Sin tope",
+        "removeRule": "Quitar regla",
+        "cancel": "Cancelar",
+        "save": "Guardar",
+        "remove": "Quitar",
+        "limits": "Límites de gasto",
+        "addLimit": "Nuevo límite",
+        "noLimits": "Aún no hay límites.",
+        "limitNotes": "El límite de un equipo o rol es por persona. El de la organización lo comparten todos y no se puede superar. El límite propio de una persona sustituye al de su grupo. Cuentan las claves de la empresa, no las personales. Los modelos sin precio conocido no suman dinero: añade también un límite de tokens.",
+        "limitHint": "Se comprueba antes de cada llamada y se cuenta después. Los periodos siguen la hora UTC.",
+        "who": "Quién",
+        "amount": "Cantidad",
+        "metric": "Medido en",
+        "metrics": {
+            "usd": "Dólares",
+            "tokens": "Tokens"
+        },
+        "period": "Cada",
+        "periods": {
+            "day": "Día",
+            "week": "Semana",
+            "month": "Mes"
+        },
+        "provider": "Proveedor",
+        "allProviders": "Cualquiera",
+        "model": "Modelo",
+        "per": {
+            "day": "{amount} al día",
+            "week": "{amount} a la semana",
+            "month": "{amount} al mes"
+        },
+        "eachPerson": "por persona",
+        "used": "{amount} usado",
+        "requests": "Piden más",
+        "asks": {
+            "day": "{who} pide más para hoy (límite {amount})",
+            "week": "{who} pide más para esta semana (límite {amount})",
+            "month": "{who} pide más para este mes (límite {amount})"
+        },
+        "extra": "Cantidad extra",
+        "approve": "Aprobar",
+        "decline": "Rechazar",
+        "retry": "Reintentar",
+        "errors": {
+            "refused": "No puedes cambiar estas reglas.",
+            "invalid": "Revisa los valores e inténtalo de nuevo.",
+            "failed": "No ha funcionado. Inténtalo de nuevo."
+        }
+    },
+    "company": {
+        "modelNotAllowed": "Tu organización no permite ese modelo. Ha respondido otro que sí puedes usar.",
+        "allModels": "Todos",
+        "tokens": "{count} tokens",
+        "left": {
+            "day": "Quedan {amount} hoy - {what}",
+            "week": "Quedan {amount} esta semana - {what}",
+            "month": "Quedan {amount} este mes - {what}"
+        },
+        "reached": {
+            "day": "Límite diario alcanzado - {what}",
+            "week": "Límite semanal alcanzado - {what}",
+            "month": "Límite mensual alcanzado - {what}"
+        },
+        "unpriced": "{count} tokens sin precio no están en este total.",
+        "askMore": "Pedir más",
+        "askAgain": "No se envió. Reintentar",
+        "asked": "Petición enviada. Se ha avisado a quien gestiona este límite.",
+        "notices": {
+            "askedTitle": "Alguien pide subir un límite de Polar",
+            "askedBody": "{who} ha llegado a un límite y pide más.",
+            "approvedTitle": "Se ha subido tu límite de Polar",
+            "approvedBody": "Ya puedes seguir.",
+            "declinedTitle": "Tu petición de más se ha rechazado",
+            "declinedBody": "Habla con tu administrador si lo necesitas."
         }
     }
 }

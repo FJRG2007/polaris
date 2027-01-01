@@ -5,6 +5,7 @@
  * link that needs nothing hosted and that every client can open.
  */
 
+import { companyLimitReached } from "@/lib/polar/company/limits";
 import { guardTexts } from "@/lib/polar/rules/guard";
 import { generateImage } from "ai";
 import { compatCaller } from "@/lib/polar/compat/auth";
@@ -41,7 +42,10 @@ export async function createImages(request: Request): Promise<Response> {
             "openai"
         );
     }
-    if (resolved.credential.source === "instance" && (await polarLimitReached(caller.userId))) {
+    if (
+        (resolved.credential.source === "instance" && (await polarLimitReached(caller.userId))) ||
+        (await companyLimitReached(caller.userId, resolved.provider, resolved.modelId, resolved.credential))
+    ) {
         return errorResponse(
             compatError("rate_limit_error", "This account has reached the usage limit an administrator set for the shared model key."),
             "openai"

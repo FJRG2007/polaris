@@ -161,9 +161,10 @@ describe("Polar access", () => {
                 expect(asked, path).toContain("polarAccessFor(");
                 continue;
             }
+            // With or without the feature it is gated on (`company/rules.ts`).
             // The media routes ask through one helper of theirs, checked below.
             if (!background && !source.includes("mediaCaller(")) {
-                expect(source, path).toContain("polarCaller()");
+                expect(source, path).toMatch(/polarCaller\((\"\w+\")?\)/);
             }
             expect(source, path).not.toMatch(/\bapiUser\(/);
         }

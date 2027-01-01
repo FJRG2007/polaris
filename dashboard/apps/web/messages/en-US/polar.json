@@ -759,7 +759,8 @@
             "timeLimit": "The call ended after an hour, the longest one can run. Start it again to keep talking.",
             "keyRefused": "The provider refused your key. Check it, then try again.",
             "noCredit": "Your provider account is out of credit or over its limit.",
-            "ruleBlocked": "An AI rule for your account turns live voice off. Use voice by transcription."
+            "ruleBlocked": "An AI rule for your account turns live voice off. Use voice by transcription.",
+            "spendLimit": "A spending limit set by your organization is reached."
         },
         "transcribed": {
             "label": "Voice by transcription: slower. Connect a provider with live voice for a real conversation.",
@@ -4219,7 +4220,10 @@
         "refusals": {
             "unknown_profile": "That routing profile no longer exists. Pick another one or Automatic.",
             "no_tool_model": "None of the models this can go to can use tools. Add one that can to your routing.",
-            "no_vision_model": "None of the models this can go to can read images. Add one that can, or send the message without the image."
+            "no_vision_model": "None of the models this can go to can read images. Add one that can, or send the message without the image.",
+            "model_not_allowed": "Your organization does not allow this model. Pick another one.",
+            "spend_limit": "A spending limit set by your organization is reached.",
+            "feature_off": "Your organization has turned this off for your account."
         },
         "errors": {
             "profileName": "Use a name with letters or digits that is not a strategy word like fast or cheap.",
@@ -6691,6 +6695,139 @@
             "failedBody": "Open its history to see why.",
             "stoppedTitle": "{agent} stopped itself",
             "stoppedBody": "It failed three times in a row."
+        }
+    },
+    "access": {
+        "nav": "Access",
+        "title": "Access and limits",
+        "howItCombines": "Groups add up: a person gets everything any of their groups allows, never more than their organization allows.",
+        "adminsFree": "Without a rule, everything stays open. Administrators are never restricted by these rules.",
+        "scope": "Rules for",
+        "wholePolaris": "All of Polaris",
+        "everyone": "Everyone",
+        "kinds": {
+            "everyone": "Deployment",
+            "org": "Organization",
+            "team": "Team",
+            "role": "Role"
+        },
+        "groups": "Groups",
+        "noGroups": "Add teams or roles to your organization to give them their own rules.",
+        "edit": "Edit",
+        "noRule": "No rule",
+        "everything": "Everything allowed",
+        "summary": {
+            "providers": "{count, plural, one {# provider} other {# providers}}",
+            "features": "{count, plural, one {# feature} other {# features}}",
+            "agents": "{count, plural, one {# agent} other {# agents}}",
+            "effort": "thinking up to {level}"
+        },
+        "effort": {
+            "fast": "Fast",
+            "balanced": "Balanced",
+            "deep": "Deep",
+            "max": "Max"
+        },
+        "dialogHint": "What this group can use in Polar.",
+        "models": "Models",
+        "allModels": "Every model",
+        "onlyThese": "Only these",
+        "search": "Search providers and models",
+        "noProviders": "No provider is set up yet. Add one under AI providers.",
+        "allOf": "Every model from {name}",
+        "all": "All",
+        "chosen": "{count} chosen",
+        "searchMore": "Search to see more models.",
+        "modelId": "Model ID",
+        "add": "Add",
+        "ownEndpoint": "Models your company trained: add their endpoint under AI providers, then choose it here. A provider with chosen models allows only those, images and voice included.",
+        "featuresTitle": "Features",
+        "features": {
+            "chat": "Chat",
+            "code": "Code",
+            "voice": "Voice",
+            "media": "Images and video",
+            "agents": "Always-on agents"
+        },
+        "agentsTitle": "Always-on agents",
+        "sharedAgents": "Those shared with them",
+        "noAgents": "No always-on agent to offer here yet.",
+        "advanced": "Advanced",
+        "maxEffort": "Most thinking",
+        "noCap": "No cap",
+        "removeRule": "Remove rule",
+        "cancel": "Cancel",
+        "save": "Save",
+        "remove": "Remove",
+        "limits": "Spending limits",
+        "addLimit": "Add limit",
+        "noLimits": "No limits yet.",
+        "limitNotes": "A team or role limit is per person. An organization limit is shared by everyone in it and cannot be passed. A person's own limit replaces their group's. Limits count company keys, not personal ones. Models with no known price do not move a money limit, so add a token limit too.",
+        "limitHint": "Checked before each call, counted after it. Periods follow UTC.",
+        "who": "Who",
+        "amount": "Amount",
+        "metric": "Measured in",
+        "metrics": {
+            "usd": "US dollars",
+            "tokens": "Tokens"
+        },
+        "period": "Every",
+        "periods": {
+            "day": "Day",
+            "week": "Week",
+            "month": "Month"
+        },
+        "provider": "Provider",
+        "allProviders": "Every provider",
+        "model": "Model",
+        "per": {
+            "day": "{amount} a day",
+            "week": "{amount} a week",
+            "month": "{amount} a month"
+        },
+        "eachPerson": "per person",
+        "used": "{amount} used",
+        "requests": "Asking for more",
+        "asks": {
+            "day": "{who} asks for more today (limit {amount})",
+            "week": "{who} asks for more this week (limit {amount})",
+            "month": "{who} asks for more this month (limit {amount})"
+        },
+        "extra": "Extra amount",
+        "approve": "Approve",
+        "decline": "Decline",
+        "retry": "Try again",
+        "errors": {
+            "refused": "You cannot change these rules.",
+            "invalid": "Check the values and try again.",
+            "failed": "That did not work. Try again."
+        }
+    },
+    "company": {
+        "modelNotAllowed": "Your organization does not allow that model. Another one you can use answered.",
+        "allModels": "All models",
+        "tokens": "{count} tokens",
+        "left": {
+            "day": "{amount} left today - {what}",
+            "week": "{amount} left this week - {what}",
+            "month": "{amount} left this month - {what}"
+        },
+        "reached": {
+            "day": "Daily limit reached - {what}",
+            "week": "Weekly limit reached - {what}",
+            "month": "Monthly limit reached - {what}"
+        },
+        "unpriced": "{count} tokens had no price and are not in this total.",
+        "askMore": "Request more",
+        "askAgain": "Could not send. Try again",
+        "asked": "Request sent. Whoever manages this limit was told.",
+        "notices": {
+            "askedTitle": "Someone asks for a higher Polar limit",
+            "askedBody": "{who} reached a limit and asks for more.",
+            "approvedTitle": "Your Polar limit was raised",
+            "approvedBody": "You can carry on.",
+            "declinedTitle": "Your request for more was declined",
+            "declinedBody": "Ask your administrator if you need it."
         }
     }
 }

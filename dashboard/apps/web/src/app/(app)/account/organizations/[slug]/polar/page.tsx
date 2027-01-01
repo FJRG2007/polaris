@@ -11,6 +11,7 @@
  * roles. The heading paints at once and every region is read after it.
  */
 
+import Link from "next/link";
 import { Suspense } from "react";
 import { getTranslations } from "@/lib/i18n/request";
 import { Skeleton, cn, settingType } from "@polaris/ui";
@@ -53,6 +54,15 @@ export default async function OrganizationPolarPage({
                     <Counts orgId={org.id} />
                 </Suspense>
             </section>
+            <Link
+                href="/polar/settings/access"
+                className="rounded-lg border border-border px-4 py-3 hover:bg-foreground/[0.04]"
+            >
+                <span className={cn(settingType.body, "block font-medium text-foreground")}>
+                    {t("polar.access")}
+                </span>
+                <span className={cn(settingType.small, "block text-muted-foreground")}>{t("polar.accessHint")}</span>
+            </Link>
             <Messages namespaces={["polar"]}>
                 <Suspense
                     fallback={

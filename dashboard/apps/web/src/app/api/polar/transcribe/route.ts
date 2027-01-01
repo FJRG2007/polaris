@@ -17,6 +17,7 @@
  * stored.
  */
 
+import { companyLimitReached } from "@/lib/polar/company/limits";
 import { ruleStopOf } from "@/lib/polar/rules/errors";
 import { guardTexts } from "@/lib/polar/rules/guard";
 import { NextResponse } from "next/server";
@@ -55,7 +56,7 @@ export async function GET(): Promise<Response> {
 }
 
 export async function POST(request: Request): Promise<Response> {
-    const user = await polarCaller();
+    const user = await polarCaller("voice");
     if (user instanceof NextResponse) return user;
     if (user.viewingAs) return refuse("view_as", 403);
     const limited = await rateLimit(`polar-transcribe:${user.id}`, 30, 60_000);
@@ -74,7 +75,11 @@ export async function POST(request: Request): Promise<Response> {
 
     const transcriber = await polarTranscriber(user.id, query.data.payer, query.data.model);
     if (!transcriber) return refuse("no_voice_provider", 409);
-    if (transcriber.source === "instance" && (await polarLimitReached(user.id))) {
+    const { provider, model } = transcriber.option;
+    if (
+        (transcriber.source === "instance" && (await polarLimitReached(user.id))) ||
+        (await companyLimitReached(user.id, provider, model, transcriber))
+    ) {
         return refuse("usage_limit", 429);
     }
     try {
