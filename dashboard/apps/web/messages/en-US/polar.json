@@ -6199,7 +6199,8 @@
                 "working": "Working",
                 "terminal": "Floating terminal",
                 "commands": "Saved commands",
-                "resources": "CPU and memory"
+                "resources": "CPU and memory",
+                "connections": "Machines"
             },
             "usedBy": "CPU {cpu}% - {memory}",
             "machine": "This session's machine",
@@ -6207,7 +6208,11 @@
             "stopTitle": "Stop port {port}",
             "stopWhy": "The process serving it is ended. Anything it has not saved is lost.",
             "stopFailed": "Nothing was stopped.",
-            "readAgain": "Look again"
+            "readAgain": "Look again",
+            "connections": "Machines",
+            "noConnections": "No computers or servers yet",
+            "online": "Online",
+            "offline": "Offline"
         },
         "float": {
             "title": "Floating terminal",

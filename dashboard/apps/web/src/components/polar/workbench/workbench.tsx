@@ -1203,6 +1203,8 @@ export function PolarWorkbench({
                     onRun={codeOpen && session ? runSaved : null}
                     commands={layout.commands ?? NO_COMMANDS}
                     onCommands={change}
+                    live={(rows ?? []).filter((row) => row.live && !row.asleep)}
+                    onOpenTask={(sessionId) => open({ kind: "session", sessionId })}
                     onPreview={
                         codeOpen && session
                             ? () =>

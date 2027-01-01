@@ -6,7 +6,8 @@
 import Link from "next/link";
 import * as ui from "@polaris/ui";
 import { StatusPorts } from "./status-ports";
-import { StatusResources } from "./status-resources";
+import { StatusResources, type LiveTask } from "./status-resources";
+import { StatusConnections } from "./status-connections";
 import { StatusCommands } from "./status-commands";
 import { usePeek } from "@/lib/polar/workbench/ui-requests";
 import { SIDE_ACTION } from "./side";
@@ -236,7 +237,9 @@ export function StatusBar({
     repo,
     onRun,
     commands,
-    onCommands
+    onCommands,
+    live,
+    onOpenTask
 }: {
     sessionId: string | null;
     working: number;
@@ -254,6 +257,9 @@ export function StatusBar({
     /** The saved commands, and how they are changed. */
     commands: ComponentProps<typeof StatusCommands>["list"];
     onCommands: ComponentProps<typeof StatusCommands>["onChange"];
+    /** The tasks still running, and what opens one. */
+    live: readonly LiveTask[];
+    onOpenTask: (sessionId: string) => void;
 }) {
     const t = useTranslations("polar");
     const [hidden, setHidden] = useState<readonly status.StatusItem[]>([]);
@@ -280,8 +286,14 @@ export function StatusBar({
                         <StatusPorts key={sessionId} sessionId={sessionId} onPreview={onPreview} />
                     ) : null}
                     {shown("resources") && sessionId && onPreview ? (
-                        <StatusResources key={`resources-${sessionId}`} sessionId={sessionId} />
+                        <StatusResources
+                            key={`resources-${sessionId}`}
+                            sessionId={sessionId}
+                            live={live}
+                            onOpen={onOpenTask}
+                        />
                     ) : null}
+                    {shown("connections") && onPreview ? <StatusConnections /> : null}
                     {shown("terminal") && onTerminal ? (
                         <button
                             type="button"
