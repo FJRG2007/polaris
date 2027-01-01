@@ -65,6 +65,30 @@ test("session events resume from the last one and stop at the end", async () => 
     );
 });
 
+test("an app is held to what it may use, and a waiting session is answered", async () => {
+    await withStub(
+        (call, response) => json(response, 200, {}),
+        async (polaris, server) => {
+            const rules = { access: "chosen", connections: [{ provider: "deepseek" }] };
+            await polaris.apps.create({ name: "Reports", rules });
+            await polaris.apps.update("a1", { monthlyUsd: 5 });
+            await polaris.code.sessions.answer("s1", { requestId: "r1", choice: "allow" });
+            await polaris.code.sessions.copy("s1", "Try another way", 2);
+            assert.deepEqual(
+                server.calls.map((call) => `${call.method} ${call.path}`),
+                [
+                    "POST /api/v1/apps",
+                    "PUT /api/v1/apps/a1",
+                    "POST /api/v1/sessions/s1/permission",
+                    "POST /api/v1/sessions/s1/copy"
+                ]
+            );
+            assert.deepEqual(JSON.parse(server.calls[0].raw.toString()), { name: "Reports", rules });
+            assert.deepEqual(JSON.parse(server.calls[3].raw.toString()), { prompt: "Try another way", count: 2 });
+        }
+    );
+});
+
 test("a CI identity is exchanged without a key", async () => {
     const server = await stub((call, response) => json(response, 201, { token: "t", expiresAt: "x", projectId: "p" }));
     try {

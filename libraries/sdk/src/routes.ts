@@ -13,6 +13,11 @@ export const ROUTES = {
     identify: ["POST", "/api/v1/analytics/identify"],
     track: ["POST", "/api/v1/analytics/events"],
 
+    apps: ["GET", "/api/v1/apps"],
+    createApp: ["POST", "/api/v1/apps"],
+    updateApp: ["PUT", "/api/v1/apps/{id}"],
+    appConnections: ["GET", "/api/v1/apps/connections"],
+
     projects: ["GET", "/api/v1/deploy/projects"],
     services: ["GET", "/api/v1/deploy/services"],
     service: ["GET", "/api/v1/deploy/services/{id}"],
@@ -65,6 +70,10 @@ export const ROUTES = {
     tag: ["POST", "/api/v1/sessions/{id}/tags"],
     archive: ["POST", "/api/v1/sessions/{id}/archive"],
     message: ["POST", "/api/v1/sessions/{id}/message"],
+    permission: ["GET", "/api/v1/sessions/{id}/permission"],
+    answerPermission: ["POST", "/api/v1/sessions/{id}/permission"],
+    ports: ["GET", "/api/v1/sessions/{id}/ports"],
+    copySession: ["POST", "/api/v1/sessions/{id}/copy"],
     environments: ["GET", "/api/v1/environments"],
     createEnvironment: ["POST", "/api/v1/environments"],
     environment: ["GET", "/api/v1/environments/{id}"],

@@ -274,6 +274,15 @@ function codeApp({ transport, json, raw }: Api) {
             archive: (id: string, archived = true) => json<types.Entity>("archive", { ...one(id), body: { archived } }),
             message: (id: string, text: string, from?: string) =>
                 json<types.Entity>("message", { ...one(id), body: { text, ...(from ? { from } : {}) } }),
+            /** What the session is waiting on, or null. */
+            permission: (id: string) => json<{ request: types.PermissionRequest | null; }>("permission", one(id)),
+            answer: (id: string, answer: types.PermissionAnswer) =>
+                json<{ status: types.PermissionAnswer["choice"]; }>("answerPermission", { ...one(id), body: answer }),
+            /** The web servers on its machine; a preview reaches the `open` ones. */
+            ports: (id: string) => json<{ open: number[]; inside: number[]; }>("ports", one(id)),
+            /** Start one to five sessions on copies of its machine, each with this task. */
+            copy: (id: string, prompt: string, count = 1) =>
+                json<{ copying: number; }>("copySession", { ...one(id), body: { prompt, count } }),
             events,
             exec: {
                 run,
@@ -326,6 +335,17 @@ function codeApp({ transport, json, raw }: Api) {
     };
 }
 
+function appsApp({ json }: Api) {
+    return {
+        list: () => json<{ apps: types.App[]; }>("apps"),
+        create: (app: types.AppChange & { name: string; }) => json<{ app: types.App; }>("createApp", { body: app }),
+        update: (id: string, change: types.AppChange) =>
+            json<{ app: types.App; }>("updateApp", { params: { id }, body: change }),
+        /** The accounts and providers an app may be given, with their ids. */
+        connections: () => json<{ connections: types.AppConnection[]; }>("appConnections")
+    };
+}
+
 function emailApp({ json }: Api) {
     return {
         send: (email: types.Email) =>
@@ -349,6 +369,8 @@ export class Polaris {
     /** Agent sessions and their environments. */
     readonly code;
     readonly email;
+    /** The apps of the AI gateway: what each may use, in what order, and its limits. */
+    readonly apps;
     #polar: Polar | undefined;
     readonly #options: PolarisOptions;
 
@@ -383,6 +405,7 @@ export class Polaris {
         this.deploy = deployApp(calls);
         this.code = codeApp(calls);
         this.email = emailApp(calls);
+        this.apps = appsApp(calls);
     }
 
     /** The AI gateway, as `@onpolaris/polar`. */
