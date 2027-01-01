@@ -5985,7 +5985,9 @@
             "ask": "Enviar {command} al agente",
             "remove": "Eliminar {command}",
             "sent": "Enviado al agente"
-        }
+        },
+        "copyLink": "Copiar enlace",
+        "linkCopied": "Enlace copiado"
     },
     "planUsage": {
         "title": "Uso del plan",

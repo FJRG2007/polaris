@@ -12,6 +12,7 @@ import { agentCliById } from "@polaris/core";
 import { AgentLogo } from "@/components/logos";
 import type { PolarCodeRow } from "@/lib/polar/code";
 import { copyText } from "@/lib/context-menu/editing";
+import { sessionViewSubject } from "@/lib/notifications/view-subject";
 import { RelativeTime } from "@/components/relative-time";
 import type { TabTarget } from "@/lib/polar/workbench/layout";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -27,6 +28,7 @@ import {
     Columns2,
     Copy,
     Ellipsis,
+    Link2,
     GitBranch,
     GitPullRequest,
     Mail,
@@ -131,6 +133,18 @@ export function SessionCard({
                 <Share2 />
                 {t("history.share")}
             </Item>
+            <Item
+                onSelect={() =>
+                    void copyText(`${window.location.origin}${sessionViewSubject(row.id)}`).then(
+                        (copied) => {
+                            if (copied) toast.show({ title: t("bench.linkCopied") });
+                        }
+                    )
+                }
+            >
+                <Link2 />
+                {t("bench.copyLink")}
+            </Item>
             {row.pull || row.branch ? <Separator /> : null}
             {row.pull ? (
                 <Item asChild>
@@ -225,6 +239,11 @@ export function SessionCard({
                                         onOpen(target, { title: row.title, preview: !hasTab });
                                 }}
                                 onDoubleClick={() => onOpen(target, { title: row.title })}
+                                onKeyDown={(event) => {
+                                    if (event.key !== "F2" || !canManage) return;
+                                    event.preventDefault();
+                                    onRename();
+                                }}
                                 onAuxClick={(event) => {
                                     if (event.button === 1)
                                         onOpen(target, { title: row.title, beside: true });

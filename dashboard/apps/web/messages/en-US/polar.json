@@ -5985,7 +5985,9 @@
             "ask": "Send {command} to the agent",
             "remove": "Delete {command}",
             "sent": "Sent to the agent"
-        }
+        },
+        "copyLink": "Copy link",
+        "linkCopied": "Link copied"
     },
     "planUsage": {
         "title": "Plan usage",
