@@ -394,7 +394,7 @@ createServer(async (req, res) => {
         if (req.method === "GET" && path.endsWith("/lm/deployments")) return json(res, 200, { resources: [{ id: "de2e" }] });
         if (req.method === "GET" && host === "api.githubcopilot.com" && path === "/models")
             return json(res, 200, {
-                data: [{ id: "e2e-chat", model_picker_enabled: true, capabilities: { type: "chat", supports: { tool_calls: true, vision: true } } }]
+                data: [{ id: "e2e-chat", model_picker_enabled: true, capabilities: { type: "chat", limits: { max_context_window_tokens: 128_000, max_prompt_tokens: 120_000, max_output_tokens: 8_000 }, supports: { tool_calls: true, vision: true } } }]
             });
         // GitLab's gateway token, asked for with the login's access token.
         if (host === "gitlab.com" && path === "/api/v4/ai/third_party_agents/direct_access")

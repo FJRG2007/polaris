@@ -8,6 +8,7 @@
 
 import { join } from "node:path";
 import { prisma } from "@polaris/db";
+import { calmInstance } from "./support/calm-instance";
 import * as s from "./support/session";
 import * as modelKeys from "@/lib/agents/model-keys";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -80,6 +81,7 @@ const shownSource = () =>
 
 beforeAll(async () => {
     await seedDefaultRoles();
+    await calmInstance();
     const { id: userId } = await provisionUser(createAuth(), {
         email: "media@example.com",
         name: "Media",

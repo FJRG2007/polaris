@@ -438,6 +438,7 @@ describe("the Code thread", () => {
                 { at: "2", type: "event", role: "tool.start", text: "Tool", detail: "Edit" },
                 { at: "3", type: "message", role: "agent", text: "**Done**", detail: "" }
             ],
+            view: { id: row.id, repoFullName: row.repo, place: "local", state: "idle", cli: "claude" },
             error: null
         };
         vi.mocked(fetch).mockImplementation(async (url) => {

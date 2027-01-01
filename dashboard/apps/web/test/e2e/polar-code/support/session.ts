@@ -140,7 +140,12 @@ export async function signIn(context: BrowserContext, username: string): Promise
     await page.locator('input[autocomplete="username"]').fill(username);
     await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
     await page.locator('form button[type="submit"]').first().click();
-    await page.waitForURL((url) => !url.pathname.startsWith("/oauth/login"), { timeout: 60_000 });
+    try {
+        await page.waitForURL((url) => !url.pathname.startsWith("/oauth/login"), { timeout: 60_000 });
+    } catch {
+        const shown = (await page.locator("body").innerText()).replace(/\s+/g, " ").slice(0, 500);
+        throw new Error(`${username} is still on the sign-in screen, which says: ${shown}`);
+    }
     if (new URL(page.url()).pathname.startsWith("/oauth/")) {
         throw new Error(
             `${username} signed in but was sent to ${page.url()} instead of the dashboard`

@@ -54,7 +54,7 @@ describe("HandToAgent", () => {
         state.pending = false;
         state.answer = { allowed: true, repos: [], agents: [], sources: [] };
         show();
-        await waitFor(() => expect(button().getAttribute("aria-label")).toContain("none is connected"));
+        await waitFor(() => expect(button().getAttribute("aria-label")).toContain("Connect a GitHub account"));
         expect(button().disabled).toBe(true);
     });
 

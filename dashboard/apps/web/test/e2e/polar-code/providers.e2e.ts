@@ -174,7 +174,10 @@ async function ask(model: string, content: unknown, over: object = {}, history: 
         signal: AbortSignal.timeout(90_000)
     });
     const retryAfter = Number(response.headers.get("retry-after"));
-    return { status: response.status, text: await response.text(), retryAfter };
+    const text = await response.text();
+    if (text.includes("Too many requests to Polar") || text.includes("Too many requests with this key"))
+        throw new Error("Polaris's own limit answered, not the provider");
+    return { status: response.status, text, retryAfter };
 }
 
 const TOOLS = [
@@ -270,6 +273,9 @@ describe("every provider, through the real server", () => {
         const failures: string[] = [];
         for (const check of CHECKS) {
             try {
+                // A hundred providers on one account in minutes: Polaris's own limit
+                // is not what is being asked about, and its 429 must never pass for theirs.
+                await prisma.rateLimitCounter.deleteMany({ where: { key: { startsWith: "polar-" } } });
                 await checks[check](model!, slug);
                 row[check] = "ok";
             } catch (error) {

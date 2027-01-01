@@ -17,6 +17,7 @@
 
 import { it } from "vitest";
 import { prisma } from "@polaris/db";
+import { calmInstance } from "./support/calm-instance";
 import { createApiKeySchema } from "@polaris/core";
 import { writeFileSync } from "node:fs";
 import * as modelKeys from "@/lib/agents/model-keys";
@@ -39,22 +40,7 @@ it("seeds the Polar Code scenarios", { timeout: 120_000 }, async () => {
     await setUserAdmin(userId);
     await assignRole(userId, "admin");
 
-    const settings: Record<string, string> = {
-        // Seasons follow the runner's clock and can cover what is pressed.
-        "seasonal.enabled": "off",
-        "security.second-factor": JSON.stringify({
-            requireSecondFactor: false,
-            acceptedFactors: ["totp", "email"],
-            challengeConnectionSignIn: false,
-            requireLoginApproval: false,
-            requirePhishingResistant: "off",
-            requirePhone: false,
-            secondFactorRiskAccepted: { by: "polar-code e2e seed", at: new Date().toISOString() }
-        })
-    };
-    for (const [key, value] of Object.entries(settings)) {
-        await prisma.setting.upsert({ where: { key }, create: { key, value, scope: "global" }, update: { value } });
-    }
+    await calmInstance();
 
     // The deployment's Anthropic key, shared with the instance, the way an
     // administrator adds one. Claude Code gets it as ANTHROPIC_API_KEY; the

@@ -74,6 +74,7 @@ import { apiConversation } from "@/lib/polar/router/sticky";
 import { taskTypeOf, type TaskType } from "@/lib/polar/router/scoring";
 import { sendsImages, type CallNeeds } from "@/lib/polar/router/capabilities";
 import {
+    CALLS_PER_USER_MINUTE,
     gatewayAdmission,
     profileModel,
     usageClient,
@@ -95,11 +96,6 @@ import {
 } from "@/lib/polar/gateway/cache";
 
 export type Part = TextStreamPart<ToolSet>;
-
-/** Calls one key's owner may make a minute. A coding tool fires a few per
- *  turn (the answer, a title, a token count), so this is well above a person
- *  typing and well below a runaway loop. */
-const CALLS_PER_MINUTE = 120;
 
 /** Most bytes a request body may hold: a long session with screenshots. */
 export const COMPAT_BODY_MAX = 32 * 1024 * 1024;
@@ -234,7 +230,7 @@ export async function prepareCall(call: CompatCall): Promise<PreparedCall | Comp
 
 async function preparedCall(call: CompatCall): Promise<PreparedCall | CompatError> {
     const { userId, access } = call.caller;
-    const limited = await rateLimit(`polar-api:${userId}`, CALLS_PER_MINUTE, 60_000);
+    const limited = await rateLimit(`polar-api:${userId}`, CALLS_PER_USER_MINUTE, 60_000);
     if (!limited.ok) {
         return compatError(
             "rate_limit_error",

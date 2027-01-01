@@ -102,6 +102,8 @@ describe("carrying a session's unpushed work", () => {
         git(repo.child, "add", "kept.txt");
         git(repo.child, "commit", "-q", "-m", "moved on");
         git(repo.child, "push", "-q", "origin", "HEAD:refs/heads/other");
+        // A shallow clone follows one branch, so the push alone leaves no trace here.
+        git(repo.child, "update-ref", "refs/remotes/origin/other", "HEAD");
         const moved = git(repo.child, "rev-parse", "HEAD");
         const folder = `${at}/conflict-open`;
         sh(
