@@ -148,7 +148,9 @@ const MESSAGES_MOST = 10_000;
 
 export const messagesRequestSchema = z
     .object({
-        model: z.string().trim().min(1).max(300),
+        // Empty or absent is an app's "auto"; anything else refuses it (`prepareCall`).
+        model: z.string().trim().max(300).default(""),
+        models: z.array(z.string().max(300)).max(20).nullish(),
         max_tokens: z.number().int().positive().optional(),
         messages: z.array(message).max(MESSAGES_MOST),
         system: z.union([z.string(), z.array(textBlock)]).optional(),

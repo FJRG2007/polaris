@@ -42,6 +42,7 @@ import { streamBody } from "@/lib/polar/compat/stream-body";
 import { textTokens } from "@/lib/polar/compat/tokens";
 import { TIER_MODEL_IDS } from "@/lib/polar/compat/route-model";
 import { polarCatalogue, type PolarProviderOption } from "@/lib/polar/models";
+import { appCatalogue } from "@/lib/polar/gateway/app-resolve";
 import { z } from "zod";
 
 /** The id as it travels in a path segment: `/` written as `~`. Pure. */
@@ -135,7 +136,7 @@ export async function listGeminiModels(request: Request): Promise<Response> {
     const query = new URL(request.url).searchParams;
     const size = Math.min(PAGE_MOST, Math.max(1, Number.parseInt(query.get("pageSize") ?? "", 10) || PAGE_DEFAULT));
     const offset = Math.max(0, Number.parseInt(query.get("pageToken") ?? "", 10) || 0);
-    const all = geminiModelList(await polarCatalogue(caller.userId, caller.access));
+    const all = geminiModelList(appCatalogue(caller.profile?.app, await polarCatalogue(caller.userId, caller.access)));
     const page = all.slice(offset, offset + size);
     const next = offset + size < all.length ? String(offset + size) : undefined;
     return Response.json(next ? { models: page, nextPageToken: next } : { models: page });
@@ -145,7 +146,7 @@ export async function getGeminiModel(request: Request, segment: string): Promise
     const caller = await compatCaller(request, { gemini: true });
     if (isCompatError(caller)) return geminiErrorResponse(caller);
     const id = modelIdOf(segment);
-    const found = geminiModelList(await polarCatalogue(caller.userId, caller.access)).find(
+    const found = geminiModelList(appCatalogue(caller.profile?.app, await polarCatalogue(caller.userId, caller.access))).find(
         (model) => model.name === `models/${geminiModelName(id)}`
     );
     if (!found) return geminiErrorResponse(compatError("not_found_error", "This model is not one Polaris can route to for this account."));

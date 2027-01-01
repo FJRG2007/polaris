@@ -15,6 +15,35 @@ import { textTokens } from "@/lib/polar/compat/tokens";
 import { gatewayAdmission, usageClient } from "@/lib/polar/gateway/call";
 import { base64Vector, embedWithFailover, embeddingFamilyOf, type EmbeddingAnswer } from "@/lib/polar/gateway/embeddings";
 import { recordPolarUsage } from "@/lib/polar/usage";
+import { EMBEDDING_DEPS, type EmbeddingDeps } from "@/lib/polar/gateway/embeddings";
+import type { AppRules } from "@/lib/polar/gateway/app-rules";
+import { appPermits } from "@/lib/polar/gateway/app-resolve";
+
+/** The embedding walk held to what an app may use. */
+function appEmbeddingDeps(rules: AppRules | null | undefined): EmbeddingDeps {
+    if (!rules || rules.access === "all") return EMBEDDING_DEPS;
+    return {
+        ...EMBEDDING_DEPS,
+        sources: async (userId, access) => {
+            const held = await EMBEDDING_DEPS.sources(userId, access);
+            return {
+                has: (slug) =>
+                    held.has(slug) && rules.connections.some((entry) => entry.provider === slug)
+            };
+        },
+        credentials: async (userId, provider, access) => {
+            const all = await EMBEDDING_DEPS.credentials(userId, provider, access);
+            const mine = rules.connections.filter((entry) => entry.provider === provider);
+            if (mine.some((entry) => entry.keyId === null)) return all;
+            return all.filter((key) => mine.some((entry) => entry.keyId === key.keyId));
+        },
+        modelFor: (member, credential) =>
+            appPermits(rules, member.provider, member.model, credential.keyId ?? null)
+                ? EMBEDDING_DEPS.modelFor(member, credential)
+                : null
+    };
+}
+
 
 
 /** The inputs as strings, or why they cannot be embedded. Pure. */
@@ -61,7 +90,15 @@ export async function runEmbeddings(
 ): Promise<EmbeddingAnswer | CompatError> {
     const admitted = await gatewayAdmission(caller, { perUser: true });
     if (admitted) return admitted;
-    const answer = await embedWithFailover(caller.userId, caller.access, model, values, dimensions, signal);
+    const answer = await embedWithFailover(
+        caller.userId,
+        caller.access,
+        model,
+        values,
+        dimensions,
+        signal,
+        appEmbeddingDeps(caller.profile?.app)
+    );
     if ("kind" in answer) {
         switch (answer.kind) {
             case "unknown_model":

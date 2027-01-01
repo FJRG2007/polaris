@@ -20,10 +20,12 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { MEDIA_MODELS } from "@/lib/polar/media/catalog";
 import type { ChatCredential } from "@/lib/agents/model-keys";
-import { polarCredentialFor, polarKeySources, type PolarAccess } from "@/lib/polar/access";
+import { polarCredentialFor, polarCredentialsFor, polarKeySources, type PolarAccess } from "@/lib/polar/access";
 import { PROVIDER_ENDPOINTS } from "@/lib/polar/provider-endpoints";
 import { TRANSCRIPTION_PROVIDERS, transcriptionId } from "@/lib/polar/transcription";
 import { VOICE_PROVIDERS, type VoiceProvider } from "@/lib/polar/voice";
+import type { AppRules } from "@/lib/polar/gateway/app-rules";
+import { appPermits } from "@/lib/polar/gateway/app-resolve";
 
 export interface ImageCatalogEntry {
     provider: string;
@@ -116,16 +118,32 @@ export interface ResolvedMedia<Model> {
     credential: ChatCredential;
 }
 
+/** The key a media call spends: the usual one, or, for an app held to chosen
+ *  connections, the first of them that may serve this model. */
+async function appCredential(
+    userId: string,
+    provider: string,
+    model: string,
+    access: PolarAccess,
+    rules: AppRules | null | undefined
+): Promise<ChatCredential | null> {
+    if (!rules || rules.access === "all")
+        return polarCredentialFor(userId, provider, null, access);
+    const keys = await polarCredentialsFor(userId, provider, null, access);
+    return keys.find((key) => appPermits(rules, provider, model, key.keyId ?? null)) ?? null;
+}
+
 /** The first image model asked for that a key is held for. */
 export async function resolveImageModel(
     userId: string,
     access: PolarAccess,
-    asked: string | null | undefined
+    asked: string | null | undefined,
+    rules?: AppRules | null
 ): Promise<ResolvedMedia<ImageModel> | null> {
     const held = await polarKeySources(userId, access);
     for (const entry of catalogMatches(IMAGE_MODELS, asked, held)) {
         if (!allowsModel(access.company ?? UNRESTRICTED, entry.provider, entry.model)) continue;
-        const credential = await polarCredentialFor(userId, entry.provider, null, access);
+        const credential = await appCredential(userId, entry.provider, entry.model, access, rules);
         if (!credential) continue;
         const model = imageModelFor(entry, credential);
         if (model) return { model, provider: entry.provider, modelId: entry.model, credential };
@@ -205,12 +223,19 @@ export async function resolveSpeechModel(
     userId: string,
     access: PolarAccess,
     asked: string | null | undefined,
-    voice: string | null | undefined
+    voice: string | null | undefined,
+    rules?: AppRules | null
 ): Promise<ResolvedSpeech | null> {
     const held = await polarKeySources(userId, access);
     for (const { provider, model } of speechOrder(asked, held)) {
         if (!allowsModel(access.company ?? UNRESTRICTED, provider.slug, model ?? "default")) continue;
-        const credential = await polarCredentialFor(userId, provider.slug, null, access);
+        const credential = await appCredential(
+            userId,
+            provider.slug,
+            model ?? "default",
+            access,
+            rules
+        );
         if (!credential) continue;
         return {
             model: speechModelOf(provider, model, credential.secret),
