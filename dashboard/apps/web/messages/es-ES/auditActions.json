@@ -1185,5 +1185,6 @@
     "outbound.block": "Cortó una conexión saliente",
     "outbound.allow": "Volvió a permitir una conexión saliente",
     "runner.ci.adopt": "Abrió un pull request para pasar workflows a Polaris",
-    "runner.ci.mode": "Cambió dónde se ejecuta la CI de un repositorio"
+    "runner.ci.mode": "Cambió dónde se ejecuta la CI de un repositorio",
+    "runner.artifact.delete": "Eliminó un artefacto de una ejecución"
 }

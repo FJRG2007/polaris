@@ -1185,5 +1185,6 @@
     "outbound.block": "Cut off an outbound connection",
     "outbound.allow": "Allowed an outbound connection again",
     "runner.ci.adopt": "Opened a pull request moving workflows to Polaris runners",
-    "runner.ci.mode": "Changed where a repository's CI runs"
+    "runner.ci.mode": "Changed where a repository's CI runs",
+    "runner.artifact.delete": "Deleted a run's artifact"
 }

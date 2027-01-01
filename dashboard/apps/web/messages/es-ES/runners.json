@@ -510,7 +510,17 @@
             "zoomIn": "Acercar",
             "zoomOut": "Alejar",
             "fit": "Ajustar",
-            "more": "{count} más"
+            "more": "{count} más",
+            "annotations": "Anotaciones",
+            "notice": "Aviso",
+            "artifacts": "Artefactos",
+            "expired": "Caducado",
+            "expires": "Caduca el {date}",
+            "calls": "Llama a {file}",
+            "attempt": "Intento",
+            "attemptOf": "Intento {number}",
+            "waitingFor": "Esperando a la ejecución #{number}",
+            "workflowFile": "Archivo"
         },
         "log": {
             "title": "Registro",
@@ -543,7 +553,8 @@
         },
         "locked": {
             "permission": "A la GitHub App le falta Actions: lectura y escritura, así que las ejecuciones solo se pueden leer.",
-            "notCi": "Estas acciones requieren un grupo aislado o de máquina virtual con etiqueta polaris en este repositorio."
+            "notCi": "Estas acciones requieren un grupo aislado o de máquina virtual con etiqueta polaris en este repositorio.",
+            "deployments": "La GitHub App no tiene Deployments: lectura y escritura aquí."
         },
         "settings": {
             "shared": "Un solo ajuste para los {count} grupos que atienden este repositorio.",
@@ -552,6 +563,11 @@
         "failed": {
             "summary": "El runner se detuvo con un error.",
             "details": "Detalles"
+        },
+        "manage": {
+            "refused": "GitHub no lo permitió.",
+            "deleteArtifact": "Eliminar",
+            "artifactKind": "artefacto"
         }
     }
 }

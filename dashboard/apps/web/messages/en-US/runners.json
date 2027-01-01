@@ -510,7 +510,17 @@
             "zoomIn": "Zoom in",
             "zoomOut": "Zoom out",
             "fit": "Fit all",
-            "more": "{count} more"
+            "more": "{count} more",
+            "annotations": "Annotations",
+            "notice": "Notice",
+            "artifacts": "Artifacts",
+            "expired": "Expired",
+            "expires": "Expires {date}",
+            "calls": "Calls {file}",
+            "attempt": "Attempt",
+            "attemptOf": "Attempt {number}",
+            "waitingFor": "Waiting for run #{number}",
+            "workflowFile": "Workflow file"
         },
         "log": {
             "title": "Job log",
@@ -543,7 +553,8 @@
         },
         "locked": {
             "permission": "The GitHub App lacks Actions: read and write here, so runs can only be read.",
-            "notCi": "These actions need a contained or virtual-machine pool with a polaris label on this repository."
+            "notCi": "These actions need a contained or virtual-machine pool with a polaris label on this repository.",
+            "deployments": "The GitHub App lacks Deployments: read and write here."
         },
         "settings": {
             "shared": "One setting for the {count} pools that serve this repository.",
@@ -552,6 +563,11 @@
         "failed": {
             "summary": "The runner stopped with an error.",
             "details": "Details"
+        },
+        "manage": {
+            "refused": "GitHub would not do that.",
+            "deleteArtifact": "Delete artifact",
+            "artifactKind": "artifact"
         }
     }
 }

@@ -6,6 +6,7 @@
  */
 
 import { JobLog } from "./job-log";
+import { Annotations } from "./run-extras";
 import type { JobView } from "@/lib/runners/actions-api";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { elapsed, StateIcon, stateOf } from "@/app/(app)/apps/runners/live";
@@ -40,6 +41,7 @@ export function JobPanel({ repo, job }: { repo: string; job: JobView }) {
                     ))}
                 </ol>
             )}
+            {job.status === "completed" ? <Annotations repo={repo} jobId={job.id} /> : null}
             <JobLog repo={repo} jobId={job.id} running={job.status !== "completed"} />
         </section>
     );

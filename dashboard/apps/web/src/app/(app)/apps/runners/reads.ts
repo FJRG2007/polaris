@@ -10,6 +10,7 @@ import { liveTarget } from "@/lib/runners/live-log-target";
 import { readLiveChunk, type Chunk } from "@/lib/runners/live-log";
 import { runningFacts, type RunningFacts } from "@/lib/runners/running-facts";
 import { requirePermission } from "@/lib/session";
+import { listAnnotations, listArtifacts, waitingFor, type Annotation, type Artifact } from "@/lib/runners/run-extras";
 import { readPins } from "@/lib/runners/workflow-pins";
 import { mapLimit } from "@/lib/runners/map-limit";
 import { listCiRepos } from "@/lib/runners/ci-repos";
@@ -33,7 +34,11 @@ export const runsQuery = z.object({
     to: optional(z.string().date()),
     page: optional(z.coerce.number().int().min(1).max(1000))
 });
-export const runQuery = z.object({ repo: repoKey, run: id });
+export const runQuery = z.object({
+    repo: repoKey,
+    run: id,
+    attempt: optional(z.coerce.number().int().min(1).max(1000))
+});
 export const jobQuery = z.object({ repo: repoKey, job: id });
 export const repoQuery = z.object({ repo: repoKey });
 /** A place in a live log: which file, and how many bytes into it. Never a name. */
@@ -91,19 +96,34 @@ export interface RunDetail {
     jobs: api.JobView[];
     graph: WorkflowGraph;
     locked: Locked;
+    /** The newest attempt's number; `run` may be an earlier one. */
+    latestAttempt: number;
+    /** The run number holding this one's concurrency slot, when it can be known. */
+    waitingFor: number | null;
 }
 
 export async function readRun(input: z.infer<typeof runQuery>): Promise<api.Read<RunDetail>> {
     const { user, repo } = await served(input.repo);
     if (!repo) return { problem: "missing" };
-    const [run, jobs] = await Promise.all([api.getRun(repo, input.run), api.listJobs(repo, input.run)]);
+    const latest = await api.getRun(repo, input.run);
+    if (!latest.data) return { problem: latest.problem };
+    const earlier = input.attempt && input.attempt < latest.data.attempt ? input.attempt : undefined;
+    const [run, jobs] = await Promise.all([
+        earlier ? api.getRun(repo, input.run, earlier) : latest,
+        api.listJobs(repo, input.run, earlier)
+    ]);
     if (!run.data) return { problem: run.problem };
     if (!jobs.data) return { problem: jobs.problem };
     const [graph, locked] = await Promise.all([
         api.graphOfRun(repo, run.data, jobs.data),
         lockOf(user.id, repo.owner, input.repo)
     ]);
-    return { data: { run: run.data, jobs: jobs.data, graph, locked }, problem: run.problem ?? jobs.problem };
+    const latestAttempt = latest.data.attempt;
+    const waiting = run.data.status === "pending" ? await heldBy(repo, run.data) : null;
+    return {
+        data: { run: run.data, jobs: jobs.data, graph, locked, latestAttempt, waitingFor: waiting },
+        problem: run.problem ?? jobs.problem
+    };
 }
 
 export type PinnableWorkflow = api.WorkflowView & { pinned: boolean };
@@ -138,6 +158,21 @@ export async function readWorkflowGraph(input: z.infer<typeof graphQuery>): Prom
 export async function readLog(input: z.infer<typeof jobQuery>, keep?: number): Promise<api.Read<api.JobLog>> {
     const { repo } = await served(input.repo);
     return repo ? api.readJobLog(repo, input.job, keep) : { problem: "missing" };
+}
+
+async function heldBy(repo: api.Repo, run: api.RunView): Promise<number | null> {
+    const running = await api.listRuns(repo, { status: "in_progress", perPage: 100 });
+    return waitingFor(repo, run, running.data?.runs.filter((other) => other.path === run.path) ?? []);
+}
+
+export async function readAnnotations(input: z.infer<typeof jobQuery>): Promise<api.Read<Annotation[]>> {
+    const { repo } = await served(input.repo);
+    return repo ? listAnnotations(repo, input.job) : { problem: "missing" };
+}
+
+export async function readArtifacts(input: z.infer<typeof runQuery>): Promise<api.Read<Artifact[]>> {
+    const { repo } = await served(input.repo);
+    return repo ? listArtifacts(repo, input.run) : { problem: "missing" };
 }
 
 /** `github`: nothing of the owner's to read. `remote`: on a registered server. */
