@@ -9,6 +9,7 @@
  * not the only one.
  */
 
+import { wafProtectionsSchema, type WafProtections } from "../waf-protections.js";
 import { z } from "zod";
 import { cidrOrIp } from "./link-rules.js";
 import { frameAncestorsSchema } from "../frame-protection.js";
@@ -237,7 +238,20 @@ const wafPrincipalList = z
  * lets the whole set travel in the route's own config and keep enforcing while
  * Polaris is down.
  */
-export const WAF_RULE_FIELDS = ["ip", "host", "path", "method", "user_agent", "query"] as const;
+export const WAF_RULE_FIELDS = [
+    "ip",
+    "host",
+    "path",
+    "method",
+    "user_agent",
+    "query",
+    "referer",
+    "header",
+    "country",
+    "asn",
+    "ip_list",
+    "label"
+] as const;
 export type WafRuleField = (typeof WAF_RULE_FIELDS)[number];
 
 /** How a field is compared against the values. `ip` accepts an address or a CIDR
@@ -275,9 +289,10 @@ export type WafRuleSignal = (typeof WAF_RULE_SIGNALS)[number];
  * `allow` stops evaluation and admits it, so a narrow exception can sit above a broad
  * block. `skip` steps over the components it names and lets everything else carry on
  * deciding, which is the precise version of the same exception: "this client is not
- * an attacker" rarely means "and nothing else about this request matters".
+ * an attacker" rarely means "and nothing else about this request matters". `challenge`
+ * asks for the browser check, and once it is passed the rules below carry on deciding.
  */
-export const WAF_RULE_ACTIONS = ["block", "allow", "skip"] as const;
+export const WAF_RULE_ACTIONS = ["block", "allow", "skip", "challenge"] as const;
 export type WafRuleAction = (typeof WAF_RULE_ACTIONS)[number];
 
 /**
@@ -287,7 +302,8 @@ export type WafRuleAction = (typeof WAF_RULE_ACTIONS)[number];
  * the guard actually has to skip: the rules below this one, the managed packs, the two
  * injection checks, the browser integrity check, and the browser challenge - which is
  * the one a webhook path or an API a machine calls needs stepping over, since nothing
- * but a browser can solve it. The address denylist is deliberately absent - it is
+ * but a browser can solve it - and the limits, the crawler policies and the image
+ * protection of `waf-protections.ts`. The address denylist is deliberately absent - it is
  * checked before any rule runs and a rule that could re-admit a denied address would
  * make the denylist advisory.
  */
@@ -296,7 +312,9 @@ export const WAF_SKIP_COMPONENTS = [
     "managed_rules",
     "injection_checks",
     "browser_integrity",
-    "challenge"
+    "challenge",
+    "rate_limits",
+    "bot_checks"
 ] as const;
 export type WafSkipComponent = (typeof WAF_SKIP_COMPONENTS)[number];
 
@@ -319,12 +337,55 @@ export const WAF_CONDITION_MATCHES = ["all", "any"] as const;
 export type WafConditionMatch = (typeof WAF_CONDITION_MATCHES)[number];
 
 /** One test against one fact of the request. */
-export const wafLeafConditionSchema = z.object({
+const wafLeafShape = z.object({
     field: z.enum(WAF_RULE_FIELDS),
     operator: z.enum(WAF_RULE_OPERATORS),
+    /** Which header, for the `header` field and for no other. */
+    name: z
+        .string()
+        .trim()
+        .toLowerCase()
+        .regex(/^[a-z0-9_-]{1,64}$/)
+        .optional(),
     /** Matched as an OR: any value satisfying the operator satisfies the condition.
      *  A negative operator is the inverse - none of them may match. */
     values: z.array(z.string().trim().min(1).max(512)).min(1).max(VALUES_MAX)
+});
+
+/** The fields matched as a whole rather than as text, so "contains" says nothing. */
+export const WAF_WHOLE_FIELDS: readonly WafRuleField[] = ["ip", "country", "asn", "ip_list"];
+
+/** What a value of these fields has to look like; the rest take any text. */
+const WAF_VALUE_SHAPES: Partial<Record<WafRuleField, RegExp>> = {
+    country: /^[a-z]{2}$/i,
+    asn: /^(?:as)?\d{1,10}$/i,
+    ip_list: /^[a-z0-9-]{1,64}$/i
+};
+
+/** Whether a value can mean anything for that field. */
+export function wafValueFits(field: WafRuleField, value: string): boolean {
+    return WAF_VALUE_SHAPES[field]?.test(value.trim()) ?? true;
+}
+
+export const wafLeafConditionSchema = wafLeafShape.superRefine((test, ctx) => {
+    if ((test.field === "header") !== (test.name !== undefined)) {
+        ctx.addIssue({ code: "custom", path: ["name"], message: "Name the header to look at" });
+    }
+    if (
+        WAF_WHOLE_FIELDS.includes(test.field) &&
+        test.operator !== "equals" &&
+        test.operator !== "not_equals"
+    ) {
+        // The address field has always read any other operator as one of these two.
+        if (test.field !== "ip") {
+            ctx.addIssue({ code: "custom", path: ["operator"], message: "Use equals or does not equal" });
+        }
+    }
+    test.values.forEach((value, index) => {
+        if (!wafValueFits(test.field, value)) {
+            ctx.addIssue({ code: "custom", path: ["values", index], message: "Not a value for this field" });
+        }
+    });
 });
 
 export type WafLeafCondition = z.infer<typeof wafLeafConditionSchema>;
@@ -572,6 +633,10 @@ export const wafRuleInputSchema = z
         /** Framing decided per request (see `wafFrameRuleSchema`). Concatenated across
          *  scopes, broadest first, like the custom rules. */
         frameRules: z.array(wafFrameRuleSchema).max(FRAME_RULES_MAX).default([]),
+        /** Limits, crawler policies and the rest (`waf-protections.ts`). Left out, the
+         *  scope keeps the ones it has: the rule list and the protections are saved by
+         *  different screens, and neither may undo the other. */
+        protections: wafProtectionsSchema.optional(),
         presets: wafPresetList.default([]),
         rules: z.array(wafCustomRuleSchema).max(WAF_RULES_MAX).default([])
     })
@@ -608,6 +673,13 @@ export type WafRuleInput = z.infer<typeof wafRuleInputSchema>;
 
 /** The merged WAF decision for one application, ready to materialize into the edge. */
 export interface ResolvedWaf {
+    /** Every scope's protections as one (see `mergeWafProtections`). */
+    readonly protections: WafProtections;
+    /** Whose certificates open it when one is asked for: the broadest scope that
+     *  asks, so nobody below it can issue themselves a way in. */
+    readonly clientCertScopes?: readonly string[];
+    /** The scopes that list the service's addresses. */
+    readonly endpointScopes?: readonly string[];
     /** One non-empty IP allowlist per scope that defines one. A request must satisfy
      *  every list, so each becomes a chained Traefik `ipAllowList` middleware (they
      *  AND): a child scope can only narrow a parent's allowlist, never widen it. */

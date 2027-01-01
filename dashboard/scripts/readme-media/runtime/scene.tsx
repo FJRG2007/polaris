@@ -38,6 +38,9 @@ export interface SceneDefinition {
      * so a new app's scenes reach its page with nothing else to list.
      */
     readonly app?: string;
+    /** The size it is pictured at, for one that is not a screen (the banner).
+     *  The viewports of `variants.mjs` when left out. */
+    readonly frame?: Partial<Record<"desktop" | "mobile", { width: number; height: number }>>;
     /** The route the screen lives at, which is what `usePathname` answers. */
     readonly path: string;
     /** The route's dynamic segments, which is what `useParams` answers. */

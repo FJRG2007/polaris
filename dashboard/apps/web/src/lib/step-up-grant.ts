@@ -62,6 +62,8 @@ export const STEP_UP_PURPOSES = [
     // An administrator lowering one of the instance's security defaults: the
     // second step, sign-in checks, automatic updates or security fixes.
     "lower-security",
+    // Approving what another administrator asked for (lib/second-person).
+    "second-person",
     // An account lowering, or turning off, the security profile it holds itself to.
     "account-profile",
     // Router > Wi-Fi: showing a network's password, or making a link to it.

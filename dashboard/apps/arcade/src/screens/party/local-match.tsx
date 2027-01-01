@@ -22,6 +22,10 @@ import type { ChessStrength } from "../../lib/party/chess/options";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Action, PartyKind, Quiz } from "../../lib/party/schema";
 
+/** Games whose computers act on their own beat, not after each change: a
+ *  person's quick presses would otherwise start their wait over each time. */
+const keepsPace = (kind: PartyKind) => engine.isPuzzleKind(kind) || kind === "bingo";
+
 /** What the last shot did, told while the device changes hands. */
 function lastShot(match: engine.Match): "hit" | "miss" | "sunk" | null {
     const made = match.strike;
@@ -36,17 +40,21 @@ export interface LocalOptions {
     readonly rules?: HouseRules;
     /** The color the first player asked for. */
     readonly color?: ColorWish;
+    /** The reader's language, where the deal depends on it. */
+    readonly locale?: string;
     /** Set where every seat but the first is the computer's. */
     readonly level?: ai.Level;
     /** Told whether the match has ended, so leaving it can skip the question. */
     readonly onOver?: (over: boolean) => void;
 }
 
-function begin({ kind, names, quiz, level, rules, color }: LocalOptions): engine.Match {
+function begin({ kind, names, quiz, level, rules, color, locale }: LocalOptions): engine.Match {
     let match = engine.createMatch(kind, {
         quiz,
-        turns: kind === "quiz",
+        // Bingo cards are all face up, and each player presses for their own
+        turns: kind === "quiz" || kind === "bingo",
         rules,
+        locale,
         drawColors: level !== undefined
     });
     for (const [index, name] of names.entries()) {
@@ -54,7 +62,7 @@ function begin({ kind, names, quiz, level, rules, color }: LocalOptions): engine
         const player = { id: String(index), name, computer, color: index ? undefined : color };
         match = engine.joinMatch(match, player) ?? match;
     }
-    if (kind !== "quiz") return match;
+    if (kind !== "quiz" && !(kind === "bingo" && match.phase === "lobby")) return match;
     return (
         engine.act(match, { host: true, playerId: null }, { type: "start" }, Date.now()) ?? match
     );
@@ -72,6 +80,8 @@ function apply(match: engine.Match, action: Action, computer: boolean): engine.M
             Date.now()
         ) ?? current;
     const due = seatDue(match, computer);
+    // Against the computer the device is the first player's alone
+    if (action.type === "bingo" && computer) return as(match, 0, { ...action, seat: 0 });
     if (action.type !== "chess" || computer) return as(match, due, action);
     const offer = match.chess?.offer;
     if (offer && action.do !== "resign") return as(match, offer.by === 0 ? 1 : 0, action);
@@ -85,9 +95,14 @@ function seatDue(match: engine.Match, computer: boolean): number {
     if (computer) return 0;
     if (match.kind === "quiz") return match.answering;
     if (match.race) return match.race.turn;
-    if (match.shed) return match.shed.turn;
+    const cards = match.shed ?? match.brisca ?? match.chinchon;
+    if (cards) return cards.turn;
     if (match.memory) return match.memory.turn;
     if (match.mines) return match.mines.turn;
+    if (match.word) return match.word.turn;
+    if (match.reaction) return match.reaction.turn;
+    if (match.dominoes) return match.dominoes.turn;
+    if (match.bingo) return 0;
     if (match.phase === "placing") return match.fleets[0] ? 1 : 0;
     return match.turn;
 }
@@ -97,15 +112,20 @@ export function LocalMatch(options: LocalOptions) {
     const [match, setMatch] = useState(() => begin(options));
     const computer = options.level !== undefined;
     const due = seatDue(match, computer);
+    const table = match.shed ?? match.brisca ?? match.chinchon;
     // Ships and cards are hidden between players, so each asks for the device
     const hidden =
         !computer &&
         ((match.kind === "sea" && (match.phase === "placing" || match.phase === "playing")) ||
-            (match.phase === "playing" && match.shed !== null && match.shed.step !== "scored"));
+            (match.phase === "playing" && match.dominoes?.step === "play") ||
+            (match.phase === "playing" && table !== null && table.step !== "scored"));
     const [holder, setHolder] = useState<number | null>(hidden ? null : due);
     const player = match.players[due];
     // Between rounds nobody holds the cards, so the next hand asks for its owner
-    const dealtOut = match.shed !== null && (match.shed.step === "scored" || match.phase === "over");
+    const dealtOut =
+        (table !== null && (table.step === "scored" || match.phase === "over")) ||
+        (match.dominoes !== null &&
+            (match.dominoes.step === "scored" || match.phase === "over"));
     useEffect(() => {
         if (dealtOut && !computer) setHolder(null);
     }, [dealtOut, computer]);
@@ -154,7 +174,7 @@ export function LocalMatch(options: LocalOptions) {
     }, [searching, match.chess]);
 
     useEffect(() => {
-        if (options.level === undefined || engine.isPuzzleKind(match.kind)) return;
+        if (options.level === undefined || keepsPace(match.kind)) return;
         const level = options.level;
         // Any computer seat with something to do: a card may be thrown out of turn
         const found = match.players
@@ -172,11 +192,9 @@ export function LocalMatch(options: LocalOptions) {
         return () => clearTimeout(timer);
     }, [match, options.level]);
 
-    // The puzzle computers keep their own pace: in a race a person's quick
-    // presses would otherwise start their wait over each time
     useEffect(() => {
         const { kind, level } = options;
-        if (level === undefined || !engine.isPuzzleKind(kind)) return;
+        if (level === undefined || !keepsPace(kind)) return;
         const timer = setInterval(() => {
             setMatch((current) => {
                 for (const [seat, player] of current.players.entries()) {
@@ -189,7 +207,8 @@ export function LocalMatch(options: LocalOptions) {
                 }
                 return current;
             });
-        }, thinkMs({ kind, shed: null }, level));
+        // A signal is answered soon after it shows, so it is looked at often
+        }, kind === "reaction" ? 100 : thinkMs({ kind, shed: null }, level));
         return () => clearInterval(timer);
     }, [options.kind, options.level]);
 

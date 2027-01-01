@@ -130,6 +130,9 @@ export interface RuntimePorts {
      *  can default the container port to what the image actually listens on. Empty
      *  when the image declares none or inspection is unavailable. */
     inspectImage(image: string): Promise<number[]>;
+    /** The user a locally present image runs as, empty when it names none, which is
+     *  root. Null when this machine cannot say. */
+    imageUser?(image: string): Promise<string | null>;
     /**
      * Close a link between two projects now: take every container off its network
      * (`polaris-net-x...` only). Resolves only once nothing is left on it, so a

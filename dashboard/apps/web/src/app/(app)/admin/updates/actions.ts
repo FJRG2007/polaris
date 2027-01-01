@@ -13,25 +13,22 @@ import { ownVulnerabilities, type OwnVulnerabilities } from "@/lib/security/own-
 import { type UpdateTrigger } from "@/lib/update-runner";
 import { collectUpdateReport, issueUrl } from "@/lib/update-report";
 import { getUpdateStatus, resetUpdateStatus, type UpdateStatus } from "@/lib/update-service";
-import { getAutoUpdatePolicy, saveAutoUpdatePolicy, startUpdate } from "@/lib/update-watcher";
-import { recordAudit } from "@/lib/audit-service";
+import { getAutoUpdatePolicy, startUpdate } from "@/lib/update-watcher";
+import { applyAutoUpdate, applyFixes, fixesInput } from "@/lib/second-person/changes";
+import { secondPerson } from "@/lib/second-person/service";
 import { stepUpRefusal } from "@/lib/step-up-gate";
 import { installedUpdate, type InstalledUpdate } from "@/lib/update-installed";
 import {
     DEFAULT_QUIET_HOUR,
     getSecurityUpdatePolicy,
     quietHour,
-    saveSecurityUpdatePolicy,
     updateChangelog,
     type UpdateChangelog
 } from "@/lib/update-changelog";
 import { z } from "zod";
 import {
-    SECURITY_UPDATE_TIMINGS,
-    securityUpdateTimesSchema,
     autoUpdatePolicySchema,
     securityPolicyLowers,
-    securityPolicyTakesRisk,
     updateSourceSchema,
     type AutoUpdatePolicy,
     type SecurityUpdatePolicy,
@@ -118,19 +115,10 @@ export async function saveAutoUpdateAction(
             };
         const unproved = await stepUpRefusal(user, "lower-security");
         if (unproved) return unproved;
+        const held = await secondPerson(user, "security.auto-update", policy);
+        if (held) return held;
     }
-    await saveAutoUpdatePolicy(policy);
-    if (previous.mode !== policy.mode) {
-        await recordAudit({
-            actorId: user.id,
-            action: "system.auto-updates",
-            metadata: {
-                from: previous.mode,
-                to: policy.mode,
-                ...(turningOff ? { riskAccepted: true } : {})
-            }
-        });
-    }
+    await applyAutoUpdate(user.id, policy);
     return { policy };
 }
 
@@ -174,14 +162,7 @@ export async function securityUpdatePolicyAction(): Promise<{
     return { policy, quietHour: hour };
 }
 
-const timing = z.enum(SECURITY_UPDATE_TIMINGS);
-const securityUpdateInput = z.object({
-    critical: timing,
-    high: timing,
-    medium: timing,
-    low: timing,
-    /** The time each severity set to "every day at" installs at. */
-    times: securityUpdateTimesSchema.default({}),
+const securityUpdateInput = fixesInput.extend({
     /** The administrator said, in so many words, that they accept leaving a
      *  critical or high fix waiting. Required for exactly that. */
     acceptRisk: z.boolean().default(false)
@@ -203,7 +184,6 @@ export async function saveSecurityUpdateAction(
     if (!parsed.success) return { error: t("settings.security.errors.invalid") };
     const { acceptRisk, ...timings } = parsed.data;
     const previous = await getSecurityUpdatePolicy();
-    const risky = securityPolicyTakesRisk(timings);
     // Only a change that leaves a critical or high fix waiting longer than it
     // did asks for the acceptance again; saving medium or low beside a risk
     // already accepted keeps that acceptance as it was.
@@ -212,25 +192,10 @@ export async function saveSecurityUpdateAction(
     if (lowered) {
         const unproved = await stepUpRefusal(user, "lower-security");
         if (unproved) return unproved;
+        const held = await secondPerson(user, "security.fixes", timings);
+        if (held) return held;
     }
-    const policy: SecurityUpdatePolicy = {
-        ...timings,
-        // A time picked for a severity is kept when it is switched away from
-        // "every day at", so switching back does not lose it.
-        times: { ...previous.times, ...timings.times },
-        riskAccepted: !risky
-            ? null
-            : lowered || !previous.riskAccepted
-              ? { by: user.id, at: new Date().toISOString() }
-              : previous.riskAccepted
-    };
-    await saveSecurityUpdatePolicy(policy);
-    await recordAudit({
-        actorId: user.id,
-        action: "system.security-updates",
-        metadata: { ...timings, riskAccepted: risky }
-    });
-    return { policy };
+    return applyFixes(user.id, timings);
 }
 
 /**

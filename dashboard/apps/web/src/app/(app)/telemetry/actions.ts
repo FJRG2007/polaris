@@ -18,6 +18,12 @@
  * stay with its owner, and making a project still needs `deploy.manage`.
  */
 
+import * as forge from "@/lib/telemetry/forge-issues";
+import * as attachmentStore from "@/lib/telemetry/attachments";
+import type { EventExtras } from "@/lib/telemetry/attachments";
+import * as inbound from "@/lib/telemetry/inbound";
+import * as merging from "@/lib/telemetry/merge-service";
+import * as grouping from "@/lib/telemetry/grouping-rules";
 import { z } from "zod";
 import * as core from "@polaris/core";
 import { revalidatePath } from "next/cache";
@@ -26,13 +32,14 @@ import { appBaseUrl } from "@/lib/domain-service";
 import { requirePermission, requireUser, sessionCan } from "@/lib/session";
 import { findPeople } from "@/lib/people-search";
 import * as q from "@/lib/telemetry/issue-query";
+import * as sourceMaps from "@/lib/telemetry/source-maps";
 import * as workflow from "@/lib/telemetry/workflow-service";
 import * as alerts from "@/lib/telemetry/alerts";
 import * as alertSchema from "@/lib/telemetry/alert-schema";
 import * as taskAccess from "@/lib/tasks/access";
 import * as tasks from "@/lib/tasks/task-service";
 import { dropGrantsFor, grantedSubjects } from "@/lib/access/grants";
-import { requireTelemetryReader } from "@/lib/telemetry/reader";
+import { requireEditable, requireTelemetryReader } from "@/lib/telemetry/reader";
 import { scopeOrgIdFor } from "@/lib/workspace-scope";
 import * as report from "@/lib/telemetry/report-service";
 import * as projects from "@/lib/telemetry/project-service";
@@ -69,19 +76,6 @@ async function editor(): Promise<{
 }> {
     const { actor: caller, editable, manages } = await requireTelemetryReader();
     return { caller, editable, manages };
-}
-
-/** The project, when this caller may change it: as its owner or an
- *  administrator who still runs services, or through an `edit` share. An
- *  owner who lost `deploy.manage` is refused changes, as before shares. */
-async function requireEditable(
-    caller: projects.TelemetryActor,
-    projectId: string,
-    editable: ReadonlySet<string>,
-    manages: boolean
-): ReturnType<typeof projects.requireProject> {
-    if (!manages && !editable.has(projectId)) throw new projects.TelemetryAccessError();
-    return projects.requireProject(caller, projectId, editable);
 }
 
 async function actor(): Promise<projects.TelemetryActor> {
@@ -164,16 +158,18 @@ export type OpenIssue = report.IssueDetail & {
 export async function openIssueAction(
     projectId: string,
     issueId: string
-): Promise<{ issue?: OpenIssue; error?: string }> {
+): Promise<{ issue?: OpenIssue; repositories?: string[]; error?: string }> {
     const { actor: caller, lent } = await requireTelemetryReader();
     try {
         await projects.requireProject(caller, projectId, lent);
-        const [issue, meta] = await Promise.all([
+        const [issue, meta, repositories] = await Promise.all([
             report.getIssue(projectId, issueId),
-            workflow.issueMeta(projectId, issueId)
+            workflow.issueMeta(projectId, issueId),
+            // Somebody it was only shared with reads the errors, not where the code is.
+            lent.has(projectId) ? [] : forge.projectRepositories(projectId)
         ]);
         if (!issue || !meta) return { error: await say("errors.issueGone") };
-        return { issue: { ...issue, ...meta } };
+        return { issue: { ...issue, ...meta }, repositories };
     } catch (caught) {
         return await failure(caught, "errors.readIssue");
     }
@@ -505,6 +501,263 @@ export async function releasesAction(
         return { releases: await workflow.listReleases(parsed.data.projectId) };
     } catch (caught) {
         return await failure(caught, "errors.readReleases");
+    }
+}
+
+const mergeSchema = z.object({ projectId: z.string().uuid(), issueIds: z.array(z.string().uuid()).min(2).max(100) });
+const issueRefSchema = z.object({ projectId: z.string().uuid(), issueId: z.string().uuid() });
+const rulesSchema = z.object({
+    projectId: z.string().uuid(),
+    fingerprint: grouping.fingerprintRulesSchema,
+    ownership: grouping.ownershipRulesSchema
+});
+
+export async function mergeIssuesAction(input: unknown): Promise<{ error?: string }> {
+    const parsed = mergeSchema.safeParse(input);
+    if (!parsed.success) return { error: await say("errors.merge") };
+    const { caller, editable, manages } = await editor();
+    try {
+        await requireEditable(caller, parsed.data.projectId, editable, manages);
+        const into = await merging.mergeIssues(parsed.data.projectId, parsed.data.issueIds, caller.id);
+        if (!into) return { error: await say("errors.issueGone") };
+        revalidatePath(PATH);
+        return {};
+    } catch (caught) {
+        return await failure(caught, "errors.merge");
+    }
+}
+
+/** The fingerprints merged into one issue. */
+export async function mergedIssuesAction(input: unknown): Promise<{ merged?: merging.MergedInto[]; error?: string }> {
+    const parsed = issueRefSchema.safeParse(input);
+    if (!parsed.success) return { error: await say("errors.issueGone") };
+    const { actor: caller, lent } = await requireTelemetryReader();
+    try {
+        await projects.requireProject(caller, parsed.data.projectId, lent);
+        return { merged: await merging.listMerged(parsed.data.projectId, parsed.data.issueId) };
+    } catch (caught) {
+        return await failure(caught, "errors.merge");
+    }
+}
+
+export async function unmergeIssueAction(input: unknown): Promise<{ error?: string }> {
+    const parsed = issueRefSchema.extend({ fingerprint: z.string().min(1).max(200) }).safeParse(input);
+    if (!parsed.success) return { error: await say("errors.unmerge") };
+    const { caller, editable, manages } = await editor();
+    try {
+        await requireEditable(caller, parsed.data.projectId, editable, manages);
+        const { projectId, issueId, fingerprint } = parsed.data;
+        if (!(await merging.unmergeIssue(projectId, issueId, fingerprint, caller.id))) {
+            return { error: await say("errors.issueGone") };
+        }
+        revalidatePath(PATH);
+        return {};
+    } catch (caught) {
+        return await failure(caught, "errors.unmerge");
+    }
+}
+
+export interface GroupingRules {
+    readonly fingerprint: grouping.FingerprintRule[];
+    readonly ownership: (grouping.OwnershipRule & { name: string })[];
+}
+
+export async function groupingRulesAction(input: unknown): Promise<{ rules?: GroupingRules; error?: string }> {
+    const parsed = q.projectRefSchema.safeParse(input);
+    if (!parsed.success) return { error: await say("errors.readRules") };
+    const { caller, editable, manages } = await editor();
+    try {
+        await requireEditable(caller, parsed.data.projectId, editable, manages);
+        const stored = await projects.groupingColumns(parsed.data.projectId);
+        const ownership = grouping.readRules(stored?.ownershipRules, grouping.ownershipRuleSchema);
+        const people = await workflow.peopleNamed(ownership.map((rule) => rule.userId));
+        return {
+            rules: {
+                fingerprint: grouping.readRules(stored?.fingerprintRules, grouping.fingerprintRuleSchema),
+                ownership: ownership.map((rule) => ({ ...rule, name: people.get(rule.userId)?.name ?? "" }))
+            }
+        };
+    } catch (caught) {
+        return await failure(caught, "errors.readRules");
+    }
+}
+
+export async function saveGroupingRulesAction(input: unknown): Promise<{ error?: string }> {
+    const parsed = rulesSchema.safeParse(input);
+    if (!parsed.success) return { error: await say("errors.saveRules") };
+    const { caller, editable, manages } = await editor();
+    try {
+        const { projectId, fingerprint, ownership } = parsed.data;
+        await requireEditable(caller, projectId, editable, manages);
+        for (const userId of new Set(ownership.map((rule) => rule.userId))) {
+            const held = await grantedSubjects(userId, "telemetry.project");
+            if (!(await workflow.mayRead(userId, [projectId], new Set(held.keys())))) {
+                return { error: await say("errors.assigneeCannotSee") };
+            }
+        }
+        await projects.setGroupingColumns(projectId, JSON.stringify(fingerprint), JSON.stringify(ownership));
+        return {};
+    } catch (caught) {
+        return await failure(caught, "errors.saveRules");
+    }
+}
+
+const inboundSchema = z.object({
+    projectId: z.string().uuid(),
+    filters: inbound.filtersSchema,
+    monthlyQuota: z.number().int().positive().max(2_000_000_000).nullable()
+});
+
+export interface InboundSettings {
+    readonly filters: inbound.InboundFilters;
+    readonly monthlyQuota: number | null;
+    readonly usage: inbound.InboundUsage;
+}
+
+export async function inboundSettingsAction(input: unknown): Promise<{ settings?: InboundSettings; error?: string }> {
+    const parsed = q.projectRefSchema.safeParse(input);
+    if (!parsed.success) return { error: await say("errors.readFilters") };
+    const { caller, editable, manages } = await editor();
+    try {
+        await requireEditable(caller, parsed.data.projectId, editable, manages);
+        const [stored, usage] = await Promise.all([
+            projects.inboundColumns(parsed.data.projectId),
+            inbound.inboundUsage(parsed.data.projectId)
+        ]);
+        return {
+            settings: {
+                filters: inbound.readFilters(stored?.inboundFilters),
+                monthlyQuota: stored?.monthlyQuota ?? null,
+                usage
+            }
+        };
+    } catch (caught) {
+        return await failure(caught, "errors.readFilters");
+    }
+}
+
+export async function saveInboundSettingsAction(input: unknown): Promise<{ error?: string }> {
+    const parsed = inboundSchema.safeParse(input);
+    if (!parsed.success) return { error: await say("errors.saveFilters") };
+    const { caller, editable, manages } = await editor();
+    try {
+        const { projectId, filters, monthlyQuota } = parsed.data;
+        await requireEditable(caller, projectId, editable, manages);
+        await projects.setInboundColumns(projectId, JSON.stringify(filters), monthlyQuota);
+        return {};
+    } catch (caught) {
+        return await failure(caught, "errors.saveFilters");
+    }
+}
+
+const extrasSchema = z.object({
+    projectId: z.string().uuid(),
+    eventId: z.string().max(64).nullable().optional(),
+    issueId: z.string().uuid().optional()
+});
+
+/** The attachments and feedback of one event, or an issue's feedback. */
+export async function eventExtrasAction(input: unknown): Promise<{ extras?: EventExtras; error?: string }> {
+    const parsed = extrasSchema.safeParse(input);
+    if (!parsed.success) return { error: await say("errors.readExtras") };
+    const { actor: caller, lent } = await requireTelemetryReader();
+    try {
+        const { projectId, eventId, issueId } = parsed.data;
+        await projects.requireProject(caller, projectId, lent);
+        const extras = await attachmentStore.extrasFor(projectId, [eventId ?? null]);
+        if (!issueId) return { extras };
+        return { extras: { ...extras, feedback: await attachmentStore.issueFeedback(projectId, issueId) } };
+    } catch (caught) {
+        return await failure(caught, "errors.readExtras");
+    }
+}
+
+const createIssueSchema = issueRefSchema.extend({
+    repoUrl: z.string().url().max(500),
+    title: z.string().trim().min(1).max(250),
+    body: z.string().max(20_000)
+});
+
+export async function issueLinksAction(input: unknown): Promise<{ links?: forge.IssueLink[]; error?: string }> {
+    const parsed = issueRefSchema.safeParse(input);
+    if (!parsed.success) return { error: await say("errors.issueGone") };
+    const { actor: caller, lent } = await requireTelemetryReader();
+    try {
+        await projects.requireProject(caller, parsed.data.projectId, lent);
+        return { links: await forge.listLinks(parsed.data.projectId, parsed.data.issueId) };
+    } catch (caught) {
+        return await failure(caught, "errors.link");
+    }
+}
+
+export async function issueReposAction(input: unknown): Promise<{ repos?: forge.IssueRepo[]; error?: string }> {
+    const parsed = q.projectRefSchema.safeParse(input);
+    if (!parsed.success) return { error: await say("errors.link") };
+    const { caller, editable, manages } = await editor();
+    try {
+        await requireEditable(caller, parsed.data.projectId, editable, manages);
+        return { repos: await forge.issueRepos(caller.id) };
+    } catch (caught) {
+        return await failure(caught, "errors.link");
+    }
+}
+
+export async function createGitIssueAction(input: unknown): Promise<{ error?: string }> {
+    const parsed = createIssueSchema.safeParse(input);
+    if (!parsed.success) return { error: await say("errors.createIssue") };
+    const { caller, editable, manages } = await editor();
+    try {
+        const { projectId, issueId, ...filed } = parsed.data;
+        await requireEditable(caller, projectId, editable, manages);
+        const url = await forge.fileIssue(caller.id, filed);
+        if (!(await forge.addLink(projectId, issueId, url, caller.id))) return { error: await say("errors.issueGone") };
+        return {};
+    } catch (caught) {
+        if (caught instanceof forge.IssueRefusal) {
+            return { error: await say(caught.reason === "noAccount" ? "errors.noGitAccount" : "errors.createIssue") };
+        }
+        return await failure(caught, "errors.createIssue");
+    }
+}
+
+export async function linkIssueAction(input: unknown): Promise<{ error?: string }> {
+    const parsed = issueRefSchema.extend({ url: forge.issueUrlSchema }).safeParse(input);
+    if (!parsed.success) return { error: await say("errors.badIssueUrl") };
+    const { caller, editable, manages } = await editor();
+    try {
+        const { projectId, issueId, url } = parsed.data;
+        await requireEditable(caller, projectId, editable, manages);
+        if (!(await forge.addLink(projectId, issueId, url, caller.id))) return { error: await say("errors.issueGone") };
+        return {};
+    } catch (caught) {
+        return await failure(caught, "errors.link");
+    }
+}
+
+export async function unlinkIssueAction(input: unknown): Promise<{ error?: string }> {
+    const parsed = z.object({ projectId: z.string().uuid(), linkId: z.string().uuid() }).safeParse(input);
+    if (!parsed.success) return { error: await say("errors.link") };
+    const { caller, editable, manages } = await editor();
+    try {
+        await requireEditable(caller, parsed.data.projectId, editable, manages);
+        await forge.removeLink(parsed.data.projectId, parsed.data.linkId);
+        return {};
+    } catch (caught) {
+        return await failure(caught, "errors.link");
+    }
+}
+
+/** Remove the source maps uploaded for one release. */
+export async function deleteSourceMapsAction(input: unknown): Promise<{ error?: string }> {
+    const parsed = q.projectRefSchema.extend({ release: z.string().min(1).max(200) }).safeParse(input);
+    if (!parsed.success) return { error: await say("errors.deleteSourceMaps") };
+    const { caller, editable, manages } = await editor();
+    try {
+        await requireEditable(caller, parsed.data.projectId, editable, manages);
+        await sourceMaps.deleteReleaseMaps(parsed.data.projectId, parsed.data.release);
+        return {};
+    } catch (caught) {
+        return await failure(caught, "errors.deleteSourceMaps");
     }
 }
 

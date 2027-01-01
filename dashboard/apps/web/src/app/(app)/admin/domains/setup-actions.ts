@@ -29,6 +29,7 @@ import type { PortBlocks, PortPolicy } from "@/lib/apps/port-block";
 import { getPortBlocks, getPortPolicy } from "@/lib/apps/port-block-store";
 import { detectDnsProvider, type DnsProviderInfo } from "@/lib/dns-provider";
 import { isBaseDomain, isZoneLabel, normalizeBaseDomain } from "@polaris/deploy";
+import { listDnsAccounts } from "@/lib/dns/providers/accounts";
 import { getCloudflareAccountStatus } from "@/lib/integrations/cloudflare-account-service";
 import { EXPOSURE_STRATEGIES, STRATEGY_META, type ExposureStrategy } from "@/lib/domain-strategies";
 import {
@@ -81,6 +82,9 @@ export interface DomainSetupState {
     strategy: ExposureStrategy | null;
     /** Whether a Cloudflare API token is connected, so DNS can be created for the operator. */
     cloudflareConnected: boolean;
+    /** The other DNS hosts an account is connected at, by the id the domain's own
+     *  provider is recognized with. */
+    dnsHosts: string[];
     /** Whether that token also reaches an account, which is what named tunnels need. */
     cloudflareTunnelReady: boolean;
     /** This server's address on the LAN, which is what a port forward has to point at.
@@ -138,7 +142,8 @@ async function domainSetupState(): Promise<DomainSetupState> {
         gameServers,
         portPolicy,
         portBlocks,
-        games
+        games,
+        dnsAccounts
     ] = await Promise.all([
         getLocalEnvironment(),
         getNetworkStatus(),
@@ -152,7 +157,8 @@ async function domainSetupState(): Promise<DomainSetupState> {
         forwardedPorts().catch(() => []),
         getPortPolicy(),
         getPortBlocks(),
-        installedGames().catch(() => [])
+        installedGames().catch(() => []),
+        listDnsAccounts()
     ]);
     return {
         environment,
@@ -168,6 +174,7 @@ async function domainSetupState(): Promise<DomainSetupState> {
         // The records need the token and nothing else, so a zone-scoped token counts
         // as connected here even though it reaches no account.
         cloudflareConnected: cloudflare.dnsReady,
+        dnsHosts: [...new Set(dnsAccounts.map((account) => account.provider))],
         cloudflareTunnelReady: cloudflare.connected,
         lanIp,
         portPolicy,
@@ -378,7 +385,7 @@ export async function checkZoneDnsAction(): Promise<ZoneDnsReport> {
 const provisionSchema = z.object({ overwrite: z.boolean().default(false) });
 
 /**
- * Create the zone + wildcard records through the connected Cloudflare account. Names
+ * Create the zone + wildcard records through the connected DNS account. Names
  * that already point elsewhere come back as conflicts and are only repointed on a
  * second call with `overwrite`, once the operator has seen what would be replaced.
  */

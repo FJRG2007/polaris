@@ -217,6 +217,19 @@
         "dialog": {
             "cancel": "Cancelar",
             "failed": "No funcionó. Inténtalo de nuevo."
+        },
+        "check": {
+            "action": "Comprobar",
+            "pending": "Comprobando...",
+            "failed": "No se pudo comprobar. Prueba otra vez.",
+            "works": "{issuer} lo acepta.",
+            "worksHere": "Sigue valiendo.",
+            "limited": "{issuer} lo acepta, con permisos limitados.",
+            "refused": "{issuer} ya no lo acepta. Cámbialo.",
+            "expired": "Ha caducado. Cámbialo.",
+            "unanswered": "{issuer} no respondió. Prueba más tarde.",
+            "unknown": "Polaris no sabe comprobar este valor.",
+            "until": "Caduca el {date}."
         }
     },
     "cron": {
@@ -234,6 +247,7 @@
             "timedOut": "Expirada",
             "skipped": "Omitida"
         },
+        "fromFile": "De polaris.yaml",
         "neverRun": "Sin ejecutar",
         "unreadable": "No se pudieron leer las tareas programadas",
         "title": "Tareas programadas",

@@ -174,7 +174,6 @@
     "web/components:update.update (es-ES)",
     "web/components:viewer.more (es-ES)",
     "web/components:webhooks.events.started (es-ES)",
-    "web/components:webhooks.everyEvent (es-ES)",
     "web/databases:bench.run (es-ES)",
     "web/databases:dialog.database (es-ES)",
     "web/databases:page.title (es-ES)",

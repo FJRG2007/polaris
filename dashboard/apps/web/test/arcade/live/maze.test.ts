@@ -69,15 +69,13 @@ describe("each toad hunts its own way", () => {
         expect(sim.toadTarget(maze, 1)).toBe(tile(maze, 5, 3));
     });
 
-    it("Sorrel to where the most dew is left, Thistle only when close", () => {
+    it("Sorrel opposite Bramble, Thistle shy up close", () => {
         const maze = hunt();
-        for (const each of maze.board.dew)
-            if (Math.floor(each / maze.board.width) < 10) maze.eaten.add(each);
-        const guarded = sim.toadTarget(maze, 2)!;
-        expect(Math.floor(guarded / maze.board.width)).toBeGreaterThanOrEqual(10);
-        expect(sim.toadTarget(maze, 3)).toBeNull();
-        Object.assign(maze.toads[3]!, { x: 3, y: 3 });
+        Object.assign(maze.toads[0]!, { x: 3, y: 5 });
+        expect(sim.toadTarget(maze, 2)).toBe(tile(maze, 3, 1));
         expect(sim.toadTarget(maze, 3)).toBe(tile(maze, 1, 3));
+        Object.assign(maze.toads[3]!, { x: 3, y: 3 });
+        expect(sim.toadTarget(maze, 3)).toBe(tile(maze, 17, 18));
     });
 
     it("keeps to the corners between hunts", () => {
@@ -168,5 +166,103 @@ describe("computer fireflies", () => {
         expect(first[0]).toBe("over");
         expect(first[3]).toBeGreaterThan(200);
         expect(run()).toEqual(first);
+    });
+});
+
+/** Keeps the toads in the pond, out of the firefly's way. */
+const hold = (maze: sim.Maze) => maze.toads.forEach((toad) => (toad.wait = 10_000));
+
+describe("flying", () => {
+    it("never stops by itself, only at a hedge", () => {
+        const maze = playing();
+        hold(maze);
+        const runner = maze.runners[0]!;
+        for (let tick = 0; tick < 200; tick++) {
+            const before = [runner.x, runner.y];
+            sim.step(maze);
+            if (runner.x !== before[0] || runner.y !== before[1]) continue;
+            expect(Number.isInteger(runner.x) && Number.isInteger(runner.y)).toBe(true);
+            const here = tile(maze, runner.x, runner.y);
+            expect(stepFrom(maze.board, here, runner.dir)).toBe(-1);
+        }
+    });
+
+    it("keeps flying and holds a turn until the junction where it is open", () => {
+        const board = mazeBoard("orchard");
+        // Leftward along the second row: down is hedged until the column at x = 5
+        const actor = { x: 8, y: 1, dir: 1, want: 2 };
+        sim.travel(board, actor, 2);
+        expect(actor).toMatchObject({ x: 6, y: 1, dir: 1 });
+        sim.travel(board, actor, 2);
+        expect(actor).toMatchObject({ x: 5, y: 2, dir: 2 });
+    });
+
+    it("cuts a corner asked for just before it, and turns back at once", () => {
+        const board = mazeBoard("orchard");
+        const actor = { x: 5.3, y: 1, dir: 1, want: 2 };
+        sim.travel(board, actor, 0.25, undefined, undefined, sim.CORNER);
+        expect(actor).toMatchObject({ x: 5, y: 1.25, dir: 2 });
+        actor.want = 0;
+        sim.travel(board, actor, 0.25);
+        expect(actor).toMatchObject({ x: 5, y: 1, dir: 0 });
+    });
+
+    it.each(MAZES)("has a way round the sides in %s", (id) => {
+        const board = mazeBoard(id);
+        const open = [...Array(board.height).keys()].filter((y) => !board.walls[y * board.width]);
+        expect(open.length).toBeGreaterThan(0);
+    });
+});
+
+describe("guarding and hunting", () => {
+    it("switches on the timer, turning the toads round", () => {
+        const maze = playing();
+        const toad = maze.toads[0]!;
+        Object.assign(toad, { x: 3, y: 1, dir: 1, want: 1, wait: 0 });
+        maze.waveTicks = 1;
+        sim.step(maze);
+        expect(maze.wave).toBe(1);
+        expect(toad.dir).toBe(3);
+        expect(toad.x).toBeGreaterThan(3);
+        maze.waveTicks = 1;
+        sim.step(maze);
+        expect(maze.wave).toBe(2);
+        expect(toad.dir).toBe(1);
+    });
+
+    it("holds the timer while a toad is frightened", () => {
+        const maze = playing();
+        Object.assign(maze.toads[0]!, { fright: 3, wait: 0 });
+        const left = maze.waveTicks;
+        sim.step(maze);
+        expect(maze.waveTicks).toBe(left);
+    });
+});
+
+describe("frightened toads", () => {
+    it("give 200, 400, 800 and 1600, and go home to recover", () => {
+        const maze = playing();
+        const runner = maze.runners[0]!;
+        const [flare] = maze.board.flares;
+        const beside = stepFrom(maze.board, flare!, 3);
+        hold(maze);
+        Object.assign(runner, { x: beside % 19, y: Math.floor(beside / 19), dir: 1, want: 1 });
+        for (let tick = 0; tick < 6; tick++) sim.step(maze);
+        expect(maze.toads.every((toad) => toad.fright > 0)).toBe(true);
+        const points = maze.toads.map((toad) => {
+            runner.safe = 0;
+            Object.assign(toad, { x: runner.x, y: runner.y });
+            const score = runner.score;
+            const gathered = maze.eaten.size;
+            sim.step(maze);
+            expect(toad.eyes).toBe(true);
+            return runner.score - score - (maze.eaten.size - gathered) * 10;
+        });
+        expect(points).toEqual([200, 400, 800, 1600]);
+        const toad = maze.toads[0]!;
+        toad.wait = 0;
+        for (let tick = 0; tick < 200 && toad.eyes; tick++) sim.step(maze);
+        expect(toad.eyes).toBe(false);
+        expect(toad.fright).toBe(0);
     });
 });

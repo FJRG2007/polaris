@@ -4,9 +4,12 @@
 import { describe, expect, it } from "vitest";
 import * as sea from "../../../../arcade/src/lib/party/rules/sea";
 import * as engine from "../../../../arcade/src/lib/party/engine";
+import { defaultRules } from "../../../../arcade/src/lib/party/house-rules";
 import { computerAction } from "../../../../arcade/src/lib/party/computer";
 import { actionSchema, type Action } from "../../../../arcade/src/lib/party/schema";
 
+/** These shots alternate, so a hit does not shoot again. */
+const TURN_BY_TURN = { ...defaultRules("sea"), hitAgain: false };
 const player = (id: string) => ({ host: false, playerId: id });
 /** One ship every other row, from the left edge: lengths 5, 4, 3, 3, 2. */
 const fleet: sea.Ship[] = sea.FLEET.map((length, row) => ({
@@ -16,7 +19,7 @@ const fleet: sea.Ship[] = sea.FLEET.map((length, row) => ({
 }));
 
 function placed(ids: [string, string] = ["a", "b"]) {
-    let match = engine.createMatch("sea");
+    let match = engine.createMatch("sea", { rules: TURN_BY_TURN });
     match = engine.joinMatch(match, { id: ids[0], name: "Ana" })!;
     match = engine.joinMatch(match, { id: ids[1], name: "Ben" })!;
     match = engine.act(match, player(ids[0]), { type: "place", ships: fleet }, 0)!;
@@ -47,7 +50,7 @@ describe("ships may not touch", () => {
     });
 
     it("refuses a touching fleet on placement", () => {
-        let match = engine.createMatch("sea");
+        let match = engine.createMatch("sea", { rules: TURN_BY_TURN });
         match = engine.joinMatch(match, { id: "a", name: "Ana" })!;
         match = engine.joinMatch(match, { id: "b", name: "Ben" })!;
         const touching = fleet.map((ship, row) => ({ ...ship, cell: row * 10 }));
@@ -143,7 +146,7 @@ describe("the computer at sea", () => {
         const used = new Set<string>();
         for (const level of ["easy", "hard"] as const)
             for (let game = 0; game < 30; game++) {
-                let match = engine.createMatch("sea");
+                let match = engine.createMatch("sea", { rules: TURN_BY_TURN });
                 match = engine.joinMatch(match, { id: "0", name: "A" })!;
                 match = engine.joinMatch(match, { id: "1", name: "B" })!;
                 for (let moves = 0; match.phase !== "over"; moves++) {
