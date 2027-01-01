@@ -6,7 +6,7 @@
  * brings its board (`race/`).
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useArcadeT } from "../i18n";
 import { Button } from "@polaris/ui";
 import { DiceButton } from "../kit/dice";
@@ -41,6 +41,9 @@ const TOLD = [
     "stuck"
 ] as const;
 
+/** How long a lone move waits on screen before it is made by itself. */
+const AUTO_MOVE_MS = 700;
+
 function Race({ view, send, shared, race }: MatchProps & { race: RaceState }) {
     const t = useArcadeT();
     const kind = view.kind as RaceKind;
@@ -58,6 +61,13 @@ function Race({ view, send, shared, race }: MatchProps & { race: RaceState }) {
     const moves = due && race.step === "move" ? RACES[kind].moves(race, view.rules) : [];
     const values = [...new Set(moves.map((move) => decodeMove(move).value))];
     const value = picked !== null && values.includes(picked) ? picked : (values[0] ?? null);
+    // A single move open is made for the player, after a beat to see what it is
+    const only = moves.length === 1 ? moves[0]! : null;
+    useEffect(() => {
+        if (only === null) return;
+        const timer = setTimeout(() => void send({ type: "move", move: only }), AUTO_MOVE_MS);
+        return () => clearTimeout(timer);
+    }, [only, race.ply, race.rolls, send]);
     const found = kind === "parchis" && moves.length ? planned(race, view.rules) : [];
     // A team player whose pawns are all home moves the partner's
     const mover = kind === "parchis" ? moverOf(race, view.rules) : race.turn;
