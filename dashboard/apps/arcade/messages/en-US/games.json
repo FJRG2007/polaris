@@ -1539,7 +1539,8 @@
                         "60": "60 s"
                     }
                 }
-            }
+            },
+            "change": "Change rules"
         },
         "popOut": "Pop out",
         "popColumn": "Pop out of column {column}",

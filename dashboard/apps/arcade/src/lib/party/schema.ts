@@ -194,7 +194,13 @@ export const actionSchema = z.discriminatedUnion("type", [
         .strict(),
     /** The host sets a match up between games; checked against the game's own. */
     z
-        .object({ type: z.literal("rules"), rules: z.record(z.string(), z.string().max(20)) })
+        .object({
+            type: z.literal("rules"),
+            rules: z.record(
+                z.string().max(40),
+                z.union([z.string().max(20), z.number().int(), z.boolean()])
+            )
+        })
         .strict(),
     z
         .object({ type: z.literal("place"), ships: z.array(shipSchema).min(1).max(MAX_SHIPS) })

@@ -36,7 +36,7 @@ import type { ChessState } from "./chess/game";
 import { parseChessRules } from "./chess/options";
 import type { Action, PartyKind, Quiz } from "./schema";
 import { MAX_LOCAL_PLAYERS, MAX_QUIZ_PLAYERS } from "./schema";
-import { defaultRules, gameOptions } from "./house-rules";
+import { defaultRules, gameOptions, parseRules } from "./house-rules";
 import { stampTurn } from "./turns";
 import { canResign, resignSeat } from "./resign";
 import { armsFor, colorOf } from "./race/parchis";
@@ -1059,13 +1059,18 @@ function acted(
             return chess.chessAction(next, seat, action.do, now, TURNS) ? next : null;
         }
         case "rules": {
-            if (!actor.host || match.kind !== "chess") return null;
+            // A quiz's questions were picked when it was opened
+            if (!actor.host || isAsking(match.kind)) return null;
             if (match.phase !== "lobby" && match.phase !== "over") return null;
-            const rules = parseChessRules(action.rules);
+            const rules =
+                match.kind === "chess"
+                    ? parseChessRules(action.rules)
+                    : parseRules(match.kind, action.rules);
             if (!rules) return null;
             const next = copy(match);
             next.rules = rules;
-            return next;
+            // Nobody already seated is left without a chair
+            return next.players.length > maxPlayers(next) ? null : next;
         }
         case "flip":
             if (match.phase !== "playing" || !match.memory) return null;

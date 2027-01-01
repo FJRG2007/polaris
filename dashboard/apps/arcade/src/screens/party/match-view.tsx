@@ -20,6 +20,7 @@ import { Ranking } from "../kit/ranking";
 import { TurnClock } from "../kit/turn-clock";
 import { canResign } from "../../lib/party/resign";
 import { ResignButton } from "../kit/resign-button";
+import { LobbyRules } from "../kit/party/lobby-rules";
 import { RulesSummary } from "../kit/party/rules-summary";
 import { changedRules } from "../../lib/party/house-rules";
 import { playersNeeded } from "../../lib/party/trivia/options";
@@ -238,6 +239,9 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
                 {!host && isAsking(view.kind) ? t("party.waitingHost") : t("party.waitingPlayers")}
             </p>
             {view.kind !== "chess" && <RulesSummary kind={view.kind} rules={view.rules} />}
+            {host && view.kind !== "chess" && !isAsking(view.kind) && (
+                <LobbyRules kind={view.kind} rules={view.rules} send={send} />
+            )}
             <p className="font-medium">{t("party.players", { count: view.playerCount })}</p>
             <Roster view={view} send={send} />
             {mine && (
