@@ -36,6 +36,7 @@ import { useHouseRules } from "./use-rules";
 import { isCardKind, isPuzzleKind, isTableKind } from "../../lib/party/engine";
 import type { HouseRules } from "../../lib/party/rules/options";
 import { RulesSetup } from "../kit/party/rules-setup";
+import { LanguagePick, type Language } from "../kit/party/language-pick";
 import { ChessSetup, useChessRules } from "./chess/chess-setup";
 import { ColorPick, useColorWish } from "../kit/party/color-pick";
 import type { PartyKind, Quiz } from "../../lib/party/schema";
@@ -456,7 +457,18 @@ export function PartyHub({
                     {kind === "chess" ? (
                         <ChessSetup rules={chessRules} onChange={setChessRules} />
                     ) : (
-                        !inside && <RulesSetup kind={kind} state={house} />
+                        !inside && (
+                            <>
+                                {kind === "word" && (
+                                    <LanguagePick
+                                        words
+                                        value={house.rules.language as Language}
+                                        onChange={(next) => house.set("language", next)}
+                                    />
+                                )}
+                                <RulesSetup kind={kind} state={house} />
+                            </>
+                        )
                     )}
                     {!inside && (
                         <ColorPick

@@ -5,7 +5,7 @@
 import { useArcadeT } from "../../i18n";
 import { Button, cn } from "@polaris/ui";
 import { hostUi } from "@polaris/app-host/client";
-import { useEffect, useRef } from "react";
+import { useStickToEnd } from "../../kit/use-stick-to-end";
 import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight } from "lucide-react";
 
 export function MoveList({
@@ -19,11 +19,7 @@ export function MoveList({
     show: (plies: number) => void;
 }) {
     const t = useArcadeT();
-    const list = useRef<HTMLOListElement>(null);
-    useEffect(() => {
-        const box = list.current;
-        if (box && shown === san.length) box.scrollTop = box.scrollHeight;
-    }, [shown, san.length]);
+    const list = useStickToEnd<HTMLOListElement>(shown === san.length, san.length);
     const steps = [
         { key: "first", icon: ChevronFirst, to: 0 },
         { key: "previous", icon: ChevronLeft, to: Math.max(0, shown - 1) },

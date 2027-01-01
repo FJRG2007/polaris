@@ -129,13 +129,13 @@ describe("captures, safe squares and barriers", () => {
 });
 
 describe("sixes", () => {
-    it("throws again, and counts seven with everybody out", () => {
+    it("throws again, and counts twelve with everybody out", () => {
         const state = throwing(board([10]), [6]);
         const next = parchis.apply(state, encodeMove(0, 6), rules());
         expect(next.turn).toBe(0);
         expect(next.step).toBe("roll");
         const all = throwing(board([10, 20, 30, 40]), [6]);
-        expect(all.pending).toEqual([7]);
+        expect(all.pending).toEqual([12]);
     });
 
     it("sends the last pawn home on the third", () => {
