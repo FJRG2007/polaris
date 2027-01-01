@@ -190,6 +190,7 @@ export function endEvents(
         if (match.chess!.san.length <= 8) won("quick-mate");
         if (san.startsWith("O-O")) won("castle-mate");
     }
+    if (match.pool?.broke === seat) won("break-pot");
     if (match.kind === "parchis" && !tally.get(id)?.["sent-home"]) won("unscathed");
 }
 

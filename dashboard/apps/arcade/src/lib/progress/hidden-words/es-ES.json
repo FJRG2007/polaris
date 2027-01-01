@@ -126,5 +126,9 @@
     "sevenRun": {
         "title": "Siete seguidas",
         "body": "Gana con un chinchón."
+    },
+    "opener": {
+        "title": "Gran apertura",
+        "body": "Emboca en el saque y gana."
     }
 }

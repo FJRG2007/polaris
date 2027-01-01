@@ -126,5 +126,9 @@
     "sevenRun": {
         "title": "Seven in a row",
         "body": "Win with a chinchón."
+    },
+    "opener": {
+        "title": "Opening act",
+        "body": "Pot off the break and win the frame."
     }
 }

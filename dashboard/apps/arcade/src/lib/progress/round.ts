@@ -67,7 +67,8 @@ export function hasStarted(match: Match): boolean {
         match.draw?.ops.length ||
         (match.draw?.turn ?? 0) > 1 ||
         match.bingo?.count ||
-        match.dominoes?.ply
+        match.dominoes?.ply ||
+        match.pool?.shots
     );
 }
 
@@ -167,7 +168,11 @@ function resultsOf(round: Round, match: Match, seats: Seats, now: number): Match
         match.bingo?.winners ??
         match.dominoes?.winners;
     const drawn = match.draw?.winners;
-    const hard = [...seats.computers.values()].includes("hard");
+    // Pool's computer takes its skill from the match's rules
+    const hard =
+        match.kind === "pool"
+            ? seats.computers.size > 0 && match.rules.skill === "hard"
+            : [...seats.computers.values()].includes("hard");
     const table = match.memory;
     const path = table?.level ? levelRules(table.level) : null;
     return match.players.flatMap((player, seat) => {

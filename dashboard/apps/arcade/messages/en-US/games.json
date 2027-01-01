@@ -147,6 +147,11 @@
             "name": "Chinchón",
             "summary": "Meld your seven cards and close before the others.",
             "aliases": "chinchon, cards, cartas, rummy, spanish deck, baraja, melds"
+        },
+        "felt-eight": {
+            "name": "Felt Eight",
+            "summary": "Break, claim your balls and sink the eight last.",
+            "aliases": "pool, billiards, 8 ball, eight ball, 9 ball"
         }
     },
     "invite": "Invite to play",
@@ -412,7 +417,8 @@
             "bingo": "Balls come out one at a time. Claim a line, two lines or the full house as soon as your card has it.",
             "dominoes": "Lay a tile that matches an open end. Go out first, or hold the fewest pips when nobody can play.",
             "brisca": "Play any card: the highest trump takes the trick, else the highest of the suit led. Aces are worth 11, threes 10, kings 4, knights 3 and jacks 2. Most of the 120 points wins; four players make two pairs.",
-            "chinchon": "Draw a card and throw one. Sets of a number and runs of a suit, three cards or more, cost nothing. Close by throwing a card when what is left is small. Reach the limit and you are out."
+            "chinchon": "Draw a card and throw one. Sets of a number and runs of a suit, three cards or more, cost nothing. Close by throwing a card when what is left is small. Reach the limit and you are out.",
+            "pool": "Pot your group, then the 8. A scratch, the wrong ball first or no cushion after contact gives your rival the ball in hand."
         },
         "noTouch": "Ships cannot touch, not even at the corners.",
         "shipName": "Ship of {length} cells",
@@ -928,6 +934,20 @@
                         "text": "Only your ace is left over. Pick the king of coins and close.",
                         "done": "You closed. What the others have left adds to their score."
                     }
+                },
+                "pool": {
+                    "pot": {
+                        "text": "Drag on the table to aim, set the power and press Shoot. Pot the 2.",
+                        "done": "In. Pot one of your balls and you shoot again."
+                    },
+                    "hand": {
+                        "text": "Your rival scratched: drag the cue ball where you like, then pot the 5.",
+                        "done": "A foul hands over the ball in hand."
+                    },
+                    "eight": {
+                        "text": "Your balls are gone. Sink the 8 to win.",
+                        "done": "The 8 goes last: sink it sooner and you lose."
+                    }
                 }
             }
         },
@@ -1105,6 +1125,11 @@
                     "chinchonWins": "Chinchón wins the game",
                     "jokers": "Jokers",
                     "eightNine": "Keep the 8 and 9"
+                },
+                "pool": {
+                    "game": "Game",
+                    "guide": "Aim line",
+                    "skill": "Computer level"
                 }
             },
             "values": {
@@ -1368,6 +1393,22 @@
                         "50": "50",
                         "100": "100",
                         "150": "150"
+                    }
+                },
+                "pool": {
+                    "game": {
+                        "eight": "8-ball",
+                        "nine": "9-ball"
+                    },
+                    "guide": {
+                        "long": "Long",
+                        "short": "Short",
+                        "off": "Off"
+                    },
+                    "skill": {
+                        "normal": "Normal",
+                        "easy": "Easy",
+                        "hard": "Hard"
                     }
                 }
             }
@@ -1820,6 +1861,26 @@
                 "draw": "{name} draws",
                 "play": "{name} discards",
                 "deal": "Cards dealt"
+            }
+        },
+        "pool": {
+            "table": "Pool table: drag to aim",
+            "power": "Power",
+            "shoot": "Shoot",
+            "spin": "Spin",
+            "center": "Center spin",
+            "solids": "Solids",
+            "stripes": "Stripes",
+            "lowest": "Lowest ball: {ball}",
+            "open": "Table open",
+            "break": "Break the rack",
+            "hand": "Ball in hand: drag the cue ball",
+            "keys": "Arrows aim, OK starts the power and shoots",
+            "fouls": {
+                "scratch": "Foul: the cue ball went in",
+                "miss": "Foul: no ball was hit",
+                "wrong": "Foul: wrong ball first",
+                "rail": "Foul: no ball reached a cushion"
             }
         }
     },

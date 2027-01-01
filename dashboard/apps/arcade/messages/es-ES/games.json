@@ -147,6 +147,11 @@
             "name": "Chinchón",
             "summary": "Liga tus siete cartas y cierra antes que nadie.",
             "aliases": "chinchon, cartas, baraja española, rummy, escaleras"
+        },
+        "felt-eight": {
+            "name": "Ocho Verde",
+            "summary": "Rompe, reparte las bolas y mete la ocho al final.",
+            "aliases": "pool, billar, 8 ball, bola 8, bola ocho, billar americano"
         }
     },
     "invite": "Invitar a jugar",
@@ -412,7 +417,8 @@
             "bingo": "Las bolas salen de una en una. Canta línea, dos líneas o bingo en cuanto tu cartón lo tenga.",
             "dominoes": "Pon una ficha que case con un extremo. Cierra primero o quédate con menos puntos si nadie puede.",
             "brisca": "Juega cualquier carta: gana la baza el triunfo más alto o la mayor del palo de salida. As 11, tres 10, rey 4, caballo 3 y sota 2. Gana quien más sume de los 120 puntos; cuatro forman dos parejas.",
-            "chinchon": "Roba una carta y tira otra. Los tríos y las escaleras de un palo, de tres o más, no cuentan. Cierra tirando una carta cuando te sobre poco. Quien llega al límite queda fuera."
+            "chinchon": "Roba una carta y tira otra. Los tríos y las escaleras de un palo, de tres o más, no cuentan. Cierra tirando una carta cuando te sobre poco. Quien llega al límite queda fuera.",
+            "pool": "Mete tu grupo y luego la 8. Colar la blanca, tocar otra bola o no llegar a banda da al rival bola en mano."
         },
         "noTouch": "Los barcos no pueden tocarse, ni en las esquinas.",
         "shipName": "Barco de {length} casillas",
@@ -928,6 +934,20 @@
                         "text": "Solo te sobra el as. Elige el rey de oros y cierra.",
                         "done": "Has cerrado. Lo que les sobre a los demás suma."
                     }
+                },
+                "pool": {
+                    "pot": {
+                        "text": "Arrastra en la mesa para apuntar, elige fuerza y pulsa Tirar. Mete la 2.",
+                        "done": "Dentro. Si metes una tuya, vuelves a tirar."
+                    },
+                    "hand": {
+                        "text": "El rival coló la blanca: ponla donde quieras y mete la 5.",
+                        "done": "Una falta da la bola en mano."
+                    },
+                    "eight": {
+                        "text": "Ya no te quedan bolas. Mete la 8 y ganas.",
+                        "done": "La 8 va al final: antes, pierdes."
+                    }
                 }
             }
         },
@@ -1105,6 +1125,11 @@
                     "chinchonWins": "Chinchón gana la partida",
                     "jokers": "Comodines",
                     "eightNine": "Jugar con 8 y 9"
+                },
+                "pool": {
+                    "game": "Juego",
+                    "guide": "Línea guía",
+                    "skill": "Nivel del rival"
                 }
             },
             "values": {
@@ -1368,6 +1393,22 @@
                         "50": "50",
                         "100": "100",
                         "150": "150"
+                    }
+                },
+                "pool": {
+                    "game": {
+                        "eight": "Bola 8",
+                        "nine": "Bola 9"
+                    },
+                    "guide": {
+                        "long": "Larga",
+                        "short": "Corta",
+                        "off": "No"
+                    },
+                    "skill": {
+                        "normal": "Normal",
+                        "easy": "Fácil",
+                        "hard": "Difícil"
                     }
                 }
             }
@@ -1820,6 +1861,26 @@
                 "draw": "{name} roba",
                 "play": "{name} tira",
                 "deal": "Cartas dadas"
+            }
+        },
+        "pool": {
+            "table": "Mesa: arrastra y apunta",
+            "power": "Fuerza",
+            "shoot": "Tirar",
+            "spin": "Efecto",
+            "center": "Sin efecto",
+            "solids": "Lisas",
+            "stripes": "Rayadas",
+            "lowest": "Bola más baja: {ball}",
+            "open": "Mesa abierta",
+            "break": "Rompe el triángulo",
+            "hand": "Bola en mano: mueve la blanca",
+            "keys": "Flechas apuntan, OK carga y tira",
+            "fouls": {
+                "scratch": "Falta: entró la blanca",
+                "miss": "Falta: no tocaste bola",
+                "wrong": "Falta: bola equivocada",
+                "rail": "Falta: nada llegó a banda"
             }
         }
     },

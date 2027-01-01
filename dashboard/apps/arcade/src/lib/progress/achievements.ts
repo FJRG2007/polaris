@@ -73,6 +73,7 @@ const OWN: Record<PartyKind, readonly Seed[]> = {
         egg("sweep", { event: "all-prizes", win: true }, "crown")
     ],
     dominoes: [egg("locksmith", { event: "locked-win", win: true }, "target")],
+    pool: [egg("opener", { event: "break-pot", win: true }, "zap")],
     quiz: [
         egg("flawless", { event: "perfect" }, "gem"),
         egg("fullHouse", { event: "crowd", win: true }, "crown")

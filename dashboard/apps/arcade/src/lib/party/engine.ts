@@ -17,6 +17,7 @@ import * as word from "./word/rules";
 import * as reaction from "./reaction/rules";
 import * as bingo from "./bingo/rules";
 import * as dominoes from "./dominoes/rules";
+import * as pool from "./pool/rules";
 import * as memory from "./memory/rules";
 import * as draw from "./draw/game";
 import { DRAW_PLAYERS } from "./draw/options";
@@ -114,6 +115,7 @@ export interface Match {
     bingo: bingo.BingoState | null;
     /** Hands and all: only `dominoesView` of it ever leaves. */
     dominoes: dominoes.DominoesState | null;
+    pool: pool.PoolState | null;
     /** What a puzzle is dealt from; a fresh one each round where left out. */
     seed?: string;
     /** Each seat's color in the round, by its place in the game's list. */
@@ -233,6 +235,7 @@ export function createMatch(
         words: [],
         bingo: null,
         dominoes: null,
+        pool: null,
         seed: options.seed,
         level: options.level,
         colors: [],
@@ -377,6 +380,7 @@ function beginRound(
         match.kind === "dominoes"
             ? dominoes.startDominoes(match.rules, match.players.length)
             : null;
+    match.pool = match.kind === "pool" ? pool.startPool(match.rules, random) : null;
     match.board = grid.emptyBoard(shapeOf(match.kind, match.rules));
     match.position = isBoardKind(match.kind) ? RULES[match.kind].start(match.starter, match.rules) : null;
     match.fleets = [null, null];
@@ -849,6 +853,7 @@ function unseat(match: Match, playerId: string, now: number): Match | null {
         next.mines = null;
         next.word = null;
         next.reaction = null;
+        next.pool = null;
         next.winner = null;
         next.deadline = null;
         next.timedOut = false;
@@ -1030,6 +1035,17 @@ export function act(
             return puzzled(match, {
                 dominoes: dominoes.actDominoes(match.dominoes, index, action, match.rules)
             });
+        case "pool": {
+            if (match.phase !== "playing" || !match.pool || seat === null) return null;
+            if (match.turn !== seat) return null;
+            const played = pool.playShot(match.pool, seat, action, match.rules);
+            if (!played) return null;
+            const next = copy(match);
+            next.pool = played.state;
+            if (played.winner !== null) finish(next, played.winner, []);
+            else next.turn = played.turn;
+            return next;
+        }
         case "place":
             return seat === null ? null : place(match, seat, action.ships, now);
         case "shoot":
@@ -1043,6 +1059,8 @@ export function act(
             if (race.isRaceKind(match.kind) || isCardKind(match.kind) || isPuzzleKind(match.kind))
                 return null;
             if (isTableKind(match.kind)) return null;
+            // A shot is watched for as long as the balls roll, so pool has no clock
+            if (match.kind === "pool") return null;
             if (match.phase !== "lobby" && match.phase !== "over") return null;
             const next = copy(match);
             next.clockMs = action.minutes * 60_000;
@@ -1165,6 +1183,8 @@ export interface MatchView {
     readonly draw: draw.DrawView | null;
     readonly bingo: bingo.BingoView | null;
     readonly dominoes: dominoes.DominoesView | null;
+    /** Nothing of a pool table is hidden. */
+    readonly pool: pool.PoolState | null;
     /** How many may play. */
     readonly seats: number;
     readonly sides: readonly [SeaSide, SeaSide] | null;
@@ -1300,6 +1320,7 @@ export function viewFor(match: Match, actor: Actor, now: number): MatchView {
                 : null,
         bingo: match.bingo && bingo.bingoView(match.bingo, match.rules),
         dominoes: match.dominoes && dominoes.dominoesView(match.dominoes, chair, match.rules),
+        pool: match.pool,
         seats: maxPlayers(match),
         sides: match.kind === "sea" ? [seaSide(match, 0, seat), seaSide(match, 1, seat)] : null,
         turn: match.turn,

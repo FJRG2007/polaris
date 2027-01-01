@@ -18,6 +18,7 @@ import { BriscaCover } from "./party/brisca/cover";
 import { ChinchonCover } from "./party/chinchon/cover";
 import { MemoryCover, MinesCover } from "./party-covers-puzzles";
 import { BingoCover, DominoesCover } from "./party-covers-tables";
+import { PoolCover } from "./party-covers-pool";
 
 type PartyId = NonNullable<GameDefinition["party"]>;
 
@@ -299,7 +300,8 @@ const COVERS: Readonly<Record<PartyId, () => ReactElement>> = {
     reaction: SparkCover,
     draw: DrawCover,
     bingo: BingoCover,
-    dominoes: DominoesCover
+    dominoes: DominoesCover,
+    pool: PoolCover
 };
 
 /** A party game's cover; decorative, since the card names the game under it. */

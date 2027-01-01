@@ -15,6 +15,7 @@ import { botMs } from "./reaction/rules";
 import { memoryBot } from "./memory/rules";
 import { bingoBot } from "./bingo/rules";
 import { dominoBot } from "./dominoes/rules";
+import { poolShot, type Skill } from "./pool/bot";
 import { boardMove } from "./boards/computer";
 import type { Action } from "./schema";
 import { botAction } from "./shed/bot";
@@ -42,7 +43,7 @@ const DOMINO_THINK_MS = 1300;
 
 /** How long the computer waits before its next move in this match. */
 export function thinkMs(
-    match: Pick<engine.Match, "kind" | "shed"> & Partial<Pick<engine.Match, "reaction">>,
+    match: Pick<engine.Match, "kind" | "shed"> & Partial<Pick<engine.Match, "reaction" | "pool">>,
     level: ai.Level
 ): number {
     // Typing a word takes a person a while; so does the computer
@@ -60,6 +61,8 @@ export function thinkMs(
     if (isRaceKind(match.kind) || match.kind === "brisca" || match.kind === "chinchon")
         return RACE_THINK_MS;
     if (match.shed) return match.shed.exposed === null ? RACE_THINK_MS : CATCH_THINK_MS;
+    // Not before the last shot has been watched to its end
+    if (match.kind === "pool") return (match.pool?.last?.ms ?? 0) + THINK_MS * 2;
     return THINK_MS;
 }
 
@@ -136,6 +139,13 @@ export function computerAction(match: engine.Match, seat: number, level: ai.Leve
     if (match.phase === "placing")
         return match.fleets[seat] ? null : { type: "place", ships: randomFleet(Math.random, match.rules) };
     if (match.phase !== "playing" || match.turn !== seat) return null;
+    // Its skill is one of the match's own rules, which has three of them
+    if (match.kind === "pool") {
+        const skill = match.rules.skill as Skill;
+        return match.pool
+            ? { type: "pool", ...poolShot(match.pool, seat, skill, match.rules) }
+            : null;
+    }
     if (isBoardKind(match.kind))
         return match.position
             ? { type: "move", move: boardMove(match.kind, match.position, level) }

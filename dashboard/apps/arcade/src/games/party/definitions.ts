@@ -22,7 +22,8 @@ import {
     Ticket,
     Dice4,
     Spade,
-    Club
+    Club,
+    Target
 } from "lucide-react";
 
 export const PARTY_GAMES: readonly GameDefinition[] = [
@@ -209,5 +210,13 @@ export const PARTY_GAMES: readonly GameDefinition[] = [
         solo: true,
         genres: ["board", "strategy"],
         party: "dominoes"
+    },
+    {
+        id: "felt-eight",
+        icon: Target,
+        multiplayer: true,
+        solo: true,
+        genres: ["strategy"],
+        party: "pool"
     }
 ];

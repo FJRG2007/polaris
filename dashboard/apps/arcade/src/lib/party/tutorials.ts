@@ -8,6 +8,7 @@ import * as sea from "./rules/sea";
 import * as engine from "./engine";
 import { startBingo } from "./bingo/rules";
 import { TILES, startDominoes } from "./dominoes/rules";
+import { POOL_TUTORIAL } from "./pool/tutorial";
 import { mancala } from "./boards/mancala";
 import { encodeMove } from "./race/types";
 import { freshRace, HOME } from "./race/track";
@@ -416,6 +417,7 @@ export const TUTORIALS: Readonly<Partial<Record<PartyKind, readonly TutorialStep
     shed: CARD_TUTORIAL,
     brisca: BRISCA_TUTORIAL,
     chinchon: CHINCHON_TUTORIAL,
+    pool: POOL_TUTORIAL,
     three: [
         pick("mark", after("three", []), 4),
         pick("win", after("three", [0, 3, 1, 4]), 2)

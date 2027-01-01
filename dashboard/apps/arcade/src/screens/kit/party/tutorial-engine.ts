@@ -106,5 +106,7 @@ export function attempt(state: TutorialState, step: TutorialStep, action: Action
               step.faces && loaded(step.faces)
           )
         : null;
-    return next ? { ...state, match: next, done: true } : missed(state);
+    // A pool lesson is passed by potting something, cleanly
+    const short = next?.pool && (next.pool.foul || !next.pool.last?.potted.length);
+    return next && !short ? { ...state, match: next, done: true } : missed(state);
 }

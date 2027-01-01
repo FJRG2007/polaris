@@ -98,7 +98,8 @@ export const SEAT_COLORS = {
     draw: SEAT_PALETTE,
     // A hall of sixteen has no color a seat: each takes its name's
     bingo: [],
-    dominoes: SEAT_PALETTE
+    dominoes: SEAT_PALETTE,
+    pool: ["#facc15", "#38bdf8", "#fb7185", "#a78bfa"]
 } as const;
 
 /** One color a ship of the fleet, in the order of `FLEET`. */
@@ -128,7 +129,8 @@ export const ACCENTS = {
     reaction: "#b45309",
     draw: "#c2410c",
     bingo: "#be123c",
-    dominoes: "#3f6212"
+    dominoes: "#3f6212",
+    pool: "#15803d"
 } as const;
 
 const AVATARS = [

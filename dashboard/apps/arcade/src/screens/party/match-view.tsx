@@ -38,6 +38,7 @@ import { DrawBoard } from "./draw/view";
 import { OwnWords } from "./draw/own-words";
 import { BingoView } from "./bingo/view";
 import { DominoesView } from "./dominoes/view";
+import { PoolView } from "./pool/view";
 import { fewestToStart, isPuzzleKind, isTableKind } from "../../lib/party/engine";
 import { Bot, GraduationCap, UserMinus, Users } from "lucide-react";
 import type { Level } from "../../lib/party/ai";
@@ -258,6 +259,7 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
                 !isCardKind(view.kind) &&
                 view.kind !== "draw" &&
                 !isTableKind(view.kind) &&
+                view.kind !== "pool" &&
                 !isRaceKind(view.kind) &&
                 !isPuzzleKind(view.kind) && <ClockChoice view={view} send={send} />
             )}
@@ -274,7 +276,7 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
                     <AddComputer
                         send={send}
                         // Chess sets its own strength with the rest of the match
-                        levels={view.kind !== "chess"}
+                        levels={view.kind !== "chess" && view.kind !== "pool"}
                         name={
                             isRaceKind(view.kind) ||
                             isCardKind(view.kind) ||
@@ -365,6 +367,8 @@ function Play({ view, send, shared, code, onTv, coach }: MatchProps & { code?: s
           ? BingoView
           : view.kind === "dominoes"
           ? DominoesView
+          : view.kind === "pool"
+          ? PoolView
           : isAsking(view.kind)
           ? QuizView
           : view.kind === "chess"
