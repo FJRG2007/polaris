@@ -37,6 +37,7 @@ import {
     Textarea
 } from "@polaris/ui";
 import {
+    Bot,
     CheckCircle2,
     CircleDot,
     ExternalLink,
@@ -63,6 +64,7 @@ import {
     claimSessionPullAction,
     replySessionPullAction,
     resolveSessionThreadAction,
+    sendReviewCommentsAction,
     sessionPullTabAction,
     unlinkSessionPullAction,
     type SessionPullTabView
@@ -199,6 +201,22 @@ export function SessionPullTab({
 
     /** Posts a reply, shown at once. Null when it went through, else the
      *  sentence to show; the composer then gets its text back. */
+    /** A comment on a line, given to the agent as its next message. */
+    const toAgent = async (path: string, line: number, body: string): Promise<string | null> => {
+        let failure: string | null = null;
+        const result = await runAction(
+            () =>
+                sendReviewCommentsAction({
+                    sessionId: session.id,
+                    comments: [{ path, line, side: "new", code: "", body: body.slice(0, 4000) }]
+                }),
+            (message) => {
+                failure = message;
+            }
+        );
+        return result?.error ?? failure;
+    };
+
     const send = async (body: string, threadId: string | null): Promise<string | null> => {
         const key = `${Date.now()}-${Math.random()}`;
         setPending((list) => [...list, { key, threadId, body }]);
@@ -438,6 +456,7 @@ export function SessionPullTab({
                                     )}
                                     send={send}
                                     resolve={resolve}
+                                    toAgent={toAgent}
                                 />
                             </li>
                         ))}
@@ -665,15 +684,18 @@ function Entry({
     canReply,
     pending,
     send,
-    resolve
+    resolve,
+    toAgent
 }: {
     entry: timelines.TimelineEntry;
     canReply: boolean;
     pending: PendingReply[];
     send: (body: string, threadId: string | null) => Promise<string | null>;
     resolve: (threadId: string, resolved: boolean) => Promise<string | null>;
+    toAgent: (path: string, line: number, body: string) => Promise<string | null>;
 }) {
     const t = useTranslations("agents");
+    const [handed, setHanded] = useState<"sending" | "sent" | null>(null);
     const format = useDisplayFormat();
     const [replying, setReplying] = useState(false);
     const [resolving, setResolving] = useState(false);
@@ -762,6 +784,27 @@ function Entry({
                     ) : (
                         <div className="flex flex-wrap items-center gap-2">
                             <ReplyButton onClick={() => setReplying(true)} />
+                            {entry.line !== null ? (
+                                <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    className={TOUCH_TARGET}
+                                    disabled={handed !== null}
+                                    onClick={async () => {
+                                        setHanded("sending");
+                                        setResolveError(null);
+                                        const said = entry.comments.map((one) => one.body).join("\n\n");
+                                        const failure = await toAgent(entry.path, entry.line!, said);
+                                        setResolveError(failure);
+                                        setHanded(failure ? null : "sent");
+                                    }}
+                                >
+                                    <Bot className="size-4 shrink-0" />
+                                    {handed === "sent"
+                                        ? t("session.pr.sentToAgent")
+                                        : t("session.pr.sendToAgent")}
+                                </Button>
+                            ) : null}
                             <Button
                                 size="sm"
                                 variant="ghost"
