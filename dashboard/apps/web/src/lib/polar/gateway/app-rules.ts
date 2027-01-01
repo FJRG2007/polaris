@@ -104,6 +104,8 @@ export interface AppConnectionChoice {
     /** "OpenAI - work account". */
     label: string;
     models: { id: string; name: string }[];
+    /** A subscription: it answers chat requests only. */
+    plan?: "chatgpt" | "claude";
 }
 
 /** An app's rules without what is no longer there: a connection deleted since,

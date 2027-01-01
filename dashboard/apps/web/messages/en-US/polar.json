@@ -18,7 +18,9 @@
         },
         "subagentDoneTitle": "Subagent {name} finished",
         "subagentFailedTitle": "Subagent {name} did not finish",
-        "subagentBody": "In the chat \"{title}\"."
+        "subagentBody": "In the chat \"{title}\".",
+        "appLimitTitle": "{app} is close to its limit",
+        "appLimitBody": "It has used {percent}% of its {period, select, day {daily} other {monthly}} limit."
     },
     "toggle": {
         "title": "Ask Polar ({keys})",
@@ -4517,7 +4519,7 @@
             "invalid": "Check the form and try again.",
             "not_found": "That is no longer there.",
             "too_many": "You have reached the most of these one account can have.",
-            "rateLimited": "Too many new URL tokens in a short time. Try again later.",
+            "rateLimited": "Too many new keys or tokens in a short time. Try again later.",
             "adminOnly": "Only an administrator can change this."
         },
         "connect": {

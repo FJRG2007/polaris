@@ -128,7 +128,7 @@
         "downloads": "Descargas"
     },
     "errors": {
-        "checkProfile": "Elige un perfil de cliente de la lista.",
+        "checkProfile": "Elige una app de la lista.",
         "unsupportedChoice": "Opción no admitida.",
         "unsupportedSize": "Tamaño no disponible",
         "notAPresence": "No es un estado válido",
@@ -1234,7 +1234,7 @@
                 "amount": "Escribe un importe como 20 o 12,50, o déjalo vacío para no poner límite."
             },
             "title": "Polar como API",
-            "hint": "Tokens de URL y perfiles de cliente para los programas que llaman a Polar. Las claves son las de arriba: dale a una clave el permiso de Polar para usarla.",
+            "hint": "Tokens de URL y apps para los programas que llaman a Polar. Las claves son las de arriba: dale a una clave el permiso de Polar para usarla.",
             "keyProfile": {
                 "title": "App de Polar",
                 "hint": "Lo que esta clave puede usar cuando un programa llama a Polar con ella. Las apps se crean al final de la página de claves."
@@ -1279,7 +1279,9 @@
                 },
                 "atLimit": "Cuando una conexión llega a su límite",
                 "atLimitNext": "Usar la siguiente",
-                "atLimitStop": "Parar"
+                "atLimitStop": "Parar",
+                "planChatgpt": "Suscripción: solo responde chat, no embeddings, imágenes ni audio.",
+                "planClaude": "Suscripción: solo responde chat, desde tu ordenador mientras esté conectado."
             },
             "appPage": {
                 "newAppHint": "Ponle un nombre. Sus claves, proveedores y límites se ajustan en su página.",

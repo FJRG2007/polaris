@@ -20,7 +20,9 @@ import { answeredHeaders } from "@/lib/polar/gateway/answer-headers";
 import { noteAppError } from "@/lib/polar/gateway/app-errors";
 import { gatewayAdmission, usageClient } from "@/lib/polar/gateway/call";
 import { resolveSpeechModel, transcriptionPick } from "@/lib/polar/gateway/media";
-import { polarTranscriber } from "@/lib/polar/voice";
+import { appRoom } from "@/lib/polar/gateway/app-plan";
+import { TRANSCRIPTION_PROVIDERS } from "@/lib/polar/transcription";
+import { polarTranscriber, VOICE_PROVIDERS } from "@/lib/polar/voice";
 import { polarLimitReached, recordPolarUsage } from "@/lib/polar/usage";
 import { readCappedBody } from "@/lib/request-body";
 import { appPermits } from "@/lib/polar/gateway/app-resolve";
@@ -40,12 +42,16 @@ export async function createSpeech(request: Request): Promise<Response> {
     const admitted = await gatewayAdmission(caller, { perUser: true });
     if (admitted) return errorResponse(admitted, "openai");
     const voice = typeof body.voice === "string" ? body.voice : body.voice?.id;
+    const rules = await appRoom(caller.profile, (slug) =>
+        VOICE_PROVIDERS.some((provider) => provider.slug === slug)
+    );
+    if (isCompatError(rules)) return errorResponse(rules, "openai");
     const speaker = await resolveSpeechModel(
         caller.userId,
         caller.access,
         body.model,
         voice,
-        caller.profile?.app
+        rules
     );
     if (!speaker) {
         return errorResponse(
@@ -195,9 +201,13 @@ export async function createTranscription(request: Request): Promise<Response> {
             "openai"
         );
     }
+    const room = await appRoom(caller.profile, (slug) =>
+        TRANSCRIPTION_PROVIDERS.some((provider) => provider.slug === slug)
+    );
+    if (isCompatError(room)) return errorResponse(room, "openai");
     if (
         !appPermits(
-            caller.profile?.app,
+            room,
             transcriber.option.provider,
             transcriber.option.model,
             transcriber.keyId ?? null

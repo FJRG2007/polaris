@@ -7,7 +7,11 @@
  */
 
 import { polarCatalogue } from "@/lib/polar/models";
-import { planAccountOf } from "@/lib/polar/chatgpt-plan/accounts";
+import {
+    isChatgptPlanProvider,
+    isClaudePlanProvider,
+    planAccountOf
+} from "@/lib/polar/chatgpt-plan/accounts";
 import { polarAccessFor, polarCredentialsFor } from "@/lib/polar/access";
 import {
     connectionId,
@@ -15,8 +19,12 @@ import {
     type AppRules
 } from "@/lib/polar/gateway/app-rules";
 
-export async function appConnectionChoices(userId: string): Promise<AppConnectionChoice[]> {
-    const access = await polarAccessFor(userId);
+export async function appConnectionChoices(
+    userId: string,
+    /** The organization the app is on the shelf of; null for the person's own. */
+    orgId: string | null = null
+): Promise<AppConnectionChoice[]> {
+    const access = { ...(await polarAccessFor(userId)), actingOrg: orgId };
     const catalogue = await polarCatalogue(userId, access);
     const perProvider = await Promise.all(
         catalogue.map(async (entry): Promise<AppConnectionChoice[]> => {
@@ -38,7 +46,20 @@ export async function appConnectionChoices(userId: string): Promise<AppConnectio
                     : []
             );
             if (named.length > 0) return named;
-            return [{ provider: entry.provider, keyId: account, label: entry.name, models }];
+            const plan = isChatgptPlanProvider(entry.provider)
+                ? ("chatgpt" as const)
+                : isClaudePlanProvider(entry.provider)
+                  ? ("claude" as const)
+                  : null;
+            return [
+                {
+                    provider: entry.provider,
+                    keyId: account,
+                    label: entry.name,
+                    models,
+                    ...(plan ? { plan } : {})
+                }
+            ];
         })
     );
     return perProvider.flat();

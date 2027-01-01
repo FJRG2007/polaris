@@ -9,6 +9,7 @@
 
 import type { ModelMessage } from "ai";
 import { rateLimit } from "@/lib/rate-limit-service";
+import { warnNearLimit } from "@/lib/polar/gateway/app-warnings";
 import { appAdmission } from "@/lib/polar/gateway/app-admission";
 import type { CompatCaller } from "@/lib/polar/compat/auth";
 import { compatError, type CompatError } from "@/lib/polar/compat/errors";
@@ -91,13 +92,22 @@ export async function gatewayAdmission(
     }
     const profile = caller.profile;
     if (profile?.app) {
-        const over = await appAdmission(profile.id, profile.app);
+        const over = await appAdmission(profile.id, profile.app, new Date(), {
+            userId: caller.userId,
+            name: profile.name
+        });
         if (over) return over;
     }
     if (profile && isCapped(profile)) {
         let reached: ReturnType<typeof capReached>;
         try {
-            reached = capReached(profile, await profileSpend(profile.id));
+            const spend = await profileSpend(profile.id);
+            reached = capReached(profile, spend);
+            warnNearLimit({ userId: caller.userId, id: profile.id, name: profile.name }, "month", [
+                [spend.requests, profile.monthlyRequests],
+                [spend.tokens, profile.monthlyTokens],
+                [spend.usd, profile.monthlyUsd]
+            ]);
         } catch (error) {
             // A ceiling that cannot be read is not a reason to spend past it.
             console.error("polar gateway: profile spend unreadable", error instanceof Error ? error.message : error);

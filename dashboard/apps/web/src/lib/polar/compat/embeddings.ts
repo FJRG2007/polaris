@@ -15,11 +15,16 @@ import { textTokens } from "@/lib/polar/compat/tokens";
 import { answeredHeaders } from "@/lib/polar/gateway/answer-headers";
 import { noteAppError } from "@/lib/polar/gateway/app-errors";
 import { gatewayAdmission, usageClient } from "@/lib/polar/gateway/call";
-import { base64Vector, embedWithFailover, embeddingFamilyOf, type EmbeddingAnswer } from "@/lib/polar/gateway/embeddings";
+import { appRoom } from "@/lib/polar/gateway/app-plan";
+import { base64Vector, embedWithFailover, embeddingFamilyOf, EMBEDDING_FAMILIES, type EmbeddingAnswer } from "@/lib/polar/gateway/embeddings";
 import { recordPolarUsage } from "@/lib/polar/usage";
 import { EMBEDDING_DEPS, type EmbeddingDeps } from "@/lib/polar/gateway/embeddings";
 import type { AppRules } from "@/lib/polar/gateway/app-rules";
 import { appPermits } from "@/lib/polar/gateway/app-resolve";
+
+const EMBEDDING_PROVIDERS = new Set(
+    EMBEDDING_FAMILIES.flatMap((family) => family.members.map((member) => member.provider))
+);
 
 /** The embedding walk held to what an app may use. */
 function appEmbeddingDeps(rules: AppRules | null | undefined): EmbeddingDeps {
@@ -100,6 +105,8 @@ async function embedded(
 ): Promise<EmbeddingAnswer | CompatError> {
     const admitted = await gatewayAdmission(caller, { perUser: true });
     if (admitted) return admitted;
+    const rules = await appRoom(caller.profile, (slug) => EMBEDDING_PROVIDERS.has(slug));
+    if (isCompatError(rules)) return rules;
     const answer = await embedWithFailover(
         caller.userId,
         caller.access,
@@ -107,7 +114,7 @@ async function embedded(
         values,
         dimensions,
         signal,
-        appEmbeddingDeps(caller.profile?.app)
+        appEmbeddingDeps(rules)
     );
     if ("kind" in answer) {
         switch (answer.kind) {

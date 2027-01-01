@@ -65,7 +65,7 @@ export function AppView({
     const { profile, keys } = data;
     useEffect(() => {
         let gone = false;
-        void gateway.appChoices().then((result) => {
+        void gateway.appChoices(initial.profile.id).then((result) => {
             if (gone) return;
             if (result.ok) setChoices(result.value);
             else toast.show({ title: result.error });

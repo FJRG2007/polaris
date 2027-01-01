@@ -13,7 +13,8 @@ import { imageRequestSchema } from "@/lib/polar/compat/gateway-schemas";
 import { answeredHeaders } from "@/lib/polar/gateway/answer-headers";
 import { noteAppError } from "@/lib/polar/gateway/app-errors";
 import { gatewayAdmission, usageClient } from "@/lib/polar/gateway/call";
-import { resolveImageModel } from "@/lib/polar/gateway/media";
+import { appRoom } from "@/lib/polar/gateway/app-plan";
+import { IMAGE_MODELS, resolveImageModel } from "@/lib/polar/gateway/media";
 import { polarLimitReached, recordPolarUsage } from "@/lib/polar/usage";
 
 
@@ -30,11 +31,15 @@ export async function createImages(request: Request): Promise<Response> {
     const admitted = await gatewayAdmission(caller, { perUser: true });
     if (admitted) return errorResponse(admitted, "openai");
 
+    const rules = await appRoom(caller.profile, (slug) =>
+        IMAGE_MODELS.some((entry) => entry.provider === slug)
+    );
+    if (isCompatError(rules)) return errorResponse(rules, "openai");
     const resolved = await resolveImageModel(
         caller.userId,
         caller.access,
         body.model,
-        caller.profile?.app
+        rules
     );
     if (!resolved) {
         return errorResponse(

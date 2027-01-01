@@ -29,10 +29,13 @@ export async function refreshGateway(): Promise<Result<store.GatewayView>> {
 
 /** The connections and models an app may be given: the person's own and those
  *  granted to them. */
-export async function appChoices(): Promise<Result<AppConnectionChoice[]>> {
+export async function appChoices(appId: unknown): Promise<Result<AppConnectionChoice[]>> {
     const who = await gatewayCaller(false);
     if ("error" in who) return { ok: false, error: who.error };
-    return { ok: true, value: await apps.appConnectionChoices(who.user.id) };
+    const id = idSchema.safeParse(appId);
+    if (!id.success) return { ok: false, error: who.t("gatewayApi.errors.invalid") };
+    const orgId = await store.profileOrgId(who.user.id, id.data);
+    return { ok: true, value: await apps.appConnectionChoices(who.user.id, orgId) };
 }
 
 export async function saveProfile(
@@ -46,11 +49,14 @@ export async function saveProfile(
     if (!parsed.success || !target.success)
         return { ok: false, error: who.t("gatewayApi.errors.invalid") };
     const rules = parsed.data.app;
-    if (rules && !apps.rulesWithin(rules, await apps.appConnectionChoices(who.user.id)))
+    const orgId = target.data
+        ? await store.profileOrgId(who.user.id, target.data)
+        : await profileOrg(who.user);
+    if (rules && !apps.rulesWithin(rules, await apps.appConnectionChoices(who.user.id, orgId)))
         return { ok: false, error: who.t("gatewayApi.errors.invalid") };
     const saved = target.data
         ? await store.updateProfile(who.user.id, target.data, parsed.data)
-        : await store.createProfile(who.user.id, parsed.data, await profileOrg(who.user));
+        : await store.createProfile(who.user.id, parsed.data, orgId);
     if (typeof saved === "string") return { ok: false, error: who.t(`gatewayApi.errors.${saved}`) };
     return { ok: true, value: saved };
 }

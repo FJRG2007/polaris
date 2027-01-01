@@ -128,7 +128,7 @@
         "downloads": "Downloads"
     },
     "errors": {
-        "checkProfile": "Pick a client profile from the list.",
+        "checkProfile": "Pick an app from the list.",
         "unsupportedChoice": "Unsupported choice.",
         "unsupportedSize": "Not a size Polaris offers",
         "notAPresence": "That is not a status",
@@ -1234,7 +1234,7 @@
                 "amount": "Enter an amount like 20 or 12.50, or leave it empty for no limit."
             },
             "title": "Polar as an API",
-            "hint": "URL tokens and client profiles for programs that call Polar. Keys are the ones above: give a key the Polar permission to use it.",
+            "hint": "URL tokens and apps for programs that call Polar. Keys are the ones above: give a key the Polar permission to use it.",
             "keyProfile": {
                 "title": "Polar app",
                 "hint": "What this key may use when a program calls Polar with it. Apps are made at the bottom of the keys page."
@@ -1279,7 +1279,9 @@
                 },
                 "atLimit": "When a connection reaches its limit",
                 "atLimitNext": "Use the next one",
-                "atLimitStop": "Stop"
+                "atLimitStop": "Stop",
+                "planChatgpt": "Subscription: answers chat only, not embeddings, images or audio.",
+                "planClaude": "Subscription: answers chat only, through your own computer while it is connected."
             },
             "appPage": {
                 "newAppHint": "Give it a name. Its keys, providers and limits are set on its page.",

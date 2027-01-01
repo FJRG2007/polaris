@@ -206,6 +206,16 @@ export async function keyOrgId(userId: string, apiKeyId: string): Promise<string
     return row?.orgId ?? null;
 }
 
+/** The organization an app is on the shelf of, while its maker is still on
+ *  that roster; null for the person's own. */
+export async function profileOrgId(userId: string, profileId: string): Promise<string | null> {
+    const row = await prisma.polarGatewayProfile.findFirst({
+        where: { id: profileId, userId },
+        select: { orgId: true }
+    });
+    return row?.orgId && (await stillOnRoster(userId, row.orgId)) ? row.orgId : null;
+}
+
 /** Make a profile; `orgId` only for somebody the caller has checked holds
  *  that organization's `polar.manage`. */
 export async function createProfile(
