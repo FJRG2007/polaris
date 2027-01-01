@@ -2480,6 +2480,10 @@
             "transcriptCut": "Only the start of a long transcript is shown.",
             "transcriptEmpty": "Nothing in its transcript yet."
         },
+        "masked": {
+            "show": "Show hidden values",
+            "hide": "Hide values again"
+        },
         "todos": {
             "title": "Plan",
             "done": "{done} of {total} done",

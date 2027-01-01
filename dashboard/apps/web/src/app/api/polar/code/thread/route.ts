@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { polarCaller } from "@/lib/polar/access";
 import { polarCodeThread } from "@/lib/polar/code";
 import { codeAnswer } from "@/lib/polar/code-route";
+import { maskThread } from "@/lib/polar/secret-mask";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,5 +17,9 @@ export async function GET(request: Request): Promise<Response> {
     const parsed = query.safeParse(Object.fromEntries(new URL(request.url).searchParams));
     // i18n-ignore: a status body no screen shows
     if (!parsed.success) return NextResponse.json({ error: "Bad request" }, { status: 400 });
-    return codeAnswer(() => polarCodeThread(user, parsed.data.sessionId), "/api/polar/code/thread");
+    return codeAnswer(async () => {
+        const thread = await polarCodeThread(user, parsed.data.sessionId);
+        // Only whoever started it receives what can be revealed.
+        return thread && thread.starter === false ? maskThread(thread) : thread;
+    }, "/api/polar/code/thread");
 }

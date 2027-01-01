@@ -94,6 +94,7 @@ import {
 } from "@/lib/agents/session-service";
 import { subagentTreeFromEvents, type SubagentNode } from "@/lib/agents/session-subagents";
 import { scrubOutput } from "@/lib/polar/live/shape";
+import { maskEntries } from "@/lib/polar/secret-mask";
 import { withCodeMentions } from "@/lib/polar/menu/code";
 import { readSubagentTranscript, type SubagentTranscriptAnswer } from "@/lib/agents/session-files";
 import { keepSpare } from "@/lib/agents/session-spares";
@@ -180,6 +181,9 @@ export interface PolarCodeThread {
     /** Whether this reader may steer it: the terminal and the files are only
      *  offered to somebody who could start a session. */
     readonly canManage: boolean;
+    /** Whether this reader started it: only they may see a masked value. Absent
+     *  on a thread cached before masking. */
+    readonly starter?: boolean;
     /** The agent's question waiting on an answer, for somebody who may steer
      *  the session; null when nothing is waiting. */
     readonly permission: PendingPermission | null;
@@ -489,6 +493,7 @@ export async function polarCodeThread(
         error: detail.session.error ? agentText(t, detail.session.error) : null,
         view: detail.session,
         canManage: access === "manage",
+        starter: detail.session.ownerId === user.id,
         permission,
         context,
         model,
@@ -1555,9 +1560,11 @@ export async function polarCodeTranscript(
         createdAt: thread.session.createdAt
     };
     const t = await getTranslations("polar");
+    // A file travels: masked whoever downloads it.
+    const entries = maskEntries(thread.entries);
     const body =
         format === "md"
-            ? transcript.transcriptMarkdown(session, thread.entries, {
+            ? transcript.transcriptMarkdown(session, entries, {
                   you: t("code.transcript.you"),
                   agent: t("code.transcript.agent"),
                   polaris: t("code.transcript.polaris"),
@@ -1566,7 +1573,7 @@ export async function polarCodeTranscript(
                   started: t("code.transcript.started"),
                   steps: t("code.transcript.steps")
               })
-            : transcript.transcriptJsonl(session, thread.entries);
+            : transcript.transcriptJsonl(session, entries);
     return { ...transcript.transcriptFile(session, format), body };
 }
 

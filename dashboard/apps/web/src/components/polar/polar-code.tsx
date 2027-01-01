@@ -199,6 +199,9 @@ import {
 import { githubRepoOf } from "@/lib/agents/repo-ref";
 import type { PendingPermission } from "@/lib/agents/session-permissions";
 import { CodeAskCard, CodeTodos } from "@/components/polar/polar-code-asks";
+import { useReveal } from "@/components/polar/secret-reveal";
+import { MASK_MARK, maskEntry, maskHunks } from "@/lib/polar/secret-mask";
+import { scrubOutput } from "@/lib/polar/live/shape";
 import { CodeSubagents } from "@/components/polar/polar-code-subagents";
 import { ThreadFindBar } from "@/components/polar/thread-find-bar";
 import { SelectionQuote } from "@/components/polar/selection-quote";
@@ -2583,13 +2586,17 @@ function CodeThread({
         const nth = users.length - users.indexOf(entry);
         sendText(rewindCommand(entry.text, Math.max(1, nth)));
     };
+    // Somebody who received a message masked cannot send it again: the agent
+    // would be told the mask.
+    const whole = (entry: PolarCodeEntry | null | undefined) =>
+        thread?.starter !== false || !entry?.text.includes(MASK_MARK);
     const messageActions = (entry: PolarCodeEntry): CodeMessageActions => ({
         onCompose: setReply,
-        ...(rewinds && entry.role === "user" && !entry.text.trim().startsWith("/")
+        ...(rewinds && whole(entry) && entry.role === "user" && !entry.text.trim().startsWith("/")
             ? { onRewind: () => void rewindTo(entry) }
             : {}),
-        onResend: canRetry && entry === retry.ask ? askAgain : undefined,
-        onRegenerate: canRetry && entry === retry.answer ? askAgain : undefined,
+        onResend: canRetry && whole(retry.ask) && entry === retry.ask ? askAgain : undefined,
+        onRegenerate: canRetry && whole(retry.ask) && entry === retry.answer ? askAgain : undefined,
         onSaveCommand: () =>
             setCommandDraft({
                 prompt: (parseVoiceDelegation(entry.text) ?? entry.text).slice(
@@ -2813,7 +2820,7 @@ function CodeThread({
                     </Button>
                 </div>
             ) : null}
-            <CodeTodos todos={thread.todos ?? []} />
+            <CodeTodos todos={thread.todos ?? []} canReveal={thread.starter !== false} />
             {thread.permission?.ask ? (
                 <CodeAskCard
                     key={thread.permission.id}
@@ -2825,6 +2832,7 @@ function CodeThread({
                 <CodePermission
                     key={thread.permission.id}
                     asked={thread.permission}
+                    canReveal={thread.starter !== false}
                     onAnswered={read}
                 />
             ) : null}
@@ -3141,6 +3149,7 @@ function CodeThread({
                                 <CodeMessage
                                     entry={block.entry}
                                     actions={messageActions(block.entry)}
+                                    canReveal={thread.starter !== false}
                                 />
                             ) : (
                                 <CodeActions
@@ -3162,6 +3171,7 @@ function CodeThread({
                                             : null
                                     }
                                     subagents={thread.subagents ?? []}
+                                    canReveal={thread.starter !== false}
                                 />
                             )}
                             {changed.has(index) ? (
@@ -3313,8 +3323,10 @@ function CodeThread({
  *  the three answers its own prompt has. */
 function CodePermission({
     asked,
-    onAnswered
+    onAnswered,
+    canReveal
 }: {
+    canReveal: boolean;
     asked: PendingPermission;
     onAnswered: () => void;
 }) {
@@ -3327,6 +3339,13 @@ function CodePermission({
         [asked.hunks]
     );
     const [rejected, setRejected] = useState<ReadonlySet<number>>(() => new Set());
+    const raw = useMemo(() => ({ detail: asked.detail, hunks }), [asked.detail, hunks]);
+    const masked = useMemo(() => {
+        const detail = scrubOutput(raw.detail);
+        const lines = maskHunks(raw.hunks);
+        return detail === raw.detail && lines === raw.hunks ? raw : { detail, hunks: lines };
+    }, [raw]);
+    const { value: drawn, toggle: reveal } = useReveal(raw, masked, canReveal);
     const answer = (choice: "allow" | "always" | "deny", kept?: number[]) => {
         setError(null);
         startTransition(() => {
@@ -3357,19 +3376,20 @@ function CodePermission({
             {hunks.length > 1 ? (
                 <HunkReview
                     path={asked.hunks?.path ?? ""}
-                    hunks={hunks}
+                    hunks={drawn.hunks}
                     rejected={rejected}
                     onChange={setRejected}
                     disabled={busy}
                 />
-            ) : asked.detail ? (
+            ) : drawn.detail ? (
                 <CodeView
-                    value={asked.detail}
+                    value={drawn.detail}
                     language={asked.tool === "Bash" ? "bash" : "plaintext"}
                     label={asked.tool}
                     className="max-h-40 min-w-0 text-xs"
                 />
             ) : null}
+            {reveal}
             <div className="flex min-w-0 flex-wrap items-center gap-2">
                 {hunks.length > 1 && rejected.size > 0 && rejected.size < hunks.length ? (
                     <Button
@@ -3587,9 +3607,11 @@ export interface CodeMessageActions {
  * read aloud and, on the last one, answer again.
  */
 export function CodeMessage({
-    entry,
-    actions
+    entry: raw,
+    actions,
+    canReveal = false
 }: {
+    canReveal?: boolean;
     entry: PolarCodeEntry;
     actions: CodeMessageActions;
 }) {
@@ -3600,6 +3622,8 @@ export function CodeMessage({
     const readId = `code:${entry.id || entry.at}`;
     const reading = answerActions.useReading(readId);
     const { onCompose } = actions;
+    const masked = useMemo(() => maskEntry(raw), [raw]);
+    const { value: entry, toggle } = useReveal(raw, masked, canReveal);
     // Polaris's own line (an account switch, a wait): quiet, not a reply. Its
     // times travel as ISO and are written in the reader's zone and format.
     if (entry.role === "system")
@@ -3626,6 +3650,7 @@ export function CodeMessage({
                     <MessageResponse>{entry.text}</MessageResponse>
                 )}
             </MessageContent>
+            {toggle}
             <MessageActions className="opacity-0 transition-opacity duration-fast focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
                 {from === "user" ? (
                     <MessageAction label={t("actions.edit")} onClick={() => onCompose(words)}>

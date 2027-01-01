@@ -2480,6 +2480,10 @@
             "transcriptCut": "Solo se ve el inicio de una transcripción larga.",
             "transcriptEmpty": "Su transcripción aún está vacía."
         },
+        "masked": {
+            "show": "Ver valores ocultos",
+            "hide": "Ocultar valores"
+        },
         "todos": {
             "title": "Plan",
             "done": "{done} de {total} hechas",
