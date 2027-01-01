@@ -17,6 +17,7 @@ import type { FileAnswer } from "@/lib/agents/session-files";
 import type { CodeSelection } from "@/components/code-editor";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { PaneActions, pickForSession, usePolarPane } from "./pane";
+import { SymbolResults, TrailButtons, useSymbolJumps, type LookUp } from "./symbol-lookup";
 import { DownloadFile, FilePreview } from "./file-view";
 import type { BlamedLine } from "@/lib/polar/workbench/blame";
 import { previewView } from "@/lib/polar/workbench/file-kind";
@@ -33,7 +34,9 @@ import {
     Save,
     TimerReset,
     WrapText,
-    UserRoundSearch
+    UserRoundSearch,
+    Crosshair,
+    ListTree
 } from "lucide-react";
 
 const Lines = () => (
@@ -109,6 +112,11 @@ export function FileEditor({
     const [wrap, setWrap] = useState(false);
     const [previewing, setPreviewing] = useState(false);
     const preview = previewView(path);
+    const jumps = useSymbolJumps(sessionId, path);
+    const [asked, setAsked] = useState<LookUp | null>(null);
+    const [lookUp, setLookUp] = useState<{ want: LookUp["want"]; turn: number } | null>(null);
+    const ask = (want: LookUp["want"]) => setLookUp((now) => ({ want, turn: (now?.turn ?? 0) + 1 }));
+    const cursor = useRef(1);
     const [blaming, setBlaming] = useState(false);
     const [blamed, setBlamed] = useState<BlamedLine[] | null>(null);
     /** The line whose note was pressed, told in full above the text. */
@@ -304,6 +312,25 @@ export function FileEditor({
             }}
         >
             <PaneActions>
+                <TrailButtons jumps={jumps} line={() => cursor.current} className={BUTTON} />
+                {(
+                    [
+                        ["definition", Crosshair, "F12"],
+                        ["references", ListTree, "Shift+F12"]
+                    ] as const
+                ).map(([want, Icon, keys]) => (
+                    <button
+                        key={want}
+                        type="button"
+                        className={BUTTON}
+                        aria-label={t(`bench.symbols.${want}`)}
+                        aria-keyshortcuts={keys}
+                        title={`${t(`bench.symbols.${want}`)} (${keys})`}
+                        onClick={() => ask(want)}
+                    >
+                        <Icon />
+                    </button>
+                ))}
                 {preview ? (
                     <button
                         type="button"
@@ -446,6 +473,14 @@ export function FileEditor({
                         : t("bench.blame.now")}
                 </p>
             ) : null}
+            {asked ? (
+                <SymbolResults
+                    sessionId={sessionId}
+                    asked={asked}
+                    onPick={(place) => jumps.jump(asked.line, place)}
+                    onClose={() => setAsked(null)}
+                />
+            ) : null}
             {preview && previewing ? (
                 <FilePreview view={preview} name={name} text={shown} />
             ) : (
@@ -468,6 +503,9 @@ export function FileEditor({
                     phrases={phrases}
                     blame={notes}
                     onBlame={setTold}
+                    lookUp={lookUp}
+                    onLookUp={(word, line, want) => setAsked({ word, line, want })}
+                    onLine={(line) => (cursor.current = line)}
                 />
             )}
             {selection ? (

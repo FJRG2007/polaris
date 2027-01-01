@@ -6075,6 +6075,15 @@
         "blame": {
             "show": "Who wrote each line",
             "now": "Not committed yet"
+        },
+        "symbols": {
+            "definition": "Go to definition",
+            "references": "Find references",
+            "back": "Back",
+            "forward": "Forward",
+            "title": "Text search for {word}",
+            "none": "No matches",
+            "failed": "Couldn't search the checkout"
         }
     },
     "planUsage": {

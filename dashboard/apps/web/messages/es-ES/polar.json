@@ -6075,6 +6075,15 @@
         "blame": {
             "show": "Quién escribió cada línea",
             "now": "Aún sin commit"
+        },
+        "symbols": {
+            "definition": "Ir a la definición",
+            "references": "Buscar referencias",
+            "back": "Atrás",
+            "forward": "Adelante",
+            "title": "Búsqueda de texto: {word}",
+            "none": "Sin resultados",
+            "failed": "No se pudo buscar"
         }
     },
     "planUsage": {

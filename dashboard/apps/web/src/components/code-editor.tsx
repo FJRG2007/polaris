@@ -177,7 +177,25 @@ export interface CodeEditorProps {
     blame?: readonly string[] | null;
     /** The note of a line was pressed. */
     onBlame?: (line: number) => void;
+    /** F12 or Shift+F12 on a word, or the same asked again with a new `turn`. */
+    onLookUp?: (word: string, line: number, want: "definition" | "references") => void;
+    lookUp?: { readonly want: "definition" | "references"; readonly turn: number } | null;
+    /** The line the cursor is on, as it moves. */
+    onLine?: (line: number) => void;
     className?: string;
+}
+
+/** The word under the cursor, handed on; false when there is none. */
+function askedAbout(
+    made: view.EditorView,
+    want: "definition" | "references",
+    found: CodeEditorProps["onLookUp"]
+): boolean {
+    const { head } = made.state.selection.main;
+    const word = made.state.wordAt(head);
+    if (!found || !word) return false;
+    found(made.state.sliceDoc(word.from, word.to), made.state.doc.lineAt(head).number, want);
+    return true;
 }
 
 class Note extends view.GutterMarker {
@@ -243,6 +261,7 @@ export default function CodeEditor(props: CodeEditorProps) {
         chunk,
         phrases,
         blame,
+        lookUp,
         className
     } = props;
     const host = useRef<HTMLDivElement>(null);
@@ -280,6 +299,11 @@ export default function CodeEditor(props: CodeEditorProps) {
                         latest.current.onSave();
                         return true;
                     }
+                },
+                {
+                    key: "F12",
+                    run: (made) => askedAbout(made, "definition", latest.current.onLookUp),
+                    shift: (made) => askedAbout(made, "references", latest.current.onLookUp)
                 },
                 // The changes of a comparison; without one these do nothing.
                 { key: "F7", run: goToNextChunk, shift: goToPreviousChunk },
@@ -325,6 +349,9 @@ export default function CodeEditor(props: CodeEditorProps) {
                     latest.current.onChange(said.current);
                 }
                 if (update.selectionSet || update.docChanged) {
+                    latest.current.onLine?.(
+                        update.state.doc.lineAt(update.state.selection.main.head).number
+                    );
                     const { main } = update.state.selection;
                     latest.current.onSelect?.(
                         main.empty
@@ -389,6 +416,11 @@ export default function CodeEditor(props: CodeEditorProps) {
             effects: parts.current.wrap.reconfigure(wrap ? view.EditorView.lineWrapping : [])
         });
     }, [wrap]);
+
+    useEffect(() => {
+        const made = editor.current;
+        if (made && lookUp) askedAbout(made, lookUp.want, latest.current.onLookUp);
+    }, [lookUp]);
 
     useEffect(() => {
         editor.current?.dispatch({
