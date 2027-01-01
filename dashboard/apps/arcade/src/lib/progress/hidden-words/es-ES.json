@@ -86,5 +86,17 @@
     "flock": {
         "title": "Bandada",
         "body": "Cae en tres ocas."
+    },
+    "richTrick": {
+        "title": "Buena baza",
+        "body": "Gana 21 puntos en una baza."
+    },
+    "cleanClose": {
+        "title": "Sin sobras",
+        "body": "Cierra con las siete ligadas."
+    },
+    "sevenRun": {
+        "title": "Siete seguidas",
+        "body": "Gana con un chinchón."
     }
 }

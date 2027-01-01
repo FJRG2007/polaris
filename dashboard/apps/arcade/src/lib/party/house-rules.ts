@@ -12,6 +12,8 @@ import { MINES_OPTIONS } from "./mines/rules";
 import { MEMORY_OPTIONS } from "./memory/rules";
 import { CHESS_OPTIONS } from "./chess/options";
 import { SHED_OPTIONS } from "./shed/options";
+import { BRISCA_OPTIONS } from "./brisca/options";
+import { CHINCHON_OPTIONS } from "./chinchon/options";
 import { DOTS_OPTIONS } from "./boards/dots";
 import { QUIZ_OPTIONS } from "./rules/quiz";
 import { TRIVIA_OPTIONS } from "./trivia/options";
@@ -38,6 +40,8 @@ export function gameOptions(kind: PartyKind): RuleOptions {
         goose: RACES.goose.options,
         chess: CHESS_OPTIONS,
         shed: SHED_OPTIONS,
+        brisca: BRISCA_OPTIONS,
+        chinchon: CHINCHON_OPTIONS,
         memory: MEMORY_OPTIONS,
         mines: MINES_OPTIONS
     };

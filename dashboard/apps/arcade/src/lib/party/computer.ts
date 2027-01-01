@@ -15,6 +15,10 @@ import { boardMove } from "./boards/computer";
 import type { Action } from "./schema";
 import { botAction } from "./shed/bot";
 import { shedView } from "./shed/game";
+import { briscaBot } from "./brisca/bot";
+import { briscaView } from "./brisca/game";
+import { chinchonBot } from "./chinchon/bot";
+import { chinchonView } from "./chinchon/game";
 import { randomFleet } from "./rules/sea";
 
 /** How long the computer seems to think. */
@@ -30,7 +34,9 @@ const PUZZLE_THINK_MS = { easy: 1800, hard: 1000 } as const;
 /** How long the computer waits before its next move in this match. */
 export function thinkMs(match: Pick<engine.Match, "kind" | "shed">, level: ai.Level): number {
     if (engine.isPuzzleKind(match.kind)) return PUZZLE_THINK_MS[level];
-    if (isRaceKind(match.kind)) return RACE_THINK_MS;
+    // A card or a die has to be seen to land
+    if (isRaceKind(match.kind) || match.kind === "brisca" || match.kind === "chinchon")
+        return RACE_THINK_MS;
     if (match.shed) return match.shed.exposed === null ? RACE_THINK_MS : CATCH_THINK_MS;
     return THINK_MS;
 }
@@ -57,6 +63,15 @@ export function computerAction(match: engine.Match, seat: number, level: ai.Leve
             match.rules,
             match.players.every((each) => each.computer)
         );
+    }
+    if (match.kind === "brisca" || match.kind === "chinchon") {
+        if (match.phase !== "playing") return null;
+        const alone = match.players.every((each) => each.computer);
+        const { brisca, chinchon, rules } = match;
+        if (brisca) return briscaBot(briscaView(brisca, seat, rules), seat, level, alone);
+        return chinchon
+            ? chinchonBot(chinchonView(chinchon, seat, rules), level, rules, alone)
+            : null;
     }
     if (match.kind === "memory") {
         const { memory } = match;

@@ -12,6 +12,8 @@ import * as boards from "./party-covers-boards";
 import { GooseCover, ParchisCover } from "./party-covers-race";
 import { ChessCover } from "./party/chess/cover";
 import { ShedCover } from "./party/shed/cover";
+import { BriscaCover } from "./party/brisca/cover";
+import { ChinchonCover } from "./party/chinchon/cover";
 import { MemoryCover, MinesCover } from "./party-covers-puzzles";
 
 type PartyId = NonNullable<GameDefinition["party"]>;
@@ -282,6 +284,8 @@ const COVERS: Readonly<Record<PartyId, () => ReactElement>> = {
     checkers: boards.CheckersCover,
     chess: ChessCover,
     shed: ShedCover,
+    brisca: BriscaCover,
+    chinchon: ChinchonCover,
     dots: boards.DotsCover,
     mancala: boards.MancalaCover,
     parchis: ParchisCover,

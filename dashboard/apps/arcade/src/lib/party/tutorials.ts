@@ -11,6 +11,8 @@ import { encodeMove } from "./race/types";
 import { freshRace, HOME } from "./race/track";
 import { freshPosition } from "./boards/types";
 import { CARD_TUTORIAL } from "./shed/tutorial";
+import { BRISCA_TUTORIAL } from "./brisca/tutorial";
+import { CHINCHON_TUTORIAL } from "./chinchon/tutorial";
 import { SPIN_MS } from "./trivia/options";
 import type { BankQuestion } from "./trivia/play";
 import type { Action, PartyKind, Quiz } from "./schema";
@@ -321,6 +323,8 @@ const dig = (cell: number, what: "open" | "mark" | "chord"): Action => ({
 
 export const TUTORIALS: Readonly<Partial<Record<PartyKind, readonly TutorialStep[]>>> = {
     shed: CARD_TUTORIAL,
+    brisca: BRISCA_TUTORIAL,
+    chinchon: CHINCHON_TUTORIAL,
     three: [
         pick("mark", after("three", []), 4),
         pick("win", after("three", [0, 3, 1, 4]), 2)

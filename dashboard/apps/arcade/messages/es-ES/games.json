@@ -107,6 +107,16 @@
             "name": "Luciérnagas",
             "summary": "Recoge el rocío de un laberinto mientras los sapos te cazan. Solo, en equipo o versus.",
             "aliases": "comecocos, laberinto, persecución, firefly maze"
+        },
+        "brisca": {
+            "name": "Brisca",
+            "summary": "Gana bazas con el triunfo y suma tus puntos.",
+            "aliases": "brisca, briscola, cartas, baraja española, bazas"
+        },
+        "chinchon": {
+            "name": "Chinchón",
+            "summary": "Liga tus siete cartas y cierra antes que nadie.",
+            "aliases": "chinchon, cartas, baraja española, rummy, escaleras"
         }
     },
     "invite": "Invitar a jugar",
@@ -365,7 +375,9 @@
             "goose": "Los dados mueven tu ficha. De oca a oca saltas y vuelves a tirar. Puentes y dados te llevan al otro, la posada, el pozo y la cárcel te hacen esperar, el laberinto y la muerte te devuelven atrás. Gana quien llegue antes a la casilla 63.",
             "shed": "Echa una carta del mismo color o marca que la de arriba, o un comodín. Si no puedes, roba. Avisa cuando te quede la última carta: quien te pille antes te hace robar dos. Quien se quede sin cartas gana la ronda y suma lo que tengan los demás.",
             "memory": "Levanta dos cartas. Si son iguales, te las quedas; si no, recuerda dónde estaban. Gana quien más parejas tenga o, en carrera, quien las encuentre antes.",
-            "mines": "Cada número cuenta las minas que tocan su casilla. Destapa las demás. Marca con el botón derecho, pulsación larga o F; pulsa un número con sus banderas puestas para abrir el resto."
+            "mines": "Cada número cuenta las minas que tocan su casilla. Destapa las demás. Marca con el botón derecho, pulsación larga o F; pulsa un número con sus banderas puestas para abrir el resto.",
+            "brisca": "Juega cualquier carta: gana la baza el triunfo más alto o la mayor del palo de salida. As 11, tres 10, rey 4, caballo 3 y sota 2. Gana quien más sume de los 120 puntos; cuatro forman dos parejas.",
+            "chinchon": "Roba una carta y tira otra. Los tríos y las escaleras de un palo, de tres o más, no cuentan. Cierra tirando una carta cuando te sobre poco. Quien llega al límite queda fuera."
         },
         "noTouch": "Los barcos no pueden tocarse, ni en las esquinas.",
         "shipName": "Barco de {length} casillas",
@@ -799,6 +811,34 @@
                         "text": "Este 1 ya tiene su bandera. Púlsalo para abrir alrededor.",
                         "done": "Así se abre de golpe todo lo demás."
                     }
+                },
+                "brisca": {
+                    "lead": {
+                        "text": "Pintan copas. Sal bajo y guarda tus puntos: juega el dos de espadas.",
+                        "done": "Bien. Salir sin puntos es seguro."
+                    },
+                    "higher": {
+                        "text": "Hay un rey de oros en la mesa. Gánalo con tu as de oros.",
+                        "done": "La carta más alta del palo de salida gana la baza."
+                    },
+                    "trump": {
+                        "text": "El tres de oros vale 10. Gánalo con un triunfo.",
+                        "done": "Cualquier triunfo gana a los otros palos."
+                    }
+                },
+                "chinchon": {
+                    "take": {
+                        "text": "Tienes el 1 y el 2 de bastos. Coge el tres de los descartes.",
+                        "done": "Tres seguidas del mismo palo son una escalera."
+                    },
+                    "throw": {
+                        "text": "Ahora tira una carta: elige el caballo de copas y tíralo.",
+                        "done": "El turno siempre acaba tirando."
+                    },
+                    "close": {
+                        "text": "Solo te sobra el as. Elige el rey de oros y cierra.",
+                        "done": "Has cerrado. Lo que les sobre a los demás suma."
+                    }
                 }
             }
         },
@@ -928,6 +968,20 @@
                     "noGuess": "Nunca exige adivinar",
                     "questions": "Interrogaciones",
                     "daily": "Campo del día"
+                },
+                "brisca": {
+                    "players": "Jugadores",
+                    "deals": "Duración",
+                    "exchange": "Cambiar triunfo con 7 o 2",
+                    "songs": "Cantes de rey y caballo"
+                },
+                "chinchon": {
+                    "players": "Jugadores",
+                    "limit": "Límite",
+                    "close": "Cerrar con un máximo de",
+                    "chinchonWins": "Chinchón gana la partida",
+                    "jokers": "Comodines",
+                    "eightNine": "Jugar con 8 y 9"
                 }
             },
             "values": {
@@ -1101,6 +1155,23 @@
                     "lives": {
                         "one": "1",
                         "three": "3"
+                    }
+                },
+                "brisca": {
+                    "players": {
+                        "2": "2",
+                        "4": "4"
+                    },
+                    "deals": {
+                        "one": "Una mano",
+                        "three": "Mejor de 3"
+                    }
+                },
+                "chinchon": {
+                    "limit": {
+                        "100": "100",
+                        "50": "50",
+                        "150": "150"
                     }
                 }
             }
@@ -1347,6 +1418,68 @@
                 "gray": "Gris",
                 "lime": "Lima",
                 "coral": "Coral"
+            }
+        },
+        "spanish": {
+            "card": "{rank} de {suit}",
+            "joker": "Comodín",
+            "ranks": {
+                "1": "As",
+                "10": "Sota",
+                "11": "Caballo",
+                "12": "Rey"
+            },
+            "suits": {
+                "coins": "Oros",
+                "cups": "Copas",
+                "swords": "Espadas",
+                "clubs": "Bastos"
+            },
+            "yourHand": "Tu mano: {count, plural, one {# carta} other {# cartas}}"
+        },
+        "brisca": {
+            "stock": "Mazo de {count}, triunfo {trump}",
+            "trumps": "Pinta: {suit}",
+            "left": "{count} en el mazo",
+            "trick": "Baza",
+            "swap": "Cambiar triunfo",
+            "sing": "Cantar {points} en {suit}",
+            "next": "Otra mano",
+            "pairWins": "Ganan {first} y {second}",
+            "points": "{count, plural, one {# punto} other {# puntos}}",
+            "deals": "{count, plural, one {# mano} other {# manos}}",
+            "events": {
+                "scored": "Mano acabada: {first} a {second}",
+                "sing": "{name} canta",
+                "swap": "{name} cambia el triunfo",
+                "trick": "{name} gana la baza",
+                "play": "{name} juega",
+                "deal": "Cartas dadas"
+            }
+        },
+        "chinchon": {
+            "drawPile": "Robar del mazo, {count, plural, one {# carta} other {# cartas}}",
+            "top": "Coger: {card}",
+            "noDiscard": "Sin descartes",
+            "discard": "Tirar",
+            "close": "Cerrar",
+            "next": "Otra mano",
+            "points": "{count, plural, one {# punto} other {# puntos}}",
+            "out": "Fuera",
+            "sortSuit": "Por palo",
+            "sortRank": "Por número",
+            "moveLeft": "Izquierda",
+            "moveRight": "Derecha",
+            "events": {
+                "chinchon": "¡Chinchón de {name}!",
+                "clean": "{name} cierra con todo ligado",
+                "out": "{name} cierra y alguien queda fuera",
+                "close": "{name} cierra",
+                "reshuffle": "Se barajan los descartes",
+                "take": "{name} coge el descarte",
+                "draw": "{name} roba",
+                "play": "{name} tira",
+                "deal": "Cartas dadas"
             }
         }
     },

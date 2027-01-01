@@ -57,6 +57,8 @@ export function hasStarted(match: Match): boolean {
         match.race?.ply ||
         match.chess?.san.length ||
         match.shed?.ply ||
+        match.brisca?.ply ||
+        match.chinchon?.ply ||
         puzzled ||
         match.mines?.mine
     );
@@ -147,7 +149,10 @@ function resultsOf(round: Round, match: Match, seats: Seats, now: number): Match
     const top = Math.max(...standings);
     const tied = standings.filter((each) => each === top).length > 1;
     // A puzzle may be won by several at once, or by nobody
-    const winners = match.race?.winners ?? match.memory?.winners ?? match.mines?.winners;
+    const winners = match.race?.winners ??
+        match.brisca?.winners ??
+        match.memory?.winners ??
+        match.mines?.winners;
     const hard = [...seats.computers.values()].includes("hard");
     const table = match.memory;
     const path = table?.level ? levelRules(table.level) : null;

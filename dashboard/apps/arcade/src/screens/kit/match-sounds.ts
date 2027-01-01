@@ -23,6 +23,20 @@ const CARD_SOUNDS: Partial<Record<ShedEvent, Sfx>> = {
     rotate: "castle"
 };
 
+const SPANISH_SOUNDS: Readonly<Record<string, Sfx>> = {
+    deal: "sow",
+    play: "place",
+    trick: "box",
+    draw: "flip",
+    take: "move",
+    reshuffle: "sow",
+    swap: "castle",
+    sing: "check",
+    close: "capture",
+    clean: "box",
+    out: "miss"
+};
+
 const RACE_SOUNDS: Partial<Record<RaceEvent, Sfx>> = {
     roll: "dice",
     move: "place",
@@ -75,6 +89,12 @@ function ending(view: MatchView, shared: boolean): Sfx {
         return shared || mine < 0 || winners.includes(mine) ? "win" : "lose";
     }
     if (view.winner === "draw") return "draw";
+    const table = view.brisca ?? view.chinchon;
+    if (table) {
+        const mine = view.players.findIndex((player) => player.id === view.you.playerId);
+        const winners = view.brisca?.winners ?? [table.winner];
+        return shared || mine < 0 || winners.includes(mine) ? "win" : "lose";
+    }
     if (view.shed) {
         const mine = view.players.findIndex((player) => player.id === view.you.playerId);
         return shared || mine < 0 || mine === view.shed.winner ? "win" : "lose";
@@ -105,6 +125,13 @@ export function soundsFor(prev: MatchView, next: MatchView, shared = false): Sfx
     if (next.shed && prev.shed && next.shed.ply > prev.shed.ply)
         for (const event of next.shed.events) {
             const sound = CARD_SOUNDS[event];
+            if (sound) sounds.push(sound);
+        }
+    const table = next.brisca ?? next.chinchon;
+    const before = prev.brisca ?? prev.chinchon;
+    if (table && before && table.ply > before.ply)
+        for (const event of table.events) {
+            const sound = SPANISH_SOUNDS[event];
             if (sound) sounds.push(sound);
         }
     const notation = next.chess?.san;

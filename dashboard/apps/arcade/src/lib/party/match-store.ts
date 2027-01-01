@@ -742,7 +742,7 @@ function seatComputer(
         return false;
     // A race and a card table have room for several; the other games take one
     const { kind } = entry.match;
-    if (entry.computers.size > 0 && !isRaceKind(kind) && kind !== "shed") return false;
+    if (entry.computers.size > 0 && !isRaceKind(kind) && !engine.isCardKind(kind)) return false;
     const id = token();
     const next = engine.joinMatch(entry.match, { id, name: action.name, computer: true });
     if (!next) return false;
