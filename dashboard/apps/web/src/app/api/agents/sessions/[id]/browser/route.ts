@@ -10,6 +10,7 @@
  * a reader the session was shared with gets neither.
  */
 
+import { downloadTicketHeaders } from "@/lib/download-ticket";
 import { readerWords } from "@/lib/i18n/reader-words";
 import { getSession } from "@/lib/agents/session-service";
 import { backgroundUser, sessionCan } from "@/lib/session";
@@ -59,6 +60,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
                     "content-disposition": `attachment; filename*=UTF-8''${download.name}`,
                     "x-content-type-options": "nosniff",
                     "cache-control": "no-store",
+                    ...downloadTicketHeaders(request),
                     ...(download.size ? { "content-length": download.size } : {})
                 }
             });

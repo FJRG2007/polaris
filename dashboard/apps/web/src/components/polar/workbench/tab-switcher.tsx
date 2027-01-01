@@ -71,7 +71,7 @@ export function TabSwitcher({
 
     if (at === null) return null;
     return (
-        <div className="fixed inset-0 z-50" onPointerDown={() => onAt(null)}>
+        <div className="fixed inset-x-0 bottom-0 top-[var(--window-controls-height,0px)] z-50" onPointerDown={() => onAt(null)}>
             <ul
                 role="listbox"
                 aria-label={t("bench.switcher")}

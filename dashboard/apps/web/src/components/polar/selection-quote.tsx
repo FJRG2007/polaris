@@ -6,7 +6,7 @@
  */
 
 import { Quote } from "lucide-react";
-import { Button } from "@polaris/ui";
+import { Button, windowControlsHeight } from "@polaris/ui";
 import { createPortal } from "react-dom";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -34,7 +34,10 @@ export function SelectionQuote({ onQuote }: { onQuote: (text: string) => void })
             const rect = range.getBoundingClientRect();
             setHeld({
                 text,
-                top: Math.min(rect.bottom + 8, window.innerHeight - 56),
+                top: Math.max(
+                    windowControlsHeight() + 8,
+                    Math.min(rect.bottom + 8, window.innerHeight - 56)
+                ),
                 left: Math.max(8, Math.min(rect.left, window.innerWidth - 120))
             });
         };
