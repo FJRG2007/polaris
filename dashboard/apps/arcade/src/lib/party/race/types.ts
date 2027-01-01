@@ -9,7 +9,7 @@ import type { HouseRules, RuleOptions } from "../rules/options";
 export const RACE_KINDS = ["parchis", "goose"] as const;
 export type RaceKind = (typeof RACE_KINDS)[number];
 
-export const MAX_RACE_PLAYERS = 4;
+export const MAX_RACE_PLAYERS = 8;
 
 /** What the last step did, for the screens to animate, sound and tell. */
 export type RaceEvent =
@@ -59,6 +59,8 @@ export interface RaceState {
     /** The squares that pawn stepped through, its start first. */
     readonly trail: readonly number[];
     readonly winner: number | null;
+    /** Everyone who won, where a team did. */
+    readonly winners?: readonly number[];
     /** Throws made: tells two alike apart. */
     readonly rolls: number;
     /** Steps made, throws and moves. */
@@ -72,7 +74,7 @@ export type BotLevel = "easy" | "hard";
 
 export interface RaceRules {
     readonly options: RuleOptions;
-    readonly start: (seats: number, first: number) => RaceState;
+    readonly start: (seats: number, first: number, rules?: HouseRules) => RaceState;
     /** How many dice the seat to play throws. */
     readonly diceCount: (state: RaceState, rules: HouseRules) => number;
     /** The state after the throw of `faces`. */

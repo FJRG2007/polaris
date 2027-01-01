@@ -23,6 +23,7 @@ const db = vi.hoisted(() => ({
 
 vi.mock("@polaris/db", () => {
     const tx = {
+        hospitalityPrintJob: { create: vi.fn(async () => ({})), findMany: vi.fn(async () => []) },
         hospitalityOrderLine: {
             createMany: vi.fn(async ({ data }: { data: { id: string }[] }) => {
                 const fresh = data.filter((r) => !db.stored.has(r.id));
@@ -38,6 +39,7 @@ vi.mock("@polaris/db", () => {
     return {
         Prisma: { DbNull: "DbNull", PrismaClientKnownRequestError: class extends Error {} },
         prisma: {
+            hospitalityPrintJob: { create: vi.fn(async () => ({})), findMany: vi.fn(async () => []) },
             hospitalityOrderLine: { findUnique: vi.fn(async () => db.line) },
             hospitalityOrder: { findUnique: vi.fn(async () => db.order) },
             // The venue's preparation mode: the kitchen screen, as every venue had before modes.

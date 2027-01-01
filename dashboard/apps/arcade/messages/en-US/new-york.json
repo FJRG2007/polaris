@@ -318,6 +318,8 @@
     },
     "shooter": {
         "hint": "Right mouse to aim, left mouse to fire, R to reload, wheel or 1-4 to switch weapon",
+        "health": "Health",
+        "shield": "Shield",
         "reloading": "Reloading",
         "lookHint": "Click to look",
         "wasted": "Wasted",

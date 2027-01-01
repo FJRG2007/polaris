@@ -32,7 +32,12 @@ vi.mock("@polaris/hostd-client", () => ({
         }
     }
 }));
+// One update at a time is pinned in test/updates/update-once.test.ts.
+vi.mock("@/lib/update-timing-store", () => ({
+    runUpdateOnce: (_outcome: unknown, start: () => Promise<string>) => start()
+}));
 vi.mock("@/lib/update-runner", () => ({
+    lastUpdateOutcome: async () => null,
     startHostUpdate: async () => {
         state.calls.push("update");
         return state.update;

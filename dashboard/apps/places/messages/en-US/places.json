@@ -2882,6 +2882,11 @@
     },
     "automations": {
         "nodeFields": {
+            "itIs": "It is",
+            "day": "Day",
+            "night": "Night",
+            "adjust": "Adjust times",
+            "placeLocation": "Place location",
             "groupsMatch": "How the groups join"
         },
         "anyValue": "Any value",
@@ -3738,7 +3743,10 @@
                 "lock": "Lock",
                 "unlock": "Unlock",
                 "unlatch": "Unlatch",
-                "set-temperature": "Temperature"
+                "set-temperature": "Temperature",
+                "backlight-on": "Turn backlight on",
+                "backlight-off": "Turn backlight off",
+                "set-option": "Set an option"
             },
             "temperature": "Degrees",
             "message": "Message",
@@ -3753,7 +3761,9 @@
             },
             "syncTitle": "Keep these in sync",
             "syncPickTwo": "Pick two or more devices.",
-            "syncHint": "Switch any of them on or off and the others follow."
+            "syncHint": "Switch any of them on or off and the others follow.",
+            "finally": "Finally, whatever happened",
+            "option": "Option"
         }
     },
     "overview": {

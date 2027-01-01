@@ -4448,6 +4448,8 @@
             "starting": "La actualización está empezando; esperando a que informe.",
             "reattached": "Conectado de nuevo a una actualización que ya estaba en curso.",
             "finishedAt": "La última actualización terminó a las {at}.",
+            "finishedBuild": "La última actualización terminó a las {at}. Compilación instalada: {build}.",
+            "neverStarted": "La actualización no llegó a empezar. Vuelve a intentarlo.",
             "neverReported": "Había una actualización en curso a las {at} y nunca informó de un resultado. Puede que siga en marcha o que se haya cortado.",
             "lastFailed": "La última actualización falló (código de salida {code}). Mira el registro de abajo.",
             "reportFailed": "No se ha podido preparar el informe. Puedes adjuntar a mano el registro de arriba a una incidencia.",

@@ -21,6 +21,7 @@
  * Pure, so the form validates with the same schema and every record is asserted.
  */
 
+import { starlinkPorts } from "../starlink/rules";
 import { z } from "zod";
 import type { RosRecord } from "./routeros";
 import { isRosPortName } from "./port-roles";
@@ -414,10 +415,11 @@ export function viaInterface(gateway: string, port: string): string {
 /**
  * The probe's netwatch records. A test every three seconds of five pings: the
  * probe counts as down only when the whole test is lost, never on one dropped
- * ping. The thresholds are raised to the timeout: the defaults (average 100 ms)
- * call a slow satellite hop dead. `startup-delay` is 5 minutes by default, which
+ * ping. The thresholds are raised to the timeout: the defaults (average 100 ms,
+ * standard deviation 250 ms) call a slow or jittery satellite hop dead. Jitter
+ * (max - min, default 1 s) cannot pass the timeout, so it is left. `startup-delay` is 5 minutes by default, which
  * would leave a rebooted router unwatched.
- * https://help.mikrotik.com/docs/spaces/ROS/pages/8323208/Netwatch
+ * https://manual.mikrotik.com/docs/cli-reference/tool/netwatch/
  */
 function watchFields(host: string, down: string, up: string): Record<string, string> {
     return {
@@ -429,6 +431,7 @@ function watchFields(host: string, down: string, up: string): Record<string, str
         "packet-interval": "300ms",
         "thr-avg": "900ms",
         "thr-max": "900ms",
+        "thr-stdev": "900ms",
         "startup-delay": "0s",
         "down-script": down,
         "up-script": up
@@ -439,7 +442,7 @@ function watchFields(host: string, down: string, up: string): Record<string, str
  * Bumped whenever the records a saved plan renders to change, so routers that
  * already run one are brought to it without anybody pressing Apply.
  */
-export const WAN_RENDER_VERSION = "2";
+export const WAN_RENDER_VERSION = "4";
 
 /**
  * Lines whose addresses sit in the same network (two providers both on
@@ -504,10 +507,14 @@ const LOCAL_LIST = "polaris-local";
 const GUARD_DISTANCE = "250";
 
 /** Recorded on each DHCP line: keeps its probe route on the gateway the lease gives. */
-export function dhcpScript(line: Pick<RouterWanLine, "id" | "interface">): string {
-    const comments = [`wan:${line.id}:probe`, `wan:${line.id}:probe2`].map(
-        (key) => `comment="polaris:${key}"`
-    );
+export function dhcpScript(
+    line: Pick<RouterWanLine, "id" | "interface">,
+    /** The line carries the route to the Starlink dish, which follows the lease too. */
+    dish = false
+): string {
+    const keys = [`wan:${line.id}:probe`, `wan:${line.id}:probe2`];
+    if (dish) keys.push(`wan:${line.id}:dish`);
+    const comments = keys.map((key) => `comment="polaris:${key}"`);
     const gateway = `($"gateway-address" . ${quote(`%${line.interface}`)})`;
     return `:if ($bound=1) do={ /ip route set [find where ${comments.join(" or ")}] gateway=${gateway} }`;
 }
@@ -588,6 +595,32 @@ export function touchesDhcpClient(saved: WanPlan, next: WanPlan): boolean {
     );
 }
 
+/** The Starlink dish's fixed address, in every Starlink's firmware. */
+const DISH_ADDRESS = "192.168.100.1";
+
+/**
+ * The line the dish is reached through, told apart as the screens do
+ * (`starlinkPorts`). A PPPoE session is never one: it ends at the provider.
+ */
+function dishLine(
+    lines: readonly RouterWanLine[],
+    gateways: ReadonlyMap<string, string>,
+    detected: ReadonlySet<string>
+): RouterWanLine | undefined {
+    const direct = lines.filter((line) => line.addressing !== "pppoe");
+    // The gateway stands in for the line's address: behind carrier-grade NAT
+    // both are in the same range.
+    const ports = starlinkPorts(
+        direct.map((line) => ({
+            port: line.interface,
+            name: line.name,
+            address: line.gateway ?? gateways.get(line.interface) ?? null
+        })),
+        detected
+    );
+    return direct.find((line) => ports.has(line.interface));
+}
+
 /** Every record the plan needs, given the gateway each DHCP line holds now. */
 export function wanDesiredState(
     plan: WanPlan,
@@ -596,6 +629,8 @@ export function wanDesiredState(
     dns: ReadonlySet<string> = new Set(),
     extras: {
         readonly secrets?: WanSecrets;
+        /** Ports whose gateway is a Starlink router (`detectedStarlinkPorts`). */
+        readonly starlink?: ReadonlySet<string>;
     } = {}
 ): DesiredState {
     const owned: OwnedRecord[] = [];
@@ -607,6 +642,7 @@ export function wanDesiredState(
     // One line has nothing to switch to: no second probe, nothing to watch.
     const backups = lines.length > 1 ? backupProbes(plan, dns) : new Map<string, string>();
 
+    const dish = dishLine(lines, gateways, extras.starlink ?? new Set());
     lines.forEach((line, index) => {
         const device = deviceOf(line);
         const gateway =
@@ -651,6 +687,14 @@ export function wanDesiredState(
                 gateway: via,
                 scope: "10"
             });
+            // Without this the dish is asked for through whichever line carries the
+            // internet. It is no default route, so failover is as it was.
+            if (line === dish && gateway !== "")
+                add("/ip/route", `${key}:dish`, {
+                    "dst-address": `${DISH_ADDRESS}/32`,
+                    gateway: via,
+                    scope: "10"
+                });
             // With the line's port down the probe route goes inactive, and the probe
             // would leave through another line's default and look alive. This
             // far-behind route catches it instead. A lone line has nothing to leak to.
@@ -715,7 +759,7 @@ export function wanDesiredState(
                 by: "interface",
                 value: line.interface,
                 fields: {
-                    ...(routed ? { "add-default-route": "no", script: dhcpScript(line) } : {}),
+                    ...(routed ? { "add-default-route": "no", script: dhcpScript(line, line === dish) } : {}),
                     ...(line.peerDns === null
                         ? {}
                         : { "use-peer-dns": line.peerDns ? "yes" : "no" })
@@ -902,6 +946,7 @@ const WAN_WRITABLE: Readonly<Record<string, readonly string[]>> = {
         "packet-interval",
         "thr-avg",
         "thr-max",
+        "thr-stdev",
         "startup-delay",
         "down-script",
         "up-script"

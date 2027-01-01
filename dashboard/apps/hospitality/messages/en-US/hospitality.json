@@ -1418,6 +1418,19 @@
             "movedNone": "Nothing prints on {name}",
             "tooMany": "A venue can have up to {max} virtual printers.",
             "reassignSelf": "Choose two different printers."
+        },
+        "reprintMark": "REPRINT",
+        "moved": "MOVED",
+        "jobs": {
+            "title": "Tickets not printed",
+            "order": "Order not printed - {place}",
+            "moved": "Table change not printed - {place}",
+            "void": "Cancellation not printed - {place}",
+            "failed": "needs a retry",
+            "retrying": "trying again",
+            "waiting": "waiting for the printer",
+            "retry": "Retry",
+            "dismiss": "Done by hand"
         }
     },
     "seats": {
@@ -3262,6 +3275,7 @@
         }
     },
     "selfOrder": {
+        "notPrinted": "Order from {place} did not print. Open the check and print it again.",
         "title": "Ordering from the table",
         "hint": "Each table gets its own QR. Guests add dishes on their phone, send the round and pay at the till.",
         "enable": "Guests order from the table",
@@ -3884,7 +3898,8 @@
             "gone": "The venue stopped taking bookings on this link.",
             "invalid": "Check the fields and try again.",
             "slow": "Too many tries. Wait a minute and try again.",
-            "offline": "No connection. Try again when you are back online."
+            "offline": "No connection. Try again when you are back online.",
+            "full": "No table is free for that party then. Try another time or call us."
         },
         "privacy": "Your name and phone go only to {venue}, for this booking."
     },

@@ -228,3 +228,23 @@ describe("the waiter's guest requests", () => {
         expect(state.close).toHaveBeenCalledWith({ callId: "c1" });
     });
 });
+
+describe("a basket left on a shared screen", () => {
+    it("goes before the next guest, and stays on a guest's own phone", () => {
+        vi.useFakeTimers();
+        try {
+            const screenOf = (idleClearMs?: number) => (
+                <Ordering slug="" initial={menu} language="es" locale="es-ES" menuWords={menuWords} words={words} storageKey="idle" poll={async () => null} send={vi.fn() as never} askName={false} idleClearMs={idleClearMs} />
+            );
+            const view = render(screenOf());
+            fireEvent.click(addButton(P1));
+            act(() => void vi.advanceTimersByTime(600_000));
+            expect(document.querySelector("[data-basket-bar]")).not.toBeNull();
+            view.rerender(screenOf(1000));
+            act(() => void vi.advanceTimersByTime(1001));
+            expect(document.querySelector("[data-basket-bar]")).toBeNull();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+});

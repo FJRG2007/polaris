@@ -156,6 +156,30 @@ export function unavailableLines(basket: readonly BasketLine[], products: Readon
 }
 
 /** The round the phone sends for its basket. */
+/**
+ * What of the basket the server has not got. A round sent again after a lost
+ * answer is the one first stored: what was added to the basket since stays.
+ */
+export function basketLeft(
+    basket: readonly BasketLine[],
+    received: ReadonlyArray<{ readonly productId?: string; readonly modifierIds?: readonly string[]; readonly note: string; readonly quantity: number }>
+): BasketLine[] {
+    // An answer that does not say what it holds (an older server, mid-update) took it all.
+    if (received.length === 0 || received.some((line) => !line.productId)) return [];
+    const of = (productId: string, modifierIds: readonly string[], note: string) => JSON.stringify([productId, [...modifierIds].sort(), note.trim().slice(0, NOTE_MAX)]);
+    const taken = new Map<string, number>();
+    for (const line of received) {
+        const key = of(line.productId!, line.modifierIds ?? [], line.note);
+        taken.set(key, (taken.get(key) ?? 0) + line.quantity);
+    }
+    return basket.flatMap((line) => {
+        const key = of(line.productId, line.modifierIds, line.note);
+        const used = Math.min(line.quantity, taken.get(key) ?? 0);
+        taken.set(key, (taken.get(key) ?? 0) - used);
+        return line.quantity > used ? [{ ...line, quantity: line.quantity - used }] : [];
+    });
+}
+
 export function roundFromBasket(id: string, name: string, basket: readonly BasketLine[]): GuestRoundInput {
     return {
         id,

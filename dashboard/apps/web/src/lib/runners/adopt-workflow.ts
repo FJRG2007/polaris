@@ -37,6 +37,7 @@ ${PICK_JOB}:
     actions: read
   outputs:
     label: \${{ steps.pick.outputs.label }}
+    vm_label: \${{ steps.pick.outputs.vm_label }}
   steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -53,7 +54,9 @@ function parse(text: string) {
     return isMap(jobs) ? { doc, jobs } : null;
 }
 
-export function planWorkflow(text: string): WorkflowPlan {
+/** `vm`: the repository has a virtual-machine pool, which has a container engine
+ *  of its own, so jobs that need one can move too. */
+export function planWorkflow(text: string, vm = false): WorkflowPlan {
     const none = { eligible: [], skipped: [] };
     const parsed = parse(text);
     if (!parsed) return { refused: "unreadable", adopted: false, ...none };
@@ -80,7 +83,7 @@ export function planWorkflow(text: string): WorkflowPlan {
         }
         const range = job.range;
         const body = range ? text.slice(range[0], range[2]) : "";
-        if (job.has("container") || job.has("services") || NEEDS_ENGINE.test(body)) {
+        if (!vm && needsEngine(job, body)) {
             skipped.push({ job: id, reason: "engine" });
             continue;
         }
@@ -89,10 +92,14 @@ export function planWorkflow(text: string): WorkflowPlan {
     return { refused: null, adopted, eligible, skipped };
 }
 
+function needsEngine(job: { has(key: string): boolean }, body: string): boolean {
+    return job.has("container") || job.has("services") || NEEDS_ENGINE.test(body);
+}
+
 /** The workflow with `chosen` jobs (only eligible ones count) moved onto the
  *  pick. The same text back when there is nothing to change. */
-export function adoptWorkflow(text: string, chosen: readonly string[]): string {
-    const plan = planWorkflow(text);
+export function adoptWorkflow(text: string, chosen: readonly string[], vm = false): string {
+    const plan = planWorkflow(text, vm);
     const parsed = parse(text);
     const wanted = plan.eligible.filter((id) => chosen.includes(id));
     if (plan.refused || !parsed || wanted.length === 0) return text;
@@ -109,10 +116,14 @@ export function adoptWorkflow(text: string, chosen: readonly string[]): string {
             continue;
         }
         const hosted = String(runsOn.value.value);
+        const range = pair.value.range;
+        // A job that needs a container engine only ever goes to a virtual machine.
+        const engine = range ? needsEngine(pair.value, text.slice(range[0], range[2])) : false;
+        const output = engine ? "vm_label" : "label";
         edits.push({
             from: runsOn.value.range[0],
             to: runsOn.value.range[1],
-            put: `\${{ needs.${PICK_JOB}.outputs.label || '${hosted}' }}`
+            put: `\${{ needs.${PICK_JOB}.outputs.${output} || '${hosted}' }}`
         });
 
         const needs = pair.value.get("needs", true);
@@ -153,7 +164,12 @@ export function adoptWorkflow(text: string, chosen: readonly string[]): string {
         edits.push({ from: above, to: above, put: `${block}${eol}${eol}` });
     }
 
-    return edits
+    const out = edits
         .sort((a, b) => b.from - a.from)
-        .reduce((out, edit) => out.slice(0, edit.from) + edit.put + out.slice(edit.to), text);
+        .reduce((done, edit) => done.slice(0, edit.from) + edit.put + done.slice(edit.to), text);
+    // A pick job written before virtual machines existed does not pass their label on.
+    if (!out.includes(`.outputs.vm_label ||`) || out.includes("steps.pick.outputs.vm_label")) return out;
+    return out.replace(/^([ \t]*)label: \$\{\{ steps\.pick\.outputs\.label \}\}/m, (line, indent) =>
+        `${line}${eol}${indent}vm_label: \${{ steps.pick.outputs.vm_label }}`
+    );
 }

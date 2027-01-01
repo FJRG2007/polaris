@@ -96,6 +96,7 @@ vi.mock("@polaris/db", () => {
         })
     };
     const client = {
+        hospitalityPrintJob: { create: vi.fn(async () => ({})), findMany: vi.fn(async () => []) },
         hospitalityOrderLine: lineTable,
         hospitalityOrder: {
             findUnique: vi.fn(async () => ({

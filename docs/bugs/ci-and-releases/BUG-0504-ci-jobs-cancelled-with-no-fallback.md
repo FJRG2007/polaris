@@ -38,17 +38,35 @@ off and "Everything else" on, the job guard let a fork's pull request through.
 - The guard refuses pull requests whenever their event is off.
 - The Runners screens are Overview, Repositories (secrets included) and Runs.
 
+## Publishing images (virtual-machine pools)
+
+The first fix left every job that builds an image on GitHub's machines: a
+contained runner has no container engine, and giving it the server's would hand
+the job the server. So a starved queue still stopped the dashboard image from
+being published.
+
+A pool can now be "virtual machines": each job boots a fresh Incus VM with its
+own container engine and the VM is destroyed after it. The pick step answers a
+second label, `vm_label`, for jobs that need an engine, under the same trust
+rules as `label`. `dashboard-publish.yml` adopts it the way any repository
+does, grants `packages: write` only on the jobs that push, and pushes only from
+`main` and tags. The `hostd` and `tunnel` matrix jobs (one leg is arm64) stay
+on GitHub's machines.
+
 ## Not covered
 
 - An outage of GitHub Actions itself: self-hosted runners take their jobs from
   the same service.
 - macOS and iOS jobs: they need a Mac that runs each job in a throwaway machine,
   and Polaris has none.
-- Publishing the dashboard images: building them needs a container engine, and
-  handing one to a contained job is handing it the machine. Those jobs stay on
-  GitHub's machines.
+- arm64 image legs: a virtual machine has its server's processor, so they need
+  an arm64 server or GitHub's machines.
 
 ## Not verified
 
 No runner has been started: the fence, the caps, a job on a pool, the variable
 and the pull request have not run against a real machine or repository.
+
+No virtual machine has been booted either: the image build, the fence's
+nftables rules, a job in a VM and an image build inside it are untested on a
+real server.

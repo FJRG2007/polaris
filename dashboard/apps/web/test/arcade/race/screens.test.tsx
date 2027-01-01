@@ -56,7 +56,7 @@ describe("the race games on one device", () => {
         render(<RulesSetup kind="parchis" state={{ ...state, set, reset: vi.fn(), save: vi.fn() }} />);
         fireEvent.click(screen.getByRole("button", { name: "party.house.values.parchis.dice.two" }));
         expect(set).toHaveBeenCalledWith("dice", "two");
-        expect(screen.getAllByRole("switch")).toHaveLength(4);
+        expect(screen.getAllByRole("switch")).toHaveLength(7);
     });
 
     it("draws both covers", () => {

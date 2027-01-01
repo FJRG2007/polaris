@@ -159,8 +159,11 @@ export function readPosSheets(raw: PosSourceInput): PosRead {
     const stations = new Map<string, string>();
     const seen = new Set<string>();
     const outProducts: PosImport["products"] = [];
+    // Each product's own row in the file: the ones skipped above it are not in the list.
+    const skippedRows = new Set(catalog.skipped.map((s) => s.row));
+    const rowOf = products.rows.map((_, i) => i + 2).filter((n) => !skippedRows.has(n));
     catalog.products.forEach((p, i) => {
-        const row = i + 2;
+        const row = rowOf[i]!;
         const code = (p.sku ?? codeOf(p.category, p.name)).slice(0, 64);
         if (seen.has(code)) return void issues.push({ sheet: "products", row, reason: "duplicate" });
         const newCategory = !categories.has(codeOf(p.category));

@@ -24,6 +24,12 @@ import { useWakeLock } from "./chime";
 /** How long the number stays up before the kiosk is ready for the next guest. */
 export const KIOSK_RESET_MS = 45_000;
 
+/** A basket left alone this long belongs to somebody who walked away. */
+export const KIOSK_IDLE_MS = 120_000;
+
+/** How often an unattended kiosk that could not load tries again. */
+const KIOSK_RETRY_MS = 10_000;
+
 export function KioskScreen() {
     const t = useHospitalityT();
     const locale = useHospitalityLocale();
@@ -43,6 +49,11 @@ export function KioskScreen() {
             .catch(() => setFailed(true));
     }, [t]);
     useEffect(load, [load]);
+    useEffect(() => {
+        if (!failed) return;
+        const timer = setInterval(load, KIOSK_RETRY_MS);
+        return () => clearInterval(timer);
+    }, [failed, load]);
 
     useEffect(() => {
         if (!done) return;
@@ -104,6 +115,7 @@ export function KioskScreen() {
                     send={send}
                     onSent={setDone}
                     askName={false}
+                    idleClearMs={KIOSK_IDLE_MS}
                     top={<p className="text-sm text-muted-foreground">{t("selfOrder.kiosk.payAtTill")}</p>}
                 />
             </div>
