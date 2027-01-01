@@ -190,7 +190,8 @@ export interface Editor {
     id: string;
 }
 
-/** A list's rules, including the ones switched off, in order. */
+/** A list's rules in order, including the ones switched off and the ones that
+ *  no longer read. */
 export async function listRules(scope: Scope): Promise<Rule[]> {
     const rows = await rulesDb().polarRule.findMany({
         where: { ...scope, deletedAt: null },
@@ -198,7 +199,7 @@ export async function listRules(scope: Scope): Promise<Rule[]> {
         select: RULE_COLUMNS,
         take: RULES_MOST
     });
-    return rows.flatMap((row) => toRule(row) ?? []);
+    return rows.map((row) => toRule(row) ?? unreadableRule(row));
 }
 
 async function bump(tx: RulesDb, scope: Scope): Promise<void> {

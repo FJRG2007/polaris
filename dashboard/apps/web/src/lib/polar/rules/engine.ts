@@ -128,13 +128,15 @@ export function globMatches(pattern: string, value: string): boolean {
     return at <= text.length - parts.at(-1)!.length;
 }
 
-function stringsOf(value: unknown, into: string[] = [], depth = 0): string[] {
-    if (into.length > 500 || depth > 8) return into;
-    if (typeof value === "string") into.push(value);
-    else if (value && typeof value === "object") {
-        Object.values(value).forEach((item) => stringsOf(item, into, depth + 1));
+function stringsOf(value: unknown): string[] {
+    const found: string[] = [];
+    const left = [value];
+    while (left.length) {
+        const item = left.pop();
+        if (typeof item === "string") found.push(item);
+        else if (item && typeof item === "object") Object.values(item).forEach((inside) => left.push(inside));
     }
-    return into;
+    return found;
 }
 
 /** The hosts and paths a call's arguments name, in URLs or bare. */
@@ -330,6 +332,22 @@ export class Redactor {
     }
 }
 
+const acts = ({ definition, mode }: Rule, phase: Phase): boolean =>
+    definition.phases.includes(phase) && mode === "on" && definition.action !== "log";
+
+/** Whether a rule that would act needs the whole text before it is judged. */
+export function holdsWhole(rules: readonly Rule[], phase: Phase): boolean {
+    return rules.some((rule) => acts(rule, phase) && needsWhole(rule.definition.when));
+}
+
+/** How many patterns are run to read one text in this phase. */
+export function patternsOf(rules: readonly Rule[], phase: Phase): number {
+    return rules
+        .filter((rule) => rule.definition.phases.includes(phase))
+        .flatMap((rule) => leavesOf(rule.definition.when))
+        .reduce((sum, leaf) => sum + (leaf.type === "contains" ? leaf.values.length : isContent(leaf) ? 1 : 0), 0);
+}
+
 /**
  * Where, in text still arriving, something a rule reads may not be finished.
  * A rule that needs the whole text to be judged holds all of it.
@@ -337,8 +355,8 @@ export class Redactor {
 export function pendingFrom(rules: readonly Rule[], phase: Phase, text: string, budget = new StepBudget()): number {
     let from = text.length;
     for (const rule of rules) {
-        const { definition, mode } = rule;
-        if (!definition.phases.includes(phase) || mode !== "on" || definition.action === "log") continue;
+        const { definition } = rule;
+        if (!acts(rule, phase)) continue;
         if (needsWhole(definition.when)) return 0;
         for (const leaf of leavesOf(definition.when)) {
             if (leaf.type === "detector") from = Math.min(from, detectorPendingFrom(leaf.detector, text, budget));

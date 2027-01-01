@@ -43,6 +43,12 @@ const GROUP = "polar-rules";
 type Editing = { initial: RuleInput; existing: { id: string; version: number } | null };
 
 const inputOf = ({ name, mode, definition }: Rule): RuleInput => ({ name, mode, definition });
+
+/** One that no longer reads is written again, for whoever it still names. */
+function rewriteOf({ name, definition: { who, providers, models } }: Rule): RuleInput {
+    return { name, mode: "monitor", definition: { ...emptyDefinition(), who, providers, models } };
+}
+
 const keyOf = (scope: ScopeChoice) => `${scope.level}:${scope.ownerId}`;
 
 export function RulesScreen({ scopes, readOnly }: { scopes: ScopeChoice[]; readOnly: boolean }) {
@@ -225,34 +231,45 @@ export function RulesScreen({ scopes, readOnly }: { scopes: ScopeChoice[]; readO
                                         <span className="truncate text-[0.8125rem] font-medium" title={rule.name}>
                                             {rule.name}
                                         </span>
-                                        <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-                                            <Badge variant={rule.definition.action === "block" ? "danger" : "neutral"}>
-                                                {t(`rules.actions.${rule.definition.action}`)}
-                                            </Badge>
-                                            <span className="min-w-0 text-[0.6875rem] text-foreground-subtle">
-                                                {[
-                                                    rule.definition.phases.map((phase) => t(`rules.phases.${phase}`)).join(", "),
-                                                    page.counts[rule.id]
-                                                        ? t("rules.row.matches", { count: page.counts[rule.id]! })
-                                                        : ""
-                                                ]
-                                                    .filter(Boolean)
-                                                    .join(" · ")}
+                                        {rule.unreadable ? (
+                                            <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                                <Badge variant="danger">{t("rules.unreadable.badge")}</Badge>
+                                                <span className="min-w-0 text-[0.6875rem] text-danger">
+                                                    {t(rule.mode === "off" ? "rules.unreadable.off" : "rules.unreadable.stopping")}
+                                                </span>
                                             </span>
-                                        </span>
+                                        ) : (
+                                            <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                                <Badge variant={rule.definition.action === "block" ? "danger" : "neutral"}>
+                                                    {t(`rules.actions.${rule.definition.action}`)}
+                                                </Badge>
+                                                <span className="min-w-0 text-[0.6875rem] text-foreground-subtle">
+                                                    {[
+                                                        rule.definition.phases.map((phase) => t(`rules.phases.${phase}`)).join(", "),
+                                                        page.counts[rule.id]
+                                                            ? t("rules.row.matches", { count: page.counts[rule.id]! })
+                                                            : ""
+                                                    ]
+                                                        .filter(Boolean)
+                                                        .join(" · ")}
+                                                </span>
+                                            </span>
+                                        )}
                                     </div>
                                     <div className="ms-auto flex items-center gap-1">
-                                        <Select
-                                            className="w-36"
-                                            value={rule.mode}
-                                            disabled={readOnly}
-                                            aria-label={t("rules.row.mode", { name: rule.name })}
-                                            onValueChange={(mode) => setMode(rule, mode as Mode)}
-                                            options={(["on", "monitor", "off"] as const).map((value) => ({
-                                                value,
-                                                label: t(`rules.modes.${value}`)
-                                            }))}
-                                        />
+                                        {rule.unreadable ? null : (
+                                            <Select
+                                                className="w-36"
+                                                value={rule.mode}
+                                                disabled={readOnly}
+                                                aria-label={t("rules.row.mode", { name: rule.name })}
+                                                onValueChange={(mode) => setMode(rule, mode as Mode)}
+                                                options={(["on", "monitor", "off"] as const).map((value) => ({
+                                                    value,
+                                                    label: t(`rules.modes.${value}`)
+                                                }))}
+                                            />
+                                        )}
                                         <Button
                                             variant="ghost"
                                             size="icon"
@@ -260,7 +277,10 @@ export function RulesScreen({ scopes, readOnly }: { scopes: ScopeChoice[]; readO
                                             aria-label={t("rules.row.edit", { name: rule.name })}
                                             title={t("rules.row.edit", { name: rule.name })}
                                             onClick={() =>
-                                                setEditing({ initial: inputOf(rule), existing: { id: rule.id, version: rule.version } })
+                                                setEditing({
+                                                    initial: rule.unreadable ? rewriteOf(rule) : inputOf(rule),
+                                                    existing: { id: rule.id, version: rule.version }
+                                                })
                                             }
                                         >
                                             <Pencil className="size-4" />

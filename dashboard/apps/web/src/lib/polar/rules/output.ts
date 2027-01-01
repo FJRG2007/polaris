@@ -45,13 +45,13 @@ export function textFilter(checks: OutputChecks) {
 
 /** The arguments a tool call may run with; throws when it may not run. */
 export function checkToolCall(checks: OutputChecks, toolName: string, input: string): string {
-    let parsed: unknown;
+    const restore = (value: unknown) => (typeof value === "string" ? checks.redactor.restore(value) : value);
+    let args: unknown;
     try {
-        parsed = input.trim() ? JSON.parse(input) : {};
+        args = input.trim() ? JSON.parse(input, (_key, value) => restore(value)) : {};
     } catch {
-        parsed = input;
+        args = restore(input);
     }
-    const args = mapStrings(parsed, (text) => checks.redactor.restore(text));
     const facts: Omit<Facts, "text"> = { ...checks.call, phase: "tool_call", toolName, args, size: undefined };
     const text = typeof args === "string" ? args : JSON.stringify(args);
     const whole = decide(checks.rules, { ...facts, text });
