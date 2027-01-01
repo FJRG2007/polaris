@@ -300,7 +300,7 @@
         "programCopyOff": "Un programa quiso copiar. Permítelo en Ajustes del terminal.",
         "settings": {
             "title": "Ajustes del terminal",
-            "hint": "Se guardan en este navegador. Ningún programa puede leer tu portapapeles.",
+            "hint": "Se guardan en {surface, select, app {esta app} other {este navegador}}. Ningún programa puede leer tu portapapeles.",
             "family": "Fuente",
             "cursor": "Tipo de cursor",
             "lineHeight": "Interlineado",

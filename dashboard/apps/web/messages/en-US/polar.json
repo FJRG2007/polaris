@@ -1692,7 +1692,7 @@
         },
         "sendKey": {
             "label": "Send with Ctrl+Enter",
-            "hint": "Enter adds a new line instead. Cmd+Enter on a Mac. This browser only."
+            "hint": "Enter adds a new line instead. Cmd+Enter on a Mac. {surface, select, app {This app} other {This browser}} only."
         },
         "branch": {
             "title": "Branch prefix",
@@ -6076,7 +6076,7 @@
                 "save": "Save"
             },
             "popOut": "Open in a new window",
-            "popped": "This tab was closed. You can close the window.",
+            "popped": "{surface, select, app {This view was closed. You can close the window.} other {This tab was closed. You can close the window.}}",
             "copyPath": "Copy path",
             "retry": "Try again",
             "changed": "This file changed after you opened it.",

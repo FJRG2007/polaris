@@ -1692,7 +1692,7 @@
         },
         "sendKey": {
             "label": "Enviar con Ctrl+Intro",
-            "hint": "Intro pasa a la línea siguiente. Cmd+Intro en Mac. Solo este navegador."
+            "hint": "Intro pasa a la línea siguiente. Cmd+Intro en Mac. Solo {surface, select, app {esta app} other {este navegador}}."
         },
         "branch": {
             "title": "Prefijo de rama",
@@ -6076,7 +6076,7 @@
                 "save": "Guardar"
             },
             "popOut": "Abrir en otra ventana",
-            "popped": "Esta pestaña se cerró. Puedes cerrar la ventana.",
+            "popped": "{surface, select, app {Se cerró esta vista. Puedes cerrar la ventana.} other {Se cerró esta pestaña. Puedes cerrar la ventana.}}",
             "copyPath": "Copiar ruta",
             "retry": "Reintentar",
             "changed": "Este archivo cambió después de abrirlo.",
