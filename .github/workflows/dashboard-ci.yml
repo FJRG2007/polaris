@@ -172,8 +172,15 @@ env:
 jobs:
   # Where the jobs that need it run: GitHub's machines or this repository's
   # Polaris runners. Chosen in Polaris under Apps > Runners.
+  #
+  # Deciding must not wait in the queue it is there to avoid: this job and `plan`,
+  # seconds of work each, run on the repository's own small runner when the
+  # POLARIS_QUICK variable names its label. Only for a pull request from a branch
+  # of this repository opened by a person; a push and the publish stay on GitHub's
+  # machines, so a release never depends on the server it is for. Deleting the
+  # variable puts both back.
   polaris-pick:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type == 'User' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) && vars.POLARIS_QUICK || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -211,7 +218,7 @@ jobs:
   # selection is sharded by size: one job for a small one, up to eight.
   plan:
     name: plan
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type == 'User' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) && vars.POLARIS_QUICK || 'ubuntu-latest' }}
     timeout-minutes: 10
     outputs:
       tree: ${{ steps.records.outputs.tree }}
