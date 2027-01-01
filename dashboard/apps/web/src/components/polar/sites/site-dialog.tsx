@@ -116,7 +116,7 @@ export function SiteDialog({
 
     return (
         <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
-            <DialogContent className="max-h-[90dvh] max-w-3xl overflow-y-auto">
+            <DialogContent className="max-h-[90dvh] max-w-3xl overflow-y-auto overscroll-contain">
                 <DialogHeader>
                     <DialogTitle className="truncate" title={site?.title}>
                         {site?.title ?? t("sites.title")}
@@ -277,7 +277,7 @@ export function SiteDialog({
 
                         <section className="flex flex-col gap-1">
                             <h3 className="text-sm font-medium">{t("sites.versions")}</h3>
-                            <ul className="max-h-48 overflow-y-auto">
+                            <ul className="max-h-48 overflow-y-auto overscroll-contain">
                                 {site.versions.map((row) => (
                                     <li key={row.version} className="flex items-center gap-2 py-1 text-sm">
                                         <button

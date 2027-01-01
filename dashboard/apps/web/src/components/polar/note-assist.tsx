@@ -99,14 +99,14 @@ export function NoteAssist({
             </Button>
             {at ? (
                 <Dialog open onOpenChange={(open) => (open ? undefined : close())}>
-                    <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto">
+                    <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto overscroll-contain">
                         <DialogHeader>
                             <DialogTitle>
                                 {t(selected ? "noteAssist.change" : "noteAssist.write")}
                             </DialogTitle>
                         </DialogHeader>
                         {selected ? (
-                            <blockquote className="max-h-32 overflow-y-auto whitespace-pre-wrap break-words border-s-2 border-border ps-3 text-sm text-muted-foreground">
+                            <blockquote className="max-h-32 overflow-y-auto overscroll-contain whitespace-pre-wrap break-words border-s-2 border-border ps-3 text-sm text-muted-foreground">
                                 {at.plain}
                             </blockquote>
                         ) : null}
@@ -121,7 +121,7 @@ export function NoteAssist({
                         {result !== null ? (
                             <div
                                 aria-live="polite"
-                                className="max-h-60 overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-border p-3 text-sm"
+                                className="max-h-60 overflow-y-auto overscroll-contain whitespace-pre-wrap break-words rounded-md border border-border p-3 text-sm"
                             >
                                 {result}
                             </div>
