@@ -5670,6 +5670,11 @@
         }
     },
     "bench": {
+        "history": {
+            "title": "Historial",
+            "empty": "Aún no hay commits.",
+            "older": "Ver commits anteriores"
+        },
         "branch": {
             "switch": "Rama {branch}. Cambiar o crear",
             "title": "Cambiar de rama",

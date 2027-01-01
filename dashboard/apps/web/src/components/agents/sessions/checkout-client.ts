@@ -90,5 +90,21 @@ export const branches = (sessionId: string, signal?: AbortSignal) =>
 export const switchBranch = (sessionId: string, name: string, create: boolean): Promise<Done> =>
     ask("switch", sessionId, { name, create });
 
+export const history = (sessionId: string, skip: number, signal?: AbortSignal) =>
+    ask<Awaited<ReturnType<typeof checkout.sessionHistory>>>(
+        "history",
+        sessionId,
+        { skip },
+        signal
+    );
+
+export const showCommit = (sessionId: string, commit: string, signal?: AbortSignal) =>
+    ask<Awaited<ReturnType<typeof checkout.sessionCommit>>>(
+        "show",
+        sessionId,
+        { commit },
+        signal
+    );
+
 export const sync = (sessionId: string, step: SyncStep): Promise<Done> =>
     ask("sync", sessionId, { step });

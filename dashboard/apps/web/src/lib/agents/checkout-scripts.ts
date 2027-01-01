@@ -295,6 +295,39 @@ export function switchScript(workdir: string, name: string, create: boolean): st
     ].join("\n");
 }
 
+/** How many commits one page of the history holds. */
+export const HISTORY_PAGE = 100;
+
+/** One page of the history of the branches, newest first: a commit a line, its
+ *  fields parted by U+001F. Fetches one more than a page, to say there is more. */
+export function historyScript(workdir: string, skip: number): string {
+    return [
+        ...start(workdir),
+        "g rev-parse --git-dir >/dev/null 2>&1 || { say nocheckout; exit 0; }",
+        "tmp=$(mktemp 2>/dev/null || echo /tmp/polaris-history-$$)",
+        "trap 'rm -f \"$tmp\"' EXIT",
+        "g rev-parse --verify --quiet HEAD >/dev/null || { say history; exit 0; }",
+        `g log --date-order -n ${HISTORY_PAGE + 1} --skip=${Math.max(0, Math.trunc(skip))} --format='%h%x1f%p%x1f%an%x1f%at%x1f%D%x1f%<(100,trunc)%s' HEAD --branches --remotes=origin -- > "$tmp" 2>/dev/null || { say failed; exit 0; }`,
+        "say history",
+        `gzip -c < "$tmp" | head -c ${STATUS_PACKED_BYTES} | base64 | tr -d '\\n'`,
+        "echo"
+    ].join("\n");
+}
+
+/** One commit: who, what it says, which files and the change itself. */
+export function commitShowScript(workdir: string, commit: string): string {
+    return [
+        ...start(workdir),
+        "tmp=$(mktemp 2>/dev/null || echo /tmp/polaris-show-$$)",
+        "trap 'rm -f \"$tmp\"' EXIT",
+        `g rev-parse --verify --quiet ${q(`${commit}^{commit}`)} >/dev/null || { say gone; exit 0; }`,
+        `g show --no-color --no-ext-diff --no-textconv -m --first-parent --stat --patch --format=medium ${q(commit)} -- 2>/dev/null | head -c ${DIFF_BYTES} > "$tmp"`,
+        "say diff",
+        `gzip -c < "$tmp" | head -c ${STATUS_PACKED_BYTES} | base64 | tr -d '\\n'`,
+        "echo"
+    ].join("\n");
+}
+
 /** Commits what is staged, or everything when `all`. Signed as the checkout is
  *  set up to, which is the person the session belongs to. */
 export function commitScript(input: {

@@ -407,3 +407,21 @@ describe("switching the branch of a session", () => {
         SLOW
     );
 });
+
+describe("the history of a checkout", () => {
+    it(
+        "lists the branches' commits and shows what one changed",
+        async () => {
+            const page = await checkout.sessionHistory(session, 0);
+            expect(page.ok && page.commits.map((commit) => commit.subject)).toContain("side");
+            const side = page.ok ? page.commits.find((commit) => commit.subject === "side") : null;
+            const shown = await checkout.sessionCommit(session, side!.hash);
+            expect(shown.ok && shown.text).toContain("+on side");
+            expect(await checkout.sessionCommit(session, "0000000")).toEqual({
+                ok: false,
+                problem: "gone"
+            });
+        },
+        SLOW
+    );
+});

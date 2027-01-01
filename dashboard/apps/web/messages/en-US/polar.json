@@ -5670,6 +5670,11 @@
         }
     },
     "bench": {
+        "history": {
+            "title": "History",
+            "empty": "No commits yet.",
+            "older": "Show older commits"
+        },
         "branch": {
             "switch": "Branch {branch}. Switch or create",
             "title": "Switch branch",

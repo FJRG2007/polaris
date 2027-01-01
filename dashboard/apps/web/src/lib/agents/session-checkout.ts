@@ -17,6 +17,7 @@ import { checkoutPath } from "./session-files";
 import { runInSession } from "./session-runtime";
 import { constants, gunzipSync } from "node:zlib";
 import type { SessionView } from "./session-service";
+import { parseHistory, type Commit } from "@/lib/polar/workbench/history-graph";
 import { parseStatus, type CheckoutStatus } from "./checkout-status";
 import { parseSearch, pathspecs, type FoundFile, type SearchInput } from "./checkout-search";
 
@@ -317,6 +318,46 @@ export async function switchSessionBranch(
     input: { name: string; create: boolean }
 ) {
     return step(session, (workdir) => scripts.switchScript(workdir, input.name, input.create));
+}
+
+/** One page of the history, and whether there is an older one. */
+export async function sessionHistory(
+    session: SessionView,
+    skip: number
+): Promise<CheckoutAnswer<{ commits: Commit[]; more: boolean }>> {
+    const ran = await run(session, (workdir) => scripts.historyScript(workdir, skip), false);
+    if ("problem" in ran) return no(ran.problem);
+    const { word, after } = ran.said;
+    if (word !== "history") return no(problemOf(word));
+    try {
+        const commits = after ? parseHistory(unpacked(after).toString("utf8")) : [];
+        return {
+            ok: true,
+            commits: commits.slice(0, scripts.HISTORY_PAGE),
+            more: commits.length > scripts.HISTORY_PAGE
+        };
+    } catch {
+        return no("unreachable");
+    }
+}
+
+export async function sessionCommit(
+    session: SessionView,
+    commit: string
+): Promise<CheckoutAnswer<{ text: string }>> {
+    const ran = await run(
+        session,
+        (workdir) => scripts.commitShowScript(workdir, commit),
+        false
+    );
+    if ("problem" in ran) return no(ran.problem);
+    const { word, after } = ran.said;
+    if (word !== "diff") return no(problemOf(word));
+    try {
+        return { ok: true, text: unpacked(after).toString("utf8") };
+    } catch {
+        return no("unreachable");
+    }
 }
 
 /** A push is held to what the repository allows, as opening a pull request is:

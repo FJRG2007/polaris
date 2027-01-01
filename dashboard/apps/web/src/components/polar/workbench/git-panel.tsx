@@ -13,6 +13,7 @@ import { runAction } from "@/lib/run-action";
 import { useState, type ReactNode } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
 import * as gitView from "@/lib/polar/workbench/git-view";
+import { History } from "./history";
 import { BranchSwitch } from "./branch-switch";
 import { drawGit, refreshGit, useGitFeed } from "./git-feed";
 import type { TabTarget } from "@/lib/polar/workbench/layout";
@@ -387,6 +388,10 @@ export function GitPanel({
                     </p>
                 ) : null}
                 {extra}
+                <History
+                    sessionId={sessionId}
+                    head={`${status.branch} ${status.ahead} ${status.behind} ${stamp}`}
+                />
                 {status.truncated ? (
                     <p className="px-2 py-1.5 text-[0.6875rem] text-muted-foreground">
                         {t("bench.git.cut")}
