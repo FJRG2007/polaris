@@ -25402,6 +25402,8 @@ model PolarGatewayProfile {
     monthlyRequests Int?
     // In US dollars, at the prices calls are recorded with.
     monthlyUsd      Float?
+    // The app rules (lib/polar/gateway/app-rules.ts); null is a plain profile.
+    app             Json?
     // The organization whose rules this is, set when somebody holding its
     // `polar.manage` made it on its shelf; null is the person's own.
     orgId           String?       @db.Uuid

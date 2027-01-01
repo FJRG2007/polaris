@@ -75,7 +75,9 @@ const toolDefinition = z
 
 export const chatRequestSchema = z
     .object({
-        model: z.string().trim().min(1).max(300),
+        // Empty or absent is an app's "auto"; anything else refuses it (`prepareCall`).
+        model: z.string().trim().max(300).default(""),
+        models: z.array(z.string().max(300)).max(20).nullish(),
         messages: z.array(message).min(1).max(10_000),
         tools: z.array(toolDefinition).max(1000).optional(),
         tool_choice: z

@@ -50,6 +50,7 @@ export async function createMessage(request: Request): Promise<Response> {
     const call = {
         caller,
         model: body.model,
+        models: body.models,
         reasoning,
         messages,
         tools: toolsOf(body.tools),
