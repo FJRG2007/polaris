@@ -262,6 +262,25 @@ describe("automatic compaction before a turn", () => {
         expect(order).toEqual(["compact", "send"]);
     });
 
+    it("keeps the message instead of sending it once the chat was left meanwhile", async () => {
+        const order: string[] = [];
+        let open = "a";
+        await compaction.compactBeforeSending({
+            used: 900,
+            draft: 1,
+            window: 1000,
+            enabled: true,
+            compact: async () => {
+                open = "b";
+                return true;
+            },
+            send: () => order.push("send"),
+            left: () => open !== "a",
+            keep: () => order.push("keep")
+        });
+        expect(order).toEqual(["keep"]);
+    });
+
     it("reads the last step's own count over the summed turn", () => {
         const answer = (usage: Record<string, number>) => ({
             role: "assistant",
