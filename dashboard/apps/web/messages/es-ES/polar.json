@@ -8183,7 +8183,7 @@
         "projects": {
             "title": "Proyectos",
             "project": "Proyecto",
-            "none": "Sin proyectos abiertos",
+            "none": "Sin proyectos",
             "noStatus": "Sin estado",
             "noColumns": "Este proyecto no tiene campo Status para mover tarjetas.",
             "partial": "Se muestran las primeras {count} tarjetas.",
