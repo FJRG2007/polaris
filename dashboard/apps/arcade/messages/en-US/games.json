@@ -569,9 +569,16 @@
                 "bridge": "Bridge to bridge, roll again!",
                 "dice": "Dice to dice, roll again!",
                 "leave": "A pawn leaves home.",
-                "stuck": "No move possible."
+                "stuck": "No move possible.",
+                "barrier": "Barrier!"
             },
-            "teamWins": "{first} and {second} win!"
+            "teamWins": "{first} and {second} win!",
+            "shout": {
+                "penalty": "Third six!",
+                "capture": "Captured! +20",
+                "home": "Home! +10",
+                "barrier": "Barrier!"
+            }
         },
         "tutorial": {
             "title": "Tutorial",
@@ -2070,7 +2077,8 @@
             "shot": "{name} took a shot.",
             "column": "{name}: column {number}.",
             "square": "{name}: square {number}.",
-            "resigned": "{name} resigned."
+            "resigned": "{name} resigned.",
+            "barrier": "{name} made a barrier."
         }
     },
     "controllers": {

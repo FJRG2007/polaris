@@ -569,9 +569,16 @@
                 "bridge": "¡De puente a puente y tiro otra vez!",
                 "dice": "¡De dado a dado y tiro otra vez!",
                 "leave": "Una ficha sale de casa.",
-                "stuck": "No hay jugada posible."
+                "stuck": "No hay jugada posible.",
+                "barrier": "¡Barrera!"
             },
-            "teamWins": "¡Ganan {first} y {second}!"
+            "teamWins": "¡Ganan {first} y {second}!",
+            "shout": {
+                "penalty": "¡Tercer seis!",
+                "capture": "¡Comida! +20",
+                "home": "¡Meta! +10",
+                "barrier": "¡Barrera!"
+            }
         },
         "tutorial": {
             "title": "Tutorial",
@@ -2070,7 +2077,8 @@
             "shot": "{name} tiró.",
             "column": "{name}: columna {number}.",
             "square": "{name}: casilla {number}.",
-            "resigned": "{name} se rindió."
+            "resigned": "{name} se rindió.",
+            "barrier": "{name} hizo barrera."
         }
     },
     "controllers": {

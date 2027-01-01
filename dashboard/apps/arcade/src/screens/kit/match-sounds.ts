@@ -42,6 +42,7 @@ const RACE_SOUNDS: Partial<Record<RaceEvent, Sfx>> = {
     move: "place",
     leave: "join",
     capture: "capture",
+    barrier: "barrier",
     home: "box",
     goose: "flip",
     bridge: "flip",

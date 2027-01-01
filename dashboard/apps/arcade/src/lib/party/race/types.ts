@@ -17,6 +17,7 @@ export type RaceEvent =
     | "move"
     | "leave"
     | "capture"
+    | "barrier"
     | "home"
     | "penalty"
     | "stuck"

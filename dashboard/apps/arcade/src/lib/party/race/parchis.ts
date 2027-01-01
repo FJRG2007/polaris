@@ -303,6 +303,9 @@ function apply(state: base.RaceState, move: number, rules: HouseRules): base.Rac
         events.push("home");
         if (rules.homeBonus) bonus.push(HOME_BONUS);
     }
+    // Two of one color now share a square, and nothing gets past
+    if (rules.barriers && found.to < goal && barred({ ...state, pawns }, seat, found.to))
+        events.push("barrier");
     const moved: base.RaceState = {
         ...state,
         pawns,
