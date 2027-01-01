@@ -120,6 +120,31 @@ const BUILD_CPUS = Number.parseInt(process.env.POLARIS_BUILD_CPUS ?? "", 10);
 /** How long webpack keeps a compile cache entry no build has read (see `webpack`). */
 const WEBPACK_CACHE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 
+/**
+ * `/<app>/v1/...`, the address every public API is called at, and the route each
+ * one is answered by: `/api<new>` on the dashboard's address, `<new>` on the API
+ * hostname. Written out for the same reason as the lists above;
+ * `src/lib/api-addresses.ts` is the table and a test holds this one to it.
+ * Rewrites, not the middleware, so a body is never cut on its way through.
+ */
+const under = (prefix, route, names) => names.map((name) => [`${prefix}/${name}`, `${route}/${name}`]);
+const API_ALIASES = [
+    ...under("/polar/v1", "/api/v1", ["chat", "completions", "messages", "responses", "models", "embeddings", "images", "audio", "usage", "t"]),
+    ["/polar/v1beta", "/api/v1beta"],
+    ["/polar/ollama", "/api/ollama"],
+    ...under("/code/v1", "/api/v1", ["sessions", "environments"]),
+    ...under("/deploy/v1", "/api/v1/deploy", ["ci-token", "deployments", "domains", "environments", "projects", "services", "variables"]),
+    ...under("/deploy/v1", "/api/v1", ["store", "tunnels"]),
+    ...under("/mail-server/v1", "/api/v1", ["email"]),
+    ...under("/vpn/v1", "/api/v1/vpn", ["connect"]),
+    ...under("/analytics/v1", "/api/v1/analytics", ["events", "identify", "stats"]),
+    ...under("/account/v1", "/api/v1", ["me"]),
+    ...under("/account/v1", "/api", ["cli/session"]),
+    ...under("/automations/v1", "/api", ["alerts"])
+];
+/** The edge's stamp on the API hostname (`API_HOST_HEADER`). */
+const ON_API_HOST = [{ type: "header", key: "x-polaris-api-host", value: "1" }];
+
 /** @type {import("next").NextConfig} */
 const nextConfig = {
     // No `X-Powered-By: Next.js` on every response: it names the stack for nothing.
@@ -499,18 +524,33 @@ const nextConfig = {
         // (`packages/cli/src/compat.ts`). Raise the newest only for a change an
         // older CLI would misread; raise the oldest only when the server stops
         // answering an old CLI the old way.
-        ...["/api/cli/:path*", "/api/v1/:path*"].map((source) => ({
-            source,
+        ...[
+            { source: "/api/cli/:path*" },
+            { source: "/api/v1/:path*" },
+            // The same calls at their `/<app>/v1` addresses.
+            ...API_ALIASES.filter(([, route]) => route.startsWith("/api/v1/") || route.startsWith("/api/cli/")).flatMap(
+                ([path]) => [{ source: `/api${path}/:path*` }, { source: `${path}/:path*`, has: ON_API_HOST }]
+            )
+        ].map((matcher) => ({
+            ...matcher,
             headers: [{ key: "X-Polaris-Cli-Protocol", value: CLI_PROTOCOL_RANGE }]
         }))
     ],
-    rewrites: async () => [
-        { source: "/vault/api/:path*", destination: "/api/bw/api/:path*" },
-        { source: "/vault/identity/:path*", destination: "/api/bw/identity/:path*" },
-        { source: "/vault/icons/:path*", destination: "/api/bw/icons/:path*" },
-        { source: "/vault/notifications/:path*", destination: "/api/bw/notifications/:path*" },
-        { source: "/vault/events/:path*", destination: "/api/bw/events/:path*" }
-    ],
+    rewrites: async () => ({
+        beforeFiles: API_ALIASES.flatMap(([path, route]) => [
+            { source: `/api${path}/:path*`, destination: `${route}/:path*` },
+            { source: `${path}/:path*`, has: ON_API_HOST, destination: `${route}/:path*` }
+        ]),
+        afterFiles: [
+            { source: "/vault/api/:path*", destination: "/api/bw/api/:path*" },
+            { source: "/vault/identity/:path*", destination: "/api/bw/identity/:path*" },
+            { source: "/vault/icons/:path*", destination: "/api/bw/icons/:path*" },
+            { source: "/vault/notifications/:path*", destination: "/api/bw/notifications/:path*" },
+            { source: "/vault/events/:path*", destination: "/api/bw/events/:path*" }
+        ],
+        // An address nothing answers on the API hostname is a 404 in JSON.
+        fallback: [{ source: "/:path*", has: ON_API_HOST, destination: "/api/api-not-found" }]
+    }),
     webpack: (config, { dev, isServer, webpack }) => {
         // @polaris/ui is transpiled from TypeScript source and, like the rest of
         // the repo, uses explicit .js import specifiers. Map them back to .ts/.tsx

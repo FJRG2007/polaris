@@ -8,6 +8,7 @@ import { join, relative, sep } from "node:path";
 import { readdirSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DOCUMENTED_ROUTES } from "@/lib/api-docs/routes";
+import nextConfig from "../../next.config.mjs";
 import { urlTokenOf } from "@/lib/polar/compat/auth";
 import { API_ALIASES, aliasedRoute, canonicalApiPath, publicApiPath, publicApiUrl } from "@/lib/api-addresses";
 
@@ -75,5 +76,16 @@ describe("the API address table", () => {
         ])
             expect(urlTokenOf(`https://example.com${path}`), path).toBe("tok");
         expect(urlTokenOf("https://example.com/api/code/v1/t/tok")).toBeNull();
+    });
+});
+
+describe("the rewrites Next serves", () => {
+    it("are the table's, on both hosts", async () => {
+        const rules = await nextConfig.rewrites!();
+        const before = (rules as { beforeFiles: { source: string; destination: string; has?: unknown }[] }).beforeFiles;
+        const dashboard = before.filter((rule) => !rule.has).map((rule) => [rule.source, rule.destination]);
+        const apiHost = before.filter((rule) => rule.has).map((rule) => [rule.source, rule.destination]);
+        expect(apiHost).toEqual(API_ALIASES.map((alias) => [`${alias.path}/:path*`, `${alias.route}/:path*`]));
+        expect(dashboard).toEqual(API_ALIASES.map((alias) => [`/api${alias.path}/:path*`, `${alias.route}/:path*`]));
     });
 });

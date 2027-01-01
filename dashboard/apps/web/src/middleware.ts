@@ -47,7 +47,7 @@ import {
     newBrowserMark
 } from "@/lib/device-sessions/browser-mark";
 import { cspNonce, strictCsp } from "@/lib/integrity/csp";
-import { API_HOST_HEADER, apiCorsHeaders, isApiHostPath } from "@/lib/api-host";
+import { API_HOST_HEADER, apiCorsHeaders, apiHostIndex, isApiHostPath } from "@/lib/api-host";
 import enAuth from "../messages/en-US/auth.json";
 import esAuth from "../messages/es-ES/auth.json";
 import {
@@ -461,14 +461,17 @@ function redirectLoop(request: NextRequest): NextResponse {
 }
 
 /**
- * A request on the API hostname. Anything outside the documented API is a JSON
- * 404, the screens included; a preflight is answered here; and the cookie header
+ * A request on the API hostname. The root names the apps; anything else outside
+ * the documented API is a JSON 404, the screens included; a preflight is answered here; and the cookie header
  * is removed before the route runs, so a session can never be what authenticates
  * a call on this host - only the key in its Authorization header can.
  */
 function apiHost(request: NextRequest): NextResponse {
     const cors = apiCorsHeaders(request.headers.get("access-control-request-headers"));
-    if (!isApiHostPath(request.nextUrl.pathname)) {
+    const { pathname } = request.nextUrl;
+    if (pathname === "/" && (request.method === "GET" || request.method === "HEAD"))
+        return NextResponse.json(apiHostIndex(), { headers: cors });
+    if (!isApiHostPath(pathname)) {
         return NextResponse.json({ error: "Not found" }, { status: 404, headers: cors });
     }
     if (request.method === "OPTIONS") return new NextResponse(null, { status: 204, headers: cors });
