@@ -273,9 +273,7 @@
         "private": "Privado",
         "unknownVisibility": "Polaris aún no ha podido leer este",
         "approvalLoose": "En GitHub, solo los colaboradores nuevos en GitHub necesitan aprobación antes de que su pull request ejecute un workflow aquí. Quien tenga una cuenta más antigua no.",
-        "requireApproval": "Pedir aprobación a todos los que no sean del repositorio",
-        "title": "Repositorios",
-        "description": "Qué repositorios pueden usar tus máquinas, para qué y el código de quién se permite."
+        "requireApproval": "Pedir aprobación a todos los que no sean del repositorio"
     },
     "guard": {
         "publicRefused": "Este repositorio es público, y en este runner no se permiten repositorios públicos.",
@@ -378,7 +376,6 @@
     },
     "ci": {
         "title": "Repositorios",
-        "noRepos": "Ningún repositorio puede usarlos aún. El grupo debe usar contenedores, atender un repositorio y tener una etiqueta que empiece por polaris.",
         "up": "Activos",
         "down": "Caídos",
         "modeFor": "Dónde se ejecuta {name}",
@@ -447,5 +444,90 @@
         "busyLoadPercent": "CPU ocupada desde (%)",
         "freeMemoryPercent": "Memoria libre bajo (%)",
         "save": "Guardar"
+    },
+    "view": {
+        "state": {
+            "queued": "En cola",
+            "running": "En curso",
+            "success": "Correcto",
+            "failure": "Fallido",
+            "canceled": "Cancelado",
+            "skipped": "Omitido",
+            "neutral": "Neutro"
+        },
+        "problems": {
+            "forbidden": "GitHub se negó a responder. Revisa qué puede leer la conexión.",
+            "missing": "GitHub ya no lo tiene, o la conexión no puede verlo.",
+            "limited": "Se ha alcanzado el límite de peticiones de GitHub. Se actualizará solo.",
+            "github": "No se pudo contactar con GitHub."
+        },
+        "filters": {
+            "workflow": "Flujo",
+            "everyWorkflow": "Todo flujo",
+            "branch": "Rama",
+            "event": "Evento",
+            "everyEvent": "Todo evento",
+            "status": "Estado",
+            "everyStatus": "Todo estado"
+        },
+        "list": {
+            "search": "Buscar repositorio",
+            "noMatch": "Ningún repositorio coincide.",
+            "idle": "Nada en curso",
+            "queued": "{count} en espera",
+            "noRuns": "Ninguna",
+            "noWorkflows": "Este repositorio no tiene flujos.",
+            "off": "Parado",
+            "seeRuns": "Ver ejecuciones",
+            "openPools": "Abrir grupos",
+            "previous": "Anterior",
+            "next": "Después",
+            "page": "Página {page} de {pages}"
+        },
+        "tabs": {
+            "runs": "Ejecuciones",
+            "workflows": "Flujos",
+            "settings": "Ajustes"
+        },
+        "run": {
+            "graph": "Grafo",
+            "list": "Lista",
+            "noJobs": "No hay trabajos que mostrar.",
+            "noSteps": "Aún no hay pasos.",
+            "zoomIn": "Acercar",
+            "zoomOut": "Alejar",
+            "fit": "Ajustar",
+            "more": "{count} más"
+        },
+        "log": {
+            "title": "Registro",
+            "waiting": "Los pasos se actualizan mientras se ejecutan. GitHub solo entrega el texto del registro cuando termina el trabajo.",
+            "search": "Buscar en registro",
+            "matches": "{count, plural, one {# línea} other {# líneas}}",
+            "download": "Descargar",
+            "truncated": "El registro es largo; esto es el final."
+        },
+        "actions": {
+            "rerun": "Repetir",
+            "rerunFailed": "Repetir fallidos",
+            "cancel": "Cancelar",
+            "deleteLogs": "Borrar registros",
+            "delete": "Borrar",
+            "kind": "ejecución",
+            "refused": "GitHub no permite hacer eso con esta ejecución."
+        },
+        "confirm": {
+            "cancel": "¿Detener la ejecución #{number}? Los trabajos sin terminar se pierden.",
+            "deleteLogs": "¿Borrar los registros de la ejecución #{number}? No se pueden recuperar.",
+            "delete": "¿Borrar la ejecución #{number} de GitHub? No se puede recuperar."
+        },
+        "locked": {
+            "permission": "A la GitHub App le falta Actions: lectura y escritura, así que las ejecuciones solo se pueden leer.",
+            "notCi": "Estas acciones requieren un grupo aislado o de máquina virtual con etiqueta polaris en este repositorio."
+        },
+        "settings": {
+            "shared": "Un solo ajuste para los {count} grupos que atienden este repositorio.",
+            "differs": "Los grupos que atienden este repositorio difieren. Cambia cada uno abajo."
+        }
     }
 }

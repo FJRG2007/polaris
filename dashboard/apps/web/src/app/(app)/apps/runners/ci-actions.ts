@@ -72,7 +72,7 @@ export async function setCiModeAction(input: unknown): Promise<{ error?: string 
         targetId: repo.key,
         metadata: { mode, workflow: workflow ?? null }
     });
-    revalidatePath("/apps/runners");
+    revalidatePath("/apps/runners", "layout");
     return {};
 }
 

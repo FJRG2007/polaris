@@ -60,7 +60,7 @@ export async function createRunnerPoolAction(input: unknown): Promise<{ error?: 
     } catch (caught) {
         return { error: await failure(caught, "errors.create") };
     }
-    revalidatePath(RUNNERS_PATH);
+    revalidatePath(RUNNERS_PATH, "layout");
     return {};
 }
 
@@ -76,7 +76,7 @@ export async function updateRunnerPoolAction(input: unknown): Promise<{ error?: 
     } catch (caught) {
         return { error: await failure(caught, "errors.change") };
     }
-    revalidatePath(RUNNERS_PATH);
+    revalidatePath(RUNNERS_PATH, "layout");
     return {};
 }
 
@@ -89,7 +89,7 @@ export async function deleteRunnerPoolAction(poolId: string): Promise<{ error?: 
     } catch (caught) {
         return { error: await failure(caught, "errors.remove") };
     }
-    revalidatePath(RUNNERS_PATH);
+    revalidatePath(RUNNERS_PATH, "layout");
     return {};
 }
 
@@ -113,7 +113,7 @@ export async function probeRunnerHostAction(
 export async function reconcileRunnersAction(): Promise<void> {
     await requirePermission("system.manage");
     await reconcileRunnerPools();
-    revalidatePath(RUNNERS_PATH);
+    revalidatePath(RUNNERS_PATH, "layout");
 }
 
 /** Re-read what a pool's scope comes to, for somebody who just created a
@@ -125,7 +125,7 @@ export async function refreshPoolTargetsAction(poolId: string): Promise<{ error?
     } catch (caught) {
         return { error: await failure(caught, "errors.reread") };
     }
-    revalidatePath(RUNNERS_PATH);
+    revalidatePath(RUNNERS_PATH, "layout");
     return {};
 }
 

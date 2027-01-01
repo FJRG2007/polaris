@@ -273,9 +273,7 @@
         "private": "Private",
         "unknownVisibility": "Polaris has not been able to read this one yet",
         "approvalLoose": "On GitHub, only contributors new to GitHub need approval before their pull request runs a workflow here. Anybody with an older account does not.",
-        "requireApproval": "Require approval for everyone outside the repository",
-        "title": "Repositories",
-        "description": "Which repositories can use your machines, for what, and whose code is allowed to."
+        "requireApproval": "Require approval for everyone outside the repository"
     },
     "guard": {
         "publicRefused": "This repository is public, and public repositories are not allowed on this runner.",
@@ -378,7 +376,6 @@
     },
     "ci": {
         "title": "Repositories",
-        "noRepos": "No repository can use these yet. A pool needs to run in containers, serve a repository and have a label that starts with polaris.",
         "up": "Runners up",
         "down": "Runners offline",
         "modeFor": "Where {name} runs",
@@ -447,5 +444,90 @@
         "busyLoadPercent": "CPU busy above (%)",
         "freeMemoryPercent": "Free memory below (%)",
         "save": "Save"
+    },
+    "view": {
+        "state": {
+            "queued": "Queued",
+            "running": "Running",
+            "success": "Succeeded",
+            "failure": "Failed",
+            "canceled": "Canceled",
+            "skipped": "Skipped",
+            "neutral": "Neutral"
+        },
+        "problems": {
+            "forbidden": "GitHub refused to answer. Check what the connection may read.",
+            "missing": "GitHub no longer has this, or the connection cannot see it.",
+            "limited": "GitHub's request limit is reached. This updates again by itself.",
+            "github": "GitHub could not be reached."
+        },
+        "filters": {
+            "workflow": "Workflow",
+            "everyWorkflow": "Every workflow",
+            "branch": "Branch",
+            "event": "Event",
+            "everyEvent": "Every event",
+            "status": "Status",
+            "everyStatus": "Every status"
+        },
+        "list": {
+            "search": "Find a repository",
+            "noMatch": "No repository matches.",
+            "idle": "Nothing running",
+            "queued": "{count} waiting",
+            "noRuns": "No runs",
+            "noWorkflows": "This repository has no workflows.",
+            "off": "Off",
+            "seeRuns": "See its runs",
+            "openPools": "Open pools",
+            "previous": "Previous",
+            "next": "Next",
+            "page": "Page {page} of {pages}"
+        },
+        "tabs": {
+            "runs": "All runs",
+            "workflows": "Workflows",
+            "settings": "Settings"
+        },
+        "run": {
+            "graph": "Graph",
+            "list": "List",
+            "noJobs": "No jobs to show.",
+            "noSteps": "No steps yet.",
+            "zoomIn": "Zoom in",
+            "zoomOut": "Zoom out",
+            "fit": "Fit all",
+            "more": "{count} more"
+        },
+        "log": {
+            "title": "Job log",
+            "waiting": "The steps above update as they run. GitHub releases the log text only when the job ends.",
+            "search": "Search the log",
+            "matches": "{count, plural, one {# line} other {# lines}}",
+            "download": "Download",
+            "truncated": "The log is long, so this is its end."
+        },
+        "actions": {
+            "rerun": "Run again",
+            "rerunFailed": "Re-run failed",
+            "cancel": "Cancel run",
+            "deleteLogs": "Delete run logs",
+            "delete": "Delete run",
+            "kind": "workflow run",
+            "refused": "GitHub would not do that to this run."
+        },
+        "confirm": {
+            "cancel": "Stop run #{number}? Its unfinished jobs are lost.",
+            "deleteLogs": "Delete the logs of run #{number}? They cannot be recovered.",
+            "delete": "Delete run #{number} from GitHub? It cannot be recovered."
+        },
+        "locked": {
+            "permission": "The GitHub App lacks Actions: read and write here, so runs can only be read.",
+            "notCi": "These actions need a contained or virtual-machine pool with a polaris label on this repository."
+        },
+        "settings": {
+            "shared": "One setting for the {count} pools that serve this repository.",
+            "differs": "The pools serving this repository decide differently. Change each one below."
+        }
     }
 }

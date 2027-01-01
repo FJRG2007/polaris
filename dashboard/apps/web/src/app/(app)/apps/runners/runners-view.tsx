@@ -45,15 +45,12 @@ type Words = NamespaceTranslator<"runners">;
 export function RunnersView({
     pools,
     local,
-    accessNotice,
-    repositories
+    accessNotice
 }: {
     pools: RunnerPoolView[];
     local: LocalServer;
     /** What the GitHub connection is missing, streamed in after the page paints. */
     accessNotice: React.ReactNode;
-    /** Where each repository's CI runs, asked of GitHub after the paint. */
-    repositories: React.ReactNode;
 }) {
     const t = useTranslations("runners");
     const router = useRouter();
@@ -185,7 +182,6 @@ export function RunnersView({
                 ))
             )}
 
-            {visible.length > 0 ? repositories : null}
 
             <div className="flex flex-col gap-1 text-xs text-muted-foreground">
                 <h2 className="text-sm font-medium text-foreground">{t("how.title")}</h2>
@@ -389,7 +385,7 @@ function TargetRow({ target, pool }: { target: RunnerTargetView; pool: RunnerPoo
                 {/* The repository's own settings are the thing anybody reading this
                     row wants next, and doubly so when it says why it is blocked. */}
                 <Link
-                    href={`/apps/runners/repos#${encodeURIComponent(target.key)}`}
+                    href={`/apps/runners/repos/${target.key}`}
                     className="truncate font-mono text-muted-foreground hover:text-foreground hover:underline"
                 >
                     {target.key}

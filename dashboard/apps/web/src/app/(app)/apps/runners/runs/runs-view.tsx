@@ -116,7 +116,7 @@ export function RunsView({
                     <p className="text-sm">{t("runs.none")}</p>
                     <p className="max-w-lg text-xs text-muted-foreground">{t("runs.noneHint")}</p>
                     <Button asChild size="sm" variant="ghost">
-                        <Link href="/apps/runners">{t("runs.openPools")}</Link>
+                        <Link href="/apps/runners/pools">{t("runs.openPools")}</Link>
                     </Button>
                 </CardBody>
             </Card>
@@ -263,7 +263,7 @@ function RunRow({ run }: { run: RunnerRunView }) {
                         >
                             {runnerText(t, reason)}{" "}
                             {run.refusedReason ? (
-                                <Link href="/apps/runners/repos" className="underline">
+                                <Link href={`/apps/runners/repos/${run.target}?tab=settings`} className="underline">
                                     {t("runs.changeAllowed")}
                                 </Link>
                             ) : null}

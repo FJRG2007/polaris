@@ -17,7 +17,7 @@ import { getTranslations } from "@/lib/i18n/request";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { knownRunnerText, runnerText } from "@/lib/runners/words";
 
-const SECRETS_PATH = "/apps/runners/repos";
+const SECRETS_PATH = "/apps/runners";
 
 type RunnersKey = NamespaceKey<"runners">;
 
@@ -62,7 +62,7 @@ export async function setRunnerSecretAction(input: unknown): Promise<{ error?: s
     } catch (caught) {
         return { error: await failure(caught, "secrets.errors.save") };
     }
-    revalidatePath(SECRETS_PATH);
+    revalidatePath(SECRETS_PATH, "layout");
     return {};
 }
 
@@ -74,7 +74,7 @@ export async function deleteRunnerSecretAction(secretId: string): Promise<{ erro
     } catch (caught) {
         return { error: await failure(caught, "secrets.errors.remove") };
     }
-    revalidatePath(SECRETS_PATH);
+    revalidatePath(SECRETS_PATH, "layout");
     return {};
 }
 
