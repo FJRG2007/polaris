@@ -18,7 +18,9 @@
  * back is a press, not typing.
  */
 
-// First: its first line is when the bundle began to run.
+// First: it names the work everything after it does, for the hang watcher.
+import "./task-install";
+// Right after it: its first line is when the bundle began to run.
 import { markStartup, startupMarked, writeStartupLog } from "./startup-log";
 import { join } from "node:path";
 import { pluginShortcutsNow, pluginsSnapshotNow, registerPluginViewScheme, startDevicePlugins, stopDevicePlugins } from "./plugins/electron";

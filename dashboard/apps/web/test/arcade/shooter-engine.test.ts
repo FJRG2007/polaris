@@ -84,6 +84,39 @@ describe("toggle or hold, by key events", () => {
         expect(person.crouching).toBe(false);
     });
 
+    it("keeps a crouch while Shift stays held, through a change of direction, and stands on a fresh press", () => {
+        const { game } = arena();
+        const person = game.controller.entities.person;
+        const step = () => game.update(1 / 60, 0);
+        key("keydown", "ShiftLeft");
+        key("keydown", "KeyC");
+        step();
+        for (const code of ["KeyW", "KeyD"]) {
+            key("keydown", code);
+            step();
+            key("keyup", code);
+            step();
+            expect(person.crouching).toBe(true);
+        }
+        key("keyup", "ShiftLeft");
+        step();
+        key("keydown", "KeyW");
+        key("keydown", "ShiftLeft");
+        step();
+        expect(person.crouching).toBe(false);
+    });
+
+    it("says a reload where it can be seen", () => {
+        const { game } = arena();
+        const label = () => document.querySelector(".shooter-reload")!.textContent;
+        game.update(1 / 60, 0);
+        expect(label()).toBe("");
+        const { shooter } = game;
+        shooter.inventory[shooter.current].reloadingUntil = shooter.time + 5;
+        game.update(1 / 60, 0);
+        expect(label()).not.toBe("");
+    });
+
     it("holds the sprint, or switches it", () => {
         const { game } = arena();
         key("keydown", "ShiftLeft");
@@ -115,7 +148,14 @@ describe("the menu and the cursor", () => {
         HTMLDialogElement.prototype.showModal = function () { this.open = true; };
         HTMLDialogElement.prototype.close = function () { this.open = false; };
         const canvas = [...document.querySelectorAll("canvas")].at(-1)!;
-        canvas.requestPointerLock = vi.fn(async () => {});
+        let locked = false;
+        Object.defineProperty(document, "pointerLockElement", { configurable: true, get: () => (locked ? canvas : null) });
+        document.exitPointerLock = () => {
+            locked = false;
+        };
+        canvas.requestPointerLock = vi.fn(async () => {
+            locked = true;
+        });
         window.matchMedia = vi.fn(() => ({ matches: true })) as never;
         const cameras = new CameraSystem(canvas, { getActiveEntity: () => ({ type: "person", heading: 0 }) });
         let paused = false;

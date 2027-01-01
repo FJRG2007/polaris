@@ -15,6 +15,8 @@ import * as rules from "../model/reservations";
 import { useHospitalityFormat } from "./format";
 import * as stand from "../actions/reservations";
 import { useHospitalityLive } from "./live-client";
+import { localDay } from "../model/report-ranges";
+import { wallTime, zonedInstant } from "../model/clock";
 import type { ReservationsAnswer } from "../actions/reservations";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { chosenVenue } from "./venue-choice";
@@ -37,27 +39,25 @@ import {
 
 type View = rules.ReservationView;
 
-/** "2029-01-13T20:30" (what the date field holds, local time) from an ISO instant, and back. */
-function localOf(iso: string | null): string {
+/** "2029-01-13T20:30" (what the date field holds) on the venue's clock from an instant, and back. */
+function localOf(iso: string | null, zone: string): string {
     if (!iso) return "";
-    const d = new Date(iso);
-    const pad = (n: number) => String(n).padStart(2, "0");
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    const at = Date.parse(iso);
+    return `${localDay(at, zone)}T${wallTime(at, zone)}`;
 }
-function isoOf(local: string): string | null {
-    if (!local) return null;
-    const at = new Date(local);
-    return Number.isNaN(at.getTime()) ? null : at.toISOString();
+function isoOf(local: string, zone: string): string | null {
+    const [day = "", time = ""] = local.split("T");
+    const at = zonedInstant(day, time.slice(0, 5), zone);
+    return at === null ? null : new Date(at).toISOString();
 }
 
-function sameDay(iso: string, now: number): boolean {
-    return new Date(iso).toDateString() === new Date(now).toDateString();
+function sameDay(iso: string, now: number, zone: string): boolean {
+    return localDay(Date.parse(iso), zone) === localDay(now, zone);
 }
 
 export function ReservationsScreen() {
     const t = useHospitalityT();
     const toast = useToast();
-    const format = useHospitalityFormat();
     const [data, setData] = useState<ReservationsAnswer | null>(() =>
         readCache<ReservationsAnswer>("reservations")
     );
@@ -70,6 +70,9 @@ export function ReservationsScreen() {
     const [seating, setSeating] = useState<View | null>(null);
     const shown = useRef(data);
     shown.current = data;
+    // Until the venue's zone arrives (a copy cached before), the device's.
+    const zone = data?.zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const format = useHospitalityFormat(data?.zone);
 
     const load = useCallback(() => {
         unwrap(
@@ -164,19 +167,19 @@ export function ReservationsScreen() {
                     r.kind === "booking" &&
                     open(r) &&
                     r.at !== null &&
-                    (sameDay(r.at, now) || Date.parse(r.at) < now)
+                    (sameDay(r.at, now, zone) || Date.parse(r.at) < now)
             ),
             later: list.filter(
                 (r) =>
                     r.kind === "booking" &&
                     open(r) &&
                     r.at !== null &&
-                    !sameDay(r.at, now) &&
+                    !sameDay(r.at, now, zone) &&
                     Date.parse(r.at) > now
             ),
             done: list.filter((r) => !open(r))
         };
-    }, [data, now]);
+    }, [data, now, zone]);
 
     if (failed && data === null) return <LoadFailed message={failed} onRetry={load} />;
     const row = (r: View) => {
@@ -217,7 +220,7 @@ export function ReservationsScreen() {
                     <div className="flex min-w-0 flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
                         {r.at ? (
                             <span className="tabular-nums">
-                                {sameDay(r.at, now) ? format.time(r.at) : format.dateTime(r.at)}
+                                {sameDay(r.at, now, zone) ? format.time(r.at) : format.dateTime(r.at)}
                             </span>
                         ) : null}
                         {clock ? (
@@ -371,6 +374,7 @@ export function ReservationsScreen() {
             {editing && data?.venueId ? (
                 <PartyDialog
                     venueId={data.venueId}
+                    zone={zone}
                     kind={editing.kind}
                     party={editing.party}
                     tables={data.tables}
@@ -435,6 +439,7 @@ export function ReservationsScreen() {
 /** Adds a booking or a waiting party, or edits one. Starts empty; the same schema as the server decides when it can be saved. */
 function PartyDialog(props: {
     venueId: string;
+    zone: string;
     kind: rules.ReservationKind;
     party: View | null;
     tables: ReservationsAnswer["tables"];
@@ -450,7 +455,7 @@ function PartyDialog(props: {
     const [name, setName] = useState(p?.name ?? "");
     const [phone, setPhone] = useState(p?.phone ?? "");
     const [size, setSize] = useState(p ? String(p.partySize) : "");
-    const [at, setAt] = useState(localOf(p?.at ?? null));
+    const [at, setAt] = useState(localOf(p?.at ?? null, props.zone));
     // One table, a whole room ("room:<id>", a private event) or neither.
     const [tableId, setTableId] = useState(p?.tableId ?? (p?.roomId ? `room:${p.roomId}` : ""));
     const roomId = tableId.startsWith("room:") ? tableId.slice(5) : null;
@@ -466,7 +471,7 @@ function PartyDialog(props: {
         phone,
         partySize: Number(size) || 0,
         note,
-        at: props.kind === "booking" ? isoOf(at) : null,
+        at: props.kind === "booking" ? isoOf(at, props.zone) : null,
         tableId: tableId && !roomId ? tableId : null,
         roomId: props.kind === "booking" ? roomId : null,
         quotedMinutes: props.kind === "waitlist" ? quote : null

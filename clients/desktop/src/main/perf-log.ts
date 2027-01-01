@@ -11,12 +11,13 @@
  *
  * Never blocks the thread it measures: every write is asynchronous and queued.
  * Nothing personal goes in: values are numbers or short tokens of
- * `[A-Za-z0-9_.:-]`, so no path, address, title or account can reach the file.
+ * `[A-Za-z0-9_.:+-]`, so no path, address, title or account can reach the file.
  * Free of Electron so the tests can run it against a folder of their own.
  */
 
 import { z } from "zod";
 import { dirname } from "node:path";
+import { TASK_NAME_BYTES } from "./current-task";
 import { appendFile, mkdir, rename, stat } from "node:fs/promises";
 
 /** The most one file holds before it becomes `perf.log.1`. */
@@ -49,7 +50,7 @@ export const MAX_MESSAGE_CHARS = 500;
 export function perfValue(value: PerfValue): string {
     if (typeof value === "boolean") return value ? "1" : "0";
     if (typeof value === "number") return Number.isFinite(value) ? String(Math.round(value)) : "-";
-    const token = value.replace(/[^A-Za-z0-9_.:-]/g, "_").slice(0, 64);
+    const token = value.replace(/[^A-Za-z0-9_.:+-]/g, "_").slice(0, TASK_NAME_BYTES);
     return token.length > 0 ? token : "-";
 }
 
@@ -155,11 +156,14 @@ export function checkLoop(
     log: Pick<PerfLog, "write">,
     active: () => readonly string[],
     threshold: number = LOOP_LAG_MS,
-    stall: number = LOOP_STALL_MS
+    stall: number = LOOP_STALL_MS,
+    slowest: () => { readonly task: string; readonly ms: number; } | null = () => null
 ): boolean {
     const p99 = histogram.percentile(99) / 1e6;
     const max = histogram.max / 1e6;
     histogram.reset();
+    // Taken at every look, so the name on a line is from that line's own ten seconds.
+    const unit = slowest();
     if (!(p99 >= threshold) && !(max >= stall)) return false;
     let waiting = "";
     try {
@@ -167,7 +171,8 @@ export function checkLoop(
     } catch {
         // Older runtimes have no list; the delay alone is still worth a line.
     }
-    void log.write("loop", { p99, max, ...(waiting ? { active: waiting } : {}) });
+    // The longest named unit: well short of `max`, the time was spent outside all of them.
+    void log.write("loop", { p99, max, ...(unit ? { task: unit.task, taskMs: unit.ms } : {}), ...(waiting ? { active: waiting } : {}) });
     return true;
 }
 

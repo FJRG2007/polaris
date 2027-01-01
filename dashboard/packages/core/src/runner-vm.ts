@@ -20,7 +20,7 @@ export const VM_LABEL_KEY = "user.polaris.runner";
 export const VM_DEFAULT_LABEL = "polaris-vm";
 export const VM_BASE_IMAGE = "images:ubuntu/24.04/cloud";
 /** Bumped when what goes into the image changes. */
-const VM_IMAGE_RECIPE = 1;
+const VM_IMAGE_RECIPE = 2;
 /** The image is rebuilt behind the jobs once it is this old, for OS updates. */
 const VM_IMAGE_MAX_DAYS = 7;
 /** A machine that outlives this switches itself off and is deleted, whatever
@@ -150,10 +150,11 @@ printf 'runner ALL=(ALL) NOPASSWD:ALL\\n' > /etc/sudoers.d/runner
 chmod 440 /etc/sudoers.d/runner
 curl -fsSL --retry 3 -o /tmp/runner.tgz "$RUNNER_URL"
 printf '%s  %s\\n' "$RUNNER_SHA" /tmp/runner.tgz | sha256sum -c -
-tar xzf /tmp/runner.tgz -C /home/runner
+mkdir -p /opt/actions-runner
+tar xzf /tmp/runner.tgz -C /opt/actions-runner
 rm /tmp/runner.tgz
-/home/runner/bin/installdependencies.sh
-chown -R runner:runner /home/runner
+/opt/actions-runner/bin/installdependencies.sh
+chown -R runner:runner /opt/actions-runner
 apt-get clean
 cloud-init clean --logs
 truncate -s 0 /etc/machine-id`;
@@ -247,9 +248,9 @@ IFS= read -r JIT < /run/polaris.in
 GUARD=$(sed -n 2p /run/polaris.in)
 ENVB=$(sed -n 3p /run/polaris.in)
 rm -f /run/polaris.in
-cd /home/runner
+cd /opt/actions-runner
 printf '%s' "$GUARD" | base64 -d > polaris-guard.sh
-printf 'ACTIONS_RUNNER_HOOK_JOB_STARTED=/home/runner/polaris-guard.sh\\n' > .env
+printf 'ACTIONS_RUNNER_HOOK_JOB_STARTED=/opt/actions-runner/polaris-guard.sh\\n' > .env
 printf '%s' "$ENVB" | base64 -d >> .env
 chown runner:runner polaris-guard.sh .env
 chmod 700 polaris-guard.sh
@@ -257,7 +258,7 @@ printf 'ACTIONS_RUNNER_INPUT_JITCONFIG=%s\\n' "$JIT" > /run/polaris.env
 : > /var/log/polaris-runner.log
 chown runner /var/log/polaris-runner.log
 shutdown -P +${VM_DEADMAN_MINUTES} >/dev/null 2>&1
-systemd-run --collect --unit=polaris-runner --uid=runner --gid=runner --working-directory=/home/runner -p EnvironmentFile=/run/polaris.env -p StandardOutput=append:/var/log/polaris-runner.log -p StandardError=append:/var/log/polaris-runner.log /home/runner/run.sh >/dev/null 2>&1`;
+systemd-run --collect --unit=polaris-runner --uid=runner --gid=runner --working-directory=/opt/actions-runner -p EnvironmentFile=/run/polaris.env -p StandardOutput=append:/var/log/polaris-runner.log -p StandardError=append:/var/log/polaris-runner.log /opt/actions-runner/run.sh >/dev/null 2>&1`;
     return `set -eu
 N=${quote(name)}
 fail() { incus delete -f "$N" >/dev/null 2>&1 || true; echo "$1" >&2; exit 1; }
@@ -284,7 +285,7 @@ case "$u" in inactive|failed) ;; *) echo alive ;; esac`;
 /** The job's record between two boundary lines, the log's tail, then the machine is destroyed. */
 export function vmReapScript(name: string, factsFile: string, boundary: string): string {
     return `N=${quote(name)}
-facts=$(incus exec "$N" -- cat /home/runner/${quote(factsFile)} 2>/dev/null </dev/null || true)
+facts=$(incus exec "$N" -- cat /opt/actions-runner/${quote(factsFile)} 2>/dev/null </dev/null || true)
 [ -z "$facts" ] || printf '%s\\n%s\\n%s\\n' ${quote(boundary)} "$facts" ${quote(boundary)}
 incus exec "$N" -- tail -c 2000 /var/log/polaris-runner.log 2>/dev/null </dev/null || true
 incus delete -f "$N" >/dev/null 2>&1 || true`;

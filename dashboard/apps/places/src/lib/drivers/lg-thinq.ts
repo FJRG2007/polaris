@@ -171,6 +171,8 @@ export function thinqSnapshot(
 
 export const lgThinqDriver: DeviceDriver = {
     connection: LG_THINQ,
+    polledBecause:
+        "Not built yet: ThinQ Connect offers MQTT events.",
 
     /** ThinQ Connect names no account, so the token is what tells two
      *  connections apart: the same one twice is one LG account twice. Hashed,

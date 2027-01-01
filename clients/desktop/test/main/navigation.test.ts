@@ -152,6 +152,7 @@ describe("allowPermission", () => {
             "clipboard-sanitized-write",
             "media",
             "fullscreen",
+            "pointerLock",
             "display-capture",
             "geolocation",
             "usb",

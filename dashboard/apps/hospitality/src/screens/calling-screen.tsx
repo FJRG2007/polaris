@@ -7,6 +7,7 @@
  * the toast for a few seconds instead of asking first.
  */
 
+import { useLatest } from "./latest";
 import { TOUCH } from "./touch";
 import { NumberTilesSkeleton } from "./skeleton-shapes";
 import { LoadFailed } from "./states";
@@ -36,8 +37,9 @@ export function CallingScreen() {
     // A board on the wall stays lit.
     useWakeLock();
 
+    const latest = useLatest();
     const load = useCallback(() => {
-        unwrap(() => readCallingAction({ venueId: chosenVenue() }), t("errors.loadFailed"))
+        latest(unwrap(() => readCallingAction({ venueId: chosenVenue() }), t("errors.loadFailed")))
             .then((answer) => {
                 setVenueId(answer.venueId);
                 setFailed(null);
@@ -48,7 +50,7 @@ export function CallingScreen() {
                 writeCache("calling", answer.board);
             })
             .catch((caught: Error) => (shown.current === null ? setFailed(caught.message) : toast.show({ title: t("errors.loadFailed"), body: caught.message })));
-    }, [t, toast]);
+    }, [t, toast, latest]);
     useEffect(load, [load]);
     useHospitalityLive(venueId, load);
     // A call older than half an hour leaves on its own: look again now and then even with nothing new.

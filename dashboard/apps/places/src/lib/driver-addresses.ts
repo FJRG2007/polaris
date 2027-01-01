@@ -280,6 +280,7 @@ export function withAddresses(driver: DeviceDriver): DeviceDriver {
                 ).value
         };
     }
+    // `listen` or `polledBecause`, one of the two, as the driver declared it.
     return {
         connection: id,
         ...(driver.silentWhenOff ? { silentWhenOff: true } : {}),
@@ -322,15 +323,16 @@ export function withAddresses(driver: DeviceDriver): DeviceDriver {
                   listen: async (
                       credentials: Credentials,
                       changed: (externalIds: readonly string[]) => void,
-                      signal: AbortSignal
+                      signal: AbortSignal,
+                      live: (covered: boolean) => void
                   ) =>
                       (
                           await run(id, credentials, own, (resolved) =>
-                              driver.listen!(resolved, changed, signal)
+                              driver.listen!(resolved, changed, signal, live)
                           )
                       ).value
               }
-            : {}),
+            : { polledBecause: driver.polledBecause }),
         ...(driver.probe
             ? {
                   probe: async (credentials: Credentials, externalIds: readonly string[]) =>
@@ -377,7 +379,7 @@ export function withAddresses(driver: DeviceDriver): DeviceDriver {
         ...(driver.discover ? { discover: driver.discover.bind(driver) } : {}),
         ...(driver.locate ? { locate: driver.locate.bind(driver) } : {}),
         ...(driver.carryIds ? { carryIds: driver.carryIds.bind(driver) } : {})
-    };
+    } as DeviceDriver;
 }
 
 /** Say, in the audit trail, which address fields of an account a renewal

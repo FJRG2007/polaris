@@ -15,7 +15,7 @@ const db = vi.hoisted(() => ({
     transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run(db.tx)),
     tx: {
         hospitalityOrder: { update: vi.fn(async () => ({})), findUnique: vi.fn(async () => null) },
-        hospitalityPayment: { findMany: vi.fn(async () => []) }, hospitalityOrderLine: { updateMany: vi.fn(async () => ({ count: 1 })) }
+        hospitalityPayment: { findMany: vi.fn(async () => []) }, hospitalityOrderLine: { findMany: vi.fn(async () => []), updateMany: vi.fn(async () => ({ count: 1 })) }
     },
     lines: [] as Array<Record<string, unknown>>
 }));

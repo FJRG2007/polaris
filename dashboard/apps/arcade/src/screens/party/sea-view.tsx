@@ -286,8 +286,10 @@ export function SeaView({ view, send, shared, coach }: MatchProps) {
                                 fleet={sea.fleetFor(view.rules)}
                                 sunk={side.sunkIds}
                                 label={t("party.shipsLeft", {
-                                    count: sea.fleetFor(view.rules).length - side.sunk.length
+                                    count: sea.fleetFor(view.rules).length - side.sunk.length,
+                                    total: sea.fleetFor(view.rules).length
                                 })}
+                                sunkLabel={t("party.sunk")}
                             />
                             {view.rules.weapons !== false &&
                                 seat !== null &&

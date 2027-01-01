@@ -42,7 +42,8 @@ export const PATCH = apiRoute({ scope: "hospitality.menu.availability", weight: 
     const product = await prisma.hospitalityProduct.findUnique({ where: { id: id.data }, select: { id: true, price: true } });
     if (!product) notFound();
     // The price first: it is the half that can be refused, and nothing is changed then.
-    if (input.price !== undefined) {
+    // Already that price: the same request sent again, not a price that moved.
+    if (input.price !== undefined && input.price !== product.price) {
         const seen = input.expectedPrice ?? product.price;
         if (seen !== product.price) throw new HospitalityRefusal("prices.moved");
         await setMenuPrice(product.id, seen, input.price, call.caller.actor);
