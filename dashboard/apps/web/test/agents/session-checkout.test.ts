@@ -454,6 +454,7 @@ describe("the base branch moving on", () => {
         async () => {
             git("add", "-A");
             git("commit", "-qm", "as it is", "--allow-empty");
+            git("checkout", "-qB", "main");
             git("push", "-qf", "origin", "main");
             git("checkout", "-qb", "work");
             const other = path.join(root, "other").replaceAll("\\", "/");
