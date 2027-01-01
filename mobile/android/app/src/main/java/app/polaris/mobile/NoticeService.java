@@ -39,6 +39,7 @@ public final class NoticeService extends Service {
     private static final String CONNECTION = "connection";
     private static final String MESSAGES = "messages";
     static final String SIGN_IN = "sign_in";
+    static final String APPROVALS = "approvals";
     private static final int RUNNING_ID = 1;
     static final int NOTICE_ID = 2;
     /** What came of an answer to a sign-in, under the request's own tag. */
@@ -114,6 +115,7 @@ public final class NoticeService extends Service {
         manager.createNotificationChannel(connection);
         manager.createNotificationChannel(new NotificationChannel(MESSAGES, getString(R.string.notices_channel_messages), NotificationManager.IMPORTANCE_HIGH));
         IncomingCall.channel(this);
+        manager.createNotificationChannel(new NotificationChannel(APPROVALS, getString(R.string.notices_channel_approvals), NotificationManager.IMPORTANCE_HIGH));
         manager.createNotificationChannel(new NotificationChannel(SIGN_IN, getString(R.string.notices_channel_sign_in), NotificationManager.IMPORTANCE_HIGH));
     }
 
@@ -196,6 +198,11 @@ public final class NoticeService extends Service {
                 askSignIn(manager, origin, notice);
                 return;
             }
+            // An agent waiting on a yes: shown even with the app open, it may be on another page.
+            if ("approval".equals(kind)) {
+                askPermission(manager, origin, notice);
+                return;
+            }
             // On screen, the page already showed it.
             if (pageVisible) return;
             String path = notice.optString("path", "/");
@@ -222,6 +229,25 @@ public final class NoticeService extends Service {
         } catch (Exception unreadable) {
             // A frame this version does not understand is skipped, never shown half-read.
         }
+    }
+
+    private void askPermission(NotificationManager manager, String origin, JSONObject notice) {
+        String requestId = notice.optString("requestId");
+        String tag = notice.optString("tag");
+        String path = notice.optString("path", "/");
+        if (!requestId.matches("[0-9a-f-]{36}") || tag.isEmpty() || !path.startsWith("/")) return;
+        String body = notice.optString("body");
+        manager.notify(tag, NOTICE_ID, new Notification.Builder(this, APPROVALS)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(notice.optString("title"))
+                .setContentText(body)
+                .setStyle(new Notification.BigTextStyle().bigText(body))
+                .setAutoCancel(true)
+                .setContentIntent(open(Uri.parse(origin + path), tag.hashCode()))
+                .setCategory(Notification.CATEGORY_STATUS)
+                .addAction(PermissionAnswer.action(this, origin, requestId, tag, "allow", R.string.approval_allow))
+                .addAction(PermissionAnswer.action(this, origin, requestId, tag, "deny", R.string.approval_deny))
+                .build());
     }
 
     /**

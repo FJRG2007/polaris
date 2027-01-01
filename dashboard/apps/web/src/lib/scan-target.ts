@@ -14,7 +14,7 @@
 import { QR_SIGN_IN_PATH } from "@polaris/core";
 
 /** Pages that answer a code of their own, by the path their QR encodes. */
-const APPROVAL_PATHS: readonly string[] = ["/account/tv", "/account/join-network"];
+const APPROVAL_PATHS: readonly string[] = ["/account/tv", "/account/watch", "/account/join-network"];
 
 /** The QR sign-in's key commitment fragment (`@polaris/chat-crypto/qr-approval`). */
 const KEY_FRAGMENT = /^#k=[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{22}$/;

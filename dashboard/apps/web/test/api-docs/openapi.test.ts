@@ -57,8 +57,11 @@ describe("the API reference", () => {
 
     it("documents every route under /api/v1", () => {
         const documented = new Set(DOCUMENTED_ROUTES.map((route) => route.file));
-        for (const file of routeFiles(join(APP, "api/v1")))
+        for (const file of routeFiles(join(APP, "api/v1"))) {
+            // The watch apps' own routes: no API key a person makes opens them.
+            if (file.replaceAll("\\", "/").startsWith("api/v1/watch/")) continue;
             expect(documented, file).toContain(file);
+        }
     });
 
     it("maps each path template onto the route file's folders", () => {

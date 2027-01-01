@@ -53,13 +53,22 @@ export const applePushConfigSchema = z.object({
 });
 export type ApplePushConfig = z.infer<typeof applePushConfigSchema>;
 
-/** What the app registers: PushKit's token, as hex. */
+/**
+ * An iPhone holds two Apple tokens: PushKit's, which rings it, and the usual
+ * one, which shows a notification. They share a table; this marks the second.
+ * enigma: a prefix rather than a column; give the table a kind if a third appears.
+ */
+export const ALERT_PREFIX = "alert:";
+
+/** What the app registers: a token Apple gave it, as hex. */
 export const voipTokenSchema = z.object({
     token: z
         .string()
         .trim()
         .toLowerCase()
-        .regex(/^[0-9a-f]{64,200}$/)
+        .regex(/^[0-9a-f]{64,200}$/),
+    /** The notification token rather than the ringing one. */
+    alert: z.boolean().optional()
 });
 
 /** Whether a pasted key reads as the .p8 file Apple hands out: an EC private key. */
@@ -207,7 +216,7 @@ export async function ringIphones(audience: readonly string[], ring: VoipRing): 
         // one has no public name; the app then reads it as the one it uses.
         const origin = (await publicAppUrl().catch(() => null)) ?? "";
         const rows = await prisma.mobileVoipToken.findMany({
-            where: { userId: { in: [...audience] } },
+            where: { userId: { in: [...audience] }, NOT: { token: { startsWith: ALERT_PREFIX } } },
             select: { token: true },
             take: 500
         });
@@ -240,5 +249,58 @@ export async function ringIphones(audience: readonly string[], ring: VoipRing): 
         if (gone.length > 0) await prisma.mobileVoipToken.deleteMany({ where: { token: { in: gone } } });
     } catch (caught) {
         console.error("voip push: could not ring:", caught instanceof Error ? caught.message : caught);
+    }
+}
+
+/**
+ * A permission prompt shown on the owner's iPhones (and through them on the
+ * watch) with Allow and Deny, which the app answers. Never throws.
+ */
+export async function pushApprovalToIphones(prompt: {
+    readonly userId: string;
+    readonly sessionId: string;
+    readonly requestId: string;
+    readonly title: string;
+    readonly body: string;
+}): Promise<void> {
+    try {
+        const ready = await readyConfig();
+        if (!ready) return;
+        const rows = await prisma.mobileVoipToken.findMany({
+            where: { userId: prompt.userId, token: { startsWith: ALERT_PREFIX } },
+            select: { token: true },
+            take: 20
+        });
+        if (rows.length === 0) return;
+        const session = connect(ready.config.sandbox ? HOSTS.sandbox : HOSTS.production);
+        session.on("error", (error) => console.error("approval push: connection failed:", error.message));
+        const headers = {
+            authorization: `bearer ${providerToken(ready, Date.now())}`,
+            "apns-push-type": "alert",
+            "apns-topic": ready.config.bundleId,
+            "apns-priority": "10",
+            "apns-collapse-id": `agent-session:${prompt.sessionId}`.slice(0, 64),
+            "content-type": "application/json"
+        };
+        const body = JSON.stringify({
+            aps: {
+                alert: { title: prompt.title.slice(0, 120), body: prompt.body.slice(0, 400) },
+                category: "POLARIS_APPROVAL",
+                sound: "default"
+            },
+            requestId: prompt.requestId,
+            origin: (await publicAppUrl().catch(() => null)) ?? ""
+        });
+        const gone: string[] = [];
+        for (const row of rows) {
+            const answer = await pushOne(session, row.token.slice(ALERT_PREFIX.length), body, headers);
+            if (tokenGone(answer.status, answer.reason)) gone.push(row.token);
+            else if (answer.status !== 200)
+                console.error(`approval push: refused (${answer.status} ${answer.reason ?? "no reason"})`);
+        }
+        session.close();
+        if (gone.length > 0) await prisma.mobileVoipToken.deleteMany({ where: { token: { in: gone } } });
+    } catch (caught) {
+        console.error("approval push: could not push:", caught instanceof Error ? caught.message : caught);
     }
 }

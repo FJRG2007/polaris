@@ -1505,7 +1505,8 @@
                 "streamdeck": "Stream Deck",
                 "companion": "Companion",
                 "tv": "Polaris TV",
-                "terminal": "Polaris Terminal"
+                "terminal": "Polaris Terminal",
+                "watch": "Reloj"
             },
             "lockedHint": "Esta sesión solo funciona desde la última dirección en que se usó",
             "signedIn": "Sesión iniciada <time></time>",

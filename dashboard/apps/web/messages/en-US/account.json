@@ -3775,5 +3775,50 @@
             "invite": "Your account has no invitation to this network that is open now. Ask whoever runs it.",
             "rules": "Your account's network rules do not allow signing in from this network."
         }
+    },
+    "watch": {
+        "title": "Connect {device}",
+        "code": "Code {code}",
+        "system": "System",
+        "version": "App version",
+        "askedFrom": "Asked from",
+        "on": "On",
+        "unknown": "Unknown",
+        "asksTo": "It will see",
+        "working": "Working",
+        "page": {
+            "title": "Add a watch",
+            "intro": "Open Polaris on your watch and type the code it shows. Nothing is added until you say so.",
+            "address": "Your watch asks for this address: {address}"
+        },
+        "seesAgents": "Your agents, their answers and your plan usage",
+        "answers": "Answer, allow, stop and start tasks for you",
+        "talks": "Talk with Polar",
+        "consent": "Saying yes lets this watch do these things as you, for a year. It opens nothing else in your account.",
+        "approve": "Add it",
+        "deny": "Turn it away",
+        "signedIn": "Added.",
+        "signedInHint": "Your watch carries on by itself. You can remove it under <link>Sessions</link>.",
+        "turnedAway": "Turned away.",
+        "turnedAwayHint": "Nothing was handed over.",
+        "codeLabel": "The code your watch is showing",
+        "looking": "Looking",
+        "find": "Find it",
+        "errors": {
+            "tooMany": "Too many codes tried. Wait a few minutes.",
+            "notACode": "That is not a code from a watch.",
+            "nothingWaiting": "Nothing is waiting on that code. Ask for a new one on the watch.",
+            "cannotAnswer": "That request cannot be answered.",
+            "noScopes": "Your account cannot add a watch.",
+            "newDevice": "This sign-in is too new to add a device. Try again later."
+        },
+        "list": {
+            "title": "Your watches",
+            "none": "No watch added yet.",
+            "remove": "Remove",
+            "removeName": "Remove {name}",
+            "addPaired": "Add the watch paired with this phone",
+            "sent": "Sent. Open Polaris on your watch."
+        }
     }
 }

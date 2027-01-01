@@ -42,13 +42,34 @@ jobs:
           # The store build first (no self-update permission), then the GitHub APK that updates itself, so both are
           # tested and linted the way they ship.
           ./gradlew --no-daemon testReleaseUnitTest lintRelease bundleRelease
-          ./gradlew --no-daemon -Ppolaris.selfUpdate=true testReleaseUnitTest lintRelease assembleRelease
+          ./gradlew --no-daemon -Ppolaris.selfUpdate=true -Ppolaris.wearLink=true testReleaseUnitTest lintRelease assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/polaris-android.apk"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: polaris-android
           path: ${{ runner.temp }}/polaris-android.apk
           if-no-files-found: error
+
+  # The Wear OS app, in a job of its own so the phone's builds take no longer.
+  wear:
+    name: Wear OS build and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: platforms;android-36 build-tools;35.0.0
+      - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+      - name: Unit tests, lint and release build
+        working-directory: mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon -Ppolaris.wear=true :wear:testReleaseUnitTest :wear:lintRelease :wear:assembleRelease
 
   # The chat key's device lock in the real Android Keystore and the page's bridge to it in a real WebView
   # (androidTest/): an emulator, not the JVM, because the Keystore and WebView only exist there.
@@ -99,7 +120,8 @@ jobs:
         working-directory: mobile/ios
         run: |
           xcodegen generate
-          xcodebuild -project Polaris.xcodeproj -target Polaris -sdk iphonesimulator \
+          # By scheme and destination, not -sdk: the watch app inside builds with the watch's SDK.
+          xcodebuild -project Polaris.xcodeproj -scheme Polaris -destination 'generic/platform=iOS Simulator' \
             -configuration Release CODE_SIGNING_ALLOWED=NO build
       # On main, the IPA is built here, on the Mac that already built the app, and
       # handed to a Linux job to publish: a second macOS runner for the release was
@@ -124,13 +146,15 @@ jobs:
           VERSION: ${{ steps.decide.outputs.version }}
         run: |
           (cd mobile/ios && xcodegen generate && xcodebuild -project Polaris.xcodeproj -scheme Polaris \
-            -sdk iphoneos -destination 'generic/platform=iOS' -configuration Release \
+            -destination 'generic/platform=iOS' -configuration Release \
             -derivedDataPath "$RUNNER_TEMP/derived" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build)
           app="$RUNNER_TEMP/derived/Build/Products/Release-iphoneos/Polaris.app"
           test -d "$app"
           mkdir -p out "$RUNNER_TEMP/ipa/Payload"
           cp -R "$app" "$RUNNER_TEMP/ipa/Payload/"
+          # Sideloading tools cannot install a watch app and refuse the whole IPA with one inside.
+          rm -rf "$RUNNER_TEMP/ipa/Payload/Polaris.app/Watch"
           (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/out/polaris-ios.ipa" Payload)
           # The AltStore and SideStore source, read from the built app so it cannot
           # disagree with it. An unsigned build carries no entitlements.
@@ -207,7 +231,7 @@ jobs:
     # Main only, and nothing until the signing key exists: a key made per run would stop every later
     # version installing over the one before it.
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: [android]
+    needs: [android, wear]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -249,17 +273,19 @@ jobs:
           export MOBILE_KEYSTORE_PATH="$RUNNER_TEMP/mobile.keystore"
           printf '%s' "$MOBILE_KEYSTORE_BASE64" | base64 -d > "$MOBILE_KEYSTORE_PATH"
           # The Google Play bundle has no self-update permission (Play forbids it); the GitHub APK installs its own.
-          (cd mobile/android && chmod +x gradlew && ./gradlew --no-daemon bundleRelease \
-            && ./gradlew --no-daemon -Ppolaris.selfUpdate=true assembleRelease)
+          (cd mobile/android && chmod +x gradlew && ./gradlew --no-daemon -Ppolaris.wearLink=true bundleRelease \
+            && ./gradlew --no-daemon -Ppolaris.selfUpdate=true -Ppolaris.wearLink=true assembleRelease \
+            && ./gradlew --no-daemon -Ppolaris.wear=true :wear:assembleRelease)
           rm -f "$MOBILE_KEYSTORE_PATH"
           mkdir out
           cp mobile/android/app/build/outputs/apk/release/app-release.apk out/polaris-android.apk
           # The bundle Google Play takes, signed with the same key as the APK (Play's upload key).
           cp mobile/android/app/build/outputs/bundle/release/app-release.aab out/polaris-android.aab
-          (cd out && sha256sum polaris-android.apk polaris-android.aab > SHA256SUMS)
+          cp mobile/android/wear/build/outputs/apk/release/wear-release.apk out/polaris-wear.apk
+          (cd out && sha256sum polaris-android.apk polaris-android.aab polaris-wear.apk > SHA256SUMS)
           gh release create "${{ steps.decide.outputs.tag }}" out/* \
             --title "Polaris for Android ${{ steps.decide.outputs.tag }}" \
-            --notes "Install polaris-android.apk on the phone. Later versions download and install themselves once Polaris is allowed to install apps. polaris-android.aab is the bundle for Google Play." \
+            --notes "Install polaris-android.apk on the phone. Later versions download and install themselves once Polaris is allowed to install apps. polaris-android.aab is the bundle for Google Play; polaris-wear.apk is the watch app." \
             --latest=false
       # Play reads "what's new" as one whatsnew-<locale> file per language: the same text F-Droid reads from
       # fastlane/metadata/android/<locale>/changelogs/<versionCode>.txt.

@@ -8,7 +8,13 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     ) -> Bool {
         // First thing: a call that woke the app is handed over as soon as this registers.
         IncomingCalls.shared.start()
+        Approvals.shared.start()
+        WatchLink.shared.start()
         return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        Approvals.shared.took(token: deviceToken)
     }
 
     func application(

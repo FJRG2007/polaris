@@ -25,6 +25,7 @@ import { deviceKeyFor, isDeviceBlocked } from "@/lib/device-sessions/device-key"
 import { generateToken, hashToken } from "@polaris/core/tokens";
 import { CLI_TOKEN_DAYS, isCliScope, type CliScope } from "./scopes";
 import { TV_TOKEN_DAYS } from "@/lib/tv/scopes";
+import { WATCH_TOKEN_DAYS } from "@/lib/polar/wrist/token-days";
 import { DECK_TOKEN_DAYS, isDeckScope, type DeckScope } from "@/lib/deck/scopes";
 import { TERMINAL_TOKEN_DAYS, isTerminalScope, type TerminalScope } from "@/lib/terminal/scopes";
 import { createApiKey, scopesAvailableTo } from "@polaris/auth";
@@ -41,7 +42,7 @@ import { cliOs } from "@/lib/device-sessions/client-os";
  * up on the screen of its own kind. Polaris Terminal does the same with its own
  * scopes and screen.
  */
-export type SignInKind = "cli" | "streamdeck" | "tv" | "terminal";
+export type SignInKind = "cli" | "streamdeck" | "tv" | "terminal" | "watch";
 
 /** A scope any kind of client may ask for. */
 export type SignInScope = CliScope | DeckScope | TerminalScope;
@@ -117,7 +118,7 @@ function isUniqueViolation(caught: unknown): boolean {
  *  as data. */
 function storedScopes(raw: string, kind: SignInKind = "cli"): SignInScope[] {
     const list = parseStringList(raw);
-    if (kind === "tv") return [];
+    if (kind === "tv" || kind === "watch") return [];
     if (kind === "terminal") return list.filter(isTerminalScope);
     return kind === "streamdeck" ? list.filter(isDeckScope) : list.filter(isCliScope);
 }
@@ -142,6 +143,13 @@ const SIGN_IN_KEYS: Record<
     },
     // i18n-ignore the name and description of a key, in the list its owner reads
     tv: { name: "TV", description: "Connected from Polaris TV.", days: TV_TOKEN_DAYS },
+    watch: {
+        // i18n-ignore the name of a key, in the list its owner reads
+        name: "Watch",
+        // i18n-ignore stored with the key; the list shows it as written
+        description: "Connected from Polaris on a watch.",
+        days: WATCH_TOKEN_DAYS
+    },
     terminal: {
         // i18n-ignore the name of a key, in the list its owner reads
         name: "Terminal",
@@ -153,7 +161,7 @@ const SIGN_IN_KEYS: Record<
 
 /** The kind a stored row names. A row from before the column read as "cli". */
 function storedKind(raw: unknown): SignInKind {
-    return raw === "streamdeck" || raw === "tv" || raw === "terminal" ? raw : "cli";
+    return raw === "streamdeck" || raw === "tv" || raw === "terminal" || raw === "watch" ? raw : "cli";
 }
 
 /**
@@ -308,7 +316,8 @@ export async function claimCliSignIn(
     const scopes = storedScopes(row.scopes, kind).filter((scope) => held.has(scope));
     // A TV's key carries no scope at all: it reaches /api/tv and nothing else. A
     // terminal's may carry none too: it is then only linked to the account.
-    if (scopes.length === 0 && kind !== "tv" && kind !== "terminal") return { status: "denied" };
+    if (scopes.length === 0 && kind !== "tv" && kind !== "terminal" && kind !== "watch")
+        return { status: "denied" };
 
     // The schema supplies every default a key needs; the scopes are then put
     // back to exactly the ones the approval screen listed. The schema would
@@ -328,6 +337,7 @@ export async function claimCliSignIn(
         scopes
     };
     const created = await createApiKey(account.id, input, {
+        // The column holds any kind; the package's list of them does not name the watch's.
         kind,
         // What the sessions screen shows for this sign-in.
         client: {
@@ -340,6 +350,10 @@ export async function claimCliSignIn(
             host: row.requestHost
         }
     });
+    // A watch moves between Wi-Fi and its phone all day, so the account's address
+    // rule does not sign it out; its owner can still pin it under Sessions.
+    if (kind === "watch")
+        await prisma.apiKey.update({ where: { id: created.id }, data: { pinToAddress: false } });
     return {
         status: "approved",
         token: created.secret,
@@ -367,4 +381,32 @@ export async function endCliSignIn(
 ): Promise<boolean> {
     if (principal.kind !== kind) return false;
     return revokeDeviceSession(principal.userId, principal.keyId);
+}
+
+/**
+ * A watch request already approved, for a signed-in person's phone to hand to
+ * the watch beside it: the watch claims it like any other, and gets a key of
+ * its own. Nothing of the phone's session goes with it.
+ */
+export async function approvedWatchSignIn(
+    userId: string,
+    deviceName: string,
+    request: { readonly ip: string | null; readonly host: string | null; readonly userAgent: string | null },
+    random: (size: number) => Uint8Array
+): Promise<string | null> {
+    const opened = await openCliSignIn(
+        {
+            deviceName,
+            clientVersion: null,
+            scopes: [],
+            kind: "watch",
+            requestIp: request.ip,
+            requestUserAgent: request.userAgent,
+            requestHost: request.host
+        },
+        random
+    );
+    if (!opened) return null;
+    const answered = await answerCliSignIn({ userId, userCode: opened.userCode, approve: true, kind: "watch" });
+    return answered ? opened.deviceCode : null;
 }

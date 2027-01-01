@@ -22,6 +22,18 @@ final class PageBridge {
         return "android";
     }
 
+    /** The watch beside this phone, or empty: the page offers to add it only then (Account > Watch). */
+    @JavascriptInterface
+    public String watchName() {
+        WearLink.find(activity);
+        return WearLink.name();
+    }
+
+    @JavascriptInterface
+    public void pairWatch(String code) {
+        activity.runOnUiThread(() -> WearLink.send(activity, ServerStore.origin(activity), code));
+    }
+
     @JavascriptInterface
     public String version() {
         return BuildConfig.VERSION_NAME;

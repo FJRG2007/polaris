@@ -71,6 +71,8 @@ export async function authenticateKeyToken(
 ): Promise<ApiKeyPrincipal | null> {
     const verified = await verifyApiKey(token);
     if (!verified || (verified.kind === "tv" && !tv)) return null;
+    // A watch's key opens `/api/v1/watch` (`lib/polar/wrist/auth`) and nothing else.
+    if (verified.kind === "watch") return null;
 
     // The key's own allowlist, and whatever an administrator imposed on the
     // account behind it: a key must not be a way around a limit set on its owner.
