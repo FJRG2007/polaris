@@ -77,7 +77,7 @@ vi.mock("@/lib/data/tunnel", () => ({
         };
     }
 }));
-vi.mock("@/lib/data/connections", () => ({ addressOf: vi.fn() }));
+vi.mock("@/lib/data/connections", () => ({ openAddress: vi.fn() }));
 
 const browser = await import("@/lib/data/browser");
 const { closeSessions } = await import("@/lib/data/open");

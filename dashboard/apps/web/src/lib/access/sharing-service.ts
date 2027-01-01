@@ -245,6 +245,12 @@ export async function requireMayShare(
             if (connection?.ownerId !== user.id) throw new GrantError("You cannot share that");
             return;
         }
+        case "polar.knowledge": {
+            // The one function that reads a collection says who runs it.
+            const { knowledgeRole } = await import("@/lib/polar/knowledge/access");
+            if ((await knowledgeRole(user.id, subjectId)) !== "owner") throw new GrantError("You cannot share that");
+            return;
+        }
         case "telemetry.project": {
             // Whoever may open the project as its owner (or an administrator)
             // decides who else reads its issues.
@@ -606,6 +612,8 @@ export function subjectHref(subject: core.GrantSubject, subjectId: string): stri
             return "/apps/backups";
         case "data.connection":
             return `/apps/databases?c=${encodeURIComponent(subjectId)}`;
+        case "polar.knowledge":
+            return `/polar/settings/knowledge/${encodeURIComponent(subjectId)}`;
         case "task.task":
             return `/tasks/t/${subjectId}`;
         case "polar.project":

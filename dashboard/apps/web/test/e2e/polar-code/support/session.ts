@@ -7,6 +7,7 @@
  * class name, so a restyle does not break the test and a renamed label does.
  */
 
+import { pastNewYear } from "../../new-year-seen";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Browser, BrowserContext, Locator, Page } from "playwright";
@@ -72,11 +73,13 @@ export function browserArgs(): string[] {
 }
 
 export async function personContext(browser: Browser): Promise<BrowserContext> {
-    return browser.newContext({
-        baseURL: BASE_URL,
-        locale: "en-US",
-        viewport: { width: 1440, height: 900 }
-    });
+    return pastNewYear(
+        await browser.newContext({
+            baseURL: BASE_URL,
+            locale: "en-US",
+            viewport: { width: 1440, height: 900 }
+        })
+    );
 }
 
 /** Start a session through the public sessions API, as `plr run` and the MCP tool do. */

@@ -19,6 +19,7 @@
  * write-only, and the only thing that proves a key still works is a run.
  */
 
+import { soldForCoding } from "@/lib/integrations/coding-plan";
 import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
 import { IntegrationLogo } from "@/components/logos";
@@ -2286,6 +2287,11 @@ function KeyDialog({
                                 {entry?.apiKeyHelp ? (
                                     <span className="text-muted-foreground text-xs">
                                         {entry.apiKeyHelp}
+                                    </span>
+                                ) : null}
+                                {soldForCoding(entry?.slug) ? (
+                                    <span className="text-warning-ink text-xs">
+                                        {t("modelKeys.codingPlan")}
                                     </span>
                                 ) : null}
                                 {/* Said here rather than only on the row in the picker,

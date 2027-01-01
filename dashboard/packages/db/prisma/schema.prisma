@@ -44,6 +44,7 @@ model User {
     chatGroupInvitesReceived ChatGroupInvite[] @relation("ChatGroupInvitee")
     polarThreads      PolarThread[]
     polarProjects     PolarProject[]
+    polarKnowledge    PolarKnowledge[]
     polarCommands     PolarCommand[]
     polarUsage        PolarUsage[]
     polarRouteOutcomes PolarRouteOutcome[]
@@ -20004,6 +20005,7 @@ model UpsSample {
 // A conversation with Polar, the dashboard's assistant. Always one person's:
 // every query is scoped by userId, and nothing else reads it.
 model PolarThread {
+    knowledge PolarKnowledgeLink[]
     id          String            @id @default(uuid(7)) @db.Uuid
     userId      String            @db.Uuid
     user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -20535,6 +20537,7 @@ model PolarSkillOverride {
 // Automatic). Used to start a Polar chat and as a step in Automations. Only its
 // owner sees it.
 model PolarAgent {
+    knowledge PolarKnowledgeLink[]
     id           String        @id @default(uuid(7)) @db.Uuid
     ownerId      String        @db.Uuid
     owner        User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
@@ -20765,6 +20768,7 @@ model PolarAgentDefault {
 // A folder of Polar chats. Its instructions are added to the system context of
 // every chat filed under it. One person's: only its owner sees it.
 model PolarProject {
+    knowledge    PolarKnowledgeLink[]
     id           String        @id @default(uuid(7)) @db.Uuid
     ownerId      String        @db.Uuid
     owner        User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
@@ -25848,4 +25852,93 @@ model PolarLimitRequest {
 
     @@unique([limitId, userId, periodStart])
     @@index([status, orgId])
+}
+
+// A named collection of sources Polar searches and cites. Who reads it is
+// `lib/polar/knowledge/access.ts`; `family` is the one search model its
+// passages were read with, null while it is searched by words alone.
+model PolarKnowledge {
+    id             String                 @id @default(uuid(7)) @db.Uuid
+    ownerId        String                 @db.Uuid
+    owner          User                   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+    orgId          String?                @db.Uuid
+    name           String
+    description    String                 @default("")
+    family         String?
+    refreshMinutes Int                    @default(360)
+    createdAt      DateTime               @default(now())
+    updatedAt      DateTime               @updatedAt
+    sources        PolarKnowledgeSource[]
+    chunks         PolarKnowledgeChunk[]
+    links          PolarKnowledgeLink[]
+
+    @@index([ownerId, name])
+    @@index([orgId, name])
+}
+
+model PolarKnowledgeSource {
+    id          String                @id @default(uuid(7)) @db.Uuid
+    knowledgeId String                @db.Uuid
+    knowledge   PolarKnowledge        @relation(fields: [knowledgeId], references: [id], onDelete: Cascade)
+    // Whose reach the source is read with: whoever added it.
+    addedById   String                @db.Uuid
+    kind        String
+    label       String
+    config      Json
+    content     Bytes?
+    status      String                @default("waiting")
+    error       String                @default("")
+    bytes       Int                   @default(0)
+    passages    Int                   @default(0)
+    mark        String                @default("")
+    readAt      DateTime?
+    nextAt      DateTime?
+    leaseUntil  DateTime?
+    createdAt   DateTime              @default(now())
+    chunks      PolarKnowledgeChunk[]
+
+    @@index([knowledgeId, createdAt])
+    @@index([nextAt])
+}
+
+model PolarKnowledgeChunk {
+    id          String                   @id @default(uuid(7)) @db.Uuid
+    knowledgeId String                   @db.Uuid
+    knowledge   PolarKnowledge           @relation(fields: [knowledgeId], references: [id], onDelete: Cascade)
+    sourceId    String                   @db.Uuid
+    source      PolarKnowledgeSource     @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+    // The file, page or table inside the source this passage came from.
+    part        String
+    ordinal     Int
+    title       String
+    heading     String                   @default("")
+    text        String
+    hash        String
+    embedding   Bytes?
+    signs       Bytes?
+    // Both written by the database from the columns above.
+    words       Unsupported("tsvector")?
+    bits        Unsupported("bit varying")?
+
+    @@index([sourceId, part, ordinal])
+    @@index([knowledgeId])
+    @@index([words], type: Gin)
+}
+
+// A collection attached to one agent, project or chat.
+model PolarKnowledgeLink {
+    id          String         @id @default(uuid(7)) @db.Uuid
+    knowledgeId String         @db.Uuid
+    knowledge   PolarKnowledge @relation(fields: [knowledgeId], references: [id], onDelete: Cascade)
+    agentId     String?        @db.Uuid
+    agent       PolarAgent?    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+    projectId   String?        @db.Uuid
+    project     PolarProject?  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+    threadId    String?        @db.Uuid
+    thread      PolarThread?   @relation(fields: [threadId], references: [id], onDelete: Cascade)
+
+    @@unique([agentId, knowledgeId])
+    @@unique([projectId, knowledgeId])
+    @@unique([threadId, knowledgeId])
+    @@index([knowledgeId])
 }

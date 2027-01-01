@@ -96,7 +96,7 @@ export function PolicyDialog({
                     </DialogTitle>
                     <DialogDescription>{t("access.dialogHint")}</DialogDescription>
                 </DialogHeader>
-                <div className="flex min-h-0 flex-col gap-4 overflow-y-auto pe-1">
+                <div className="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain pe-1">
                     <section className="flex flex-col gap-2">
                         <Label>{t("access.models")}</Label>
                         <Select

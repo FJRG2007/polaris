@@ -39,11 +39,16 @@ interface Segment {
 /** Walks the call's text, replacing each piece with what `visit` returns. */
 export function mapPrompt(prompt: LanguageModelV4Prompt, visit: (segment: Segment) => string): LanguageModelV4Prompt {
     let answered = -1;
+    let asked = -1;
     prompt.forEach((message, index) => {
         if (message.role === "assistant") answered = index;
+        if (message.role === "user") asked = index;
     });
     return prompt.map((message, index) => {
-        const fresh = index > answered && message.role !== "system";
+        // A message a rule refused was never answered, so it stays ahead of the
+        // next one: of the messages in a row, the last is the one being sent.
+        const fresh =
+            index > answered && message.role !== "system" && (message.role !== "user" || index === asked);
         if (message.role === "system") {
             return { ...message, content: visit({ text: message.content, phases: ["prompt"], fresh: false }) };
         }
