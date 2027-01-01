@@ -456,6 +456,24 @@ export function ScheduledScreen() {
                                     <span>{t("sessionLifecycle.scheduled.neverRan")}</span>
                                 )}
                             </div>
+                            {row.held ? (
+                                <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-warning-ink">
+                                    <span className="min-w-0 break-words">
+                                        {t(`sessionLifecycle.scheduled.held.${row.held.reason}`, {
+                                            detail: row.held.detail
+                                        })}
+                                    </span>
+                                    {row.held.sessionId ? (
+                                        <Link
+                                            href={`/polar?session=${encodeURIComponent(row.held.sessionId)}`}
+                                            prefetch={false}
+                                            className="shrink-0 py-1 text-primary hover:underline"
+                                        >
+                                            {t("sessionLifecycle.scheduled.openSession")}
+                                        </Link>
+                                    ) : null}
+                                </p>
+                            ) : null}
                         </li>
                     ))}
                 </ul>

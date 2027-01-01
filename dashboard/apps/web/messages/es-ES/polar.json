@@ -4768,6 +4768,13 @@
                     "name": "Revisar cola",
                     "prompt": "Repasa las incidencias y pull requests abiertas: cuáles son nuevas, cuáles esperan respuesta, cuáles se han quedado paradas y qué hacer con cada una. No cambies nada."
                 }
+            },
+            "held": {
+                "targetWaiting": "Retenida: la sesión de destino espera tu respuesta.",
+                "targetStopped": "Retenida: la sesión de destino está detenida. Iníciala.",
+                "previousWaiting": "Retenida: la última ejecución espera tu respuesta.",
+                "previousRunning": "Retenida mientras la última ejecución sigue en marcha.",
+                "lastProblem": "Última ejecución: {detail}"
             }
         },
         "notices": {

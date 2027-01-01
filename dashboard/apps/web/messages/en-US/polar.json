@@ -4768,6 +4768,13 @@
                     "name": "Queue check",
                     "prompt": "Go through the open issues and pull requests: which are new, which wait on a reply, which have gone quiet, and what to do next with each. Change nothing."
                 }
+            },
+            "held": {
+                "targetWaiting": "Held: the session it sends to is waiting for your answer.",
+                "targetStopped": "Held: the session it sends to was stopped. Start it again.",
+                "previousWaiting": "Held: the last run is waiting for your answer.",
+                "previousRunning": "Held while the last run is still working.",
+                "lastProblem": "Last run: {detail}"
             }
         },
         "notices": {
