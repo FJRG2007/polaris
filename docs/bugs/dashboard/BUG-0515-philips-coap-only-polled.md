@@ -1,7 +1,7 @@
 # BUG-0515: A Philips air unit's own buttons are only seen at the next poll
 
 - Area: Automations
-- Status: Open
+- Status: Fixed, watching
 - Reported: 2026-12-30 (audit after BUG-0511)
 - Where: `dashboard/apps/places/src/lib/drivers/philips-coap.ts`
 
@@ -17,14 +17,12 @@ The driver only reads. The vendor side offers: CoAP observe on the status resour
 
 ## Fix
 
-Not made yet. Implement `DeviceDriver.listen` and call `live(true)` once every
-change of the account arrives.
+The driver observes each unit's status on one held link (CoAP observe), asks again every 60 s (the Max-Age) and opens a new link after three answers missed; a unit that only pushes is nudged as before and given 30 minutes. Reads and commands go over that link, since the firmware serves one client. After domalab/philips-airctrl (`observe_status`) and ruaan-deysel/ha-philips-airpurifier (`coordinator.py`, `_async_observe_status` and its watchdog). The account is then only reconciled every 5 minutes.
 
 ## Guard
 
-`test/home/driver-push-contract.test.ts` makes the driver state why it polls;
-the fix replaces that sentence with a test on a fake push source.
+`test/home/philips-coap-push.test.ts`: a fake unit's push starts a trigger, with no timed read and no second link.
 
 ## Lesson
 
-A new driver starts from how the device reports a change, not how to read it.
+Where a device serves one client, listening means moving every read and command onto the listening link.

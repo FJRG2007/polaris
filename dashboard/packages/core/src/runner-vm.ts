@@ -9,7 +9,7 @@
  * root inside its machine, so nothing that matters is configured in there.
  */
 
-import type { MachineResources } from "./runners.js";
+import { runnerMemoryBudget, type MachineResources, type RunnerLimitChoice, type RunnerPriority } from "./runners.js";
 
 export const VM_NETWORK = "polarisci0";
 export const VM_PROFILE = "polaris-ci";
@@ -27,6 +27,8 @@ const VM_IMAGE_MAX_DAYS = 7;
  *  happened to Polaris. The reconciler stops a job long before. */
 const VM_DEADMAN_MINUTES = 24 * 60;
 const STATE = "/var/lib/polaris-ci";
+/** The control group low priority machines are moved into. */
+const VM_CGROUP = "polaris-ci-low";
 
 /** Whether a server can run these machines, or the one thing that stops it. */
 export const VM_SUPPORT = ["ready", "noKvm", "noRoot", "unsupportedOs", "local"] as const;
@@ -52,14 +54,20 @@ export interface RunnerVmLimits {
 
 const GB = 1024 ** 3;
 
-/** What each machine of a pool gets. One core and two fifths of the memory stay
- *  with the server whatever the pool asks for. The disk is thin: only what a job
- *  writes is used. */
-export function runnerVmLimits(resources: MachineResources, maxConcurrent: number): RunnerVmLimits {
+/** What each machine of a pool gets. Unless fixed, the pool takes at most half
+ *  the processors and memory, down to the least a virtual machine boots a job
+ *  with. The disk is thin: only what a job writes is used. */
+export function runnerVmLimits(
+    resources: MachineResources,
+    maxConcurrent: number,
+    chosen: RunnerLimitChoice = {}
+): RunnerVmLimits {
     const slots = Math.max(1, maxConcurrent);
-    const cpus = resources.cpus > 0 ? Math.min(4, Math.max(2, Math.floor((resources.cpus - 1) / slots))) : 2;
-    const share = Math.floor((resources.memoryBytes * 0.6) / slots / (1024 * 1024));
-    const memoryMb = resources.memoryBytes > 0 ? Math.min(16384, Math.max(4096, share)) : 4096;
+    const autoCpus = resources.cpus > 0 ? Math.min(4, Math.max(1, Math.floor(resources.cpus / 2 / slots))) : 2;
+    const share = Math.floor(runnerMemoryBudget(resources) / slots / (1024 * 1024));
+    const autoMemory = resources.memoryBytes > 0 ? Math.min(16384, Math.max(4096, share)) : 4096;
+    const cpus = chosen.cpus ? Math.min(chosen.cpus, resources.cpus || chosen.cpus) : autoCpus;
+    const memoryMb = chosen.memoryMb ? Math.max(2048, chosen.memoryMb) : autoMemory;
     return { cpus, memoryMb, diskGb: 80 };
 }
 
@@ -232,8 +240,31 @@ fi
 if [ "$have" = yes ]; then echo ready; elif [ "$building" = yes ]; then echo preparing; else echo failed; fi`;
 }
 
+/**
+ * Put a booted machine's process behind everything else on the server. Nice alone
+ * only weighs threads inside one control group, so it also gets a group of its
+ * own with the smallest weight. Each step is best effort: a kernel without one of
+ * them still runs the job.
+ */
+export function vmYieldScript(): string {
+    return `pid=$(incus info "$N" 2>/dev/null </dev/null | awk '$1 == "PID:" {print $2}')
+if [ -n "$pid" ]; then
+    CG=/sys/fs/cgroup/${VM_CGROUP}
+    mkdir -p "$CG" 2>/dev/null || true
+    { echo 1 > "$CG"/cpu.weight; } 2>/dev/null || true
+    { echo "default 1" > "$CG"/io.weight; } 2>/dev/null || true
+    { echo "$pid" > "$CG"/cgroup.procs; } 2>/dev/null || true
+    { echo 500 > /proc/"$pid"/oom_score_adj; } 2>/dev/null || true
+    for task in /proc/"$pid"/task/*; do
+        renice -n 19 -p "\${task##*/}" >/dev/null 2>&1 || true
+        ionice -c3 -p "\${task##*/}" >/dev/null 2>&1 || true
+    done
+fi`;
+}
+
 export interface VmStartInput {
     readonly name: string;
+    readonly priority: RunnerPriority;
     readonly alias: string;
     readonly limits: RunnerVmLimits;
 }
@@ -241,7 +272,7 @@ export interface VmStartInput {
 /** Boot a fresh machine and hand it the runner. Stdin carries three lines: the
  *  registration, the guard and the environment, the last two base64. */
 export function vmStartScript(input: VmStartInput): string {
-    const { name, alias, limits } = input;
+    const { name, alias, limits, priority } = input;
     const boot = `set -eu
 umask 077
 IFS= read -r JIT < /run/polaris.in
@@ -270,6 +301,7 @@ incus launch ${alias} "$N" --vm --ephemeral -p ${VM_PROFILE} -c limits.cpu=${lim
 n=0; until incus exec "$N" -- true >/dev/null 2>&1 </dev/null; do n=$((n+1)); [ "$n" -lt 90 ] || fail "the virtual machine did not finish booting"; sleep 2; done
 incus exec "$N" -- sh -c 'umask 077; cat > /run/polaris.in' || fail "the machine would not take the runner's configuration"
 incus exec "$N" -- sh -c ${quote(boot)} </dev/null || fail "the runner would not start in the machine"
+${priority === "low" ? vmYieldScript() : ":"}
 printf '%s' "$N"`;
 }
 

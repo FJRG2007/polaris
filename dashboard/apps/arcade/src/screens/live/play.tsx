@@ -129,7 +129,8 @@ export function LivePlay({
     pad,
     watching,
     onLeave,
-    room
+    room,
+    fill
 }: {
     kind: LiveKind;
     session: Session;
@@ -137,6 +138,8 @@ export function LivePlay({
     /** A screen that only shows the game (a TV): nothing steers from it. */
     watching?: boolean;
     onLeave?: () => void;
+    /** Drawn in a space somebody else sized (a call), not a page of its own. */
+    fill?: boolean;
     /** What the menu says about the room: its code and ways to invite. */
     room?: React.ReactNode;
 }) {
@@ -220,7 +223,10 @@ export function LivePlay({
         winner.startsWith("#") ? t(`live.teams.${winner.slice(1) as "0" | "1" | "2"}`) : winner;
 
     return (
-        <div ref={root} className="relative flex min-h-[60vh] min-w-0 flex-1 flex-col">
+        <div
+            ref={root}
+            className={`relative flex min-w-0 flex-1 flex-col ${fill ? "min-h-[12rem]" : "min-h-[60vh]"}`}
+        >
             <div ref={surface} className="relative min-h-0 flex-1 touch-none select-none">
                 {!pad && (
                     <canvas

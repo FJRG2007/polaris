@@ -38,11 +38,13 @@ import { callbackRoute, NO_CALLBACK } from "./callback-route";
 import { renewCiLeases } from "./ci-repos";
 import { liveRunnerNames } from "./runner-service";
 import { syncPoolTargets } from "./runner-targets";
+import { storedResources } from "./resources";
+import { RUNNER_HOST_BUSY } from "./words";
 import { secretsForTarget } from "./runner-secrets";
 import { poolUsage, usageFor } from "./runner-usage";
 import { resolveRunnerRelease, runnerPlatform } from "./runner-release";
 import { describeDropped, markServed, refreshDemand } from "./runner-demand";
-import { openRunnerMachine, poolServerId, type RunnerMachine } from "./runner-machine";
+import { openRunnerMachine, poolServerId, type RunnerMachine, type RunnerProbe } from "./runner-machine";
 import { policiesForPool, policyFor, refreshRepoSafety, visibilityOf } from "./runner-repo-config";
 import {
     createRunnerJitConfig,
@@ -58,6 +60,7 @@ import {
     renderJobGuard,
     repoServingRefusal,
     runnerContainerLimits,
+    runnerHostBusy,
     runnerVmLimits,
     RUNNER_JOB_MAX_DISK_BYTES,
     RUNNER_JOB_MAX_MINUTES,
@@ -68,6 +71,7 @@ import {
     type RunnerContainerLimits,
     type RunnerIsolation,
     type RunnerJobState,
+    type RunnerResources,
     type RunnerWindow,
     type TargetState
 } from "@polaris/core";
@@ -181,6 +185,20 @@ async function reconcilePool(pool: PoolRow): Promise<string | null> {
             select: { key: true, queued: true }
         });
         const queued = new Map(demanded.map((row) => [row.key, row.queued]));
+
+        // While the server is busy with its own work, nothing new starts and the
+        // runners still waiting for a job are withdrawn. Running jobs finish.
+        const resources = storedResources(pool);
+        const probed = resources.pauseWhenBusy ? await machine.probe() : null;
+        const busy =
+            probed !== null && runnerHostBusy(probed.resources, resources, pool.error === RUNNER_HOST_BUSY);
+        if (busy) {
+            for (const idle of alive.filter((job) => job.state === "idle")) {
+                if (!(await withdraw(machine, idle))) continue;
+                alive.splice(alive.indexOf(idle), 1);
+                registered.get(targetKey(idle.targetOwner, idle.targetRepo))?.delete(idle.name);
+            }
+        }
         const states = buildStates(targets, alive, queued);
 
         const plan = placeRunners({
@@ -200,11 +218,11 @@ async function reconcilePool(pool: PoolRow): Promise<string | null> {
             alive.splice(alive.indexOf(idle), 1);
         }
 
-        if (plan.start.length > 0) {
+        if (!busy && plan.start.length > 0) {
             // Asked once for the whole pass, not once per runner: each of these is
             // a round trip to a machine that may be on the other side of an SSH
             // connection, and eight runners would be eight of them.
-            const ready = await prepareMachine(machine, pool);
+            const ready = await prepareMachine(machine, pool, resources, probed);
             const byKey = new Map(targets.map((target) => [target.key, target]));
             for (const key of plan.start) {
                 const target = byKey.get(key);
@@ -221,6 +239,7 @@ async function reconcilePool(pool: PoolRow): Promise<string | null> {
 
         // A scope that lost repositories is worth saying once, because from the
         // outside it looks like runners disappearing for no reason.
+        if (busy) return RUNNER_HOST_BUSY;
         return note ?? describeDropped(dropped) ?? overBudgetNote(blocked);
     } finally {
         machine.close();
@@ -337,6 +356,22 @@ async function standDown(machine: RunnerMachine, job: JobRow, reason: string | n
 }
 
 /**
+ * Take back a runner that is still waiting for a job. GitHub refuses to remove one
+ * it has just given a job to, so the registration goes first and the machine is
+ * only touched once it is gone.
+ */
+async function withdraw(machine: RunnerMachine, job: JobRow): Promise<boolean> {
+    if (job.githubRunnerId === null) return false;
+    try {
+        await deleteGithubRunner(jobTarget(job), job.githubRunnerId);
+    } catch {
+        return false;
+    }
+    await standDown(machine, { ...job, githubRunnerId: null }, null);
+    return true;
+}
+
+/**
  * Work out why each repository is not being served, if it is not.
  *
  * Two different refusals land in the same place. One is a spent budget, which is
@@ -430,9 +465,11 @@ function overBudgetNote(blocked: Map<string, string | null>): string | null {
  */
 async function prepareMachine(
     machine: RunnerMachine,
-    pool: PoolRow
+    pool: PoolRow,
+    resources: RunnerResources,
+    known: RunnerProbe | null
 ): Promise<PreparedMachine> {
-    const probed = await machine.probe();
+    const probed = known ?? (await machine.probe());
     const platform = runnerPlatform(probed.platform, probed.arch);
     if (!platform) throw new Error(`GitHub publishes no runner for ${probed.platform} on ${probed.arch}`);
 
@@ -447,14 +484,16 @@ async function prepareMachine(
 
     const release = await resolveRunnerRelease(platform);
     await machine.prepare(release, isolation);
-    const limits = isolation === "vm" ? runnerVmLimits(probed.resources, pool.maxConcurrent) : runnerContainerLimits(probed.resources, pool.maxConcurrent);
-    return { release, isolation, limits };
+    const size = isolation === "vm" ? runnerVmLimits : runnerContainerLimits;
+    const limits = size(probed.resources, pool.maxConcurrent, resources);
+    return { release, isolation, limits, priority: resources.priority };
 }
 
 interface PreparedMachine {
     readonly release: Awaited<ReturnType<typeof resolveRunnerRelease>>;
     readonly isolation: RunnerIsolation;
     readonly limits: RunnerContainerLimits & { readonly diskGb?: number };
+    readonly priority: RunnerResources["priority"];
 }
 
 /**
@@ -472,7 +511,7 @@ async function startRunner(
     target: StoredTarget,
     ready: PreparedMachine
 ): Promise<void> {
-    const { release, isolation, limits } = ready;
+    const { release, isolation, limits, priority } = ready;
     const policy = await policyFor(pool.id, target.key);
     const guard = renderJobGuard({ policy, visibility: visibilityOf(target.visibility) });
     const secrets = await secretsForTarget(pool.id, target.key, { allowed: policy.secrets });
@@ -504,6 +543,7 @@ async function startRunner(
             guard,
             secrets,
             limits,
+            priority,
             // A public repository gets no way to anything private, Polaris included.
             // Nor does a virtual machine, which reaches the internet only.
             callback: isolation !== "vm" && visibilityOf(target.visibility) === "private" ? await callbackRoute() : NO_CALLBACK

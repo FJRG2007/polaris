@@ -45,6 +45,8 @@ on:
       - "!dashboard/apps/streamdeck/vitest.config.ts"
       - "!dashboard/apps/streamdeck/**/*.md"
   pull_request:
+    # A draft waits: its jobs run once it is marked ready (docs/ci.md).
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "dashboard/apps/streamdeck/**"
       - "dashboard/scripts/release-version.mjs"
@@ -72,6 +74,7 @@ env:
 
 jobs:
   plan:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:

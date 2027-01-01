@@ -1,7 +1,7 @@
 # BUG-0513: A press at a Shelly is only seen at the next poll
 
 - Area: Automations
-- Status: Open
+- Status: Fixed, watching
 - Reported: 2026-12-30 (audit after BUG-0511)
 - Where: `dashboard/apps/places/src/lib/drivers/shelly-local.ts`
 
@@ -17,13 +17,11 @@ The driver only reads. The vendor side offers: `NotifyStatus` over the unit's We
 
 ## Fix
 
-Not made yet. Implement `DeviceDriver.listen` and call `live(true)` once every
-change of the account arrives.
+Second-generation units are heard over their WebSocket (`NotifyStatus`, as aioshelly does), and the account is then only reconciled every 5 minutes. First-generation units (CoIoT) are still polled.
 
 ## Guard
 
-`test/home/driver-push-contract.test.ts` makes the driver state why it polls;
-the fix replaces that sentence with a test on a fake push source.
+`test/home/shelly-events.test.ts`, against a fake socket.
 
 ## Lesson
 

@@ -89,6 +89,8 @@ on:
       - "crates/polaris-native-host/**"
       - ".github/workflows/desktop.yml"
   pull_request:
+    # A draft waits: its jobs run once it is marked ready (docs/ci.md).
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "clients/desktop/**"
       # Its notes for people are not the app (src/renderer/fonts/NOTICE.md ships).
@@ -161,6 +163,7 @@ concurrency:
 
 jobs:
   check:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -185,6 +188,7 @@ jobs:
   # in a real Electron, through key-wrap.ts as the app ships it. Windows: its
   # store needs no keyring daemon or unlock prompt on a runner.
   key-store:
+    if: ${{ !github.event.pull_request.draft }}
     name: Key store in a real Electron (Windows)
     runs-on: windows-latest
     timeout-minutes: 15
