@@ -8247,7 +8247,7 @@
             "merged": "Fusionada",
             "taskPrompt": "Revisa la pull request #{number}: {title}\n{url}",
             "files": "Archivos",
-            "checks": "Comprobaciones",
+            "checks": "Estado",
             "unread": "No se pudo leer del servidor.",
             "noChecks": "Nada se ha ejecutado en el último commit.",
             "check": {
