@@ -5949,7 +5949,20 @@
         "closeFiles": "Close all files",
         "duplicate": "Duplicate",
         "inSession": "In this task",
-        "switcher": "Recent tabs"
+        "switcher": "Recent tabs",
+        "statusBar": {
+            "ports": "Ports",
+            "noPorts": "Nothing is listening",
+            "show": "Show in the bar",
+            "on": "Shown",
+            "off": "Hidden",
+            "item": {
+                "usage": "Plan usage",
+                "ports": "Ports",
+                "asking": "Waiting for you",
+                "working": "Working"
+            }
+        }
     },
     "planUsage": {
         "title": "Plan usage",

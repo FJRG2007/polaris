@@ -44,7 +44,7 @@ export function StatusPorts({
             <ui.PopoverTrigger asChild>
                 <button
                     type="button"
-                    className="flex h-5 shrink-0 items-center gap-1 rounded px-1 hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    className="flex h-6 shrink-0 items-center gap-1 rounded px-1 hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                 >
                     <Network className="size-3" aria-hidden />
                     {t("bench.statusBar.ports")}

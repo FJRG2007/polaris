@@ -990,6 +990,15 @@ export function PolarWorkbench({
                     working={(rows ?? []).filter((row) => row.state === "working").length}
                     asking={waitingRows.length}
                     onAsking={openWaiting}
+                    onPreview={
+                        codeOpen && session
+                            ? () =>
+                                  open(
+                                      { kind: "view", view: "preview", sessionId: session },
+                                      { beside: true }
+                                  )
+                            : null
+                    }
                 />
             ) : null}
             {drag ? (

@@ -5,15 +5,19 @@
 
 import Link from "next/link";
 import * as ui from "@polaris/ui";
+import { StatusPorts } from "./status-ports";
 import { SIDE_ACTION } from "./side";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { readStored, writeStored } from "@/lib/polar/stored";
+import * as status from "@/lib/polar/workbench/status-items";
 import { PlanUsagePopover } from "@/components/polar/plan-usage/plan-usage-popover";
 import {
     Activity,
     ArrowLeft,
     ArrowRight,
     CalendarClock,
+    Check,
     FileBox,
     GitPullRequest,
     KanbanSquare,
@@ -158,41 +162,80 @@ export function StepButtons({ back, forward }: ReturnType<typeof useSteps>) {
     );
 }
 
-/** The bar along the bottom: what is left of each plan, and what the agents
- *  are doing. */
+const HIDDEN_KEY = "polar-status-hidden";
+
+/** The bar along the bottom: what is left of each plan, the ports of the task
+ *  on screen, and what the agents are doing. Its menu chooses which of those
+ *  it shows. */
 export function StatusBar({
     sessionId,
     working,
     asking,
-    onAsking
+    onAsking,
+    onPreview
 }: {
     sessionId: string | null;
     working: number;
     asking: number;
     /** Goes to the session that has waited longest. */
     onAsking: () => void;
+    /** Opens the preview of the session on screen; absent when Code is not theirs. */
+    onPreview: (() => void) | null;
 }) {
     const t = useTranslations("polar");
+    const [hidden, setHidden] = useState<readonly status.StatusItem[]>([]);
+    useEffect(() => setHidden(status.parseHidden(readStored(HIDDEN_KEY))), []);
+    const shown = (item: status.StatusItem) => !hidden.includes(item);
+    const toggle = (item: status.StatusItem) => {
+        const next = status.toggleHidden(hidden, item);
+        setHidden(next);
+        writeStored(HIDDEN_KEY, next.join(","));
+    };
     return (
-        <footer className="flex h-6 shrink-0 items-center gap-3 overflow-hidden bg-muted px-2 text-[0.6875rem] text-muted-foreground">
-            <PlanUsagePopover sessionId={sessionId} bar />
-            <span className="flex-1" />
-            {asking > 0 ? (
-                <button
-                    type="button"
-                    onClick={onAsking}
-                    className="flex h-5 shrink-0 items-center gap-1 rounded px-1 text-warning hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                >
-                    <MessageCircleQuestion className="size-3" aria-hidden />
-                    {t("bench.asking", { count: asking })}
-                </button>
-            ) : null}
-            {working > 0 ? (
-                <span className="flex shrink-0 items-center gap-1">
-                    <LoaderCircle className="size-3 motion-safe:animate-spin" aria-hidden />
-                    {t("bench.working", { count: working })}
-                </span>
-            ) : null}
-        </footer>
+        <ui.ContextMenu>
+            <ui.ContextMenuTrigger asChild>
+                <footer className="flex h-6 shrink-0 items-center gap-3 overflow-x-auto overscroll-contain bg-muted px-2 text-[0.6875rem] text-muted-foreground">
+                    {shown("usage") ? <PlanUsagePopover sessionId={sessionId} bar /> : null}
+                    {shown("ports") && sessionId && onPreview ? (
+                        <StatusPorts key={sessionId} sessionId={sessionId} onPreview={onPreview} />
+                    ) : null}
+                    <span className="flex-1" />
+                    {shown("asking") && asking > 0 ? (
+                        <button
+                            type="button"
+                            onClick={onAsking}
+                            className="flex h-6 shrink-0 items-center gap-1 rounded px-1 text-warning hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                        >
+                            <MessageCircleQuestion className="size-3" aria-hidden />
+                            {t("bench.asking", { count: asking })}
+                        </button>
+                    ) : null}
+                    {shown("working") && working > 0 ? (
+                        <span className="flex shrink-0 items-center gap-1">
+                            <LoaderCircle
+                                className="size-3 motion-safe:animate-spin"
+                                aria-hidden
+                            />
+                            {t("bench.working", { count: working })}
+                        </span>
+                    ) : null}
+                </footer>
+            </ui.ContextMenuTrigger>
+            <ui.ContextMenuContent>
+                <ui.ContextMenuLabel>{t("bench.statusBar.show")}</ui.ContextMenuLabel>
+                {status.STATUS_ITEMS.map((item) => (
+                    <ui.ContextMenuItem key={item} onSelect={() => toggle(item)}>
+                        <Check
+                            className={ui.cn("size-4", !shown(item) && "invisible")}
+                            aria-hidden
+                        />
+                        <span className="flex-1">{t(`bench.statusBar.item.${item}`)}</span>
+                        <span className="sr-only">
+                            {t(shown(item) ? "bench.statusBar.on" : "bench.statusBar.off")}
+                        </span>
+                    </ui.ContextMenuItem>
+                ))}
+            </ui.ContextMenuContent>
+        </ui.ContextMenu>
     );
 }

@@ -5949,7 +5949,20 @@
         "closeFiles": "Cerrar archivos",
         "duplicate": "Duplicar",
         "inSession": "En esta tarea",
-        "switcher": "Pestañas recientes"
+        "switcher": "Pestañas recientes",
+        "statusBar": {
+            "ports": "Puertos",
+            "noPorts": "Nada está escuchando",
+            "show": "Mostrar en la barra",
+            "on": "Visible",
+            "off": "Oculto",
+            "item": {
+                "usage": "Uso del plan",
+                "ports": "Puertos",
+                "asking": "Te esperan",
+                "working": "Trabajando"
+            }
+        }
     },
     "planUsage": {
         "title": "Uso del plan",
