@@ -3,9 +3,9 @@
  * wrote, and nothing that was already there when the switch went on.
  */
 
-// @ts-ignore the pick action is plain JavaScript with no declarations
 import { trustedRun } from "@/lib/runners/engine/trust";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+// @ts-ignore the pick action is plain JavaScript with no declarations
 import { trusted } from "../../../../../.github/actions/polaris-runner/pick.mjs";
 
 const world = vi.hoisted(() => ({
