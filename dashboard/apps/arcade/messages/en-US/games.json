@@ -56,7 +56,7 @@
         "dots-and-boxes": {
             "name": "Dots and boxes",
             "summary": "Draw lines and close the most boxes.",
-            "aliases": "dots, boxes, puntos, cajas, timbiriche, squares, paddocks, puntos y cajas"
+            "aliases": "dots, boxes, puntos, cajas, timbiriche, squares, paddocks, puntos y cajas, dots and boxes"
         },
         "mancala": {
             "name": "Mancala",
@@ -79,9 +79,9 @@
             "aliases": "goose, oca, la oca, juego de la oca, dice race"
         },
         "prism-rush": {
-            "name": "Prism Rush",
+            "name": "Crazy Cards",
             "summary": "Match colors and numbers, and empty your hand first.",
-            "aliases": "uno, crazy eights, ocho loco, cartas, card game, shedding, last card"
+            "aliases": "uno, crazy eights, ocho loco, cartas, card game, shedding, last card, prism rush"
         },
         "trivia": {
             "name": "Trivia wheel",
@@ -89,44 +89,44 @@
             "aliases": "trivia, wheel, categories, questions, preguntas, saber, concurso"
         },
         "twin-cards": {
-            "name": "Twin Cards",
+            "name": "Pairs",
             "summary": "Turn cards over and find the pairs.",
-            "aliases": "memory, concentration, pairs, matching, memoria, parejas"
+            "aliases": "memory, concentration, pairs, matching, memoria, parejas, twin cards"
         },
         "mine-scout": {
-            "name": "Mine Scout",
+            "name": "Mine Sweep",
             "summary": "Clear the field without digging a mine.",
-            "aliases": "minesweeper, mines, buscaminas, minas"
+            "aliases": "minesweeper, mines, buscaminas, minas, mine scout, rastreaminas"
         },
         "tidepool": {
-            "name": "Tide Pool",
+            "name": "Eat and Grow",
             "summary": "Eat, grow and split in a pool full of hungry creatures, against the computer or in a room.",
-            "aliases": "agar, eat and grow, grow, blobs, cells, comer y crecer, charca"
+            "aliases": "agar, eat and grow, grow, blobs, cells, comer y crecer, charca, tide pool, charca viva"
         },
         "firefly-maze": {
-            "name": "Firefly Maze",
+            "name": "Maze Chase",
             "summary": "Gather the dew of a hedge maze while the toads hunt you. Alone, together or versus.",
-            "aliases": "maze, chase, comecocos, laberinto, luciérnagas"
+            "aliases": "maze, chase, comecocos, laberinto, luciérnagas, pac-man, pacman, firefly maze"
         },
         "five-keys": {
-            "name": "Five Keys",
+            "name": "Word of the Day",
             "summary": "Find the hidden five-letter word in six tries.",
-            "aliases": "daily word, word guess, five letters, palabra del dia, adivina la palabra"
+            "aliases": "daily word, word guess, five letters, palabra del dia, adivina la palabra, wordle, five keys, cinco llaves"
         },
         "spark": {
-            "name": "Spark",
+            "name": "Reaction Race",
             "summary": "Wait for the light, then press before anybody else.",
-            "aliases": "reaction time, reflexes, reflejos, tiempo de reaccion"
+            "aliases": "reaction time, reflexes, reflejos, tiempo de reaccion, spark, chispazo"
         },
         "ribbon-run": {
-            "name": "Ribbon Run",
+            "name": "Snake",
             "summary": "Gather seeds, grow long and never bite yourself, alone or against other ribbons.",
-            "aliases": "snake, classic snake, serpiente, culebrilla, gusano"
+            "aliases": "snake, classic snake, serpiente, culebrilla, gusano, ribbon run, cinta glotona"
         },
         "doodle-clues": {
-            "name": "Doodle Clues",
+            "name": "Draw and Guess",
             "summary": "One draws the secret word, the rest race to guess it.",
-            "aliases": "draw, guess, drawing, sketch, dibujar, adivinar, dibujo"
+            "aliases": "draw, guess, drawing, sketch, dibujar, adivinar, dibujo, pictionary, skribbl, pinturillo, doodle clues, garabatos"
         },
         "bingo": {
             "name": "Bingo",
@@ -149,9 +149,9 @@
             "aliases": "chinchon, cards, cartas, rummy, spanish deck, baraja, melds"
         },
         "felt-eight": {
-            "name": "Felt Eight",
+            "name": "Pool",
             "summary": "Break, claim your balls and sink the eight last.",
-            "aliases": "pool, billiards, 8 ball, eight ball, 9 ball"
+            "aliases": "pool, billiards, 8 ball, eight ball, 9 ball, 8-ball, 9-ball, felt eight, ocho verde"
         }
     },
     "invite": "Invite to play",
