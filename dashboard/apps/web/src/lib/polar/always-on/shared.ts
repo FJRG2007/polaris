@@ -292,6 +292,8 @@ export interface AgentDetail extends AgentRow {
     webhookPath: string | null;
     nextRunAt: string | null;
     checkBackAt: string | null;
+    /** The day's limit it has reached, and when it starts by itself again. */
+    limit: { reason: "runs" | "spend"; resumesAt: string } | null;
     runs: RunView[];
     approvals: ApprovalView[];
     notes: NoteView[];

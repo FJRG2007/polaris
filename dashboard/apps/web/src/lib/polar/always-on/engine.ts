@@ -102,13 +102,29 @@ async function admission(agent: AgentRecord, trigger: RunTrigger, now: Date): Pr
     });
 }
 
+/** A day's limit reached: written on the agent once a day, whatever is refused
+ *  afterwards, and its owner told that once. */
+async function noteLimit(agent: AgentRecord, now: Date): Promise<void> {
+    const first = await alwaysOnDb().polarAgent.updateMany({
+        where: {
+            id: agent.id,
+            OR: [{ limitedAt: null }, { limitedAt: { lt: new Date(now.getTime() - DAY) } }]
+        },
+        data: { limitedAt: now }
+    });
+    if (first.count > 0) await tell.limited(agent);
+}
+
 /** Queue a wake. Access is the caller's to have checked. */
 export async function wake(request: Wake, now = new Date()): Promise<WakeResult> {
     const db = alwaysOnDb();
     const agent = await db.polarAgent.findUnique({ where: { id: request.agentId } });
     if (!agent) return { refused: "gone" };
     const verdict = await admission(agent, request.trigger, now);
-    if (!verdict.ok) return { refused: verdict.reason };
+    if (!verdict.ok) {
+        if (verdict.reason === "runs" || verdict.reason === "spend") await noteLimit(agent, now);
+        return { refused: verdict.reason };
+    }
     const input = (request.input ?? "").slice(0, INPUT_MAX);
 
     // Wakes nobody asked for by hand join the one already waiting.
@@ -180,6 +196,7 @@ export async function claimRun(run: RunRecord, now = new Date()): Promise<AgentR
             where: { id: run.id, status: "queued" },
             data: { status: "skipped", finishedAt: now }
         });
+        await noteLimit(agent, now);
         return null;
     }
     const until = new Date(now.getTime() + LEASE_MS);

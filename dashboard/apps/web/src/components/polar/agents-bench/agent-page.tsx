@@ -190,6 +190,19 @@ export function AgentPage({ agentId }: { agentId: string }) {
                         )}
                     </p>
                 ) : null}
+                {agent.limit ? (
+                    <p
+                        role="status"
+                        className="rounded-md border border-warning-edge bg-warning-soft px-3 py-2 text-sm"
+                    >
+                        {t(
+                            agent.limit.reason === "spend"
+                                ? "alwaysOn.limitedSpend"
+                                : "alwaysOn.limitedRuns"
+                        )}{" "}
+                        <RelativeTime iso={agent.limit.resumesAt} tense="future" />
+                    </p>
+                ) : null}
                 {problem ? (
                     <p role="alert" className="text-sm text-danger">
                         {t(`alwaysOn.errors.${errorKey(problem)}`)}

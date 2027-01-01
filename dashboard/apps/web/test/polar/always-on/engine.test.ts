@@ -123,7 +123,7 @@ const db = {
     polarAgentGrant: table(() => ({}))
 };
 
-const told = { waiting: vi.fn(), stopped: vi.fn(), finished: vi.fn() };
+const told = { waiting: vi.fn(), stopped: vi.fn(), finished: vi.fn(), limited: vi.fn() };
 
 vi.mock("@/lib/polar/company/load", async (original) => ({
     ...(await original<typeof import("@/lib/polar/company/load")>()),
@@ -169,6 +169,23 @@ beforeEach(() => {
 });
 
 describe("waking", () => {
+    it("writes a wake refused for the day's limit on the agent once and tells once", async () => {
+        const one = await agent({ limits: { spendPerDay: 1 } });
+        await db.polarAgentRun.create({
+            data: { agentId: one.id, userId: "owner", trigger: "event", status: "done", costUsd: 2 }
+        });
+        expect(await ask(one.id, "event")).toEqual({ refused: "spend" });
+        expect(await ask(one.id, "event", later(1))).toEqual({ refused: "spend" });
+        expect(told.limited).toHaveBeenCalledTimes(1);
+        expect(db.polarAgent.rows[0]!.limitedAt).toEqual(NOW);
+        expect(db.polarAgentRun.rows).toHaveLength(1);
+        const spend = await import("@/lib/polar/always-on/spend");
+        expect(await spend.limitState(db.polarAgent.rows[0] as never, later(1))).toEqual({
+            reason: "spend",
+            resumesAt: new Date(NOW.getTime() + 24 * 60 * 60_000)
+        });
+    });
+
     it("refuses automatic wakes of an agent that is off or paused, and any wake of a paused one by hand", async () => {
         const off = await agent({ alwaysOn: false });
         expect(await ask(off.id, "event")).toEqual({ refused: "off" });

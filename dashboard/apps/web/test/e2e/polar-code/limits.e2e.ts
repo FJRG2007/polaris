@@ -22,6 +22,7 @@ const sent = async (marker: string) =>
 afterAll(() => prisma.$disconnect());
 
 describe("a spending limit", () => {
+    let limited = "";
     it("S5: an always-on agent over its limit is not woken and calls no model", { timeout: 300_000 }, async () => {
         const { userId } = s.readSeed();
         const made = await agents.createAlwaysOn(
@@ -30,6 +31,7 @@ describe("a spending limit", () => {
             null
         );
         if (typeof made === "string") throw new Error(made);
+        limited = made.id;
         expect(
             await agents.updateAlwaysOn(userId, made.id, {
                 triggers: { webhook: true },
@@ -80,9 +82,12 @@ describe("a spending limit", () => {
         expect(await prisma.polarAgentRun.count({ where: { agentId: made.id } })).toBe(1);
     });
 
-    // Missing in the product: a wake refused for money is recorded nowhere, and
-    // no screen says the agent has stopped at its limit.
-    it.todo("S5: the agent's page says it stopped at its spending limit");
+    it("S5: the agent's page says it stopped at its spending limit", async () => {
+        const { userId } = s.readSeed();
+        const page = await agents.agentDetail(userId, limited);
+        expect(page?.limit?.reason).toBe("spend");
+        expect(Date.parse(page!.limit!.resumesAt)).toBeGreaterThan(Date.now());
+    });
 
     it("S5: a gateway app over its limit is refused before the model", { timeout: 120_000 }, async () => {
         const { userId } = s.readSeed();

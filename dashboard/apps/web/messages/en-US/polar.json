@@ -7217,6 +7217,8 @@
         "resetTitle": "Reset {agent}?",
         "resetBody": "Your memory, history and chats with it are deleted. Its settings stay.",
         "stoppedEdited": "Someone else changed its instructions. Review them, then resume.",
+        "limitedSpend": "It spent today's limit. It starts again",
+        "limitedRuns": "It used today's runs. It starts again",
         "stoppedFailures": "It stopped after three failures in a row. Check the history, then resume.",
         "chats": {
             "new": "New chat",
@@ -7341,6 +7343,8 @@
             "doneBody": "Open it to see what it did.",
             "failedTitle": "{agent} could not finish a run",
             "failedBody": "Open its history to see why.",
+            "limitedTitle": "{agent} reached its daily limit",
+            "limitedBody": "It starts again on its own. Its page says when.",
             "stoppedTitle": "{agent} stopped itself",
             "stoppedBody": "It failed three times in a row."
         },

@@ -8,6 +8,7 @@ import { prisma } from "@polaris/db";
 import { listNotes } from "./memory";
 import * as core from "@polaris/core";
 import { loadEnv } from "@polaris/config";
+import { limitState } from "./spend";
 import { dropRunThreads } from "./run-threads";
 import { homeThreadId } from "./home-thread";
 import { agentChatTree, type AgentChatNode } from "./chat-tree";
@@ -191,6 +192,7 @@ export async function agentDetail(
         access === "owner" ? grantViews(agentId) : Promise.resolve([])
     ]);
     const owner = access === "owner";
+    const limit = agent.alwaysOn && !agent.paused ? await limitState(agent, new Date()) : null;
     const views = runs.map(runView);
     const approvalViews: shared.ApprovalView[] = approvals.map((row) => ({
         id: row.id,
@@ -228,6 +230,7 @@ export async function agentDetail(
         webhookPath: owner && agent.hookPublicId ? webhookPath(agent.hookPublicId) : null,
         nextRunAt: agent.nextRunAt?.toISOString() ?? null,
         checkBackAt: agent.checkBackAt?.toISOString() ?? null,
+        limit: limit && { reason: limit.reason, resumesAt: limit.resumesAt.toISOString() },
         runs: views,
         approvals: approvalViews,
         notes,

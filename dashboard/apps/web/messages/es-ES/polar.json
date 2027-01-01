@@ -7217,6 +7217,8 @@
         "resetTitle": "¿Vaciar {agent}?",
         "resetBody": "Se borran tu memoria, historial y chats con él. Sus ajustes se mantienen.",
         "stoppedEdited": "Otra persona cambió sus instrucciones. Revísalas y reanúdalo.",
+        "limitedSpend": "Gastó el límite de hoy. Vuelve",
+        "limitedRuns": "Agotó las ejecuciones de hoy. Vuelve",
         "stoppedFailures": "Se detuvo tras tres fallos seguidos. Mira el historial y reanúdalo.",
         "chats": {
             "new": "Nuevo chat",
@@ -7341,6 +7343,8 @@
             "doneBody": "Ábrelo para ver lo que hizo.",
             "failedTitle": "{agent} no pudo terminar",
             "failedBody": "Mira su historial para saber por qué.",
+            "limitedTitle": "{agent} llegó a su límite diario",
+            "limitedBody": "Volverá solo. Su página indica cuándo.",
             "stoppedTitle": "{agent} se ha detenido",
             "stoppedBody": "Falló tres veces seguidas."
         },

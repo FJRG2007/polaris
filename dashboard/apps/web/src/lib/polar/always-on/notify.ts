@@ -14,7 +14,7 @@ async function send(
     userId: string,
     agent: Pick<AgentRecord, "id" | "name" | "orgId">,
     event: "agent.approval" | "agent.schedule",
-    key: "waiting" | "done" | "failed" | "stopped",
+    key: "waiting" | "done" | "failed" | "stopped" | "limited",
     level: "info" | "warning" | "danger",
     detail = ""
 ): Promise<void> {
@@ -40,6 +40,9 @@ export const waiting = (userId: string, agent: AgentRecord, title: string) =>
 
 export const stopped = (agent: AgentRecord) =>
     send(agent.ownerId, agent, "agent.schedule", "stopped", "danger");
+
+export const limited = (agent: AgentRecord) =>
+    send(agent.ownerId, agent, "agent.schedule", "limited", "warning");
 
 export const finished = (agent: AgentRecord, run: RunRecord, ok: boolean) =>
     send(run.userId, agent, "agent.schedule", ok ? "done" : "failed", ok ? "info" : "warning");

@@ -21536,6 +21536,8 @@ model PolarAgent {
     failures      Int                  @default(0)
     leaseUntil    DateTime?
     leaseRunId    String?              @db.Uuid
+    // When a day's limit was last reached and told, so it is once a day.
+    limitedAt     DateTime?
     hookPublicId  String?              @unique
     hookSecret    Bytes?
     hookNonce     Bytes?
