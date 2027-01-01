@@ -39,13 +39,13 @@ export async function saveFloodedServices(state: ReadonlyMap<string, number>): P
 }
 
 /** Whether a service's visitors are being challenged right now: always when its owner
- *  switched it on, and while the flood check has it marked when set to "auto". */
+ *  switched it on, and while the flood check has it marked. Only a service set to
+ *  "auto", or under a firewall that looks for floods, is ever marked. */
 export async function challengeActive(
     serviceId: string,
     mode: EdgeChallengeMode,
     flooded?: ReadonlyMap<string, number>
 ): Promise<boolean> {
     if (mode === "on") return true;
-    if (mode !== "auto") return false;
     return (flooded ?? (await floodedServices())).has(serviceId);
 }

@@ -58,6 +58,7 @@
         "mail_read": "Read and search your mail",
         "mail_send": "Send mail as you",
         "mailserver_manage": "Run mail servers",
+        "mailserver_send": "Send app email",
         "calendar_use": "See upcoming calendar events",
         "crm_use": "Read and change CRM records",
         "automations_use": "Read and change automations",
@@ -350,6 +351,21 @@
         "watch_alarms": "List monitoring alarms",
         "watch_alarm_create": "Create a monitoring alarm",
         "watch_alarm_change": "Turn a monitoring alarm on, off or delete it",
-        "watch_connectivity": "Read internet connectivity"
+        "watch_connectivity": "Read internet connectivity",
+        "telemetry_projects": "List Telemetry projects",
+        "telemetry_issues": "Search reported errors",
+        "telemetry_issue": "Read a reported error",
+        "telemetry_issue_status": "Resolve, ignore or reopen an error",
+        "telemetry_traces": "Search traces",
+        "telemetry_trace": "Read a trace",
+        "telemetry_metrics": "List an application's metrics",
+        "telemetry_metric": "Read an application's metric",
+        "analytics_sites": "List measured sites",
+        "analytics_read": "Read a site's visits",
+        "analytics_crawlers": "Read which AI crawlers visit a site",
+        "firewall_overview": "Read what the firewall did",
+        "firewall_address": "Read what an address did",
+        "firewall_block": "Block an address",
+        "firewall_unblock": "Let an address back in"
     }
 }

@@ -1,8 +1,8 @@
 <div align="center">
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: light)" srcset="assets/banner/banner-light-es-desktop.webp">
-    <img src="assets/banner/banner-dark-es-desktop.webp" alt="Polaris: tu nube, en tus propias máquinas">
+    <source media="(prefers-color-scheme: light)" srcset="assets/media/banner-light-es-desktop.webp">
+    <img src="assets/media/banner-dark-es-desktop.webp" alt="Polaris: tu nube, en tus propias máquinas">
   </picture>
 </p>
   <h1>Polaris</h1>
@@ -247,7 +247,11 @@ Pantallas reales con datos de ejemplo.
       <br><sub><b>Router</b>: respaldo entre líneas y redes separadas</sub>
     </td>
     <td width="50%" valign="top">
-      <sub><a href="assets/media/network-filter-dark-es-desktop.webp"><b>Sin anuncios</b>: Router bloquea anuncios y rastreadores para todos</a></sub>
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="assets/media/router-filter-light-es-desktop.webp">
+        <img src="assets/media/router-filter-dark-es-desktop.webp" alt="Sin anuncios">
+      </picture>
+      <br><sub><b>Sin anuncios</b>: Router bloquea anuncios y rastreadores para todos</sub>
     </td>
   </tr>
   <tr>

@@ -5,7 +5,7 @@
  * visitors pages as fast as one with ten.
  */
 
-import { prisma } from "@polaris/db";
+import { Prisma, prisma } from "@polaris/db";
 import { mergeTraits, readTraits, emailFromTraits, type Traits } from "@/lib/analytics-visitors";
 
 export const VISITOR_PAGE = 40;
@@ -145,13 +145,31 @@ export interface VisitorProfile {
         lastSeen: string;
     }[];
     readonly events: readonly { at: string; kind: string; name: string | null; path: string }[];
+    /** What they paid, a row per currency: amounts in two currencies are never added. */
+    readonly spent: readonly { currency: string; total: string; payments: number }[];
+}
+
+/** The payments their visits sent: events with a numeric `revenue`, as the revenue
+ *  report counts them. */
+function visitorSpent(
+    siteId: string,
+    visitorId: string
+): Promise<{ currency: string; total: string; payments: number }[]> {
+    return prisma.$queryRaw(Prisma.sql`
+        SELECT upper(coalesce(e.props::jsonb ->> 'currency', '')) AS currency,
+               sum((e.props::jsonb ->> 'revenue')::numeric)::text AS total, count(*)::int AS payments
+        FROM "AnalyticsSession" s JOIN "AnalyticsEvent" e ON e."sessionId" = s.id
+        WHERE s."siteId" = ${siteId}::uuid AND s."visitorId" = ${visitorId}::uuid AND e.kind = 'event'
+          AND e.props IS NOT NULL AND jsonb_typeof(e.props::jsonb -> 'revenue') = 'number'
+        GROUP BY 1 ORDER BY payments DESC LIMIT 5
+    `);
 }
 
 /** One visitor of a site, whole; null when the site has no such visitor. */
 export async function readVisitor(siteId: string, visitorId: string): Promise<VisitorProfile | null> {
     const visitor = await prisma.analyticsVisitor.findFirst({ where: { id: visitorId, siteId } });
     if (!visitor) return null;
-    const [browsers, sessionCount, sessions, devices, events] = await Promise.all([
+    const [browsers, sessionCount, sessions, devices, events, spent] = await Promise.all([
         prisma.analyticsVisitorKey.count({ where: { siteId, visitorId } }),
         prisma.analyticsSession.count({ where: { siteId, visitorId } }),
         prisma.analyticsSession.findMany({
@@ -189,7 +207,8 @@ export async function readVisitor(siteId: string, visitorId: string): Promise<Vi
             orderBy: { at: "desc" },
             take: PROFILE_EVENTS,
             select: { at: true, kind: true, name: true, path: true }
-        })
+        }),
+        visitorSpent(siteId, visitorId)
     ]);
     return {
         id: visitor.id,
@@ -215,7 +234,8 @@ export async function readVisitor(siteId: string, visitorId: string): Promise<Vi
             sessions: row._count._all,
             lastSeen: (row._max.lastSeenAt ?? visitor.lastSeen).toISOString()
         })),
-        events: events.map((event) => ({ ...event, at: event.at.toISOString() }))
+        events: events.map((event) => ({ ...event, at: event.at.toISOString() })),
+        spent
     };
 }
 

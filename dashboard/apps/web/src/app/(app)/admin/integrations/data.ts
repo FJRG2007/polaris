@@ -19,6 +19,7 @@ import { getDomainConfig, publicAppUrl } from "@/lib/domain-service";
 import { CONNECTION_PROVIDERS, findConnectionProvider } from "@polaris/core";
 import type { IntegrationCard } from "./integrations-view";
 import { commonSetupValues, setupValuesFor } from "@/lib/integrations/setup-values";
+import { listDnsAccounts } from "@/lib/dns/providers/accounts";
 import { getCloudflareAccountStatus } from "@/lib/integrations/cloudflare-account-service";
 import {
     OAUTH_APP_SLUGS,
@@ -92,7 +93,8 @@ export async function loadIntegrationsAction() {
         imageryFailure,
         gamesApp,
         appleAccount,
-        here
+        here,
+        dnsAccounts
     ] = await Promise.all([
         listIntegrationStates(),
         getGithubStatus(),
@@ -129,7 +131,9 @@ export async function loadIntegrationsAction() {
         // offered only while that app is installed. Its stored settings stay.
         isAppInstalled(GAME_SERVERS_APP_ID).catch(() => false),
         accountView(),
-        headers()
+        headers(),
+        // Accounts at other DNS hosts are rows of their own, several to a card.
+        listDnsAccounts()
     ]);
     const accountLimits = new Map(oauthLimits);
     // iOS installs only over HTTPS on a real name: this address or the published one.
@@ -157,6 +161,7 @@ export async function loadIntegrationsAction() {
         const criminalIp =
             entry.slug === "criminalip" ? readCriminalIpConfig(state?.config) : undefined;
         const isDuck = entry.slug === "duckdns";
+        const isDnsAccounts = entry.slug === "dns-accounts";
         const duckConfigured =
             isDuck && domains.hasDuckdnsToken && Boolean(domains.duckdnsSubdomain);
         // The signing account lives in its own table, not in an Integration row.
@@ -190,13 +195,18 @@ export async function loadIntegrationsAction() {
                 ? duckConfigured
                 : isSigning
                   ? Boolean(appleAccount && !appleAccount.lastError)
-                  : (state?.enabled ?? false),
+                  : isDnsAccounts
+                    ? dnsAccounts.length > 0
+                    : (state?.enabled ?? false),
             hasSecret: isDuck
                 ? domains.hasDuckdnsToken
                 : isSigning
                   ? Boolean(appleAccount)
-                  : (state?.hasSecret ?? false),
+                  : isDnsAccounts
+                    ? dnsAccounts.length > 0
+                    : (state?.hasSecret ?? false),
             iosSigning: isSigning ? { account: appleAccount, secure: iosSecure } : undefined,
+            dnsAccounts: isDnsAccounts ? dnsAccounts : undefined,
             duckdnsSubdomain: isDuck ? domains.duckdnsSubdomain : undefined,
             scanDropPoints: virustotal?.scanDropPoints ?? true,
             onDetection: virustotal?.onDetection ?? "block",

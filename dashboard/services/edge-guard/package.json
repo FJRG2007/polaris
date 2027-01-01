@@ -12,6 +12,7 @@
         "test": "vitest run --passWithNoTests"
     },
     "dependencies": {
-        "@polaris/core": "0.1.0"
+        "@polaris/core": "0.1.0",
+        "mmdb-lib": "3.0.3"
     }
 }

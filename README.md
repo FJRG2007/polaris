@@ -1,8 +1,8 @@
 <div align="center">
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/banner/banner-light-en-desktop.webp">
-    <img src="docs/assets/banner/banner-dark-en-desktop.webp" alt="Polaris: your own cloud, on your own machines">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/media/banner-light-en-desktop.webp">
+    <img src="docs/assets/media/banner-dark-en-desktop.webp" alt="Polaris: your own cloud, on your own machines">
   </picture>
 </p>
   <h1>Polaris</h1>
@@ -280,7 +280,11 @@ Real screens with sample data.
       <br><sub><b>Router</b>: failover between lines and separate networks</sub>
     </td>
     <td width="50%" valign="top">
-      <sub><a href="docs/assets/media/network-filter-dark-en-desktop.webp"><b>Ad blocking</b>: Router stops ads and trackers for every device</a></sub>
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="docs/assets/media/router-filter-light-en-desktop.webp">
+        <img src="docs/assets/media/router-filter-dark-en-desktop.webp" alt="Ad blocking">
+      </picture>
+      <br><sub><b>Ad blocking</b>: Router stops ads and trackers for every device</sub>
     </td>
   </tr>
   <tr>

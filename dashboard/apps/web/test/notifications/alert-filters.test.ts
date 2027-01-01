@@ -14,11 +14,12 @@ import {
     type QuietHours
 } from "@polaris/core";
 
-const created = vi.fn(async () => {});
+const created = vi.fn(async (_input: never) => {});
 const sent = vi.fn(async () => ({}));
 const deliveries: Array<{ kind: string; status: string; detail: string | null }> = [];
 let quiet: QuietHours = { enabled: false, start: "22:00", end: "08:00", criticalBypass: true };
 let floor: "info" | "warning" | "danger" = "info";
+let keptTo: string[] = [];
 
 vi.mock("@polaris/db", () => ({
     prisma: {
@@ -66,6 +67,7 @@ vi.mock("../../src/lib/notifications/destinations", () => ({
         name: "Ops",
         format: "discord",
         minLevel: floor,
+        projectIds: keptTo,
         targetHint: "discord.com/api/...",
         target: "https://discord.com/api/webhooks/1/x"
     })
@@ -78,7 +80,7 @@ vi.mock("../../src/lib/notifications/outbound-hooks", () => ({
 }));
 vi.mock("../../src/lib/notifications/sms-service", () => ({ sendSms: async () => ({}) }));
 
-const { notify, QUIET_HOURS, QUIET_SEVERITY } =
+const { notify, OTHER_PROJECT, QUIET_HOURS, QUIET_SEVERITY } =
     await import("../../src/lib/notifications/dispatch");
 
 /** Let the fan-out the caller does not wait for finish. */
@@ -90,6 +92,34 @@ beforeEach(() => {
     deliveries.length = 0;
     quiet = { enabled: false, start: "22:00", end: "08:00", criticalBypass: true };
     floor = "info";
+    keptTo = [];
+});
+
+describe("a destination kept to some projects", () => {
+    const failed = { userId: "u1", event: "deploy.failed", title: "Failed" };
+
+    it("is sent theirs and nobody else's, which stay on the bell", async () => {
+        keptTo = ["shop"];
+        await notify({ ...failed, projectId: "blog" });
+        await settle();
+        expect(created).toHaveBeenCalledTimes(1);
+        expect(sent).not.toHaveBeenCalled();
+        expect(deliveries).toContainEqual({
+            kind: "webhook",
+            status: "skipped",
+            detail: OTHER_PROJECT
+        });
+        await notify({ ...failed, projectId: "shop" });
+        await settle();
+        expect(sent).toHaveBeenCalledTimes(1);
+    });
+
+    it("is still sent what is not about a project", async () => {
+        keptTo = ["shop"];
+        await notify(failed);
+        await settle();
+        expect(sent).toHaveBeenCalledTimes(1);
+    });
 });
 
 describe("severity floor", () => {

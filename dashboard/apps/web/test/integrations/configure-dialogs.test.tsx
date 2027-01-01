@@ -22,6 +22,7 @@ import { MODEL_INTEGRATIONS, SERVICE_INTEGRATIONS } from "@/lib/integrations/reg
 import type { IntegrationCard } from "../../src/app/(app)/admin/integrations/integrations-view";
 
 // The dialogs call the page's server actions, which reach the database on import.
+vi.mock("../../src/app/(app)/admin/integrations/iphone/actions", () => ({}));
 vi.mock("../../src/app/(app)/admin/integrations/actions", () => ({}));
 
 // The grid asks the router to re-read the cards when a dialog closes, and there is

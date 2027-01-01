@@ -19,9 +19,12 @@
  * grows every time a client starts sending something new.
  */
 
+import { projectHref } from "./paths";
+import { EventExtras } from "./event-extras";
+import Link from "next/link";
 import { useState } from "react";
 import { cn, Button } from "@polaris/ui";
-import { Cpu, Eye, EyeOff, Globe, Monitor, Server, Smartphone } from "lucide-react";
+import { Cpu, Eye, EyeOff, Globe, Monitor, Server, Smartphone, Waypoints } from "lucide-react";
 import type { EventDetail } from "@/lib/telemetry/report-service";
 import type { ContextGroup, HeaderField, StackFrame } from "@polaris/core";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -128,6 +131,7 @@ function Line({ line, painted }: { line: string; painted: string | null }) {
  * worse than the row that said nothing.
  */
 function Frame({ frame }: { frame: StackFrame }) {
+    const t = useTranslations("telemetry");
     const snippet = frame.pre.length > 0 || frame.post.length > 0 || frame.context !== null;
     // Painted a line at a time: the rows carry their own numbers and the marked
     // line, and a snippet is a few lines cut out of a file anyway.
@@ -147,9 +151,19 @@ function Frame({ frame }: { frame: StackFrame }) {
                     {frame.file}
                 </span>
                 {frame.line !== null && (
-                    <span className="text-muted-foreground">:{frame.line}</span>
+                    <span className="text-muted-foreground">
+                        :{frame.line}
+                        {frame.minified && frame.column !== null && `:${frame.column}`}
+                    </span>
                 )}
             </div>
+            {frame.minified && (
+                <p className="truncate text-[0.6875rem] text-muted-foreground" title={frame.minified.file}>
+                    {t("event.builtAs", {
+                        where: `${frame.minified.file}:${frame.minified.line}:${frame.minified.column ?? 0}`
+                    })}
+                </p>
+            )}
             {snippet && (
                 <pre className="mt-1.5 overflow-x-auto rounded-md bg-muted/60 py-1 text-[0.6875rem] leading-relaxed">
                     {[
@@ -314,12 +328,28 @@ function sized(key: string, value: string): string {
 }
 
 /** The occurrence itself: what threw, where, and everything around it. */
-export function EventPanel({ event, kept }: { event: EventDetail; kept: number }) {
+export function EventPanel({
+    event,
+    kept,
+    releasesHref,
+    projectId,
+    issueId
+}: {
+    event: EventDetail;
+    projectId: string;
+    /** Named on an issue, where feedback on any of its events belongs. */
+    issueId?: string;
+    kept: number;
+    /** Where source maps are added, for a stack that has none. */
+    releasesHref?: string;
+}) {
     const t = useTranslations("telemetry");
     const tags = Object.entries(event.tags);
     const request = event.request;
     const body = request?.body ?? null;
     const facts = environmentOf(event.contexts, event.tags);
+    const named = event.contexts.find((group) => group.name === "trace")?.fields.find((field) => field.key === "trace_id")?.value;
+    const traceId = named && /^[0-9a-f]{32}$/i.test(named) ? named.toLowerCase() : null;
     return (
         <div className="flex flex-col gap-4">
             {facts.length > 0 && <EnvironmentStrip facts={facts} />}
@@ -339,6 +369,31 @@ export function EventPanel({ event, kept }: { event: EventDetail; kept: number }
                     </span>
                 )}
             </div>
+
+            {traceId && (
+                <Link
+                    href={projectHref(projectId, "traces", traceId)}
+                    className="inline-flex items-center gap-1.5 self-start text-xs text-primary hover:underline"
+                >
+                    <Waypoints className="size-3.5" aria-hidden="true" />
+                    {t("event.trace")}
+                </Link>
+            )}
+
+            <EventExtras projectId={projectId} eventId={event.eventId} issueId={issueId} />
+
+            {event.unmapped && (
+                <p className="text-xs text-muted-foreground">
+                    {event.release
+                        ? t("event.noSourceMaps", { release: event.release })
+                        : t("event.noSourceMapsNoRelease")}{" "}
+                    {releasesHref && (
+                        <Link href={releasesHref} className="text-primary hover:underline">
+                            {t("event.addSourceMaps")}
+                        </Link>
+                    )}
+                </p>
+            )}
 
             {event.frames.length > 0 && (
                 <Panel title={t("event.stack")}>

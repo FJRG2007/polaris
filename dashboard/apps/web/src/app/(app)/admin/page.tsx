@@ -93,7 +93,8 @@ const GROUPS = [
         sections: [
             { key: "integrations", href: "/admin/integrations", icon: Blocks },
             { key: "email", href: "/admin/integrations/email", icon: Mail },
-            { key: "messaging", href: "/admin/integrations/messaging", icon: MessageCircle }
+            { key: "messaging", href: "/admin/integrations/messaging", icon: MessageCircle },
+            { key: "outbound", href: "/admin/outbound", icon: Globe }
         ]
     },
     {

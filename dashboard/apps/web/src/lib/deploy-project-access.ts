@@ -102,6 +102,14 @@ export function accessCan(access: ProjectAccess, capability: ProjectCapability):
     return access.capabilities.includes(capability);
 }
 
+/** What a key can change through the Deploy API. */
+const API_CHANGES: readonly ProjectCapability[] = ["deploy.run", "variables.write", "domains.manage"];
+
+/** Whether a key made by this person could change anything here. */
+export function accessCanChangeByApi(access: ProjectAccess): boolean {
+    return API_CHANGES.some((capability) => accessCan(access, capability));
+}
+
 /** True when the access reaches this environment at all. */
 export function accessInEnvironment(access: ProjectAccess, environmentId: string): boolean {
     return access.environmentIds === null || access.environmentIds.includes(environmentId);
@@ -489,4 +497,26 @@ export async function mayCreateProjectIn(actor: OrgActor, orgId: string | null):
         () => true,
         () => false
     );
+}
+
+const PROJECTS_PAGE = 50;
+
+/** The projects a user can open, by name, a page at a time: what a picker lists. */
+export async function visibleProjectPage(
+    userId: string,
+    query: string,
+    cursor: string | null
+): Promise<{ items: { id: string; name: string }[]; next: string | null }> {
+    const rows = await prisma.project.findMany({
+        where: {
+            id: { in: await visibleProjectIds(userId) },
+            ...(query ? { name: { contains: query, mode: "insensitive" as const } } : {})
+        },
+        select: { id: true, name: true },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+        take: PROJECTS_PAGE + 1,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {})
+    });
+    const items = rows.slice(0, PROJECTS_PAGE);
+    return { items, next: rows.length > PROJECTS_PAGE ? (items.at(-1)?.id ?? null) : null };
 }

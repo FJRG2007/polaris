@@ -15,6 +15,7 @@ import * as deployActions from "./actions";
 import * as polls from "./deploy-polls";
 import { useUnmountSignal } from "@/lib/poll-fetch";
 import { VolumesTab } from "./volumes-panel";
+import { HttpRoutesView } from "./http-routes-view";
 import { SettingsTab } from "./service-settings";
 import { SettingsSection } from "./settings-kit";
 import { TerminalPanel } from "./terminal-panel";
@@ -35,7 +36,13 @@ import { Discussion } from "@/components/discussion";
 import { isInFlightStatus } from "@/lib/deploy/status";
 import { RuntimeLogs } from "@/components/runtime-logs";
 import { DeployFailureLine, DeployFailureNote } from "./deploy-failure";
-import { deploySteps } from "@/lib/deploy/deploy-steps";
+import { DeployImpactCard } from "./deploy-impact";
+import {
+    deploySeconds,
+    deployStepLogs,
+    deploySteps,
+    type DeployStepId
+} from "@/lib/deploy/deploy-steps";
 import { UNSUCCESSFUL_DEPLOY_STATUSES } from "@/lib/deploy/failure-reason";
 import { ActivityFeed } from "@/components/activity-feed";
 import type { CommentView } from "@/lib/comments/comments";
@@ -48,9 +55,10 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceKey, NamespaceTranslator } from "@/lib/i18n/types";
 import { SERVICE_METRICS_MS, useServiceMetrics } from "./service-metrics";
 import { describeServiceEvent, unresolvedSetupFailure } from "./service-history";
-import { DeployStepSegments, DeployStepper, useDeploySteps } from "./deploy-stepper";
+import { DeployOutcome } from "./deploy-outcome";
+import { DeployStepSegments, DeployStepper, stepLabel, useDeploySteps } from "./deploy-stepper";
 import { RunStatePill, ServiceIcon, serviceKindOf, type ProjectApp } from "./deploy-view";
-import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import type { DisplayFormat, ProjectCapability } from "@polaris/core";
 import {
     CONSUMPTION_METRICS,
@@ -875,6 +883,17 @@ function DeploymentsTab({
         });
     }
 
+    // A link to one deployment (`?deployment=`) opens on its build log, once: the
+    // address then goes back to naming the service, which is what stays true.
+    useEffect(() => {
+        const url = new URL(window.location.href);
+        const linked = url.searchParams.get("deployment");
+        if (!linked || url.searchParams.get("service") !== app.id) return;
+        url.searchParams.delete("deployment");
+        window.history.replaceState(null, "", url);
+        setLogsFor(linked);
+    }, [app.id]);
+
     if (logsFor) {
         const deployment = items?.find((item) => item.id === logsFor) ?? null;
         return (
@@ -1500,10 +1519,14 @@ function DeploymentLogsView({
             )}
 
             {cat === "Details" ? (
-                <DetailsPanel app={app} deployment={deployment} />
+                <>
+                    <DetailsPanel app={app} deployment={deployment} />
+                    {deployment?.status === "running" && <DeployImpactCard deploymentId={deployment.id} />}
+                </>
             ) : cat === "Build Logs" ? (
                 <LogStream
                     deploymentId={deploymentId}
+                    app={app}
                     onDone={onDone}
                     onRedeploy={onRedeploy}
                     redeploying={redeploying}
@@ -1519,7 +1542,7 @@ function DeploymentLogsView({
             ) : cat === "Network Flow Logs" ? (
                 <Empty text={t("logs.noNetwork")} />
             ) : (
-                <LogStream deploymentId={deploymentId} onDone={onDone} />
+                <LogStream deploymentId={deploymentId} app={app} onDone={onDone} />
             )}
         </div>
     );
@@ -1649,16 +1672,22 @@ function LivePill() {
 
 function LogStream({
     deploymentId,
+    app,
     onDone,
     onRedeploy,
     redeploying
 }: {
     deploymentId: string;
+    /** The service it deploys, for the address it ends at. */
+    app: ProjectApp;
     onDone: () => void;
     onRedeploy?: () => void;
     redeploying?: boolean;
 }) {
+    const t = useTranslations("deployService");
     const [log, setLog] = useState("");
+    // The step whose own part of the log is shown, or null for all of it.
+    const [step, setStep] = useState<DeployStepId | null>(null);
     const [status, setStatus] = useState("queued");
     const [error, setError] = useState<string | null>(null);
     const [live, setLive] = useState(true);
@@ -1672,6 +1701,7 @@ function LogStream({
         // A redeploy from here swaps the deployment under this view; what the last
         // one said must not stand in for the new one while its first answer is due.
         setLog("");
+        setStep(null);
         setStatus("queued");
         setError(null);
         setLive(true);
@@ -1709,21 +1739,43 @@ function LogStream({
         };
     }, [deploymentId]);
 
+    const steps = useMemo(() => deploySteps(status, log), [status, log]);
+    const parts = useMemo(() => deployStepLogs(log), [log]);
+    const shown = step !== null ? parts.get(step) : undefined;
+    const shownStep = shown === undefined ? null : steps.find((one) => one.id === step);
+
     return (
         <div className="flex flex-col gap-2">
             <div className="rounded-lg border border-border bg-card px-3 pt-3">
-                <DeployStepper steps={deploySteps(status, log)} />
+                <DeployStepper
+                    steps={steps}
+                    readable={new Set(parts.keys())}
+                    selected={shownStep ? step : null}
+                    onSelect={setStep}
+                />
             </div>
+            {status === "running" && <DeployOutcome app={app} seconds={deploySeconds(steps)} />}
+            {shownStep && (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                    <span className="min-w-0 truncate">
+                        {t("steps.showing", { step: stepLabel(shownStep.label, t) })}
+                    </span>
+                    <Button size="sm" variant="ghost" onClick={() => setStep(null)}>
+                        {t("steps.whole")}
+                    </Button>
+                </div>
+            )}
             {live && <LivePill />}
             <DeployFailureNote
                 status={status}
                 error={error}
+                log={log}
                 onRedeploy={onRedeploy}
                 redeploying={redeploying}
             />
             <LogViewer
-                log={log}
-                name={deploymentId}
+                log={shown ?? log}
+                name={shownStep ? `${deploymentId}-${shownStep.id}` : deploymentId}
                 storageKey="deployment"
                 searchable
                 className="h-[26rem]"
@@ -1824,6 +1876,7 @@ function HttpLogsView({
     const [entries, setEntries] = useState<HttpLogEntry[] | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [search, setSearch] = useState("");
+    const [view, setView] = useState<"requests" | "routes">("requests");
     const [ipFilter, setIpFilter] = useState<string | null>(null);
     const [method, setMethod] = useState("all");
     const [statusClass, setStatusClass] = useState("all");
@@ -1967,8 +2020,39 @@ function HttpLogsView({
         URL.revokeObjectURL(url);
     }
 
+    const viewPicker = (
+        <SegmentedControl
+            size="sm"
+            className="w-fit"
+            value={view}
+            onValueChange={setView}
+            options={[
+                { value: "requests", label: t("httpRoutes.viewRequests") },
+                { value: "routes", label: t("httpRoutes.viewRoutes") }
+            ]}
+            aria-label={t("httpRoutes.view")}
+        />
+    );
+    if (view === "routes")
+        return (
+            <div className="flex flex-col gap-2">
+                {viewPicker}
+                <HttpRoutesView
+                    appId={appId}
+                    onPick={(picked, route) => {
+                        setMethod(HTTP_METHODS.some((one) => one === picked) ? picked : "all");
+                        // As far as the first identifier: what follows differs.
+                        setSearch(route.split(":id")[0]!);
+                        setScopeDeploy(false);
+                        setView("requests");
+                    }}
+                />
+            </div>
+        );
+
     return (
         <div className="flex flex-col gap-2">
+            {viewPicker}
             <div className="flex items-center gap-2">
                 <div className="relative min-w-0 flex-1">
                     <Search className="absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />

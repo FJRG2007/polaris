@@ -84,6 +84,8 @@ export type ImportReporter = (step: ImportStep, done: number, total: number) => 
 /** What one import has made so far, for taking it back when it fails. */
 export interface MadeByImport {
     projectId: string | null;
+    /** How many environments it makes; one unless said. */
+    readonly environments?: number;
     readonly applications: string[];
     /** In the order made: an instance before the databases inside it. */
     readonly databases: string[];
@@ -101,7 +103,7 @@ export interface ProjectContents {
 export function rollbackScope(made: MadeByImport, present: ProjectContents): "project" | "own" {
     const ours = (ids: readonly string[], own: readonly string[]) =>
         ids.every((id) => own.includes(id));
-    return present.environments <= 1 &&
+    return present.environments <= (made.environments ?? 1) &&
         ours(present.applications, made.applications) &&
         ours(present.databases, made.databases)
         ? "project"
@@ -234,7 +236,7 @@ export function siteFolders(plan: CpanelPlan): SiteFolder[] {
 /** A project under this name, or "name 2", "name 3"... when the owner already has
  *  one by it (a backup imported twice). Closed to other projects, like one made
  *  from the Deploy screen. */
-async function createFreshProject(ownerId: string, name: string, orgId: string | null) {
+export async function createFreshProject(ownerId: string, name: string, orgId: string | null) {
     for (let attempt = 1; ; attempt += 1) {
         try {
             const named = attempt === 1 ? name : `${name} ${attempt}`;

@@ -1,10 +1,11 @@
 /**
- * One monitor's history, and the heartbeats a push monitor receives.
+ * One monitor's history.
  *
  * Server-only.
  */
 
 import { prisma } from "@polaris/db";
+import { checkinRuns, type CheckinRun } from "./checkin-runs";
 import { dayStart, HISTORY_DAYS, SAMPLE_RETENTION_MS } from "@polaris/core";
 import {
     dailyLatency,
@@ -17,10 +18,6 @@ import {
 /** How many single runs and outages the screen lists. */
 const RECENT_RUNS = 20;
 const RECENT_OUTAGES = 50;
-/** A service that reports more often than this writes nothing new. */
-const BEAT_FLOOR_MS = 5000;
-/** A push address's secret: 32 random bytes, base64url. */
-export const PUSH_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
 export interface MonitorHistory {
     readonly uptime: Record<UptimeWindow, number | null>;
@@ -29,6 +26,8 @@ export interface MonitorHistory {
         readonly "30d": readonly LatencyPoint[];
         readonly "90d": readonly LatencyPoint[];
     };
+    /** What a watched job reported, newest first. */
+    readonly checkins: readonly CheckinRun[];
     readonly runs: readonly {
         readonly at: string;
         readonly ok: boolean;
@@ -44,7 +43,7 @@ export interface MonitorHistory {
 }
 
 export async function monitorHistory(checkId: string, now = new Date()): Promise<MonitorHistory> {
-    const [samples, days, outages] = await Promise.all([
+    const [samples, days, outages, checkins] = await Promise.all([
         // A day of runs every thirty seconds is under three thousand rows.
         prisma.statusSample.findMany({
             where: { checkId, at: { gt: new Date(now.getTime() - SAMPLE_RETENTION_MS) } },
@@ -64,9 +63,11 @@ export async function monitorHistory(checkId: string, now = new Date()): Promise
             orderBy: { startedAt: "desc" },
             take: RECENT_OUTAGES,
             select: { id: true, startedAt: true, endedAt: true, error: true }
-        })
+        }),
+        checkinRuns(checkId)
     ]);
     return {
+        checkins,
         uptime: uptimeWindows(samples, days, now),
         latency: {
             "24h": recentLatency(samples, now),
@@ -86,28 +87,4 @@ export async function monitorHistory(checkId: string, now = new Date()): Promise
             error: outage.error
         }))
     };
-}
-
-/**
- * Records a beat for the monitor holding `token`; false when none does. A
- * service beating faster than the floor with the same news writes nothing.
- */
-export async function recordBeat(token: string, down: boolean, now = new Date()): Promise<boolean> {
-    if (!PUSH_TOKEN.test(token)) return false;
-    const check = await prisma.statusCheck.findUnique({
-        where: { pushToken: token },
-        select: { id: true, kind: true, beatDown: true, lastBeatAt: true, lastStatus: true }
-    });
-    if (!check || check.kind !== "push") return false;
-    const same = check.beatDown === down;
-    if (same && check.lastBeatAt && now.getTime() - check.lastBeatAt.getTime() < BEAT_FLOOR_MS) {
-        return true;
-    }
-    // News that changes the monitor's state is judged on the runner's next pass.
-    const changes = down ? check.lastStatus !== "down" : check.lastStatus !== "up";
-    await prisma.statusCheck.updateMany({
-        where: { id: check.id },
-        data: { lastBeatAt: now, beatDown: down, ...(changes ? { nextRunAt: now } : {}) }
-    });
-    return true;
 }

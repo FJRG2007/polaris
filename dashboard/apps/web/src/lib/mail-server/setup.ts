@@ -28,6 +28,7 @@ import { prisma, type MailServer } from "@polaris/db";
 import { ensureReportsMailbox } from "./dmarc-report";
 import { createEmailChannel } from "@/lib/mail-service";
 import { requireMailDomainStanding } from "./dns-standing";
+import { applySettings, ensureSubmissionPort, OWN_SENDING_PORT } from "./engine-settings";
 import { createVolume } from "@/lib/deploy-volume-service";
 import { deleteEnvVar, listEnvVars, setEnvVar } from "@/lib/env-var-service";
 import { RECOVERY_USERNAME, seal, unseal, type MailServerActor } from "./access";
@@ -411,6 +412,8 @@ const admin: StepRunner = async (server) => {
             "account"
         );
     }
+    // Before the next step restarts the engine, which is when a port opens.
+    await ensureSubmissionPort(endpoint, credentials);
     // Proved before the setup credential is taken away in the next step.
     const own = ownCredentials(server);
     await waitUntil(() => managementWorks(endpoint, own), "The mail server did not accept Polaris's administrator account.");
@@ -452,14 +455,12 @@ const webhook: StepRunner = async (server) => {
     const endpoint = await endpointFor(requireService(server));
     const credentials = ownCredentials(server);
     const url = `${(await appBaseUrl()).replace(/\/$/, "")}/api/mail-server/${server.id}/events`;
-    const listed = await call(endpoint, credentials, [
-        ["x:WebHook/query", {}, "q"],
-        ["x:WebHook/get", { "#ids": { resultOf: "q", name: "x:WebHook/query", path: "/ids" }, properties: ["id", "url"] }, "hooks"]
-    ]);
+    const listed = await call(endpoint, credentials, core.webhookListCalls());
     if (core.listOfAnswer<{ url?: string }>(listed, "hooks").some((hook) => hook.url === url)) return;
     const secret = unseal(server.hookSecret, server.hookSecretNonce, server.hookSecretKeyId);
     if (!secret) throw new MailSetupRefusal("The event signing key is missing. Remove this server and set it up again.");
     core.createdId(await call(endpoint, credentials, [core.webhookCreateCall(url, secret)]), "webhook", "hook");
+    await applySettings(endpoint, credentials);
     if (server.placement !== "local" && /\/\/(?:localhost|127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(url)) {
         await appendLog(
             server.id,
@@ -505,7 +506,7 @@ const sender: StepRunner = async (server) => {
         provider: "smtp",
         name: server.hostname,
         secret: password,
-        settings: { host: server.hostname, port: 587, user: address, from: address, fromName: "Polaris" }
+        settings: { host: server.hostname, port: OWN_SENDING_PORT, user: address, from: address, fromName: "Polaris" }
     });
     if (!created.channel) throw new MailSetupRefusal(created.error ?? "The email channel could not be created.");
     await prisma.mailServer.update({ where: { id: server.id }, data: { channelId: created.channel.id } });

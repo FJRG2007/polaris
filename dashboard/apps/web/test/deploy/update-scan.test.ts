@@ -6,13 +6,16 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { deployApplication, deployFreshness, findMany, update } = vi.hoisted(() => ({
+const { deployApplication, deployFreshness, findMany, update, updateMany, resolveRegistryLogin } = vi.hoisted(() => ({
+    updateMany: vi.fn(async (_query: unknown) => ({ count: 1 })),
+    resolveRegistryLogin: vi.fn(async (): Promise<unknown> => null),
     deployApplication: vi.fn(async () => "dep-new"),
     deployFreshness: vi.fn(),
     findMany: vi.fn(),
     update: vi.fn(async () => undefined)
 }));
-vi.mock("@polaris/db", () => ({ prisma: { application: { findMany, update } } }));
+vi.mock("@polaris/db", () => ({ prisma: { application: { findMany, update, updateMany } } }));
+vi.mock("@/lib/registry-credential-service", () => ({ resolveRegistryLogin }));
 vi.mock("@/lib/deploy-service", () => ({ deployApplication }));
 vi.mock("@/lib/deploy/freshness", () => ({ deployFreshness }));
 
@@ -160,5 +163,117 @@ describe("checking a repository service", () => {
         );
         expect(check).toMatchObject({ kind: "git", behindBy: 3, branch: "main" });
         expect(hasUpdate(check)).toBe(true);
+    });
+});
+
+describe("following versions of an image", () => {
+    const TAGS = ["latest", "1.26.3", "1.27.0", "1.27.1", "1.27.2-alpine", "1.28.0-rc1", "2.0.0"];
+    const row = (ref: string, follows: string | null, more: object = {}) => ({
+        ...image(ref),
+        sourceConfig: JSON.stringify({ imageRef: ref, port: 80 }),
+        updateImage: true,
+        tagPattern: follows,
+        updateCheck: null,
+        environment: { project: { ownerId: "owner" } },
+        ...more
+    });
+    const stored = () => {
+        const [call] = update.mock.calls.at(-1) as unknown as [{ data: { updateCheck: string } }];
+        return JSON.parse(call.data.updateCheck) as Record<string, unknown>;
+    };
+    const pass = async (one: ReturnType<typeof row>, digest = "sha256:new") => {
+        findMany.mockResolvedValueOnce([one]);
+        await scanServiceUpdates(NOW, async () => digest, async () => TAGS);
+    };
+    beforeEach(() => {
+        deployApplication.mockClear();
+        updateMany.mockClear();
+    });
+
+    it("moves to the highest version asked for, keeping the rest of its source", async () => {
+        await pass(row("nginx:1.26.3", "1.* !*-*"));
+        expect(updateMany).toHaveBeenCalledExactlyOnceWith({
+            where: { id: "app-1", sourceConfig: '{"imageRef":"nginx:1.26.3","port":80}' },
+            data: { sourceConfig: '{"imageRef":"nginx:1.27.1","port":80}' }
+        });
+        expect(deployApplication).toHaveBeenCalledOnce();
+        expect(stored()).toMatchObject({ next: "nginx:1.27.1", tried: "sha256:new" });
+    });
+
+    it("does not start one that failed over and over", async () => {
+        await pass(row("nginx:1.26.3", "1.* !*-*"));
+        const failed = { ...stored(), next: null, baseline: "sha256:old" };
+        await pass(row("nginx:1.27.1", "1.* !*-*", { updateCheck: JSON.stringify(failed) }));
+        expect(deployApplication).toHaveBeenCalledOnce();
+    });
+
+    it("stays when it is on the newest, and never goes back", async () => {
+        await pass(row("nginx:1.27.1", "1.* !*-*"));
+        await pass(row("nginx:1.27.9", "1.* !*-*"));
+        expect(deployApplication).not.toHaveBeenCalled();
+    });
+
+    it("leaves a tag it was not asked to stay on", async () => {
+        await pass(row("nginx:latest", "1.26.*"));
+        expect(updateMany.mock.calls[0]![0]).toMatchObject({
+            data: { sourceConfig: '{"imageRef":"nginx:1.26.3","port":80}' }
+        });
+    });
+
+    it("puts the tag back when the deploy could not start", async () => {
+        deployApplication.mockRejectedValueOnce(new Error("moving"));
+        await pass(row("nginx:1.26.3", "1.* !*-*"));
+        expect(updateMany).toHaveBeenCalledTimes(2);
+        expect(updateMany.mock.calls[1]![0]).toMatchObject({
+            data: { sourceConfig: '{"imageRef":"nginx:1.26.3","port":80}' }
+        });
+        expect(stored().tried).toBeNull();
+    });
+
+    it("leaves alone a source somebody changed meanwhile", async () => {
+        updateMany.mockResolvedValueOnce({ count: 0 });
+        await pass(row("nginx:1.26.3", "1.* !*-*"));
+        expect(deployApplication).not.toHaveBeenCalled();
+    });
+
+    it("follows only its own tag while it does not update by itself", async () => {
+        await pass(row("nginx:1.26.3", "1.*", { updateImage: false }));
+        expect(updateMany).not.toHaveBeenCalled();
+        expect(stored().next).toBeNull();
+    });
+});
+
+describe("a registry that wants a login", () => {
+    const row = (id: string) => ({
+        ...image("registry.example.com/app:1"),
+        id,
+        updateImage: false,
+        tagPattern: null,
+        updateCheck: null,
+        environment: { project: { ownerId: `owner-${id}` } }
+    });
+    const readDigest = vi.fn(async (_image: string, _tag: string, login?: { username: string }) => {
+        if (!login) throw new Error("401");
+        return "sha256:a";
+    });
+    beforeEach(() => void readDigest.mockClear());
+
+    it("is asked again with the one the service pulls with", async () => {
+        resolveRegistryLogin.mockResolvedValueOnce({ username: "me", password: "p", matchesImage: true });
+        findMany.mockResolvedValueOnce([row("a"), row("b")]);
+        await scanServiceUpdates(NOW, readDigest);
+        const checks = (update.mock.calls.slice(-2) as unknown as [{ data: { updateCheck: string } }][]).map(
+            ([call]) => JSON.parse(call.data.updateCheck) as { error: string | null }
+        );
+        // The second service has no login, and is not told what the first one's saw.
+        expect(checks[0]!.error).toBeNull();
+        expect(checks[1]!.error).toBeTruthy();
+    });
+
+    it("is never sent a login kept for another registry", async () => {
+        resolveRegistryLogin.mockResolvedValueOnce({ username: "me", password: "p", matchesImage: false });
+        findMany.mockResolvedValueOnce([row("a")]);
+        await scanServiceUpdates(NOW, readDigest);
+        expect(readDigest).toHaveBeenCalledOnce();
     });
 });

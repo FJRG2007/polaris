@@ -120,7 +120,7 @@ export function ShareLinksCard({ scope, siteId }: { scope: AnalyticsScope; siteI
             <CardHeader>
                 <CardTitle className="text-sm">{t("share.title")}</CardTitle>
             </CardHeader>
-            <CardBody className="flex flex-col gap-4 pt-0">
+            <CardBody className="flex flex-col gap-4">
                 <p className="text-sm text-muted-foreground">{t("share.intro")}</p>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     <label className="flex min-w-0 flex-col gap-1 text-sm">
