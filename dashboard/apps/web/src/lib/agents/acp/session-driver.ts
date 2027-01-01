@@ -14,6 +14,7 @@
  * shown as the agent wrote it.
  */
 
+import { agentCommandList, type AgentCommand } from "./agent-commands";
 import type * as core from "@polaris/core";
 import { AcpNormalizer } from "./normalize";
 import { NO_DRAFTS, type DraftSink } from "../session-drafts";
@@ -52,6 +53,8 @@ export interface DriverDeps {
         events: readonly { kind: core.AgentSessionEventKind; detail: string; subject: string }[]
     ): Promise<unknown>;
     recordVendorId(sessionId: string, vendorSessionId: string): Promise<void>;
+    /** The "/" commands the agent says it runs, replacing the ones before. */
+    recordCommands?(sessionId: string, commands: readonly AgentCommand[]): Promise<void>;
     permission(sessionId: string): (request: acp.RequestPermissionRequest, signal: AbortSignal) => Promise<string | null>;
     /** Put a question to the person as the session's prompt card; resolves
      *  to their answer. Without it a question form is canceled. */
@@ -347,6 +350,17 @@ export class AcpSessionDriver {
         let connection: Connection | null = null;
         const client = connectAcp(pipeStream(io, this.deps.pipeOptions), {
             onUpdate: (notification) => {
+                // Sent as the conversation opens, before its id is known here
+                // and while a loaded one replays.
+                if (notification.update.sessionUpdate === "available_commands_update") {
+                    const commands = agentCommandList(notification.update.availableCommands);
+                    void this.deps
+                        .recordCommands?.(this.sessionId, commands)
+                        .catch((error: unknown) =>
+                            this.deps.log(`${this.sessionId}: its commands were not kept`, error)
+                        );
+                    return;
+                }
                 if (!connection || connection.replaying) return;
                 if (notification.sessionId !== connection.acpSessionId) return;
                 const update = notification.update;

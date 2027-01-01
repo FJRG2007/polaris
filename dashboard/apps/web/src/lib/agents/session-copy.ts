@@ -1,13 +1,19 @@
 /**
  * Copies of a session's machine asked for with a key: each is a new session of
  * the same agent and repository, started on a saved image of the machine with
- * its own task. The conversation stays behind; what is on the disk goes.
+ * its own task. The conversation stays behind. The image holds the machine's
+ * own files, not the checkout or the agent's home, which are mounted: the work
+ * that was not pushed is packed apart and put into each copy's checkout
+ * (`session-carry`), and nothing else of either goes.
  *
  * Server-only.
  */
 
+import * as core from "@polaris/core";
 import { after } from "next/server";
 import * as saved from "./machine/saved";
+import * as carried from "./session-carry";
+import { runInSession } from "./session-runtime";
 import { forkBaseRef } from "./session-fork";
 import * as sessions from "./session-service";
 import { startingFrom } from "./machine/saved-image";
@@ -37,13 +43,19 @@ export async function copySessionMachine(
         );
     const prepared = await saved.prepareSave(caller.userId, session.id, "copy", true);
     if ("refusal" in prepared) throw new sessions.SessionRefusal(REFUSED[prepared.refusal]);
+    // Before the save, which takes minutes the session may not last.
+    const work =
+        core.isSessionOver(session.state) && session.work?.state !== "kept"
+            ? null
+            : await carried.packWork(session.id, runInSession);
     after(async () => {
         const say = (text: string) =>
             sessions.addSessionMessage(session.id, "system", text).catch(() => undefined);
         if (!(await prepared.run())) return say("The machine could not be saved to be copied.");
+        if (work && "problem" in work) await say(carried.CARRY_PROBLEMS[work.problem]);
         for (let made = 0; made < input.count; made += 1) {
             try {
-                await startingFrom(prepared.id, () =>
+                const started = await startingFrom(prepared.id, () =>
                     startAgentSession(caller, {
                         repo: session.repoFullName,
                         title: session.title,
@@ -52,6 +64,8 @@ export async function copySessionMachine(
                         baseRef: forkBaseRef(session)
                     })
                 );
+                // Its first prompt waits for this to be in the checkout.
+                if (work && "pack" in work) await carried.stageWork(started.session.id, work.pack);
             } catch (error) {
                 console.error(`[agent-machine] ${session.id}: a copy did not start:`, error);
                 await say("A copy of this session did not start.");

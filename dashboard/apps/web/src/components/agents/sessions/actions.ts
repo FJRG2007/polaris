@@ -25,6 +25,7 @@ import * as acpProviders from "@/lib/agents/acp/providers";
 import * as taskAccess from "@/lib/tasks/access";
 import { requirePermission, requireUser } from "@/lib/session";
 import * as runtime from "@/lib/agents/session-runtime";
+import * as carried from "@/lib/agents/session-carry";
 import * as sessions from "@/lib/agents/session-service";
 import * as permissions from "@/lib/agents/session-permissions";
 import * as queue from "@/lib/agents/session-queue";
@@ -218,7 +219,13 @@ async function startParsed(
     userId: string,
     value: core.StartAgentSessionInput,
     t: Awaited<ReturnType<typeof getTranslations>>,
-    fork: { parentId: string; enigma: core.EnigmaSettings | null; carry?: Carry } | null,
+    fork: {
+        parentId: string;
+        enigma: core.EnigmaSettings | null;
+        carry?: Carry;
+        /** The parent's work that never reached GitHub. */
+        work?: carried.CarriedWork | null;
+    } | null,
     agentPermission: PermissionRule[] = [],
     /** The workspace shelf it starts on; absent for a fork, which stays on its parent's. */
     orgId?: string | null
@@ -392,6 +399,8 @@ async function startParsed(
         };
     }
 
+    if (fork?.work) await carryWork(fork.work, session, admission.queuedAt !== null);
+
     if (fork?.carry)
         await carryConversation(
             fork.carry,
@@ -425,6 +434,39 @@ async function startParsed(
 
     await noteOnTask(session, user.id);
     return { id: session.id, queuedAt: admission.queuedAt };
+}
+
+/**
+ * Hand a fork its parent's unpushed work: kept for its checkout, or said on it
+ * when it could not be taken. A queued one applies it when it starts.
+ */
+async function carryWork(
+    work: carried.CarriedWork,
+    session: sessions.SessionView,
+    queued: boolean
+): Promise<void> {
+    const sessionId = session.id;
+    try {
+        // A computer takes no commands and no files from here.
+        const problem =
+            "problem" in work ? work.problem : session.place === "computer" ? "toComputer" : null;
+        if (problem || !("pack" in work)) {
+            if (problem)
+                await sessions.addSessionMessage(
+                    sessionId,
+                    "system",
+                    carried.CARRY_PROBLEMS[problem]
+                );
+            return;
+        }
+        await carried.stageWork(sessionId, work.pack);
+        if (!queued) after(() => runtime.applyCarriedWork(sessionId));
+    } catch (error) {
+        console.error(
+            `[agent-session] ${sessionId}: unpushed work not carried:`,
+            error instanceof Error ? error.message : "unknown"
+        );
+    }
 }
 
 /**
@@ -662,7 +704,14 @@ export async function forkSessionAction(
     });
     const enigma = stored?.enigma ? core.parseEnigmaSettings(stored.enigma) : null;
     const carry = options.carry ? { kind: options.carry, parent } : undefined;
-    return startParsed(user.id, parsed.data, t, { parentId: parent.id, enigma, carry });
+    // Read while the parent's machine is there; a restored one has none.
+    // An ended one whose work reached its branch has nothing left to read.
+    const work =
+        options.carry === "restore" ||
+        (core.isSessionOver(parent.state) && parent.work?.state !== "kept")
+            ? null
+            : await carried.packWork(parent.id, runtime.runInSession);
+    return startParsed(user.id, parsed.data, t, { parentId: parent.id, enigma, carry, work });
 }
 
 /**

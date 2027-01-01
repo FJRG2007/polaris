@@ -105,6 +105,12 @@ const deps: DriverDeps = {
         // The terminal, when it takes the session back, resumes this one.
         await noteChatConversation(sessionId, vendorSessionId);
     },
+    async recordCommands(sessionId, commands) {
+        await prisma.agentSession.updateMany({
+            where: { id: sessionId },
+            data: { agentCommands: commands.map((command) => ({ ...command })) }
+        });
+    },
     permission: (sessionId) => sessionPermissionHandler(sessionId),
     async ask(sessionId, request, signal) {
         const { unattendedAnswer } = await import("../session-finish");
