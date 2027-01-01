@@ -144,6 +144,7 @@ describe("listing", () => {
             cliKey({ kind: "tv", name: "TV - Living room", clientName: "Living room" }),
             cliKey({ kind: "watch", name: "Watch - Ada", clientName: "Ada's watch" }),
             cliKey({ kind: "terminal", name: "Terminal - DRAGON", clientName: "DRAGON" }),
+            cliKey({ kind: "vscode", name: "Editor - DRAGON", clientName: "DRAGON" }),
             cliKey({ kind: "key", name: "test" }),
             cliKey({ kind: "cli", clientName: "DRAGON" })
         );
@@ -154,6 +155,7 @@ describe("listing", () => {
             ["tv", "Living room", null],
             ["watch", "Ada's watch", null],
             ["terminal", "DRAGON", "DRAGON"],
+            ["vscode", "DRAGON", "DRAGON"],
             ["cli", "DRAGON", "DRAGON"]
         ]);
         expect(rows.map((row) => row.kind).sort()).toEqual([...DEVICE_KINDS].sort());

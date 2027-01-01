@@ -21,6 +21,7 @@ export function shrinkableImage(
 
 /** The file as a JPEG within `maxBytes`, or null when this browser cannot. */
 export async function shrinkImage(file: File, maxBytes: number): Promise<File | null> {
+    if (typeof createImageBitmap !== "function") return null;
     const bitmap = await createImageBitmap(file).catch(() => null);
     if (!bitmap) return null;
     try {

@@ -32,7 +32,7 @@ describe("one word per session state", () => {
             expect(at(polar, "bench", "status").needs).toBe(word.waiting);
             expect(at(polar, "bench", "status").ready).toBe(word.idle);
             expect(at(polar, "live", "state").waiting).toBe(word.waiting);
-            expect(at(polar, "live", "state").ready).toBe(word.idle);
+            expect(at(polar, "live", "state").working).toBe(word.working);
             expect(at(polar, "board", "status").idle).toBe(word.idle);
         });
     }

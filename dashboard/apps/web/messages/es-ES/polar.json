@@ -8073,7 +8073,7 @@
         "allStates": "Todos",
         "stateFilter": "Filtrar por estado",
         "state": {
-            "waiting": "Te esperan",
+            "waiting": "Te necesita",
             "working": "Trabajando",
             "failed": "Con error",
             "finished": "Terminadas"

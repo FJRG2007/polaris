@@ -51,6 +51,11 @@ export function refusalOf(
 ): UploadError | null {
     // Redrawn on the way up (`uploadFile`), which refuses it if that fails.
     if (shrinkableImage(file, POLAR_ATTACHMENT_TYPES, POLAR_ATTACHMENT_MAX_BYTES)) return null;
+    return refusalAsIs(file, scope);
+}
+
+/** The same for a file sent as it is, without redrawing it. */
+function refusalAsIs(file: Pick<File, "type" | "size">, scope: UploadScope): UploadError | null {
     if (!(POLAR_ATTACHMENT_TYPES as readonly string[]).includes(file.type))
         return "unsupported_type";
     if (file.size > uploadLimit(scope)) return "too_large";
@@ -65,9 +70,10 @@ export async function uploadFile(
     let file = picked;
     if (shrinkableImage(picked, POLAR_ATTACHMENT_TYPES, POLAR_ATTACHMENT_MAX_BYTES)) {
         const smaller = await shrinkImage(picked, POLAR_ATTACHMENT_MAX_BYTES);
-        if (!smaller)
-            return picked.size > uploadLimit(scope) ? "too_large" : "unsupported_type";
-        file = smaller;
+        // Not redrawn here: it goes as it is where it may, and says why where not.
+        const refusal = smaller ? null : refusalAsIs(picked, scope);
+        if (refusal) return refusal;
+        file = smaller ?? picked;
     }
     const sent = await sendFile(
         `/api/polar/attachments?name=${encodeURIComponent(file.name)}${scope === "session" ? "&for=session" : ""}`,

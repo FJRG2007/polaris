@@ -40,11 +40,9 @@ vi.mock("@polaris/db", () => ({
 vi.mock("@polaris/auth", () => ({
     verifyApiKey: async (token: string) => {
         const key = keys.get(token);
-        // The package reads a kind it does not know as an ordinary key.
         return key
             ? {
                   ...key,
-                  kind: "key",
                   userId: ME,
                   rules: {},
                   clients: { allowedUserAgents: [], deniedUserAgents: [] },

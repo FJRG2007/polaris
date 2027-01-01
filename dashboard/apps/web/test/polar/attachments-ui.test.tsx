@@ -206,12 +206,15 @@ describe("attaching", () => {
         expect(status.textContent).toBe("shot.png uploaded");
     });
 
-    it("refuses a type or size it cannot take, in a sentence, without adding it", async () => {
+    it("refuses a type or size it cannot take, in a sentence, without sending it", async () => {
         const box = await mount();
         paste(box, [new File(["x"], "tool.exe", { type: "application/x-msdownload" })]);
         expect((await screen.findByRole("alert")).textContent).toContain("tool.exe");
         paste(box, [png("huge.png", 11 * 1024 * 1024)]);
-        expect(screen.getByRole("alert").textContent).toContain("huge.png is bigger than 10 MB.");
+        // A photo is redrawn smaller first; this browser cannot, so it says so.
+        await waitFor(() =>
+            expect(screen.getByRole("alert").textContent).toContain("huge.png is bigger than 10 MB.")
+        );
         expect(uploads).toHaveLength(0);
     });
 
@@ -327,7 +330,9 @@ describe("the helpers", () => {
 
     it("refuses by type and size before anything is sent", () => {
         expect(refusalOf({ type: "image/svg+xml", size: 1 })).toBe("unsupported_type");
-        expect(refusalOf({ type: "image/png", size: 11 * 1024 * 1024 })).toBe("too_large");
+        expect(refusalOf({ type: "application/pdf", size: 11 * 1024 * 1024 })).toBe("too_large");
+        // Redrawn smaller on its way up instead.
+        expect(refusalOf({ type: "image/png", size: 11 * 1024 * 1024 })).toBeNull();
         expect(refusalOf({ type: "application/pdf", size: 10 })).toBeNull();
     });
 });

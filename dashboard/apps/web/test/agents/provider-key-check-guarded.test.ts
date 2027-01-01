@@ -29,7 +29,7 @@ const snapshot = await import("@/lib/integrations/provider-catalog-snapshot");
 function customRow(
     slug: string,
     host: string,
-    source: snapshot.CatalogProvider["source"] = "seed"
+    source: snapshot.CatalogProvider["source"] = "index"
 ): snapshot.CatalogProvider {
     return {
         slug,
