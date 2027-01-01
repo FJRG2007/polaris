@@ -19,6 +19,9 @@
  *   TOUR-...   the scripts of the screen tour (test/e2e/polar-tour), below
  *              (`tourPlan`): thinking, a chart tool call, a slow answer, a
  *              refused request, and a 429 for whichever key asks first.
+ *   NIGHT-...  the night test's scripts (`nightPlan`): the agent's turn of a task
+ *              left to finish on its own, with a 500 and a 429 on the way, and
+ *              the goal judge's answers (not met once, then met).
  *   anything   "E2E-ACK <marker> <sha256 prefix> len=<bytes>" of that text, the
  *              marker being its first E2E-... word, so the test can tell which
  *              prompt an answer on the screen belongs to.
@@ -259,7 +262,7 @@ async function responsesReply(req, res, body, plan) {
     const itemId = `msg_e2e_${Date.now()}`;
     const text = plan.words.join("");
     const usage = { input_tokens: 10, input_tokens_details: { cached_tokens: 0 }, output_tokens: 10, output_tokens_details: { reasoning_tokens: 0 }, total_tokens: 20 };
-    const base = { id, object: "response", model: body.model ?? MODEL };
+    const base = { id, object: "response", created_at: Math.floor(Date.now() / 1000), model: body.model ?? MODEL };
     const done = { id: itemId, type: "message", status: "completed", role: "assistant", content: [{ type: "output_text", text, annotations: [] }] };
     if (body.stream === false) {
         res.writeHead(200, { "content-type": "application/json" });
@@ -312,6 +315,109 @@ function tourPlan(body, messages, text) {
     return marker ? { tag: "tour", words: [`Tour reply for ${marker}.`] } : null;
 }
 
+/** What each night script has done, for the test (`/_e2e/night`). */
+const nights = new Map();
+
+function nightRecord(name) {
+    if (!nights.has(name)) nights.set(name, { sent: {}, results: {}, faults: [], judged: 0 });
+    return nights.get(name);
+}
+
+/** The night script a conversation belongs to, from what the person wrote in it. */
+function nightName(messages) {
+    for (const message of messages) {
+        if (message?.role !== "user") continue;
+        const found = /NIGHT-([A-Z0-9]+)/.exec(textOf(message.content));
+        if (found) return found[1];
+    }
+    return null;
+}
+
+/** The results of this script's tool calls already in the conversation, by step. */
+function nightResults(name, messages) {
+    const results = new Map();
+    const prefix = `call_night_${name}_`;
+    for (const message of messages) {
+        const parts = Array.isArray(message?.content) ? message.content : [];
+        for (const part of parts) {
+            if (part?.type === "tool_result" && String(part.tool_use_id).startsWith(prefix))
+                results.set(part.tool_use_id.slice(prefix.length), textOf(part.content));
+        }
+    }
+    return results;
+}
+
+const bash = (command, extra = {}) => ({ tool: /^Bash$/, args: { command, description: "Night step", ...extra } });
+
+function nightSteps(name) {
+    const broken = name === "N17" ? " && echo broken > night-broken.txt" : "";
+    // Long enough for the test to restart the dashboard, or to press Stop.
+    const sleep = name === "N11" ? 75 : name === "N22" ? 300 : 0;
+    const question = {
+        question: "Which wording should the line use?",
+        header: "Wording",
+        multiSelect: false,
+        options: [
+            { label: "Plain", description: "A plain line" },
+            { label: "Long", description: "A longer line" }
+        ]
+    };
+    return [
+        { id: "ask", tool: /^AskUserQuestion$/, args: { questions: [question] } },
+        { id: "permission", ...bash(`mkdir -p notes && date > notes/${name}.txt`) },
+        // Asked about in every mode but full access: it writes to the remote.
+        { id: "risky", ...bash(`git push origin HEAD:refs/heads/night-risky-${name}`) },
+        // Not `sleep`: the tool refuses a long one in the foreground.
+        ...(sleep ? [{ id: "sleep", ...bash(`node -e "setTimeout(() => {}, ${sleep * 1000})"`, { timeout: 600_000 }) }] : []),
+        { id: "commit", ...bash(`echo 'night ${name}' >> README.md${broken} && git add -A && git commit -qm 'night: ${name}'`) }
+    ];
+}
+
+/** The agent's turn for a night script: a tool call, an error to retry, or words. */
+function nightPlan(name, body, messages) {
+    const record = nightRecord(name);
+    const results = nightResults(name, messages);
+    for (const [step, text] of results) record.results[step] ??= { at: Date.now(), text };
+    // A provider that refuses once: the turn fails and Polaris tries it again.
+    if (name === "N10" && !record.faults.includes(400)) {
+        record.faults.push(400);
+        return { tag: "night", status: 400, error: "invalid_request_error" };
+    }
+    // The tool retries these by itself.
+    if (results.size > 0) {
+        for (const [status, error, headers] of [
+            [500, "api_error", {}],
+            [429, "rate_limit_error", { "retry-after": "2" }]
+        ]) {
+            if (record.faults.includes(status)) continue;
+            record.faults.push(status);
+            return { tag: "night", status, error, headers };
+        }
+    }
+    const steps = lastUserText(messages).includes("NIGHT-FIX")
+        ? [{ id: "fix", ...bash("git rm -q night-broken.txt && git commit -qm 'night: fix the check'") }]
+        : nightSteps(name);
+    const tools = toolsOf(body);
+    for (const step of steps) {
+        if (results.has(step.id)) continue;
+        const tool = pick(tools, step.tool);
+        if (!tool) continue;
+        record.sent[step.id] ??= Date.now();
+        return { tag: "night", tool: { id: `call_night_${name}_${step.id}`, name: tool.name, args: step.args } };
+    }
+    return { tag: "night", words: ["The line is added and committed.\n", "TASK COMPLETE"] };
+}
+
+/** The goal judge's answer: not met the first time a task is judged, then met. */
+function judgePlan(text) {
+    const record = nightRecord(/NIGHT-([A-Z0-9]+)/.exec(text)?.[1] ?? "none");
+    record.judged += 1;
+    const verdict =
+        record.judged === 1
+            ? { verdict: "not_met", reason: "Nothing shows the work was checked." }
+            : { verdict: "met", reason: "The commit is shown." };
+    return { tag: "judge", words: [JSON.stringify(verdict)] };
+}
 /** The key that was refused first: it stays refused for the rest of the run. */
 let limitedKey = "";
 
@@ -326,6 +432,8 @@ function planFor(body, messages) {
     // title, a check) is told apart by not streaming.
     if (tour && (agentTurn || body.stream)) return tour;
     if (!agentTurn) return { tag: "ack", words: [answerFor(text)] };
+    const night = nightName(messages);
+    if (night) return nightPlan(night, body, messages);
     // The note an agent starts with after a switch quotes what was said before,
     // the scripts' markers included: it is answered, not acted on.
     if (text.includes("<polaris-handoff")) return { tag: "handoff", words: [answerFor(text)] };
@@ -360,6 +468,11 @@ const server = createServer(async (req, res) => {
         if (req.method === "GET" && path === "/_e2e/aborts") {
             res.writeHead(200, { "content-type": "application/json" });
             res.end(JSON.stringify(aborts));
+            return;
+        }
+        if (req.method === "GET" && path === "/_e2e/night") {
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end(JSON.stringify(Object.fromEntries(nights)));
             return;
         }
         if (req.method === "GET" && path === "/_e2e/streaming") {
@@ -398,7 +511,22 @@ const server = createServer(async (req, res) => {
             res.end(JSON.stringify({ error: { message: "The scripted model refused this request", type: "invalid_request_error" } }));
             return;
         }
-        const plan = planFor(body, messages);
+        // Polaris's own judge of a goal (`lib/polar/goal-service.ts`), told by its
+        // instructions; it does not stream, so neither does the answer.
+        const judging =
+            raw.includes("You judge whether a goal's completion condition holds") && raw.includes("NIGHT-");
+        if (judging) body.stream = body.stream === true;
+        // A token count is not a turn, and must not use up a night step.
+        const plan = judging
+            ? judgePlan(raw)
+            : path.endsWith("count_tokens")
+              ? { tag: "count", words: [] }
+              : planFor(body, messages);
+        if (plan.status) {
+            res.writeHead(plan.status, { "content-type": "application/json", ...plan.headers });
+            res.end(JSON.stringify({ type: "error", error: { type: plan.error, message: "Scripted night failure" } }));
+            return;
+        }
         if (plan.tag === "slow") {
             const id = nextStream++;
             plan.live = { id, at: Date.now(), tag: plan.tag, words: 0 };

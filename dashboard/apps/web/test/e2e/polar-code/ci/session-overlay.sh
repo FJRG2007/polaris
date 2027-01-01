@@ -9,8 +9,22 @@ mkdir -p "$dir"
 printf '{"env":{"ANTHROPIC_BASE_URL":"http://%s:4010","CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC":"1","DISABLE_AUTOUPDATER":"1"}}\n' \
   "$E2E_GATEWAY" > "$dir/managed-settings.json"
 printf 'openai_base_url = "http://%s:4010/v1"\n' "$E2E_GATEWAY" > "$dir/managed_config.toml"
-printf 'FROM %s\nCOPY managed-settings.json /etc/claude-code/managed-settings.json\nCOPY managed_config.toml /etc/codex/managed_config.toml\nENV ANTHROPIC_BASE_URL=http://%s:4010\nENV OPENAI_BASE_URL=http://%s:4010/v1\nENV GOOGLE_GEMINI_BASE_URL=http://%s:4020\n' \
-  "$SESSION_IMAGE" "$E2E_GATEWAY" "$E2E_GATEWAY" "$E2E_GATEWAY" > "$dir/Dockerfile"
+# The night test's GitHub (stub/github-stub.mjs): the session's git reaches
+# https://github.com/ through the stub as its proxy, and trusts the certificate
+# made here for it. The remote, the credential helper and TLS verification stay
+# exactly what a real session has.
+tls="$RUNNER_TEMP/github-tls"
+mkdir -p "$tls"
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=Night test CA" \
+  -keyout "$tls/ca.key" -out "$tls/ca.pem"
+openssl req -newkey rsa:2048 -nodes -subj "/CN=github.com" \
+  -keyout "$tls/server.key" -out "$tls/server.csr"
+printf 'subjectAltName=DNS:github.com\nextendedKeyUsage=serverAuth\n' > "$tls/server.ext"
+openssl x509 -req -in "$tls/server.csr" -CA "$tls/ca.pem" -CAkey "$tls/ca.key" -CAcreateserial \
+  -days 2 -extfile "$tls/server.ext" -out "$tls/server.pem"
+cp "$tls/ca.pem" "$dir/github-ca.pem"
+printf 'FROM %s\nCOPY managed-settings.json /etc/claude-code/managed-settings.json\nCOPY managed_config.toml /etc/codex/managed_config.toml\nENV ANTHROPIC_BASE_URL=http://%s:4010\nENV OPENAI_BASE_URL=http://%s:4010/v1\nENV GOOGLE_GEMINI_BASE_URL=http://%s:4020\nCOPY github-ca.pem /etc/polaris-e2e/github-ca.pem\nRUN git config --system http.https://github.com/.proxy http://%s:4030 && git config --system http.https://github.com/.sslCAInfo /etc/polaris-e2e/github-ca.pem\n' \
+  "$SESSION_IMAGE" "$E2E_GATEWAY" "$E2E_GATEWAY" "$E2E_GATEWAY" "$E2E_GATEWAY" > "$dir/Dockerfile"
 cat "$dir/managed-settings.json" "$dir/managed_config.toml"
 docker build -t "$SESSION_IMAGE" "$dir"
 # The dashboard refreshes the session image from the registry behind
