@@ -124,6 +124,8 @@ const STEPS: Record<string, (request: Request) => Promise<Response>> = {
         { port: z.number().int().min(1).max(65535) },
         async (session, input, userId) => {
             if (session.ownerId !== userId) return { ok: false, problem: "missing" };
+            // On a server itself the port may belong to anything else running there.
+            if (session.place !== "local") return { ok: false, problem: "failed" };
             try {
                 const ran = await runInSession(session.id, stopPortScript(input.port));
                 return { ok: ran.output.trim().endsWith("stopped") };
