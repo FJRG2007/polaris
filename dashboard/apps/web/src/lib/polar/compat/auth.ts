@@ -103,7 +103,7 @@ export function urlTokenOf(url: string): string | null {
     } catch {
         return null;
     }
-    const found = /^\/api\/(?:v1|ollama)\/t\/([^/]+)(?:\/|$)/.exec(path);
+    const found = /^(?:\/api\/(?:v1|ollama)|(?:\/api)?\/polar\/(?:v1|ollama))\/t\/([^/]+)(?:\/|$)/.exec(path);
     if (!found) return null;
     try {
         return decodeURIComponent(found[1]!);

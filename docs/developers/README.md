@@ -79,6 +79,8 @@ Running a coding agent from a script, CI or your own code (`plr run`, the
 Connecting another system (accounting, bookings, stock) to Hospitality's
 menu, orders, invoices, stock and sales: [`hospitality-api.md`](hospitality-api.md).
 
+The address of every app's API: [`api-addresses.md`](api-addresses.md).
+
 Reporting into Polaris from your own code: the visit tracker in
 [`analytics.md`](analytics.md), and Sentry SDKs pointed at Telemetry in
 [`telemetry.md`](telemetry.md).

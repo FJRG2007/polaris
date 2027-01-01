@@ -11,7 +11,8 @@ import { getLocale, getTranslations } from "@/lib/i18n/request";
 import { requireUser } from "@/lib/session";
 import { isOptional, toJsonSchema } from "@/lib/api-docs/json-schema";
 import { DOCUMENTED_ROUTES } from "@/lib/api-docs/routes";
-import { apiHostUrl } from "@/lib/domain-service";
+import { publicApiPath } from "@/lib/api-addresses";
+import { workingApiUrl } from "@/lib/api-host-status";
 import { referenceCopy } from "@/lib/api-docs/reference-copy";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { ApiReferenceView, type ReferenceEntry } from "./api-reference-view";
@@ -100,12 +101,12 @@ export default async function ApiReferencePage() {
         getLocale(),
         import("@/lib/app-extensions/registry"),
         import("@/lib/apps/runtime-catalog"),
-        apiHostUrl().catch(() => null)
+        workingApiUrl()
     ]);
     // The installed apps' own routes, each under the app's name in the reader's language.
     const apps = await appApiRoutes().catch(() => []);
     const names = new Map(heldRuntimeAppViews(locale).map((view) => [view.id, view.name]));
-    const own = entries(t);
+    const own = entries(t).map((entry) => ({ ...entry, path: publicApiPath(entry.path, Boolean(apiBase)) }));
     const fromApps = appReferenceEntries(t, apps, (app) => names.get(app) ?? app, DOCUMENTED_ROUTES);
     return <ApiReferenceView entries={[...own, ...fromApps]} placeholder={PLACEHOLDER_KEY} apiBase={apiBase} />;
 }

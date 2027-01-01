@@ -533,8 +533,8 @@
             "auth": "Authentication",
             "authBody": "Send the key in the Authorization header as a bearer token. The examples use a placeholder; put your own key in its place.",
             "address": "Base URL",
-            "addressOwn": "The API's own address. {dashboard} serves the same paths for existing integrations.",
-            "addressShared": "The API answers on the dashboard's address. An admin can give it one of its own in Domains.",
+            "addressOwn": "The API's own address; each app is at /<app>/v1 after it. Older addresses on {dashboard} keep working.",
+            "addressShared": "Each app is at /<app>/v1 after this. An admin can give the API its own hostname in Domains.",
             "changes": "Changes data",
             "parameters": "Parameters",
             "body": "Request body",
@@ -737,11 +737,11 @@
                 },
                 "postChatCompletions": {
                     "summary": "OpenAI Chat Completions, answered by Polar",
-                    "description": "For OpenAI-compatible clients: base URL is the origin plus /api/v1. Needs polar.use."
+                    "description": "For OpenAI-compatible clients: base URL is the origin plus /api/polar/v1. Needs polar.use."
                 },
                 "postResponses": {
                     "summary": "OpenAI Responses API, answered by Polar",
-                    "description": "What Codex speaks: base URL is the origin plus /api/v1. Needs polar.use. Responses are not stored."
+                    "description": "What Codex speaks: base URL is the origin plus /api/polar/v1. Needs polar.use. Responses are not stored."
                 },
                 "getModels": {
                     "summary": "The models this key can address"

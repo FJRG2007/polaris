@@ -14,6 +14,7 @@
  * log), so that is the right side of the trade.
  */
 
+import { canonicalApiPath } from "@/lib/api-addresses";
 import { prisma } from "@polaris/db";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { clientFamily, originIp, originUserAgent } from "@polaris/core";
@@ -127,7 +128,7 @@ export function recordKeyCall(call: {
     ip?: string | null;
 }): void {
     const method = call.method.toUpperCase();
-    const route = matchDocumentedRoute(method, call.pathname)?.path ?? OTHER_ROUTE;
+    const route = matchDocumentedRoute(method, canonicalApiPath(call.pathname))?.path ?? OTHER_ROUTE;
     const hour = hourOf(call.at ?? new Date());
     const id = `${call.keyId}|${hour.getTime()}|${method}|${route}|${call.status}`;
     let tally = pending.get(id);

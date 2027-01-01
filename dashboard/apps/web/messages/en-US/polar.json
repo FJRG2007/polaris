@@ -4891,51 +4891,31 @@
     "gatewayApi": {
         "nav": "API",
         "title": "Polar as an API",
-        "intro": "Point other programs at Polar: they use your models, routing and fallbacks, and what they spend shows in your usage.",
-        "manage": "Keys, URL tokens and client profiles are managed in",
-        "manageLink": "Account > API keys",
-        "addresses": {
-            "title": "Addresses",
-            "intro": "Each kind of client takes a different base address. All of them use a key or URL token from Account > API keys.",
-            "openai": "OpenAI-compatible",
-            "openaiHint": "Chat completions, completions, responses, embeddings, images, audio, models and usage.",
-            "anthropic": "Anthropic and Claude Code",
-            "anthropicHint": "The client adds /v1/messages itself.",
-            "gemini": "Gemini and Gemini CLI",
-            "geminiHint": "The client adds /v1beta itself. Write a / in a model id as ~.",
-            "ollama": "Ollama",
-            "ollamaHint": "Polaris already uses /api, so Ollama clients get their own address: the client adds /api/tags, /api/chat and so on after it. An administrator switches it on.",
-            "ollamaMode": {
-                "off": "Switched off: it answers nothing until it is switched on below.",
-                "loopback": "On, for clients on the Polaris server itself, with a key or URL token.",
-                "key": "On, for any client with a key or URL token."
-            }
-        },
+        "intro": "Use Polar from your own programs and coding tools, with your models, routing and usage.",
         "snippets": {
-            "title": "Set up a client",
-            "intro": "Ready setups that read the key from POLAR_API_KEY, so a copied one holds no secret.",
-            "client": "Client",
             "model": "Model",
             "copy": "Copy setup",
             "clients": {
                 "curl": "curl",
-                "openai": "OpenAI SDK",
+                "openai": "Python",
                 "anthropic": "Anthropic SDK",
                 "claudeCode": "Claude Code",
                 "codex": "Codex",
                 "continue": "Cursor and Continue",
                 "geminiCli": "Gemini CLI",
-                "ollama": "Ollama clients"
+                "ollama": "Ollama clients",
+                "node": "Node.js"
             },
             "hints": {
                 "curl": "One chat completion from a terminal.",
-                "openai": "Any OpenAI SDK takes the same base address and key.",
+                "openai": "With the OpenAI package.",
                 "anthropic": "Any Anthropic SDK takes the same base address and key.",
                 "claudeCode": "Claude Code's tier models land on your routing in Polar settings.",
                 "codex": "Codex speaks the Responses API to the OpenAI-compatible address.",
                 "continue": "Continue reads this file. In Cursor, put the address and key in its model settings.",
                 "geminiCli": "Gemini CLI sends the key the way it sends a Google key.",
-                "ollama": "Most Ollama clients take the address. One that cannot send a key takes a URL token address instead."
+                "ollama": "Most Ollama clients take the address. One that cannot send a key takes a URL token address instead.",
+                "node": "With the OpenAI package. Run it as an ES module."
             }
         },
         "admin": {
@@ -4965,6 +4945,42 @@
             "too_many": "You have reached the most of these one account can have.",
             "rateLimited": "Too many new URL tokens in a short time. Try again later.",
             "adminOnly": "Only an administrator can change this."
+        },
+        "connect": {
+            "label": "How do you connect?",
+            "node": "Node.js",
+            "openai": "Python",
+            "curl": "curl",
+            "tool": "Coding tool",
+            "other": "Other",
+            "address": "Address",
+            "key": "Create a key",
+            "keyHint": "Put it in POLAR_API_KEY.",
+            "otherHint": "Any OpenAI-compatible program takes this address and a key.",
+            "example": "Example",
+            "formats": "Other formats",
+            "noHost": "The API has no hostname of its own yet.",
+            "domains": "Set one in Domains",
+            "toolLabel": "Tool"
+        },
+        "ollamaMode": {
+            "off": "Switched off: it answers nothing until it is switched on below.",
+            "loopback": "On, for clients on the Polaris server itself, with a key or URL token.",
+            "key": "On, for any client with a key or URL token."
+        },
+        "formats": {
+            "anthropic": {
+                "title": "Anthropic",
+                "hint": "The client adds /v1/messages itself."
+            },
+            "gemini": {
+                "title": "Gemini",
+                "hint": "The client adds /v1beta itself. Write a / in a model id as ~."
+            },
+            "ollama": {
+                "title": "Ollama",
+                "hint": "The client adds /api/tags, /api/chat and so on. An administrator switches it on."
+            }
         }
     },
     "nativeLaunch": {

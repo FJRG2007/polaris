@@ -13,6 +13,7 @@ import { RefInput, RefTextarea } from "./references";
 import { alertSnippets } from "@/lib/alerts/snippets";
 import { RelativeTime } from "@/components/relative-time";
 import type { AddressView } from "@/lib/alerts/addresses";
+import { publicApiUrl } from "@/lib/api-addresses";
 import { useEffect, useState, useTransition } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { AutomationDetail } from "@/lib/automations/service";
@@ -67,6 +68,7 @@ export function AlertInFields({
 }) {
     const t = useTranslations("automations");
     const base = useAppUrl();
+    const [apiHost, setApiHost] = useState<string | null>(null);
     const severities = useSeverities();
     const addressId = typeof config.addressId === "string" ? config.addressId : "";
     const priority = typeof config.defaultPriority === "number" ? config.defaultPriority : 3;
@@ -84,7 +86,9 @@ export function AlertInFields({
         }
         let live = true;
         void alertAddressAction(detail.id, nodeId, addressId).then((result) => {
-            if (live) setAddress(result.ok ? result.address : null);
+            if (!live) return;
+            if (result.ok) setApiHost(result.apiHost);
+            setAddress(result.ok ? result.address : null);
         });
         return () => {
             live = false;
@@ -100,12 +104,14 @@ export function AlertInFields({
                 setError(result.error);
                 return;
             }
+            setApiHost(result.apiHost);
             setAddress(result.address);
             setSecret(result.secret);
             if (result.address.id !== addressId) set({ addressId: result.address.id });
         });
 
-    const masked = address ? `${base}/api/alerts/${address.id}/...${address.tail}` : "";
+    const url = address ? publicApiUrl(`/api/alerts/${address.id}`, apiHost, base) : "";
+    const masked = address ? `${url}/...${address.tail}` : "";
     return (
         <div className="space-y-3">
             <Field label={t("alertIn.severity")}>
@@ -155,7 +161,7 @@ export function AlertInFields({
                 )}
                 {error && <p className="text-xs text-danger-ink">{error}</p>}
             </div>
-            {address && !secret && <AlertSnippets base={base} addressId={address.id} secret={null} />}
+            {address && !secret && <AlertSnippets base={base} apiHost={apiHost} addressId={address.id} secret={null} />}
 
             <Dialog open={confirming} onOpenChange={(open) => !open && setConfirming(false)}>
                 <DialogContent className="sm:max-w-md">
@@ -185,14 +191,14 @@ export function AlertInFields({
                         <div className="flex min-w-0 shrink-0 items-center gap-2">
                             <Input
                                 readOnly
-                                value={`${base}/api/alerts/${address.id}/${secret}`}
+                                value={`${url}/${secret}`}
                                 className="min-w-0 flex-1 font-mono text-xs"
                                 aria-label={t("alertIn.address")}
                             />
-                            <CopyButton value={`${base}/api/alerts/${address.id}/${secret}`} label={t("alertIn.copy")} />
+                            <CopyButton value={`${url}/${secret}`} label={t("alertIn.copy")} />
                         </div>
                         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-                            <AlertSnippets base={base} addressId={address.id} secret={secret} />
+                            <AlertSnippets base={base} apiHost={apiHost} addressId={address.id} secret={secret} />
                         </div>
                         <DialogFooter>
                             <Button onClick={() => setSecret(null)}>{t("alertIn.done")}</Button>
@@ -204,9 +210,19 @@ export function AlertInFields({
     );
 }
 
-function AlertSnippets({ base, addressId, secret }: { base: string; addressId: string; secret: string | null }) {
+function AlertSnippets({
+    base,
+    apiHost,
+    addressId,
+    secret
+}: {
+    base: string;
+    apiHost: string | null;
+    addressId: string;
+    secret: string | null;
+}) {
     const t = useTranslations("automations");
-    const snippets = alertSnippets(base, addressId, secret ?? "YOUR_SECRET");
+    const snippets = alertSnippets(base, addressId, secret ?? "YOUR_SECRET", apiHost);
     return (
         <div className="flex min-w-0 flex-col gap-2">
             <h3 className="text-sm font-medium">{t("alertIn.setup")}</h3>

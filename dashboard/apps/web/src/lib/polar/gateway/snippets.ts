@@ -11,14 +11,16 @@
  * ANTHROPIC_BASE_URL/ANTHROPIC_AUTH_TOKEN, Codex's `model_providers` table in
  * ~/.codex/config.toml, Continue's `config.yaml` (`provider: openai`,
  * `apiBase`), Gemini CLI's GOOGLE_GEMINI_BASE_URL/GEMINI_API_KEY, the OpenAI
- * and Anthropic SDKs' `base_url`, and Ollama's OLLAMA_HOST.
+ * and Anthropic SDKs' `base_url` (`baseURL` in Node.js), and Ollama's
+ * OLLAMA_HOST.
  *
  * Pure.
  */
 
 export const SNIPPET_IDS = [
-    "curl",
+    "node",
     "openai",
+    "curl",
     "anthropic",
     "claudeCode",
     "codex",
@@ -29,29 +31,30 @@ export const SNIPPET_IDS = [
 export type SnippetId = (typeof SNIPPET_IDS)[number];
 
 export interface GatewayBases {
-    /** OpenAI-compatible clients: the origin plus /api/v1. */
+    /** OpenAI-compatible clients: the root plus /polar/v1. */
     openai: string;
-    /** Anthropic and Gemini clients add their own /v1 or /v1beta: the origin plus /api. */
+    /** Anthropic and Gemini clients add their own /v1 or /v1beta: the root plus /polar. */
     anthropic: string;
     gemini: string;
-    /** Ollama clients add /api/...: the origin plus /api/ollama. */
+    /** Ollama clients add /api/...: the root plus /polar/ollama. */
     ollama: string;
 }
 
-/** The base URLs on a deployment's own address. Pure. */
-export function gatewayBases(origin: string): GatewayBases {
-    const base = origin.replace(/\/+$/, "");
+/** The base URLs on the API's root: its own hostname, or `/api` on the
+ *  dashboard's (`apiRoot` in lib/api-addresses). Pure. */
+export function gatewayBases(root: string): GatewayBases {
+    const base = `${root.replace(/\/+$/, "")}/polar`;
     return {
-        openai: `${base}/api/v1`,
-        anthropic: `${base}/api`,
-        gemini: `${base}/api`,
-        ollama: `${base}/api/ollama`
+        openai: `${base}/v1`,
+        anthropic: base,
+        gemini: base,
+        ollama: `${base}/ollama`
     };
 }
 
 export interface Snippet {
     id: SnippetId;
-    language: "bash" | "python" | "toml" | "yaml";
+    language: "bash" | "javascript" | "python" | "toml" | "yaml";
     code: string;
 }
 
@@ -59,6 +62,18 @@ export interface Snippet {
 export function gatewaySnippets(bases: GatewayBases, model: string): Snippet[] {
     const quoted = JSON.stringify(model);
     return [
+        {
+            id: "node",
+            language: "javascript",
+            code: `import OpenAI from "openai";
+
+const client = new OpenAI({ baseURL: "${bases.openai}", apiKey: process.env.POLAR_API_KEY });
+const answer = await client.chat.completions.create({
+    model: ${quoted},
+    messages: [{ role: "user", content: "Hello" }]
+});
+console.log(answer.choices[0].message.content);`
+        },
         {
             id: "curl",
             language: "bash",
