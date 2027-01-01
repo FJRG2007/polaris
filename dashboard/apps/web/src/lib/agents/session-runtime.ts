@@ -1740,7 +1740,7 @@ async function waitForAgent(
     sessionId: string,
     delivery: PendingDelivery,
     timeoutMs = AGENT_READY_TIMEOUT_MS
-): Promise<"ready" | "late" | "replaced"> {
+): Promise<"ready" | "late" | "missing" | "replaced"> {
     const deadline = Date.now() + timeoutMs;
     for (;;) {
         if (delivery.replaced) return "replaced";
@@ -1761,9 +1761,11 @@ async function waitForAgent(
         const ready = await within(
             runInSession(
                 sessionId,
-                commands.untilReady(
-                    `${commands.runnerReadyCommand(stateDirFor(placement))} || { ${commands.agentReadyCommand()}; }`,
-                    AGENT_READY_HOLD_S
+                commands.unlessAgentMissing(
+                    commands.untilReady(
+                        `${commands.runnerReadyCommand(stateDirFor(placement))} || { ${commands.agentReadyCommand()}; }`,
+                        AGENT_READY_HOLD_S
+                    )
                 )
             ),
             PROBE_TIMEOUT_MS,
@@ -1771,6 +1773,7 @@ async function waitForAgent(
         ).catch(() => null);
         if (delivery.replaced) return "replaced";
         if (ready?.code === 0) return "ready";
+        if (ready?.code === commands.AGENT_MISSING_EXIT) return "missing";
         if (Date.now() + AGENT_READY_POLL_MS >= deadline) return "late";
         await new Promise((resolve) => setTimeout(resolve, AGENT_READY_POLL_MS));
     }
@@ -2085,7 +2088,9 @@ export async function deliverFirstPrompt(
 ): Promise<void> {
     await whilePending(sessionId, async (delivery) => {
         try {
-            if ((await waitForAgent(sessionId, delivery)) === "late") {
+            const agent = await waitForAgent(sessionId, delivery);
+            if (agent === "missing") return await endWithoutAgent(sessionId);
+            if (agent === "late") {
                 throw new Error("its agent never opened a terminal to type into");
             }
             // Once the agent is up, the checkout is there to write into. An agent
@@ -2178,6 +2183,7 @@ export async function deliverHandoff(
             let sent = note;
             const agent = await waitForAgent(session.id, delivery);
             if (agent === "replaced") return;
+            if (agent === "missing") return await endWithoutAgent(session.id);
             if (agent === "late") {
                 throw new Error("its agent never opened a terminal to type into");
             }
@@ -3267,14 +3273,27 @@ async function tearDownFailedStart(session: {
  */
 async function refuseUninstalled(
     sessionId: string,
-    placement: { place: string; containerId: string | null }
+    placement: { place: string; containerId: string | null },
+    missing = new CodexNotInstalled().message
 ): Promise<never> {
     const screen = await captureSession(sessionId).catch(() => "");
     const step = startDeadline.lastBootLine(screen);
-    const reason = `${new CodexNotInstalled().message}${step ? ` Last step: ${step}` : ""} Send a message to try again.`;
+    const reason = `${missing}${step ? ` Last step: ${step}` : ""} Send a message to try again.`;
     if (await failStart(sessionId, reason))
         await tearDownFailedStart({ id: sessionId, ...placement });
     throw new SessionRefusal(reason);
+}
+
+/** A boot that ended with no agent, whichever it is: the session says so now,
+ *  rather than sitting on "Starting" until the sweep's deadline. */
+async function endWithoutAgent(sessionId: string): Promise<void> {
+    const placement = await sessionPlacement(sessionId);
+    if (!placement) return;
+    const missing =
+        "The agent is not installed on this session's machine, and Polaris could not install it there.";
+    await refuseUninstalled(sessionId, placement, missing).catch((error: unknown) => {
+        if (!(error instanceof SessionRefusal)) throw error;
+    });
 }
 
 /** Fail a session that is still starting, for the reason given. False when it

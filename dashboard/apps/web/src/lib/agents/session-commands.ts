@@ -633,6 +633,25 @@ const PREPARE_WORKTREE = [
 ];
 
 /**
+ * One install at a time in a kept home, which every session of an account
+ * shares. Two started together both saw the tool missing and ran npm into the
+ * same folder: one undid the other's package, its link was left pointing at
+ * nothing, and from then on every install in that home failed with EEXIST.
+ *
+ * `flock` on a file in the home, so containers on one machine see each other
+ * and a container that dies lets go by itself. Bounded, and skipped where there
+ * is no home or no `flock`. Descriptor 9 is closed for what the install runs,
+ * so nothing it leaves behind keeps the lock.
+ */
+const installLock = (what: string): readonly string[] => [
+    'if command -v flock >/dev/null 2>&1 && [ -n "$POLARIS_HOME" ] && ( : >> "$POLARIS_HOME/.polaris-install.lock" ) 2>/dev/null; then',
+    '  exec 9>>"$POLARIS_HOME/.polaris-install.lock"',
+    `  flock -n 9 || { echo "polaris: another session is installing ${what} here"; timeout 600 flock 9 || true; }`,
+    "fi"
+];
+const INSTALL_UNLOCK = "exec 9>&-";
+
+/**
  * Enigma, when the resolved settings asked for it, followed by the settings that
  * resolution actually landed on - the gate, and whatever the operator put in the
  * escape hatch. Both are best effort: a session without them works to weaker
@@ -650,10 +669,12 @@ const INSTALL_ENIGMA = [
     // kept. Testing only for `enigma` here is what kept every home on the first
     // version it ever installed.
     'if [ -n "$POLARIS_ENIGMA_SETUP" ]; then',
+    ...installLock("Enigma").map((line) => `  ${line}`),
     // Not fatal. A session without Enigma works to weaker standards; one that
     // died because a registry was slow works to none.
     '  printf %s "$POLARIS_ENIGMA_SETUP" | base64 -d > $(printenv TMPDIR || echo /tmp)/polaris-enigma-setup.sh',
-    '  as_agent "sh $(printenv TMPDIR || echo /tmp)/polaris-enigma-setup.sh" || echo "polaris: Enigma did not install"',
+    '  as_agent "sh $(printenv TMPDIR || echo /tmp)/polaris-enigma-setup.sh" 9>&- || echo "polaris: Enigma did not install"',
+    `  ${INSTALL_UNLOCK}`,
     "  rm -f $(printenv TMPDIR || echo /tmp)/polaris-enigma-setup.sh",
     "fi"
 ];
@@ -734,7 +755,7 @@ export const AWAIT_PREINSTALL: readonly string[] = [
 
 /** The agent itself, where Polaris owns the machine. Best effort - the check that
  *  follows is what decides. */
-/** Exported for the CLI end to end test, which installs with these lines. */
+/** Exported for the shell test and the CLI end to end test. */
 export const INSTALL_AGENT = [
     // Neither image ships uv, which some tools are installed with
     // (https://docs.astral.sh/uv/getting-started/installation/).
@@ -745,11 +766,26 @@ export const INSTALL_AGENT = [
     // prompt), so a kept home would keep one version for ever and its newer
     // models would be refused. Once a week; a failure keeps the copy there is.
     'if [ "$POLARIS_AGENT_BINARY" = "codex" ] && [ -n "$POLARIS_AGENT_INSTALL" ] && [ -n "$POLARIS_HOME" ] && [ -x "$POLARIS_HOME/.npm-global/bin/codex" ] && [ -z "$(find "$POLARIS_HOME/.npm-global/.polaris-codex-checked" -mtime -7 2>/dev/null)" ]; then',
-    '  as_agent ": > \\"$POLARIS_HOME/.npm-global/.polaris-codex-checked\\"; timeout 180 $POLARIS_AGENT_INSTALL >/dev/null 2>&1" || echo "polaris: codex could not be updated, so the copy already here is used"',
+    ...installLock("the agent").map((line) => `  ${line}`),
+    '  as_agent ": > \\"$POLARIS_HOME/.npm-global/.polaris-codex-checked\\"; timeout 180 $POLARIS_AGENT_INSTALL >/dev/null 2>&1" 9>&- || echo "polaris: codex could not be updated, so the copy already here is used"',
+    `  ${INSTALL_UNLOCK}`,
     "fi",
     'if [ -n "$POLARIS_AGENT_INSTALL" ] && ! command -v "$POLARIS_AGENT_BINARY" >/dev/null 2>&1; then',
-    '  echo "polaris: installing $POLARIS_AGENT_BINARY. This happens once - the next session starts with it already here."',
-    '  as_agent "$POLARIS_AGENT_INSTALL" || echo "polaris: the install did not finish"',
+    ...installLock("the agent").map((line) => `  ${line}`),
+    // Asked again: whoever held the lock has usually just installed it.
+    '  if ! command -v "$POLARIS_AGENT_BINARY" >/dev/null 2>&1; then',
+    '    echo "polaris: installing $POLARIS_AGENT_BINARY. This happens once - the next session starts with it already here."',
+    '    as_agent "$POLARIS_AGENT_INSTALL" 9>&- || echo "polaris: the install did not finish"',
+    "  fi",
+    // Once more over a clean slate: a link to a package that is gone and npm's
+    // half-moved folders refuse every later install in this home.
+    '  if [ -n "$POLARIS_HOME" ] && ! command -v "$POLARIS_AGENT_BINARY" >/dev/null 2>&1; then',
+    '    echo "polaris: clearing what an earlier install left and trying again"',
+    '    rm -f "$POLARIS_HOME/.npm-global/bin/$POLARIS_AGENT_BINARY" 2>/dev/null || true',
+    "    find \"$POLARIS_HOME/.npm-global/lib/node_modules\" -maxdepth 2 -name '.*-*' -exec rm -rf {} + 2>/dev/null || true",
+    '    as_agent "$POLARIS_AGENT_INSTALL" 9>&- || echo "polaris: the install did not finish"',
+    "  fi",
+    `  ${INSTALL_UNLOCK}`,
     'elif [ -n "$POLARIS_AGENT_INSTALL" ]; then',
     '  echo "polaris: $POLARIS_AGENT_BINARY is already installed here"',
     "fi"
@@ -813,8 +849,20 @@ export const SIGNIN_CODEX_KEY = [
     "fi"
 ];
 
+/** Written when the boot ends with no agent to start, so what waits for one
+ *  says so at once instead of waiting out its deadline. */
+export const AGENT_MISSING_FLAG = "$(printenv TMPDIR || echo /tmp)/polaris-agent-missing";
+
+/** How the wait for an agent exits when there will be none. */
+export const AGENT_MISSING_EXIT = 3;
+
+/** `ready`, or `AGENT_MISSING_EXIT` at once when the boot gave up on the agent. */
+export function unlessAgentMissing(ready: string): string {
+    return `[ ! -f ${AGENT_MISSING_FLAG} ] || exit ${AGENT_MISSING_EXIT}; ${ready}`;
+}
+
 const REQUIRE_AGENT = [
-    'command -v "$POLARIS_AGENT_BINARY" >/dev/null 2>&1 || { echo "polaris: $POLARIS_AGENT_BINARY is not installed and could not be installed here"; exec sh; }'
+    `command -v "$POLARIS_AGENT_BINARY" >/dev/null 2>&1 || { echo "polaris: $POLARIS_AGENT_BINARY is not installed and could not be installed here"; : > ${AGENT_MISSING_FLAG}; exec sh; }`
 ];
 
 /** The clone is done, so the credential that did it goes before the agent starts
@@ -2426,7 +2474,7 @@ export const SESSION_BOOT = [
     `if [ -s ${SESSION_ROOT}/claim.env ]; then for name in $(printenv ${ENV_NAMES} || true); do unset "$name"; done; set -a; . ${SESSION_ROOT}/claim.env; set +a; fi`,
     // A container that restarted keeps its /tmp, and with it the flag that said
     // the last agent was up. Left there, a prompt would be typed into the setup.
-    `rm -f ${AGENT_READY_FLAG}`,
+    `rm -f ${AGENT_READY_FLAG} ${AGENT_MISSING_FLAG}`,
     ...INSTALL_TMUX,
     ...REQUIRE_TMUX,
     'mkdir -p "$(dirname "$POLARIS_WORKDIR")"',
@@ -2676,7 +2724,7 @@ export function hostSessionScope(sessionId: string, create = false): string {
 export const SESSION_BOOT_FOR_HOST = [
     "set -eu",
     'case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in *[Uu][Tt][Ff]*) ;; *) if locale -a 2>/dev/null | grep -qiE "^c\\.utf-?8$"; then LANG=C.UTF-8; LC_CTYPE=C.UTF-8; export LANG LC_CTYPE; [ -z "${LC_ALL:-}" ] || unset LC_ALL; fi ;; esac',
-    `rm -f ${AGENT_READY_FLAG}`,
+    `rm -f ${AGENT_READY_FLAG} ${AGENT_MISSING_FLAG}`,
     ...REQUIRE_TMUX,
     'mkdir -p "$(dirname "$POLARIS_WORKDIR")"',
     // Same shape as the container's, and for the same reason: a terminal
