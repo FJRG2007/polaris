@@ -11,7 +11,7 @@
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import * as core from "@polaris/core";
 import * as commands from "@/lib/agents/session-commands";
@@ -1129,6 +1129,73 @@ describe("hostSessionScope", () => {
 
     it("keeps the ready flag in that directory", () => {
         expect(commands.AGENT_READY_FLAG).toBe("$(printenv TMPDIR || echo /tmp)/polaris-agent-started");
+    });
+});
+
+describe("installing the agent into a home two sessions share", () => {
+    /** A package manager that behaves as npm does: it refuses a link that is
+     *  already there, and takes a moment. */
+    function shared() {
+        const dir = mkdtempSync(join(tmpdir(), "polaris-install-")).replace(/\\/g, "/");
+        const bin = `${dir}/home/.npm-global/bin`;
+        mkdirSync(bin, { recursive: true });
+        mkdirSync(`${dir}/home/.npm-global/lib/node_modules`, { recursive: true });
+        writeFileSync(
+            `${dir}/install.sh`,
+            [
+                `echo run >> "${dir}/runs"`,
+                `if [ -L "${bin}/toolx" ] || [ -e "${bin}/toolx" ]; then echo EEXIST; exit 1; fi`,
+                "sleep 1",
+                `printf '#!/bin/sh\\nexit 0\\n' > "${bin}/toolx"`,
+                `chmod 755 "${bin}/toolx"`
+            ].join("\n")
+        );
+        const env = {
+            ...process.env,
+            PATH: `${bin}:${process.env.PATH ?? ""}`,
+            // An account this machine does not have, so nothing runs as root.
+            POLARIS_RUNAS: "polaris-test-nobody",
+            POLARIS_HOME: `${dir}/home`,
+            POLARIS_AGENT_BINARY: "toolx",
+            POLARIS_AGENT_INSTALL: `sh ${dir}/install.sh`
+        };
+        const script = ["set -e", commands.AGENT_ACCOUNT_SETUP, ...commands.INSTALL_AGENT].join("\n");
+        return { dir, bin, env, script };
+    }
+    const runs = (dir: string) => readFileSync(`${dir}/runs`, "utf8").trim().split("\n").length;
+    const hasFlock = spawnSync("sh", ["-c", "command -v flock"]).status === 0;
+
+    it.skipIf(!hasFlock)("runs it once when two sessions start together", () => {
+        const { dir, env, script } = shared();
+        writeFileSync(`${dir}/boot.sh`, script);
+        const both = `sh ${dir}/boot.sh & sh ${dir}/boot.sh & wait; toolx && echo works`;
+        const done = spawnSync("sh", ["-c", both], { env, encoding: "utf8", timeout: 30_000 });
+        expect(done.stdout).toContain("another session is installing the agent");
+        expect(done.stdout).toContain("works");
+        expect(runs(dir)).toBe(1);
+    });
+
+    it("repairs a home an interrupted install left with a link to nothing", () => {
+        const { dir, bin, env, script } = shared();
+        symlinkSync(`${dir}/gone`, `${bin}/toolx`);
+        const done = spawnSync("sh", ["-c", `${script}\ntoolx && echo works`], {
+            env,
+            encoding: "utf8",
+            timeout: 30_000
+        });
+        expect(done.stdout).toContain("works");
+        expect(runs(dir)).toBe(2);
+    });
+
+    it("says at once that there will be no agent", () => {
+        const dir = mkdtempSync(join(tmpdir(), "polaris-missing-")).replace(/\\/g, "/");
+        const ask = commands.unlessAgentMissing(commands.untilReady("false", 1));
+        const env = { ...process.env, TMPDIR: dir };
+        expect(spawnSync("sh", ["-c", ask], { env }).status).toBe(1);
+        writeFileSync(`${dir}/polaris-agent-missing`, "");
+        expect(spawnSync("sh", ["-c", ask], { env }).status).toBe(commands.AGENT_MISSING_EXIT);
+        expect(commands.SESSION_SETUP).toContain(`: > ${commands.AGENT_MISSING_FLAG}; exec sh`);
+        expect(commands.SESSION_BOOT).toContain(commands.AGENT_MISSING_FLAG);
     });
 });
 

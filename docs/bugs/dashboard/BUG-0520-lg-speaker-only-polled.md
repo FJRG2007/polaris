@@ -1,7 +1,7 @@
 # BUG-0520: An LG speaker's own controls are only seen at the next poll
 
 - Area: Automations
-- Status: Open
+- Status: Fixed, watching
 - Reported: 2026-12-30 (audit after BUG-0511)
 - Where: `dashboard/apps/places/src/lib/drivers/lg-speaker.ts`
 
@@ -17,14 +17,12 @@ The driver only reads. The vendor side offers: Notifications on the local socket
 
 ## Fix
 
-Not made yet. Implement `DeviceDriver.listen` and call `live(true)` once every
-change of the account arrives.
+The driver holds one connection to the speaker's port and takes every message on it, as google/python-temescal does (`listen`) and Home Assistant's `lg_soundbar` consumes it (`media_player.py`, `_attr_should_poll = False`; its manifest still says `local_polling`). Reads and commands go over the same connection; it is asked again every 4 minutes. A speaker that only answers Cast stays polled.
 
 ## Guard
 
-`test/home/driver-push-contract.test.ts` makes the driver state why it polls;
-the fix replaces that sentence with a test on a fake push source.
+`test/places/lg-speaker-push.test.ts`: a message from a fake speaker starts a trigger, with nothing asked.
 
 ## Lesson
 
-A new driver starts from how the device reports a change, not how to read it.
+"LG publishes no protocol" is not the same as no push: read the library the reference integration runs on.
