@@ -209,6 +209,8 @@ export function upstreamHeaders(
         const name = key.toLowerCase();
         if (HOP_BY_HOP.has(name) || CREDENTIALS.has(name) || name === "host") return;
         if (name.startsWith("x-forwarded-") || name === "forwarded") return;
+        // What Polaris's own edge says to Polaris is not the app's to read.
+        if (name.startsWith("x-polaris-")) return;
         out[name] = value;
     });
     // What a dev server expects to be called, so one that only answers its own

@@ -58,15 +58,23 @@ export function hideOwner(text: string, ownerPrefix: string, sharedPrefix: strin
     return text.replaceAll(ownerPrefix, sharedPrefix).replaceAll(signatureOf(ownerPrefix), "shared");
 }
 
-/** `hideOwner` over a stream, holding back enough that a match split between
- *  two chunks is still found. Bytes are read as latin1, which keeps them. */
+/** How much of the end of `text` could be the start of `needle`. */
+function startedBy(text: string, needle: string): number {
+    for (let size = Math.min(needle.length - 1, text.length); size > 0; size -= 1)
+        if (text.endsWith(needle.slice(0, size))) return size;
+    return 0;
+}
+
+/** `hideOwner` over a stream. Only an end that may be the start of a match waits
+ *  for the next chunk, so a live answer is not held up. Bytes are read as
+ *  latin1, which keeps them. */
 export function hidingStream(ownerPrefix: string, sharedPrefix: string): Transform {
     const needles = [ownerPrefix, signatureOf(ownerPrefix)];
     let held = "";
     return new Transform({
         transform(chunk: Buffer, _encoding, done) {
             const text = held + chunk.toString("latin1");
-            let cut = Math.max(0, text.length - ownerPrefix.length);
+            let cut = text.length - Math.max(...needles.map((needle) => startedBy(text, needle)));
             // A match across the cut is held whole. Longest first: moving the
             // cut before it also moves it before the signature inside it.
             for (const needle of needles) {
