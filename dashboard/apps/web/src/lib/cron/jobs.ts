@@ -1105,7 +1105,7 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         key: "chat-match-rooms",
         // Conversations of matches a restart forgot; the limit is a day, so hourly is plenty.
         everyMs: HOUR,
-        leaseMs: 5 * MINUTE,
+        leaseMs: 2 * HOUR,
         run: async () => ({ removed: await sweepStaleMatchRooms() })
     },
     {
