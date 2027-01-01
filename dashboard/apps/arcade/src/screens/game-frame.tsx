@@ -190,7 +190,13 @@ export function GameFrame({
             else if (data.type === "polaris-game:progress" || data.type === "polaris-game:hello")
                 watch();
             if (data.type === "polaris-game:state") host.current?.onState(data);
-            else if (data.type === "polaris-game:hello") setup.current();
+            else if (data.type === "polaris-game:hello") {
+                // A hello is a page that just started, which may not be the first: a change of graphics quality
+                // restarts the game inside this frame. That page knows of no session, so it loads again here and
+                // is joined again once it is ready - left as ready, it neither sent where it was nor drew anybody.
+                setLoad(STARTING);
+                setup.current();
+            }
             else if (data.type === "polaris-game:exit") exit.current?.();
             else if (data.type === "polaris-game:rooms") {
                 if (roomsNow.current === "on") openRooms.current?.();
