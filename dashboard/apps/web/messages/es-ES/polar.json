@@ -1692,7 +1692,7 @@
         },
         "sendKey": {
             "label": "Enviar con Ctrl+Intro",
-            "hint": "Intro pasa a la línea siguiente. Cmd+Intro en Mac. Solo este navegador."
+            "hint": "Intro pasa a la línea siguiente. Cmd+Intro en Mac. {surface, select, app {Solo esta app.} other {Solo este navegador.}}"
         },
         "launch": {
             "title": "Opciones de inicio",
@@ -2703,7 +2703,8 @@
             "close": "Cerrar el shell {number}",
             "full": "Hasta {count} shells a la vez. Cierra uno para abrir otro.",
             "restored": "{count, plural, one {Tu shell sigue donde estaba.} other {Tus # shells siguen donde estaban.}}",
-            "dismiss": "Descartar"
+            "dismiss": "Descartar",
+            "rename": "Nombrar el shell {number}"
         },
         "prompts": {
             "explainRepo": "Explica cómo está organizado el proyecto",
@@ -6111,21 +6112,6 @@
             "readOnly": "Solo lectura",
             "changes": "Ver qué cambió",
             "wrap": "Ajustar líneas",
-            "showAgents": "Ver agentes",
-            "cardShows": "Qué muestra la tarjeta",
-            "cardPart": {
-                "agent": "Agente",
-                "branch": "Rama",
-                "pull": "Pull request",
-                "activity": "Actividad"
-            },
-            "note": {
-                "menu": "Nota",
-                "hint": "Algo que recordar",
-                "save": "Guardar"
-            },
-            "popOut": "Abrir en otra ventana",
-            "popped": "Esta pestaña se cerró. Puedes cerrar la ventana.",
             "copyPath": "Copiar ruta",
             "retry": "Reintentar",
             "changed": "Este archivo cambió después de abrirlo.",
@@ -6508,7 +6494,22 @@
         "hideAutomated": "Sin automáticas",
         "machineFilter": "Equipo",
         "anyMachine": "Cualquiera",
-        "myComputers": "Mis equipos"
+        "myComputers": "Mis equipos",
+        "showAgents": "Ver agentes",
+        "cardShows": "Qué muestra la tarjeta",
+        "cardPart": {
+            "agent": "Agente",
+            "branch": "Rama",
+            "pull": "Pull request",
+            "activity": "Actividad"
+        },
+        "note": {
+            "menu": "Nota",
+            "hint": "Algo que recordar",
+            "save": "Guardar"
+        },
+        "popOut": "Abrir en otra ventana",
+        "popped": "Lo que había aquí se cerró. Puedes cerrar la ventana."
     },
     "planUsage": {
         "title": "Uso del plan",

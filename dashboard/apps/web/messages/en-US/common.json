@@ -300,7 +300,7 @@
         "programCopyOff": "A program tried to copy. Allow it in Terminal settings.",
         "settings": {
             "title": "Terminal settings",
-            "hint": "Kept on this browser. Programs can never read your clipboard.",
+            "hint": "{surface, select, app {Kept in this app.} other {Kept on this browser.}} Programs can never read your clipboard.",
             "family": "Font",
             "cursor": "Cursor shape",
             "lineHeight": "Line height",
