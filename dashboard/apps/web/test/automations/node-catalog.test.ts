@@ -12,6 +12,8 @@ vi.mock("@/app/(app)/automations/alert-actions", () => ({}));
 vi.mock("@/app/(app)/automations/actions", () => ({}));
 import * as core from "@polaris/core";
 import * as nodes from "@polaris-app/places/src/lib/automation-nodes";
+import { matchesSearch } from "../../../../packages/ui/src/automation/add-dialog";
+import { dayNightOf, withDayNight } from "../../../places/src/lib/automation-day-night";
 import * as catalog from "@/app/(app)/automations/[id]/node-catalog";
 import { STEP_TYPES, TRIGGER_TYPES } from "@/app/(app)/automations/[id]/node-fields";
 import { deliverApps, deliverManifests } from "../helpers/app-manifests";
@@ -132,5 +134,50 @@ describe("the node catalog", () => {
         expect(catalog.pickedNode("core.onEvent#nope")).toBeNull();
         expect(catalog.pickedNode("core.http#publicIpChanged")).toBeNull();
         expect(catalog.pickedNode("core.http")).toEqual({ type: "core.http" });
+    });
+});
+
+describe("the home cases in Basics", () => {
+    const appNodes = [
+        { app: "home", type: "home.trigger.change", kind: "trigger" },
+        { app: "home", type: "home.condition.check", kind: "condition" }
+    ] as const;
+    const groups = (stepsOnly = false) =>
+        catalog.catalogGroups({ triggers: !stepsOnly, apps: ["home"], appNodes });
+    const basics = (stepsOnly = false) =>
+        groups(stepsOnly)
+            .find((group) => group.id === "basics")
+            ?.items.map((item) => item.value) ?? [];
+
+    it("lists a device changing and day or night, only where Places is", () => {
+        expect(basics()).toContain("home.trigger.change#device");
+        expect(basics()).toContain("home.condition.check#dayNight");
+        expect(basics(true)).toEqual(["home.condition.check#dayNight"]);
+        const without = catalog.catalogGroups({ triggers: true, apps: [] });
+        expect(without.flatMap((group) => group.items).some((item) => item.home)).toBe(false);
+    });
+
+    it("finds them by either language's words", () => {
+        const found = (term: string) =>
+            groups()
+                .flatMap((group) => group.items)
+                .filter((item) => matchesSearch(term, catalog.searchWords(item)))
+                .map((item) => item.value);
+        for (const term of ["door", "puerta"])
+            expect(found(term)).toContain("home.trigger.change#device");
+        for (const term of ["night", "noche", "d\u00eda", "sunset"])
+            expect(found(term)).toContain("home.condition.check#dayNight");
+    });
+
+    it("picks the night as a condition the sun reads", () => {
+        expect(catalog.pickedNode("home.trigger.change#device")).toEqual({
+            type: "home.trigger.change"
+        });
+        const picked = catalog.pickedNode("home.condition.check#dayNight")!;
+        const config = picked.config as Record<string, unknown>;
+        expect(dayNightOf(config)).toBe("night");
+        const placed = { ...config, placeId: "11111111-1111-4111-8111-111111111111" };
+        expect(nodes.conditionNodeConfig.safeParse(placed).success).toBe(true);
+        expect(dayNightOf(withDayNight(placed, "day"))).toBe("day");
     });
 });

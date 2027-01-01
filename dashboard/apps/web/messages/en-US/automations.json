@@ -1151,6 +1151,8 @@
         }
     },
     "picker": {
+        "home": {"deviceChange": "When a device changes", "dayNight": "It is day or night"},
+        "homeHints": {"deviceChange": "A door opens, motion is seen, a button is pressed.", "dayNight": "Only goes on by day, or only by night, at your place."},
         "firstTitle": "Start with a trigger",
         "firstHint": "Pick what starts this automation: a time, a webhook, something in Polaris or a Places device.",
         "firstAction": "Add first step",

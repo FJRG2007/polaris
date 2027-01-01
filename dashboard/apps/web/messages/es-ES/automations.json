@@ -1151,6 +1151,8 @@
         }
     },
     "picker": {
+        "home": {"deviceChange": "Al cambiar un equipo", "dayNight": "Si es día o noche"},
+        "homeHints": {"deviceChange": "Se abre una puerta, hay movimiento o se pulsa.", "dayNight": "Solo sigue de día, o solo de noche, en tu lugar."},
         "firstTitle": "Empieza con un disparador",
         "firstHint": "Elige qué pone en marcha esta automatización: una hora, un webhook, algo de Polaris o un dispositivo de Lugares.",
         "firstAction": "Añadir primer paso",

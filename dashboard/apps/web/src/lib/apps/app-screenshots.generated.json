@@ -41,7 +41,7 @@
         "crm"
     ],
     "dns-blocker": [
-        "network-filter"
+        "router-filter"
     ],
     "drive": [
         "drive",
