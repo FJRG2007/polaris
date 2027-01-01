@@ -5803,6 +5803,10 @@
             "save": "Save"
         },
         "files": {
+            "undo": "Undo",
+            "created": "Created {name}",
+            "moved": "Moved to {name}",
+            "deleted": "Deleted {name}",
             "upload": "Upload files",
             "uploading": "Uploading {at} of {of}...",
             "replaceTitle": "Replace {name}?",

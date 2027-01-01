@@ -5803,6 +5803,10 @@
             "save": "Guardar"
         },
         "files": {
+            "undo": "Deshacer",
+            "created": "Creado: {name}",
+            "moved": "Movido a {name}",
+            "deleted": "Eliminado: {name}",
             "upload": "Subir archivos",
             "uploading": "Subiendo {at} de {of}...",
             "replaceTitle": "¿Reemplazar {name}?",
