@@ -13,6 +13,7 @@
  * a round trip to hide thirty rows would be slower than reading them.
  */
 
+import { downloadCsv } from "@/lib/runners/csv";
 import Link from "next/link";
 import { Fragment, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -35,9 +36,6 @@ function outcomeLabel(t: NamespaceTranslator<"runners">, outcome: RunnerRunOutco
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WINDOWS = ["all", "1", "7", "30"] as const;
 
-/** A spreadsheet runs a cell that starts with one of these as a formula. */
-const csvCell = (value: string) => `"${(/^[=+\-@]/.test(value) ? `'${value}` : value).replaceAll('"', '""')}"`;
-
 function exportRuns(runs: readonly RunnerRunView[]) {
     const columns = ["startedAt", "target", "workflow", "jobName", "event", "ref", "actor", "poolName", "hostName", "seconds"] as const;
     const rows = [
@@ -48,12 +46,7 @@ function exportRuns(runs: readonly RunnerRunView[]) {
             run.refusedReason ?? run.error ?? ""
         ])
     ];
-    const url = URL.createObjectURL(new Blob([rows.map((row) => row.map(csvCell).join(",")).join("\r\n")], { type: "text/csv" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "runs.csv";
-    link.click();
-    URL.revokeObjectURL(url);
+    downloadCsv("runs.csv", rows);
 }
 
 const OUTCOME_TONE: Record<RunnerRunOutcome, "neutral" | "primary" | "warning" | "danger"> = {

@@ -489,6 +489,7 @@
         "tabs": {
             "runs": "All runs",
             "workflows": "Workflows",
+            "insight": "Insight",
             "settings": "Settings"
         },
         "run": {
@@ -542,5 +543,43 @@
             "summary": "The runner stopped with an error.",
             "details": "Details"
         }
+    },
+    "insight": {
+        "period": "Period",
+        "lastDays": "Last {count} days",
+        "order": "Order by",
+        "orders": {
+            "busiest": "Most runs",
+            "slowest": "Slowest",
+            "failing": "Most failing"
+        },
+        "export": "Export CSV",
+        "backfilling": "Still reading older runs from GitHub.",
+        "empty": "No finished runs in this period.",
+        "workflow": "Workflow",
+        "job": "Job",
+        "workflows": "Workflows",
+        "jobs": "Jobs",
+        "columns": {
+            "runs": "Runs",
+            "success": "Success",
+            "failed": "Failed",
+            "p50": "Median",
+            "p95": "95th",
+            "wait": "Wait"
+        },
+        "successRate": "Success rate",
+        "waitP50": "Median wait",
+        "waitP95": "95th wait",
+        "ownMinutes": "Your minutes",
+        "githubMinutes": "GitHub minutes",
+        "perDay": "Runs per day",
+        "series": {
+            "success": "Succeeded",
+            "failure": "Failed",
+            "other": "Other"
+        },
+        "peak": "Peak {count}",
+        "dayTitle": "{day}: {success} succeeded, {failure} failed, {other} other"
     }
 }

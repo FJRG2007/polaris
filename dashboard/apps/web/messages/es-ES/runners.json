@@ -489,6 +489,7 @@
         "tabs": {
             "runs": "Ejecuciones",
             "workflows": "Flujos",
+            "insight": "Análisis",
             "settings": "Ajustes"
         },
         "run": {
@@ -542,5 +543,43 @@
             "summary": "El runner se detuvo con un error.",
             "details": "Detalles"
         }
+    },
+    "insight": {
+        "period": "Periodo",
+        "lastDays": "Últimos {count} días",
+        "order": "Ordenar por",
+        "orders": {
+            "busiest": "Más usados",
+            "slowest": "Más lentos",
+            "failing": "Más fallos"
+        },
+        "export": "Exportar CSV",
+        "backfilling": "Todavía se leen ejecuciones anteriores de GitHub.",
+        "empty": "No hay ejecuciones terminadas en este periodo.",
+        "workflow": "Workflow",
+        "job": "Job",
+        "workflows": "Workflows",
+        "jobs": "Jobs",
+        "columns": {
+            "runs": "Usos",
+            "success": "Éxito",
+            "failed": "Fallos",
+            "p50": "Mediana",
+            "p95": "P95",
+            "wait": "Espera"
+        },
+        "successRate": "Tasa de éxito",
+        "waitP50": "Espera media",
+        "waitP95": "Espera P95",
+        "ownMinutes": "Minutos propios",
+        "githubMinutes": "Minutos GitHub",
+        "perDay": "Ejecuciones por día",
+        "series": {
+            "success": "Correctas",
+            "failure": "Fallidas",
+            "other": "Otras"
+        },
+        "peak": "Máximo {count}",
+        "dayTitle": "{day}: {success} correctas, {failure} fallidas, {other} otras"
     }
 }
