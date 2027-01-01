@@ -385,11 +385,16 @@ export async function compactBeforeSending(turn: {
     outgrown?: boolean;
     compact: () => Promise<boolean>;
     send: () => unknown;
+    /** Whether the chat was left while it was being compacted. */
+    left?: () => boolean;
+    /** Keeps the message in that chat: sent from here it would land in the one
+     *  now open. */
+    keep?: () => unknown;
 }): Promise<boolean> {
     const compacted =
         turn.outgrown || needsAutoCompact(turn.used, turn.draft, turn.window, turn.enabled)
             ? await turn.compact()
             : false;
-    await turn.send();
+    await (turn.left?.() ? turn.keep?.() : turn.send());
     return compacted;
 }

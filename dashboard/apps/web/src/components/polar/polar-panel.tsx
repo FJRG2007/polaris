@@ -2079,6 +2079,31 @@ export function PolarChat({
               }
             : message;
     };
+    /** A message whose chat was left before it could go, put in that chat's queue. */
+    const queueIn = async (id: string, message: Parameters<typeof chat.sendMessage>[0]) => {
+        if (!message || !("text" in message)) return;
+        const files = (("files" in message ? message.files : undefined) ?? []) as Parameters<
+            typeof queuedFileOf
+        >[0][];
+        const row: QueuedMessage = {
+            id: newId(),
+            text: (message.text ?? "").slice(0, 20_000),
+            ...(files.length > 0 ? { files: files.map(queuedFileOf) } : {})
+        };
+        // The stored queue: the one on screen is the other chat's by now.
+        const stored = await fetch(`/api/polar/threads/${id}`).catch(() => null);
+        const body = stored?.ok
+            ? ((await stored.json().catch(() => null)) as {
+                  thread?: { queue?: QueuedMessage[] };
+              } | null)
+            : null;
+        if (!body?.thread?.queue) return;
+        await fetch(`/api/polar/threads/${id}`, {
+            method: "PATCH",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ queue: [row, ...body.thread.queue] })
+        }).catch(() => undefined);
+    };
     const sendWithRoom = (message: Parameters<typeof chat.sendMessage>[0]) =>
         compactBeforeSending({
             used: contextUsed(chat.messages),
@@ -2087,7 +2112,9 @@ export function PolarChat({
             enabled: display.autoCompact,
             outgrown: outgrownSend(chat.messages),
             compact: () => compact(null, true),
-            send: () => chat.sendMessage(withScreen(message))
+            send: () => chat.sendMessage(withScreen(message)),
+            left: () => live.current.threadId !== threadId,
+            keep: () => queueIn(threadId, message)
         });
 
     /** Renames the open chat, shown in the list at once and put back if refused. */
