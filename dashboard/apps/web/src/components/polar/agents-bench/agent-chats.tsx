@@ -57,7 +57,7 @@ export function AgentChats({ agentId, name }: { agentId: string; name: string })
                                     {title}
                                 </span>
                                 <span className="shrink-0 text-xs text-muted-foreground">
-                                    <RelativeTime value={chat.updatedAt} />
+                                    <RelativeTime iso={chat.updatedAt} />
                                 </span>
                             </>
                         );

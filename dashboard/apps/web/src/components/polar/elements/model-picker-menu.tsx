@@ -208,7 +208,7 @@ function AutomaticRows({ automatic }: { automatic: PickerAutomatic }) {
     const chosen = routes.find((route) => route.picked);
     const name = chosen?.label ?? t("picker.automatic");
     const toggle = t(open ? "picker.hideVariants" : "picker.showVariants");
-    const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
         if (routes.length === 0) return;
         if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
         event.preventDefault();

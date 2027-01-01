@@ -661,6 +661,8 @@ export function SessionChanges({
                             onFocusCapture={readRefs}
                         >
                             <SearchableSelect
+                                searchPlaceholder={t("session.changes.searchRef")}
+                                emptyText={t("session.changes.noRef")}
                                 aria-label={t("session.changes.compareWith")}
                                 value={compare}
                                 onValueChange={against}
@@ -1368,6 +1370,8 @@ export function ShipPullRequest({ session }: { session: SessionView }) {
                                         {t("session.ship.base")}
                                     </label>
                                     <SearchableSelect
+                                        searchPlaceholder={t("session.changes.searchRef")}
+                                        emptyText={t("session.changes.noRef")}
                                         id="ship-base"
                                         value={base}
                                         onValueChange={setBase}

@@ -382,6 +382,8 @@
             "changes": "Cambios"
         },
         "changes": {
+            "searchRef": "Buscar ramas",
+            "noRef": "Ninguna rama coincide",
             "summary": "{count, plural, one {# archivo cambiado} other {# archivos cambiados}}",
             "refresh": "Actualizar",
             "empty": "Aún no hay cambios",

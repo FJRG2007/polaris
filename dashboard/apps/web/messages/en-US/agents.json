@@ -382,6 +382,8 @@
             "changes": "Changes"
         },
         "changes": {
+            "searchRef": "Search branches",
+            "noRef": "No branch matches",
             "summary": "{count, plural, one {# file changed} other {# files changed}}",
             "refresh": "Refresh",
             "empty": "No changes yet",
