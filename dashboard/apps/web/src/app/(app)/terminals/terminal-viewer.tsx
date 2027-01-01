@@ -369,7 +369,7 @@ export function TerminalViewer({
                         </Link>
                     </Button>
                 )}
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-[1_1_16rem]">
                     <h1 className="truncate text-[1.0625rem] font-semibold tracking-tight" title={name}>
                         {name}
                     </h1>
