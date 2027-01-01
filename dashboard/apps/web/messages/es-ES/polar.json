@@ -6192,7 +6192,7 @@
             "submodules": "{count, plural, one {# submódulo sin descargar} other {# submódulos sin descargar}}",
             "getSubmodules": "Descargar",
             "fork": {
-                "sync": "Sincronizar fork",
+                "sync": "Poner al día",
                 "notFork": "Este repositorio no es un fork.",
                 "title": "¿Actualizar {branch} de tu fork?",
                 "description": "Pone {branch} en GitHub al día con {parent}. No se sobrescribe nada tuyo.",

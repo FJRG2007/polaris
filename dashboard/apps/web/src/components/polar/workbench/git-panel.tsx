@@ -499,6 +499,7 @@ export function GitPanel({
         </div>
     );
 }
+
 /** Nothing is asked of GitHub until it is pressed. */
 function ForkSync({ sessionId }: { sessionId: string }) {
     const t = useTranslations("polar");
