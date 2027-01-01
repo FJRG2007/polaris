@@ -4,6 +4,10 @@
  *  now. A press previews a file in a tab; a double press keeps it open. Files
  *  are made, renamed, moved, copied and deleted here too. */
 
+import { rawUrl } from "./file-view";
+import { pickForSession, usePolarPane } from "./pane";
+import { readStored, writeStored } from "@/lib/polar/stored";
+import { Download, Eye, EyeOff, MessageSquarePlus } from "lucide-react";
 import * as ui from "@polaris/ui";
 import { refreshGit, useGitFeed } from "./git-feed";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -131,13 +135,25 @@ export function FileExplorer({
         };
     }, [read, live, stamp]);
 
+    const pane = usePolarPane();
     const { status } = useGitFeed(sessionId, live, stamp);
     const marks = useMemo(() => gitView.marksOf(status), [status]);
     const listed = list?.kind === "files" ? list.paths : null;
     // git still lists a file that was deleted and not committed.
+    // Shown unless somebody hides them, as before there was a choice.
+    const [dots, setDots] = useState(true);
+    useEffect(() => setDots(readStored(DOTS_KEY) !== "hidden"), []);
+    const showDots = () => {
+        writeStored(DOTS_KEY, dots ? "hidden" : "shown");
+        setDots(!dots);
+    };
     const paths = useMemo(
-        () => listed?.filter((path) => marks.files.get(path)?.tone !== "deleted") ?? null,
-        [listed, marks]
+        () =>
+            listed?.filter(
+                (path) =>
+                    marks.files.get(path)?.tone !== "deleted" && (dots || !tree.isDotPath(path))
+            ) ?? null,
+        [listed, marks, dots]
     );
     const root = useMemo(() => tree.treeOf(paths ?? [], made), [paths, made]);
     const rows = useMemo(
@@ -457,6 +473,11 @@ export function FileExplorer({
                           void pick("")
                       )
                     : null}
+                {header(
+                    t(dots ? "bench.files.hideDots" : "bench.files.showDots"),
+                    dots ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />,
+                    showDots
+                )}
                 {header(t("bench.files.collapse"), <ChevronsDownUp className="size-3.5" />, () =>
                     setOpen(new Set())
                 )}
@@ -641,6 +662,12 @@ export function FileExplorer({
                                     onRename={() => setNaming({ kind: "rename", path: row.path })}
                                     onDuplicate={() => duplicate(row)}
                                     onUpload={() => void pick(parent)}
+                                    download={`${rawUrl(sessionId, row.path)}&download=1`}
+                                    onAddToChat={() => {
+                                        // Its thread may be closed: opened, it takes the next one.
+                                        if (!pickForSession(sessionId, { lines: `\`${row.path}\`` }))
+                                            pane?.open({ kind: "session", sessionId }, { beside: true });
+                                    }}
                                     onDelete={() => void remove(row)}
                                 >
                                     {line}
@@ -701,6 +728,8 @@ function NameField({
     );
 }
 
+const DOTS_KEY = "polar-files-dots";
+
 function RowMenu({
     row,
     live,
@@ -710,6 +739,8 @@ function RowMenu({
     onDuplicate,
     onUpload,
     onDelete,
+    download,
+    onAddToChat,
     children
 }: {
     row: tree.TreeRow;
@@ -721,6 +752,9 @@ function RowMenu({
     onDuplicate: () => void;
     onUpload: () => void;
     onDelete: () => void;
+    /** Where a file is read from to be saved. */
+    download: string;
+    onAddToChat: () => void;
     children: ReactNode;
 }) {
     const t = useTranslations("polar");
@@ -776,6 +810,20 @@ function RowMenu({
                     <Copy />
                     {t("bench.editor.copyPath")}
                 </ui.ContextMenuItem>
+                {row.folder ? null : (
+                    <>
+                        <ui.ContextMenuItem onSelect={onAddToChat}>
+                            <MessageSquarePlus />
+                            {t("bench.editor.addToChat")}
+                        </ui.ContextMenuItem>
+                        <ui.ContextMenuItem asChild>
+                            <a href={download} download>
+                                <Download />
+                                {t("bench.viewer.download")}
+                            </a>
+                        </ui.ContextMenuItem>
+                    </>
+                )}
                 {live ? (
                     <>
                         <ui.ContextMenuItem onSelect={onDuplicate}>

@@ -19,6 +19,11 @@ interface Folder {
 const byName = new Intl.Collator("en", { numeric: true, sensitivity: "base" }).compare;
 
 /** `empty` names folders with no file in them, which a list of files cannot. */
+/** Whether a path is a dotfile, or sits in a folder that is one. */
+export function isDotPath(path: string): boolean {
+    return path.split("/").some((part) => part.startsWith("."));
+}
+
 export function treeOf(paths: readonly string[], empty: readonly string[] = []): Folder {
     const root: Folder = { folders: new Map(), files: [] };
     const folderAt = (parts: readonly string[]): Folder => {

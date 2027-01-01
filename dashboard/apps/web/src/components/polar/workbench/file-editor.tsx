@@ -7,6 +7,7 @@
  * reader chooses.
  */
 
+import { readStored, writeStored } from "@/lib/polar/stored";
 import { writeClipboardText } from "@polaris/ui/clipboard";
 import { withContext } from "@/lib/polar/code-context-copy";
 import { useDisplayFormat } from "@/components/display-format";
@@ -90,6 +91,8 @@ export async function saveDraft(
     return { version: answer.version };
 }
 
+const WRAP_KEY = "polar-editor-wrap";
+
 export function FileEditor({
     sessionId,
     path,
@@ -117,7 +120,12 @@ export function FileEditor({
     const [saving, setSaving] = useState(false);
     const [problem, setProblem] = useState<checkout.StepProblem | null>(null);
     const [selection, setSelection] = useState<CodeSelection | null>(null);
-    const [wrap, setWrap] = useState(false);
+    const [wrap, setWrapped] = useState(false);
+    useEffect(() => setWrapped(readStored(WRAP_KEY) === "on"), []);
+    const setWrap = (next: boolean) => {
+        writeStored(WRAP_KEY, next ? "on" : "off");
+        setWrapped(next);
+    };
     const [previewing, setPreviewing] = useState(false);
     /** Written as a page rather than as Markdown source. */
     const [rich, setRich] = useState(false);
@@ -322,6 +330,11 @@ export function FileEditor({
         <div
             className="relative flex h-full min-h-0 min-w-0 flex-col"
             onKeyDown={(event) => {
+                if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === "KeyZ") {
+                    event.preventDefault();
+                    setWrap(!wrap);
+                    return;
+                }
                 if (selection && event.altKey && (event.ctrlKey || event.metaKey) && event.code === "KeyC") {
                     event.preventDefault();
                     copyWithContext();

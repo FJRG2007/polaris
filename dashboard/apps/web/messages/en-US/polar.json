@@ -5973,7 +5973,9 @@
             "copyWord": "copy",
             "deleteTitle": "Delete {name}?",
             "deleteFile": "If the file was never committed, it cannot be brought back.",
-            "deleteFolder": "Everything in it goes too. What was never committed cannot be brought back."
+            "deleteFolder": "Everything in it goes too. What was never committed cannot be brought back.",
+            "hideDots": "Hide dotfiles",
+            "showDots": "Show dotfiles"
         },
         "git": {
             "continue": "Continue",
