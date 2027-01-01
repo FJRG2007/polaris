@@ -324,7 +324,15 @@
         "tvRemote": "TV remote"
     },
     "shooter": {
-        "vehicle": "Vehicle",
+        "vehicle": {
+            "drive": "Drive",
+            "ride": "Ride",
+            "fly": "Fly",
+            "take": "Take the car",
+            "leave": "Get out",
+            "fast": "Slow down to get out",
+            "airborne": "Land to get out"
+        },
         "hint": "Right mouse to aim, left mouse to fire, R to reload, wheel or 1-4 to switch weapon (again to fight with your fists)",
         "health": "Health",
         "shield": "Shield",
@@ -340,15 +348,6 @@
             "shotgun": "Shotgun"
         },
         "outOfAmmo": "Out of ammo",
-        "vehicle": {
-            "drive": "Drive",
-            "ride": "Ride",
-            "fly": "Fly",
-            "take": "Take the car",
-            "leave": "Get out",
-            "fast": "Slow down to get out",
-            "airborne": "Land to get out"
-        },
         "standing": "{players} alive · {teams} teams",
         "team": "Team {alive}/{total}",
         "victory": "Victory",
@@ -375,7 +374,21 @@
             "light": "Open light ammo box",
             "medium": "Open medium ammo box",
             "shells": "Open shell box"
-        }
+        },
+        "score": {
+            "teams": "You {you} - {them} Them (to {target})",
+            "solo": "You {you} · Best {them} (to {target})"
+        },
+        "round": "Round {round}",
+        "drop": {
+            "bus": "Jump to drop",
+            "fall": "Jump again to open the parachute",
+            "glide": "Steer to land"
+        },
+        "zoneNext": "Circle closes in {time}",
+        "zoneClosing": "Circle closing {time}",
+        "zoneLast": "Final circle",
+        "vehicleHealth": "Vehicle"
     },
     "lobby": {
         "hostPick": "The host picks the mode",
@@ -397,6 +410,45 @@
         },
         "start": "Play",
         "won": "Victory. Your team was the last one standing.",
-        "lost": "Eliminated. You placed #{place}."
+        "lost": "Eliminated. You placed #{place}.",
+        "kinds": {
+            "free": "Open world",
+            "royale": "Battle royale",
+            "arena": "Arena"
+        },
+        "games": {
+            "ctf": "Capture the flag",
+            "gun": "Gun game",
+            "tdm": "Team deathmatch",
+            "ffa": "Free for all",
+            "koth": "King of the hill",
+            "elim": "Elimination"
+        },
+        "goals": {
+            "free": "The whole city, with its traffic, passers-by and wanted level.",
+            "royale": "Jump from the flying bus, stay inside the circle and be the last one standing.",
+            "ctf": "Take their flag home. First to 3.",
+            "gun": "Every takedown changes your weapon. First to 8.",
+            "tdm": "First team to 20 takedowns.",
+            "ffa": "Everybody for themselves. First to 15.",
+            "koth": "Hold the middle alone to score. First to 60.",
+            "elim": "One life a round. First team to 3 rounds."
+        },
+        "maps": {
+            "auto": "Rotate",
+            "yard": "Yard",
+            "docks": "Docks",
+            "court": "Court"
+        },
+        "map": "Map: {map}",
+        "result": {
+            "won": "Victory.",
+            "lost": "Defeat.",
+            "draw": "Draw."
+        },
+        "score": {
+            "teams": "Your team {you} - {them} the other.",
+            "solo": "You scored {you}, the best other {them}. Place #{place}."
+        }
     }
 }

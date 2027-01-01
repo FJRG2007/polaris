@@ -763,7 +763,7 @@ class Shooter {
     if (this.match.reported) return;
     this.match.result = result;
     this.match.reported = true;
-    this.say(t(result.won ? 'shooter.victory' : 'shooter.defeat', { place: result.place }), 4);
+    this.say(result.draw ? t('lobby.result.draw') : t(result.won ? 'shooter.victory' : 'shooter.defeat', { place: result.place }), 4);
     this.matchEndsAt = this.time + 4;
   }
 
@@ -1104,7 +1104,7 @@ class Shooter {
     const stance = this.stance();
     const grid = this.colliderGrid();
     // Everybody a bot could fight: the player and every other bot of another team
-    const me = { x: player.x, y: player.y, z: player.z, eye: stance.eye, team: 0, alive: this.deadUntil <= this.time, isPlayer: true };
+    const me = { x: player.x, y: player.y, z: player.z, eye: stance.eye, team: 0, alive: this.deadUntil <= this.time && !this.director?.dropping, isPlayer: true };
     const bodies = [me, ...this.crew];
     const canSee = (m, c) => grid.sees({ x: m.x, y: m.y + EYE, z: m.z }, { x: c.x, y: c.y + (c.eye ?? EYE), z: c.z });
     const skill = DIFFICULTIES[this.match?.difficulty ?? 'normal'];
