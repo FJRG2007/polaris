@@ -6816,6 +6816,9 @@ model ManagedDatabase {
     // PostgreSQL: start with pg_stat_statements loaded, so the instance records
     // which statements it spends its time on.
     statStatements      Boolean  @default(false)
+    // When Polaris gave it a daily copy, or saw that it had one. Null is a database
+    // nobody has looked at yet (`lib/backups/database-protection.ts`).
+    copiesOfferedAt     DateTime?
     // A version change asked for: the version, when to run it (null is now), and
     // how it went - scheduled | running | done | failed. The version, image and
     // data volume it ran before stay recorded so a failed upgrade is undone by

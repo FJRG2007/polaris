@@ -677,6 +677,11 @@
         "proposeTitle": "Copy Polaris's own backup to your NAS",
         "proposeBody": "Polaris's backups stay on this machine, so a failing disk would take them too. {nas} is connected: add it to the plan in Backups."
     },
+    "databaseBackup": {
+        "title": "{count, plural, one {{name} is now copied every day} other {# databases are now copied every day}}",
+        "toNas": "The copies go to {nas}. You can change when and where in Backups.",
+        "body": "The copies stay on Polaris's own machine. Connect a NAS, or pick another place in Backups, to keep them if that disk fails."
+    },
     "deadContainers": {
         "title": "{count, plural, one {Polaris removed a container that served nothing} other {Polaris removed # containers that served nothing}}",
         "line": "{name} - {feature}, {reason}",

@@ -677,6 +677,11 @@
         "proposeTitle": "Copia la copia de Polaris a tu NAS",
         "proposeBody": "Las copias de Polaris se quedan en esta máquina, así que un disco que falla se las llevaria. {nas} está conectado: añádelo al plan en Copias."
     },
+    "databaseBackup": {
+        "title": "{count, plural, one {{name} ya se copia cada día} other {# bases de datos ya se copian cada día}}",
+        "toNas": "Las copias van a {nas}. Puedes cambiar cuándo y dónde en Copias.",
+        "body": "Las copias se quedan en la máquina de Polaris. Conecta un NAS, o elige otro sitio en Copias, para conservarlas si falla ese disco."
+    },
     "deadContainers": {
         "title": "{count, plural, one {Polaris quitó un contenedor que no servía} other {Polaris quitó # contenedores que no servían}}",
         "line": "{name} - {feature}, {reason}",

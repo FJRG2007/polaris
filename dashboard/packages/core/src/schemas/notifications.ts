@@ -913,8 +913,8 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
     {
         id: "backups.protected",
         group: "deploy",
-        label: "Polaris set up its own backup",
-        description: "Polaris found a network disk and now copies its own data there every day.",
+        label: "Polaris set up a backup",
+        description: "Polaris started copying its own data, or a database it runs, every day.",
         level: "info",
         target: "/apps/backups",
         defaults: { inapp: true, email: false }
