@@ -63,7 +63,7 @@ export function WatchList({ initial }: { initial: WatchRow[] }) {
                 </div>
             ) : null}
             <h2 className={settingType.title}>{t("watch.list.title")}</h2>
-            {error ? <p role="alert" className={cn(settingType.body, "text-destructive")}>{error}</p> : null}
+            {error ? <p role="alert" className={settingType.error}>{error}</p> : null}
             {watches.length === 0 ? (
                 <p className={cn(settingType.body, "text-muted-foreground")}>{t("watch.list.none")}</p>
             ) : (

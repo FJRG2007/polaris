@@ -54,8 +54,10 @@ import {
 
 const ANY_KEY = "any";
 
-const FIELD_TRIGGER =
-    "flex h-9 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-border bg-field px-3 text-sm text-foreground hover:bg-card-hover";
+const FIELD_TRIGGER = cn(
+    settingType.body,
+    "flex h-9 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-border bg-field px-3 text-foreground hover:bg-card-hover"
+);
 
 export function PolarModelGroups({ readOnly }: { readOnly: boolean }) {
     const display = useDisplayFormat();
@@ -137,7 +139,7 @@ export function PolarModelGroups({ readOnly }: { readOnly: boolean }) {
                     </CardBody>
                 </Card>
             ) : screen.groups.length === 0 ? (
-                <p className="rounded-md border border-border px-3 py-5 text-center text-sm text-muted-foreground">
+                <p className={cn(settingType.body, "rounded-md border border-border px-3 py-5 text-center text-muted-foreground")}>
                     {t("modelGroups.empty")}
                 </p>
             ) : (
@@ -145,16 +147,17 @@ export function PolarModelGroups({ readOnly }: { readOnly: boolean }) {
                     {screen.groups.map((group) => (
                         <li key={group.id} className="flex min-w-0 items-center gap-2 px-3 py-2">
                             <div className="min-w-0 flex-1">
-                                <p className="truncate text-sm text-foreground" title={group.name}>
+                                <p className={cn(settingType.body, "truncate text-foreground")} title={group.name}>
                                     {group.name}
                                 </p>
-                                <p className="text-xs text-muted-foreground">
+                                <p className={cn(settingType.small, "text-muted-foreground")}>
                                     {t(`modelGroups.modes.${group.mode}`)} -{" "}
                                     {t("modelGroups.count", { count: group.members.length })}
                                 </p>
                                 <p
                                     className={cn(
-                                        "text-xs tabular-nums",
+                                        settingType.small,
+                                        "tabular-nums",
                                         groupCapReached(group, group.spend) ? "text-danger" : "text-muted-foreground"
                                     )}
                                 >
@@ -290,12 +293,12 @@ function GroupDialog({
                     <DialogTitle>{group ? t("modelGroups.editTitle") : t("modelGroups.new")}</DialogTitle>
                 </DialogHeader>
                 <div className="flex min-w-0 flex-col gap-4">
-                    <label className="flex flex-col gap-1 text-sm text-foreground">
+                    <label className={cn(settingType.body, "flex flex-col gap-1 text-foreground")}>
                         {t("modelGroups.name")} *
                         <Input value={name} maxLength={GROUP_NAME_MOST} onChange={(event) => setName(event.target.value)} />
                     </label>
                     <div className="flex flex-col gap-1">
-                        <span className="text-sm text-foreground">{t("modelGroups.mode")}</span>
+                        <span className={cn(settingType.body, "text-foreground")}>{t("modelGroups.mode")}</span>
                         <Select
                             value={mode}
                             onValueChange={(next) => setMode(next as GroupMode)}
@@ -303,10 +306,10 @@ function GroupDialog({
                             aria-label={t("modelGroups.mode")}
                             className="w-full min-w-0"
                         />
-                        <span className="text-xs text-muted-foreground">{t(`modelGroups.modeHints.${mode}`)}</span>
+                        <span className={cn(settingType.small, "text-muted-foreground")}>{t(`modelGroups.modeHints.${mode}`)}</span>
                     </div>
                     <div className="flex min-w-0 flex-col gap-2">
-                        <span className="text-sm text-foreground">{t("modelGroups.models")} *</span>
+                        <span className={cn(settingType.body, "text-foreground")}>{t("modelGroups.models")} *</span>
                         {members.length > 0 ? (
                             <ol
                                 {...order.listProps}
@@ -336,10 +339,10 @@ function GroupDialog({
                                                 <GripVertical className="size-4 shrink-0" />
                                             </button>
                                             <div className="min-w-0 flex-1">
-                                                <p className="truncate text-sm text-foreground" title={label}>
+                                                <p className={cn(settingType.body, "truncate text-foreground")} title={label}>
                                                     {label}
                                                 </p>
-                                                <p className="truncate text-xs text-muted-foreground">
+                                                <p className={cn(settingType.small, "truncate text-muted-foreground")}>
                                                     {providers?.find((entry) => entry.provider === member.provider)?.name ??
                                                         member.provider}{" "}
                                                     - {keyName(member)}
@@ -411,18 +414,18 @@ function GroupDialog({
                         ) : null}
                     </div>
                     <div className="flex min-w-0 flex-wrap gap-2">
-                        <label className="flex min-w-0 flex-[1_1_10rem] flex-col gap-1 text-sm text-foreground">
+                        <label className={cn(settingType.body, "flex min-w-0 flex-[1_1_10rem] flex-col gap-1 text-foreground")}>
                             {t("modelGroups.usdLimit")}
                             <Input type="number" min={0} step="any" value={usd} onChange={(event) => setUsd(event.target.value)} />
                         </label>
-                        <label className="flex min-w-0 flex-[1_1_10rem] flex-col gap-1 text-sm text-foreground">
+                        <label className={cn(settingType.body, "flex min-w-0 flex-[1_1_10rem] flex-col gap-1 text-foreground")}>
                             {t("modelGroups.tokenLimit")}
                             <Input type="number" min={0} step={1} value={tokens} onChange={(event) => setTokens(event.target.value)} />
                         </label>
-                        <span className="text-xs text-muted-foreground">{t("modelGroups.limitHint")}</span>
+                        <span className={cn(settingType.small, "text-muted-foreground")}>{t("modelGroups.limitHint")}</span>
                     </div>
                     {error ? (
-                        <p className="text-xs text-danger" role="alert">
+                        <p className={cn(settingType.small, "text-danger")} role="alert">
                             {error}
                         </p>
                     ) : null}

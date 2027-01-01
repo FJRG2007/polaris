@@ -81,7 +81,7 @@ export function RefPreview({ repo, children }: { repo?: string | null; children:
                       <div
                           role="tooltip"
                           style={{ top: shown.top, left: shown.left, width: WIDTH }}
-                          className="pointer-events-none fixed z-50 rounded-md border border-border bg-popover p-3 text-sm text-popover-foreground shadow-md"
+                          className="pointer-events-none fixed z-50 rounded-md border border-border bg-elevated p-3 text-sm text-foreground shadow-popover"
                       >
                           <p className="break-words font-medium">{shown.title}</p>
                           <p className="text-xs text-muted-foreground">

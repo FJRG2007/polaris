@@ -75,7 +75,7 @@ export function TabSwitcher({
             <ul
                 role="listbox"
                 aria-label={t("bench.switcher")}
-                className="absolute left-1/2 top-[18%] max-h-[60vh] w-[min(28rem,calc(100vw-1rem))] -translate-x-1/2 overflow-y-auto rounded-xl border border-border bg-elevated p-1 shadow-lg"
+                className="absolute left-1/2 top-[18%] max-h-[60vh] w-[min(28rem,calc(100vw-1rem))] -translate-x-1/2 overflow-y-auto overscroll-contain rounded-xl border border-border bg-elevated p-1 shadow-lg"
                 onPointerDown={(event) => event.stopPropagation()}
             >
                 {entries.map((entry, index) => (

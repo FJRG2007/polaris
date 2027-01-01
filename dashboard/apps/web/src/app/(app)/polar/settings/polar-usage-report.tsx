@@ -347,7 +347,7 @@ function About({ text }: { text: string }) {
                     <Info className="size-3.5" aria-hidden />
                 </button>
             </PopoverTrigger>
-            <PopoverContent className="w-64 max-w-[calc(100vw-2rem)] p-3 text-xs">
+            <PopoverContent className={cn(settingType.small, "w-64 max-w-[calc(100vw-2rem)] p-3")}>
                 {text}
             </PopoverContent>
         </Popover>

@@ -138,7 +138,7 @@ export function EditorsCard() {
                             <p className={cn(settingType.hint, "min-w-0")}>{t("routing.editors.noKeys")}</p>
                         ) : secret && asksKey ? (
                             <>
-                                <code className="min-w-0 break-all font-mono text-xs text-foreground">
+                                <code className={cn(settingType.small, "min-w-0 break-all font-mono text-foreground")}>
                                     {secret}
                                 </code>
                                 <CopyButton value={secret} />

@@ -46,7 +46,7 @@ export function BrowserSelect({
 
     return (
         <div
-            className="absolute z-10 flex w-max min-w-40 max-w-full flex-col overflow-hidden rounded-md border bg-popover text-sm text-popover-foreground shadow-md"
+            className="absolute z-10 flex w-max min-w-40 max-w-full flex-col overflow-hidden rounded-md border border-border bg-elevated text-sm text-foreground shadow-popover"
             style={choices.listPlace(select.box, protocol.BROWSER_VIEWPORT)}
         >
             <div className="flex min-w-0 items-center justify-between gap-2 border-b ps-3 pe-1">
