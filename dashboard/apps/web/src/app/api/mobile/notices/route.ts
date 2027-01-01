@@ -19,6 +19,7 @@ import { messageToasts } from "@/lib/chat/toasts";
 import { callElsewhere } from "@/lib/chat/meetings";
 import { declinedCalls } from "@/lib/chat/declined-calls";
 import { readerWords } from "@/lib/i18n/reader-words";
+import { subscribeApprovals } from "@/lib/notifications/approval-feed";
 import { subscribeChatChanges, type ChatSubscription } from "@/lib/chat/live";
 import { holdStreamScope } from "@/lib/chat/stream-scope";
 import { backgroundUser, sessionCan } from "@/lib/session";
@@ -37,7 +38,7 @@ const COALESCE_MS = 400;
 const SCOPE_TTL_MS = 10_000;
 
 export interface MobileNotice {
-    readonly kind: "message" | "call" | "call-ended" | "sign-in" | "sign-in-ended";
+    readonly kind: "message" | "call" | "call-ended" | "sign-in" | "sign-in-ended" | "approval";
     readonly channelId: string;
     /** One per conversation: a newer message replaces the notification. */
     readonly tag: string;
@@ -47,6 +48,8 @@ export interface MobileNotice {
     readonly path: string;
     /** A sealed message: `body` is the general "New message", never its words. */
     readonly sealed?: boolean;
+    /** A permission prompt: the request Allow and Deny answer. */
+    readonly requestId?: string;
     /** A sign-in asking this phone: the request to answer, and when it stops counting (epoch ms). */
     readonly approvalId?: string;
     readonly expiresAt?: number;
@@ -80,6 +83,7 @@ export async function GET(request: Request): Promise<Response> {
     let unsubscribe: ChatSubscription | null = null;
     let rescope: ReturnType<typeof setInterval> | null = null;
     let unsubscribeApprovals: (() => void) | null = null;
+    let unsubscribePrompts: (() => void) | null = null;
     let closed = false;
     // Which phone, by its app version and an account prefix, never more: enough to
     // tell from the logs whether a phone that missed a message was listening.
@@ -101,6 +105,8 @@ export async function GET(request: Request): Promise<Response> {
         rescope = null;
         unsubscribeApprovals?.();
         unsubscribeApprovals = null;
+        unsubscribePrompts?.();
+        unsubscribePrompts = null;
     }
 
     const stream = new ReadableStream<Uint8Array>({
@@ -114,6 +120,19 @@ export async function GET(request: Request): Promise<Response> {
                 }
             }
             const send = (notice: MobileNotice) => write(`data: ${JSON.stringify(notice)}\n\n`);
+
+            unsubscribePrompts = subscribeApprovals((prompt) => {
+                if (prompt.userId !== session.id) return;
+                send({
+                    kind: "approval",
+                    channelId: "",
+                    tag: `agent-session:${prompt.sessionId}`,
+                    title: prompt.title,
+                    body: prompt.body,
+                    path: `/polar?session=${prompt.sessionId}`,
+                    requestId: prompt.requestId
+                });
+            });
 
             async function announce(channelId: string): Promise<void> {
                 const toasts = await messageToasts(actor, [channelId]).catch((error: unknown) => {

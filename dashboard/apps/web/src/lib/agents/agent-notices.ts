@@ -16,6 +16,7 @@ import type { FinishReason } from "@/lib/polar/finish";
 import { prisma } from "@polaris/db";
 import { notify, pushNotice } from "@/lib/notifications/dispatch";
 import { wordsFor } from "@/lib/notifications/notice-words";
+import { publishApproval } from "@/lib/notifications/approval-feed";
 import type { PushAction } from "@/lib/notifications/web-push";
 import { sessionReplyHref, sessionViewSubject } from "@/lib/notifications/view-subject";
 
@@ -197,6 +198,18 @@ export async function pushPermissionRequest(
         const subject = await sessionSubject(sessionId);
         if (!subject?.ownerId) return;
         const t = await wordsFor(subject.ownerId, "notices");
+        if (buttons) {
+            const notice = {
+                userId: subject.ownerId,
+                sessionId: subject.id,
+                requestId,
+                title: t("agents.permissionTitle", { session: subject.title }),
+                body: detail || t("agents.waitingBody")
+            };
+            publishApproval(notice);
+            // Loaded on use: Apple's push is no part of raising a notice.
+            void import("@/lib/mobile/voip-push").then((push) => push.pushApprovalToIphones(notice));
+        }
         await pushNotice({
             userId: subject.ownerId,
             // A question or a plan is the agent needing input, not an approval.
