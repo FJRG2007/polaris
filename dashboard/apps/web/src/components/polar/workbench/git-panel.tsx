@@ -111,9 +111,12 @@ function CheckoutPanel({
         return problem ? (
             <div className="space-y-2 p-4 text-[0.8125rem] text-muted-foreground">
                 <p role="alert">{t(`bench.problem.${problem}`)}</p>
-                <ui.Button size="sm" variant="outline" onClick={() => void refreshGit(key)}>
-                    {t("bench.editor.retry")}
-                </ui.Button>
+                {/* Asking again does not give it a repository. */}
+                {problem === "nocheckout" ? null : (
+                    <ui.Button size="sm" variant="outline" onClick={() => void refreshGit(key)}>
+                        {t("bench.editor.retry")}
+                    </ui.Button>
+                )}
             </div>
         ) : (
             <div className="space-y-2 p-3" aria-busy>

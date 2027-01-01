@@ -116,6 +116,20 @@ export const PromptInputTextarea = forwardRef<
     }, []);
 
     useEffect(fit, [fit, props.value]);
+    // Fitted again when its width changes: one measured while it was still
+    // narrow kept the height of a hint broken over many lines.
+    useEffect(() => {
+        const node = own.current;
+        if (!node || typeof ResizeObserver === "undefined") return;
+        let width = node.clientWidth;
+        const observer = new ResizeObserver(() => {
+            if (node.clientWidth === width) return;
+            width = node.clientWidth;
+            fit();
+        });
+        observer.observe(node);
+        return () => observer.disconnect();
+    }, [fit]);
     useEffect(() => {
         if (backdrop.current && own.current) backdrop.current.scrollTop = own.current.scrollTop;
     });

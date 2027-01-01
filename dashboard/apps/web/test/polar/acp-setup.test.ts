@@ -48,7 +48,7 @@ describe("editor setup for Polar over ACP", () => {
         });
         expect(group.models[0]).toMatchObject({
             id: "auto",
-            url: "https://polaris.example.test/api/v1/chat/completions",
+            url: "https://polaris.example.test/api/polar/v1/chat/completions",
             toolCalling: true
         });
         const agent = JSON.parse(acpSnippet("vscode", "https://polaris.example.test", "pk_test_key")) as {

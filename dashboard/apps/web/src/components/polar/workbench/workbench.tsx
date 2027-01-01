@@ -1168,7 +1168,13 @@ export function PolarWorkbench({
                             className="min-h-0 shrink-0"
                         >
                             <WorkbenchDock
-                                sessionId={session}
+                                // A new chat beside a task shows that task's files.
+                                sessionId={
+                                    session ??
+                                    (focusedTab?.target.kind === "new"
+                                        ? bench.borrowedSession(layout, layout.focused)
+                                        : null)
+                                }
                                 file={
                                     focusedTab?.target.kind === "file"
                                         ? focusedTab.target.path

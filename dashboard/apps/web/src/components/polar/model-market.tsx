@@ -660,11 +660,12 @@ export function MarketSection({
             {scopes === "account-and-orgs" ? (
                 <ScopePicker choice={choice} onChoose={setChoice} />
             ) : null}
-            <p className={settingType.hint}>{t(`scope.hint.${scope.kind}`)}</p>
+            {/* Above the strip the catalog's search draws over the page's padding. */}
+            <p className={cn(settingType.hint, "relative z-20")}>{t(`scope.hint.${scope.kind}`)}</p>
 
             {picked.length > 0 ? (
                 <div
-                    className="flex flex-wrap items-center gap-2"
+                    className="relative z-20 flex flex-wrap items-center gap-2"
                     role="group"
                     aria-label={t("picked.title")}
                 >
@@ -713,7 +714,7 @@ export function MarketSection({
             ) : null}
 
             {note ? (
-                <p className={settingType.hint} role="status">
+                <p className={cn(settingType.hint, "relative z-20")} role="status">
                     {note}
                 </p>
             ) : null}

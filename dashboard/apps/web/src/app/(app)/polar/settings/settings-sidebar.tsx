@@ -9,7 +9,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import {
     Brain,
     Database,
@@ -137,6 +137,17 @@ function SettingsNav({
         data: t("settings.data.title")
     };
     const Close = close.icon;
+    // The page that is open is in sight, however far down the list it is.
+    const list = useRef<HTMLElement | null>(null);
+    useEffect(() => {
+        const nav = list.current;
+        const open = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+        if (!nav || !open) return;
+        const box = nav.getBoundingClientRect();
+        const row = open.getBoundingClientRect();
+        if (row.top < box.top || row.bottom > box.bottom)
+            nav.scrollTop += row.top - box.top - (box.height - row.height) / 2;
+    }, [pathname]);
     return (
         <div className="flex min-h-0 flex-1 flex-col">
             <div className="flex min-w-0 items-center gap-2 px-3 pb-2 pt-3">
@@ -158,6 +169,7 @@ function SettingsNav({
                 </Button>
             </div>
             <nav
+                ref={list}
                 aria-label={t("settings.title")}
                 className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain px-2 pb-3"
             >

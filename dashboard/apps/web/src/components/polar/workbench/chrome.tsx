@@ -326,7 +326,7 @@ export function StatusBar({
                 <footer className="flex h-6 shrink-0 items-center gap-3 overflow-x-auto overscroll-contain bg-muted px-2 text-[0.6875rem] text-muted-foreground">
                     {shown("usage") ? <PlanUsagePopover sessionId={sessionId} bar /> : null}
                     {shown("ports") && sessionId && onPreview ? (
-                        <StatusPorts key={sessionId} sessionId={sessionId} onPreview={onPreview} />
+                        <StatusPorts key={`ports-${sessionId}`} sessionId={sessionId} onPreview={onPreview} />
                     ) : null}
                     {shown("resources") && sessionId && onPreview ? (
                         <StatusResources
@@ -349,7 +349,7 @@ export function StatusBar({
                     ) : null}
                     {shown("commands") && sessionId && onRun ? (
                         <StatusCommands
-                            key={sessionId}
+                            key={`commands-${sessionId}`}
                             sessionId={sessionId}
                             repo={repo}
                             onRun={onRun}

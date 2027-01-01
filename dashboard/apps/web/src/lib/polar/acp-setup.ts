@@ -82,7 +82,7 @@ export function vsCodeModelsSnippet(instanceUrl: string): string {
             {
                 id: "auto",
                 name: "Polar",
-                url: `${instanceUrl.replace(/\/+$/, "")}/api/v1/chat/completions`,
+                url: `${instanceUrl.replace(/\/+$/, "")}/api/polar/v1/chat/completions`,
                 toolCalling: true,
                 vision: true,
                 maxInputTokens: 128_000,
