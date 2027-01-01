@@ -1,0 +1,1 @@
+Polar en tu reloj Wear OS, y Permitir o Denegar en los avisos que preguntan.

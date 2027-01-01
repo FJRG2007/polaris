@@ -56,3 +56,6 @@
 "scan.denied" = "Polaris no tiene acceso a la cámara. Permítelo en Ajustes para escanear.";
 "scan.openSettings" = "Abrir Ajustes";
 "scan.noCamera" = "Este dispositivo no tiene una cámara que Polaris pueda usar.";
+"approval.allow" = "Permitir";
+"approval.deny" = "Denegar";
+"approval.failed" = "Sin responder. Abre Polaris.";

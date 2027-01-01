@@ -1,0 +1,1 @@
+Polar on your Wear OS watch, and Allow or Deny on the notifications that ask.

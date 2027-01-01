@@ -101,6 +101,8 @@ public final class HomeActivity extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        // Known before the page asks about it.
+        WearLink.find(this);
         // Before any WebView exists: a removed Polaris's profile can only be deleted while nothing has it open.
         HostProfiles.sweep(this);
         host = ServerStore.active(this);

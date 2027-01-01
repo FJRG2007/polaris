@@ -192,4 +192,8 @@
     <string name="domain_offer_switch">Switch</string>
     <string name="domain_offer_later">Not now</string>
     <string name="domain_offer_not_ready">%1$s isn\'t answering as this Polaris yet. The address stays as it is.</string>
+    <string name="notices_channel_approvals">Agent questions</string>
+    <string name="approval_allow">Allow</string>
+    <string name="approval_deny">Deny</string>
+    <string name="approval_failed">Not answered. Open Polaris.</string>
 </resources>
