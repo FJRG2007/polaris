@@ -28,6 +28,8 @@ import { ForwardsList, PppoeAdvanced, PppoeFields } from "./wan-pppoe";
 import { RosForwardDialog } from "./forward-dialog";
 import type { RosForward } from "@/lib/router/equipment/forwards";
 import type { RosStatus, RosWan } from "@/lib/router/equipment/routeros";
+import { DishWords } from "../dish-words";
+import type { DishOutageLabel } from "@/lib/router/starlink/rules";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ROLLBACK_SECONDS } from "@/lib/router/equipment/reconcile";
 import {
@@ -219,7 +221,8 @@ export function WanPanel({
                                 (typed[one.id] || kept.includes(one.id))
                         )
                         .map((one) => one.id),
-                    outages: read.data?.outages ?? []
+                    outages: read.data?.outages ?? [],
+                    starlink: read.data?.starlink ?? []
                 });
                 setTyped({});
                 onApplied?.(parsed.data);
@@ -570,6 +573,12 @@ export function WanPanel({
                                                 </ui.Badge>
                                             ) : null}
                                             {live ? <LineBadge wan={live} t={t} /> : null}
+                                            {read.data?.starlink?.includes(line.interface) &&
+                                            !/starlink/i.test(line.name) ? (
+                                                <ui.Badge variant="neutral">
+                                                    {t("equipment.starlinkName")}
+                                                </ui.Badge>
+                                            ) : null}
                                             {behindCarrierNat(live?.address ?? null) ? (
                                                 <span className="min-w-0 text-xs text-muted-foreground">
                                                     {t("equipment.cgnatNote")}
@@ -740,7 +749,7 @@ function Outages({
     outages,
     lines
 }: {
-    outages: readonly Outage[];
+    outages: readonly (Outage & { dish?: DishOutageLabel })[];
     lines: readonly RouterWanLine[];
 }) {
     const t = useTranslations("router");
@@ -767,6 +776,7 @@ function Outages({
                                       from: format.dateTime(one.from),
                                       to: format.dateTime(one.to)
                                   })}
+                            <DishWords label={one.dish} />
                         </li>
                     );
                 })}

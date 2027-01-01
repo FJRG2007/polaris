@@ -1139,6 +1139,8 @@
         "guest": "A device is joining a guest network as you.",
         "pinThenPick": "If it is you, type your PIN and pick the number the other screen shows.",
         "pin": "Your PIN",
+        "noPinBody": "Approving a sign-in here takes your PIN. Set one now.",
+        "setPin": "Set a PIN",
         "deny": "Deny",
         "result": {
             "approved": "Approved.",

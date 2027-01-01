@@ -251,6 +251,8 @@ function channelOf(externalId: string): string {
 
 export const shellyLocalDriver: DeviceDriver = {
     connection: SHELLY_LOCAL,
+    polledBecause:
+        "Not built yet: Gen2 units notify over a WebSocket.",
 
     /** Whether it answers, lets Polaris in, and has something to switch. A
      *  Shelly that only measures, or one in roller mode, answers perfectly and

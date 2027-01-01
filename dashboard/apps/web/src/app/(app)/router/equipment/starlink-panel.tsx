@@ -91,6 +91,11 @@ export function StarlinkPanel() {
                 ) : null}
             </ui.CardHeader>
             <ui.CardBody className="flex min-w-0 flex-col gap-4">
+                {view.shadowed ? (
+                    <p role="status" className="min-w-0 text-sm text-muted-foreground">
+                        {t("equipment.starlink.shadowed")}
+                    </p>
+                ) : null}
                 {!view.reachable && view.lastSeenAt ? (
                     <p role="status" className="min-w-0 text-sm text-muted-foreground">
                         {t("equipment.starlink.stale", {
@@ -145,64 +150,68 @@ export function StarlinkPanel() {
                         />
                     </dl>
                 ) : null}
-                <section className="flex min-w-0 flex-col gap-1">
-                    <h3 className="text-sm font-medium">{t("equipment.starlink.alerts")}</h3>
-                    {alerts.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">
-                            {t("equipment.starlink.noAlerts")}
-                        </p>
-                    ) : (
-                        <ul className="flex min-w-0 flex-wrap gap-2">
-                            {alerts.map((alert) => (
-                                <li key={alert}>
-                                    <ui.Badge variant="warning">
-                                        {t(`equipment.starlink.alertNames.${alert}` as Parameters<typeof t>[0])}
-                                    </ui.Badge>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                </section>
-                <section className="flex min-w-0 flex-col gap-2">
-                    <h3 className="text-sm font-medium">{t("equipment.starlink.outages")}</h3>
-                    {view.events.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">
-                            {t("equipment.starlink.outagesEmpty")}
-                        </p>
-                    ) : (
-                        <ul className="flex max-h-64 min-w-0 flex-col divide-y divide-border overflow-y-auto overscroll-contain rounded-md border border-border">
-                            {view.events.map((event) => {
-                                const words =
-                                    event.kind === "reboot"
-                                        ? t("equipment.starlink.reboot")
-                                        : t("equipment.starlink.outage", {
-                                              cause: t(
-                                                  `equipment.starlink.causes.${event.cause ?? "unknown"}` as Parameters<typeof t>[0]
-                                              )
-                                          });
-                                return (
-                                    <li
-                                        key={`${event.kind}-${event.at}`}
-                                        className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-3 py-2 text-sm"
-                                    >
-                                        <span className="min-w-0 truncate" title={words}>
-                                            {words}
-                                            {event.kind === "outage"
-                                                ? ` - ${span(event.durationSeconds)}`
-                                                : ""}
-                                        </span>
-                                        <time
-                                            className="shrink-0 text-xs text-muted-foreground"
-                                            dateTime={event.at}
-                                        >
-                                            {format.dateTime(Date.parse(event.at))}
-                                        </time>
-                                    </li>
-                                );
-                            })}
-                        </ul>
-                    )}
-                </section>
+                {status ? (
+                    <>
+                        <section className="flex min-w-0 flex-col gap-1">
+                            <h3 className="text-sm font-medium">{t("equipment.starlink.alerts")}</h3>
+                            {alerts.length === 0 ? (
+                                <p className="text-sm text-muted-foreground">
+                                    {t("equipment.starlink.noAlerts")}
+                                </p>
+                            ) : (
+                                <ul className="flex min-w-0 flex-wrap gap-2">
+                                    {alerts.map((alert) => (
+                                        <li key={alert}>
+                                            <ui.Badge variant="warning">
+                                                {t(`equipment.starlink.alertNames.${alert}` as Parameters<typeof t>[0])}
+                                            </ui.Badge>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </section>
+                        <section className="flex min-w-0 flex-col gap-2">
+                            <h3 className="text-sm font-medium">{t("equipment.starlink.outages")}</h3>
+                            {view.events.length === 0 ? (
+                                <p className="text-sm text-muted-foreground">
+                                    {t("equipment.starlink.outagesEmpty")}
+                                </p>
+                            ) : (
+                                <ul className="flex max-h-64 min-w-0 flex-col divide-y divide-border overflow-y-auto overscroll-contain rounded-md border border-border">
+                                    {view.events.map((event) => {
+                                        const words =
+                                            event.kind === "reboot"
+                                                ? t("equipment.starlink.reboot")
+                                                : t("equipment.starlink.outage", {
+                                                      cause: t(
+                                                          `equipment.starlink.causes.${event.cause ?? "unknown"}` as Parameters<typeof t>[0]
+                                                      )
+                                                  });
+                                        return (
+                                            <li
+                                                key={`${event.kind}-${event.at}`}
+                                                className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-3 py-2 text-sm"
+                                            >
+                                                <span className="min-w-0 truncate" title={words}>
+                                                    {words}
+                                                    {event.kind === "outage"
+                                                        ? ` - ${span(event.durationSeconds)}`
+                                                        : ""}
+                                                </span>
+                                                <time
+                                                    className="shrink-0 text-xs text-muted-foreground"
+                                                    dateTime={event.at}
+                                                >
+                                                    {format.dateTime(Date.parse(event.at))}
+                                                </time>
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                            )}
+                        </section>
+                    </>
+                ) : null}
             </ui.CardBody>
         </ui.Card>
     );
