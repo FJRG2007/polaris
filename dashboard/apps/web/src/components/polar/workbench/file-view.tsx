@@ -13,6 +13,9 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Copy, Download, FileCode2, RotateCw } from "lucide-react";
 import { SelectionQuote } from "@/components/polar/selection-quote";
 import { sanitizeDocHtml } from "@/app/(app)/drive/viewer/doc-html";
+import { Diagram } from "@/components/rich-text/document-blocks";
+import { HTML_SANDBOX, htmlDocument, markdownParts } from "@/lib/polar/workbench/rendered";
+import { asCommas, type Delimiter } from "@/lib/polar/workbench/rendered";
 import { ClientMessages } from "@/components/i18n/client-namespaces";
 import { renderMarkdown } from "@/app/(app)/drive/viewer/markdown-render";
 import type { ByteView, PreviewView } from "@/lib/polar/workbench/file-kind";
@@ -215,10 +218,30 @@ export function FilePreview({
             {view === "markdown" ? (
                 <ClientMessages namespaces={["driveViewer"]} fallback={<Waiting />}>
                     <div>
-                        <Markdown text={text} />
+                        <Contents key={name} />
+                        {markdownParts(text).map((part, index) =>
+                            part.kind === "diagram" ? (
+                                <Diagram key={index} code={part.source} />
+                            ) : (
+                                <Markdown key={index} text={part.source} />
+                            )
+                        )}
                         {onQuote ? <SelectionQuote onQuote={onQuote} /> : null}
                     </div>
                 </ClientMessages>
+            ) : view === "html" ? (
+                // An opaque origin with no network: nothing of ours is in reach.
+                <iframe
+                    title={name}
+                    sandbox={HTML_SANDBOX}
+                    referrerPolicy="no-referrer"
+                    srcDoc={htmlDocument(text)}
+                    className="block size-full border-0 bg-white"
+                />
+            ) : view === "mermaid" ? (
+                <div className="p-3">
+                    <Diagram code={text} />
+                </div>
             ) : view === "svg" ? (
                 // Drawn by an image element, which runs no script in it.
                 <div className="flex size-full items-center justify-center p-4">
@@ -230,7 +253,7 @@ export function FilePreview({
                 </div>
             ) : view === "csv" ? (
                 <ClientMessages namespaces={["driveViewer"]} fallback={<Waiting />}>
-                    <Table name={name} text={text} />
+                    <Delimited name={name} text={text} />
                 </ClientMessages>
             ) : (
                 <ClientMessages namespaces={["driveViewer"]} fallback={<Waiting />}>
@@ -238,6 +261,82 @@ export function FilePreview({
                 </ClientMessages>
             )}
         </div>
+    );
+}
+
+const DELIMITERS: readonly [Delimiter | null, string][] = [
+    [null, "auto"],
+    [",", ","],
+    [";", ";"],
+    ["\t", "tab"],
+    ["|", "|"]
+];
+
+function Delimited({ name, text }: { name: string; text: string }) {
+    const t = useTranslations("polar");
+    const [cut, setCut] = useState<Delimiter | null>(null);
+    const shown = useMemo(() => (cut ? asCommas(text, cut) : text), [text, cut]);
+    return (
+        <div className="flex h-full min-h-0 flex-col">
+            <div
+                role="group"
+                aria-label={t("bench.viewer.delimiter")}
+                className="flex shrink-0 flex-wrap items-center gap-1 px-3 py-1 text-xs text-muted-foreground"
+            >
+                <span>{t("bench.viewer.delimiter")}</span>
+                {DELIMITERS.map(([value, label]) => (
+                    <ui.Button
+                        key={label}
+                        size="sm"
+                        variant={cut === value ? "outline" : "ghost"}
+                        aria-pressed={cut === value}
+                        onClick={() => setCut(value)}
+                    >
+                        {label === "auto" || label === "tab" ? t(`bench.viewer.cut.${label}`) : label}
+                    </ui.Button>
+                ))}
+            </div>
+            <div className="relative min-h-0 flex-1">
+                <Table key={cut ?? "auto"} name={name.replace(/\.tsv$/i, cut ? ".csv" : ".tsv")} text={shown} />
+            </div>
+        </div>
+    );
+}
+
+/** The headings of the page above it, read when asked for. */
+function Contents() {
+    const t = useTranslations("polar");
+    const [headings, setHeadings] = useState<readonly HTMLElement[]>([]);
+    return (
+        <details
+            className="px-3 pt-2 text-xs"
+            onToggle={(event) => {
+                const page = event.currentTarget.parentElement;
+                setHeadings(
+                    event.currentTarget.open && page
+                        ? [...page.querySelectorAll<HTMLElement>("h1, h2, h3")]
+                        : []
+                );
+            }}
+        >
+            <summary className="cursor-pointer py-1 text-muted-foreground [@media(pointer:coarse)]:py-3">
+                {t("bench.viewer.contents")}
+            </summary>
+            <ul className="max-h-60 overflow-y-auto overscroll-contain">
+                {headings.map((heading, index) => (
+                    <li key={index}>
+                        <button
+                            type="button"
+                            className="block min-h-6 w-full truncate rounded px-1 text-start hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
+                            style={{ paddingInlineStart: `${Number(heading.tagName[1]) * 0.75}rem` }}
+                            onClick={() => heading.scrollIntoView({ block: "start" })}
+                        >
+                            {heading.textContent}
+                        </button>
+                    </li>
+                ))}
+            </ul>
+        </details>
     );
 }
 

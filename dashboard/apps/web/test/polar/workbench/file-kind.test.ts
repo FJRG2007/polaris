@@ -29,7 +29,7 @@ describe("how a checkout file opens", () => {
         expect(previewView("logo.svg")).toBe("svg");
         expect(previewView("rows.tsv")).toBe("csv");
         expect(previewView("train.ipynb")).toBe("notebook");
-        expect(previewView("index.html")).toBeNull();
+        expect(previewView("index.ts")).toBeNull();
     });
 
     it("never serves a page as itself", () => {

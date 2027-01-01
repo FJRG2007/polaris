@@ -6079,6 +6079,11 @@
             "copyImage": "Copy image",
             "copied": "Copied",
             "failed": "Couldn't open this file here",
+            "rich": "Rich editing",
+            "richWouldChange": "The rich editor would rewrite parts of this file, so edit the source",
+            "delimiter": "Delimiter",
+            "cut": { "auto": "Auto", "tab": "Tab" },
+            "contents": "Contents",
             "notNotebook": "This file isn't a notebook Polaris can read.",
             "cellsLeft": "{count, plural, one {# more cell} other {# more cells}} not shown"
         },

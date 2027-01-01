@@ -36,8 +36,11 @@ import {
     WrapText,
     UserRoundSearch,
     Crosshair,
-    ListTree
+    ListTree,
+    PenLine
 } from "lucide-react";
+
+const RichMarkdown = dynamic(() => import("./file-rich"), { ssr: false, loading: () => <Lines /> });
 
 const Lines = () => (
     <div className="space-y-2 p-3" aria-busy>
@@ -99,6 +102,7 @@ export function FileEditor({
     const locale = useLocale();
     const pane = usePolarPane();
     const visible = pane?.visible ?? true;
+    const toast = ui.useToast();
     const key = drafts.fileKey(sessionId, path);
     const draft = drafts.useDraft(key);
     const comparing = drafts.useShowsChanges(key);
@@ -111,6 +115,8 @@ export function FileEditor({
     const [selection, setSelection] = useState<CodeSelection | null>(null);
     const [wrap, setWrap] = useState(false);
     const [previewing, setPreviewing] = useState(false);
+    /** Written as a page rather than as Markdown source. */
+    const [rich, setRich] = useState(false);
     const preview = previewView(path);
     const jumps = useSymbolJumps(sessionId, path);
     const [asked, setAsked] = useState<LookUp | null>(null);
@@ -331,6 +337,26 @@ export function FileEditor({
                         <Icon />
                     </button>
                 ))}
+                {preview === "markdown" && editable ? (
+                    <button
+                        type="button"
+                        className={BUTTON}
+                        aria-pressed={rich}
+                        aria-label={t("bench.viewer.rich")}
+                        title={t("bench.viewer.rich")}
+                        onClick={() => {
+                            if (rich) return setRich(false);
+                            void import("./file-rich").then((loaded) => {
+                                if (!loaded.keepsAsWritten(shown))
+                                    return toast.show({ title: t("bench.viewer.richWouldChange") });
+                                setPreviewing(false);
+                                setRich(true);
+                            });
+                        }}
+                    >
+                        <PenLine />
+                    </button>
+                ) : null}
                 {preview ? (
                     <button
                         type="button"
@@ -492,6 +518,8 @@ export function FileEditor({
                             pane?.open({ kind: "session", sessionId }, { beside: true });
                     }}
                 />
+            ) : rich && editable ? (
+                <RichMarkdown key={key} text={shown} label={path} onChange={type} />
             ) : (
                 <CodeEditor
                     key={`${key}:${crlf}`}

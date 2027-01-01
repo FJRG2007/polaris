@@ -10,7 +10,7 @@ import { mimeForName } from "@/lib/mime";
 import { viewerKind } from "@/app/(app)/drive/viewer/kind";
 
 export type ByteView = "image" | "video" | "audio" | "pdf" | "sheet" | "doc" | "slides";
-export type PreviewView = "markdown" | "svg" | "csv" | "notebook";
+export type PreviewView = "markdown" | "svg" | "csv" | "notebook" | "html" | "mermaid";
 
 const ext = (path: string): string => {
     const name = path.slice(path.lastIndexOf("/") + 1);
@@ -33,6 +33,8 @@ export function previewView(path: string): PreviewView | null {
     if (kind === "svg") return "svg";
     if (kind === "csv" || kind === "tsv") return "csv";
     if (kind === "ipynb") return "notebook";
+    if (kind === "html" || kind === "htm") return "html";
+    if (kind === "mmd" || kind === "mermaid") return "mermaid";
     return viewerKind(path) === "markdown" ? "markdown" : null;
 }
 

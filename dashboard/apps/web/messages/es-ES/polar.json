@@ -6079,6 +6079,11 @@
             "copyImage": "Copiar imagen",
             "copied": "Copiada",
             "failed": "No se pudo abrir este archivo",
+            "rich": "Edición enriquecida",
+            "richWouldChange": "El editor enriquecido reescribiría partes del archivo: edita el código",
+            "delimiter": "Separador",
+            "cut": { "auto": "Auto", "tab": "Tabulador" },
+            "contents": "Contenido",
             "notNotebook": "Este archivo no es un cuaderno legible.",
             "cellsLeft": "{count, plural, one {# celda más} other {# celdas más}} sin mostrar"
         },
