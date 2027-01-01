@@ -91,6 +91,15 @@ export const rules = {
             }
         };
     },
+    oneOf<T extends string>(values: readonly T[]): Rule<T> {
+        const expected = values.map((value) => `"${value}"`).join("|");
+        return {
+            check: (value: unknown) =>
+                values.includes(value as T)
+                    ? { value: value as T }
+                    : { issues: [{ message: `Invalid option: expected one of ${expected}` }] }
+        };
+    },
     boolean(): Rule<boolean> {
         return {
             optional: false,

@@ -237,6 +237,11 @@ function buildStore(prisma: AuthPrisma, options: AuthStoreOptions) {
         return created;
     }
 
+    function twoFactorTable(): ModelDelegate {
+        if (!prisma.twoFactor) throw new Error("This store holds no second-factor table");
+        return prisma.twoFactor;
+    }
+
     async function findSession(
         token: string
     ): Promise<{ session: StoredSessionRow; user: StoredUser } | null> {
@@ -503,6 +508,36 @@ function buildStore(prisma: AuthPrisma, options: AuthStoreOptions) {
         async findTwoFactor(userId: string): Promise<Row | null> {
             if (!prisma.twoFactor) return null;
             return prisma.twoFactor.findFirst({ where: { userId }, select: select("twoFactor") });
+        },
+
+        async createTwoFactor(data: Row): Promise<Row> {
+            const row = { verified: true, failedVerificationCount: 0, ...data, id: generateId() };
+            return twoFactorTable().create({
+                data: columns("twoFactor", row, "create"),
+                select: select("twoFactor")
+            });
+        },
+
+        /**
+         * Change one second-factor row, only while it still matches `where`.
+         * Null when it no longer does, which is how two requests racing for
+         * one backup code leave exactly one winner.
+         */
+        async updateTwoFactor(where: Row & { id: unknown }, data: Row): Promise<Row | null> {
+            try {
+                return await twoFactorTable().update({
+                    where,
+                    data,
+                    select: select("twoFactor")
+                });
+            } catch (error) {
+                if (isNotFound(error)) return null;
+                throw error;
+            }
+        },
+
+        async deleteTwoFactor(userId: string): Promise<void> {
+            await twoFactorTable().deleteMany({ where: { userId } });
         },
 
         /** The three calls a session read makes, over this store. */
