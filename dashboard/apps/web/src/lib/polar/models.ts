@@ -40,6 +40,7 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { providerRequestFetch } from "@/lib/polar/quality/provider-request";
 import { createMistral } from "@ai-sdk/mistral";
+import { keyedFetch } from "@/lib/integrations/key-header";
 import { endpointForKey, PROVIDER_ENDPOINTS } from "@/lib/polar/provider-endpoints";
 import { configuredFetch } from "@/lib/safe-fetch";
 import { catalogEndpoint, catalogProvider } from "@/lib/integrations/provider-catalog-snapshot";
@@ -1534,11 +1535,15 @@ export function languageModel(
             // index's, an operator's own) is an address somebody else chose, so
             // every call to it goes through the guarded fetch.
             // Shaped for the provider's family on the way out (`quality/provider-request.ts`).
-            const fetch = providerRequestFetch(
+            const fetch = keyedFetch(
                 credential.provider,
-                catalogAddressed(credential.provider)
-                    ? endpointFetch(catalogProvider(credential.provider)?.source === "custom")
-                    : undefined
+                apiKey,
+                providerRequestFetch(
+                    credential.provider,
+                    catalogAddressed(credential.provider)
+                        ? endpointFetch(catalogProvider(credential.provider)?.source === "custom")
+                        : undefined
+                )
             );
             if (endpoint?.api === "anthropic") {
                 return createAnthropic({ apiKey, baseURL: endpoint.baseUrl, fetch })(model);

@@ -136,7 +136,8 @@ export const PROVIDER_ENDPOINTS: Readonly<Record<string, ProviderEndpoint>> = {
     "cloudflare-workers-ai": {
         api: "openai",
         baseUrl: "https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1"
-    }
+    },
+    hicap: { api: "openai", baseUrl: "https://api.hicap.ai/v1" }
 };
 
 /** A Cloudflare account id: 32 hex characters. */

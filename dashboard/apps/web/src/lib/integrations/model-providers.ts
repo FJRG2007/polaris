@@ -96,6 +96,10 @@ export interface ModelProviderSeed {
     /** Where an Anthropic-compatible client is pointed, when the provider serves
      *  one beside its OpenAI-compatible endpoint. */
     anthropicBaseUrl?: string;
+    /** The header the key is sent in, for a provider that reads it from one of
+     *  its own instead of `Authorization: Bearer` (`key-header.ts`). A record
+     *  naming one needs `requires: 2`. */
+    keyHeader?: "api-key" | "x-api-key";
     /** The key the shared logo lookup draws it by, when that is not its slug
      *  (`IntegrationLogo`). Absent draws by slug, and a monogram without one. */
     logo?: string;
@@ -1423,6 +1427,20 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         baseUrl: "https://api.onysoft.com/v1",
         wire: "openai",
         defaultModel: { label: "Claude Haiku 5.5 (Onysoft)", slug: "onysoft/anthropic/claude-haiku-5.5" } // i18n-ignore
+    },
+    {
+        slug: "hicap",
+        name: "Hicap",
+        kind: "gateway",
+        envVar: "HICAP_API_KEY",
+        summary: "Frontier models behind one key, with spend tracked.",
+        docsUrl: "https://docs.hicap.ai/api-reference/introduction",
+        outsideIndex: true,
+        baseUrl: "https://api.hicap.ai/v1",
+        wire: "openai",
+        keyHeader: "api-key",
+        requires: 2,
+        defaultModel: { label: "GPT-5 (Hicap)", slug: "hicap/gpt-5" } // i18n-ignore
     }
 ];
 
