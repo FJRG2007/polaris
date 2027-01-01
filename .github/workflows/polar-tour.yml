@@ -247,6 +247,16 @@ jobs:
         working-directory: dashboard/apps/web
         run: npx vitest run --config test/e2e/polar-tour/vitest.config.ts polar-tour.e2e
 
+      - name: Keep what the session machines said
+        if: failure()
+        run: |
+          out="$RUNNER_TEMP/polar-tour-artifacts/machines"
+          mkdir -p "$out"
+          docker ps -a --format '{{.Names}} {{.Status}} {{.Image}}' > "$out/ps.txt" 2>&1 || true
+          for name in $(docker ps -a --filter label=polaris.agent-session --format '{{.Names}}'); do
+            docker logs "$name" > "$out/$name.log" 2>&1 || true
+          done
+
       - name: Keep the screens, the trace and the logs
         if: always()
         uses: actions/upload-artifact@v4
