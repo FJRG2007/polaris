@@ -23,6 +23,8 @@ const DASHBOARD = join(__dirname, "..", "..", "..", "..");
 /** Files allowed a raw range input or slider role, by path from `dashboard/`, and why. */
 const ALLOWED: Record<string, string> = {
     "packages/ui/src/components/slider.tsx": "The shared slider itself.",
+    "apps/web/src/app/(app)/automations/[id]/history-controls.tsx":
+        "No slider: the range type only appears in the selector that keeps undo and redo keys away from form fields.",
     "packages/ui/src/components/control-slider.tsx": "The shared big slider itself.",
     "apps/extension/src/entrypoints/popup/generator.tsx":
         "The popup ships without the design system; the length is typed and shown in the number box beside the slider.",
