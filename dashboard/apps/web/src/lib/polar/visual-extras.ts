@@ -77,7 +77,12 @@ const recipeView = z.object({
         .min(1)
         .max(60),
     steps: z
-        .array(z.object({ text: z.string().trim().min(1).max(600), minutes: z.number().positive().max(2_880).optional() }))
+        .array(
+            z.object({
+                text: z.string().trim().min(1).max(600),
+                minutes: z.number().positive().max(2_880).optional()
+            })
+        )
         .min(1)
         .max(30)
 });
@@ -112,14 +117,23 @@ const quoteView = z.object({
     percent: z.number().finite().optional(),
     /** Its last values, oldest first. */
     points: z.array(z.number().finite()).min(2).max(120).optional(),
-    facts: z.array(z.object({ label: name, value: z.string().trim().min(1).max(40) })).max(8).optional(),
+    facts: z
+        .array(z.object({ label: name, value: z.string().trim().min(1).max(40) }))
+        .max(8)
+        .optional(),
     ...sourced
 });
 
 const timelineView = z.object({
     kind: z.literal("timeline"),
     events: z
-        .array(z.object({ when: z.string().trim().min(1).max(60), title: name, detail: line.optional() }))
+        .array(
+            z.object({
+                when: z.string().trim().min(1).max(60),
+                title: name,
+                detail: line.optional()
+            })
+        )
         .min(1)
         .max(40)
 });
@@ -150,7 +164,11 @@ export function canvasOf(input: unknown, writing = false): unknown {
     if (typeof value?.html !== "string") return null;
     return {
         ...(typeof value.title === "string" ? { title: value.title } : {}),
-        view: { kind: "canvas", html: value.html, alt: typeof value.alt === "string" && value.alt ? value.alt : writing ? "..." : "" }
+        view: {
+            kind: "canvas",
+            html: value.html,
+            alt: typeof value.alt === "string" && value.alt ? value.alt : writing ? "..." : ""
+        }
     };
 }
 
@@ -166,11 +184,19 @@ export function wantsCard(question: string): boolean {
 /** An amount for another number of servings, rounded as a kitchen reads it. */
 export function scaled(amount: number, from: number, to: number): number {
     const value = (amount * to) / from;
-    return value >= 100 ? Math.round(value) : value >= 10 ? Math.round(value * 2) / 2 : Math.round(value * 100) / 100;
+    return value >= 100
+        ? Math.round(value)
+        : value >= 10
+          ? Math.round(value * 2) / 2
+          : Math.round(value * 100) / 100;
 }
 
 const flat = (value: string) => value.replace(/\s+/g, " ").trim();
-const joined = (...parts: (string | undefined | null | false)[]) => parts.filter(Boolean).map((part) => flat(part as string)).join(" - ");
+const joined = (...parts: (string | undefined | null | false)[]) =>
+    parts
+        .filter(Boolean)
+        .map((part) => flat(part as string))
+        .join(" - ");
 
 /** One of these views as Markdown, without its title. */
 export function extraMarkdown(view: ExtraView): string {
@@ -181,7 +207,13 @@ export function extraMarkdown(view: ExtraView): string {
             return view.items
                 .map(
                     (item, index) =>
-                        `${index + 1}. **${flat(item.name)}**${[item.rating !== undefined && `${item.rating}/5`, ...(item.facts ?? []), item.address, item.detail, item.url]
+                        `${index + 1}. **${flat(item.name)}**${[
+                            item.rating !== undefined && `${item.rating}/5`,
+                            ...(item.facts ?? []),
+                            item.address,
+                            item.detail,
+                            item.url
+                        ]
                             .filter(Boolean)
                             .map((part) => ` - ${flat(String(part))}`)
                             .join("")}`
@@ -191,9 +223,15 @@ export function extraMarkdown(view: ExtraView): string {
             return [
                 `Servings: ${view.servings}${view.minutes ? ` - ${view.minutes} min` : ""}`,
                 "",
-                ...view.ingredients.map((item) => `- ${[item.amount, item.unit, flat(item.name)].filter(Boolean).join(" ")}`),
+                ...view.ingredients.map(
+                    (item) =>
+                        `- ${[item.amount, item.unit, flat(item.name)].filter(Boolean).join(" ")}`
+                ),
                 "",
-                ...view.steps.map((step, index) => `${index + 1}. ${flat(step.text)}${step.minutes ? ` (${step.minutes} min)` : ""}`)
+                ...view.steps.map(
+                    (step, index) =>
+                        `${index + 1}. ${flat(step.text)}${step.minutes ? ` (${step.minutes} min)` : ""}`
+                )
             ].join("\n");
         case "match":
             return [
@@ -212,6 +250,8 @@ export function extraMarkdown(view: ExtraView): string {
                 `${flat(view.source)}, ${flat(view.asOf)}`
             ].join("\n");
         case "timeline":
-            return view.events.map((event) => `- **${flat(event.when)}**: ${joined(event.title, event.detail)}`).join("\n");
+            return view.events
+                .map((event) => `- **${flat(event.when)}**: ${joined(event.title, event.detail)}`)
+                .join("\n");
     }
 }

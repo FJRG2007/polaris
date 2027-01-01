@@ -28,7 +28,8 @@ import {
 } from "@/lib/polar/usage-report-shape";
 import { loadUsageReportAction } from "./routing-actions";
 
-type Load = { state: "loading" } | { state: "failed" } | { state: "ready"; report: PolarUsageReport };
+type Load =
+    { state: "loading" } | { state: "failed" } | { state: "ready"; report: PolarUsageReport };
 
 const CACHE_PREFIX = "polaris.polar-usage-report.";
 
@@ -51,7 +52,9 @@ function remember(range: PolarUsageRange, report: PolarUsageReport, scope = "") 
 
 /** Where a report is read from: this person's own (the default), or the
  *  deployment's for an administrator (`deployment-usage-card.tsx`). */
-export type UsageReportSource = (range: PolarUsageRange) => Promise<{ report?: PolarUsageReport; error?: string }>;
+export type UsageReportSource = (
+    range: PolarUsageRange
+) => Promise<{ report?: PolarUsageReport; error?: string }>;
 
 export function UsageReportCard({
     providers,
@@ -94,7 +97,9 @@ export function UsageReportCard({
         <section className="flex min-w-0 flex-col gap-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                    <h2 className="text-sm font-medium text-foreground">{title ?? t("usageReport.title")}</h2>
+                    <h2 className="text-sm font-medium text-foreground">
+                        {title ?? t("usageReport.title")}
+                    </h2>
                     <p className={settingType.hint}>{intro ?? t("usageReport.intro")}</p>
                 </div>
                 <SegmentedControl
@@ -135,7 +140,10 @@ export function UsageReportData({
             <div className="flex flex-col gap-4" aria-busy="true">
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
                     {Array.from({ length: 5 }, (_, index) => (
-                        <div key={index} className="flex flex-col gap-2 rounded-md border border-border p-3">
+                        <div
+                            key={index}
+                            className="flex flex-col gap-2 rounded-md border border-border p-3"
+                        >
                             <Skeleton className="h-3 w-16" />
                             <Skeleton className="h-5 w-12" />
                         </div>
@@ -162,7 +170,12 @@ export function UsageReportData({
     }
     if (load.report.totals.answers === 0) {
         return (
-            <p className={cn(settingType.body, "rounded-md border border-border px-4 py-8 text-center text-muted-foreground")}>
+            <p
+                className={cn(
+                    settingType.body,
+                    "rounded-md border border-border px-4 py-8 text-center text-muted-foreground"
+                )}
+            >
                 {t("usageReport.empty")}
             </p>
         );
@@ -252,7 +265,10 @@ function Tiles({
                     <dt className={cn(settingType.hint, "truncate")} title={tile.label}>
                         {tile.label}
                     </dt>
-                    <dd className="truncate text-base font-semibold tabular-nums" title={tile.value}>
+                    <dd
+                        className="truncate text-base font-semibold tabular-nums"
+                        title={tile.value}
+                    >
                         {tile.value}
                     </dd>
                     {tile.note ? (
@@ -319,13 +335,27 @@ function TokensChart({ report }: { report: PolarUsageReport }) {
                                     {t("usageReport.dayTip", {
                                         day: day(point.t),
                                         answers: point.answers.toLocaleString(numberLocale),
-                                        input: formatTokens(point.inputTokens, locale, numberLocale),
-                                        output: formatTokens(point.outputTokens, locale, numberLocale),
+                                        input: formatTokens(
+                                            point.inputTokens,
+                                            locale,
+                                            numberLocale
+                                        ),
+                                        output: formatTokens(
+                                            point.outputTokens,
+                                            locale,
+                                            numberLocale
+                                        ),
                                         cost: formatUsd(point.costUsd, numberLocale)
                                     })}
                                 </title>
                                 {/* The full column is the hover target, so a quiet day still says it was quiet. */}
-                                <rect x={x} y={0} width={10} height={CHART_HEIGHT} fill="transparent" />
+                                <rect
+                                    x={x}
+                                    y={0}
+                                    width={10}
+                                    height={CHART_HEIGHT}
+                                    fill="transparent"
+                                />
                                 {input > 0 ? (
                                     <rect
                                         x={x + 1}
@@ -374,7 +404,11 @@ const TH = "whitespace-nowrap px-3 py-2 text-end font-medium";
 const TD = "whitespace-nowrap px-3 py-2 text-end tabular-nums";
 
 /** A response time as read: milliseconds under a second, seconds past it. */
-function duration(ms: number | null, numberLocale: string, t: NamespaceTranslator<"polar">): string {
+function duration(
+    ms: number | null,
+    numberLocale: string,
+    t: NamespaceTranslator<"polar">
+): string {
     if (ms === null) return "-";
     if (ms < 1000) return t("usageReport.ms", { ms: ms.toLocaleString(numberLocale) });
     return t("usageReport.seconds", {
@@ -410,7 +444,9 @@ function LatencyTable({
                     <table className={cn(settingType.body, "w-full min-w-[36rem]")}>
                         <thead className="bg-surface/60 text-start">
                             <tr>
-                                <th className="w-full max-w-0 px-3 py-2 font-medium">{t("usageReport.model")}</th>
+                                <th className="w-full max-w-0 px-3 py-2 font-medium">
+                                    {t("usageReport.model")}
+                                </th>
                                 <th className={TH}>{t("usageReport.timed")}</th>
                                 <th className={TH}>{t("usageReport.firstTokenP50")}</th>
                                 <th className={TH}>{t("usageReport.firstTokenP95")}</th>
@@ -420,22 +456,44 @@ function LatencyTable({
                         </thead>
                         <tbody>
                             {rows.map((row) => {
-                                const name = modelLabel({ provider: row.provider, model: row.model }, providers).label;
+                                const name = modelLabel(
+                                    { provider: row.provider, model: row.model },
+                                    providers
+                                ).label;
                                 return (
-                                    <tr key={`${row.provider}/${row.model}`} className="border-t border-border">
+                                    <tr
+                                        key={`${row.provider}/${row.model}`}
+                                        className="border-t border-border"
+                                    >
                                         <td className="w-full max-w-0 px-3 py-2">
                                             <span className="flex min-w-0 items-center gap-2">
-                                                <IntegrationLogo slug={row.provider} className="size-4 shrink-0" />
-                                                <span className="min-w-0 truncate" title={`${row.provider}/${row.model}`}>
+                                                <IntegrationLogo
+                                                    slug={row.provider}
+                                                    className="size-4 shrink-0"
+                                                />
+                                                <span
+                                                    className="min-w-0 truncate"
+                                                    title={`${row.provider}/${row.model}`}
+                                                >
                                                     {name}
                                                 </span>
                                             </span>
                                         </td>
-                                        <td className={cn(TD, "text-muted-foreground")}>{row.timed.toLocaleString(numberLocale)}</td>
-                                        <td className={TD}>{duration(row.firstTokenP50, numberLocale, t)}</td>
-                                        <td className={cn(TD, "text-muted-foreground")}>{duration(row.firstTokenP95, numberLocale, t)}</td>
-                                        <td className={TD}>{duration(row.answerP50, numberLocale, t)}</td>
-                                        <td className={cn(TD, "text-muted-foreground")}>{duration(row.answerP95, numberLocale, t)}</td>
+                                        <td className={cn(TD, "text-muted-foreground")}>
+                                            {row.timed.toLocaleString(numberLocale)}
+                                        </td>
+                                        <td className={TD}>
+                                            {duration(row.firstTokenP50, numberLocale, t)}
+                                        </td>
+                                        <td className={cn(TD, "text-muted-foreground")}>
+                                            {duration(row.firstTokenP95, numberLocale, t)}
+                                        </td>
+                                        <td className={TD}>
+                                            {duration(row.answerP50, numberLocale, t)}
+                                        </td>
+                                        <td className={cn(TD, "text-muted-foreground")}>
+                                            {duration(row.answerP95, numberLocale, t)}
+                                        </td>
                                     </tr>
                                 );
                             })}
@@ -466,10 +524,22 @@ function InsightTiles({ report }: { report: PolarUsageReport }) {
     const locale = useLocale();
     const insights = report.insights!;
     const tiles = [
-        { label: t("gatewayKeys.analytics.successRate"), value: percent(insights.successRate, locale) },
-        { label: t("gatewayKeys.analytics.failures"), value: insights.failures.toLocaleString(locale) },
-        { label: t("gatewayKeys.analytics.cacheHits"), value: insights.cacheHits.toLocaleString(locale) },
-        { label: t("gatewayKeys.analytics.avgAnswer"), value: duration(insights.avgAnswerMs, locale, t) }
+        {
+            label: t("gatewayKeys.analytics.successRate"),
+            value: percent(insights.successRate, locale)
+        },
+        {
+            label: t("gatewayKeys.analytics.failures"),
+            value: insights.failures.toLocaleString(locale)
+        },
+        {
+            label: t("gatewayKeys.analytics.cacheHits"),
+            value: insights.cacheHits.toLocaleString(locale)
+        },
+        {
+            label: t("gatewayKeys.analytics.avgAnswer"),
+            value: duration(insights.avgAnswerMs, locale, t)
+        }
     ];
     return (
         <div className="flex flex-col gap-1">
@@ -489,7 +559,9 @@ function RequestsChart({ report }: { report: PolarUsageReport }) {
     return (
         <div className="flex min-w-0 flex-col gap-2">
             <h3 className="text-xs font-medium text-foreground">
-                {report.bucket === "hour" ? t("gatewayKeys.analytics.perHour") : t("gatewayKeys.analytics.perDay")}
+                {report.bucket === "hour"
+                    ? t("gatewayKeys.analytics.perHour")
+                    : t("gatewayKeys.analytics.perDay")}
             </h3>
             <div className="rounded-md border border-border p-3">
                 <svg
@@ -497,7 +569,9 @@ function RequestsChart({ report }: { report: PolarUsageReport }) {
                     preserveAspectRatio="none"
                     className="block h-24 w-full"
                     role="img"
-                    aria-label={t("gatewayKeys.analytics.requestsLabel", { count: report.totals.answers })}
+                    aria-label={t("gatewayKeys.analytics.requestsLabel", {
+                        count: report.totals.answers
+                    })}
                 >
                     {report.days.map((bucket, index) => {
                         const height = (bucket.answers / peak) * CHART_HEIGHT;
@@ -510,9 +584,21 @@ function RequestsChart({ report }: { report: PolarUsageReport }) {
                                         count: bucket.answers
                                     })}
                                 </title>
-                                <rect x={x} y={0} width={10} height={CHART_HEIGHT} fill="transparent" />
+                                <rect
+                                    x={x}
+                                    y={0}
+                                    width={10}
+                                    height={CHART_HEIGHT}
+                                    fill="transparent"
+                                />
                                 {height > 0 ? (
-                                    <rect x={x + 1} y={CHART_HEIGHT - height} width={8} height={height} className="fill-primary" />
+                                    <rect
+                                        x={x + 1}
+                                        y={CHART_HEIGHT - height}
+                                        width={8}
+                                        height={height}
+                                        className="fill-primary"
+                                    />
                                 ) : null}
                             </g>
                         );
@@ -539,12 +625,16 @@ function ProvidersTable({
     const tokens = (count: number) => formatTokens(count, locale);
     return (
         <div className="flex min-w-0 flex-col gap-2">
-            <h3 className="text-xs font-medium text-foreground">{t("gatewayKeys.analytics.byProvider")}</h3>
+            <h3 className="text-xs font-medium text-foreground">
+                {t("gatewayKeys.analytics.byProvider")}
+            </h3>
             <div className="overflow-x-auto rounded-md border border-border">
                 <table className={cn(settingType.body, "w-full min-w-[40rem]")}>
                     <thead className="bg-surface/60 text-start">
                         <tr>
-                            <th className="w-full max-w-0 px-3 py-2 font-medium">{t("gatewayKeys.analytics.provider")}</th>
+                            <th className="w-full max-w-0 px-3 py-2 font-medium">
+                                {t("gatewayKeys.analytics.provider")}
+                            </th>
                             <th className={TH}>{t("usageReport.answers")}</th>
                             <th className={TH}>{t("gatewayKeys.analytics.failures")}</th>
                             <th className={TH}>{t("gatewayKeys.analytics.successRate")}</th>
@@ -555,25 +645,39 @@ function ProvidersTable({
                     </thead>
                     <tbody>
                         {rows.map((row) => {
-                            const name = providers?.find((one) => one.provider === row.provider)?.name ?? row.provider;
+                            const name =
+                                providers?.find((one) => one.provider === row.provider)?.name ??
+                                row.provider;
                             return (
                                 <tr key={row.provider} className="border-t border-border">
                                     <td className="w-full max-w-0 px-3 py-2">
                                         <span className="flex min-w-0 items-center gap-2">
-                                            <IntegrationLogo slug={row.provider} className="size-4 shrink-0" />
+                                            <IntegrationLogo
+                                                slug={row.provider}
+                                                className="size-4 shrink-0"
+                                            />
                                             <span className="min-w-0 truncate" title={row.provider}>
                                                 {name}
                                             </span>
                                         </span>
                                     </td>
                                     <td className={TD}>{row.answers.toLocaleString(locale)}</td>
-                                    <td className={cn(TD, row.failures > 0 ? "text-warning-ink" : "text-muted-foreground")}>
+                                    <td
+                                        className={cn(
+                                            TD,
+                                            row.failures > 0
+                                                ? "text-warning-ink"
+                                                : "text-muted-foreground"
+                                        )}
+                                    >
                                         {row.failures.toLocaleString(locale)}
                                     </td>
                                     <td className={TD}>{percent(row.successRate, locale)}</td>
                                     <td className={TD}>{tokens(row.inputTokens)}</td>
                                     <td className={TD}>{tokens(row.outputTokens)}</td>
-                                    <td className={cn(TD, "text-muted-foreground")}>{duration(row.avgAnswerMs, locale, t)}</td>
+                                    <td className={cn(TD, "text-muted-foreground")}>
+                                        {duration(row.avgAnswerMs, locale, t)}
+                                    </td>
                                 </tr>
                             );
                         })}
@@ -593,15 +697,21 @@ function KeysTable({ report }: { report: PolarUsageReport }) {
     const tokens = (count: number) => formatTokens(count, locale);
     const nameOf = (row: (typeof rows)[number]) =>
         row.name ??
-        (row.owner === "other" ? t("gatewayKeys.analytics.someonesKey") : t("gatewayKeys.analytics.removedKey"));
+        (row.owner === "other"
+            ? t("gatewayKeys.analytics.someonesKey")
+            : t("gatewayKeys.analytics.removedKey"));
     return (
         <div className="flex min-w-0 flex-col gap-2">
-            <h3 className="text-xs font-medium text-foreground">{t("gatewayKeys.analytics.byKey")}</h3>
+            <h3 className="text-xs font-medium text-foreground">
+                {t("gatewayKeys.analytics.byKey")}
+            </h3>
             <div className="overflow-x-auto rounded-md border border-border">
                 <table className={cn(settingType.body, "w-full min-w-[36rem]")}>
                     <thead className="bg-surface/60 text-start">
                         <tr>
-                            <th className="w-full max-w-0 px-3 py-2 font-medium">{t("gatewayKeys.analytics.key")}</th>
+                            <th className="w-full max-w-0 px-3 py-2 font-medium">
+                                {t("gatewayKeys.analytics.key")}
+                            </th>
                             <th className={TH}>{t("usageReport.answers")}</th>
                             <th className={TH}>{t("usageReport.input")}</th>
                             <th className={TH}>{t("usageReport.output")}</th>
@@ -614,7 +724,10 @@ function KeysTable({ report }: { report: PolarUsageReport }) {
                             <tr key={row.keyId} className="border-t border-border">
                                 <td className="w-full max-w-0 px-3 py-2">
                                     <span className="flex min-w-0 items-center gap-2">
-                                        <IntegrationLogo slug={row.provider} className="size-4 shrink-0" />
+                                        <IntegrationLogo
+                                            slug={row.provider}
+                                            className="size-4 shrink-0"
+                                        />
                                         <span className="min-w-0 truncate" title={nameOf(row)}>
                                             {nameOf(row)}
                                         </span>
@@ -629,7 +742,9 @@ function KeysTable({ report }: { report: PolarUsageReport }) {
                                 <td className={TD}>{tokens(row.inputTokens)}</td>
                                 <td className={TD}>{tokens(row.outputTokens)}</td>
                                 <td className={TD}>{formatUsd(row.costUsd, locale)}</td>
-                                <td className={cn(TD, "text-muted-foreground")}>{duration(row.avgAnswerMs, locale, t)}</td>
+                                <td className={cn(TD, "text-muted-foreground")}>
+                                    {duration(row.avgAnswerMs, locale, t)}
+                                </td>
                             </tr>
                         ))}
                     </tbody>
@@ -647,12 +762,16 @@ function PeopleTable({ report }: { report: PolarUsageReport }) {
     if (rows.length === 0) return null;
     return (
         <div className="flex min-w-0 flex-col gap-2">
-            <h3 className="text-xs font-medium text-foreground">{t("gatewayKeys.analytics.byPerson")}</h3>
+            <h3 className="text-xs font-medium text-foreground">
+                {t("gatewayKeys.analytics.byPerson")}
+            </h3>
             <div className="overflow-x-auto rounded-md border border-border">
                 <table className={cn(settingType.body, "w-full min-w-[28rem]")}>
                     <thead className="bg-surface/60 text-start">
                         <tr>
-                            <th className="w-full max-w-0 px-3 py-2 font-medium">{t("gatewayKeys.analytics.person")}</th>
+                            <th className="w-full max-w-0 px-3 py-2 font-medium">
+                                {t("gatewayKeys.analytics.person")}
+                            </th>
                             <th className={TH}>{t("usageReport.answers")}</th>
                             <th className={TH}>{t("usageReport.tokens")}</th>
                             <th className={TH}>{t("usageReport.cost")}</th>

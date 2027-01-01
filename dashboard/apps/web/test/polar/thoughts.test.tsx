@@ -12,12 +12,14 @@ afterEach(cleanup);
 
 describe("the line thinking is told by", () => {
     it("is its last heading, else the first whole sentence of its latest paragraph", () => {
-        expect(thoughtLine("**Reading the file**\n\nI open it.\n\n**Checking `total`**\n\nNow I")).toBe("Checking total");
+        expect(
+            thoughtLine("**Reading the file**\n\nI open it.\n\n**Checking `total`**\n\nNow I")
+        ).toBe("Checking total");
         expect(thoughtLine("**Reading the file**\nI open it. It is")).toBe("Reading the file");
         expect(thoughtLine("## Plan the move ##\nFirst")).toBe("Plan the move");
-        expect(thoughtLine("The user wants a plan. It has five steps.\n\nVersion 2.5 of a.ts is")).toBe(
-            "The user wants a plan"
-        );
+        expect(
+            thoughtLine("The user wants a plan. It has five steps.\n\nVersion 2.5 of a.ts is")
+        ).toBe("The user wants a plan");
         expect(thoughtLine("- The table is 2.5 TB big. So")).toBe("The table is 2.5 TB big");
     });
     it("waits for something whole, and never runs long", () => {
@@ -41,11 +43,17 @@ it("joins a run of thinking and drops what came without words", () => {
 it("passes by while it streams, folds to its line, and opens whole", () => {
     const draw = (isStreaming: boolean, alone = false) => (
         <MessagesWrapper>
-            <Reasoning isStreaming={isStreaming} alone={alone} text={"**Checking the total**\n\nVAT is missing."} />
+            <Reasoning
+                isStreaming={isStreaming}
+                alone={alone}
+                text={"**Checking the total**\n\nVAT is missing."}
+            />
         </MessagesWrapper>
     );
     const view = render(draw(true));
-    expect(view.container.querySelector("[data-passing]")!.textContent).toContain("VAT is missing.");
+    expect(view.container.querySelector("[data-passing]")!.textContent).toContain(
+        "VAT is missing."
+    );
     view.rerender(draw(false));
     expect(screen.queryByText("VAT is missing.")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Checking the total" }));
@@ -61,8 +69,14 @@ it("asks for the words of thinking a model does anyway, and turns none on", () =
     const shown = { anthropic: { thinking: { type: "adaptive", display: "summarized" } } };
     expect(words("anthropic", "claude-opus-5-6")).toEqual(shown);
     expect(words("anthropic", "claude-haiku-5-5")).toEqual(shown);
-    for (const older of ["claude-opus-4-8", "claude-haiku-4-5-20251001", "claude-3-5-sonnet-20241022"])
+    for (const older of [
+        "claude-opus-4-8",
+        "claude-haiku-4-5-20251001",
+        "claude-3-5-sonnet-20241022"
+    ])
         expect(words("anthropic", older)).toBeUndefined();
     expect(words("anthropic", "claude-opus-5-6", false)).toBeUndefined();
-    expect(words("google-ai", "gemini-3.8-pro")).toEqual({ google: { thinkingConfig: { includeThoughts: true } } });
+    expect(words("google-ai", "gemini-3.8-pro")).toEqual({
+        google: { thinkingConfig: { includeThoughts: true } }
+    });
 });

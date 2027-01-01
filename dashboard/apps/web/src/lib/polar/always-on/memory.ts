@@ -8,7 +8,14 @@ import { alwaysOnDb } from "./db";
 import { tool, type ToolSet } from "ai";
 import { polarInputSchema } from "@/lib/polar/tool-input";
 import { looksSecret } from "@/lib/polar/memory";
-import { limitsOf, NOTE_BODY_MAX, NOTE_NAME_MAX, noteSchema, NOTES_MAX, type NoteView } from "./shared";
+import {
+    limitsOf,
+    NOTE_BODY_MAX,
+    NOTE_NAME_MAX,
+    noteSchema,
+    NOTES_MAX,
+    type NoteView
+} from "./shared";
 
 export type NoteRefusal = "invalid" | "full" | "secret" | "not_found";
 
@@ -18,18 +25,28 @@ export async function listNotes(agentId: string, userId: string): Promise<NoteVi
         orderBy: { updatedAt: "desc" },
         take: NOTES_MAX
     });
-    return rows.map((row) => ({ id: row.id, name: row.name, body: row.body, updatedAt: row.updatedAt.toISOString() }));
+    return rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        body: row.body,
+        updatedAt: row.updatedAt.toISOString()
+    }));
 }
 
 /** Write a note under its name, replacing what was under it. */
-export async function saveNote(agentId: string, userId: string, raw: unknown): Promise<NoteRefusal | null> {
+export async function saveNote(
+    agentId: string,
+    userId: string,
+    raw: unknown
+): Promise<NoteRefusal | null> {
     const input = noteSchema.safeParse(raw);
     if (!input.success) return "invalid";
     const { name, body } = input.data;
     if (looksSecret(body) || looksSecret(name)) return "secret";
     const db = alwaysOnDb();
     const held = await db.polarAgentNote.findFirst({ where: { agentId, userId, name } });
-    if (!held && (await db.polarAgentNote.count({ where: { agentId, userId } })) >= NOTES_MAX) return "full";
+    if (!held && (await db.polarAgentNote.count({ where: { agentId, userId } })) >= NOTES_MAX)
+        return "full";
     await db.polarAgentNote.upsert({
         where: { agentId_userId_name: { agentId, userId, name } },
         create: { agentId, userId, name, body },
@@ -40,7 +57,9 @@ export async function saveNote(agentId: string, userId: string, raw: unknown): P
 
 export async function deleteNote(agentId: string, userId: string, id: string): Promise<boolean> {
     if (!z.string().uuid().safeParse(id).success) return false;
-    const { count } = await alwaysOnDb().polarAgentNote.deleteMany({ where: { id, agentId, userId } });
+    const { count } = await alwaysOnDb().polarAgentNote.deleteMany({
+        where: { id, agentId, userId }
+    });
     return count > 0;
 }
 
@@ -56,16 +75,29 @@ export async function notesPrompt(agentId: string, userId: string): Promise<stri
  * The agent's own tools: write and remove notes, and set itself a time to come
  * back. They touch nothing outside the agent, so none of them asks.
  */
-export function agentOwnTools(input: { agentId: string; userId: string; owner: boolean; limits: unknown }): ToolSet {
+export function agentOwnTools(input: {
+    agentId: string;
+    userId: string;
+    owner: boolean;
+    limits: unknown;
+}): ToolSet {
     const { agentId, userId } = input;
     const floor = limitsOf(input.limits).minIntervalMinutes;
     return {
         agent_note_save: tool({
-            description: "Keep a note for your later runs, under a short name. Saving an existing name replaces it.",
-            inputSchema: polarInputSchema(z.object({ name: z.string().max(NOTE_NAME_MAX), body: z.string().max(NOTE_BODY_MAX) })),
+            description:
+                "Keep a note for your later runs, under a short name. Saving an existing name replaces it.",
+            inputSchema: polarInputSchema(
+                z.object({
+                    name: z.string().max(NOTE_NAME_MAX),
+                    body: z.string().max(NOTE_BODY_MAX)
+                })
+            ),
             execute: async (note: unknown) => {
                 const refused = await saveNote(agentId, userId, note);
-                return refused ? { ok: false, text: `Not kept: ${refused}.` } : { ok: true, text: "Kept." };
+                return refused
+                    ? { ok: false, text: `Not kept: ${refused}.` }
+                    : { ok: true, text: "Kept." };
             }
         }),
         agent_note_delete: tool({
@@ -73,7 +105,9 @@ export function agentOwnTools(input: { agentId: string; userId: string; owner: b
             inputSchema: polarInputSchema(z.object({ name: z.string().max(NOTE_NAME_MAX) })),
             execute: async (input: unknown) => {
                 const { name } = input as { name: string };
-                const { count } = await alwaysOnDb().polarAgentNote.deleteMany({ where: { agentId, userId, name } });
+                const { count } = await alwaysOnDb().polarAgentNote.deleteMany({
+                    where: { agentId, userId, name }
+                });
                 return { ok: count > 0, text: count > 0 ? "Deleted." : "No note has that name." };
             }
         }),
@@ -82,13 +116,21 @@ export function agentOwnTools(input: { agentId: string; userId: string; owner: b
             ? {
                   check_back_in: tool({
                       description: `Wake yourself again later to follow up (at least ${floor} minutes, at most 7 days). Only one is kept; a new one replaces it.`,
-                      inputSchema: polarInputSchema(z.object({ minutes: z.number().int().min(1).max(10_080), about: z.string().max(2_000) })),
+                      inputSchema: polarInputSchema(
+                          z.object({
+                              minutes: z.number().int().min(1).max(10_080),
+                              about: z.string().max(2_000)
+                          })
+                      ),
                       execute: async (input: unknown) => {
                           const { minutes, about } = input as { minutes: number; about: string };
                           const wait = Math.max(minutes, floor);
                           await alwaysOnDb().polarAgent.updateMany({
                               where: { id: agentId, alwaysOn: true },
-                              data: { checkBackAt: new Date(Date.now() + wait * 60_000), checkBackNote: about }
+                              data: {
+                                  checkBackAt: new Date(Date.now() + wait * 60_000),
+                                  checkBackNote: about
+                              }
                           });
                           return { ok: true, text: `You will wake in ${wait} minutes.` };
                       }

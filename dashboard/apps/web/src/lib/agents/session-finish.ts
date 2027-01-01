@@ -85,7 +85,10 @@ export async function startFinish(
  * One already under way keeps its goal and only changes its end; one with no
  * goal, or whose goal is over, gets one from what it was last asked.
  */
-export async function changeFinish(sessionId: string, mode: finishes.FinishMode | null): Promise<void> {
+export async function changeFinish(
+    sessionId: string,
+    mode: finishes.FinishMode | null
+): Promise<void> {
     const goal = await sessionGoal(sessionId);
     if (goal && (goal.status === "active" || finishes.finishActive(goal.finish))) {
         const now = Date.now();
@@ -99,9 +102,7 @@ export async function changeFinish(sessionId: string, mode: finishes.FinishMode 
                       deadline: Math.max(goal.deadline, now + finishes.FINISH_MINUTES_MAX * 60_000)
                   }
                 : {}),
-            finish: mode
-                ? { ...(goal.finish ?? finishes.newFinish(mode, now)), mode }
-                : null
+            finish: mode ? { ...(goal.finish ?? finishes.newFinish(mode, now)), mode } : null
         };
         await prisma.agentSession.updateMany({
             where: { id: sessionId, goal: { path: ["id"], equals: goal.id } },
@@ -154,7 +155,59 @@ export async function settleTurn(sessionId: string): Promise<void> {
         } else if (BUSY.has(row.state) && !judged) return;
         await ship(sessionId, row);
     } catch (error) {
-        console.error(`[agent-session] ${sessionId}: the finished work could not be shipped`, error);
+        console.error(
+            `[agent-session] ${sessionId}: the finished work could not be shipped`,
+            error
+        );
+    }
+}
+
+/** How long a turn's own end is given before the sweep looks at it. */
+const SETTLE_MS = 5 * 60_000;
+/** How long shipping finished work is tried again before its person is told. */
+const SHIP_RETRY_MS = 60 * 60_000;
+/** A goal still being worked toward is picked up again only this recently:
+ *  past it, it waits on its person. */
+const RESUME_WITHIN_MS = (finishes.FINISH_MINUTES_MAX + 120) * 60_000;
+const SWEEP_TAKE = 20;
+
+/**
+ * Work whose shipping failed, or whose turn ended as Polaris restarted: nothing
+ * else looks at an idle session again. Tried again until it has failed for an
+ * hour, and then its person is told.
+ */
+export async function sweepFinishes(now = Date.now()): Promise<void> {
+    const stuck = await prisma.agentSession.findMany({
+        where: {
+            state: "idle",
+            lastEventAt: { lt: new Date(now - SETTLE_MS) },
+            goal: { path: ["finish", "status"], equals: "working" },
+            OR: [
+                { NOT: { goal: { path: ["status"], equals: "active" } } },
+                { lastEventAt: { gt: new Date(now - RESUME_WITHIN_MS) } }
+            ]
+        },
+        orderBy: { lastEventAt: "desc" },
+        select: { id: true },
+        take: SWEEP_TAKE
+    });
+    for (const { id } of stuck) {
+        await settleTurn(id);
+        try {
+            const row = await finishRow(id);
+            if (
+                row?.finish.status !== "working" ||
+                row.goal.status === "active" ||
+                row.state !== "idle"
+            )
+                continue;
+            if (now - (row.goal.endedAt ?? row.finish.at) < SHIP_RETRY_MS) continue;
+            const reason = row.finish.mode === "branch" ? "push" : "github";
+            if (await saveFinish(id, row, { status: "stopped", reason, at: now }))
+                await noticeSessionFinish(id, "stopped", { reason, number: row.finish.number });
+        } catch (error) {
+            console.error(`[agent-session] ${id}: unfinished work could not be swept`, error);
+        }
     }
 }
 
@@ -170,9 +223,21 @@ async function ship(sessionId: string, row: FinishRow): Promise<void> {
     if (!session) return;
     const short = shortfall(row.goal);
     const stop = async (reason: finishes.FinishReason, number = row.finish.number) => {
-        if (!(await saveFinish(sessionId, row, { status: "stopped", reason, number, at: Date.now() }))) return;
+        if (
+            !(await saveFinish(sessionId, row, {
+                status: "stopped",
+                reason,
+                number,
+                at: Date.now()
+            }))
+        )
+            return;
         // An always-on agent that found nothing to change has no news.
-        if (reason === "noChanges" && (await prisma.polarAgentRun.count({ where: { userId: row.ownerId, sessionId } })) > 0) return;
+        if (
+            reason === "noChanges" &&
+            (await prisma.polarAgentRun.count({ where: { userId: row.ownerId, sessionId } })) > 0
+        )
+            return;
         await noticeSessionFinish(sessionId, "stopped", { reason, number });
     };
     const push = await review.sessionPushSetting(sessionId);
@@ -279,7 +344,8 @@ async function mergeFacts(
             pending: tally.pending,
             failed: tally.failed,
             changesRequested:
-                stored?.review === "changes_requested" || passes[0]?.verdict === "changes_requested",
+                stored?.review === "changes_requested" ||
+                passes[0]?.verdict === "changes_requested",
             openThreads: stored?.unresolvedComments ?? 0,
             reviewing: passes[0]?.state === "running",
             busy: BUSY.has(row.state)
@@ -316,17 +382,44 @@ export async function followFinish(sessionId: string, repoFullName: string): Pro
             return;
         }
         // A pull request that was all that was asked for waits for its person.
-        if (row.finish.mode !== "merge" || step === "wait") return;
+        if (row.finish.mode !== "merge") return;
+        // A commit seen for the first time, whoever pushed it: its checks may
+        // not have registered yet, so green says nothing about it.
+        if (row.finish.head !== read.sha) {
+            await saveFinish(sessionId, row, { head: read.sha, at: Date.now() });
+            return;
+        }
+        if (step === "wait") return;
         if (step === "late" || step === "protected") return stop(step);
         if ((await review.sessionPushSetting(sessionId)) === "disabled") return stop("push");
         if (step === "update") {
             // Claimed first: the checks start again on the commit this makes.
-            if (await saveFinish(sessionId, row, { at: Date.now() }))
-                await github.updatePullRequestBranch(owner, repo, number, read.sha, token);
+            const at = Date.now();
+            if (!(await saveFinish(sessionId, row, { at }))) return;
+            if (
+                (await github.updatePullRequestBranch(owner, repo, number, read.sha, token)) !==
+                "refused"
+            )
+                return;
+            const claimed = { ...row, finish: { ...row.finish, at } };
+            if (
+                await saveFinish(sessionId, claimed, {
+                    status: "stopped",
+                    reason: "behind",
+                    at: Date.now()
+                })
+            )
+                await noticeSessionFinish(sessionId, "stopped", { reason: "behind", number });
             return;
         }
         for (const method of METHODS) {
-            const merged = await github.mergePullRequest(owner, repo, number, { method, sha: read.sha }, token);
+            const merged = await github.mergePullRequest(
+                owner,
+                repo,
+                number,
+                { method, sha: read.sha },
+                token
+            );
             if (merged.ok) {
                 await saveFinish(sessionId, row, { status: "merged", at: Date.now() });
                 return;
@@ -336,6 +429,9 @@ export async function followFinish(sessionId: string, repoFullName: string): Pro
             if (merged.reason !== "notMergeable") return;
         }
     } catch (error) {
-        console.error(`[agent-session] ${sessionId}: the pull request could not be followed`, error);
+        console.error(
+            `[agent-session] ${sessionId}: the pull request could not be followed`,
+            error
+        );
     }
 }

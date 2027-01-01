@@ -54,7 +54,13 @@ function rule(trigger: string, target: string, instructions = "") {
 }
 
 function repoWith(automations: ReturnType<typeof rule>[]) {
-    return { id: "repo-1", ownerId: "owner-1", isPrivate: true, repoFullName: "acme/app", automations };
+    return {
+        id: "repo-1",
+        ownerId: "owner-1",
+        isPrivate: true,
+        repoFullName: "acme/app",
+        automations
+    };
 }
 
 function issueOpened(body = "It crashes") {
@@ -84,7 +90,11 @@ describe("automation target", () => {
         expect(await issueOpened()).toEqual(["session-1"]);
         expect(mocks.dispatchRun).not.toHaveBeenCalled();
         expect(mocks.startIssueSession).toHaveBeenCalledWith(
-            expect.objectContaining({ issueNumber: 12, title: "Crash on save", instructions: "Fix it" })
+            expect.objectContaining({
+                issueNumber: 12,
+                title: "Crash on save",
+                instructions: "Fix it"
+            })
         );
     });
 
@@ -222,7 +232,11 @@ describe("comments on a pull request's conversation", () => {
 
     it("records the pull request of a mention", async () => {
         await comment(
-            { action: "created", sender: { login: "dana", type: "User" }, comment: { body: "@polaris look" } },
+            {
+                action: "created",
+                sender: { login: "dana", type: "User" },
+                comment: { body: "@polaris look" }
+            },
             "d0"
         );
         expect(mocks.dispatchRun).toHaveBeenCalledWith(expect.objectContaining({ prNumber: 7 }));

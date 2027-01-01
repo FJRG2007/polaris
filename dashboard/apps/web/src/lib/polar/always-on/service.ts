@@ -8,6 +8,7 @@ import { prisma } from "@polaris/db";
 import { listNotes } from "./memory";
 import * as core from "@polaris/core";
 import { loadEnv } from "@polaris/config";
+import { dropRunThreads } from "./run-threads";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { encryptSecret } from "@polaris/storage";
 import { rulesOf } from "@/lib/polar/agents/permissions";
@@ -19,7 +20,8 @@ import { kickAlwaysOn, nextScheduled, wake, type WakeResult } from "./engine";
 import { newWebhookPublicId, newWebhookSecret } from "@/lib/agents/session-webhook-sign";
 import * as shared from "./shared";
 
-export type Refusal = "invalid" | "not_found" | "forbidden" | "duplicate" | "limit" | "repo" | "event" | "schedule";
+export type Refusal =
+    "invalid" | "not_found" | "forbidden" | "duplicate" | "limit" | "repo" | "event" | "schedule";
 
 const RUNS_SHOWN = 30;
 const RUN_HISTORY_ON_LIST = 200;
@@ -64,7 +66,10 @@ export async function listAlwaysOn(userId: string): Promise<shared.AgentRow[]> {
             select: { agentId: true }
         })
     ]);
-    const working = count(runs.filter((run) => run.status === "running"), (run) => run.agentId);
+    const working = count(
+        runs.filter((run) => run.status === "running"),
+        (run) => run.agentId
+    );
     const waiting = count(approvals, (row) => row.agentId);
     return agents.map((agent) => {
         const own = runs.filter((run) => run.agentId === agent.id);
@@ -80,7 +85,9 @@ export async function listAlwaysOn(userId: string): Promise<shared.AgentRow[]> {
                 working: working.get(agent.id) ?? 0,
                 waiting: waiting.get(agent.id) ?? 0
             }),
-            unread: own.some((run) => run.seenAt === null && (run.status === "done" || run.status === "failed")),
+            unread: own.some(
+                (run) => run.seenAt === null && (run.status === "done" || run.status === "failed")
+            ),
             threadId: own.find((run) => run.threadId)?.threadId ?? null
         };
     });
@@ -101,12 +108,25 @@ const runView = (run: RunRecord): shared.RunView => ({
 });
 
 async function grantViews(agentId: string): Promise<shared.GrantView[]> {
-    const rows = await alwaysOnDb().polarAgentGrant.findMany({ where: { agentId }, take: shared.GRANTS_MAX });
-    const of = (type: string) => rows.filter((row) => row.principalType === type).map((row) => row.principalId);
+    const rows = await alwaysOnDb().polarAgentGrant.findMany({
+        where: { agentId },
+        take: shared.GRANTS_MAX
+    });
+    const of = (type: string) =>
+        rows.filter((row) => row.principalType === type).map((row) => row.principalId);
     const [users, teams, roles] = await Promise.all([
-        prisma.user.findMany({ where: { id: { in: of("user") } }, select: { id: true, name: true, username: true } }),
-        prisma.team.findMany({ where: { id: { in: of("team") } }, select: { id: true, name: true } }),
-        prisma.orgRole.findMany({ where: { id: { in: of("role") } }, select: { id: true, name: true } })
+        prisma.user.findMany({
+            where: { id: { in: of("user") } },
+            select: { id: true, name: true, username: true }
+        }),
+        prisma.team.findMany({
+            where: { id: { in: of("team") } },
+            select: { id: true, name: true }
+        }),
+        prisma.orgRole.findMany({
+            where: { id: { in: of("role") } },
+            select: { id: true, name: true }
+        })
     ]);
     const names = new Map<string, string>([
         ...users.map((user) => [user.id, user.name || user.username || ""] as const),
@@ -125,13 +145,20 @@ async function grantViews(agentId: string): Promise<shared.GrantView[]> {
  * One agent's page as this person may see it. Runs, approvals and memory are
  * the person's own; its triggers and who it is shared with are the owner's.
  */
-export async function agentDetail(userId: string, agentId: string): Promise<shared.AgentDetail | null> {
+export async function agentDetail(
+    userId: string,
+    agentId: string
+): Promise<shared.AgentDetail | null> {
     const found = await agentForUser(userId, agentId);
     if (!found) return null;
     const { agent, access } = found;
     const db = alwaysOnDb();
     const [runs, approvals, notes, grants] = await Promise.all([
-        db.polarAgentRun.findMany({ where: { agentId, userId }, orderBy: { createdAt: "desc" }, take: RUNS_SHOWN }),
+        db.polarAgentRun.findMany({
+            where: { agentId, userId },
+            orderBy: { createdAt: "desc" },
+            take: RUNS_SHOWN
+        }),
         db.polarAgentApproval.findMany({
             where: { agentId, userId, status: "pending" },
             orderBy: { createdAt: "asc" },
@@ -204,7 +231,11 @@ export async function switchableAgents(userId: string): Promise<{ id: string; na
     return rows.map(({ id, name }) => ({ id, name }));
 }
 
-export async function createAlwaysOn(userId: string, raw: unknown, orgId: string | null): Promise<{ id: string } | Refusal> {
+export async function createAlwaysOn(
+    userId: string,
+    raw: unknown,
+    orgId: string | null
+): Promise<{ id: string } | Refusal> {
     const input = shared.createSchema.safeParse(raw);
     if (!input.success) return "invalid";
     const db = alwaysOnDb();
@@ -234,16 +265,31 @@ async function eventsOf(userId: string) {
 export async function ownerChoices(userId: string) {
     const { firstRepoPage } = await import("@/lib/agents/repo-options");
     const [events, repos] = await Promise.all([eventsOf(userId), firstRepoPage(userId)]);
-    return { events: events.map(({ name, label, appName }) => ({ name, label, appName })), repos: repos.items };
+    return {
+        events: events.map(({ name, label, appName }) => ({ name, label, appName })),
+        repos: repos.items
+    };
 }
 
-async function ownerChanges(userId: string, agent: AgentRecord, patch: shared.AgentPatch): Promise<Record<string, unknown> | Refusal> {
+async function ownerChanges(
+    userId: string,
+    agent: AgentRecord,
+    patch: shared.AgentPatch
+): Promise<Record<string, unknown> | Refusal> {
     const data: Record<string, unknown> = { ...patch };
     if (patch.engine !== undefined && !isAgentEngine(patch.engine)) return "invalid";
     // The account and models belong to the engine they were picked for.
-    if (patch.engine !== undefined && patch.engine !== agent.engine && patch.engine !== POLAR_ENGINE) data.account = null;
+    if (
+        patch.engine !== undefined &&
+        patch.engine !== agent.engine &&
+        patch.engine !== POLAR_ENGINE
+    )
+        data.account = null;
     if (patch.codeRepoId) {
-        const repo = await prisma.agentRepo.findFirst({ where: { id: patch.codeRepoId, ownerId: userId }, select: { id: true } });
+        const repo = await prisma.agentRepo.findFirst({
+            where: { id: patch.codeRepoId, ownerId: userId },
+            select: { id: true }
+        });
         if (!repo) return "repo";
     }
     if (patch.triggers) {
@@ -272,18 +318,30 @@ async function ownerChanges(userId: string, agent: AgentRecord, patch: shared.Ag
                 hookKeyId: blob.keyId
             });
         }
-        if (!patch.triggers.webhook) Object.assign(data, { hookPublicId: null, hookSecret: null, hookNonce: null, hookKeyId: null });
+        if (!patch.triggers.webhook)
+            Object.assign(data, {
+                hookPublicId: null,
+                hookSecret: null,
+                hookNonce: null,
+                hookKeyId: null
+            });
     }
     const alwaysOn = patch.alwaysOn ?? agent.alwaysOn;
     if (patch.alwaysOn && !agent.avatar && !patch.avatar) data.avatar = "bot";
     if (patch.triggers !== undefined || patch.alwaysOn !== undefined) {
-        data.nextRunAt = alwaysOn ? nextScheduled(patch.triggers ?? agent.triggers, new Date()) : null;
+        data.nextRunAt = alwaysOn
+            ? nextScheduled(patch.triggers ?? agent.triggers, new Date())
+            : null;
     }
     if (patch.alwaysOn === false) Object.assign(data, { checkBackAt: null, checkBackNote: null });
     return data;
 }
 
-export async function updateAlwaysOn(userId: string, agentId: string, raw: unknown): Promise<Refusal | null> {
+export async function updateAlwaysOn(
+    userId: string,
+    agentId: string,
+    raw: unknown
+): Promise<Refusal | null> {
     const found = await agentForUser(userId, agentId);
     if (!found) return "not_found";
     const input = shared.patchSchema.safeParse(raw);
@@ -300,8 +358,10 @@ export async function updateAlwaysOn(userId: string, agentId: string, raw: unkno
         if (keys.some((key) => !shared.EDITOR_FIELDS.has(key))) return "forbidden";
         // What it does by itself runs as the owner: somebody else's new
         // instructions wait for the owner to resume it.
-        const changed = input.data.instructions !== undefined && input.data.instructions !== agent.instructions;
-        if (changed && agent.alwaysOn) Object.assign(data, { paused: true, pausedReason: "edited" });
+        const changed =
+            input.data.instructions !== undefined && input.data.instructions !== agent.instructions;
+        if (changed && agent.alwaysOn)
+            Object.assign(data, { paused: true, pausedReason: "edited" });
     }
     try {
         await alwaysOnDb().polarAgent.update({ where: { id: agent.id }, data });
@@ -312,7 +372,11 @@ export async function updateAlwaysOn(userId: string, agentId: string, raw: unkno
     }
 }
 
-export async function setPaused(userId: string, agentId: string, paused: boolean): Promise<Refusal | null> {
+export async function setPaused(
+    userId: string,
+    agentId: string,
+    paused: boolean
+): Promise<Refusal | null> {
     const found = await agentForUser(userId, agentId);
     if (!found) return "not_found";
     if (found.access !== "owner") return "forbidden";
@@ -321,7 +385,12 @@ export async function setPaused(userId: string, agentId: string, paused: boolean
         data: paused
             ? { paused: true, pausedReason: "person" }
             : // From now: what came due while it was paused does not all fire at once.
-              { paused: false, pausedReason: null, failures: 0, nextRunAt: nextScheduled(found.agent.triggers, new Date()) }
+              {
+                  paused: false,
+                  pausedReason: null,
+                  failures: 0,
+                  nextRunAt: nextScheduled(found.agent.triggers, new Date())
+              }
     });
     return null;
 }
@@ -336,7 +405,10 @@ export async function askAgent(
     const found = await agentForUser(userId, agentId);
     if (!found) return { refused: "not_found" };
     if (threadId) {
-        const mine = await prisma.polarThread.findFirst({ where: { id: threadId, userId, agentId }, select: { id: true } });
+        const mine = await prisma.polarThread.findFirst({
+            where: { id: threadId, userId, agentId },
+            select: { id: true }
+        });
         if (!mine) return { refused: "not_found" };
     }
     // A run is the asker's and paid by them; a paused agent takes nothing.
@@ -360,7 +432,10 @@ export async function resetAgent(userId: string, agentId: string): Promise<Refus
     if (!found) return "not_found";
     const db = alwaysOnDb();
     const where = { agentId, userId };
-    const threads = await db.polarAgentRun.findMany({ where: { ...where, threadId: { not: null } }, select: { threadId: true } });
+    const threads = await db.polarAgentRun.findMany({
+        where: { ...where, threadId: { not: null } },
+        select: { threadId: true }
+    });
     await prisma.polarThread.deleteMany({
         where: { userId, id: { in: threads.map((row) => row.threadId!) } }
     });
@@ -369,7 +444,13 @@ export async function resetAgent(userId: string, agentId: string): Promise<Refus
     if (found.access === "owner") {
         await db.polarAgent.update({
             where: { id: agentId },
-            data: { checkBackAt: null, checkBackNote: null, failures: 0, leaseUntil: null, leaseRunId: null }
+            data: {
+                checkBackAt: null,
+                checkBackNote: null,
+                failures: 0,
+                leaseUntil: null,
+                leaseRunId: null
+            }
         });
     }
     return null;
@@ -379,20 +460,39 @@ export async function deleteAlwaysOn(userId: string, agentId: string): Promise<R
     const found = await agentForUser(userId, agentId);
     if (!found) return "not_found";
     if (found.access !== "owner") return "forbidden";
-    await alwaysOnDb().polarAgent.deleteMany({ where: { id: agentId, ownerId: userId } });
+    const db = alwaysOnDb();
+    // Once the runs are gone, nothing else knows which chats were theirs.
+    await dropRunThreads(
+        await db.polarAgentRun.findMany({
+            where: { agentId, threadId: { not: null } },
+            select: { id: true, userId: true, trigger: true, threadId: true }
+        })
+    );
+    await db.polarAgent.deleteMany({ where: { id: agentId, ownerId: userId } });
     return null;
 }
 
 /** Whether a principal is one this agent may be handed to: its organization's
  *  teams and roles, or the owner's when nobody's organization owns it. */
-async function mayHandTo(ownerId: string, agent: AgentRecord, type: string, id: string): Promise<boolean> {
+async function mayHandTo(
+    ownerId: string,
+    agent: AgentRecord,
+    type: string,
+    id: string
+): Promise<boolean> {
     if (type === "user") {
         const { polarUsersAmong } = await import("@/lib/polar/access");
         const { findPeople } = await import("@/lib/people-search");
-        const user = await prisma.user.findUnique({ where: { id }, select: { username: true, name: true } });
+        const user = await prisma.user.findUnique({
+            where: { id },
+            select: { username: true, name: true }
+        });
         const query = user?.username || user?.name;
         if (!query) return false;
-        const found = await findPeople({ id: ownerId }, query, { reachableOnly: true, reachable: polarUsersAmong });
+        const found = await findPeople({ id: ownerId }, query, {
+            reachableOnly: true,
+            reachable: polarUsersAmong
+        });
         return found.people.some((person) => person.id === id);
     }
     const { memberOrgIds } = await import("@/lib/orgs/org-service");
@@ -405,7 +505,11 @@ async function mayHandTo(ownerId: string, agent: AgentRecord, type: string, id: 
     return row !== null;
 }
 
-export async function shareAgent(userId: string, agentId: string, raw: unknown): Promise<Refusal | null> {
+export async function shareAgent(
+    userId: string,
+    agentId: string,
+    raw: unknown
+): Promise<Refusal | null> {
     const found = await agentForUser(userId, agentId);
     if (!found) return "not_found";
     if (found.access !== "owner") return "forbidden";
@@ -417,7 +521,8 @@ export async function shareAgent(userId: string, agentId: string, raw: unknown):
     const key = { agentId, principalType, principalId };
     const held = await db.polarAgentGrant.findFirst({ where: key });
     if (!held) {
-        if ((await db.polarAgentGrant.count({ where: { agentId } })) >= shared.GRANTS_MAX) return "limit";
+        if ((await db.polarAgentGrant.count({ where: { agentId } })) >= shared.GRANTS_MAX)
+            return "limit";
         if (!(await mayHandTo(userId, found.agent, principalType, principalId))) return "not_found";
     }
     await db.polarAgentGrant.upsert({
@@ -428,7 +533,11 @@ export async function shareAgent(userId: string, agentId: string, raw: unknown):
     return null;
 }
 
-export async function unshareAgent(userId: string, agentId: string, principalId: string): Promise<Refusal | null> {
+export async function unshareAgent(
+    userId: string,
+    agentId: string,
+    principalId: string
+): Promise<Refusal | null> {
     const found = await agentForUser(userId, agentId);
     if (!found) return "not_found";
     // The owner takes anybody off; a person may take themselves off.

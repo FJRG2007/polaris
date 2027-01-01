@@ -20873,6 +20873,8 @@ model PolarWorkbench {
     userId    String   @id @db.Uuid
     user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
     layout    Json
+    // Moves with every save: one made from an older layout is refused.
+    revision  Int      @default(0)
     updatedAt DateTime @updatedAt
 }
 
@@ -25791,10 +25793,11 @@ model PolarCheckWithheld {
     @@index([at])
 }
 
-// The numbers that move with every change: 1 for the rules, 2 for the checks.
-model PolarRuleState {
-    id       Int @id
-    revision Int @default(0)
+// A number per list of rules that moves with every change to it.
+model PolarRuleRevision {
+    // "instance:", "org:<id>" or "user:<id>".
+    scope    String @id
+    revision Int    @default(0)
 }
 
 // What a review said, per pull request, and what became of it.

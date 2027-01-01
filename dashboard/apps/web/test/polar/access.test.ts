@@ -152,8 +152,9 @@ describe("Polar access", () => {
             // activity (`backgroundUser`), and asks the Polar policy itself.
             const background =
                 source.includes("backgroundUser()") && source.includes("polarAccessFor(");
-            // A timed read answers through an action, which asks the policy itself.
-            const action = source.includes("pollRoute(")
+            // A timed read, or a press, answers through an action, which asks
+            // the policy itself.
+            const action = /\b(pollRoute|actionRoute)\(/.test(source)
                 ? /from "@\/(app\/[^"]+-actions)"/.exec(source)?.[1]
                 : undefined;
             if (action) {
@@ -164,11 +165,13 @@ describe("Polar access", () => {
             // With or without the feature it is gated on (`company/rules.ts`).
             // The media routes ask through one helper of theirs, checked below.
             if (!background && !source.includes("mediaCaller(")) {
-                expect(source, path).toMatch(/polarCaller\((\"\w+\")?\)/);
+                expect(source, path).toMatch(/await polar(Caller|Writer)\((\"\w+\")?\)/);
             }
             expect(source, path).not.toMatch(/\bapiUser\(/);
         }
         expect(readFileSync(join(root, "media/reply.ts"), "utf8")).toContain("await polarCaller()");
+        const access = readFileSync(resolve(__dirname, "../../src/lib/polar/access.ts"), "utf8");
+        expect(access).toMatch(/function polarWriter\([^]*?await polarCaller\(feature\)/);
     });
 
     it("has no audience card or editor left on any screen", () => {

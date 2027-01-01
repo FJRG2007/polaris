@@ -31,9 +31,17 @@ export const planRows = () =>
     (
         prisma as unknown as {
             polarPlanUsage: {
-                findMany(args: { where: Where; orderBy?: Where; take?: number }): Promise<PlanRow[]>;
+                findMany(args: {
+                    where: Where;
+                    orderBy?: Where;
+                    take?: number;
+                }): Promise<PlanRow[]>;
                 findUnique(args: { where: { keyId: string } }): Promise<PlanRow | null>;
-                upsert(args: { where: { keyId: string }; create: Where; update: Where }): Promise<PlanRow>;
+                upsert(args: {
+                    where: { keyId: string };
+                    create: Where;
+                    update: Where;
+                }): Promise<PlanRow>;
                 updateMany(args: { where: Where; data: Where }): Promise<{ count: number }>;
             };
         }
@@ -41,7 +49,9 @@ export const planRows = () =>
 
 export function readingOf(row: Pick<PlanRow, "reading"> | null | undefined): shape.PlanReading {
     const stored = row?.reading as Partial<shape.PlanReading> | null | undefined;
-    return stored && Array.isArray(stored.windows) ? { ...shape.EMPTY_READING, ...stored } : shape.EMPTY_READING;
+    return stored && Array.isArray(stored.windows)
+        ? { ...shape.EMPTY_READING, ...stored }
+        : shape.EMPTY_READING;
 }
 
 export const historyOf = (row: Pick<PlanRow, "history"> | null | undefined): shape.PlanSample[] =>
@@ -56,7 +66,8 @@ export function addSample(
 ): shape.PlanSample[] {
     const used: Record<string, number> = {};
     for (const window of windows)
-        if (window.usedPercent !== null) used[shape.windowKey(window)] = Math.round(window.usedPercent * 10) / 10;
+        if (window.usedPercent !== null)
+            used[shape.windowKey(window)] = Math.round(window.usedPercent * 10) / 10;
     const kept = history.filter((sample) => sample.at > now - HISTORY_MS);
     if (Object.keys(used).length === 0) return kept;
     const slot = Math.floor(now / SAMPLE_EVERY_MS);

@@ -97,7 +97,8 @@ export function parseStatus(
         } else if (record.startsWith("? ")) untracked.push(record.slice(2));
         else if (record.startsWith("u ")) {
             const path = afterFields(record, 10);
-            if (path) conflicts.push({ path, code: CONFLICTS[record.slice(2, 4)] ?? "bothModified" });
+            if (path)
+                conflicts.push({ path, code: CONFLICTS[record.slice(2, 4)] ?? "bothModified" });
         } else if (record.startsWith("1 ") || record.startsWith("2 ")) {
             const moved = record.startsWith("2 ");
             const path = afterFields(record, moved ? 9 : 8);
@@ -107,7 +108,9 @@ export function parseStatus(
                 const code = CODES[letter];
                 if (code)
                     list.push(
-                        from && (code === "renamed" || code === "copied") ? { path, code, from } : { path, code }
+                        from && (code === "renamed" || code === "copied")
+                            ? { path, code, from }
+                            : { path, code }
                     );
             };
             add(staged, record[2]!);

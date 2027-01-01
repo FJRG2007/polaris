@@ -98,7 +98,7 @@ let cache: { revision: number; checks: ActiveCheck[] } | null = null;
 export async function activeChecks(): Promise<ActiveCheck[]> {
     try {
         const db = checksDb();
-        const state = await db.polarRuleState.findUnique({ where: { id: CHECKS_REVISION } });
+        const state = await db.polarRuleRevision.findUnique({ where: { scope: CHECKS_REVISION } });
         const revision = state?.revision ?? 0;
         if (cache?.revision === revision) return cache.checks;
         const rows = await db.polarCheck.findMany({ where: { mode: { not: "off" } }, orderBy: { id: "asc" } });
@@ -127,9 +127,9 @@ export async function checkOf(scope: Scope, id: string): Promise<ActiveCheck | n
 }
 
 async function bump(db: ChecksDb): Promise<void> {
-    await db.polarRuleState.upsert({
-        where: { id: CHECKS_REVISION },
-        create: { id: CHECKS_REVISION, revision: 1 },
+    await db.polarRuleRevision.upsert({
+        where: { scope: CHECKS_REVISION },
+        create: { scope: CHECKS_REVISION, revision: 1 },
         update: { revision: { increment: 1 } }
     });
     cache = null;

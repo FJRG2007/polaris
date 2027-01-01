@@ -279,7 +279,7 @@ describe("a message between sessions", () => {
     });
 
     it("is read back as its sender and its words, and nothing else is", async () => {
-        const sender = { id: "0190a1b2", title: "Tax \"rules\"" };
+        const sender = { id: "0190a1b2", title: 'Tax "rules"' };
         expect(shared.readSessionMessage(shared.messageFromSession(sender, "one\n\ntwo"))).toEqual({
             id: "0190a1b2",
             title: "Tax  rules ",

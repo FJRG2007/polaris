@@ -115,13 +115,16 @@ const NATIVE_LINES = {
 } as const satisfies Partial<Record<CodeCommand, string>>;
 
 type NativeLine = keyof typeof NATIVE_LINES;
-type CommandLine = Exclude<CodeCommand, "security-review" | NativeLine> | "securityReview" | "clearDraft";
+type CommandLine =
+    Exclude<CodeCommand, "security-review" | NativeLine> | "securityReview" | "clearDraft";
 
 /** The catalog key of a command's line, under `polar`. */
 function commandKey(command: CodeCommand, place: codeCommands.CodeCommandPlace): string {
-    if (command in NATIVE_LINES) return `nativeParity.commands.${NATIVE_LINES[command as NativeLine]}`;
+    if (command in NATIVE_LINES)
+        return `nativeParity.commands.${NATIVE_LINES[command as NativeLine]}`;
     if (command === "clear" && place === "start") return "slash.code.clearDraft";
-    const line: CommandLine = command === "security-review" ? "securityReview" : (command as CommandLine);
+    const line: CommandLine =
+        command === "security-review" ? "securityReview" : (command as CommandLine);
     return `slash.code.${line}`;
 }
 
@@ -179,7 +182,11 @@ export function codeSlashMatches(
             .matchEnigmaCommands(
                 input,
                 enigma,
-                new Set([...taken, ...skills.map((skill) => skill.name), ...own.map((row) => row.shortcut)])
+                new Set([
+                    ...taken,
+                    ...skills.map((skill) => skill.name),
+                    ...own.map((row) => row.shortcut)
+                ])
             )
             .map((command): CodeSlashMatch => ({ kind: "enigma", command }))
     ];

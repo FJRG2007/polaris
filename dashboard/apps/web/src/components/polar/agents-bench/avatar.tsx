@@ -18,7 +18,15 @@ export const AVATAR_ICONS = {
 
 /** An agent's face: the coding tool's own logo when it runs on one and has no
  *  other, else the icon picked for it. */
-export function AgentAvatar({ avatar, engine, className }: { avatar: string; engine: string; className?: string }) {
+export function AgentAvatar({
+    avatar,
+    engine,
+    className
+}: {
+    avatar: string;
+    engine: string;
+    className?: string;
+}) {
     const tool = avatar === "" ? agentCliById(engine) : null;
     const Icon = AVATAR_ICONS[avatar as keyof typeof AVATAR_ICONS] ?? Bot;
     return (

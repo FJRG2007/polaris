@@ -355,7 +355,11 @@ export function ProjectTree({
                                 setDropping(group.key);
                             }}
                             onDragLeave={(event) => {
-                                if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+                                if (
+                                    !event.currentTarget.contains(
+                                        event.relatedTarget as Node | null
+                                    )
+                                )
                                     setDropping((now) => (now === group.key ? null : now));
                             }}
                             onDrop={(event) => {
@@ -429,7 +433,9 @@ export function ProjectTree({
                     requireTyping={false}
                     kind={t("code.session")}
                     title={
-                        one ? t("code.deleteTitle") : t("bench.deleteMany", { count: deleting.length })
+                        one
+                            ? t("code.deleteTitle")
+                            : t("bench.deleteMany", { count: deleting.length })
                     }
                     question={
                         one
@@ -477,7 +483,13 @@ function IconAction({
     children: ReactNode;
 }) {
     return (
-        <button type="button" className={SIDE_ACTION} aria-label={label} title={label} onClick={onClick}>
+        <button
+            type="button"
+            className={SIDE_ACTION}
+            aria-label={label}
+            title={label}
+            onClick={onClick}
+        >
             {children}
         </button>
     );

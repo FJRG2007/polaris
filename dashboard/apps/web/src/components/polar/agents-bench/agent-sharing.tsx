@@ -24,18 +24,26 @@ export function AgentSharing({ agent, send }: { agent: AgentDetail; send: Send }
     const [groups, setGroups] = useState<Candidate[]>([]);
     const url = `${ALWAYS_ON_URL}/${encodeURIComponent(agent.id)}`;
     useEffect(() => {
-        void request<{ groups: Candidate[] }>(url, "POST", { action: "groups" }).then((result) => setGroups(result.data?.groups ?? []));
+        void request<{ groups: Candidate[] }>(url, "POST", { action: "groups" }).then((result) =>
+            setGroups(result.data?.groups ?? [])
+        );
     }, [url]);
     useEffect(() => {
         const wanted = query.trim();
         if (wanted.length < 2) return setPeople([]);
         let stale = false;
         const timer = window.setTimeout(() => {
-            void request<{ results: { id: string; name: string | null; username?: string | null }[] }>(
-                `/api/polar/people?q=${encodeURIComponent(wanted)}`
-            ).then((result) => {
+            void request<{
+                results: { id: string; name: string | null; username?: string | null }[];
+            }>(`/api/polar/people?q=${encodeURIComponent(wanted)}`).then((result) => {
                 if (!stale)
-                    setPeople((result.data?.results ?? []).map((row) => ({ type: "user", id: row.id, name: row.name || row.username || "" })));
+                    setPeople(
+                        (result.data?.results ?? []).map((row) => ({
+                            type: "user",
+                            id: row.id,
+                            name: row.name || row.username || ""
+                        }))
+                    );
             });
         }, 250);
         return () => {
@@ -44,16 +52,27 @@ export function AgentSharing({ agent, send }: { agent: AgentDetail; send: Send }
         };
     }, [query]);
     const held = new Set(agent.grants.map((grant) => grant.principalId));
-    const offered = [...people, ...groups.filter((group) => group.name.toLowerCase().includes(query.trim().toLowerCase()))]
+    const offered = [
+        ...people,
+        ...groups.filter((group) => group.name.toLowerCase().includes(query.trim().toLowerCase()))
+    ]
         .filter((each) => !held.has(each.id))
         .slice(0, 8);
     const grant = (principalType: string, principalId: string, level: ShareLevel) =>
         send({ action: "share", principalType, principalId, level });
-    const levels = AGENT_LEVELS.map((level) => ({ value: level, label: t(`alwaysOn.levels.${level}`) }));
+    const levels = AGENT_LEVELS.map((level) => ({
+        value: level,
+        label: t(`alwaysOn.levels.${level}`)
+    }));
     return (
         <div className="flex flex-col gap-2">
             <p className="text-xs text-muted-foreground">{t("alwaysOn.shareHint")}</p>
-            <ui.Input value={query} aria-label={t("alwaysOn.sharePick")} placeholder={t("alwaysOn.sharePick")} onChange={(event) => setQuery(event.target.value)} />
+            <ui.Input
+                value={query}
+                aria-label={t("alwaysOn.sharePick")}
+                placeholder={t("alwaysOn.sharePick")}
+                onChange={(event) => setQuery(event.target.value)}
+            />
             {offered.length > 0 && query.trim() ? (
                 <ul className="rounded-md border border-border p-1">
                     {offered.map((each) => (
@@ -66,8 +85,12 @@ export function AgentSharing({ agent, send }: { agent: AgentDetail; send: Send }
                                     void grant(each.type, each.id, "chat");
                                 }}
                             >
-                                <span className="min-w-0 flex-1 truncate" title={each.name}>{each.name}</span>
-                                <span className="shrink-0 text-xs text-muted-foreground">{t(`alwaysOn.principal.${each.type}`)}</span>
+                                <span className="min-w-0 flex-1 truncate" title={each.name}>
+                                    {each.name}
+                                </span>
+                                <span className="shrink-0 text-xs text-muted-foreground">
+                                    {t(`alwaysOn.principal.${each.type}`)}
+                                </span>
                             </button>
                         </li>
                     ))}
@@ -81,7 +104,9 @@ export function AgentSharing({ agent, send }: { agent: AgentDetail; send: Send }
                         </span>
                         <ui.Select
                             value={row.level}
-                            onValueChange={(level) => void grant(row.principalType, row.principalId, level as ShareLevel)}
+                            onValueChange={(level) =>
+                                void grant(row.principalType, row.principalId, level as ShareLevel)
+                            }
                             options={levels}
                             className="w-32 shrink-0"
                             aria-label={t("alwaysOn.level", { name: row.name })}
@@ -91,7 +116,9 @@ export function AgentSharing({ agent, send }: { agent: AgentDetail; send: Send }
                             size="sm"
                             variant="ghost"
                             aria-label={t("alwaysOn.unshare", { name: row.name })}
-                            onClick={() => void send({ action: "unshare", principalId: row.principalId })}
+                            onClick={() =>
+                                void send({ action: "unshare", principalId: row.principalId })
+                            }
                         >
                             <X className="size-3.5" />
                         </ui.Button>

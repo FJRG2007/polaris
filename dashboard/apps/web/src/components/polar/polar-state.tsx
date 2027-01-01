@@ -220,7 +220,9 @@ export function PolarProvider({
     // it from the button, whose touch fetches it.
     useEffect(() => {
         if (!allowed || !window.matchMedia?.("(hover: hover) and (pointer: fine)").matches) return;
-        const idle = window.requestIdleCallback ?? ((run: () => void, _options?: IdleRequestOptions) => window.setTimeout(run, 2000));
+        const idle =
+            window.requestIdleCallback ??
+            ((run: () => void, _options?: IdleRequestOptions) => window.setTimeout(run, 2000));
         const cancel = window.cancelIdleCallback ?? window.clearTimeout;
         const handle = idle(warmChat, { timeout: 10_000 });
         return () => cancel(handle);
@@ -323,7 +325,20 @@ export function PolarProvider({
             setServer,
             takeAsked
         }),
-        [allowed, open, setOpen, extra, asked, drafted, sendDrafted, ask, askAbout, about, server, takeAsked]
+        [
+            allowed,
+            open,
+            setOpen,
+            extra,
+            asked,
+            drafted,
+            sendDrafted,
+            ask,
+            askAbout,
+            about,
+            server,
+            takeAsked
+        ]
     );
     return (
         <PolarContext.Provider value={value}>

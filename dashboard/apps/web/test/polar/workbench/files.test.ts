@@ -34,14 +34,19 @@ describe("what is typed and not saved", () => {
         before.setDraft(before.fileKey(SESSION, "srcs/b.ts"), { text: "other", version: "v2" });
         vi.resetModules();
         const drafts = await import("@/lib/polar/workbench/file-drafts");
-        expect(drafts.draftOf(drafts.fileKey(SESSION, "src/a.ts"))).toEqual({ text: "typed", version: "v1" });
+        expect(drafts.draftOf(drafts.fileKey(SESSION, "src/a.ts"))).toEqual({
+            text: "typed",
+            version: "v1"
+        });
         drafts.moveDrafts(SESSION, "src", "lib");
         expect(drafts.draftOf(drafts.fileKey(SESSION, "lib/a.ts"))?.text).toBe("typed");
         expect(drafts.draftOf(drafts.fileKey(SESSION, "src/a.ts"))).toBeNull();
         expect(drafts.draftOf(drafts.fileKey(SESSION, "srcs/b.ts"))?.text).toBe("other");
         drafts.moveDrafts(SESSION, "lib", null);
         drafts.setDraft(drafts.fileKey(SESSION, "srcs/b.ts"), null);
-        expect(Object.keys(sessionStorage).filter((key) => key.startsWith("polar.file:"))).toEqual([]);
+        expect(Object.keys(sessionStorage).filter((key) => key.startsWith("polar.file:"))).toEqual(
+            []
+        );
     });
 
     it("keeps every line ending a file had", async () => {
@@ -56,9 +61,14 @@ describe("what is typed and not saved", () => {
 
 describe("files that move", () => {
     it("takes the open tabs along, and closes those of what was deleted", () => {
-        const file = (path: string): bench.TabTarget => ({ kind: "file", sessionId: SESSION, path });
+        const file = (path: string): bench.TabTarget => ({
+            kind: "file",
+            sessionId: SESSION,
+            path
+        });
         let layout = bench.emptyLayout();
-        for (const path of ["src/a.ts", "src/b.ts", "srcs/c.ts"]) layout = bench.openTab(layout, file(path));
+        for (const path of ["src/a.ts", "src/b.ts", "srcs/c.ts"])
+            layout = bench.openTab(layout, file(path));
         layout = bench.closeTabs(layout, [bench.findTarget(layout, file("src/b.ts"))!.tab.id]);
         const moved = bench.movePaths(layout, SESSION, "src", "lib");
         expect(bench.findTarget(moved, file("lib/a.ts"))).not.toBeNull();
@@ -89,6 +99,10 @@ describe("git's marks", () => {
         });
         expect(files.get("src/a.ts")?.letter).toBe("M");
         expect(files.get("src/new/b.ts")?.letter).toBe("U");
-        expect(Object.fromEntries(folders)).toEqual({ src: "changed", "src/new": "added", lib: "conflict" });
+        expect(Object.fromEntries(folders)).toEqual({
+            src: "changed",
+            "src/new": "added",
+            lib: "conflict"
+        });
     });
 });

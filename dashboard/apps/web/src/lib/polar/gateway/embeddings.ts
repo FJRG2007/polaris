@@ -124,7 +124,11 @@ export const EMBEDDING_FAMILIES: readonly EmbeddingFamily[] = [
 ];
 
 /** The ids that mean "whichever family this person can use first". */
-export const DEFAULT_EMBEDDING_IDS: ReadonlySet<string> = new Set(["default", "polar-embed", "auto"]);
+export const DEFAULT_EMBEDDING_IDS: ReadonlySet<string> = new Set([
+    "default",
+    "polar-embed",
+    "auto"
+]);
 
 /** The family an id names: a family id, or one of its members as
  *  `provider/model`. An id with a trailing `:latest` (an Ollama client's
@@ -133,21 +137,26 @@ export function embeddingFamilyOf(id: string): EmbeddingFamily | null {
     const bare = id.trim().replace(/:latest$/, "");
     for (const family of EMBEDDING_FAMILIES) {
         if (family.id === bare) return family;
-        if (family.members.some((member) => `${member.provider}/${member.model}` === bare)) return family;
+        if (family.members.some((member) => `${member.provider}/${member.model}` === bare))
+            return family;
     }
     return null;
 }
 
 /** The families this person holds a key for at least one member of. Pure. */
 export function usableFamilies(held: { has(slug: string): boolean }): EmbeddingFamily[] {
-    return EMBEDDING_FAMILIES.filter((family) => family.members.some((member) => held.has(member.provider)));
+    return EMBEDDING_FAMILIES.filter((family) =>
+        family.members.some((member) => held.has(member.provider))
+    );
 }
 
 /** The members to ask, the one a `provider/model` id named first. Pure. */
 export function memberOrder(family: EmbeddingFamily, asked: string): EmbeddingMember[] {
     const bare = asked.trim().replace(/:latest$/, "");
     const named = family.members.find((member) => `${member.provider}/${member.model}` === bare);
-    return named ? [named, ...family.members.filter((member) => member !== named)] : [...family.members];
+    return named
+        ? [named, ...family.members.filter((member) => member !== named)]
+        : [...family.members];
 }
 
 /** OpenRouter's base, as `models.ts` calls it. */
@@ -155,7 +164,10 @@ const OPENROUTER_BASE = "https://openrouter.ai/api/v1";
 
 /** The AI SDK embedding model for a member on one key, or null when Polar
  *  has no way to ask that provider for embeddings. */
-export function embeddingModelFor(member: EmbeddingMember, credential: ChatCredential): EmbeddingModel | null {
+export function embeddingModelFor(
+    member: EmbeddingMember,
+    credential: ChatCredential
+): EmbeddingModel | null {
     const apiKey = credential.secret;
     switch (member.provider) {
         case "openai":
@@ -165,15 +177,19 @@ export function embeddingModelFor(member: EmbeddingMember, credential: ChatCrede
         case "mistral":
             return createMistral({ apiKey }).embedding(member.model);
         case "openrouter":
-            return createOpenAICompatible({ name: "openrouter", baseURL: OPENROUTER_BASE, apiKey }).embeddingModel(
-                member.model
-            );
+            return createOpenAICompatible({
+                name: "openrouter",
+                baseURL: OPENROUTER_BASE,
+                apiKey
+            }).embeddingModel(member.model);
         default: {
             const endpoint = PROVIDER_ENDPOINTS[member.provider];
             if (endpoint?.api !== "openai") return null;
-            return createOpenAICompatible({ name: member.provider, baseURL: endpoint.baseUrl, apiKey }).embeddingModel(
-                member.model
-            );
+            return createOpenAICompatible({
+                name: member.provider,
+                baseURL: endpoint.baseUrl,
+                apiKey
+            }).embeddingModel(member.model);
         }
     }
 }
@@ -199,7 +215,11 @@ export type EmbeddingRefusal =
 /** Where the walk gets its keys, so a test can hand it some. */
 export interface EmbeddingDeps {
     sources: (userId: string, access: PolarAccess) => Promise<{ has(slug: string): boolean }>;
-    credentials: (userId: string, provider: string, access: PolarAccess) => Promise<ChatCredential[]>;
+    credentials: (
+        userId: string,
+        provider: string,
+        access: PolarAccess
+    ) => Promise<ChatCredential[]>;
     limitReached: (userId: string) => Promise<boolean>;
     embed: (
         model: EmbeddingModel,
@@ -217,7 +237,13 @@ export const EMBEDDING_DEPS: EmbeddingDeps = {
     credentials: (userId, provider, access) => polarCredentialsFor(userId, provider, null, access),
     limitReached: async (userId) => (await polarLimitReached(userId)) !== null,
     embed: async (model, values, dimensions, signal) => {
-        const result = await embedMany({ model, values, dimensions, maxRetries: 0, abortSignal: signal });
+        const result = await embedMany({
+            model,
+            values,
+            dimensions,
+            maxRetries: 0,
+            abortSignal: signal
+        });
         return { embeddings: result.embeddings, tokens: result.usage.tokens };
     },
     modelFor: embeddingModelFor,
@@ -242,7 +268,10 @@ export async function embedWithFailover(
     const family = DEFAULT_EMBEDDING_IDS.has(asked.trim())
         ? (usableFamilies(held)[0] ?? null)
         : embeddingFamilyOf(asked);
-    if (!family) return DEFAULT_EMBEDDING_IDS.has(asked.trim()) ? { kind: "no_key" } : { kind: "unknown_model" };
+    if (!family)
+        return DEFAULT_EMBEDDING_IDS.has(asked.trim())
+            ? { kind: "no_key" }
+            : { kind: "unknown_model" };
     let lastError: unknown = null;
     let anyKey = false;
     let limited = false;
@@ -267,16 +296,29 @@ export async function embedWithFailover(
             anyKey = true;
             try {
                 const sent = await (deps.check ?? guardTexts)(
-                    { userId, provider: member.provider, model: member.model, surface: "embeddings" },
+                    {
+                        userId,
+                        provider: member.provider,
+                        model: member.model,
+                        surface: "embeddings"
+                    },
                     values
                 );
                 const result = await deps.embed(model, sent, dimensions, signal);
-                return { family, member, credential, embeddings: result.embeddings, tokens: result.tokens };
+                return {
+                    family,
+                    member,
+                    credential,
+                    embeddings: result.embeddings,
+                    tokens: result.tokens
+                };
             } catch (error) {
                 if (signal.aborted || ruleStopOf(error)) return { kind: "failed", error };
                 lastError = error;
                 const failure = classifyProviderFailure(error);
-                console.warn(`polar gateway: embedding refused (${member.provider}, ${failure.kind})`);
+                console.warn(
+                    `polar gateway: embedding refused (${member.provider}, ${failure.kind})`
+                );
                 if (!MOVES_ON.has(failure.kind)) return { kind: "failed", error };
             }
         }

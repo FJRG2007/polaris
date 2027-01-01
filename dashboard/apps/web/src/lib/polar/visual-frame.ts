@@ -78,16 +78,25 @@ new ResizeObserver(size).observe(root);
 send({polar:"ready"});
 })();`;
 
-const attribute = (value: string) => value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+const attribute = (value: string) =>
+    value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
 /** The shell's document in this theme. Pure. */
 export function frameDocument(theme: FrameTheme, language: string): string {
-    const style = [`color-scheme:${theme.scheme}`, ...Object.entries(theme.vars).map(([key, value]) => `${key}:${value}`)].join(";");
+    const style = [
+        `color-scheme:${theme.scheme}`,
+        ...Object.entries(theme.vars).map(([key, value]) => `${key}:${value}`)
+    ].join(";");
     return `<!doctype html><html lang="${attribute(language)}" style="${attribute(style)}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${POLICY}"><style>${BASE_CSS}</style></head><body><div id="polar-root"></div><script>${SHELL}</script></body></html>`;
 }
 
 /** The drawing as a page of its own, to keep: no shell, same colors and policy. */
-export function framePage(html: string, title: string, theme: FrameTheme, language: string): string {
+export function framePage(
+    html: string,
+    title: string,
+    theme: FrameTheme,
+    language: string
+): string {
     const shell = frameDocument(theme, language);
     const at = shell.indexOf('<div id="polar-root">');
     return `${shell.slice(0, at).replace("<style>", `<meta name="viewport" content="width=device-width"><title>${attribute(title)}</title><style>html{background:var(--background)}body{padding:1.5rem;overflow-y:auto}`)}<div id="polar-root">${html}</div></body></html>`;

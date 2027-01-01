@@ -40,7 +40,14 @@ describe("narrowing and sorting", () => {
         row("unknown"),
         row("small", { context: 8_000, costIn: 1, costOut: 1, released: "2026-01-01" }),
         row("free", { context: 32_000, costIn: 0, costOut: 0, reasoning: true }),
-        row("large", { context: 1_000_000, costIn: 5, costOut: 25, released: "2026-11-01", reasoning: true, images: true })
+        row("large", {
+            context: 1_000_000,
+            costIn: 5,
+            costOut: 25,
+            released: "2026-11-01",
+            reasoning: true,
+            images: true
+        })
     ];
 
     it("lets through what passes every filter", () => {
@@ -57,8 +64,23 @@ describe("narrowing and sorting", () => {
 
     it("puts what it cannot place last, in the order it came", () => {
         expect(names(facts.sortModels(rows, "suggested"))).toEqual(names(rows));
-        expect(names(facts.sortModels(rows, "cheapest"))).toEqual(["free", "small", "large", "unknown"]);
-        expect(names(facts.sortModels(rows, "context"))).toEqual(["large", "free", "small", "unknown"]);
-        expect(names(facts.sortModels(rows, "newest"))).toEqual(["large", "small", "unknown", "free"]);
+        expect(names(facts.sortModels(rows, "cheapest"))).toEqual([
+            "free",
+            "small",
+            "large",
+            "unknown"
+        ]);
+        expect(names(facts.sortModels(rows, "context"))).toEqual([
+            "large",
+            "free",
+            "small",
+            "unknown"
+        ]);
+        expect(names(facts.sortModels(rows, "newest"))).toEqual([
+            "large",
+            "small",
+            "unknown",
+            "free"
+        ]);
     });
 });

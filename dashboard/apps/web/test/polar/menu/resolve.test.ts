@@ -158,9 +158,9 @@ describe("a reference that is not the sender's", () => {
             resources: [{ uri: "db://rows/{id}", name: "Row", description: "", variables: ["id"] }]
         });
         others.resource.mockResolvedValue({ contents: [{ text: "row 4" }] });
-        expect(await one({ kind: "resource", connectorId: id, uri: "file:///etc/passwd" })).toMatchObject(
-            { ok: false, code: "gone" }
-        );
+        expect(
+            await one({ kind: "resource", connectorId: id, uri: "file:///etc/passwd" })
+        ).toMatchObject({ ok: false, code: "gone" });
         expect(others.resource).not.toHaveBeenCalled();
         const read = await one({ kind: "resource", connectorId: id, uri: "db://rows/4" });
         expect(read).toMatchObject({ ok: true });
@@ -204,9 +204,13 @@ describe("what reaches the model", () => {
                 metadata: null
             }))
         });
-        const result = await resolveMentions(user, [{ label: "Plan", ref: { kind: "thread", id } }], {
-            budget: 1500
-        });
+        const result = await resolveMentions(
+            user,
+            [{ label: "Plan", ref: { kind: "thread", id } }],
+            {
+                budget: 1500
+            }
+        );
         if (!result.ok) throw new Error(result.code);
         expect(result.block).toContain("line 59");
         expect(result.block).not.toContain("line 1 ");

@@ -28,7 +28,10 @@ const Lines = () => (
         ))}
     </div>
 );
-const CodeEditor = dynamic(() => import("@/components/code-editor"), { ssr: false, loading: Lines });
+const CodeEditor = dynamic(() => import("@/components/code-editor"), {
+    ssr: false,
+    loading: Lines
+});
 
 /** Under the live watch, for a change that came with no word of it. */
 const READ_MS = 10_000;
@@ -53,7 +56,10 @@ export async function saveDraft(
     if (!answer.ok) return { problem: answer.problem };
     // What was typed meanwhile is still unsaved, over what is there now.
     const now = drafts.draftOf(key);
-    drafts.setDraft(key, now && now.text !== draft.text ? { ...now, version: answer.version } : null);
+    drafts.setDraft(
+        key,
+        now && now.text !== draft.text ? { ...now, version: answer.version } : null
+    );
     return { version: answer.version };
 }
 
@@ -149,7 +155,10 @@ export function FileEditor({
 
     const raw = draft?.text ?? disk?.text ?? "";
     // Decided by the file, not by each keystroke.
-    const crlf = useMemo(() => drafts.forEditor(disk?.text ?? raw).crlf, [disk?.text, disk ? "" : raw]);
+    const crlf = useMemo(
+        () => drafts.forEditor(disk?.text ?? raw).crlf,
+        [disk?.text, disk ? "" : raw]
+    );
     const shown = useMemo(() => (crlf ? raw.replaceAll("\r\n", "\n") : raw), [raw, crlf]);
     const original = comparingDisk ? (disk?.text ?? "") : comparing ? committed : null;
     const editable = live && (disk ? disk.version !== undefined : dirty);
@@ -297,7 +306,10 @@ export function FileEditor({
                     </ui.Button>
                 </div>
             ) : problem ? (
-                <p role="alert" className="shrink-0 border-b border-border bg-danger-soft px-3 py-1.5 text-xs">
+                <p
+                    role="alert"
+                    className="shrink-0 border-b border-border bg-danger-soft px-3 py-1.5 text-xs"
+                >
                     {t(`bench.problem.${problem}`)}
                 </p>
             ) : null}
@@ -307,7 +319,9 @@ export function FileEditor({
                 onChange={type}
                 onSave={() => void save()}
                 onSelect={setSelection}
-                original={original === null ? null : crlf ? original.replaceAll("\r\n", "\n") : original}
+                original={
+                    original === null ? null : crlf ? original.replaceAll("\r\n", "\n") : original
+                }
                 revertLabel={t("bench.editor.revert")}
                 fileName={name}
                 ariaLabel={path}

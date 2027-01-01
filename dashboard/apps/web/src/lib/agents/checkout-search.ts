@@ -1,5 +1,7 @@
 /** What a search through a checkout found, read from `git grep -z --column`. Pure. */
 
+import { PatternBudgetError, PatternError, SafeRegex, StepBudget } from "@/lib/polar/rules/regex";
+
 export interface FoundLine {
     readonly line: number;
     readonly before: string;
@@ -24,6 +26,8 @@ export interface SearchInput {
 /** A line of a minified file is no use past this. */
 const LINE_MOST = 400;
 const BEFORE_MOST = 80;
+/** Work telling where the matches of one search end may take. */
+const SEARCH_STEPS = 10_000_000;
 
 /** The paths typed by hand as git reads them: a bare name anywhere, a folder
  *  with everything in it. */
@@ -46,22 +50,36 @@ export function pathspecs(where: string): string[] {
         return [`:(glob${out ? ",exclude" : ""})${anywhere}`];
     });
     // Only things to leave out leaves out of nothing.
-    return specs.length > 0 && specs.every((spec) => spec.startsWith(":(glob,exclude)")) ? [".", ...specs] : specs;
+    return specs.length > 0 && specs.every((spec) => spec.startsWith(":(glob,exclude)"))
+        ? [".", ...specs]
+        : specs;
 }
 
-/** Where the match ends: git says only where it starts. */
-function lengthOf(rest: string, input: SearchInput): number {
-    if (!input.regexp) return input.text.length;
+/** Where a match ends: git says only where it starts. A pattern written in a
+ *  way only git reads, or too costly to follow, ends where it starts. */
+function lengths(input: SearchInput): (rest: string) => number {
+    if (!input.regexp) return () => input.text.length;
+    const budget = new StepBudget(SEARCH_STEPS);
+    let pattern: SafeRegex;
     try {
-        return new RegExp(`^(?:${input.text})`, input.matchCase ? "u" : "iu").exec(rest)?.[0].length ?? 0;
-    } catch {
-        // Written in a way only git reads.
-        return 0;
+        pattern = new SafeRegex(input.text, { ignoreCase: !input.matchCase });
+    } catch (error) {
+        if (!(error instanceof PatternError)) throw error;
+        return () => 0;
     }
+    return (rest) => {
+        try {
+            return pattern.matchLength(rest.slice(0, LINE_MOST), budget);
+        } catch (error) {
+            if (!(error instanceof PatternBudgetError)) throw error;
+            return 0;
+        }
+    };
 }
 
 export function parseSearch(output: Buffer, input: SearchInput): FoundFile[] {
     const files = new Map<string, FoundLine[]>();
+    const lengthOf = lengths(input);
     let at = 0;
     while (at < output.length) {
         const end = output.indexOf(10, at);
@@ -78,7 +96,7 @@ export function parseSearch(output: Buffer, input: SearchInput): FoundFile[] {
         const from = Math.max(0, Number(row.subarray(line + 1, column).toString()) - 1);
         const before = text.subarray(0, from).toString("utf8");
         const rest = text.subarray(from).toString("utf8").replace(/\r$/, "");
-        const length = lengthOf(rest, input);
+        const length = lengthOf(rest);
         const name = row.subarray(0, path).toString("utf8");
         const lines = files.get(name) ?? [];
         lines.push({

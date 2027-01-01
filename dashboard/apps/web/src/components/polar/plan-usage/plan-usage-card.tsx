@@ -23,7 +23,9 @@ function WindowHistory({ account }: { account: shape.PlanAccountUsage }) {
     if (account.history.length < 2 || windows.length === 0) return null;
     return (
         <details className="min-w-0">
-            <summary className={cn(settingType.hint, "cursor-pointer select-none")}>{t("planUsage.history")}</summary>
+            <summary className={cn(settingType.hint, "cursor-pointer select-none")}>
+                {t("planUsage.history")}
+            </summary>
             {/* One plot per window: each names itself, so none needs a legend. */}
             <div className="flex flex-col gap-2 pt-2">
                 {windows.map((window) => {
@@ -36,10 +38,17 @@ function WindowHistory({ account }: { account: shape.PlanAccountUsage }) {
                             max={100}
                             from={account.history[0]!.at}
                             to={account.history[account.history.length - 1]!.at}
-                            points={account.history.map((sample) => ({ t: sample.at, v: sample.used[key] ?? null }))}
+                            points={account.history.map((sample) => ({
+                                t: sample.at,
+                                v: sample.used[key] ?? null
+                            }))}
                             format={(value) => `${Math.round(value)}%`}
                             formatTime={(at) =>
-                                new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", hour: "numeric" }).format(at)
+                                new Intl.DateTimeFormat(locale, {
+                                    month: "short",
+                                    day: "numeric",
+                                    hour: "numeric"
+                                }).format(at)
                             }
                         />
                     );
@@ -49,7 +58,13 @@ function WindowHistory({ account }: { account: shape.PlanAccountUsage }) {
     );
 }
 
-export function PlanUsageCards({ history = false, linkToUsage = false }: { history?: boolean; linkToUsage?: boolean }) {
+export function PlanUsageCards({
+    history = false,
+    linkToUsage = false
+}: {
+    history?: boolean;
+    linkToUsage?: boolean;
+}) {
     const t = useTranslations("polar");
     const { accounts, failed, refreshing, refresh, reload } = usePlanUsage();
     return (
@@ -61,13 +76,19 @@ export function PlanUsageCards({ history = false, linkToUsage = false }: { histo
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                     {linkToUsage ? (
-                        <Link href={settingsSection("usage")} className={cn(settingType.hint, "underline")}>
+                        <Link
+                            href={settingsSection("usage")}
+                            className={cn(settingType.hint, "underline")}
+                        >
                             {t("planUsage.details")}
                         </Link>
                     ) : null}
                     <Button size="sm" variant="outline" disabled={refreshing} onClick={refresh}>
                         <RotateCw
-                            className={cn("size-3.5 shrink-0", refreshing && "animate-spin motion-reduce:animate-none")}
+                            className={cn(
+                                "size-3.5 shrink-0",
+                                refreshing && "animate-spin motion-reduce:animate-none"
+                            )}
                         />
                         {t("planUsage.refresh")}
                     </Button>
@@ -75,7 +96,13 @@ export function PlanUsageCards({ history = false, linkToUsage = false }: { histo
             </div>
             {accounts === null ? (
                 failed ? (
-                    <p role="alert" className={cn(settingType.body, "rounded-md border border-border px-4 py-6 text-center")}>
+                    <p
+                        role="alert"
+                        className={cn(
+                            settingType.body,
+                            "rounded-md border border-border px-4 py-6 text-center"
+                        )}
+                    >
                         {t("planUsage.status.failed")}
                     </p>
                 ) : (
@@ -86,17 +113,24 @@ export function PlanUsageCards({ history = false, linkToUsage = false }: { histo
                 )
             ) : accounts.length === 0 ? (
                 <div className="flex flex-col items-center gap-3 rounded-md border border-border px-4 py-8 text-center">
-                    <p className={cn(settingType.body, "text-muted-foreground")}>{t("planUsage.empty")}</p>
+                    <p className={cn(settingType.body, "text-muted-foreground")}>
+                        {t("planUsage.empty")}
+                    </p>
                     {linkToUsage ? null : (
                         <Button asChild size="sm" variant="outline">
-                            <Link href={settingsSection("providers")}>{t("planUsage.connect")}</Link>
+                            <Link href={settingsSection("providers")}>
+                                {t("planUsage.connect")}
+                            </Link>
                         </Button>
                     )}
                 </div>
             ) : (
                 <div className="grid min-w-0 items-start gap-3 sm:grid-cols-2">
                     {accounts.map((account) => (
-                        <div key={account.id} className="flex min-w-0 flex-col gap-2 rounded-md border border-border p-3">
+                        <div
+                            key={account.id}
+                            className="flex min-w-0 flex-col gap-2 rounded-md border border-border p-3"
+                        >
                             <PlanAccountMeters account={account} onChanged={reload} />
                             {history ? <WindowHistory account={account} /> : null}
                         </div>

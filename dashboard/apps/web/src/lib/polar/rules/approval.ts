@@ -14,9 +14,13 @@ export function withRuleApproval<T extends object>(
 ): T {
     const out = { ...approval } as Record<string, unknown>;
     for (const name of names) {
-        const before = out[name] as string | ((input: unknown, options: unknown) => unknown) | undefined;
+        const before = out[name] as
+            string | ((input: unknown, options: unknown) => unknown) | undefined;
         out[name] = async (input: unknown, options: unknown) => {
-            const own = typeof before === "function" ? await before(input, options) : (before ?? "not-applicable");
+            const own =
+                typeof before === "function"
+                    ? await before(input, options)
+                    : (before ?? "not-applicable");
             // A call already refused stays refused.
             if (own !== "approved" && own !== "not-applicable") return own;
             const asks = await toolCallAsks(call(), name, input).catch(() => true);

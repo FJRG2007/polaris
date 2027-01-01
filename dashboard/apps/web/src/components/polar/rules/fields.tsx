@@ -16,7 +16,17 @@ import {
     settingType
 } from "@polaris/ui";
 
-export function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: ReactNode }) {
+export function Field({
+    label,
+    hint,
+    error,
+    children
+}: {
+    label: string;
+    hint?: string;
+    error?: string;
+    children: ReactNode;
+}) {
     return (
         <div className="flex min-w-0 flex-col gap-1.5">
             <span className={settingType.title}>{label}</span>
@@ -111,7 +121,10 @@ export function Pick({
                             {t("rules.editor.add")}
                         </Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start" className="max-h-[min(18rem,var(--radix-dropdown-menu-content-available-height))] w-64 overflow-y-auto overscroll-contain">
+                    <DropdownMenuContent
+                        align="start"
+                        className="max-h-[min(18rem,var(--radix-dropdown-menu-content-available-height))] w-64 overflow-y-auto overscroll-contain"
+                    >
                         <div className="p-1">
                             <Input
                                 value={query}
@@ -125,11 +138,18 @@ export function Pick({
                             />
                         </div>
                         {found.length === 0 ? (
-                            <p className="px-2 py-1.5 text-[0.8125rem] text-muted-foreground">{t("rules.editor.noResults")}</p>
+                            <p className="px-2 py-1.5 text-[0.8125rem] text-muted-foreground">
+                                {t("rules.editor.noResults")}
+                            </p>
                         ) : null}
                         {found.map((option) => (
-                            <DropdownMenuItem key={option.id} onSelect={() => onChange([...value, option.id])}>
-                                <span className="truncate" title={option.label}>{option.label}</span>
+                            <DropdownMenuItem
+                                key={option.id}
+                                onSelect={() => onChange([...value, option.id])}
+                            >
+                                <span className="truncate" title={option.label}>
+                                    {option.label}
+                                </span>
                             </DropdownMenuItem>
                         ))}
                     </DropdownMenuContent>

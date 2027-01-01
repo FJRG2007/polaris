@@ -51,7 +51,9 @@ function browserEnv(): GptLiveEnv {
         fetch: (...args) => fetch(...args),
         microphone: async () => {
             const { micConstraints } = await import("@/app/(app)/chat/mic-cleanup");
-            return navigator.mediaDevices.getUserMedia({ audio: { ...micConstraints(), echoCancellation: true } });
+            return navigator.mediaDevices.getUserMedia({
+                audio: { ...micConstraints(), echoCancellation: true }
+            });
         },
         peer: () => new RTCPeerConnection(),
         audio: () => {
@@ -81,7 +83,14 @@ export function openGptLiveLink(
 ): RealtimeLink {
     const { channel: chat, picks } = start;
     const sees = voiceModel(picks.model)?.sight === "video";
-    let state: RealtimeSnapshot = { phase: "connecting", muted: false, busy: false, caption: null, heard: null, error: null };
+    let state: RealtimeSnapshot = {
+        phase: "connecting",
+        muted: false,
+        busy: false,
+        caption: null,
+        heard: null,
+        error: null
+    };
     const listeners = new Set<() => void>();
     const pending = new AbortController();
     let closed = false;
@@ -167,7 +176,11 @@ export function openGptLiveLink(
             }
             if (closed) return;
             afterTool = true;
-            send({ type: "session.commentary.append", delegation_id: id, content: commentaryOf(output) });
+            send({
+                type: "session.commentary.append",
+                delegation_id: id,
+                content: commentaryOf(output)
+            });
             set({ busy: false });
         });
     };
@@ -222,16 +235,20 @@ export function openGptLiveLink(
                 quiet = setTimeout(endReply, QUIET_MS);
                 return;
             case "session.delegation.created": {
-                const delegation = event.delegation as { id?: unknown; target?: unknown } | undefined;
-                if (typeof delegation?.id === "string" && delegation.target === "client") delegate(delegation.id);
+                const delegation = event.delegation as
+                    { id?: unknown; target?: unknown } | undefined;
+                if (typeof delegation?.id === "string" && delegation.target === "client")
+                    delegate(delegation.id);
                 return;
             }
             case "session.usage.updated":
             case "session.closed": {
-                const seconds = Number((event.usage as { seconds?: unknown } | undefined)?.seconds) || 0;
+                const seconds =
+                    Number((event.usage as { seconds?: unknown } | undefined)?.seconds) || 0;
                 const usage: CallUsage = { seconds, inputTokens: 0, outputTokens: 0 };
                 if (seconds) chat.onUsage?.(usage);
-                if (event.type === "session.closed") fail(event.reason === "expired" ? "time_limit" : "failed");
+                if (event.type === "session.closed")
+                    fail(event.reason === "expired" ? "time_limit" : "failed");
                 return;
             }
         }
@@ -273,7 +290,10 @@ export function openGptLiveLink(
             body: JSON.stringify({ ...(chat.mint.body as object), ...picks, sdp: offer.sdp ?? "" }),
             signal: pending.signal
         });
-        const answer = (await response.json().catch(() => ({}))) as { sdp?: unknown; error?: unknown };
+        const answer = (await response.json().catch(() => ({}))) as {
+            sdp?: unknown;
+            error?: unknown;
+        };
         if (!response.ok) return fail(mintError(answer.error));
         if (typeof answer.sdp !== "string") return fail("failed");
         if (closed || !peer) return;

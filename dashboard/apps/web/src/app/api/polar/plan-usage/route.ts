@@ -7,6 +7,7 @@ import { loadPlanUsageAction } from "@/app/(app)/polar/settings/usage/plan-actio
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export const GET = pollRoute(z.object({ refresh: z.enum(["0", "1"]).default("0") }), ({ refresh }) =>
-    loadPlanUsageAction({ refresh: refresh === "1" })
+export const GET = pollRoute(
+    z.object({ refresh: z.enum(["0", "1"]).default("0") }),
+    ({ refresh }) => loadPlanUsageAction({ refresh: refresh === "1" })
 );

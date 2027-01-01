@@ -110,7 +110,12 @@ export function MediaActions({ item, onEdit }: { item: MediaItem; onEdit?: () =>
                 </Button>
             ) : (
                 <Button asChild variant="ghost" size="icon-sm">
-                    <a href={url} download aria-label={t("media.download")} title={t("media.download")}>
+                    <a
+                        href={url}
+                        download
+                        aria-label={t("media.download")}
+                        title={t("media.download")}
+                    >
                         <Download />
                     </a>
                 </Button>

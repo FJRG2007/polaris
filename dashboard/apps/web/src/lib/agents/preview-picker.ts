@@ -249,7 +249,12 @@ export interface PickedElement {
     readonly selector: string;
     readonly html: string;
     readonly url: string;
-    readonly box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+    readonly box: {
+        readonly x: number;
+        readonly y: number;
+        readonly width: number;
+        readonly height: number;
+    };
     readonly source: { readonly file: string; readonly line: number | null } | null;
 }
 
@@ -295,7 +300,10 @@ export function readPickerMessage(data: unknown): PickerMessage | null {
     return {
         action: "picked",
         element: {
-            tag: line(raw.tag, TAG_MAX).toLowerCase().replace(/[^a-z0-9-]/g, "") || "element",
+            tag:
+                line(raw.tag, TAG_MAX)
+                    .toLowerCase()
+                    .replace(/[^a-z0-9-]/g, "") || "element",
             selector,
             html: raw.html.replace(/\r\n?/g, "\n").replace(CONTROL, "").slice(0, PICKED_HTML_MAX),
             url: line(raw.url, URL_MAX),
@@ -334,7 +342,9 @@ export function pickedContext(picks: readonly Picked[]): string {
                 `- Page: ${pick.url || "/"}`, // i18n-ignore
                 `- Selector: ${pick.selector}`, // i18n-ignore
                 ...(pick.source
-                    ? [`- Source: ${pick.source.file}${pick.source.line ? `:${pick.source.line}` : ""}`] // i18n-ignore
+                    ? [
+                          `- Source: ${pick.source.file}${pick.source.line ? `:${pick.source.line}` : ""}`
+                      ] // i18n-ignore
                     : []),
                 `- Box: ${pick.box.width}x${pick.box.height} at ${pick.box.x},${pick.box.y}`, // i18n-ignore
                 `${fence}html`,

@@ -11,7 +11,9 @@ import { ACTIVITY_MOST } from "@/lib/polar/code-activity-shape";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const query = z.object({ ids: listParam.pipe(z.array(z.string().uuid()).min(1).max(ACTIVITY_MOST)) });
+const query = z.object({
+    ids: listParam.pipe(z.array(z.string().uuid()).min(1).max(ACTIVITY_MOST))
+});
 
 export async function GET(request: Request): Promise<Response> {
     const user = await polarCaller();

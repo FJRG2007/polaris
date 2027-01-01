@@ -67,7 +67,11 @@ export function toggleFavorite(favorites: readonly string[], key: string): strin
 
 /** `items` in the stored order: listed ones first by position, the rest after
  *  in their own order. Stable, so a search keeps its ranking within a group. */
-export function applyOrder<T>(items: readonly T[], keyOf: (item: T) => string, order: readonly string[]): T[] {
+export function applyOrder<T>(
+    items: readonly T[],
+    keyOf: (item: T) => string,
+    order: readonly string[]
+): T[] {
     if (order.length === 0) return [...items];
     const position = new Map(order.map((key, index) => [key, index]));
     return items
@@ -83,7 +87,12 @@ export function applyOrder<T>(items: readonly T[], keyOf: (item: T) => string, o
 
 /** The order after moving `key` to `to` among `visible` (what the picker
  *  shows now). Keys stored but not shown keep their place after them. */
-export function moveTo(order: readonly string[], visible: readonly string[], key: string, to: number): string[] {
+export function moveTo(
+    order: readonly string[],
+    visible: readonly string[],
+    key: string,
+    to: number
+): string[] {
     const shown = applyOrder(visible, (entry) => entry, order).filter((entry) => entry !== key);
     if (!visible.includes(key)) return [...order];
     const index = Math.max(0, Math.min(to, shown.length));
@@ -92,7 +101,12 @@ export function moveTo(order: readonly string[], visible: readonly string[], key
 }
 
 /** Moving one step up (-1) or down (+1). */
-export function moveBy(order: readonly string[], visible: readonly string[], key: string, delta: number): string[] {
+export function moveBy(
+    order: readonly string[],
+    visible: readonly string[],
+    key: string,
+    delta: number
+): string[] {
     const current = applyOrder(visible, (entry) => entry, order).indexOf(key);
     return current < 0 ? [...order] : moveTo(order, visible, key, current + delta);
 }

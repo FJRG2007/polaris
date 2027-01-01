@@ -99,7 +99,11 @@ export function ComposerMenu({
     return (
         <Popover open={open}>
             <PopoverAnchor asChild>
-                <div ref={anchor} aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-0" />
+                <div
+                    ref={anchor}
+                    aria-hidden
+                    className="pointer-events-none absolute inset-x-0 top-0 h-0"
+                />
             </PopoverAnchor>
             {open ? (
                 <PopoverContent
@@ -113,7 +117,11 @@ export function ComposerMenu({
                     onEscapeKeyDown={(event) => event.preventDefault()}
                     onInteractOutside={(event) => {
                         const composer = anchor.current?.parentElement;
-                        if (composer && event.target instanceof Node && composer.contains(event.target)) {
+                        if (
+                            composer &&
+                            event.target instanceof Node &&
+                            composer.contains(event.target)
+                        ) {
                             event.preventDefault();
                             return;
                         }
@@ -139,10 +147,15 @@ export function ComposerMenu({
                                     event.preventDefault();
                                     back.onSelect();
                                 }}
-                                className={cn(POPUP_ITEM_CLASS, "font-medium hover:bg-option-hover/60")}
+                                className={cn(
+                                    POPUP_ITEM_CLASS,
+                                    "font-medium hover:bg-option-hover/60"
+                                )}
                             >
                                 <ChevronLeft className="size-4 shrink-0 text-muted-foreground" />
-                                <span className="min-w-0 truncate" title={back.label}>{back.label}</span>
+                                <span className="min-w-0 truncate" title={back.label}>
+                                    {back.label}
+                                </span>
                             </button>
                         ) : null}
                         {groups.map((group) => (
@@ -215,9 +228,14 @@ export function ComposerMenu({
                                                 key={at}
                                                 className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-2 py-1 text-xs text-muted-foreground"
                                             >
-                                                <span className="min-w-0 break-words">{status.text}</span>
+                                                <span className="min-w-0 break-words">
+                                                    {status.text}
+                                                </span>
                                                 {status.action?.href ? (
-                                                    <Link href={status.action.href} className="text-primary hover:underline">
+                                                    <Link
+                                                        href={status.action.href}
+                                                        className="text-primary hover:underline"
+                                                    >
                                                         {status.action.label}
                                                     </Link>
                                                 ) : status.action ? (

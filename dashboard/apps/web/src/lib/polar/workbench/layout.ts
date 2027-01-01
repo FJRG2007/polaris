@@ -120,10 +120,30 @@ export type WorkbenchLayout = z.infer<typeof rawLayoutSchema>;
 export type DropZone = "center" | "left" | "right" | "up" | "down";
 
 let counter = 0;
+let given: { readonly ids: string[]; at: number } | null = null;
 /** An id of its own; unique in a layout, not a secret. */
 export function newId(prefix: string): string {
+    const again = given?.ids[given.at];
+    if (given && again?.startsWith(`${prefix}-`)) {
+        given.at += 1;
+        return again;
+    }
     counter += 1;
-    return `${prefix}-${Date.now().toString(36)}${counter.toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+    const fresh = `${prefix}-${Date.now().toString(36)}${counter.toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+    if (given) given.ids.splice(given.at++, 0, fresh);
+    return fresh;
+}
+
+/** Runs a change handing out the ids it was given the last time, and writes
+ *  down in `ids` the ones it needs new. */
+export function sameIds<T>(ids: string[], run: () => T): T {
+    const outer = given;
+    given = { ids, at: 0 };
+    try {
+        return run();
+    } finally {
+        given = outer;
+    }
 }
 
 export function emptyLayout(): WorkbenchLayout {
@@ -140,7 +160,9 @@ export function emptyLayout(): WorkbenchLayout {
 
 /** The groups a node holds, first to last as they are read on screen. */
 export function groupsOf(node: LayoutNode): string[] {
-    return node.type === "group" ? [node.group] : [...groupsOf(node.first), ...groupsOf(node.second)];
+    return node.type === "group"
+        ? [node.group]
+        : [...groupsOf(node.first), ...groupsOf(node.second)];
 }
 
 function depthOf(node: LayoutNode): number {
@@ -461,8 +483,7 @@ export function reopenClosed(layout: WorkbenchLayout): WorkbenchLayout {
     const [last, ...closed] = layout.closed;
     if (!last) return layout;
     const without = { ...layout, closed };
-    if (findTarget(layout, last.tab.target))
-        return openTab(without, last.tab.target);
+    if (findTarget(layout, last.tab.target)) return openTab(without, last.tab.target);
     const groupId = layout.groups.some((group) => group.id === last.group)
         ? last.group
         : layout.focused;
@@ -539,7 +560,8 @@ export function splitWith(
     layout: WorkbenchLayout,
     groupId: string,
     zone: Exclude<DropZone, "center">,
-    what: { readonly tabId: string } | { readonly target: TabTarget; readonly title?: string | null }
+    what:
+        { readonly tabId: string } | { readonly target: TabTarget; readonly title?: string | null }
 ): WorkbenchLayout {
     const group = layout.groups.find((entry) => entry.id === groupId);
     if (!group || depthOf(layout.root) >= MAX_DEPTH) return layout;

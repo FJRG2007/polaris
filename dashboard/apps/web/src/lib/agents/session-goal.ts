@@ -24,7 +24,11 @@ import { promptSession } from "@/lib/agents/session-runtime";
 import { judgeGoalTranscript } from "@/lib/polar/goal-service";
 import { addSessionMessage } from "@/lib/agents/session-service";
 import { syncSessionHistorySoon } from "@/lib/agents/session-history";
-import { sessionGoalTranscript, sessionTurnOutcome, type GoalLine } from "@/lib/agents/session-goal-text";
+import {
+    sessionGoalTranscript,
+    sessionTurnOutcome,
+    type GoalLine
+} from "@/lib/agents/session-goal-text";
 import {
     continuationText,
     continuesAfter,
@@ -45,7 +49,10 @@ import {
 const LINES_READ = 120;
 
 export async function sessionGoal(sessionId: string): Promise<PolarGoal | null> {
-    const row = await prisma.agentSession.findUnique({ where: { id: sessionId }, select: { goal: true } });
+    const row = await prisma.agentSession.findUnique({
+        where: { id: sessionId },
+        select: { goal: true }
+    });
     return readGoal(row?.goal);
 }
 
@@ -113,7 +120,11 @@ async function sessionSpent(sessionId: string): Promise<{ tokens: number; costUs
 }
 
 /** The judge for this person: their helper pick, else Automatic's fastest. */
-async function judge(userId: string, condition: string, transcript: string): Promise<GoalJudgement> {
+async function judge(
+    userId: string,
+    condition: string,
+    transcript: string
+): Promise<GoalJudgement> {
     const fallback = await resolvePolarModel(userId, automaticChoice("fast"), PLAIN_TURN);
     // No model this person may use: the goal waits as unchecked.
     if (typeof fallback === "string") return null;
@@ -126,7 +137,9 @@ async function judge(userId: string, condition: string, transcript: string): Pro
  *  judge: waiting for a person there would lose the night. */
 export function selfJudged(goal: PolarGoal, lines: readonly GoalLine[]): GoalJudgement {
     if (!goal.finish) return null;
-    const last = lines.filter((line) => line.role === "agent" && line.kind === "text" && line.body.trim()).at(-1);
+    const last = lines
+        .filter((line) => line.role === "agent" && line.kind === "text" && line.body.trim())
+        .at(-1);
     return { verdict: last && saysDone(last.body) ? "met" : "not_met", reason: "" };
 }
 
@@ -279,7 +292,8 @@ export async function judgeSessionGoal(
         // Nothing to judge (waits on a person, or was stopped): nothing changes.
         if (!goalAfterTurn(goal, outcome, null, ports.now())) return null;
         const judgement =
-            (await ports.judge(owner, goal.condition, sessionGoalTranscript(lines))) ?? selfJudged(goal, lines);
+            (await ports.judge(owner, goal.condition, sessionGoalTranscript(lines))) ??
+            selfJudged(goal, lines);
         const judged = goalAfterTurn(goal, outcome, judgement, ports.now());
         // What happens at the end may have been changed while it was judged.
         const current = await sessionGoal(sessionId);
