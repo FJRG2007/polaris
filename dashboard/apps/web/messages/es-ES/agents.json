@@ -620,6 +620,7 @@
                     "notYours": "Vincula tu cuenta de GitHub en Cuenta > Conexiones para aprobar o pedir cambios.",
                     "notAllowed": "GitHub no lo permite a tu cuenta.",
                     "refused": "GitHub lo rechazó.",
+                    "moved": "El pull request cambió desde que lo leíste. Quita tus comentarios de línea y vuelve a abrir los archivos.",
                     "failed": "No ha funcionado. Reintenta."
                 }
             },

@@ -37,6 +37,25 @@ describe("reviewing a session's pull request", () => {
         expect(await send("COMMENT")).toEqual({ ok: true });
     });
 
+    it("sends the commit that was read, and says when the pull request moved past it", async () => {
+        own.token = "own-token";
+        const read = "a".repeat(40);
+        const fetched = vi.fn(async (_url: string, init?: RequestInit) =>
+            init?.method === "POST"
+                ? Response.json({ message: "Validation Failed" }, { status: 422 })
+                : Response.json({ head: { sha: "b".repeat(40) } })
+        );
+        vi.stubGlobal("fetch", fetched);
+        const answer = await submitPullReview(session, "user-1", {
+            event: "COMMENT",
+            body: "Fine",
+            comments: [],
+            commit: read
+        });
+        expect(answer).toMatchObject({ ok: false, problem: "moved" });
+        expect(JSON.parse(fetched.mock.calls[0]![1]!.body as string).commit_id).toBe(read);
+    });
+
     it("approves with the person's own account", async () => {
         own.token = "own-token";
         const fetched = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({}));

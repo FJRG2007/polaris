@@ -12,7 +12,7 @@ import { pullRequestToken } from "./session-review";
 import { forgetTimeline } from "./session-pr-timeline";
 import type { SessionView } from "./session-service";
 
-export type PullProblem = "noPull" | "noAuth" | "notYours" | "notAllowed" | "refused" | "failed";
+export type PullProblem = "noPull" | "noAuth" | "notYours" | "notAllowed" | "refused" | "moved" | "failed";
 export type PullAnswer<T> =
     | ({ readonly ok: true } & T)
     | { readonly ok: false; readonly problem: PullProblem; readonly said?: string };
@@ -56,6 +56,7 @@ const fileRows = z.array(
         patch: z.string().optional()
     })
 );
+const headRow = z.object({ head: z.object({ sha: z.string() }) });
 const pullRow = z.object({
     requested_reviewers: z.array(login).nullish(),
     assignees: z.array(login).nullish(),
@@ -130,6 +131,8 @@ async function onPull<T>(
 
 export function pullFiles(session: SessionView, userId: string) {
     return onPull(session, userId, async (target) => {
+        // The commit these patches are of: a review is sent on it.
+        const commit = headRow.safeParse(await call(target, `/pulls/${target.number}`)).data?.head.sha;
         const files: PullFile[] = [];
         let more = false;
         for (let page = 1; page <= FILE_PAGES; page += 1) {
@@ -148,7 +151,7 @@ export function pullFiles(session: SessionView, userId: string) {
             more = rows.length === 100;
             if (!more) break;
         }
-        return { files, more };
+        return { files, more, commit };
     });
 }
 
@@ -159,16 +162,25 @@ export function submitPullReview(
         event: "APPROVE" | "REQUEST_CHANGES" | "COMMENT";
         body: string;
         comments: readonly LineComment[];
+        /** The commit that was read; lines are placed on it. */
+        commit?: string;
     }
 ) {
     return onPull(
         session,
         userId,
         async (target) => {
-            await call(target, `/pulls/${target.number}/reviews`, {
-                method: "POST",
-                body: JSON.stringify(input)
-            });
+            const { commit, ...review } = input;
+            try {
+                await call(target, `/pulls/${target.number}/reviews`, {
+                    method: "POST",
+                    body: JSON.stringify({ ...review, commit_id: commit })
+                });
+            } catch (error) {
+                if (!commit || !(error instanceof Refused) || error.problem !== "refused") throw error;
+                const now = headRow.safeParse(await call(target, `/pulls/${target.number}`)).data;
+                throw now && now.head.sha !== commit ? new Refused("moved") : error;
+            }
             forgetTimeline(target.id);
             return {};
         },

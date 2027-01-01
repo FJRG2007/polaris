@@ -620,6 +620,7 @@
                     "notYours": "Link your own GitHub account under Account > Connections to approve or ask for changes.",
                     "notAllowed": "GitHub does not allow that for your account.",
                     "refused": "GitHub refused.",
+                    "moved": "The pull request changed since you read it. Remove your line comments and open the files again.",
                     "failed": "That did not work. Try again."
                 }
             },

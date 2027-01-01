@@ -53,6 +53,7 @@ const STEPS: Record<string, (request: Request) => Promise<Response>> = {
         {
             event: z.enum(["APPROVE", "REQUEST_CHANGES", "COMMENT"]),
             body: z.string().trim().max(60_000),
+            commit: z.string().regex(/^[0-9a-f]{40,64}$/i).optional(),
             comments: z
                 .array(
                     z.object({

@@ -60,6 +60,7 @@ export function PullReviewPanel({
     const [filesOpen, setFilesOpen] = useState(false);
     const [files, setFiles] = useState<readonly pulls.PullFile[] | null>(null);
     const [unread, setUnread] = useState(false);
+    const [commit, setCommit] = useState<string>();
     const [openFile, setOpenFile] = useState<string | null>(null);
     const [comments, setComments] = useState<readonly pulls.LineComment[]>([]);
     const [draft, setDraft] = useState<{ key: string; body: string } | null>(null);
@@ -82,9 +83,18 @@ export function PullReviewPanel({
         if (filesOpen) return;
         setUnread(false);
         setSaid(null);
-        const answer = await ask<{ files: pulls.PullFile[] }>("files", sessionId, {});
-        if (answer.ok) setFiles(answer.files);
-        else fail(answer);
+        // Comments waiting to be sent name lines of what is on screen, so it
+        // stays until they are sent or removed.
+        if (files && comments.length > 0) return;
+        const answer = await ask<{ files: pulls.PullFile[]; commit?: string }>(
+            "files",
+            sessionId,
+            {}
+        );
+        if (answer.ok) {
+            setFiles(answer.files);
+            setCommit(answer.commit);
+        } else fail(answer);
         setUnread(!answer.ok);
     };
     const showChoices = async () => {
@@ -117,7 +127,8 @@ export function PullReviewPanel({
         const answer = await ask<object>("review", sessionId, {
             event,
             body: body.trim(),
-            comments
+            comments,
+            commit
         });
         setBusy(false);
         if (!answer.ok) return fail(answer);
