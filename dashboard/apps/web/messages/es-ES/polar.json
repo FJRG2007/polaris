@@ -6302,7 +6302,8 @@
                 "body": "Abre un archivo para editarlo, previsualizarlo o ver quién escribió cada línea."
             }
         },
-        "borrow": "De la tarea de al lado"
+        "borrow": "De la tarea de al lado",
+        "sendMessage": "Enviar un mensaje"
     },
     "planUsage": {
         "title": "Uso del plan",

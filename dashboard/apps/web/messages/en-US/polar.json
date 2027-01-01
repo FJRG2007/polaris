@@ -6302,7 +6302,8 @@
                 "body": "Open a file to edit it, preview it or see who wrote each line."
             }
         },
-        "borrow": "From the task beside"
+        "borrow": "From the task beside",
+        "sendMessage": "Send a message"
     },
     "planUsage": {
         "title": "Plan usage",
