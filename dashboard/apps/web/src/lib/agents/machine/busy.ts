@@ -11,6 +11,8 @@ export const BUSY_PROBE = [
     "echo \"self $$\"",
     "tmux list-clients -F '#{client_pid}' 2>/dev/null | sed 's/^/client /'",
     "tmux list-panes -a -F '#{pane_pid}' 2>/dev/null | sed 's/^/pane /'",
+    // The shells kept for the terminal's tabs, on their own server.
+    "for s in /tmp/tmux-*/polaris-shells; do [ -S \"$s\" ] && tmux -S \"$s\" list-panes -a -F '#{pane_pid}' 2>/dev/null | sed 's/^/kept /'; done",
     "for d in /proc/[0-9]*; do",
     "  p=${d#/proc/}",
     "  pp=$(sed -n 's/^PPid:[[:space:]]*//p' \"$d/status\" 2>/dev/null)",
@@ -45,14 +47,25 @@ export type Busy = "terminal" | "background" | null;
 export function readBusy(output: string): Busy {
     const processes = new Map<number, Process>();
     const panes = new Set<number>();
+    const kept = new Set<number>();
     let self = 0;
     for (const line of output.split("\n")) {
         const [kind, first = "", second = "", ...rest] = line.trim().split(/\s+/);
         if (kind === "client" && first) return "terminal";
         if (kind === "self") self = Number(first);
         if (kind === "pane") panes.add(Number(first));
+        if (kind === "kept") kept.add(Number(first));
         if (kind === "proc")
             processes.set(Number(first), { ppid: Number(second), command: rest.join(" ") });
+    }
+    // A program running in a kept shell goes on with nobody watching it.
+    for (const [pid, process] of processes) {
+        if (kept.size === 0 || kept.has(pid) || isShell(process.command)) continue;
+        let current = process.ppid;
+        for (let step = 0; step < processes.size && current > 1; step++) {
+            if (kept.has(current)) return "background";
+            current = processes.get(current)?.ppid ?? 0;
+        }
     }
     for (const [pid, process] of processes) {
         if (!isCommandShell(process.command) || /mcp/i.test(process.command)) continue;

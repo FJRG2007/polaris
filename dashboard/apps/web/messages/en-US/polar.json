@@ -2611,7 +2611,9 @@
             "shell": "Shell {number}",
             "open": "Open a shell beside the agent",
             "close": "Close shell {number}",
-            "full": "Up to {count} shells at once. Close one to open another."
+            "full": "Up to {count} shells at once. Close one to open another.",
+            "restored": "{count, plural, one {Your shell is where you left it.} other {Your # shells are where you left them.}}",
+            "dismiss": "Dismiss"
         },
         "prompts": {
             "explainRepo": "Explain how this project is organized",

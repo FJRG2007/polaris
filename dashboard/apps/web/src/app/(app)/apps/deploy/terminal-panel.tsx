@@ -176,7 +176,10 @@ function ticketBody(target: TerminalTarget, resume: string | undefined): Record<
         case "docker":
             return { connectionId: target.connectionId, containerRef: target.containerRef };
         case "agent":
-            return { sessionId: target.sessionId, ...(target.shell === undefined ? {} : { shell: true }) };
+            return {
+                sessionId: target.sessionId,
+                ...(target.shell === undefined ? {} : { shell: true, shellNumber: target.shell })
+            };
         default:
             return { applicationId: target.applicationId, mode: "terminal" };
     }

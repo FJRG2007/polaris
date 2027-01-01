@@ -175,7 +175,8 @@ export function FloatingTerminal({
                     <p className="p-2 text-sm text-muted-foreground">{blocked}</p>
                 ) : thread ? (
                     <TerminalPanel
-                        target={{ kind: "agent", sessionId, shell: 1 }}
+                        // Its own kept shell: the tabs' numbers start at 1.
+                        target={{ kind: "agent", sessionId, shell: 0 }}
                         label={title}
                         height="h-full min-h-0"
                         run={run}
