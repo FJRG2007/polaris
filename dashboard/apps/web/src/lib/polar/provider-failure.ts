@@ -115,6 +115,23 @@ const CODES: Readonly<Record<string, FailureKind>> = {
     // Venice: a key's own USD or DIEM ceiling.
     api_key_usd_spend_limit_exceeded: "credit",
     api_key_diem_spend_limit_exceeded: "credit",
+    // Alibaba Model Studio (alibabacloud.com/help/en/model-studio/error-code).
+    arrearage: "credit",
+    // Vercel AI Gateway (vercel.com/docs/ai-gateway, FAQ): a budget reached,
+    // and free credit waiting for a payment method.
+    quota_for_entity_exceeded: "credit",
+    customer_verification_required: "credit",
+    // Z.AI numbers its reasons (docs.z.ai/api-reference/api-code): no balance,
+    // a coding plan or enterprise package that expired.
+    "1113": "credit",
+    "1309": "credit",
+    "1314": "credit",
+    // A refusal for what the conversation says, which no key change answers.
+    content_filter: "content",
+    content_policy_violation: "content",
+    data_inspection_failed: "content",
+    datainspectionfailed: "content",
+    "1301": "content",
     // Venice: a model only its paid plan may use.
     pro_only_model: "paid",
     // The provider or the model is saturated for everybody.
@@ -142,8 +159,18 @@ const CODES: Readonly<Record<string, FailureKind>> = {
     resource_exhausted: "rate",
     quota_exceeded: "rate",
     slow_down: "rate",
+    // Alibaba's and Z.AI's own limits.
+    "throttling.ratequota": "rate",
+    "throttling.allocationquota": "rate",
+    "1302": "rate",
+    // Z.AI's 429 for a service overloaded for everybody.
+    "1305": "busy",
     // A model this key cannot have.
     model_not_found: "model",
+    modelnotfound: "model",
+    // Z.AI: an unknown model, or one the subscription does not include.
+    "1211": "model",
+    "1311": "model",
     model_decommissioned: "model",
     model_not_available: "model",
     // Mistral's 400 `invalid_model` (code 1500): a model its index lists but
@@ -157,6 +184,9 @@ const CODES: Readonly<Record<string, FailureKind>> = {
     // The key itself.
     authentication_error: "key",
     invalid_api_key: "key",
+    invalidapikey: "key",
+    access_denied: "key",
+    accessdenied: "key",
     api_key_invalid: "key",
     invalid_authentication_error: "key",
     unauthenticated: "key",
@@ -180,7 +210,7 @@ const CODES: Readonly<Record<string, FailureKind>> = {
 
 /** Which kind wins when a body names more than one: a credit refusal is often
  *  worded as a quota, and a model's upstream limit as a rate limit. */
-const RANK: readonly FailureKind[] = ["credit", "paid", "busy", "rate", "model", "key", "down"];
+const RANK: readonly FailureKind[] = ["credit", "paid", "content", "busy", "rate", "model", "key", "down"];
 
 /** Out of credit, in the words of a body with no structured reason: Anthropic's
  *  400 "credit balance is too low", xAI's credits and spending limits,
