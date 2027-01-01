@@ -26,6 +26,8 @@ const ALL_JOINS = 0xff;
 
 export const REPORT_PRESET = 0x62;
 export const REQUEST_PRESET = 0x63;
+/** A preset selected by its number, as some panels send it (`linear_preset`). */
+const LINEAR_PRESET = 0x65;
 
 /** One logical message, as its fields. */
 export interface DynetMessage {
@@ -116,7 +118,8 @@ export function decodeDynet(buffer: Buffer): { messages: DynetMessage[]; rest: B
  * selected by a panel or another controller.
  */
 export function presetOf(message: DynetMessage): number | null {
-    if (message.opcode === REPORT_PRESET) return message.data[0] + 1;
+    if (message.opcode === REPORT_PRESET || message.opcode === LINEAR_PRESET)
+        return message.data[0] + 1;
     const selected =
         message.opcode <= 3
             ? message.opcode

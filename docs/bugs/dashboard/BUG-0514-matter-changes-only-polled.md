@@ -1,7 +1,7 @@
 # BUG-0514: Matter devices and buttons are only polled
 
 - Area: Automations
-- Status: Open
+- Status: Fixed, watching
 - Reported: 2026-12-30 (audit after BUG-0511)
 - Where: `dashboard/apps/places/src/lib/drivers/matter.ts`
 
@@ -17,14 +17,12 @@ The driver only reads. The vendor side offers: Attribute and event subscriptions
 
 ## Fix
 
-Not made yet. Implement `DeviceDriver.listen` and call `live(true)` once every
-change of the account arrives.
+The Matter bridge serves a node's changes over one held request (`/nodes/<node>/changes`), fed by the Matter server's events after `start_listening` (`attribute_updated`, `node_event`, `node_updated`, `node_removed`), which Home Assistant's Matter integration subscribes to the same way (home-assistant/core, `homeassistant/components/matter/adapter.py`; event shapes in matter-js/matterjs-server, `packages/ws-controller/src/server/WebSocketControllerHandler.ts`). The account is then only reconciled every 5 minutes. A bridge still on an older image answers 404 and its devices are polled, until the update redeploys it (`side-upgrade.ts`).
 
 ## Guard
 
-`test/home/driver-push-contract.test.ts` makes the driver state why it polls;
-the fix replaces that sentence with a test on a fake push source.
+`test/home/matter-push.test.ts`: the server's events through a fake bridge stream start a trigger, with no timed read.
 
 ## Lesson
 
-A new driver starts from how the device reports a change, not how to read it.
+A service of our own that already holds the vendor's subscription has to pass it on, not only answer reads.

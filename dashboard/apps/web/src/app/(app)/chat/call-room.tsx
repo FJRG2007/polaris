@@ -73,13 +73,19 @@ import { useSpeakers } from "./speaker-device";
 import { worthChoosing } from "./device-choice";
 import { HandStrip } from "./call-hands-panel";
 import {
-    CallGameOffer,
     CallGamesButton,
     CallGameView,
     drawsGame,
     useCallActivity
 } from "./call-activity-panel";
 import { callSessionId } from "./activity-card-actions";
+import {
+    ActivityTile,
+    StageCell,
+    StageThumb,
+    StripToggle,
+    useStageFit
+} from "./call-stage-layout";
 import { GameInviteDialog } from "@/components/arcade/game-invite-dialog";
 import { RoomTvButton } from "./room-tv";
 import { MAX_VOLUME, OUTPUT_VOLUME_KEY, useCallVolume } from "./call-volumes";
@@ -425,6 +431,11 @@ export function CallRoom({
      */
     const [focused, setFocused] = useState<string | null>(null);
     const focus = (key: string) => setFocused((current) => (current === key ? null : key));
+    /** The picture chosen in the strip for the big place. */
+    const [picked, setPicked] = useState<string | null>(null);
+    /** The strip under the stage put away, to give the picture its room. */
+    const [stripHidden, setStripHidden] = useState(false);
+    const stageFit = useStageFit();
 
     /** Every screen being shared into this room, this browser's own included -
      *  see `stagesOf`, which is where the reasoning lives. */
@@ -603,9 +614,44 @@ export function CallRoom({
             : null;
     /** What the room is built around right now - see `stagingOf`, which is where
      *  the reasoning lives. */
-    const { showing, staged, enlarged, activity: gameShown } = stagingOf(stages, live, gameOn);
-    /** The pictures on the stage: the game first, then the screens. */
-    const stageCount = showing.length + (gameShown ? 1 : 0);
+    const {
+        showing,
+        others,
+        staged,
+        enlarged,
+        activity: gameShown
+    } = stagingOf(stages, live, gameOn, picked);
+    /** A game joined takes the big place, whatever was chosen before. */
+    const playedId = gameOn ? (activity.session?.game ?? null) : null;
+    const [wasPlayed, setWasPlayed] = useState(playedId);
+    if (wasPlayed !== playedId) {
+        setWasPlayed(playedId);
+        if (playedId) {
+            setPicked(null);
+            setFocused(null);
+        }
+    }
+    const pick = (key: string) => {
+        setFocused(null);
+        setPicked(key);
+    };
+    /** The picture with the big place, when it is a stream or the game. */
+    const watchingMain = showing.length > 0 || gameShown;
+    /** The games running that this reader is not in: a tile each, with the way
+     *  in. */
+    const offered = viewerId
+        ? activity.sessions.filter((each) => !gameOn || each.game !== activity.session?.game)
+        : [];
+    const gameName = activity.session
+        ? (activity.gameName(activity.session.game) ?? t("callGames.someGame"))
+        : "";
+    const stageGame = () => {
+        const game = activity.session?.game;
+        if (!game) return;
+        void callSessionId(meetingId, game)
+            .then((id) => id && setGameInvite({ id, game }))
+            .catch(() => undefined);
+    };
 
     /**
      * Whether there is a camera sending anywhere in this call, this browser's
@@ -638,7 +684,9 @@ export function CallRoom({
      * panel alone, and pressing it again brings the strip back. In a direct
      * message a face asked for by name takes the panel alone too.
      */
-    const peopleShown = place === "direct" ? !staged || layout === "stream-over-people" : !enlarged;
+    const peopleShown =
+        (place === "direct" ? !staged || layout === "stream-over-people" : !enlarged) &&
+        !(staged && stripHidden);
     /** Offered shares sit among the people, first, rather than in a row above
      *  them. Only where the people are drawn in the main area. */
     const offersInline = place === "direct" && peopleShown;
@@ -647,7 +695,8 @@ export function CallRoom({
     const tileCount =
         1 +
         (admitted ?? []).filter((person) => person.id !== call.participantId).length +
-        (offersInline ? putAway.length : 0);
+        (offersInline ? putAway.length : 0) +
+        offered.length;
     /** Gap between tiles, in pixels: `gap-2`. */
     const tiles = useTileFit<HTMLDivElement>(tileCount, 8);
     /** A stream asked for by name is all there is: pressing it again puts the
@@ -917,9 +966,6 @@ export function CallRoom({
                 is a hand nobody sees - see `call-hands-panel`. */}
                     <HandStrip call={call} />
 
-                    {/* A game somebody started in the call: offered to the others, and
-                played here by whoever joined. */}
-                    {viewerId && <CallGameOffer activity={activity} />}
                     {gameInvite && (
                         <GameInviteDialog
                             sessionId={gameInvite.id}
@@ -1102,51 +1148,51 @@ export function CallRoom({
                 text, and text in a ninth of a window is not readable. Side by
                 side when there are several, rather than stacked - two shares
                 stacked in a panel this tall leave each of them a strip. */}
-                    {/* A game this reader plays is one of them, first. It keeps running
-                while a screen or a face has the place instead, out of sight but
-                never closed - closing its frame would load the whole city again -
-                and at a pixel rather than at none, since a game drawn at no size
-                at all has nothing to draw into. */}
-                    {(showing.length > 0 || gameOn) && (
+                    {/* The one picture being watched, at the largest 16:9 the panel
+                allows, letterboxed rather than cropped. A game this reader plays
+                is one of them. It keeps running while something else has the
+                place, out of sight but never closed - closing its frame would load
+                it all again - and at a pixel rather than at none, since a game
+                drawn at no size at all has nothing to draw into. */}
+                    {(watchingMain || gameOn) && (
                         <div
+                            ref={stageFit.ref}
+                            data-testid="call-stage"
                             className={
-                                stageCount === 0
-                                    ? "contents"
-                                    : cn(
-                                          "grid min-h-0 min-w-0 flex-[3] gap-2",
-                                          gridColumns(stageCount)
-                                      )
+                                watchingMain
+                                    ? "flex min-h-[12rem] min-w-0 flex-[3] items-center justify-center overflow-hidden"
+                                    : "contents"
                             }
                         >
                             {gameOn && (
-                                <CallGameView
+                                <StageCell
                                     key={ACTIVITY_KEY}
-                                    activity={activity}
-                                    focused={live === ACTIVITY_KEY}
-                                    onFocus={() => focus(ACTIVITY_KEY)}
+                                    fit={stageFit.fit}
+                                    interactive
                                     away={!gameShown}
-                                    controls={{
-                                        micOn: call.micOn,
-                                        toggleMic: call.toggleMic,
-                                        leaveCall: hangUp
-                                    }}
-                                    onInvite={() => {
-                                        const game = activity.session?.game;
-                                        if (!game) return;
-                                        void callSessionId(meetingId, game)
-                                            .then((id) => id && setGameInvite({ id, game }))
-                                            .catch(() => undefined);
-                                    }}
-                                    className={
-                                        gameShown
-                                            ? "size-full min-h-0"
-                                            : "pointer-events-none fixed left-0 top-0 size-px opacity-0"
-                                    }
-                                />
+                                >
+                                    <CallGameView
+                                        activity={activity}
+                                        focused={live === ACTIVITY_KEY}
+                                        onFocus={() => focus(ACTIVITY_KEY)}
+                                        away={!gameShown}
+                                        controls={{
+                                            micOn: call.micOn,
+                                            toggleMic: call.toggleMic,
+                                            leaveCall: hangUp
+                                        }}
+                                        onInvite={stageGame}
+                                        className={
+                                            gameShown
+                                                ? "size-full min-h-0"
+                                                : "pointer-events-none fixed left-0 top-0 size-px opacity-0"
+                                        }
+                                    />
+                                </StageCell>
                             )}
                             {showing.map((stage) => (
+                                <StageCell key={stage.key} fit={stageFit.fit}>
                                 <Tile
-                                    key={stage.key}
                                     stream={
                                         stage.key === LOCAL_SCREEN_KEY && ownPaused
                                             ? null
@@ -1195,8 +1241,16 @@ export function CallRoom({
                                         ) : undefined
                                     }
                                 />
+                                </StageCell>
                             ))}
                         </div>
+                    )}
+
+                    {staged && !enlarged && (
+                        <StripToggle
+                            hidden={stripHidden}
+                            onToggle={() => setStripHidden((on) => !on)}
+                        />
                     )}
 
                     {/* A face somebody asked to see bigger takes the same place a screen
@@ -1277,6 +1331,11 @@ export function CallRoom({
                                         {offer(stage, "h-24 w-40")}
                                     </li>
                                 ))}
+                            {offered.map((session) => (
+                                <li key={session.game} className="h-24 w-40 shrink-0">
+                                    <ActivityTile activity={activity} session={session} />
+                                </li>
+                            ))}
                             {faces()}
                         </ul>
                     )}
@@ -1310,7 +1369,7 @@ export function CallRoom({
                                 // overflows hangs off both ends, and the left one
                                 // cannot be scrolled to.
                                 staged
-                                    ? "h-[6.25rem] w-max max-w-full shrink-0 self-center auto-cols-[9rem] grid-flow-col overflow-x-auto"
+                                    ? "h-[5.3125rem] w-max max-w-full shrink-0 self-center auto-cols-[9rem] grid-flow-col overflow-x-auto"
                                     : tiles.fit.width > 0
                                       ? // Wide tiles, as big as the panel allows, with a
                                         // short last row centered under the others - the
@@ -1320,6 +1379,41 @@ export function CallRoom({
                                       : cn("flex-1", columns)
                             )}
                         >
+                            {staged && gameOn && !gameShown && (
+                                <StageThumb
+                                    key={ACTIVITY_KEY}
+                                    name={gameName}
+                                    cover={
+                                        activity.answer?.ok
+                                            ? activity.answer.games.find(
+                                                  (game) => game.id === activity.session?.game
+                                              )?.cover
+                                            : undefined
+                                    }
+                                    onPick={() => pick(ACTIVITY_KEY)}
+                                />
+                            )}
+                            {staged &&
+                                others.map((stage) => (
+                                    <MaybeStreamMenu key={stage.key} menu={streamMenu(stage)}>
+                                        <StageThumb
+                                            name={stage.name}
+                                            stream={
+                                                stage.key === LOCAL_SCREEN_KEY && ownPaused
+                                                    ? null
+                                                    : stage.stream
+                                            }
+                                            onPick={() => pick(stage.key)}
+                                        />
+                                    </MaybeStreamMenu>
+                                ))}
+                            {offered.map((session) => (
+                                <ActivityTile
+                                    key={session.game}
+                                    activity={activity}
+                                    session={session}
+                                />
+                            ))}
                             {offersInline &&
                                 putAway.map((stage) =>
                                     offer(

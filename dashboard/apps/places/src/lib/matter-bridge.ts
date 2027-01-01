@@ -15,6 +15,7 @@
 
 import { prisma } from "@polaris/db";
 import { HomeError } from "./home-error";
+import { DriverError } from "./drivers/contract";
 import { streamPathOf } from "./stream-path";
 import { relayServerFor } from "./relay";
 import type { CameraTarget } from "./cameras";
@@ -246,6 +247,61 @@ export async function readMatterPresses(
     if (!response?.ok) return [];
     const body = (await response.json().catch(() => null)) as { events?: unknown } | null;
     return Array.isArray(body?.events) ? (body.events as MatterPress[]) : [];
+}
+
+/** The bridge writes a line at least every 20 seconds; this much silence is a
+ *  connection that is gone without saying so. */
+const CHANGES_SILENCE_MS = 50_000;
+
+/**
+ * Hear a node change over one held request: `ready` once the bridge is passing
+ * its changes on, `changed` for each. Resolves when the connection closes or
+ * `signal` aborts; rejects when the bridge will not open it - one still on an
+ * image from before this answers 404, and its devices are polled until it has
+ * been updated with Polaris.
+ */
+export async function watchMatterNode(
+    endpoint: BridgeEndpoint,
+    nodeId: number,
+    heard: { ready(): void; changed(): void },
+    signal: AbortSignal,
+    silenceMs: number = CHANGES_SILENCE_MS
+): Promise<void> {
+    const auth = Buffer.from(`${endpoint.username}:${endpoint.password}`).toString("base64");
+    const quiet = new AbortController();
+    let timer = setTimeout(() => quiet.abort(), silenceMs);
+    try {
+        const response = await fetch(`${endpoint.baseUrl}/nodes/${nodeId}/changes`, {
+            headers: { authorization: `Basic ${auth}` },
+            signal: AbortSignal.any([signal, quiet.signal]),
+            redirect: "manual"
+        }).catch(() => null);
+        if (signal.aborted) return;
+        if (!response?.ok || !response.body) {
+            throw new DriverError("The Matter bridge is not passing changes on", "unreachable");
+        }
+        const decoder = new TextDecoder();
+        let buffered = "";
+        // Read through a reader: the web app's DOM types give a body no async iterator.
+        const reader = response.body.getReader();
+        for (;;) {
+            const { done, value: chunk } = await reader.read();
+            if (done) break;
+            clearTimeout(timer);
+            timer = setTimeout(() => quiet.abort(), silenceMs);
+            const lines = (buffered + decoder.decode(chunk, { stream: true })).split("\n");
+            buffered = lines.pop()!;
+            for (const line of lines) {
+                if (line === '{"ready":true}') heard.ready();
+                else if (line === '{"changed":true}') heard.changed();
+            }
+        }
+    } catch (error) {
+        if (error instanceof DriverError) throw error;
+        // Cut off after it was open: the same as closed.
+    } finally {
+        clearTimeout(timer);
+    }
 }
 
 /** Send one cluster command to a device's endpoint. */

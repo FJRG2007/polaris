@@ -19,7 +19,7 @@ import { Brush, Check, Eraser, PaintBucket, Trash2, Undo2 } from "lucide-react";
 import { wordCategory, wordLanguage, wordText } from "../../../lib/party/draw/words";
 
 /** The canvas takes the room there is, and never more than the window shows. */
-const FIT = { maxWidth: "max(16rem, calc((100dvh - 17rem) * 4 / 3))" };
+const FIT = { maxWidth: "max(16rem, calc((100cqh - 17rem) * 4 / 3))" };
 
 function useWord() {
     // The messages name their own language, so the words follow them
