@@ -86,6 +86,20 @@ const PLAIN_ID = /^[a-zA-Z0-9_-]{1,40}$/;
 
 /** What each provider refuses, checked before it answers. */
 function strict(wire, host, body) {
+    // The ChatGPT plan's Codex backend.
+    if (host === "chatgpt.com") {
+        if (body.stream !== true) refuse("Stream must be set to true");
+        if (body.store !== false) refuse("Store must be set to false");
+        if (typeof body.instructions !== "string" || !body.instructions) refuse("Instructions are required");
+        for (const field of ["max_output_tokens", "temperature", "top_p", "metadata", "truncation"])
+            if (body[field] !== undefined) refuse(`Unsupported parameter: ${field}`);
+        if (body.input?.some((item) => item.role === "system")) refuse("System messages are not allowed");
+    }
+    // A model on Ollama without tools, and LM Studio's response formats.
+    if (host === "ollama.e2e" && body.tools?.length)
+        refuse("registry.ollama.ai/library/e2e-chat:latest does not support tools");
+    if (host === "lmstudio.e2e" && body.response_format && !["json_schema", "text"].includes(body.response_format.type))
+        refuse("'response_format.type' must be 'json_schema' or 'text'");
     if (wire === "chat") {
         const messages = body.messages ?? refuse("'messages' is required");
         const mistral = host === "api.mistral.ai";
@@ -378,6 +392,9 @@ createServer(async (req, res) => {
             return json(res, 200, {
                 data: [{ id: "e2e-chat", model_picker_enabled: true, capabilities: { type: "chat", supports: { tool_calls: true, vision: true } } }]
             });
+        // GitLab's gateway token, asked for with the login's access token.
+        if (host === "gitlab.com" && path === "/api/v4/ai/third_party_agents/direct_access")
+            return json(res, 200, { token: "e2e-key--gitlab--x", headers: { "x-gitlab-instance-id": "e2e" } });
         const orchestration = path.endsWith("/v2/completion") && path.includes("/inference/deployments/");
         wire = req.method === "POST" ? (orchestration ? "chat" : wireOf(decodeURIComponent(path))) : null;
         if (!wire) return json(res, 404, { error: { message: `The stub does not serve ${req.method} ${host}${path}` } });
@@ -399,7 +416,7 @@ createServer(async (req, res) => {
             host,
             stream: Boolean(body.stream) || /(converse-stream|:streamGenerateContent|chat_stream)$/.test(path),
             // An id no other provider takes as it stands, as some models write them.
-            tool: called ? (host === "api.mistral.ai" ? "AbCd12345" : wire === "chat" ? "functions.get_weather:0" : "call_e2e_0") : null,
+            tool: called ? (host === "api.mistral.ai" ? "AbCd12345" : wire === "chat" && host !== "cloud.gitlab.com" ? "functions.get_weather:0" : "call_e2e_0") : null,
             text:
                 script === "SCHEMA"
                     ? JSON.stringify({ [WEATHER_SCHEMA_MARK]: provider })

@@ -154,7 +154,9 @@ jobs:
 
       - name: Ask every provider
         working-directory: dashboard/apps/web
-        run: npx vitest run --config test/e2e/polar-code/vitest.config.ts providers.e2e
+        env:
+          E2E_PROVIDER_STUB: http://127.0.0.1:4020
+        run: npx vitest run --config test/e2e/polar-code/vitest.config.ts providers.e2e signins.e2e
 
       - name: Show what the providers refused
         if: failure()
