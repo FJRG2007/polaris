@@ -34,6 +34,7 @@ vi.mock("@/lib/analytics-heatmap", async (original) => ({
     ...(await original<typeof import("@/lib/analytics-heatmap")>()),
     recordHeatmap: spies.recordHeatmap
 }));
+vi.mock("@/lib/analytics-surveys", () => ({ liveSurveys: async () => [], recordSurveyBeat: vi.fn() }));
 vi.mock("@/lib/analytics-replay", () => ({ ingestReplayChunk: spies.ingestReplayChunk }));
 
 const collect = await import("@/app/api/analytics/collect/route");

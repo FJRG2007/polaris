@@ -698,6 +698,8 @@ async function mideaSend(
 
 export const mideaLanDriver: DeviceDriver = {
     connection: MIDEA_LAN,
+    polledBecause:
+        "Midea's LAN protocol has no documented notification.",
 
     /** That the account signs in, that it has a dehumidifier, and that every
      *  address typed is one a unit can be at. */

@@ -15,6 +15,7 @@ const stored = vi.hoisted(() => ({
 }));
 const saveAutoUpdatePolicy = vi.hoisted(() => vi.fn(async (_policy: unknown) => undefined));
 const recordAudit = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("@/lib/second-person/service", () => ({ secondPerson: async () => null }));
 vi.mock("@/lib/session", () => ({ requireAdmin: async () => ({ id: "admin-1", isAdmin: true }) }));
 vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock("@/lib/audit-service", () => ({ recordAudit }));

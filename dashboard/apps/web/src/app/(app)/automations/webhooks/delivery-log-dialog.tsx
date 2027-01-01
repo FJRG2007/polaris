@@ -7,11 +7,10 @@
  */
 
 import { deliveryReason } from "./delivery-reason";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { RelativeTime } from "@/components/relative-time";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { listOutboundDeliveriesAction, redeliverOutboundAction } from "./actions";
-import type { OutboundDeliveryView, OutboundHookView } from "@/lib/notifications/outbound-hooks";
+import type { DeliveryPage, OutboundDeliveryView } from "@/lib/notifications/outbound-hooks";
 import {
     Badge,
     Button,
@@ -26,12 +25,21 @@ import {
 const STATUS_VARIANT = { sent: "success", pending: "warning", failed: "danger" } as const;
 
 export function DeliveryLogDialog({
-    hook,
+    name,
+    read,
+    redeliver: sendAgain,
     onClose
 }: {
-    hook: OutboundHookView;
+    name: string;
+    read: (cursor: string | null) => Promise<{ page?: DeliveryPage; error?: string }>;
+    redeliver: (
+        deliveryId: string
+    ) => Promise<{ delivery?: OutboundDeliveryView; status?: "sent" | "failed"; error?: string }>;
     onClose: () => void;
 }) {
+    // The reader is made again on every render of the list behind this.
+    const latest = useRef(read);
+    latest.current = read;
     const t = useTranslations("accountNotifications");
     const [items, setItems] = useState<OutboundDeliveryView[] | null>(null);
     const [cursor, setCursor] = useState<string | null>(null);
@@ -45,7 +53,7 @@ export function DeliveryLogDialog({
             setLoading(true);
             setFailed(false);
             try {
-                const result = await listOutboundDeliveriesAction(hook.id, from);
+                const result = await latest.current(from);
                 if (!result.page) throw new Error(result.error);
                 const page = result.page;
                 setItems((current) => (from ? [...(current ?? []), ...page.items] : page.items));
@@ -56,7 +64,7 @@ export function DeliveryLogDialog({
                 setLoading(false);
             }
         },
-        [hook.id]
+        []
     );
 
     useEffect(() => {
@@ -67,7 +75,7 @@ export function DeliveryLogDialog({
         setBusy(delivery.id);
         setRowNote(null);
         try {
-            const result = await redeliverOutboundAction(delivery.id);
+            const result = await sendAgain(delivery.id);
             if (!result.delivery) {
                 setRowNote({
                     id: delivery.id,
@@ -95,7 +103,7 @@ export function DeliveryLogDialog({
             <DialogContent className="max-w-2xl">
                 <DialogHeader>
                     <DialogTitle className="truncate">
-                        {t("webhooks.deliveries.title", { name: hook.name })}
+                        {t("webhooks.deliveries.title", { name })}
                     </DialogTitle>
                     <DialogDescription>{t("webhooks.deliveries.description")}</DialogDescription>
                 </DialogHeader>

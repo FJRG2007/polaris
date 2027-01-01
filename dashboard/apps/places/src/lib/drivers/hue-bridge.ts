@@ -105,6 +105,8 @@ export async function findBridges(): Promise<DiscoveredUnit[]> {
 
 export const hueBridgeDriver: DeviceDriver = {
     connection: HUE_BRIDGE,
+    polledBecause:
+        "Not built yet: the bridge offers an event stream (CLIP v2).",
 
     discover: findBridges,
 

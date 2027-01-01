@@ -25,7 +25,14 @@
  */
 
 import { ipAllowed } from "./cidr.js";
+import { compileIpSet, type IpSet } from "./ip-set.js";
+import { compileEndpoints, wafEndpointSchema } from "./waf-endpoints.js";
+import type { EndpointIndex, EndpointMatch, WafEndpoint } from "./waf-endpoints.js";
 import { WAF_INTEL_CAUSES, type WafIntelCause } from "./waf-block-cause.js";
+
+/** The location databases, written beside the snapshot for the guard to open. */
+export const GEO_COUNTRY_FILE = "geo-country.mmdb";
+export const GEO_ASN_FILE = "geo-asn.mmdb";
 
 /** Bumped when the shape changes incompatibly. A guard that does not recognize the
  *  version ignores the file rather than guessing at it. */
@@ -84,6 +91,13 @@ export interface WafIntelSnapshot {
      * business. Pruned to the token lifetime, so it stays a handful of entries.
      */
     readonly moved: Readonly<Record<string, number>>;
+    /** The saved address lists rules point at, by id. A guard that predates them drops
+     *  the field, and the rules that name them with it. */
+    readonly lists?: Readonly<Record<string, readonly string[]>>;
+    /** The client certificates in force: SHA-256 of each to the scope that issued it. */
+    readonly certs?: Readonly<Record<string, string>>;
+    /** The addresses each scope lists for its service. */
+    readonly endpoints?: Readonly<Record<string, readonly WafEndpoint[]>>;
 }
 
 export const EMPTY_WAF_INTEL: WafIntelSnapshot = {
@@ -108,6 +122,16 @@ export interface WafIntelIndex {
     /** Epoch ms this user's groups or roles last moved, or null if nothing recent
      *  is known - which is the answer for almost everybody, almost always. */
     movedAt(userId: string): number | null;
+    /** Whether an address is on a saved list; null when there is no such list. */
+    onList(id: string, ip: string | null | undefined): boolean | null;
+    /** The scope that issued a certificate still in force, by its SHA-256. */
+    certScope(fingerprint: string): string | null;
+    /** What a scope's list says about an address; null when there is no such list. */
+    endpoint(
+        scope: string,
+        method: string | null | undefined,
+        path: string | null | undefined
+    ): EndpointMatch | null;
 }
 
 /** True while the entry still applies. A null expiry never lapses; it is withdrawn
@@ -124,6 +148,13 @@ export function indexWafIntel(snapshot: unknown): WafIntelIndex {
     const ips = new Map<string, WafIntelEntry>(Object.entries(parsed.ips));
     const cidrs = parsed.cidrs;
     const moved = new Map<string, number>(Object.entries(parsed.moved));
+    const lists = new Map<string, IpSet>(
+        Object.entries(parsed.lists ?? {}).map(([id, entries]) => [id, compileIpSet(entries)])
+    );
+    const certs = new Map<string, string>(Object.entries(parsed.certs ?? {}));
+    const endpoints = new Map<string, EndpointIndex>(
+        Object.entries(parsed.endpoints ?? {}).map(([scope, list]) => [scope, compileEndpoints(list)])
+    );
     return {
         at: parsed.at,
         size: ips.size + cidrs.length,
@@ -142,6 +173,16 @@ export function indexWafIntel(snapshot: unknown): WafIntelIndex {
         },
         movedAt(userId) {
             return moved.get(userId) ?? null;
+        },
+        onList(id, ip) {
+            const list = lists.get(id);
+            return list && ip ? list.has(ip) : null;
+        },
+        certScope(fingerprint) {
+            return certs.get(fingerprint) ?? null;
+        },
+        endpoint(scope, method, path) {
+            return endpoints.get(scope)?.match(method, path) ?? null;
         }
     };
 }
@@ -173,7 +214,39 @@ function asSnapshot(value: unknown): WafIntelSnapshot {
             if (typeof at === "number" && Number.isFinite(at)) moved[userId] = at;
         }
     }
-    return { v: WAF_INTEL_VERSION, at: typeof raw.at === "number" ? raw.at : 0, ips, cidrs, moved };
+    const lists: Record<string, string[]> = {};
+    if (raw.lists && typeof raw.lists === "object") {
+        for (const [id, entries] of Object.entries(raw.lists)) {
+            if (!Array.isArray(entries)) continue;
+            lists[id] = entries.filter((entry): entry is string => typeof entry === "string");
+        }
+    }
+    const certs: Record<string, string> = {};
+    if (raw.certs && typeof raw.certs === "object") {
+        for (const [fingerprint, scope] of Object.entries(raw.certs)) {
+            if (typeof scope === "string") certs[fingerprint] = scope;
+        }
+    }
+    const endpoints: Record<string, WafEndpoint[]> = {};
+    if (raw.endpoints && typeof raw.endpoints === "object") {
+        for (const [scope, list] of Object.entries(raw.endpoints)) {
+            if (!Array.isArray(list)) continue;
+            endpoints[scope] = list.flatMap((entry) => {
+                const one = wafEndpointSchema.safeParse(entry);
+                return one.success ? [one.data] : [];
+            });
+        }
+    }
+    return {
+        v: WAF_INTEL_VERSION,
+        at: typeof raw.at === "number" ? raw.at : 0,
+        ips,
+        cidrs,
+        moved,
+        lists,
+        certs,
+        endpoints
+    };
 }
 
 function asEntry(value: unknown): WafIntelEntry | null {
@@ -258,7 +331,10 @@ export function reputationSparesPath(
 export function buildWafIntel(
     entries: Iterable<readonly [string, WafIntelEntry]>,
     now: number,
-    moved: Iterable<readonly [string, number]> = []
+    moved: Iterable<readonly [string, number]> = [],
+    lists: Iterable<readonly [string, readonly string[]]> = [],
+    certs: Iterable<readonly [string, string]> = [],
+    endpoints: Iterable<readonly [string, readonly WafEndpoint[]]> = []
 ): WafIntelSnapshot {
     const ips: Record<string, WafIntelEntry> = {};
     const cidrs: [string, WafIntelEntry][] = [];
@@ -267,5 +343,14 @@ export function buildWafIntel(
         if (address.includes("/")) cidrs.push([address, entry]);
         else if (entry.reason !== "reputation" || !ips[address]) ips[address] = entry;
     }
-    return { v: WAF_INTEL_VERSION, at: now, ips, cidrs, moved: Object.fromEntries(moved) };
+    return {
+        v: WAF_INTEL_VERSION,
+        at: now,
+        ips,
+        cidrs,
+        moved: Object.fromEntries(moved),
+        lists: Object.fromEntries(lists),
+        certs: Object.fromEntries(certs),
+        endpoints: Object.fromEntries(endpoints)
+    };
 }

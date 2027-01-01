@@ -92,7 +92,7 @@ function PoolCard({ pool }: { pool: PoolSecrets }) {
 
     return (
         <Card>
-            <CardHeader className="flex items-center justify-between gap-2">
+            <CardHeader className="flex flex-row items-center justify-between gap-2">
                 <CardTitle>{pool.name}</CardTitle>
                 <Button size="sm" variant="ghost" onClick={() => setAdding(true)}>
                     <Plus className="size-4" />

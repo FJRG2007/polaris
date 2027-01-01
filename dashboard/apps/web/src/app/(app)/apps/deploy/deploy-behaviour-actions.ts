@@ -17,8 +17,11 @@ import { setExternalNetworks } from "@/lib/deploy/external-networks";
 import { requireApplicationAccess } from "@/lib/deploy-project-access";
 import { readReleaseSteps, setReleaseSteps } from "@/lib/deploy/release-steps";
 import { releaseStepsSchema, type ReleaseSteps } from "@/lib/deploy/release-steps-schema";
+import { tagPatternSchema } from "@/lib/deploy/tags";
 import { externalNetworksSchema } from "@/lib/deploy/external-networks-schema";
 import type { RestartPolicy } from "@polaris/deploy";
+import { hardeningSchema, type Hardening } from "@/lib/deploy/hardening-schema";
+import { readHardening, setHardening } from "@/lib/deploy/hardening";
 import { overloadPrioritySchema, type OverloadPriority } from "@/lib/overload-guard/report";
 import { readOverloadPriority, setOverloadPriority } from "@/lib/deploy/overload-priority";
 import { readRestartPolicy, restartPolicySchema, setRestartPolicy } from "@/lib/deploy/restart-policy";
@@ -26,6 +29,7 @@ import {
     deployBehaviour,
     setBlockVulnerableDeploys,
     setOverlapVolumes,
+    setImageVersions,
     setUpdateImage,
     type DeployBehaviourView
 } from "@/lib/deploy/deploy-behaviour";
@@ -130,6 +134,41 @@ export async function setUpdateImageAction(
     }
 }
 
+/** Follow these versions of the service's image, or "" for the tag it runs. */
+export async function setImageVersionsAction(
+    applicationId: string,
+    value: string
+): Promise<{ error?: string; newest?: string | null; readable?: boolean }> {
+    const user = await requirePermission("deploy.manage");
+    const id = z.string().uuid().safeParse(applicationId);
+    const patterns = z
+        .union([z.string().trim().length(0).transform(() => null), tagPatternSchema])
+        .safeParse(value);
+    if (!id.success) return { error: await reply("behaviour.saveFailed") };
+    if (!patterns.success) return { error: await reply("behaviour.imageVersions") };
+    try {
+        const access = await requireApplicationAccess(id.data, user.id, "service.configure");
+        const { changed, newest, readable } = await setImageVersions(
+            id.data,
+            access.ownerId,
+            patterns.data
+        );
+        if (changed) {
+            await recordDeployAudit({
+                actorId: user.id,
+                action: "deploy.app.updateImage",
+                targetType: "application",
+                targetId: id.data,
+                metadata: { versions: patterns.data }
+            });
+            revalidatePath(DEPLOY_PATH);
+        }
+        return { newest, readable };
+    } catch (caught) {
+        return failure(caught, "behaviour.saveFailed");
+    }
+}
+
 export async function setExternalNetworksAction(
     applicationId: string,
     value: unknown
@@ -219,6 +258,42 @@ export async function setOverloadPriorityAction(
             targetId: applicationId,
             metadata: { priority: parsed.data }
         });
+        return {};
+    } catch (caught) {
+        return failure(caught, "behaviour.saveFailed");
+    }
+}
+
+export async function hardeningAction(
+    applicationId: string
+): Promise<{ error?: string; hardening?: Hardening }> {
+    const user = await requirePermission("deploy.read");
+    try {
+        const access = await requireApplicationAccess(applicationId, user.id, "project.read");
+        return { hardening: await readHardening(applicationId, access.ownerId) };
+    } catch (caught) {
+        return failure(caught, "behaviour.loadFailed");
+    }
+}
+
+export async function setHardeningAction(
+    applicationId: string,
+    value: unknown
+): Promise<{ error?: string }> {
+    const user = await requirePermission("deploy.manage");
+    const parsed = hardeningSchema.safeParse(value);
+    if (!parsed.success) return { error: await reply("behaviour.saveFailed") };
+    try {
+        const access = await requireApplicationAccess(applicationId, user.id, "service.configure");
+        if (!(await setHardening(applicationId, access.ownerId, parsed.data))) return {};
+        await recordDeployAudit({
+            actorId: user.id,
+            action: "deploy.app.hardening",
+            targetType: "application",
+            targetId: applicationId,
+            metadata: { ...parsed.data }
+        });
+        revalidatePath(DEPLOY_PATH);
         return {};
     } catch (caught) {
         return failure(caught, "behaviour.saveFailed");

@@ -233,7 +233,8 @@ const STATE_ONLY_DOMAINS = new Set(["sensor", "binary_sensor"]);
 export async function listenHomeAssistant(
     home: HomeAssistant,
     changed: (entityId: string) => void,
-    signal: AbortSignal
+    signal: AbortSignal,
+    ready: () => void = () => {}
 ): Promise<void> {
     const { openLanSocket, eachMessage } = await import("./lan-socket");
     const ws = await openLanSocket({
@@ -271,6 +272,8 @@ export async function listenHomeAssistant(
                     "refused"
                 );
                 ws.close();
+            } else if (said.type === "result" && said.id === 1) {
+                ready();
             } else if (said.type === "event" && said.event?.event_type === "state_changed") {
                 const {
                     entity_id: entityId,

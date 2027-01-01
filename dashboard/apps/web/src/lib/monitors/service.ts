@@ -7,7 +7,9 @@
  */
 
 import { probe } from "./probe";
-import { runCheckNow } from "./runner";
+import { expectation } from "./checkins";
+import { byHostnames } from "./deployed-state";
+import { checkinState, runCheckNow } from "./runner";
 import { randomBytes } from "node:crypto";
 import { monitorCondition } from "./alerts";
 import type { CheckInput } from "./schemas";
@@ -37,6 +39,13 @@ export function isAdvanced(check: {
         Boolean(check.headers) ||
         Boolean(check.requestBody)
     );
+}
+
+/** When a watched job is next expected, as of now. */
+function expectedOf(row: Stored): Pick<MonitorView, "nextExpectedAt" | "overdue"> {
+    if (row.kind !== "push" || !row.enabled) return { nextExpectedAt: null, overdue: null };
+    const { nextAt, overdue } = expectation(checkinState(row), new Date());
+    return { nextExpectedAt: nextAt?.toISOString() ?? null, overdue };
 }
 
 function view(row: Stored, canEdit: boolean): MonitorView {
@@ -71,10 +80,15 @@ function view(row: Stored, canEdit: boolean): MonitorView {
         pushToken: canEdit ? row.pushToken : null,
         graceSec: row.graceSec,
         lastBeatAt: row.lastBeatAt?.toISOString() ?? null,
+        cron: row.cron,
+        timeZone: row.timeZone,
+        runStartedAt: row.runStartedAt?.toISOString() ?? null,
+        ...expectedOf(row),
         failAfter: row.failAfter,
         maintenanceStartsAt: row.maintenanceStartsAt?.toISOString() ?? null,
         maintenanceEndsAt: row.maintenanceEndsAt?.toISOString() ?? null,
-        canEdit
+        canEdit,
+        deployed: null
     };
 }
 
@@ -207,7 +221,18 @@ export async function getMonitor(access: MonitorAccess, id: string): Promise<Mon
         where: { AND: [{ id }, readableWhere(access)] }
     });
     if (!row) throw new MonitorRefusal("gone");
-    return (await figures([row], access))[0]!;
+    const [monitor, deployed] = await Promise.all([
+        figures([row], access).then((rows) => rows[0]!),
+        // What Deploy knows stays with whoever runs monitors.
+        access.manager ? deployedBehind(row) : null
+    ]);
+    return { ...monitor, deployed };
+}
+
+async function deployedBehind(row: Stored): Promise<MonitorView["deployed"]> {
+    if (row.kind !== "http" || !URL.canParse(row.target)) return null;
+    const { hostname } = new URL(row.target);
+    return (await byHostnames([hostname]))[hostname] ?? null;
 }
 
 /** The stored row for a monitor, every field the kind does not use cleared. */
@@ -237,7 +262,9 @@ export function checkRow(input: CheckInput) {
         certWarnDays: null as number | null,
         dnsType: null as string | null,
         dnsExpect: "",
-        graceSec: 60
+        graceSec: 60,
+        cron: "",
+        timeZone: "UTC"
     };
     switch (input.kind) {
         case "http":
@@ -281,7 +308,12 @@ export function checkRow(input: CheckInput) {
                 dnsExpect: input.dnsExpect
             };
         case "push":
-            return { ...base, graceSec: input.graceSec };
+            return {
+                ...base,
+                graceSec: input.graceSec,
+                cron: input.cron,
+                timeZone: input.cron ? input.timeZone : "UTC"
+            };
     }
 }
 
@@ -320,7 +352,13 @@ export async function saveMonitor(
     const now = new Date();
     const pushToken =
         input.kind === "push" ? (stored?.pushToken ?? randomBytes(32).toString("base64url")) : null;
-    const data = { ...row, pushToken, nextRunAt: now, failStreak: 0, failingSince: null };
+    const data = {
+        ...row,
+        pushToken,
+        nextRunAt: now,
+        failStreak: 0,
+        failingSince: null
+    };
     if (!stored) {
         return prisma.statusCheck.create({
             data: {
@@ -336,11 +374,17 @@ export async function saveMonitor(
     // Another thing watched: what was known about the old one does not apply.
     const changed = stored.kind !== row.kind || stored.target !== row.target;
     const over = changed || !row.enabled;
+    // A new schedule is counted from now, not against the old one's reports.
+    const rearmed =
+        changed ||
+        stored.cron !== row.cron ||
+        stored.timeZone !== row.timeZone ||
+        (row.enabled && !stored.enabled);
     await prisma.statusCheck.update({
         where: { id: stored.id },
         data: {
             ...data,
-            ...(changed || (row.enabled && !stored.enabled) ? { armedAt: now } : {}),
+            ...(rearmed ? { armedAt: now, runStartedAt: null, missedFor: null } : {}),
             ...(changed
                 ? { certExpiresAt: null, certWarnedFor: null, lastStatus: null, lastError: null }
                 : {}),
@@ -369,7 +413,15 @@ export async function setMonitorEnabled(
     const { count } = await prisma.statusCheck.updateMany({
         where: { AND: [{ id }, writableWhere(access)] },
         data: enabled
-            ? { enabled, nextRunAt: now, armedAt: now, failStreak: 0, failingSince: null }
+            ? {
+                  enabled,
+                  nextRunAt: now,
+                  armedAt: now,
+                  runStartedAt: null,
+                  missedFor: null,
+                  failStreak: 0,
+                  failingSince: null
+              }
             : { enabled, alertedDownAt: null, failStreak: 0, failingSince: null }
     });
     if (count === 0) throw new MonitorRefusal("notAllowed");

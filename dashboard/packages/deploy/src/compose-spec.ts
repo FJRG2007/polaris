@@ -160,6 +160,11 @@ export interface ComposeSpecService {
     /** Files written on the machine and mounted read-only (see
      *  `service-files.ts`). */
     readonly files?: readonly ComposeSpecFile[];
+    /** Whether the container's own filesystem is read-only. */
+    readonly readOnly?: boolean;
+    /** Folders kept in memory and emptied on every start, which it may still write
+     *  to. */
+    readonly tmpfs?: readonly string[];
 }
 
 /** How many NVIDIA cards a container asks for. */
@@ -364,6 +369,20 @@ function hostNetworkComposeSpec(plan: AppDeployPlan, imageTag: string): ComposeS
     };
 }
 
+/** The fields that close a container's own filesystem. A folder that is already a
+ *  volume, or a file of the service's own, is left to that. */
+function readOnlyFields(plan: AppDeployPlan): Pick<ComposeSpecService, "readOnly" | "tmpfs"> {
+    if (!plan.readOnly) return {};
+    const taken = new Set([
+        ...plan.volumes.map((volume) => volume.mountPath.replace(/\/+$/, "")),
+        ...(plan.files ?? []).map((file) => file.path)
+    ]);
+    return {
+        readOnly: true,
+        tmpfs: [...new Set(plan.readOnly.tmpfs)].filter((path) => !taken.has(path))
+    };
+}
+
 /** Build the structured spec for an application deployment. */
 export function appComposeSpec(
     plan: AppDeployPlan,
@@ -443,6 +462,7 @@ export function appComposeSpec(
                     kind: volume.kind
                 })),
                 ...(plan.files && plan.files.length > 0 ? { files: composeFiles(plan.files) } : {}),
+                ...readOnlyFields(plan),
                 labels,
                 ...(plan.entrypoint && plan.entrypoint.length > 0
                     ? { entrypoint: [...plan.entrypoint] }
@@ -954,6 +974,7 @@ export function renderComposeYaml(
         if (service.networkMode) lines.push(`    network_mode: ${yamlQuote(service.networkMode)}`);
         if (service.pullPolicy) lines.push(`    pull_policy: ${yamlQuote(service.pullPolicy)}`);
         if (service.restart) lines.push(`    restart: ${yamlQuote(service.restart)}`);
+        if (service.readOnly) lines.push("    read_only: true");
         lines.push(...LOGGING_LINES);
         if (Object.keys(service.env).length > 0) {
             lines.push("    environment:");
@@ -971,8 +992,12 @@ export function renderComposeYaml(
             }
         }
         const files = service.files ?? [];
-        if (service.volumes.length > 0 || files.length > 0) {
+        const tmpfs = service.tmpfs ?? [];
+        if (service.volumes.length > 0 || files.length > 0 || tmpfs.length > 0) {
             lines.push("    volumes:");
+            // The long form, which swarm takes too: it ignores a `tmpfs:` key.
+            for (const path of tmpfs)
+                lines.push("      - type: tmpfs", `        target: ${yamlQuote(path)}`);
             for (const volume of service.volumes) {
                 const source =
                     volume.kind === "bind"
