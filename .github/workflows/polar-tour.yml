@@ -62,7 +62,7 @@ jobs:
     if: ${{ !github.event.pull_request.draft }}
     name: every Polar screen
     runs-on: ubuntu-24.04  # Playwright's --with-deps names packages Ubuntu 26.04 dropped
-    timeout-minutes: 90
+    timeout-minutes: 120
     defaults:
       run:
         working-directory: dashboard
@@ -239,7 +239,7 @@ jobs:
           exit 1
 
       - name: Take the tour
-        timeout-minutes: 20
+        timeout-minutes: 45
         working-directory: dashboard/apps/web
         run: npx vitest run --config test/e2e/polar-tour/vitest.config.ts polar-tour.e2e
 

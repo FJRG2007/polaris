@@ -20,10 +20,11 @@ export function TabContent({ target, userName }: { target: TabTarget; userName: 
     if (target.kind === "view" || target.kind === "file") return <SessionTab target={target} />;
     if (target.kind === "agent") return <AgentPage agentId={target.agentId} />;
     return (
-        <>
+        // Always wrapped: a new tab becomes a chat without starting over.
+        <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
             {target.kind === "new" ? <Borrow /> : null}
             <PolarChat fullPage userName={userName} />
-        </>
+        </div>
     );
 }
 
@@ -43,7 +44,7 @@ function Borrow() {
         <div
             role="group"
             aria-label={t("bench.borrow")}
-            className="absolute inset-x-0 top-0 z-10 flex flex-wrap items-center justify-center gap-1.5 p-2"
+            className="flex shrink-0 flex-wrap items-center justify-center gap-1.5 p-2"
         >
             <span className="text-xs text-muted-foreground">{t("bench.borrow")}</span>
             {BORROWED.map(([view, Icon]) => (

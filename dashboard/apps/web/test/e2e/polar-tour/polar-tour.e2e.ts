@@ -37,6 +37,8 @@ function word(key: string, locale: Locale = "en-US"): string {
 let browser: Browser;
 let context: BrowserContext;
 let page: Page;
+/** The page a failure is photographed on: the one the running test drives. */
+let onScreen: () => Page = () => page;
 let userId = "";
 let thread = "";
 let session = "";
@@ -163,8 +165,12 @@ beforeAll(async () => {
 afterEach(async (test) => {
     if (test.task.result?.state !== "fail") return;
     const name = test.task.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase();
-    await page.screenshot({ path: join(OUT, `failed-${name}.png`) }).catch(() => undefined);
-    writeFileSync(join(OUT, `failed-${name}.url.txt`), `${page.url()}\n`);
+    const target = onScreen();
+    const why = (test.task.result.errors ?? []).map((error) => error.message).join("\n\n");
+    // Printed as it happens: the reporter says it only when the whole file ends.
+    console.error(`FAILED ${test.task.name}\n${why.slice(0, 2_000)}`);
+    await target.screenshot({ path: join(OUT, `failed-${name}.png`) }).catch(() => undefined);
+    writeFileSync(join(OUT, `failed-${name}.txt`), `${target.url()}\n\n${why}\n`);
 });
 
 afterAll(async () => {
@@ -188,6 +194,24 @@ afterAll(async () => {
 });
 
 describe("what Polar does", () => {
+    it("shows a newcomer around without getting in the way", async () => {
+        await page.goto("/polar?new=1");
+        const around = page.getByRole("region", { name: word("bench.tour.title") });
+        await around.waitFor({ timeout: WAIT });
+        // Beside the work: what is being written goes on.
+        await composer().click();
+        await page.keyboard.type("still typing");
+        expect(await composer().inputValue()).toContain("still typing");
+        await shoot(page, "welcome");
+        await composer().fill("");
+        await around.getByRole("button", { name: word("bench.tour.skip") }).click();
+        await around.waitFor({ state: "hidden", timeout: WAIT });
+        await page.reload();
+        await composer().waitFor({ timeout: WAIT });
+        await settled(page);
+        expect(await around.count()).toBe(0);
+    });
+
     it("answers, with its thinking", async () => {
         await page.goto("/polar?new=1");
         await composer().waitFor({ timeout: WAIT });
@@ -575,6 +599,7 @@ describe.each(VARIANTS)("every screen, $name", (variant) => {
     beforeAll(async () => {
         if (variant.user === "tour") await theme(variant.theme);
         own = await open(variant.locale, variant.user, variant.viewport);
+        onScreen = () => own.page;
         mine = variant.user === "gira" ? await makeSpanish(own.page) : { thread, session, agent };
     }, 360_000);
 

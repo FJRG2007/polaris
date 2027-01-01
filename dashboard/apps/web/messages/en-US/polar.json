@@ -6497,6 +6497,7 @@
             "typeName": "Type part of a name"
         },
         "tour": {
+            "title": "Around the workbench",
             "step": "{step} of {total}",
             "skip": "Skip",
             "next": "Next",

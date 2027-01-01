@@ -2,7 +2,7 @@
 
 /**
  * A short look around the workbench, shown once per person and skippable at
- * any step. Closing it any way counts as having seen it.
+ * any step. Skipping it counts as having seen it.
  */
 
 import * as ui from "@polaris/ui";
@@ -39,26 +39,28 @@ export function WorkbenchTour() {
         }).catch(() => undefined);
     };
     return (
-        <ui.Dialog open onOpenChange={(open) => !open && done()}>
-            <ui.DialogContent className="max-w-sm">
-                <ui.DialogHeader>
-                    <ui.DialogTitle>{t(`bench.tour.${name}.title`)}</ui.DialogTitle>
-                    <ui.DialogDescription>{t(`bench.tour.${name}.body`)}</ui.DialogDescription>
-                </ui.DialogHeader>
-                <ui.DialogFooter>
-                    <span className="me-auto self-center text-xs tabular-nums text-muted-foreground">
-                        {t("bench.tour.step", { step: step + 1, total: STEPS.length })}
-                    </span>
-                    {last ? null : (
-                        <ui.Button variant="ghost" onClick={done}>
-                            {t("bench.tour.skip")}
-                        </ui.Button>
-                    )}
-                    <ui.Button variant="primary" onClick={last ? done : () => setStep(step + 1)}>
-                        {t(last ? "bench.tour.done" : "bench.tour.next")}
+        // Beside the work, never over it: nothing is dimmed and no focus moves.
+        <section
+            aria-label={t("bench.tour.title")}
+            className="fixed bottom-10 end-4 z-30 w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-popover p-4 text-popover-foreground shadow-lg"
+        >
+            <div aria-live="polite" className="space-y-1">
+                <h2 className="text-sm font-semibold">{t(`bench.tour.${name}.title`)}</h2>
+                <p className="text-sm text-muted-foreground">{t(`bench.tour.${name}.body`)}</p>
+            </div>
+            <div className="mt-3 flex items-center gap-1">
+                <span className="me-auto text-xs tabular-nums text-muted-foreground">
+                    {t("bench.tour.step", { step: step + 1, total: STEPS.length })}
+                </span>
+                {last ? null : (
+                    <ui.Button size="sm" variant="ghost" onClick={done}>
+                        {t("bench.tour.skip")}
                     </ui.Button>
-                </ui.DialogFooter>
-            </ui.DialogContent>
-        </ui.Dialog>
+                )}
+                <ui.Button size="sm" variant="primary" onClick={last ? done : () => setStep(step + 1)}>
+                    {t(last ? "bench.tour.done" : "bench.tour.next")}
+                </ui.Button>
+            </div>
+        </section>
     );
 }

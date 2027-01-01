@@ -6497,6 +6497,7 @@
             "typeName": "Escribe parte del nombre"
         },
         "tour": {
+            "title": "Cómo te mueves aquí",
             "step": "{step} de {total}",
             "skip": "Saltar",
             "next": "Seguir",

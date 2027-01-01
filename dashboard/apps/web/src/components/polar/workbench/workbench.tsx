@@ -44,7 +44,7 @@ import { REPLY_PARAM } from "@/lib/notifications/view-subject";
 import { PolarThreads } from "@/components/polar/polar-threads";
 import { type OpenFromList, SessionDrag, sessionPlacer } from "./side";
 import { ProjectTree } from "./project-tree";
-import { SidebarKept } from "./sidebar-kept";
+import { SidebarKept, useSidebarKept } from "./sidebar-kept";
 import { BenchAgents } from "@/components/polar/agents-bench/bench-agents";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { DOCK_VIEWS, WorkbenchDock, type DockView } from "./dock";
@@ -90,7 +90,6 @@ import {
 
 const DEVICE_COMMANDS_KEY = "polar-quick-commands";
 const NO_COMMANDS: readonly QuickCommand[] = [];
-const NO_ORDER: readonly string[] = [];
 const DOCK_KEY = "polar.bench.dock";
 const DOCK_WIDTH_KEY = "polar.bench.dockWidth";
 const SIDE_WIDTH_KEY = "polar.bench.sideWidth";
@@ -161,37 +160,7 @@ export function PolarWorkbench({
     const keyboard = useKeyboardInset();
     const [layout, setLayout] = useLayout(userId, first, saves);
     const { change, unsaved, leaving, settle } = useUnsavedGuard(layout, setLayout);
-    const sidebarKept = useMemo(
-        () => ({
-            muted: new Set(layout.muted),
-            setMuted: (sessionId: string, on: boolean) =>
-                change((now) => bench.setMuted(now, sessionId, on)),
-            order: layout.order ?? NO_ORDER,
-            setOrder: (order: readonly string[]) =>
-                change((now) => ({ ...now, order: [...order] })),
-            agentsFirst: layout.agentsFirst ?? false,
-            setAgentsFirst: (agentsFirst: boolean) =>
-                change((now) => ({ ...now, agentsFirst })),
-            agentsHidden: layout.agentsHidden ?? false,
-            setAgentsHidden: (agentsHidden: boolean) =>
-                change((now) => ({ ...now, agentsHidden })),
-            cardHidden: new Set(layout.cardHidden),
-            toggleCardPart: (part: bench.CardPart) =>
-                change((now) => bench.toggleCardPart(now, part)),
-            notes: layout.notes ?? {},
-            setNote: (sessionId: string, note: string) =>
-                change((now) => bench.setNote(now, sessionId, note))
-        }),
-        [
-            layout.muted,
-            layout.order,
-            layout.agentsFirst,
-            layout.agentsHidden,
-            layout.cardHidden,
-            layout.notes,
-            change
-        ]
-    );
+    const sidebarKept = useSidebarKept(layout, change);
     // Commands saved on this device before they were kept with the layout.
     useEffect(() => {
         if (!saves) return;

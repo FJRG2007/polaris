@@ -14,7 +14,6 @@ import { markOf } from "@/lib/polar/phone/marks";
 import { usePolarCode } from "@/components/polar/polar-code";
 import { usePolarRuns } from "@/components/polar/polar-runs";
 import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
-import * as bench from "@/lib/polar/workbench/layout";
 import { PolarThreads } from "@/components/polar/polar-threads";
 import { usePageNavDrawer } from "@/components/page-nav-drawer";
 import type { StoredLayout } from "@/lib/polar/workbench/layout-keeper";
@@ -25,7 +24,7 @@ import { useLayout } from "@/components/polar/workbench/use-layout";
 import { BenchAgents } from "@/components/polar/agents-bench/bench-agents";
 import { usePolarSidebar } from "@/components/polar/use-polar-sidebar";
 import { ProjectTree } from "@/components/polar/workbench/project-tree";
-import { SidebarKept } from "@/components/polar/workbench/sidebar-kept";
+import { SidebarKept, useSidebarKept } from "@/components/polar/workbench/sidebar-kept";
 import { currentMarks, saveMarks, useMarks } from "@/components/polar/phone/use-marks";
 import { useCallback, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { SIDEBAR_KEY, readStored, writeStored } from "@/lib/polar/stored";
@@ -33,7 +32,6 @@ import { SIDEBAR_KEY, readStored, writeStored } from "@/lib/polar/stored";
 /** As the workbench keeps and bounds its sidebar. */
 const SIDE_WIDTH_KEY = "polar.bench.sideWidth";
 const SIDE = { first: 280, min: 220, max: 500 };
-const NO_ORDER: readonly string[] = [];
 
 export function PolarSideFrame({
     first,
@@ -63,20 +61,7 @@ export function PolarSideFrame({
         if (kept) setWidth(Math.min(SIDE.max, Math.max(SIDE.min, kept)));
     }, []);
     const [layout, setLayout] = useLayout(userId, first, saves);
-    const sidebarKept = useMemo(
-        () => ({
-            muted: new Set(layout.muted),
-            setMuted: (sessionId: string, on: boolean) =>
-                setLayout((now) => bench.setMuted(now, sessionId, on)),
-            order: layout.order ?? NO_ORDER,
-            setOrder: (order: readonly string[]) =>
-                setLayout((now) => ({ ...now, order: [...order] })),
-            agentsFirst: layout.agentsFirst ?? false,
-            setAgentsFirst: (agentsFirst: boolean) =>
-                setLayout((now) => ({ ...now, agentsFirst }))
-        }),
-        [layout.muted, layout.order, layout.agentsFirst, setLayout]
-    );
+    const sidebarKept = useSidebarKept(layout, setLayout);
     const sidebar = usePolarSidebar({
         enabled: wide ? !hidden : drawer,
         onRemoved: () => undefined
@@ -153,6 +138,7 @@ export function PolarSideFrame({
                         const agents = (
                             <BenchAgents key="agents" current={null} onOpen={fromList} />
                         );
+                        if (layout.agentsHidden) return [projects];
                         return layout.agentsFirst ? [agents, projects] : [projects, agents];
                     }
                 }}
