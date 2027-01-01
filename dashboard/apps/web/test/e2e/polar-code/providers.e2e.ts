@@ -19,13 +19,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GATEWAY_SLUG, modelProviders } from "@/lib/agents/agent-providers";
 import { assignRole, createApiKey, createAuth, provisionUser, seedDefaultRoles, setUserAdmin } from "@polaris/auth";
 
-/** Not asked here, each with why: covered elsewhere, or a wire or sign-in the
- *  scripted providers do not play. Printed with the table, never silent. */
+/** Not asked here, each with where it is covered.
+ *  Printed with the table, never silent. */
 const LEFT_OUT: Readonly<Record<string, string>> = {
     [GATEWAY_SLUG]: "covered by gateway.e2e",
-    // Its token request is not sent with `fetch`, so the scripted providers
-    // cannot stand in for it.
-    gitlab: "its sign-in cannot be scripted"
+    gitlab: "covered by signins.e2e"
 };
 
 const PICTURE =
