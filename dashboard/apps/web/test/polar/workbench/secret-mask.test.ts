@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { scrubOutput } from "@/lib/polar/live/shape";
 import { maskEntries, maskHunks, maskTodos } from "@/lib/polar/secret-mask";
 
 const entry = {
@@ -29,5 +30,32 @@ describe("what a Code session shows", () => {
         const hunks = [{ index: 3, oldStart: 1, removed: [], added: ["TOKEN=xyz"], before: [], after: [] }];
         const masked = maskHunks(hunks);
         expect(masked[0]).toMatchObject({ index: 3, added: ["TOKEN=[redacted]"] });
+    });
+
+    it("masks secrets however they are written", () => {
+        for (const [raw, shown] of [
+            ["GITHUB_TOKEN='abc def' run", "GITHUB_TOKEN=[redacted] run"],
+            ['{ "apiKey": "abcdef123" }', '{ "apiKey": "[redacted]" }'],
+            ["clientSecret: 'hunter2hunter2'", "clientSecret: '[redacted]'"],
+            ["postgres://app:hunter2@db.example.test/app", "postgres://app:[redacted]@db.example.test/app"],
+            ["mysql --password=hunter2 app", "mysql --password=[redacted] app"],
+            ["GET /hook?a=1&token=abc", "GET /hook?a=1&token=[redacted]"],
+            ["aws_secret_access_key = EXAMPLEKEY1234567", "aws_secret_access_key = [redacted]"],
+            ["-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\nend", "[redacted]\nend"]
+        ] as const)
+            expect(scrubOutput(raw)).toBe(shown);
+    });
+
+    it("leaves code, addresses and settings that are no secret readable", () => {
+        for (const text of [
+            "const token = await readToken(session);",
+            "git log --author=ada@example.test",
+            "key = items[0].identifier()",
+            "MAX_TOKENS=4096 KEYBOARD=es",
+            "API_KEY=$API_KEY ./run",
+            'const key = "id";',
+            "the token authenticationMiddleware reads"
+        ])
+            expect(scrubOutput(text)).toBe(text);
     });
 });

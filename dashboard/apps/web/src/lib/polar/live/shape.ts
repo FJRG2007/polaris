@@ -7,7 +7,6 @@
  */
 
 import { z } from "zod";
-import { redactSecrets } from "@/lib/redact-secrets";
 import type { SessionTodo } from "@/lib/agents/session-asks";
 import type { SubagentNode } from "@/lib/agents/session-subagents";
 import type { BackgroundTask } from "@/lib/agents/session-background";
@@ -95,12 +94,61 @@ export function engineSupport(cli: string): EngineSupport {
     return SUPPORT[cli] ?? NOTHING;
 }
 
-const BARE_TOKEN = /\b(gh[pousr]_[A-Za-z0-9_]{8,}|github_pat_[A-Za-z0-9_]{8,}|sk-[A-Za-z0-9_-]{16,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})/g;
-const BEARER = /\b(Bearer|token)\s+[A-Za-z0-9._~+/-]{16,}=*/gi;
+const MASK = "[redacted]";
 
-/** A command or its output with what opens something masked. */
+/** Keys that are one wherever they stand, by the shape their issuer gives them. */
+const BARE_TOKEN =
+    /\b(gh[pousr]_[A-Za-z0-9_]{8,}|github_pat_[A-Za-z0-9_]{8,}|glpat-[A-Za-z0-9_-]{16,}|sk-[A-Za-z0-9_-]{16,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[A-Za-z0-9_-]{30,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})/g;
+/** With a digit in it, so "token something" in a sentence is left alone. */
+const BEARER = /\b(Bearer|token)\s+(?=[A-Za-z._~+/-]{0,200}[0-9])[A-Za-z0-9._~+/-]{16,}=*/gi;
+const PRIVATE_KEY =
+    /-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----[\s\S]{0,20000}?(?:-----END [A-Z ]{0,40}PRIVATE KEY-----|$)/g;
+const URL_PASSWORD = /([a-z][a-z0-9+.-]{0,32}:\/\/[^/\s:@]{0,256}):[^/\s@]{1,256}@/gi;
+/** `API_KEY=value`, as an environment or a command line writes it. */
+const ASSIGNED = /\b([A-Z][A-Z0-9_]{0,63})=("[^"\n]*"|'[^'\n]*'|[^\s"']+)/g;
+/** `password: "value"` and `"apiKey": "value"`: a literal, never an expression. */
+const LITERAL = /\b([A-Za-z][A-Za-z0-9_-]{0,63})(["']?\s{0,4}[:=]\s{0,4})(["'])([^"'\s]{6,})\3/g;
+/** `--password=value` and `?token=value`, and a line of a credentials file. */
+const OPTION = /((?:--|[?&]))([A-Za-z][A-Za-z0-9_-]{0,63})=([^\s"'&]+)/g;
+const INI_LINE = /^([ \t]{0,8})([a-z][a-z0-9_]{0,63})([ \t]{0,4}=[ \t]{0,4})(?=\S{0,200}[0-9])(\S{12,})$/gm;
+const SECRET_PART = /^(?:key|apikey|token|secret|password|passwd|credential|credentials|auth)$/i;
+/** What stands in for a value instead of being one. */
+const STAND_IN = /^["']?(?:\$|<|\{\{|process\.|\[redacted\])/;
+
+/** Whether the last word of a name says it holds a secret: `GITHUB_TOKEN` and
+ *  `clientSecret`, not `author`, `MAX_TOKENS` or `keyboard`. */
+function namesSecret(name: string): boolean {
+    const words = name.replace(/([a-z0-9])([A-Z])/g, "$1_$2").split(/[_-]/);
+    return SECRET_PART.test(words.at(-1) ?? "");
+}
+
+/** A command, its output or a piece of code with what opens something masked. */
 export function scrubOutput(text: string): string {
-    return redactSecrets(text).replace(BARE_TOKEN, "[redacted]").replace(BEARER, "$1 [redacted]");
+    return text
+        .replace(PRIVATE_KEY, MASK)
+        .replace(ASSIGNED, (whole, name: string, value: string) =>
+            namesSecret(name) && !STAND_IN.test(value) ? `${name}=${MASK}` : whole
+        )
+        .replace(
+            LITERAL,
+            (whole, name: string, between: string, quote: string, value: string) =>
+                namesSecret(name) && !STAND_IN.test(value)
+                    ? `${name}${between}${quote}${MASK}${quote}`
+                    : whole
+        )
+        .replace(OPTION, (whole, lead: string, name: string, value: string) =>
+            namesSecret(name) && !STAND_IN.test(value) ? `${lead}${name}=${MASK}` : whole
+        )
+        .replace(
+            INI_LINE,
+            (whole, indent: string, name: string, between: string, value: string) =>
+                namesSecret(name) && !STAND_IN.test(value) && !/[()]/.test(value)
+                    ? `${indent}${name}${between}${MASK}`
+                    : whole
+        )
+        .replace(URL_PASSWORD, `$1:${MASK}@`)
+        .replace(BARE_TOKEN, MASK)
+        .replace(BEARER, `$1 ${MASK}`);
 }
 
 export interface LiveRow {
