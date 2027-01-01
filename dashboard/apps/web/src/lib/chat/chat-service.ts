@@ -99,6 +99,8 @@ export interface ChatChannelView {
     readonly topic: string;
     readonly private: boolean;
     readonly archived: boolean;
+    /** The conversation of a game match: open from the match, listed nowhere. */
+    readonly matchRoom?: boolean;
     readonly lastMessageAt: string | null;
     /** The newest message, for a direct message or a group. Null in a space. */
     readonly last: ChatLastMessage | null;
@@ -915,6 +917,7 @@ export async function listChannels(
             topic: true,
             private: true,
             archived: true,
+            matchRoom: true,
             space: { select: { archived: true, newcomerHistory: true, membersMayMentionEveryone: true } },
             lastMessageAt: true,
             newcomerHistory: true,
@@ -980,7 +983,11 @@ export async function listChannels(
     // Four reads that depend on nothing but the rows above, asked together
     // rather than one after another.
     const [unread, called, shut, linked, last] = await Promise.all([
-        unreadCounts(actor, channels, mine),
+        unreadCounts(
+            actor,
+            channels.filter((channel) => !channel.matchRoom),
+            mine
+        ),
         // What this reader calls people, over what those people are called. A
         // direct message is named after who is in it, so a nickname has to
         // reach the list itself and not only the messages inside it.
@@ -1123,6 +1130,7 @@ export async function listChannels(
             topic: channel.topic,
             private: channel.private,
             archived: channel.archived,
+            ...(channel.matchRoom ? { matchRoom: true } : {}),
             lastMessageAt: channel.lastMessageAt?.toISOString() ?? null,
             unread: unread.get(channel.id) ?? 0,
             last: membership?.locked
@@ -1725,7 +1733,7 @@ export async function deleteChannel(actor: ChatActor, channelId: string): Promis
  * would be unreachable and unfindable, and would sit on the NAS for the life of
  * the instance.
  */
-async function discardChannel(channelId: string): Promise<void> {
+export async function discardChannel(channelId: string): Promise<void> {
     await discardChannelFiles([channelId]);
     await discardAvatars("channel", channelId);
     await dropGrantsFor("chat.channel", channelId);
@@ -2621,7 +2629,8 @@ export async function conversationsElsewhere(actor: ChatActor): Promise<ChatElse
         where: {
             id: { in: memberships.map((row) => row.channelId) },
             spaceId: null,
-            archived: false
+            archived: false,
+            matchRoom: false
         },
         select: { id: true, orgId: true, org: { select: { name: true } } }
     });
@@ -2739,7 +2748,8 @@ export async function unreadConversations(actor: ChatActor): Promise<ChatUnreadC
                     spaces,
                     granted.keys()
                 ),
-                archived: false
+                archived: false,
+                matchRoom: false
             },
             select: { id: true, spaceId: true, orgId: true, lastMessageAt: true }
         })

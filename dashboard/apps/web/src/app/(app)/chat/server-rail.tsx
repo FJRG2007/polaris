@@ -149,7 +149,10 @@ export function ServerRail({
         if (browse) return;
         const inSpace = channels.filter(
             (channel) =>
-                channel.spaceId === spaceId && !channel.archived && channel.kind !== "voice"
+                channel.spaceId === spaceId &&
+                !channel.archived &&
+                !channel.matchRoom &&
+                channel.kind !== "voice"
         );
         const remembered = lastChannelIn(spaceId);
         const target =

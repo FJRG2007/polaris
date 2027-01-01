@@ -255,7 +255,12 @@ export async function messageToasts(
     const [memberships, levels, mutes] = await Promise.all([
         prisma.chatChannelMember.findMany({
             where: { userId: actor.id, channelId: { in: asked } },
-            select: { channelId: true, locked: true, lastReadAt: true }
+            select: {
+                channelId: true,
+                locked: true,
+                lastReadAt: true,
+                channel: { select: { matchRoom: true } }
+            }
         }),
         notifyLevels(actor.id, asked),
         muteStates(asked, [actor.id])
@@ -269,6 +274,10 @@ export async function messageToasts(
         memberships.flatMap((row) => (row.lastReadAt ? [[row.channelId, row.lastReadAt.getTime()]] : []))
     );
     const locked = new Set(memberships.filter((row) => row.locked).map((row) => row.channelId));
+    // A match's conversation is read in the match, and interrupts nowhere else.
+    const matches = new Set(
+        memberships.filter((row) => row.channel?.matchRoom).map((row) => row.channelId)
+    );
 
     // What each of them is allowed to interrupt with. A conversation set to
     // nothing is dropped here, and so is one whose mute holds even a mention;
@@ -279,6 +288,7 @@ export async function messageToasts(
     const wanted: string[] = [];
     for (const id of asked) {
         const state = mutes(id, actor.id);
+        if (matches.has(id)) continue;
         if (levels.get(id) === "none" || core.chatMuteHolds(state, true)) continue;
         wanted.push(id);
         if (levels.get(id) === "mentions" || core.chatMuteHolds(state, false)) mentionsOnly.add(id);
