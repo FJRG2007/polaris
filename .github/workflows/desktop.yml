@@ -213,6 +213,7 @@ jobs:
   # and on Windows and Linux a test window is clicked and typed into. Real input,
   # which only a runner may receive (test/native).
   computer:
+    if: ${{ !github.event.pull_request.draft }}
     name: Computer use (${{ matrix.os }})
     strategy:
       fail-fast: false

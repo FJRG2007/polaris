@@ -509,6 +509,7 @@ jobs:
   # The real CLIs in the session image, without the dashboard: install, version,
   # and no first-run question (test/e2e/polar-code/clis.e2e.ts).
   clis:
+    if: ${{ !github.event.pull_request.draft }}
     name: agent CLIs in the session image
     runs-on: ubuntu-24.04
     timeout-minutes: 40

@@ -11,6 +11,7 @@ name: Polar screen tour
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "dashboard/apps/web/src/lib/polar/**"
       - "dashboard/apps/web/src/components/polar/**"
@@ -57,6 +58,7 @@ env:
 
 jobs:
   tour:
+    if: ${{ !github.event.pull_request.draft }}
     name: every Polar screen
     runs-on: ubuntu-24.04  # Playwright's --with-deps names packages Ubuntu 26.04 dropped
     timeout-minutes: 60
