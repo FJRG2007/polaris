@@ -31,7 +31,12 @@ export async function answerApproval(
     let ok = false;
     let result = "";
     try {
-        ({ ok, result } = await runHeld(userId, found.agent, row));
+        // A proposal of a look around is not a call: accepting it asks the
+        // agent to do it, in a run of its own.
+        ({ ok, result } =
+            row.tool === "proposal"
+                ? await accept(userId, found.agent.id, row)
+                : await runHeld(userId, found.agent, row));
     } catch (error) {
         console.error(`polar: an approved call of the agent ${row.agentId} failed:`, error);
     }
@@ -43,6 +48,19 @@ export async function answerApproval(
         console.error(`polar: could not note an approved call of the agent ${row.agentId}:`, error)
     );
     return ok ? null : "failed";
+}
+
+async function accept(
+    userId: string,
+    agentId: string,
+    row: import("./db").ApprovalRecord
+): Promise<{ ok: boolean; result: string }> {
+    const { askAgent } = await import("./service");
+    const { work } = z.object({ work: z.string() }).catch({ work: row.title }).parse(row.input);
+    const asked = await askAgent(userId, agentId, `You proposed this and it was accepted. ${row.title}\n\n${work}`);
+    return "refused" in asked
+        ? { ok: false, result: `Not started: ${asked.refused}.` }
+        : { ok: true, result: "Started." };
 }
 
 /** What the call said, added to the run's chat. */

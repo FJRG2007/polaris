@@ -34,7 +34,10 @@ export function HeldCall({
     const t = useTranslations("polar");
     const [summary, setSummary] = useState<string | null>(null);
     const { title, tool, detail } = approval;
+    // A proposal of a look around is accepted or dismissed, not a call to allow.
+    const proposal = tool === "proposal";
     useEffect(() => {
+        if (proposal) return;
         let current = true;
         let input: unknown;
         try {
@@ -52,7 +55,7 @@ export function HeldCall({
         return () => {
             current = false;
         };
-    }, [title, tool, detail]);
+    }, [title, tool, detail, proposal]);
     return (
         <div className="rounded-lg border border-warning-edge p-3">
             <p className="break-words text-sm font-medium">{summary ?? title}</p>
@@ -70,10 +73,10 @@ export function HeldCall({
             </details>
             <div className="mt-2 flex flex-wrap justify-end gap-2">
                 <ui.Button size="sm" variant="ghost" onClick={() => onAnswer(false)}>
-                    {t("alwaysOn.deny")}
+                    {t(proposal ? "alwaysOn.dismiss" : "alwaysOn.deny")}
                 </ui.Button>
                 <ui.Button size="sm" onClick={() => onAnswer(true)}>
-                    {t("alwaysOn.approve")}
+                    {t(proposal ? "alwaysOn.accept" : "alwaysOn.approve")}
                 </ui.Button>
             </div>
         </div>

@@ -258,6 +258,14 @@ export function AgentSettings({
                                     </ul>
                                 )}
                             </div>
+                            {form.engine === "polar" ? (
+                                <Toggle
+                                    label={t("alwaysOn.lookAround")}
+                                    hint={t("alwaysOn.lookAroundHint")}
+                                    checked={triggers.lookAround}
+                                    onChange={(on) => set("triggers", { ...triggers, lookAround: on })}
+                                />
+                            ) : null}
                             <Toggle
                                 label={t("alwaysOn.webhook")}
                                 hint={t("alwaysOn.webhookHint")}

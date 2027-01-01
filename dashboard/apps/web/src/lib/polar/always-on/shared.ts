@@ -13,7 +13,7 @@ import {
     normalizeAgentName
 } from "@/lib/polar/agents/shared";
 
-export const RUN_TRIGGERS = ["schedule", "message", "event", "webhook", "check", "manual", "task"] as const;
+export const RUN_TRIGGERS = ["schedule", "message", "event", "webhook", "check", "manual", "task", "look"] as const;
 export type RunTrigger = (typeof RUN_TRIGGERS)[number];
 export const RUN_STATUSES = ["queued", "running", "done", "failed", "skipped"] as const;
 export type RunStatus = (typeof RUN_STATUSES)[number];
@@ -78,12 +78,14 @@ export const triggersSchema = z.object({
     schedule: scheduleSchema.nullable().default(null),
     events: z.array(z.string().trim().min(1).max(100)).max(EVENTS_MAX).default([]),
     webhook: z.boolean().default(false),
+    /** Once a day it looks at what is open and proposes; off unless switched on. */
+    lookAround: z.boolean().default(false),
     /** What a scheduled or event run is told to do; empty means its instructions. */
     task: z.string().max(INPUT_MAX).default("")
 });
 export type Triggers = z.infer<typeof triggersSchema>;
 
-export const EMPTY_TRIGGERS: Triggers = { schedule: null, events: [], webhook: false, task: "" };
+export const EMPTY_TRIGGERS: Triggers = { schedule: null, events: [], webhook: false, lookAround: false, task: "" };
 
 /** Stored values, read whole: what no longer reads is the default. */
 export function limitsOf(raw: unknown): Limits {

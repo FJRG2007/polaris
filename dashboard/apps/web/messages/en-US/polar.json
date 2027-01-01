@@ -6803,7 +6803,8 @@
             "webhook": "Webhook",
             "check": "Check back",
             "manual": "Run now",
-            "task": "Task"
+            "task": "Task",
+            "look": "Look around"
         },
         "run": {
             "queued": "Waiting to start",
@@ -6911,7 +6912,11 @@
         "taskNotes": {
             "failed": "I could not finish this task. Open the agent to see what happened.",
             "waiting": "Some changes are waiting for your approval on the agent's page."
-        }
+        },
+        "accept": "Accept",
+        "dismiss": "Dismiss",
+        "lookAround": "Look around daily",
+        "lookAroundHint": "Proposes things to do. Nothing happens until you accept."
     },
     "machine": {
         "title": "Machine",

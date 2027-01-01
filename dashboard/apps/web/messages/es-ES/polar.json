@@ -6803,7 +6803,8 @@
             "webhook": "Webhook",
             "check": "Seguimiento",
             "manual": "A mano",
-            "task": "Tarea"
+            "task": "Tarea",
+            "look": "Revisión"
         },
         "run": {
             "queued": "Por empezar",
@@ -6911,7 +6912,11 @@
         "taskNotes": {
             "failed": "No pude terminar esta tarea. Abre el agente para ver qué pasó.",
             "waiting": "Hay cambios esperando tu aprobación en la página del agente."
-        }
+        },
+        "accept": "Aceptar",
+        "dismiss": "Descartar",
+        "lookAround": "Revisar a diario",
+        "lookAroundHint": "Propone cosas que hacer. Nada ocurre hasta que aceptes."
     },
     "machine": {
         "title": "Máquina",

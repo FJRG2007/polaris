@@ -405,6 +405,30 @@ async function fireDue(now: Date): Promise<void> {
             now
         );
     }
+    // A look around, at most one a day each. The key makes it once even with
+    // more than one process ticking.
+    const lookers = await db.polarAgent.findMany({
+        where: {
+            alwaysOn: true,
+            paused: false,
+            engine: "polar",
+            triggers: { path: ["lookAround"], equals: true },
+            runs: { none: { trigger: "look", createdAt: { gte: new Date(now.getTime() - DAY) } } }
+        },
+        take: TICK_TAKE
+    });
+    for (const agent of lookers) {
+        if (!triggersOf(agent.triggers).lookAround) continue;
+        await wake(
+            {
+                agentId: agent.id,
+                userId: agent.ownerId,
+                trigger: "look",
+                dedupeKey: `look:${now.toISOString().slice(0, 10)}`
+            },
+            now
+        );
+    }
     const back = await db.polarAgent.findMany({
         where: { alwaysOn: true, paused: false, checkBackAt: { lte: now } },
         take: TICK_TAKE
