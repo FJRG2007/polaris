@@ -48,7 +48,8 @@ export type DeviceApp =
     | "streamdeck"
     | "tv"
     | "terminal"
-    | "watch";
+    | "watch"
+    | "vscode";
 
 /** One signed-in row, as far as the device it is on is concerned. */
 export interface DeviceRowFacts {

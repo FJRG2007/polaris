@@ -135,7 +135,8 @@ export const DEVICE_APPS = [
     "terminal",
     "streamdeck",
     "tv",
-    "watch"
+    "watch",
+    "vscode"
 ] as const;
 
 /** A country cut: "all", or a two-letter code as the device's addresses recorded it. */

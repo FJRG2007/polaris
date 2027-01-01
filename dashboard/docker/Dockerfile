@@ -32,6 +32,7 @@ COPY apps/finance/package.json ./apps/finance/
 COPY apps/hospitality/package.json ./apps/hospitality/
 COPY apps/game-servers/package.json ./apps/game-servers/
 COPY apps/places/package.json ./apps/places/
+COPY apps/vscode/package.json ./apps/vscode/
 # Every workspace manifest, one line each and all of them: a package missing here
 # is a package `npm ci` never links into node_modules, so it builds its own output
 # and every other package that imports it fails to resolve its types - which is

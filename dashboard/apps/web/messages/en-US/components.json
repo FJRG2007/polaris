@@ -1507,7 +1507,8 @@
                 "companion": "Companion",
                 "tv": "Polaris TV",
                 "terminal": "Polaris Terminal",
-                "watch": "Watch"
+                "watch": "Watch",
+                "vscode": "VS Code"
             },
             "lockedHint": "This sign-in only works from the address it was last used at",
             "signedIn": "Signed in <time></time>",

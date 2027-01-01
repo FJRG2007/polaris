@@ -18,7 +18,7 @@ import { useSearchParams } from "next/navigation";
 import { formatUserCode } from "@/lib/device-code";
 import type { PendingCliSignIn, SignInKind, SignInScope } from "@/lib/cli/sign-in";
 import { SystemMark } from "@/components/client-marks";
-import { Globe, Grid3x3, Info, Network, SquareTerminal, Tag, Terminal, Tv, Watch } from "lucide-react";
+import { CodeXml, Globe, Grid3x3, Info, Network, SquareTerminal, Tag, Terminal, Tv, Watch } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { answerCliSignInAction, describeCliSignInAction } from "./actions";
 import {
@@ -68,7 +68,9 @@ export function CliApproveView({ account, kind = "cli" }: { account?: string; ki
               ? Grid3x3
               : kind === "terminal"
                 ? SquareTerminal
-                : Terminal;
+                : kind === "vscode"
+                  ? CodeXml
+                  : Terminal;
     const [typed, setTyped] = useState(asked);
     const [pending, setPending] = useState<PendingCliSignIn | null>(null);
     const [error, setError] = useState("");

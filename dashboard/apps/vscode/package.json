@@ -1,0 +1,245 @@
+{
+    "name": "@polaris/vscode",
+    "displayName": "%name%",
+    "version": "0.1.0",
+    "private": true,
+    "description": "%description%",
+    "license": "AGPL-3.0-only",
+    "publisher": "polaris",
+    "engines": {
+        "vscode": "^1.90.0",
+        "node": ">=20"
+    },
+    "categories": [
+        "AI",
+        "Programming Languages"
+    ],
+    "main": "./dist/extension.js",
+    "l10n": "./l10n",
+    "icon": "media/icon.png",
+    "activationEvents": [
+        "onStartupFinished",
+        "onUri"
+    ],
+    "extensionKind": [
+        "workspace",
+        "ui"
+    ],
+    "capabilities": {
+        "untrustedWorkspaces": {
+            "supported": "limited",
+            "description": "%untrusted%"
+        },
+        "virtualWorkspaces": false
+    },
+    "contributes": {
+        "viewsContainers": {
+            "activitybar": [
+                {
+                    "id": "polaris",
+                    "title": "%name%",
+                    "icon": "media/icon.svg"
+                }
+            ]
+        },
+        "views": {
+            "polaris": [
+                {
+                    "id": "polaris.sidebar",
+                    "type": "webview",
+                    "name": "%name%"
+                }
+            ]
+        },
+        "commands": [
+            {
+                "command": "polaris.signIn",
+                "title": "%command.signIn%",
+                "category": "Polaris",
+                "icon": "$(sign-in)"
+            },
+            {
+                "command": "polaris.signOut",
+                "title": "%command.signOut%",
+                "category": "Polaris",
+                "icon": "$(sign-out)"
+            },
+            {
+                "command": "polaris.switchInstance",
+                "title": "%command.switchInstance%",
+                "category": "Polaris",
+                "icon": "$(arrow-swap)"
+            },
+            {
+                "command": "polaris.explain",
+                "title": "%command.explain%",
+                "category": "Polaris"
+            },
+            {
+                "command": "polaris.fix",
+                "title": "%command.fix%",
+                "category": "Polaris"
+            },
+            {
+                "command": "polaris.improve",
+                "title": "%command.improve%",
+                "category": "Polaris"
+            },
+            {
+                "command": "polaris.writeTests",
+                "title": "%command.writeTests%",
+                "category": "Polaris"
+            },
+            {
+                "command": "polaris.ask",
+                "title": "%command.ask%",
+                "category": "Polaris"
+            },
+            {
+                "command": "polaris.addSelection",
+                "title": "%command.addSelection%",
+                "category": "Polaris"
+            },
+            {
+                "command": "polaris.addFile",
+                "title": "%command.addFile%",
+                "category": "Polaris"
+            },
+            {
+                "command": "polaris.addProblems",
+                "title": "%command.addProblems%",
+                "category": "Polaris"
+            },
+            {
+                "command": "polaris.addDiff",
+                "title": "%command.addDiff%",
+                "category": "Polaris"
+            },
+            {
+                "command": "polaris.addTerminal",
+                "title": "%command.addTerminal%",
+                "category": "Polaris"
+            },
+            {
+                "command": "polaris.commitMessage",
+                "title": "%command.commitMessage%",
+                "category": "Polaris",
+                "icon": "$(sparkle)"
+            },
+            {
+                "command": "polaris.toggleCompletions",
+                "title": "%command.toggleCompletions%",
+                "category": "Polaris"
+            },
+            {
+                "command": "polaris.checkUpdate",
+                "title": "%command.checkUpdate%",
+                "category": "Polaris"
+            }
+        ],
+        "submenus": [
+            {
+                "id": "polaris.editor",
+                "label": "%name%"
+            }
+        ],
+        "menus": {
+            "editor/context": [
+                {
+                    "submenu": "polaris.editor",
+                    "group": "1_polaris"
+                }
+            ],
+            "polaris.editor": [
+                {
+                    "command": "polaris.explain",
+                    "when": "editorTextFocus"
+                },
+                {
+                    "command": "polaris.fix",
+                    "when": "editorTextFocus"
+                },
+                {
+                    "command": "polaris.improve",
+                    "when": "editorTextFocus"
+                },
+                {
+                    "command": "polaris.writeTests",
+                    "when": "editorTextFocus"
+                },
+                {
+                    "command": "polaris.ask",
+                    "when": "editorTextFocus"
+                },
+                {
+                    "command": "polaris.addSelection",
+                    "group": "2_add",
+                    "when": "editorHasSelection"
+                },
+                {
+                    "command": "polaris.addFile",
+                    "group": "2_add"
+                }
+            ],
+            "explorer/context": [
+                {
+                    "command": "polaris.addFile",
+                    "group": "2_polaris",
+                    "when": "!explorerResourceIsFolder"
+                }
+            ],
+            "terminal/context": [
+                {
+                    "command": "polaris.addTerminal",
+                    "group": "2_polaris"
+                }
+            ],
+            "scm/title": [
+                {
+                    "command": "polaris.commitMessage",
+                    "group": "navigation",
+                    "when": "scmProvider == git"
+                }
+            ],
+            "view/title": [
+                {
+                    "command": "polaris.switchInstance",
+                    "when": "view == polaris.sidebar",
+                    "group": "1_polaris"
+                },
+                {
+                    "command": "polaris.checkUpdate",
+                    "when": "view == polaris.sidebar",
+                    "group": "1_polaris"
+                },
+                {
+                    "command": "polaris.signOut",
+                    "when": "view == polaris.sidebar",
+                    "group": "2_polaris"
+                }
+            ]
+        },
+        "configuration": {
+            "title": "%name%",
+            "properties": {
+                "polaris.completions.enabled": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "%config.completions%"
+                }
+            }
+        }
+    },
+    "scripts": {
+        "build": "node scripts/build.mjs",
+        "package": "node scripts/build.mjs && node scripts/package.mjs",
+        "typecheck": "tsc --noEmit",
+        "test": "vitest run"
+    },
+    "devDependencies": {
+        "@polaris/sdk": "0.2.0",
+        "@types/vscode": "1.90.0",
+        "esbuild": "0.28.1",
+        "zod": "3.25.76"
+    }
+}
