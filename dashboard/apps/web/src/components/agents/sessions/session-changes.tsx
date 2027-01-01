@@ -61,6 +61,7 @@ import {
 } from "./actions";
 import * as polls from "./sessions-polls";
 import { DiffReview, commentKey } from "./diff-review";
+import * as kept from "@/lib/agents/review-notes";
 import type { DiffSelection, LineComment } from "@/lib/agents/session-review-loop";
 
 /** How often the list is read again while the agent is still working. */
@@ -141,6 +142,28 @@ export function SessionChanges({
     const [generation, setGeneration] = useState(0);
     const over = core.isSessionOver(session.state);
     const [comments, setComments] = useState<LineComment[]>([]);
+    // Unsent notes outlive a reload, per session, on this browser.
+    const [notesOf, setNotesOf] = useState<string | null>(null);
+    useEffect(() => {
+        try {
+            setComments(
+                kept.parseNotes(window.localStorage.getItem(kept.notesKey(session.id)))
+            );
+        } catch {
+            setComments([]);
+        }
+        setNotesOf(session.id);
+    }, [session.id]);
+    useEffect(() => {
+        if (notesOf !== session.id) return;
+        try {
+            const key = kept.notesKey(session.id);
+            if (comments.length === 0) window.localStorage.removeItem(key);
+            else window.localStorage.setItem(key, JSON.stringify(comments));
+        } catch {
+            // Blocked storage: they are held while the view is.
+        }
+    }, [comments, notesOf, session.id]);
     const [reviewing, setReviewing] = useState(false);
     const [sending, startSending] = useTransition();
     const [reviewNote, setReviewNote] = useState<{ tone: "ok" | "error"; text: string } | null>(
@@ -451,6 +474,7 @@ export function SessionChanges({
                         </span>
                         {comments.length > 0 ? (
                             <>
+                                <CopyButton value={kept.notesText(comments)} />
                                 <Button
                                     size="sm"
                                     className={TOUCH_TARGET}
