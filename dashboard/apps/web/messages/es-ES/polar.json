@@ -7037,6 +7037,16 @@
         }
     },
     "alwaysOn": {
+        "offer": {
+            "review": "Revisar y crear",
+            "open": "Abrir agente"
+        },
+        "steps": {
+            "noted": "Memoria al día",
+            "notedNamed": "Memoria al día: {name}",
+            "forgot": "Nota borrada",
+            "forgotNamed": "Nota borrada: {name}"
+        },
         "filter": {
             "label": "Mostrar",
             "all": "Todo",

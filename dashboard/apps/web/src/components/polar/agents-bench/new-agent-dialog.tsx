@@ -19,22 +19,27 @@ export function NewAgentDialog({
     open,
     onOpenChange,
     onCreated,
-    switchable = []
+    switchable = [],
+    initial
 }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     onCreated: (id: string, name: string) => void;
     /** Saved agents that can simply be switched on. */
     switchable?: { id: string; name: string }[];
+    /** Filled in for the person to read and change before creating. */
+    initial?: { name: string; description: string; instructions: string };
 }) {
     const t = useTranslations("polar");
-    const [form, setForm] = useState(EMPTY);
+    const [form, setForm] = useState({ ...EMPTY, ...initial });
     const [error, setError] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
     useEffect(() => {
         if (!open) return;
-        setForm(EMPTY);
+        setForm({ ...EMPTY, ...initial });
         setError(null);
+        // Read when it opens: a caller's object is new on every draw.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open]);
     const ready = form.name.trim() !== "" && form.instructions.trim() !== "";
     const create = async () => {

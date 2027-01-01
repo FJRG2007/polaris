@@ -202,6 +202,8 @@ import {
     type FormValues
 } from "@/lib/polar/forms";
 import { PolarFormView } from "@/components/polar/polar-form";
+import { AgentOfferCard } from "@/components/polar/agent-offer-card";
+import { agentOfferOf, POLAR_OFFER_AGENT_TOOL } from "@/lib/polar/agent-offer";
 import { withoutPseudoToolCalls } from "@/lib/polar/pseudo-tools";
 import { repoStepOf } from "@/lib/polar/code-host";
 import { chatOnOpen } from "@/lib/polar/open-chat";
@@ -3940,6 +3942,10 @@ function MessageView({
                 ? t("memoryNotes.tools.recall")
                 : name === "polar_update_memory"
                   ? t("memoryNotes.tools.update")
+                  : name === "agent_note_save"
+                    ? t("alwaysOn.steps.noted")
+                  : name === "agent_note_delete"
+                    ? t("alwaysOn.steps.forgot")
                   : name === "polar_show" || name === "polar_draw" || name === "polar_card"
                     ? t("visual.tool")
                     : name === "polar_weather"
@@ -3961,6 +3967,14 @@ function MessageView({
             return repo.kind === "search"
                 ? t(`${group}.search`, { repo: repo.repo, query: repo.detail })
                 : t(`${group}.${repo.kind}`, { repo: repo.repo, path: repo.detail });
+        }
+        // Which note the agent's memory changed, said on the line itself.
+        if (name === "agent_note_save" || name === "agent_note_delete") {
+            const note = (input as { name?: unknown } | null)?.name;
+            const key = name === "agent_note_save" ? "noted" : "forgot";
+            return typeof note === "string"
+                ? t(`alwaysOn.steps.${key}Named`, { name: note.slice(0, 80) })
+                : t(`alwaysOn.steps.${key}`);
         }
         if (name === SIGN_IN_TOOL) return t(done ? "web.signedInStep" : "web.signingInStep");
         const computer = computerStepOf(name, input);
@@ -4463,6 +4477,12 @@ function MessageView({
                             waiting={last}
                         />
                     );
+                }
+                if (part.type === `tool-${POLAR_OFFER_AGENT_TOOL}`) {
+                    const tool = part as unknown as ToolPart;
+                    const offer =
+                        tool.state === "output-available" ? agentOfferOf(tool.input) : null;
+                    return offer ? <AgentOfferCard key={index} offer={offer} /> : null;
                 }
                 if (isFormPart(part)) {
                     const tool = part as unknown as ToolPart;

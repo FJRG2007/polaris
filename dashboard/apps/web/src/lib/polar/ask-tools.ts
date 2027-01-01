@@ -1,6 +1,6 @@
 /**
- * The two tools Polar puts something in front of the person with and waits
- * on: `polar_ask` (`ask.ts`), which has no `execute` so the turn ends on the
+ * The tools Polar puts something in front of the person with: `polar_offer_agent`
+ * (`agent-offer.ts`), which proposes an agent, and two it then waits on: `polar_ask` (`ask.ts`), which has no `execute` so the turn ends on the
  * call and the answer comes back as its output, and `polar_form` (`forms.ts`),
  * which only draws the form and says so; what is typed into it arrives as the
  * person's next message. Neither changes anything, so neither asks for an
@@ -11,6 +11,7 @@
 
 import { tool, type ToolSet } from "ai";
 import { polarInputSchema } from "@/lib/polar/tool-input";
+import { agentOfferSchema, POLAR_OFFER_AGENT_TOOL } from "@/lib/polar/agent-offer";
 import { POLAR_FORM_TOOL, polarFormSchema } from "@/lib/polar/forms";
 import { POLAR_ASK_TOOL, distinctQuestions, polarAskInputSchema, polarAskOutputSchema } from "@/lib/polar/ask";
 
@@ -31,8 +32,24 @@ const FORM_DESCRIPTION = [
     "Do not repeat the form's fields in your text."
 ].join(" ");
 
+const OFFER_DESCRIPTION = [
+    "Offer the person a new agent of their own: a card with its name, purpose and instructions, which they review and create themselves.",
+    "Use it only when they ask for an agent, an assistant or a bot, or for a recurring job that should be one. It creates nothing.",
+    "Do not repeat the instructions in your text."
+].join(" ");
+
 export function polarAskTools(): ToolSet {
     return {
+        [POLAR_OFFER_AGENT_TOOL]: tool({
+            description: OFFER_DESCRIPTION,
+            inputSchema: polarInputSchema(agentOfferSchema),
+            async execute() {
+                return {
+                    ok: true,
+                    text: "The card is on screen. Nothing is created until the person creates it."
+                };
+            }
+        }),
         [POLAR_ASK_TOOL]: tool({
             description: ASK_DESCRIPTION,
             inputSchema: polarInputSchema(polarAskInputSchema, distinctQuestions),

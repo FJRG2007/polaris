@@ -7037,6 +7037,16 @@
         }
     },
     "alwaysOn": {
+        "offer": {
+            "review": "Review and create",
+            "open": "Open agent"
+        },
+        "steps": {
+            "noted": "Memory updated",
+            "notedNamed": "Memory updated: {name}",
+            "forgot": "Memory removed",
+            "forgotNamed": "Memory removed: {name}"
+        },
         "filter": {
             "label": "Show",
             "all": "All",
