@@ -956,6 +956,7 @@
     "router.equipment.client.fixed": "Cambió la dirección fija de un dispositivo",
     "router.equipment.client.limit": "Cambió el límite de velocidad de un dispositivo",
     "router.equipment.client.restrict": "Cambió a qué puede acceder un dispositivo",
+    "router.equipment.client.bulk": "Cambió varios equipos a la vez",
     "router.equipment.client.policy": "Asignó una política a un dispositivo",
     "router.equipment.queue.smart": "Cambió la cola inteligente de una línea de internet",
     "router.equipment.queue.save": "Guardó una cola del router",

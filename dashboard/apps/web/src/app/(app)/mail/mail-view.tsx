@@ -28,7 +28,7 @@ import type { UnreadHandle } from "@/lib/mailbox/unread-overlay";
 import { ThreadView } from "./thread-view";
 import { PickFace } from "@/components/pick-face";
 import { SenderFace } from "./sender-face";
-import { isTouch, useLongPress } from "./use-long-press";
+import { isTouch, useLongPress } from "@/components/use-long-press";
 import { MailSearch } from "./mail-search";
 import { mailOptionLabel } from "./option-label";
 import { useMailLayout } from "./use-mail-layout";
