@@ -9,15 +9,11 @@
 import { polarCatalogue } from "@/lib/polar/models";
 import { planAccountOf } from "@/lib/polar/chatgpt-plan/accounts";
 import { polarAccessFor, polarCredentialsFor } from "@/lib/polar/access";
-import { connectionId, type AppRules } from "@/lib/polar/gateway/app-rules";
-
-export interface AppConnectionChoice {
-    provider: string;
-    keyId: string | null;
-    /** "OpenAI - work account". */
-    label: string;
-    models: { id: string; name: string }[];
-}
+import {
+    connectionId,
+    type AppConnectionChoice,
+    type AppRules
+} from "@/lib/polar/gateway/app-rules";
 
 export async function appConnectionChoices(userId: string): Promise<AppConnectionChoice[]> {
     const access = await polarAccessFor(userId);

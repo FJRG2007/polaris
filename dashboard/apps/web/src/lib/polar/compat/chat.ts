@@ -6,6 +6,7 @@
  */
 
 import { compatCaller } from "@/lib/polar/compat/auth";
+import { withChatFormat } from "@/lib/polar/compat/json-format";
 import { errorResponse, isCompatError, type CompatErrorType } from "@/lib/polar/compat/errors";
 import {
     chatReasoning,
@@ -51,7 +52,7 @@ export async function createChatCompletion(request: Request): Promise<Response> 
         model: body.model,
         models: body.models,
         reasoning: chatReasoning(body),
-        messages: chatToModelMessages(body.messages),
+        messages: withChatFormat(body.response_format, chatToModelMessages(body.messages)),
         tools: chatToolsOf(body.tools),
         toolChoice: chatToolChoiceOf(body.tool_choice),
         maxOutputTokens: body.max_completion_tokens ?? body.max_tokens ?? undefined,

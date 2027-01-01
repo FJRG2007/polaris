@@ -21,7 +21,7 @@ import type { z } from "zod";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { readCappedBody } from "@/lib/request-body";
 import { polarRouting } from "@/lib/polar/router/store";
-import type { SdkReasoning } from "@/lib/polar/routing";
+import { AUTO_ALIAS, type SdkReasoning } from "@/lib/polar/routing";
 import type { TurnSignals } from "@/lib/polar/automatic";
 import type { CompatCaller } from "@/lib/polar/compat/auth";
 import { addRunTokens, noteRunLimit } from "@/lib/polar/compat/run-records";
@@ -58,6 +58,7 @@ import {
     withProfilePrompt
 } from "@/lib/polar/gateway/call";
 import { resolveAppCall } from "@/lib/polar/gateway/app-plan";
+import { routesAsUsual } from "@/lib/polar/gateway/app-resolve";
 import type { AppRules } from "@/lib/polar/gateway/app-rules";
 import { gatewaySettings } from "@/lib/polar/gateway/settings";
 import {
@@ -203,13 +204,26 @@ export async function prepareCall(call: CompatCall): Promise<PreparedCall | Comp
     const admitted = await gatewayAdmission(call.caller);
     if (admitted) return admitted;
     const app = call.caller.profile?.app;
-    if (app) return prepareAppCall(call, app);
-    if (!call.model.trim())
+    if (app) {
+        if (app.maxOutputTokens !== null)
+            call.maxOutputTokens = Math.min(
+                call.maxOutputTokens ?? app.maxOutputTokens,
+                app.maxOutputTokens
+            );
+        const requested = appModel(call, app);
+        if (!routesAsUsual(app, requested)) return prepareAppCall(call, app, requested);
+    } else if (!call.model.trim() && !call.caller.profile?.model?.trim()) {
         return compatError("invalid_request_error", "model: is required.");
+    }
     // The deployment's own model servers route like any provider (`polarCatalogue`).
     const [routing, options] = await Promise.all([polarRouting(userId), polarCatalogue(userId, access)]);
     // A profile that pins a model runs every call on it, whatever was asked.
-    const route = routeFor(profileModel(call.caller, call.model), routing, options);
+    const route = routeFor(
+        // An app may leave the model out or ignore the one asked: Automatic.
+        app ? (appModel(call, app) as string) || AUTO_ALIAS : profileModel(call.caller, call.model),
+        routing,
+        options
+    );
     if (route === "unknown_model" || route === "unknown_profile") return refusalError(route);
     // A Polar Code session that names a model gets that model and no other:
     // its transcript cannot show that another answered, and a Venice pick
@@ -251,20 +265,30 @@ export async function prepareCall(call: CompatCall): Promise<PreparedCall | Comp
     return { resolved, reasoning: call.reasoning };
 }
 
+/** What an app's call asks for: the app's pinned model, else what the code
+ *  named, when it may. */
+function appModel(call: CompatCall, rules: AppRules): string | readonly string[] {
+    const pinned = call.caller.profile?.model?.trim();
+    if (pinned) return pinned;
+    if (!rules.codeChooses) return "";
+    if (call.models?.length) return call.models;
+    return call.model.trim().toLowerCase() === "polar/auto" ? "" : call.model.trim();
+}
+
 /** An app's call: its own models in its own order. */
 async function prepareAppCall(
     call: CompatCall,
-    rules: AppRules
+    rules: AppRules,
+    requested: string | readonly string[]
 ): Promise<PreparedCall | CompatError> {
     const { userId, access, profile } = call.caller;
     const signals = signalsOf(call.messages, call.tools !== undefined);
-    const pinned = profile?.model?.trim();
     const resolved = await resolveAppCall({
         userId,
         access,
         profileId: profile!.id,
         rules,
-        requested: pinned || (call.models?.length ? call.models : call.model),
+        requested,
         needs: {
             ...needsOf(call),
             reasoning: call.reasoning !== undefined && call.reasoning !== "none",
@@ -279,17 +303,14 @@ async function prepareAppCall(
         }
     });
     if (isCompatError(resolved)) return resolved;
+    const quotaWait = await quotaRetryAfter(resolved.routed, resolved.standIns);
+    if (quotaWait !== null) return quotaError(quotaWait);
     if (resolved.credential.source === "instance" && (await polarLimitReached(userId))) {
         return compatError(
             "rate_limit_error",
             "This account has reached the usage limit an administrator set for the shared model key."
         );
     }
-    if (rules.maxOutputTokens !== null)
-        call.maxOutputTokens = Math.min(
-            call.maxOutputTokens ?? rules.maxOutputTokens,
-            rules.maxOutputTokens
-        );
     return { resolved, reasoning: call.reasoning };
 }
 
@@ -421,7 +442,7 @@ export async function openCall(call: CompatCall, prepared: PreparedCall): Promis
     const messages = withProfilePrompt(call.caller.profile, call.messages);
     const settings = (await gatewaySettings()).cache;
     const key =
-        !ruled && cacheEligible(settings, call.caller.cache ?? null, call.temperature)
+        cacheEligible(settings, call.caller.cache ?? null, call.temperature)
             ? cacheKey({
                   ownerId: call.caller.userId,
                   profileId: call.caller.profile?.id ?? null,

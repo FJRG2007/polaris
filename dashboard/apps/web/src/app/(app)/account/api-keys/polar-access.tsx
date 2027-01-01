@@ -12,8 +12,12 @@
 
 import * as actions from "./polar-actions";
 import { AppRulesFields } from "./app-rules-fields";
-import type { AppConnectionChoice } from "@/lib/polar/gateway/app-connections";
-import { appRulesSchema, connectionId, type AppRules } from "@/lib/polar/gateway/app-rules";
+import {
+    appRulesSchema,
+    withoutGone,
+    type AppConnectionChoice,
+    type AppRules
+} from "@/lib/polar/gateway/app-rules";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { useAppUrl } from "@/components/app-url";
 import { useConfirm } from "@/components/confirm-dialog";
@@ -525,12 +529,7 @@ function ProfileDialog({
             if (gone) return;
             if (!result.ok) return setError(result.error);
             setChoices(result.value);
-            // A connection deleted since the app was saved is dropped.
-            const held = new Set(result.value.map(connectionId));
-            setRules((now) => ({
-                ...now,
-                connections: now.connections.filter((entry) => held.has(connectionId(entry)))
-            }));
+            setRules((now) => withoutGone(now, result.value));
         });
         return () => {
             gone = true;

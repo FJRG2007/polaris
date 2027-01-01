@@ -9,13 +9,13 @@
 import { useState } from "react";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import type { AppConnectionChoice } from "@/lib/polar/gateway/app-connections";
 import { Button, Checkbox, Input, Select, Switch, Textarea, cn, settingType } from "@polaris/ui";
 import {
     APP_STRATEGIES,
     connectionId,
     type AppAlias,
     type AppConnection,
+    type AppConnectionChoice,
     type AppRules,
     type AppStrategy
 } from "@/lib/polar/gateway/app-rules";
@@ -44,6 +44,8 @@ function NumberField({
     decimal?: boolean;
 }) {
     const t = useTranslations("account");
+    // What is being typed: "0." is on its way to 0.5 and is not a limit yet.
+    const [typing, setTyping] = useState<string | null>(null);
     return (
         <label className={cn(settingType.body, FIELD)}>
             <span className="font-medium">{label}</span>
@@ -52,9 +54,11 @@ function NumberField({
                 min={decimal ? 0.01 : 1}
                 step={decimal ? 0.01 : 1}
                 inputMode={decimal ? "decimal" : "numeric"}
-                value={value ?? ""}
+                value={typing ?? value ?? ""}
                 placeholder={t("apiKeys.polar.profiles.noCap")}
+                onBlur={() => setTyping(null)}
                 onChange={(event) => {
+                    setTyping(event.target.value);
                     const typed = Number(event.target.value);
                     if (!event.target.value || !(typed > 0)) onChange(null);
                     else onChange(decimal ? typed : Math.max(1, Math.floor(typed)));

@@ -94,3 +94,37 @@ export function readAppRules(value: unknown): AppRules | null {
 /** A connection's identity: its key, or its provider when it has none. */
 export const connectionId = (entry: { provider: string; keyId?: string | null }): string =>
     entry.keyId ?? entry.provider;
+
+/** One connection a person may give an app, with the models it serves. */
+export interface AppConnectionChoice {
+    provider: string;
+    keyId: string | null;
+    /** "OpenAI - work account". */
+    label: string;
+    models: { id: string; name: string }[];
+}
+
+/** An app's rules without what is no longer there: a connection deleted since,
+ *  a model its provider stopped serving, a name left pointing at nothing. Never
+ *  widens: a connection whose chosen models are all gone goes with them. */
+export function withoutGone(rules: AppRules, choices: readonly AppConnectionChoice[]): AppRules {
+    const byId = new Map(choices.map((choice) => [connectionId(choice), choice]));
+    const connections = rules.connections.flatMap((entry) => {
+        const choice = byId.get(connectionId(entry));
+        if (!choice) return [];
+        if (!entry.models) return [entry];
+        const models = entry.models.filter((id) => choice.models.some((model) => model.id === id));
+        return models.length > 0 ? [{ ...entry, models }] : [];
+    });
+    const aliases = rules.aliases.flatMap((alias) => {
+        const targets = alias.targets.filter((target) =>
+            choices.some(
+                (choice) =>
+                    choice.provider === target.provider &&
+                    (target.keyId === null || choice.keyId === target.keyId)
+            )
+        );
+        return targets.length > 0 ? [{ ...alias, targets }] : [];
+    });
+    return { ...rules, connections, aliases };
+}

@@ -1784,10 +1784,8 @@ export async function resolveAppModel(
         ask.needs ?? NO_NEEDS
     );
     if (entries.length === 0) return "no_key";
-    const kept = await companyEntries(userId, entries, access);
-    if (typeof kept === "string") return kept;
-    const steps = await planSteps(kept, async () => !(await polarLimitReached(userId)));
-    const lead = kept[0]!.option.provider;
+    const steps = await planSteps(entries, async () => !(await polarLimitReached(userId)));
+    const lead = entries[0]!.option.provider;
     return {
         ...resolvedOf(
             steps,

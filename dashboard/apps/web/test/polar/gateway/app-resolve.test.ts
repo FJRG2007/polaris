@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PolarModelOption } from "@/lib/polar/models";
-import { appRulesSchema, readAppRules } from "@/lib/polar/gateway/app-rules";
-import { appCatalogue, resolveApp, type ResolveAppInput } from "@/lib/polar/gateway/app-resolve";
+import { appRulesSchema, readAppRules, withoutGone } from "@/lib/polar/gateway/app-rules";
+import { appCatalogue, resolveApp, routesAsUsual, type ResolveAppInput } from "@/lib/polar/gateway/app-resolve";
 
 const WORK = "00000000-0000-4000-8000-000000000001";
 
@@ -75,6 +75,25 @@ describe("an app's choice of model", () => {
         expect(ask("auto", { held: new Set() })).toEqual(["deepseek/chat"]);
         const only = { ...rules, connections: [rules.connections[1]!] };
         expect(ask("auto", { rules: only, held: new Set() })).toBe("none_left");
+    });
+
+    it("leaves an app with every provider and no order of its own to the usual routing", () => {
+        const open = appRulesSchema.parse({ aliases: rules.aliases });
+        for (const id of ["", "auto", "openai/big"]) expect(routesAsUsual(open, id)).toBe(true);
+        expect(routesAsUsual(open, "Report")).toBe(false);
+        expect(routesAsUsual(open, ["openai/big"])).toBe(false);
+        expect(routesAsUsual({ ...open, strategy: "cheap" }, "")).toBe(false);
+        expect(routesAsUsual(rules, "")).toBe(false);
+    });
+
+    it("drops what is gone when it is edited, and never widens", () => {
+        const choices = [{ provider: "deepseek", keyId: null, label: "D", models: [{ id: "new", name: "new" }] }];
+        expect(withoutGone(rules, choices)).toMatchObject({
+            connections: [{ provider: "deepseek", models: null }],
+            aliases: []
+        });
+        const picked = { ...rules, connections: [{ ...rules.connections[0]!, models: ["chat"] }] };
+        expect(withoutGone(picked, choices).connections).toEqual([]);
     });
 
     it("moves past a spent connection, or stops", () => {
