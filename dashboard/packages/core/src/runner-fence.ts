@@ -61,7 +61,7 @@ export function runnerFenceScript(allow: readonly string[] = []): string {
 export const RUNNER_TOOLS = [
     "command -v node >/dev/null || sudo -n ln -sf \"$(ls -d /home/runner/externals/node*/bin/node | grep -v alpine | sort -V | tail -n 1)\" /usr/local/bin/node || true",
     "sudo -n timeout 120 sh -c 'apt-get update -qq && apt-get install -y -qq --no-install-recommends zstd xz-utils make g++' >/dev/null 2>&1 || true"
-].join("\n");
+].join("; ");
 
 /**
  * What the runner's own start command waits on before it runs anything: the last
