@@ -19,8 +19,8 @@ import { sessionCan, type SessionUser } from "@/lib/session";
 import * as inputs from "@/lib/agents/session-schedule-input";
 import { fireForEvents } from "@/lib/agents/session-schedules";
 
-/** Tasks one event reaches, and due ones one tick fires. */
-const LISTENERS = 100;
+/** Tasks read at a time for one event, and due ones one tick fires. */
+const LISTENERS_PAGE = 100;
 const TICK_TAKE = 50;
 const DAY_MS = 24 * 60 * 60_000;
 const BUSY = ["queued", "starting", "running", "waiting"];
@@ -61,6 +61,33 @@ async function ownWork(scheduleId: string, data: Record<string, unknown>): Promi
     return pushed !== null;
 }
 
+/** Hold one event for one task, when it waits for it and its owner may receive it. */
+async function holdFor(
+    row: { id: string; createdById: string; events: unknown },
+    name: string,
+    data: Record<string, unknown>,
+    options: { key: string; mayReceive: (actor: RunActor) => Promise<boolean> },
+    now: Date
+): Promise<boolean> {
+    const triggers = inputs.readEventTriggers(row.events);
+    if (!triggers.some((trigger) => inputs.triggerMatches(trigger, name, data, row.createdById))) return false;
+    const owner = await ownerMayRun(row.createdById);
+    if (!owner || !(await options.mayReceive(owner).catch(() => false))) return false;
+    if (await ownWork(row.id, data)) return false;
+    const waiting = await prisma.agentSessionScheduleEvent.count({ where: { scheduleId: row.id } });
+    if (waiting >= inputs.EVENTS_HELD_MAX) return false;
+    const added = await prisma.agentSessionScheduleEvent.createMany({
+        data: [{ scheduleId: row.id, key: `${name}:${options.key}`, text: inputs.eventLine(name, data) }],
+        skipDuplicates: true
+    });
+    if (added.count === 0) return false;
+    await prisma.agentSessionSchedule.updateMany({
+        where: { id: row.id, pendingAt: null },
+        data: { pendingAt: new Date(now.getTime() + inputs.EVENT_BATCH_MS) }
+    });
+    return true;
+}
+
 /** Hold one event for every task waiting for it whose owner may receive it. */
 export async function wakeSchedulesForEvent(
     name: string,
@@ -68,32 +95,20 @@ export async function wakeSchedulesForEvent(
     options: { key: string; mayReceive: (actor: RunActor) => Promise<boolean> },
     now = new Date()
 ): Promise<number> {
-    const rows = await prisma.agentSessionSchedule.findMany({
-        where: { enabled: true, eventNames: { has: name } },
-        take: LISTENERS,
-        select: { id: true, createdById: true, events: true }
-    });
     let held = 0;
-    for (const row of rows) {
-        const triggers = inputs.readEventTriggers(row.events);
-        if (!triggers.some((trigger) => inputs.triggerMatches(trigger, name, data, row.createdById))) continue;
-        const owner = await ownerMayRun(row.createdById);
-        if (!owner || !(await options.mayReceive(owner).catch(() => false))) continue;
-        if (await ownWork(row.id, data)) continue;
-        const waiting = await prisma.agentSessionScheduleEvent.count({ where: { scheduleId: row.id } });
-        if (waiting >= inputs.EVENTS_HELD_MAX) continue;
-        const added = await prisma.agentSessionScheduleEvent.createMany({
-            data: [{ scheduleId: row.id, key: `${name}:${options.key}`, text: inputs.eventLine(name, data) }],
-            skipDuplicates: true
-        });
-        if (added.count === 0) continue;
-        await prisma.agentSessionSchedule.updateMany({
-            where: { id: row.id, pendingAt: null },
-            data: { pendingAt: new Date(now.getTime() + inputs.EVENT_BATCH_MS) }
-        });
-        held += 1;
+    let after: string | null = null;
+    for (;;) {
+        const rows: { id: string; createdById: string; events: unknown }[] =
+            await prisma.agentSessionSchedule.findMany({
+                where: { enabled: true, eventNames: { has: name }, ...(after ? { id: { gt: after } } : {}) },
+                orderBy: { id: "asc" },
+                take: LISTENERS_PAGE,
+                select: { id: true, createdById: true, events: true }
+            });
+        for (const row of rows) if (await holdFor(row, name, data, options, now)) held += 1;
+        if (rows.length < LISTENERS_PAGE) return held;
+        after = rows.at(-1)!.id;
     }
-    return held;
 }
 
 /** The scheduler's minute for events: one run per task whose events are due. */
