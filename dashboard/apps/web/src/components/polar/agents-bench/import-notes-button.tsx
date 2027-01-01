@@ -7,14 +7,15 @@
 
 import * as ui from "@polaris/ui";
 import { Upload } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { Send } from "./agent-page";
 import * as imports from "@/lib/polar/always-on/import-notes";
+import { useChooseFiles } from "@/components/file-picker/use-choose-files";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
 export function ImportNotesButton({ send }: { send: Send }) {
     const t = useTranslations("polar");
-    const input = useRef<HTMLInputElement>(null);
+    const [choose, chooser] = useChooseFiles();
     const [notes, setNotes] = useState<imports.ImportedNote[] | null>(null);
     const [problem, setProblem] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
@@ -25,6 +26,14 @@ export function ImportNotesButton({ send }: { send: Send }) {
         const found = imports.notesFromFile(file.name, await file.text().catch(() => ""));
         if (found.length === 0) return setProblem(t("alwaysOn.import.empty"));
         setNotes(found);
+    };
+    const pick = async () => {
+        const [file] = await choose({
+            accept: ".md,.markdown,.txt",
+            local: true,
+            onFailed: setProblem
+        });
+        await read(file);
     };
     const save = async () => {
         if (!notes || saving) return;
@@ -39,20 +48,11 @@ export function ImportNotesButton({ send }: { send: Send }) {
     };
     return (
         <>
-            <ui.Button size="sm" variant="ghost" onClick={() => input.current?.click()}>
+            <ui.Button size="sm" variant="ghost" onClick={() => void pick()}>
                 <Upload className="size-3.5" aria-hidden />
                 {t("alwaysOn.import.open")}
             </ui.Button>
-            <input
-                ref={input}
-                type="file"
-                accept=".md,.markdown,.txt,text/markdown,text/plain"
-                hidden
-                onChange={(event) => {
-                    const target = event.target;
-                    void read(target.files?.[0]).then(() => (target.value = ""));
-                }}
-            />
+            {chooser}
             {problem && !notes ? (
                 <p role="alert" className="w-full text-xs text-danger-ink">
                     {problem}
