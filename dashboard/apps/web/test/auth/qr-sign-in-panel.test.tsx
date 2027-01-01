@@ -97,6 +97,19 @@ describe("the sign-in QR", () => {
         expect(screen.queryByText("Reconnecting...")).toBeNull();
     });
 
+    it("keeps the code's line while the code is on its way, so the form beside it does not move (BUG-0568)", async () => {
+        let answer: (result: { code?: Code }) => void = () => undefined;
+        startQrSignIn.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+        await show();
+        const lines = () => document.querySelectorAll("p").length;
+        const before = lines();
+        expect(shown(1)).toBeNull();
+        answer({ code: code() });
+        await advance(0);
+        expect(shown(1)).toBeTruthy();
+        expect(lines()).toBe(before);
+    });
+
     it("opens the next code by itself when the server says this one ran out", async () => {
         await show();
         expect(shown(1)).toBeTruthy();

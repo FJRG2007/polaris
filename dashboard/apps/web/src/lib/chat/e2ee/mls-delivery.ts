@@ -219,6 +219,39 @@ export async function retiredDevices(addresses: readonly string[], now = Date.no
 }
 
 /**
+ * The devices of `userIds` that could be added to a group and hold no leaf in
+ * it (`leaves`): signed in, seen within their account's limit and with a key
+ * package to add them by. An account already in the group gets its other
+ * devices from this, so they open what is said next without having opened the
+ * conversation. At most `limit`, newest seen first.
+ */
+export async function unjoinedDevices(userIds: readonly string[], leaves: readonly string[], ciphersuite: number, limit: number, now = Date.now()): Promise<string[]> {
+    const services = new Set(SERVICE_ACCOUNT_IDS);
+    const users = [...new Set(userIds)].filter((id) => !services.has(id));
+    if (!users.length) return [];
+    const present = new Set(leaves);
+    const rows = (
+        await prisma.mlsDevice.findMany({ where: { userId: { in: users } }, select: { userId: true, device: true, lastSeenAt: true, sessionId: true } })
+    ).filter((row) => !present.has(deviceAddress(row.userId, row.device)));
+    if (!rows.length) return [];
+    const cutoffs = await inactiveCutoffs(rows.map((row) => row.userId), now);
+    const signedIn = await liveSessions(rows, now);
+    const live = rows.filter((row) => row.lastSeenAt >= cutoffs.get(row.userId)! && signedIn(row));
+    if (!live.length) return [];
+    const packaged = await prisma.mlsKeyPackage.findMany({
+        where: { userId: { in: [...new Set(live.map((row) => row.userId))] }, device: { in: live.map((row) => row.device) }, ciphersuite },
+        select: { userId: true, device: true },
+        distinct: ["userId", "device"]
+    });
+    const addable = new Set(packaged.map((row) => deviceAddress(row.userId, row.device)));
+    return live
+        .sort((a, b) => b.lastSeenAt.getTime() - a.lastSeenAt.getTime())
+        .map((row) => deviceAddress(row.userId, row.device))
+        .filter((address) => addable.has(address))
+        .slice(0, limit);
+}
+
+/**
  * Whether each device's session still stands: a device bound to a session that
  * was signed out, ended from another device or by an administrator, or expired
  * is retired at once (docs/chat-e2ee-mls.md, "New devices of an account"). A
@@ -267,7 +300,9 @@ export async function publishKeyPackages(
  */
 export async function claimKeyPackages(
     userIds: readonly string[],
-    ciphersuite: number
+    ciphersuite: number,
+    /** Only these devices of those accounts; every device when absent. */
+    only?: readonly string[]
 ): Promise<{ address: string; keyPackage: Uint8Array }[]> {
     const users = [...new Set(userIds)].slice(0, MAX_CLAIM_USERS);
     const cutoffs = await inactiveCutoffs(users);
@@ -278,7 +313,8 @@ export async function claimKeyPackages(
     const fresh = (d: { userId: string; lastSeenAt: Date; sessionId: string | null }) => d.lastSeenAt >= cutoffs.get(d.userId)! && signedIn(d);
     const stale = known.filter((d) => !fresh(d));
     for (const { userId, device } of stale) await prisma.mlsKeyPackage.deleteMany({ where: { userId, device } });
-    const devices = known.filter(fresh);
+    const wanted = only ? new Set(only) : null;
+    const devices = known.filter((d) => fresh(d) && (!wanted || wanted.has(deviceAddress(d.userId, d.device))));
     const out: { address: string; keyPackage: Uint8Array }[] = [];
     for (const { userId, device } of devices) {
         for (let attempt = 0; attempt < 3; attempt++) {
