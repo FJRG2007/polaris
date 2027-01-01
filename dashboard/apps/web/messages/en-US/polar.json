@@ -2807,7 +2807,17 @@
         "cleared": "Goal cleared",
         "clearFailed": "Couldn't clear the goal. Try again.",
         "none": "No goal set. Type /goal and what done looks like.",
-        "tooLong": "A goal can be up to {max} characters."
+        "tooLong": "A goal can be up to {max} characters.",
+        "paused": "Goal paused",
+        "pause": "Pause goal",
+        "resume": "Resume goal",
+        "edit": "Edit goal",
+        "cost": "About ${cost}.",
+        "waiting": {
+            "time": "Resting until {when}",
+            "checks": "Resting until the checks finish",
+            "answer": "Resting until you answer"
+        }
     },
     "admin": {
         "code": {

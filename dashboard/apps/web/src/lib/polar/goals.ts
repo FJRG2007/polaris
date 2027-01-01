@@ -75,7 +75,22 @@ export const polarGoalSchema = z.object({
     reason: z.string().max(GOAL_REASON_MAX).nullable(),
     /** What a Code task does with its result when left to finish on its own
      *  (`lib/polar/finish.ts`); absent when the person is there. */
-    finish: finishes.finishSchema.nullish()
+    finish: finishes.finishSchema.nullish(),
+    /** Held by the person: nothing is judged or sent until they resume it. */
+    pausedAt: z.number().int().min(0).nullish(),
+    /** Resting until something happens, at no cost (a Code session only). */
+    waiting: z
+        .object({
+            for: z.enum(["time", "checks", "answer"]),
+            since: z.number().int().min(0),
+            /** When it wakes, or gives up waiting; null waits for a message. */
+            until: z.number().int().min(0).nullable()
+        })
+        .nullish(),
+    /** What the session had spent when the goal was set, and since. */
+    baseTokens: z.number().int().min(0).optional(),
+    baseCost: z.number().min(0).optional(),
+    costUsd: z.number().min(0).optional()
 });
 export type PolarGoal = z.infer<typeof polarGoalSchema>;
 
@@ -150,12 +165,12 @@ export function goalPartOf(message: UIMessage | undefined): PolarGoal | null {
 
 /** Whether this judgment starts the next turn on its own. */
 export function continuesAfter(goal: PolarGoal): boolean {
-    return goal.status === "active" && goal.verdict === "not_met";
+    return goal.status === "active" && goal.verdict === "not_met" && !goal.pausedAt && !goal.waiting;
 }
 
 /** Whether a goal may take another turn now: active, with turns and time left. */
 export function goalHasRoom(goal: PolarGoal, now: number): boolean {
-    return goal.status === "active" && goal.turns < goal.maxTurns && now < goal.deadline;
+    return goal.status === "active" && !goal.pausedAt && goal.turns < goal.maxTurns && now < goal.deadline;
 }
 
 /** The message a goal sends itself to keep going. */
@@ -195,9 +210,11 @@ export function goalAfterTurn(
     judgement: GoalJudgement,
     now: number
 ): PolarGoal | null {
-    if (goal.status !== "active" || outcome.awaitingApproval || outcome.interrupted) return null;
+    if (goal.status !== "active" || goal.pausedAt || outcome.awaitingApproval || outcome.interrupted) return null;
     const counted = {
         ...goal,
+        // A turn ran, so whatever it was resting for is over.
+        waiting: null,
         turns: goal.turns + 1,
         idle: outcome.usedTools ? 0 : goal.idle + 1,
         tokens: goal.tokens + Math.max(0, Math.round(outcome.tokens))
@@ -223,4 +240,62 @@ export function goalAfterTurn(
     if (!judgement) return { ...counted, verdict: "unchecked", reason: null };
     if (counted.idle >= GOAL_IDLE_MAX) return { ...counted, verdict: "idle", reason };
     return { ...counted, verdict: "not_met", reason };
+}
+
+/** The longest a goal rests before it is woken to look for itself. */
+export const GOAL_WAIT_MAX_MS = 7 * 24 * 60 * 60_000;
+/** How long checks are waited for before the agent is asked to look. */
+export const GOAL_CHECKS_MAX_MS = 60 * 60_000;
+
+/** What a Code session is told about resting. */
+export const WAIT_HINT =
+    "If you can only go on after a build, a date or an answer, end with a line saying only `WAIT 30m` (or hours `h`, days `d`), `WAIT UNTIL <ISO 8601 time>`, `WAIT FOR CHECKS` or `WAIT FOR ANSWER`, and stop. You will be woken when it happens.";
+
+/** What the agent asked to wait for in its last line, or null. Pure. */
+export function parseWait(text: string, now: number): PolarGoal["waiting"] {
+    const last = (text.trim().split(/\r?\n/).at(-1) ?? "").replace(/[*_`]/g, "").trim().replace(/\.$/, "");
+    const until = (at: number) => ({
+        for: "time" as const,
+        since: now,
+        until: Math.min(Math.max(at, now + 60_000), now + GOAL_WAIT_MAX_MS)
+    });
+    const span = /^WAIT (\d{1,5}) ?(m|h|d)$/i.exec(last);
+    if (span) {
+        const unit = { m: 60_000, h: 3_600_000, d: 86_400_000 }[span[2]!.toLowerCase() as "m" | "h" | "d"];
+        return until(now + Number(span[1]) * unit);
+    }
+    const date = /^WAIT UNTIL (\d{4}-\d{2}-\d{2}T[0-9:.]+(?:Z|[+-]\d{2}:?\d{2}))$/i.exec(last);
+    if (date) {
+        const at = Date.parse(date[1]!);
+        return Number.isNaN(at) ? null : until(at);
+    }
+    if (/^WAIT FOR CHECKS$/i.test(last)) return { for: "checks", since: now, until: now + GOAL_CHECKS_MAX_MS };
+    if (/^WAIT FOR ANSWER$/i.test(last)) return { for: "answer", since: now, until: null };
+    return null;
+}
+
+/** Time spent held or resting does not count against the goal's clock. */
+function extended(goal: PolarGoal, since: number, now: number): number {
+    return goal.deadline + Math.max(0, now - since);
+}
+
+export function pauseGoal(goal: PolarGoal, now: number): PolarGoal {
+    if (goal.status !== "active" || goal.pausedAt) return goal;
+    return { ...goal, pausedAt: now };
+}
+
+export function resumeGoal(goal: PolarGoal, now: number): PolarGoal {
+    if (goal.status !== "active" || !goal.pausedAt) return goal;
+    return { ...goal, pausedAt: null, waiting: null, idle: 0, deadline: extended(goal, goal.pausedAt, now) };
+}
+
+/** Stops resting, its time off the clock. */
+export function wakeGoal(goal: PolarGoal, now: number): PolarGoal {
+    if (!goal.waiting) return goal;
+    return { ...goal, waiting: null, idle: 0, deadline: extended(goal, goal.waiting.since, now) };
+}
+
+/** A new condition for the same goal: its turns and cost carry on. */
+export function editGoal(goal: PolarGoal, condition: string): PolarGoal {
+    return { ...goal, condition, verdict: null, reason: null, idle: 0 };
 }

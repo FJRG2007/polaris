@@ -2735,6 +2735,21 @@ function CodeThread({
                     busy={busy || turning}
                     onContinue={() => thread.goal && sendText(goals.continuationText(thread.goal))}
                     onClear={clearGoal}
+                    onChange={(change) =>
+                        startTransition(() => {
+                            void runAction(
+                                () =>
+                                    postCode<{ error?: string }>("/api/polar/code/goal", {
+                                        ...change,
+                                        sessionId
+                                    }),
+                                setError
+                            ).then((result) => {
+                                if (result?.error) setError(result.error);
+                                read();
+                            });
+                        })
+                    }
                 />
             ) : null}
             {memoryOpen && thread.view.repoFullName ? (

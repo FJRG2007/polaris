@@ -2807,7 +2807,17 @@
         "cleared": "Meta quitada",
         "clearFailed": "No se pudo quitar el objetivo. Inténtalo de nuevo.",
         "none": "No hay objetivo. Escribe /goal y cuándo se da por terminado.",
-        "tooLong": "Un objetivo puede tener hasta {max} caracteres."
+        "tooLong": "Un objetivo puede tener hasta {max} caracteres.",
+        "paused": "Objetivo en pausa",
+        "pause": "Pausar objetivo",
+        "resume": "Reanudar objetivo",
+        "edit": "Editar objetivo",
+        "cost": "Unos {cost} $.",
+        "waiting": {
+            "time": "En reposo hasta {when}",
+            "checks": "En reposo hasta que acaben las comprobaciones",
+            "answer": "En reposo hasta que respondas"
+        }
     },
     "admin": {
         "code": {

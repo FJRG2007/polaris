@@ -12,6 +12,7 @@
  * not have to carry the whole Agents catalog onto every page.
  */
 
+import { continuationText } from "@/lib/polar/goals";
 import { ownsSavedMachine, startingFrom } from "@/lib/agents/machine/saved-image";
 import { sendOnce } from "@/lib/polar/sent-once";
 import { pausedSessionIds } from "@/lib/agents/machine/db";
@@ -27,7 +28,7 @@ import { after } from "next/server";
 import { getTranslations } from "@/lib/i18n/request";
 import { GOAL_CONDITION_MAX, readGoal, type PolarGoal } from "@/lib/polar/goals";
 import { finishModeSchema, type FinishMode } from "@/lib/polar/finish";
-import { clearSessionGoal, setSessionGoal } from "@/lib/agents/session-goal";
+import { clearSessionGoal, setSessionGoal, changeSessionGoal } from "@/lib/agents/session-goal";
 import { changeFinish, nudgeFinish, startFinish } from "@/lib/agents/session-finish";
 import { prisma } from "@polaris/db";
 import * as acpProviders from "@/lib/agents/acp/providers";
@@ -1064,6 +1065,15 @@ const polarCodeGoalSchema = z.discriminatedUnion("action", [
         })
         .strict(),
     z.object({ action: z.literal("clear"), sessionId: z.string().trim().uuid() }).strict(),
+    z.object({ action: z.literal("pause"), sessionId: z.string().trim().uuid() }).strict(),
+    z.object({ action: z.literal("resume"), sessionId: z.string().trim().uuid() }).strict(),
+    z
+        .object({
+            action: z.literal("edit"),
+            sessionId: z.string().trim().uuid(),
+            condition: z.string().trim().min(1).max(GOAL_CONDITION_MAX)
+        })
+        .strict(),
     /** What happens with the work when it is done; null hands it back. */
     z
         .object({
@@ -1095,6 +1105,20 @@ export async function polarCodeGoal(
     }
     if (core.isSessionOver(session.state) || core.isSessionQueued(session.state))
         return { error: t("code.goalFailed") };
+    if (parsed.data.action === "pause" || parsed.data.action === "edit") {
+        const changed = await changeSessionGoal(session.id, parsed.data);
+        return changed ? {} : { error: t("code.goalFailed") };
+    }
+    if (parsed.data.action === "resume") {
+        const next = await changeSessionGoal(session.id, parsed.data);
+        if (!next) return { error: t("code.goalFailed") };
+        // It goes on from here: the turn it was held before is sent now.
+        return promptSessionAction({
+            sessionId: session.id,
+            text: continuationText(next),
+            attachments: []
+        });
+    }
     if (parsed.data.action === "finish") {
         if (parsed.data.finish && !session.repoFullName)
             return { error: t("code.finish.needsRepo") };

@@ -28,6 +28,12 @@ import { sessionGoalTranscript, sessionTurnOutcome, type GoalLine } from "@/lib/
 import {
     continuationText,
     continuesAfter,
+    WAIT_HINT,
+    editGoal,
+    wakeGoal,
+    pauseGoal,
+    parseWait,
+    resumeGoal,
     goalAfterTurn,
     newGoal,
     readGoal,
@@ -53,10 +59,15 @@ export async function setSessionGoal(
     finish?: FinishMode | null
 ): Promise<PolarGoal> {
     const before = finish === undefined ? (await sessionGoal(sessionId))?.finish : null;
-    const goal = newGoal(randomUUID(), condition, now, finish ?? (before && finishActive(before) ? before.mode : null));
+    const spent = await sessionSpent(sessionId);
+    const goal: PolarGoal = {
+        ...newGoal(randomUUID(), condition, now, finish ?? (before && finishActive(before) ? before.mode : null)),
+        baseTokens: spent.tokens,
+        baseCost: spent.costUsd
+    };
     await prisma.agentSession.update({
         where: { id: sessionId },
-        data: { goal: goal as unknown as Prisma.InputJsonValue },
+        data: { goal: goal as unknown as Prisma.InputJsonValue, goalWakeAt: null },
         select: { id: true }
     });
     return goal;
@@ -66,7 +77,7 @@ export async function setSessionGoal(
 export async function clearSessionGoal(sessionId: string): Promise<PolarGoal | null> {
     const goal = await sessionGoal(sessionId);
     if (!goal) return null;
-    await prisma.agentSession.updateMany({ where: { id: sessionId }, data: { goal: Prisma.DbNull } });
+    await prisma.agentSession.updateMany({ where: { id: sessionId }, data: { goal: Prisma.DbNull, goalWakeAt: null } });
     return goal;
 }
 
@@ -80,9 +91,25 @@ async function saveJudged(sessionId: string, from: PolarGoal, next: PolarGoal): 
                 { goal: { path: ["turns"], equals: from.turns } }
             ]
         },
-        data: { goal: next as unknown as Prisma.InputJsonValue }
+        data: { goal: next as unknown as Prisma.InputJsonValue, goalWakeAt: wakeAt(next, Date.now()) }
     });
     return count > 0;
+}
+
+/** When a resting goal is next looked at: its time, or soon while checks run. */
+function wakeAt(goal: PolarGoal, now: number): Date | null {
+    const waiting = goal.status === "active" && !goal.pausedAt ? goal.waiting : null;
+    if (!waiting?.until) return null;
+    return new Date(waiting.for === "checks" ? Math.min(waiting.until, now + CHECKS_LOOK_MS) : waiting.until);
+}
+
+/** What the session's transcript says it has spent. */
+async function sessionSpent(sessionId: string): Promise<{ tokens: number; costUsd: number }> {
+    const row = await prisma.agentSession.findUnique({
+        where: { id: sessionId },
+        select: { tokensIn: true, tokensOut: true, costUsd: true }
+    });
+    return { tokens: (row?.tokensIn ?? 0) + (row?.tokensOut ?? 0), costUsd: row?.costUsd ?? 0 };
 }
 
 /** The judge for this person: their helper pick, else Automatic's fastest. */
@@ -120,6 +147,104 @@ const PORTS: SessionGoalPorts = {
     now: Date.now
 };
 
+/** The goal resting, when the agent's last words asked to wait. */
+function restedOn(goal: PolarGoal, lines: readonly GoalLine[], now: number): PolarGoal {
+    if (goal.status !== "active" || goal.verdict === "met") return goal;
+    const last = lines.filter((line) => line.role === "agent" && line.kind === "text" && line.body.trim()).at(-1);
+    const waiting = last ? parseWait(last.body, now) : null;
+    // A turn that ends in a wait did what it could: it is not an idle one.
+    return waiting ? { ...goal, waiting, idle: 0, verdict: "not_met" } : goal;
+}
+
+/** The goal with what it has cost since it was set. */
+async function counted(sessionId: string, goal: PolarGoal): Promise<PolarGoal> {
+    if (goal.baseTokens === undefined) return goal;
+    const spent = await sessionSpent(sessionId);
+    return {
+        ...goal,
+        tokens: Math.max(0, spent.tokens - goal.baseTokens),
+        costUsd: Math.max(0, spent.costUsd - (goal.baseCost ?? 0))
+    };
+}
+
+/** Writes a change a person or the clock made, over the goal it was made to. */
+async function saveChanged(sessionId: string, next: PolarGoal, now: number): Promise<boolean> {
+    const { count } = await prisma.agentSession.updateMany({
+        where: { id: sessionId, goal: { path: ["id"], equals: next.id } },
+        data: { goal: next as unknown as Prisma.InputJsonValue, goalWakeAt: wakeAt(next, now) }
+    });
+    return count > 0;
+}
+
+/** Holds, resumes or rewrites a session's goal. Access is checked by the caller. */
+export async function changeSessionGoal(
+    sessionId: string,
+    change: { action: "pause" } | { action: "resume" } | { action: "edit"; condition: string },
+    now = Date.now()
+): Promise<PolarGoal | null> {
+    const goal = await sessionGoal(sessionId);
+    if (!goal || goal.status !== "active") return null;
+    const next =
+        change.action === "pause"
+            ? pauseGoal(goal, now)
+            : change.action === "resume"
+              ? resumeGoal(goal, now)
+              : editGoal(goal, change.condition);
+    return (await saveChanged(sessionId, next, now)) ? next : null;
+}
+
+/** How often a goal waiting on checks looks at them. */
+const CHECKS_LOOK_MS = 2 * 60_000;
+
+/**
+ * The clock's part of a resting goal: wake those whose time came or whose
+ * checks finished. Kept on the session row, so a restart of Polaris loses
+ * nothing. The message is delivered as the person who started the session,
+ * through the check a scheduled task's message takes.
+ */
+export async function tickGoalWaits(now = Date.now()): Promise<number> {
+    const due = await prisma.agentSession.findMany({
+        where: { goalWakeAt: { lte: new Date(now) } },
+        orderBy: { goalWakeAt: "asc" },
+        take: 50,
+        select: { id: true, goal: true, goalWakeAt: true, startedById: true }
+    });
+    let woken = 0;
+    for (const row of due) {
+        const claimed = await prisma.agentSession.updateMany({
+            where: { id: row.id, goalWakeAt: row.goalWakeAt },
+            data: { goalWakeAt: null }
+        });
+        const goal = readGoal(row.goal);
+        if (claimed.count === 0 || !row.startedById || !goal?.waiting || goal.pausedAt) continue;
+        if (goal.status !== "active") continue;
+        try {
+            if (goal.waiting.for === "checks" && now < (goal.waiting.until ?? 0)) {
+                const facts = await prisma.sessionPullFacts.findFirst({
+                    where: { sessionId: row.id },
+                    orderBy: { number: "desc" },
+                    select: { checks: true }
+                });
+                if (!facts || facts.checks === "pending" || now < goal.waiting.since + CHECKS_LOOK_MS) {
+                    await prisma.agentSession.updateMany({
+                        where: { id: row.id, goalWakeAt: null },
+                        data: { goalWakeAt: wakeAt(goal, now) }
+                    });
+                    continue;
+                }
+            }
+            const next = wakeGoal(goal, now);
+            if (!(await saveChanged(row.id, next, now))) continue;
+            const { deliverIntoSession } = await import("@/lib/agents/session-deliver");
+            await deliverIntoSession(row.id, row.startedById, `${continuationText(next)}\n\n${WAIT_HINT}`);
+            woken += 1;
+        } catch (error) {
+            console.error(`[agent-session] ${row.id}: could not wake its goal`, error);
+        }
+    }
+    return woken;
+}
+
 /**
  * After a turn ends: judge the goal against what the session shows, save the
  * judgment, and send the next turn while it is not met. Returns the goal as
@@ -155,9 +280,12 @@ export async function judgeSessionGoal(
         const judged = goalAfterTurn(goal, outcome, judgement, ports.now());
         // What happens at the end may have been changed while it was judged.
         const current = await sessionGoal(sessionId);
-        const next = judged && current?.id === goal.id && current.finish ? { ...judged, finish: current.finish } : judged;
+        // Held or rewritten while it was judged: the person's change stands.
+        if (current?.id === goal.id && (current.pausedAt || current.condition !== goal.condition)) return null;
+        const kept = judged && current?.id === goal.id && current.finish ? { ...judged, finish: current.finish } : judged;
+        const next = kept && (await counted(sessionId, restedOn(kept, lines, ports.now())));
         if (!next || !(await saveJudged(sessionId, goal, next))) return null;
-        if (continuesAfter(next)) await ports.prompt(sessionId, continuationText(next), owner);
+        if (continuesAfter(next)) await ports.prompt(sessionId, `${continuationText(next)}\n\n${WAIT_HINT}`, owner);
         return next;
     } catch (error) {
         console.error(`[agent-session] ${sessionId}: could not judge the goal`, error);
