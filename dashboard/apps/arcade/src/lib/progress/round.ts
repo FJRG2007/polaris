@@ -58,6 +58,9 @@ export function hasStarted(match: Match): boolean {
         match.chess?.san.length ||
         match.shed?.ply ||
         puzzled ||
+        match.sheet?.ply ||
+        match.bluff?.ply ||
+        match.solitaire?.moves ||
         match.mines?.mine
     );
 }
@@ -128,7 +131,13 @@ function resultOf(
         userId,
         game: match.kind,
         mode: bot ? "bot" : "online",
-        opponent: bot ? "bot" : outcome === "solo" ? "none" : person ? "person" : "guest",
+        opponent: bot
+            ? "bot"
+            : outcome === "solo" || match.players.length === 1
+              ? "none"
+              : person
+                ? "person"
+                : "guest",
         outcome,
         score: scoreOf(match, seat),
         durationMs: Math.max(0, now - round.startedAt),
@@ -147,17 +156,27 @@ function resultsOf(round: Round, match: Match, seats: Seats, now: number): Match
     const top = Math.max(...standings);
     const tied = standings.filter((each) => each === top).length > 1;
     // A puzzle may be won by several at once, or by nobody
-    const winners = match.race?.winners ?? match.memory?.winners ?? match.mines?.winners;
+    const winners =
+        match.race?.winners ??
+        match.memory?.winners ??
+        match.mines?.winners ??
+        match.bluff?.winners ??
+        match.solitaire?.winners;
     const hard = [...seats.computers.values()].includes("hard");
     const table = match.memory;
     const path = table?.level ? levelRules(table.level) : null;
     return match.players.flatMap((player, seat) => {
         let outcome: Outcome;
         // Outlasting somebody who walked out is not playing alone
-        if (match.players.length === 1 && !round.left.size) outcome = "solo";
+        // A solitaire is won or lost against the deal, so a win counts as one
+        if (match.players.length === 1 && !round.left.size && !match.solitaire)
+            outcome = "solo";
         else if (match.quiz) {
             const own = sides?.find((side) => side.id === player.side) ?? player;
             outcome = ranked(own) < top ? "loss" : tied ? "draw" : "win";
+        } else if (match.sheet?.winners) {
+            const shared = match.sheet.winners.length > 1;
+            outcome = !match.sheet.winners.includes(seat) ? "loss" : shared ? "draw" : "win";
         } else if (winners) outcome = winners.includes(seat) ? "win" : "loss";
         else outcome = winner === "draw" ? "draw" : winner === seat ? "win" : "loss";
         let result = resultOf(round, match, seats, seat, outcome, now);

@@ -107,6 +107,21 @@
             "name": "Firefly Maze",
             "summary": "Gather the dew of a hedge maze while the toads hunt you. Alone, together or versus.",
             "aliases": "maze, chase, comecocos, laberinto, luciérnagas"
+        },
+        "five-dice": {
+            "name": "Five Dice",
+            "summary": "Three throws a turn, one box to fill.",
+            "aliases": "generala, dice, dados, score sheet, poker dice"
+        },
+        "bluff-dice": {
+            "name": "Liar's Cups",
+            "summary": "Bid on hidden dice and call the bluff.",
+            "aliases": "mentiroso, dudo, bluff, liar, dice, dados, cubilete"
+        },
+        "solitaire": {
+            "name": "Solitaire",
+            "summary": "Sort the deck into four suits.",
+            "aliases": "solitario, patience, cards, cartas"
         }
     },
     "invite": "Invite to play",
@@ -365,7 +380,10 @@
             "goose": "The dice move your pawn. From a goose you jump to the next one and throw again. Bridges and dice carry you across, the inn, the well and the prison make you wait, the maze and death send you back. First to reach square 63 wins.",
             "shed": "Play a card matching the color or the mark on top, or a wild. Draw if you cannot. Call when you are down to your last card: whoever catches you first makes you draw two. The first with no cards wins the round and scores what the others hold.",
             "memory": "Turn two cards over. If they match, you keep them; if not, remember where they were. Most pairs wins, or in a race, the first to find them all.",
-            "mines": "Each number counts the mines touching its cell. Dig every other cell. Flag with the right button, a long press or F; press a number whose flags are all placed to open the rest around it."
+            "mines": "Each number counts the mines touching its cell. Dig every other cell. Flag with the right button, a long press or F; press a number whose flags are all placed to open the rest around it.",
+            "sheet": "Throw the five dice up to three times, keeping any you like, then write them into one box of your sheet. A box you cannot fill may take a zero. Most points once every sheet is full wins.",
+            "bluff": "Everyone hides their dice. Bid how many dice of a face there are on the whole table, or call the last bid a lie. Whoever is wrong loses a die. With ones wild, they count as every face and are not bid. The last with dice wins.",
+            "solitaire": "Build the four suits up from ace to king. Columns go down in alternating colors and only a king starts an empty one. Tap a card to send it where it fits, or drag it."
         },
         "noTouch": "Ships cannot touch, not even at the corners.",
         "shipName": "Ship of {length} cells",
@@ -799,6 +817,48 @@
                         "text": "This 1 already has its flag. Press it to open around.",
                         "done": "That is a chord: it clears the rest at once."
                     }
+                },
+                "sheet": {
+                    "roll": {
+                        "text": "Throw the five dice.",
+                        "done": "Three fives already. You have two more throws."
+                    },
+                    "keep": {
+                        "text": "Keep the three fives, then throw the other two.",
+                        "done": "Four of a kind."
+                    },
+                    "score": {
+                        "text": "Write it in the Four of a kind box.",
+                        "done": "A turn fills one box. Fill them all to finish."
+                    }
+                },
+                "bluff": {
+                    "bid": {
+                        "text": "Pick the three, then bid: at least one three is on the table.",
+                        "done": "The next player must bid higher or call you."
+                    },
+                    "liar": {
+                        "text": "Six fives is a lot. Call it.",
+                        "done": "There were fewer, so the bidder loses a die."
+                    },
+                    "next": {
+                        "text": "Shake the cups for the next round.",
+                        "done": "The last player with dice wins."
+                    }
+                },
+                "solitaire": {
+                    "draw": {
+                        "text": "Draw from the stock.",
+                        "done": "That card may now be played."
+                    },
+                    "home": {
+                        "text": "Tap the ace to send it home.",
+                        "done": "Each suit builds up from its ace."
+                    },
+                    "column": {
+                        "text": "Move the red six onto the black seven.",
+                        "done": "Columns go down in alternating colors."
+                    }
                 }
             }
         },
@@ -928,6 +988,23 @@
                     "noGuess": "Never needs a guess",
                     "questions": "Question marks",
                     "daily": "Daily field"
+                },
+                "sheet": {
+                    "players": "Players",
+                    "scoring": "Scoring",
+                    "upperBonus": "Upper bonus",
+                    "served": "Served bonus",
+                    "double": "Double generala"
+                },
+                "bluff": {
+                    "players": "Players",
+                    "wild": "Ones are wild",
+                    "exact": "Exact calls"
+                },
+                "solitaire": {
+                    "draw": "Cards drawn",
+                    "winnable": "Winnable deals",
+                    "daily": "Daily deal"
                 }
             },
             "values": {
@@ -1101,6 +1178,18 @@
                     "lives": {
                         "one": "1",
                         "three": "3"
+                    }
+                },
+                "sheet": {
+                    "scoring": {
+                        "classic": "Classic sheet",
+                        "generala": "Generala"
+                    }
+                },
+                "solitaire": {
+                    "draw": {
+                        "one": "One",
+                        "three": "Three"
                     }
                 }
             }
@@ -1348,6 +1437,80 @@
                 "lime": "Lime",
                 "coral": "Coral"
             }
+        },
+        "sheet": {
+            "dice": "Dice",
+            "box": "Box",
+            "roll": "Throw ({count} left)",
+            "keep": "Keep die: {value}",
+            "unthrown": "not thrown",
+            "total": "{count} points",
+            "write": "{box}: write {count}",
+            "scored": "{name}: {box}, {count}",
+            "bonus": "Bonus at {count}",
+            "boxes": {
+                "ones": "Ones",
+                "twos": "Twos",
+                "threes": "Threes",
+                "fours": "Fours",
+                "fives": "Fives",
+                "sixes": "Sixes",
+                "threeKind": "Three of a kind",
+                "fourKind": "Four of a kind",
+                "fullHouse": "Full",
+                "smallStraight": "Small straight",
+                "largeStraight": "Large straight",
+                "five": "Five of a kind",
+                "chance": "Chance",
+                "straight": "Straight",
+                "full": "Full",
+                "poker": "Poker",
+                "generala": "Generala",
+                "double": "Double generala"
+            }
+        },
+        "bluff": {
+            "face": "Face {value}",
+            "hidden": "Hidden die",
+            "out": "Out",
+            "dice": "{count} dice",
+            "open": "Open the bidding. Dice in play: {count}",
+            "standing": "{name} bids {count} of {face}",
+            "lost": "{name} loses a die: there were {found} of {face}",
+            "gained": "{name} wins a die back: exactly {found} of {face}",
+            "safe": "{name} was exact: {found} of {face}",
+            "next": "Next round",
+            "fewer": "One fewer",
+            "more": "One more",
+            "pick": "Face to bid",
+            "bid": "Bid",
+            "liar": "Liar!",
+            "exact": "Exact"
+        },
+        "solitaire": {
+            "card": "{rank} of {suit}",
+            "suits": {
+                "spades": "spades",
+                "hearts": "hearts",
+                "diamonds": "diamonds",
+                "clubs": "clubs"
+            },
+            "moves": "Moves: {count}",
+            "bestMoves": "Fewest moves: {count}",
+            "daily": "Daily deal {date}",
+            "winnable": "Winnable deal",
+            "solved": "Solved!",
+            "stock": "Stock: {count} cards",
+            "draw": "Draw",
+            "waste": "Waste",
+            "foundation": "Foundation of {suit}",
+            "column": "Column {number}, {count} face down",
+            "emptyColumn": "Empty column {number}",
+            "undo": "Undo",
+            "hint": "Hint",
+            "finish": "Finish",
+            "hintDraw": "Draw from the stock.",
+            "hintMove": "Move the glowing card."
         }
     },
     "controllers": {

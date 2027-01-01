@@ -6,6 +6,7 @@
  */
 
 import type { ReactElement } from "react";
+import { BluffCover, DiceSheetCover, SolitaireCover } from "./party-covers-classics";
 import type { GameDefinition } from "../games/types";
 import { FOUR_COLORS, THREE_COLORS } from "./kit/palette";
 import * as boards from "./party-covers-boards";
@@ -287,7 +288,10 @@ const COVERS: Readonly<Record<PartyId, () => ReactElement>> = {
     parchis: ParchisCover,
     goose: GooseCover,
     memory: MemoryCover,
-    mines: MinesCover
+    mines: MinesCover,
+    sheet: DiceSheetCover,
+    bluff: BluffCover,
+    solitaire: SolitaireCover
 };
 
 /** A party game's cover; decorative, since the card names the game under it. */

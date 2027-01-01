@@ -4,6 +4,7 @@
  */
 
 import * as sea from "../party/rules/sea";
+import { totalOf } from "../party/dice-sheet/rules";
 import type { Match } from "../party/engine";
 
 /** Takes one event of one player. */
@@ -138,6 +139,7 @@ export function endEvents(
 /** A player's score where the game has one, for personal bests. */
 export function scoreOf(match: Match, seat: number): number | null {
     if (match.quiz) return match.players[seat]!.score;
+    if (match.sheet) return totalOf(match.sheet.sheets[seat]!, match.rules);
     const position = match.position;
     if (!position) return null;
     if (match.kind === "reversi") return position.cells.filter((cell) => cell === seat).length;

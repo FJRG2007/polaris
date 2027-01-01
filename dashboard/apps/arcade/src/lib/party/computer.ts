@@ -16,11 +16,15 @@ import type { Action } from "./schema";
 import { botAction } from "./shed/bot";
 import { shedView } from "./shed/game";
 import { randomFleet } from "./rules/sea";
+import { sheetBot } from "./dice-sheet/rules";
+import { bluffBot, bluffView } from "./bluff/rules";
 
 /** How long the computer seems to think. */
 export const THINK_MS = 700;
 /** Longer in a race game: the dice and the pawn have to be seen to land. */
 export const RACE_THINK_MS = 1400;
+/** Long enough to read the dice of a called bid. */
+export const REVEAL_THINK_MS = 4500;
 /** While somebody has not called their last card: their chance to do it. */
 export const CATCH_THINK_MS = 2500;
 
@@ -28,9 +32,13 @@ export const CATCH_THINK_MS = 2500;
 const PUZZLE_THINK_MS = { easy: 1800, hard: 1000 } as const;
 
 /** How long the computer waits before its next move in this match. */
-export function thinkMs(match: Pick<engine.Match, "kind" | "shed">, level: ai.Level): number {
+export function thinkMs(
+    match: Pick<engine.Match, "kind" | "shed"> & Partial<Pick<engine.Match, "bluff">>,
+    level: ai.Level
+): number {
     if (engine.isPuzzleKind(match.kind)) return PUZZLE_THINK_MS[level];
-    if (isRaceKind(match.kind)) return RACE_THINK_MS;
+    if (isRaceKind(match.kind) || match.kind === "sheet") return RACE_THINK_MS;
+    if (match.bluff) return match.bluff.reveal ? REVEAL_THINK_MS : RACE_THINK_MS;
     if (match.shed) return match.shed.exposed === null ? RACE_THINK_MS : CATCH_THINK_MS;
     return THINK_MS;
 }
@@ -67,6 +75,22 @@ export function computerAction(match: engine.Match, seat: number, level: ai.Leve
         const { mines } = match;
         const dug = mines && minesBot(mines, seat, level, Math.random);
         return match.phase === "playing" && dug ? { type: "dig", ...dug } : null;
+    }
+    if (match.kind === "sheet") {
+        if (match.phase !== "playing" || !match.sheet) return null;
+        const chosen = sheetBot(match.sheet, seat, level, match.rules);
+        return chosen && { type: "sheet", ...chosen };
+    }
+    if (match.kind === "bluff") {
+        const { bluff } = match;
+        if (match.phase !== "playing" || !bluff) return null;
+        // While a person still holds dice, shaking the cups is theirs to press
+        const people = match.players.some(
+            (each, at) => !each.computer && bluff.dice[at]!.length > 0
+        );
+        if (bluff.reveal && (people || bluff.opener !== seat)) return null;
+        const chosen = bluffBot(bluffView(bluff, seat), seat, level, match.rules);
+        return chosen && { type: "bluff", ...chosen };
     }
     if (seat !== 0 && seat !== 1) return null;
     if (match.phase === "placing")

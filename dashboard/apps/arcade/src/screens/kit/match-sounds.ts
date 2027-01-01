@@ -68,7 +68,12 @@ function strike(prev: MatchView, next: MatchView): Sfx[] {
  *  or one that only watches, celebrates whoever won. */
 function ending(view: MatchView, shared: boolean): Sfx {
     if (view.kind === "quiz" || view.kind === "trivia") return "win";
-    const winners = view.memory?.winners ?? view.mines?.winners;
+    const winners =
+        view.memory?.winners ??
+        view.mines?.winners ??
+        view.bluff?.winners ??
+        view.sheet?.winners ??
+        view.solitaire?.winners;
     if (winners) {
         const mine = view.players.findIndex((player) => player.id === view.you.playerId);
         if (!winners.length) return "lose";
@@ -102,6 +107,13 @@ export function soundsFor(prev: MatchView, next: MatchView, shared = false): Sfx
             const sound = RACE_SOUNDS[event];
             if (sound) sounds.push(sound);
         }
+    if (next.sheet && prev.sheet && next.sheet.ply > prev.sheet.ply)
+        sounds.push(next.sheet.throws ? "dice" : "box");
+    if (next.bluff && prev.bluff && next.bluff.ply > prev.bluff.ply)
+        sounds.push(next.bluff.reveal ? "capture" : next.bluff.bid ? "place" : "dice");
+    const dealt = next.solitaire?.last;
+    if (dealt && dealt.seq !== prev.solitaire?.last?.seq)
+        sounds.push(dealt.event === "home" ? "box" : dealt.event === "draw" ? "flip" : "place");
     if (next.shed && prev.shed && next.shed.ply > prev.shed.ply)
         for (const event of next.shed.events) {
             const sound = CARD_SOUNDS[event];

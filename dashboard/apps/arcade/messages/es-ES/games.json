@@ -107,6 +107,21 @@
             "name": "Luciérnagas",
             "summary": "Recoge el rocío de un laberinto mientras los sapos te cazan. Solo, en equipo o versus.",
             "aliases": "comecocos, laberinto, persecución, firefly maze"
+        },
+        "five-dice": {
+            "name": "Cinco Dados",
+            "summary": "Tres tiradas por turno y una casilla.",
+            "aliases": "generala, dados, dice, planilla, poker"
+        },
+        "bluff-dice": {
+            "name": "Mentiroso",
+            "summary": "Apuesta por dados ocultos y pilla el farol.",
+            "aliases": "mentiroso, dudo, farol, liar, dados, cubilete"
+        },
+        "solitaire": {
+            "name": "Solitario",
+            "summary": "Ordena la baraja en sus cuatro palos.",
+            "aliases": "solitario, solitaire, cartas, paciencia"
         }
     },
     "invite": "Invitar a jugar",
@@ -365,7 +380,10 @@
             "goose": "Los dados mueven tu ficha. De oca a oca saltas y vuelves a tirar. Puentes y dados te llevan al otro, la posada, el pozo y la cárcel te hacen esperar, el laberinto y la muerte te devuelven atrás. Gana quien llegue antes a la casilla 63.",
             "shed": "Echa una carta del mismo color o marca que la de arriba, o un comodín. Si no puedes, roba. Avisa cuando te quede la última carta: quien te pille antes te hace robar dos. Quien se quede sin cartas gana la ronda y suma lo que tengan los demás.",
             "memory": "Levanta dos cartas. Si son iguales, te las quedas; si no, recuerda dónde estaban. Gana quien más parejas tenga o, en carrera, quien las encuentre antes.",
-            "mines": "Cada número cuenta las minas que tocan su casilla. Destapa las demás. Marca con el botón derecho, pulsación larga o F; pulsa un número con sus banderas puestas para abrir el resto."
+            "mines": "Cada número cuenta las minas que tocan su casilla. Destapa las demás. Marca con el botón derecho, pulsación larga o F; pulsa un número con sus banderas puestas para abrir el resto.",
+            "sheet": "Tira los cinco dados hasta tres veces, guardando los que quieras, y anótalos en una casilla. Si no puedes, anota cero. Gana quien más sume con las planillas llenas.",
+            "bluff": "Cada uno oculta sus dados. Apuesta cuántos de una cara hay en toda la mesa o di que la apuesta es mentira. Quien falle pierde un dado. Con ases comodín, valen por cualquier cara y no se apuestan. Gana el último con dados.",
+            "solitaire": "Sube los cuatro palos del as al rey. Las columnas bajan alternando colores y solo un rey abre una vacía. Toca una carta para moverla o arrástrala."
         },
         "noTouch": "Los barcos no pueden tocarse, ni en las esquinas.",
         "shipName": "Barco de {length} casillas",
@@ -799,6 +817,48 @@
                         "text": "Este 1 ya tiene su bandera. Púlsalo para abrir alrededor.",
                         "done": "Así se abre de golpe todo lo demás."
                     }
+                },
+                "sheet": {
+                    "roll": {
+                        "text": "Tira los cinco dados.",
+                        "done": "Ya tienes tres cincos. Quedan dos tiradas."
+                    },
+                    "keep": {
+                        "text": "Guarda los tres cincos y tira los otros dos.",
+                        "done": "Cuatro iguales."
+                    },
+                    "score": {
+                        "text": "Anótalos en la casilla Cuarteto.",
+                        "done": "Cada turno llena una casilla."
+                    }
+                },
+                "bluff": {
+                    "bid": {
+                        "text": "Elige el tres y apuesta: al menos hay un tres.",
+                        "done": "El siguiente sube la apuesta o duda."
+                    },
+                    "liar": {
+                        "text": "Seis cincos es mucho. Dúdalo.",
+                        "done": "Había menos: quien apostó pierde un dado."
+                    },
+                    "next": {
+                        "text": "Agita los cubiletes para otra ronda.",
+                        "done": "Gana el último con dados."
+                    }
+                },
+                "solitaire": {
+                    "draw": {
+                        "text": "Roba del mazo.",
+                        "done": "Esa carta ya se puede jugar."
+                    },
+                    "home": {
+                        "text": "Toca el as para subirlo a su base.",
+                        "done": "Cada palo sube desde el as."
+                    },
+                    "column": {
+                        "text": "Lleva el seis rojo sobre el siete negro.",
+                        "done": "Las columnas bajan alternando colores."
+                    }
                 }
             }
         },
@@ -928,6 +988,23 @@
                     "noGuess": "Nunca exige adivinar",
                     "questions": "Interrogaciones",
                     "daily": "Campo del día"
+                },
+                "sheet": {
+                    "players": "Jugadores",
+                    "scoring": "Puntuación",
+                    "upperBonus": "Bono de arriba",
+                    "served": "Bono servida",
+                    "double": "Doble generala"
+                },
+                "bluff": {
+                    "players": "Jugadores",
+                    "wild": "Ases comodín",
+                    "exact": "Cantar justo"
+                },
+                "solitaire": {
+                    "draw": "Robo de cartas",
+                    "winnable": "Con solución",
+                    "daily": "Reto diario"
                 }
             },
             "values": {
@@ -1101,6 +1178,18 @@
                     "lives": {
                         "one": "1",
                         "three": "3"
+                    }
+                },
+                "sheet": {
+                    "scoring": {
+                        "classic": "Clásica",
+                        "generala": "Generala"
+                    }
+                },
+                "solitaire": {
+                    "draw": {
+                        "one": "Una",
+                        "three": "Tres"
                     }
                 }
             }
@@ -1348,6 +1437,80 @@
                 "lime": "Lima",
                 "coral": "Coral"
             }
+        },
+        "sheet": {
+            "dice": "Dados",
+            "box": "Juego",
+            "roll": "Tirar (quedan {count})",
+            "keep": "Guardar: {value}",
+            "unthrown": "sin tirar",
+            "total": "{count} puntos",
+            "write": "{box}: anotar {count}",
+            "scored": "{name}: {box}, {count}",
+            "bonus": "Bono al {count}",
+            "boxes": {
+                "ones": "Unos",
+                "twos": "Doses",
+                "threes": "Treses",
+                "fours": "Cuatros",
+                "fives": "Cincos",
+                "sixes": "Seises",
+                "threeKind": "Trío",
+                "fourKind": "Cuarteto",
+                "fullHouse": "Full",
+                "smallStraight": "Escalera corta",
+                "largeStraight": "Escalera larga",
+                "five": "Cinco iguales",
+                "chance": "Libre",
+                "straight": "Escalera",
+                "full": "Full",
+                "poker": "Póker",
+                "generala": "Generala",
+                "double": "Doble generala"
+            }
+        },
+        "bluff": {
+            "face": "Cara {value}",
+            "hidden": "Dado oculto",
+            "out": "Fuera",
+            "dice": "{count} dados",
+            "open": "Abre la apuesta. Dados en juego: {count}",
+            "standing": "{name} apuesta {count} de {face}",
+            "lost": "{name} pierde un dado: había {found} de {face}",
+            "gained": "{name} recupera un dado: justo {found} de {face}",
+            "safe": "{name} acertó justo: {found} de {face}",
+            "next": "Otra ronda",
+            "fewer": "Uno menos",
+            "more": "Uno más",
+            "pick": "Cara a apostar",
+            "bid": "Pujar",
+            "liar": "¡Mentira!",
+            "exact": "Justo"
+        },
+        "solitaire": {
+            "card": "{rank} de {suit}",
+            "suits": {
+                "spades": "picas",
+                "hearts": "corazones",
+                "diamonds": "diamantes",
+                "clubs": "tréboles"
+            },
+            "moves": "Jugadas: {count}",
+            "bestMoves": "Menos jugadas: {count}",
+            "daily": "Reparto del {date}",
+            "winnable": "Tiene solución",
+            "solved": "¡Resuelto!",
+            "stock": "Mazo: {count} cartas",
+            "draw": "Robar",
+            "waste": "Descarte",
+            "foundation": "Base de {suit}",
+            "column": "Columna {number}, {count} ocultas",
+            "emptyColumn": "Columna vacía {number}",
+            "undo": "Volver",
+            "hint": "Pista",
+            "finish": "Acabar",
+            "hintDraw": "Roba del mazo.",
+            "hintMove": "Mueve la carta que brilla."
         }
     },
     "controllers": {

@@ -33,7 +33,7 @@ import { PlayOnTv, useHasTv } from "../play-on-tv";
 import { useGuestPolicy } from "../use-guest-policy";
 import { LocalMatch, type LocalOptions } from "./local-match";
 import { useHouseRules } from "./use-rules";
-import { isPuzzleKind } from "../../lib/party/engine";
+import { isPuzzleKind, isTableKind } from "../../lib/party/engine";
 import type { HouseRules } from "../../lib/party/rules/options";
 import { RulesSetup } from "../kit/party/rules-setup";
 import { ChessSetup, useChessRules } from "./chess/chess-setup";
@@ -49,8 +49,10 @@ const ICONS = { solo: User, screen: Tv, online: MonitorSmartphone, local: Users,
 /** The rules a puzzle starts with in each mode: alone is one seat, and one
  *  device has nowhere to hide a race's second board. */
 function seatedRules(kind: PartyKind, mode: Mode, rules: HouseRules): HouseRules {
+    if (kind === "solitaire") return rules;
     if (mode === "solo") return { ...rules, players: 1 };
     const players = Math.max(2, Number(rules.players));
+    if (kind === "sheet" || kind === "bluff") return { ...rules, players };
     const together = kind === "memory" ? "turns" : "coop";
     const hidden = mode === "local" && rules.mode === "race";
     return { ...rules, players, mode: hidden ? together : rules.mode! };
@@ -132,7 +134,9 @@ export function PartyHub({
         quizId?: string,
         names?: string[],
         against?: () => void,
-        ready?: ReadyQuiz
+        ready?: ReadyQuiz,
+        /** One person's own game, with no computer to seat. */
+        alone = false
     ) => {
         if (busy) return;
         dismissOffer();
@@ -145,11 +149,14 @@ export function PartyHub({
             play,
             guests,
             // Against the computer a puzzle seats at least two
-            rules: against && isPuzzleKind(kind) ? seatedRules(kind, "computer", rules) : rules,
+            rules:
+                against && (isPuzzleKind(kind) || isTableKind(kind))
+                    ? seatedRules(kind, alone ? "solo" : "computer", rules)
+                    : rules,
             locale,
             names,
             color: color ?? undefined,
-            computer: against && { level, name: t("party.computer") }
+            computer: against && !alone ? { level, name: t("party.computer") } : undefined
         });
         setBusy(false);
         // The computer also plays on this device, where nothing is recorded
@@ -210,13 +217,16 @@ export function PartyHub({
     const startLocal = (mode: "solo" | "local" | "computer", quiz?: Quiz, names?: string[]) => {
         dismissOffer();
         const computer = mode === "computer";
-        const played = isPuzzleKind(kind) ? seatedRules(kind, mode, rules) : rules;
+        const seated = isPuzzleKind(kind) || isTableKind(kind);
+        const played = seated ? seatedRules(kind, mode, rules) : rules;
         const seats = isRaceKind(kind)
             ? raceSeats(house.rules)
             : kind === "shed"
               ? Number(house.rules.players)
-              : isPuzzleKind(kind)
-                ? Number(played.players)
+              : kind === "solitaire"
+                ? 1
+                : seated
+                  ? Number(played.players)
                 : 2;
         const numbers = Array.from({ length: seats }, (_, index) => index + 1);
         setLocal({
@@ -277,6 +287,9 @@ export function PartyHub({
         if (mode === "local" && kind === "trivia") setNaming(true);
         else if (mode === "screen" || mode === "online")
             void open(mode === "online", ownQuiz || undefined);
+        // The server holds a solitaire, so its wins and times are kept
+        else if (mode === "solo" && kind === "solitaire")
+            void open(true, undefined, undefined, () => startLocal(mode), undefined, true);
         else if (mode === "solo") startLocal(mode);
         else play(mode);
     };
@@ -284,7 +297,9 @@ export function PartyHub({
     const playing = remote !== null || local !== null;
     const modes: Mode[] = isAsking(kind)
         ? ["screen", "online", "local"]
-        : isPuzzleKind(kind)
+        : kind === "solitaire"
+          ? ["solo"]
+          : isPuzzleKind(kind) || kind === "sheet"
           ? ["solo", "screen", "online", "local", "computer"]
           : ["screen", "online", "local", "computer"];
 
@@ -396,6 +411,7 @@ export function PartyHub({
                         (isBoardKind(kind) ||
                             isRaceKind(kind) ||
                             isPuzzleKind(kind) ||
+                            isTableKind(kind) ||
                             kind === "chess" ||
                             kind === "shed") && (
                         <p className="mx-auto max-w-xl text-center text-sm text-muted-foreground">
@@ -416,7 +432,7 @@ export function PartyHub({
             )}
             {!playing && !learning && !mapping && (
                 <>
-                    {together ? (
+                    {kind === "solitaire" ? null : together ? (
                         policy === "host" && (
                         <label className="flex items-center gap-3 text-sm">
                             <Switch
@@ -547,7 +563,7 @@ export function PartyHub({
                         </ul>
                         </>
                     )}
-                    {together && hasTv && (
+                    {together && hasTv && kind !== "solitaire" && (
                         <PlayOnTv
                             gameId={game}
                             party={kind}

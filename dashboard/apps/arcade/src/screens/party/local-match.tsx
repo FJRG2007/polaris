@@ -88,6 +88,9 @@ function seatDue(match: engine.Match, computer: boolean): number {
     if (match.shed) return match.shed.turn;
     if (match.memory) return match.memory.turn;
     if (match.mines) return match.mines.turn;
+    if (match.sheet) return match.sheet.turn;
+    if (match.bluff) return match.bluff.turn;
+    if (match.solitaire) return 0;
     if (match.phase === "placing") return match.fleets[0] ? 1 : 0;
     return match.turn;
 }
@@ -101,11 +104,15 @@ export function LocalMatch(options: LocalOptions) {
     const hidden =
         !computer &&
         ((match.kind === "sea" && (match.phase === "placing" || match.phase === "playing")) ||
-            (match.phase === "playing" && match.shed !== null && match.shed.step !== "scored"));
+            (match.phase === "playing" && match.shed !== null && match.shed.step !== "scored") ||
+            // Once a bid is called the whole table looks
+            (match.phase === "playing" && match.bluff !== null && !match.bluff.reveal));
     const [holder, setHolder] = useState<number | null>(hidden ? null : due);
     const player = match.players[due];
     // Between rounds nobody holds the cards, so the next hand asks for its owner
-    const dealtOut = match.shed !== null && (match.shed.step === "scored" || match.phase === "over");
+    const dealtOut =
+        (match.shed !== null && (match.shed.step === "scored" || match.phase === "over")) ||
+        (match.bluff !== null && (match.bluff.reveal !== null || match.phase === "over"));
     useEffect(() => {
         if (dealtOut && !computer) setHolder(null);
     }, [dealtOut, computer]);
