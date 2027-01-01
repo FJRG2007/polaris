@@ -27,5 +27,7 @@ const WEAPONS = defineWeapons({
 export const NEW_YORK_THEME = defineTheme({
   weapons: WEAPONS,
   order: ['pistol', 'smg', 'rifle', 'shotgun'],
-  crewWeapons: ['pistol', 'smg']
+  crewWeapons: ['pistol', 'smg'],
+  // Chests, ammo boxes and supply drops around the city
+  loot: true
 });

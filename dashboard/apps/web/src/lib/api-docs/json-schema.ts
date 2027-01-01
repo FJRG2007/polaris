@@ -93,6 +93,8 @@ export function toJsonSchema(schema: ZodTypeAny): JsonSchema {
                 additionalProperties: toJsonSchema(def.valueType)
             });
         case "ZodUnion":
+        // The key that tells them apart is a constant in each one.
+        case "ZodDiscriminatedUnion":
             return withDescription(schema, {
                 anyOf: (def.options as ZodTypeAny[]).map(toJsonSchema)
             });

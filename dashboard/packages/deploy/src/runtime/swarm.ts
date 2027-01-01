@@ -11,6 +11,7 @@ import { parseContainerState } from "./status.js";
 import { imageTag as toImageTag } from "../naming.js";
 import { dockerfileBuildOptions } from "../builders/index.js";
 import { runPreDeploy } from "./pre-deploy.js";
+import { refuseRootImage } from "./root-image.js";
 import { RELEASE_IMAGE_GONE, askBeforeServe, pinRelease, rollbackImageOf } from "./release.js";
 import { buildPorts, fetchPorts, holdImages, loadPrebuilt, shipRelease } from "./ship.js";
 import { appComposeSpec, dbComposeSpec, dbPlanImages, forSwarm } from "../compose-spec.js";
@@ -109,6 +110,7 @@ export class SwarmRuntime implements RuntimeDriver {
         }
         // The same check the compose runtime asks, at the same point.
         const refused =
+            (await refuseRootImage(imageTag, plan, ctx)) ??
             (await askBeforeServe(imageTag, plan, ctx)) ??
             (await runPreDeploy(ctx, plan, imageTag));
         if (refused) {

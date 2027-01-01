@@ -8,6 +8,11 @@
  * imported via "@polaris/core/waf" and never from the client-safe barrel.
  */
 
+import {
+    decodeWafProtections,
+    encodeWafProtections,
+    type WafProtections
+} from "./waf-protections.js";
 import { expandWafPresets } from "./waf-presets.js";
 import { decodeMaintenance, encodeMaintenance, type GuardMaintenance } from "./maintenance.js";
 import { decodeGuardPassword, type GuardPassword } from "./service-password.js";
@@ -86,6 +91,15 @@ export interface GuardRule {
     /** The service is off the air on purpose: everybody but the addresses it names
      *  gets its page. Absent on every other route. */
     readonly maintenance?: GuardMaintenance;
+    /**
+     * Only visitors with a client certificate one of these scopes issued. An empty
+     * list admits nobody: it is what a route is given when the edge in front of it
+     * cannot ask for one.
+     */
+    readonly clientCert?: readonly string[];
+    /** The scopes whose list of addresses is the service's. Whether anything else is
+     *  refused is `protections.knownOnly`. */
+    readonly endpointScopes?: readonly string[];
     /** The password every visitor is asked for first (`service-password.ts`). */
     readonly password?: GuardPassword;
     /**
@@ -129,6 +143,9 @@ export interface GuardRule {
      * in. Left out of the header when false, which is every route but one.
      */
     readonly dashboard?: boolean;
+    /** Limits, crawler policies, image protection and the rest of `waf-protections.ts`.
+     *  Absent when nothing there is switched on. */
+    readonly protections?: WafProtections;
     /** Managed rule-pack ids, expanded to rules on decode. Sending ids rather than
      *  their contents is what keeps this header small: a pack of forty user agents
      *  is four bytes here and is stamped onto every single request to the route.
@@ -155,8 +172,8 @@ export interface GuardRule {
  * login admits, `y` = the principals it refuses, `b` = browser integrity, `s` = SQL
  * injection protection, `x` = XSS protection, `e` = email obfuscation, `c` = the
  * browser challenge, `mt` = the maintenance page and who still gets through, `pw` = the password and the paths it leaves open, `f` = the origins allowed to frame the route, present only while
- * framing protection is on, `fr` = the conditional framing rules, only beside `f` and
- * only when there are any, `k` = the login's public keys, `o` = the route is the dashboard, `p` = pack ids, `r` = custom
+ * framing protection is on, `z` = the protections that are switched on, `fr` = the conditional framing rules, only beside `f` and
+ * only when there are any, `ep` = the scopes that list its addresses, `k` = the login's public keys, `o` = the route is the dashboard, `p` = pack ids, `r` = custom
  * rules).
  *
  * The login keys are left out entirely when they say nothing, which is the case on
@@ -165,12 +182,17 @@ export interface GuardRule {
  * that would always be there and always say nothing is worth not sending.
  */
 export function encodeGuardRule(rule: GuardRule): string {
+    const protections = encodeWafProtections(rule.protections);
     const allowLists = (rule.loginAllowLists ?? []).filter((list) => list.length > 0);
     const deny = rule.loginDeny ?? [];
     const loginUrl = rule.requireLogin ? normalizeLoginUrl(rule.loginUrl) : null;
+    const clientCert = clientCertOf(rule);
     return Buffer.from(
         JSON.stringify({
-            d: rule.deny,
+            // A guard from before certificates reads only `d`, and so refuses everybody
+            // instead of asking nobody. `tc.d` is what `d` really was.
+            d: clientCert ? EVERY_ADDRESS : rule.deny,
+            ...(clientCert ? { tc: { s: clientCert, d: rule.deny } } : {}),
             l: rule.requireLogin,
             ...(loginUrl ? { a: loginUrl } : {}),
             ...(allowLists.length > 0 ? { n: allowLists.map(encodeGrants) } : {}),
@@ -202,10 +224,32 @@ export function encodeGuardRule(rule: GuardRule): string {
             ...(rule.requireLogin && (rule.keys?.length ?? 0) > 0 ? { k: rule.keys } : {}),
             ...(rule.requireLogin && validMaxAge(rule.loginMaxAge) ? { m: rule.loginMaxAge } : {}),
             ...(rule.dashboard === true ? { o: true } : {}),
+            ...(protections ? { z: protections } : {}),
+            ...(rule.endpointScopes && rule.endpointScopes.length > 0
+                ? { ep: rule.endpointScopes }
+                : {}),
             p: rule.presets ?? [],
             r: rule.rules
         })
     ).toString("base64");
+}
+
+const EVERY_ADDRESS = ["0.0.0.0/0", "::/0"];
+
+/** The scopes whose certificates open the route, or null when none is asked for.
+ *  Polaris's own addresses never ask: a lost device would lock its owner out. */
+function clientCertOf(rule: GuardRule): readonly string[] | null {
+    if (rule.dashboard === true) return null;
+    return rule.clientCert ?? (rule.protections?.clientCert ? [] : null);
+}
+
+/** `tc` as `encodeGuardRule` wrote it. Anything unreadable leaves `d` standing. */
+function decodeClientCert(value: unknown): { scopes: string[]; deny: string[] } | null {
+    if (!value || typeof value !== "object") return null;
+    const { s, d } = value as { s?: unknown; d?: unknown };
+    if (!Array.isArray(s) || !Array.isArray(d)) return null;
+    const text = (list: unknown[]) => list.filter((v): v is string => typeof v === "string");
+    return { scopes: text(s), deny: text(d) };
 }
 
 /** A login max age worth carrying: a whole, positive number of seconds. */
@@ -362,8 +406,15 @@ function decodeUncached(header: string): GuardRule {
                 o?: unknown;
                 p?: unknown;
                 r?: unknown;
+                z?: unknown;
+                tc?: unknown;
+                ep?: unknown;
             };
-            const deny = Array.isArray(obj.d)
+            const cert = decodeClientCert(obj.tc);
+            const protections = decodeWafProtections(obj.z);
+            const deny = cert
+                ? cert.deny
+                : Array.isArray(obj.d)
                 ? obj.d.filter((v): v is string => typeof v === "string")
                 : [];
             const presets = Array.isArray(obj.p)
@@ -382,6 +433,10 @@ function decodeUncached(header: string): GuardRule {
                     ? (obj.pw as { readonly r?: unknown }).r === true
                     : obj.l === true,
                 ...(password ? { password } : {}),
+                ...(cert ? { clientCert: cert.scopes } : {}),
+                ...(Array.isArray(obj.ep)
+                    ? { endpointScopes: obj.ep.filter((v): v is string => typeof v === "string") }
+                    : {}),
                 loginUrl:
                     normalizeLoginUrl(typeof obj.a === "string" ? obj.a : undefined) ?? undefined,
                 loginAllowLists: parsePrincipalLists(obj.n),
@@ -405,6 +460,7 @@ function decodeUncached(header: string): GuardRule {
                     : undefined,
                 loginMaxAge: validMaxAge(obj.m) ? obj.m : undefined,
                 ...(obj.o === true ? { dashboard: true } : {}),
+                ...(protections ? { protections } : {}),
                 presets,
                 rules: parseRules(obj.r),
                 managedRules: expandWafPresets(presets)
@@ -913,7 +969,9 @@ export function verifyEdgePass(
     secret: string,
     now: number,
     host: string | undefined,
-    ip: string | null
+    ip: string | null,
+    /** How long the route lets a passed check last. */
+    lasts: number = EDGE_PASS_TTL_SECONDS
 ): boolean {
     if (!value || !secret || !host) return false;
     const cut = value.lastIndexOf(".");
@@ -941,7 +999,7 @@ export function verifyEdgePass(
     if (
         typeof payload.i !== "number" ||
         payload.i > now ||
-        now - payload.i >= EDGE_PASS_TTL_SECONDS
+        now - payload.i >= lasts
     )
         return false;
     if (typeof payload.b !== "number" || payload.b < 1 || payload.b > 32) return false;

@@ -10,7 +10,7 @@ import {
 } from "@/lib/firewall/protected-site";
 import type { SiteRow } from "@/lib/firewall/site-service";
 
-export type SiteTab = Exclude<SiteStep, "method"> | "traffic" | "rules" | "settings";
+export type SiteTab = Exclude<SiteStep, "method"> | "traffic" | "rules" | "protections" | "settings";
 
 /**
  * The header every page of one site shares: its name and state, the setup steps as
@@ -99,6 +99,13 @@ export async function SiteFrame({
                     aria-current={tab === "rules" ? "page" : undefined}
                 >
                     {t("sites.rules")}
+                </Link>
+                <Link
+                    href={`${base}/protections`}
+                    className={look(tab === "protections")}
+                    aria-current={tab === "protections" ? "page" : undefined}
+                >
+                    {t("protections.title")}
                 </Link>
                 <Link
                     href={`${base}/settings`}

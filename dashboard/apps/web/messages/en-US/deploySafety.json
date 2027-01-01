@@ -43,10 +43,10 @@
         "settingsLink": "Trash bin settings"
     },
     "importSite": {
-        "open": "Import site",
-        "title": "Import a site",
-        "description": "Upload a cPanel full-account backup (.tar.gz). Its sites, MySQL databases and domains become a new project.",
-        "drop": "Drop the backup here",
+        "open": "Import",
+        "title": "Import",
+        "description": "Bring what you run somewhere else into new projects. Nothing is changed there.",
+        "drop": "Drop a cPanel full-account backup (.tar.gz) here",
         "choose": "Choose file",
         "wrongType": "Choose the backup as a .tar.gz file.",
         "emptyFile": "That file is empty.",
@@ -58,19 +58,19 @@
         "cancel": "Cancel",
         "close": "Close",
         "openProject": "Open project",
-        "done": "Imported {services, plural, one {# site} other {# sites}}, {databases, plural, one {# database} other {# databases}} and {domains, plural, one {# domain} other {# domains}}.",
+        "done": "Imported {services, plural, one {# service} other {# services}}, {databases, plural, one {# database} other {# databases}} and {domains, plural, one {# domain} other {# domains}}.",
         "warnings": "Not everything came over:",
         "unreachable": "Could not reach Polaris. Check your connection and try again.",
         "notAllowed": "You cannot create projects in this organization.",
         "failed": "The import did not finish, and what it had made was removed. Try again in a moment.",
         "busy": "Another import is still running. Wait for it to finish, then try again.",
-        "running": "Importing site",
+        "running": "Importing",
         "finished": "Import finished",
         "stopped": "Import failed",
         "step": {
-            "unpacking": "Unpacking the backup...",
-            "databases": "Loading databases ({done} of {total})...",
-            "sites": "Copying sites ({done} of {total})...",
+            "unpacking": "Getting ready...",
+            "databases": "Bringing databases ({done} of {total})...",
+            "sites": "Creating services ({done} of {total})...",
             "finishing": "Finishing..."
         },
         "warning": {
@@ -81,7 +81,12 @@
             "domainTaken": "{name} could not be attached; it may already be in use.",
             "notDeploying": "{name} was imported but did not start deploying; deploy it from its page.",
             "unknown": "Something in the backup could not be carried over.",
-            "databaseUnlinked": "{name} was not pointed at a database; set its connection in its variables."
+            "databaseUnlinked": "{name} was not pointed at a database; set its connection in its variables.",
+            "databaseEmpty": "{name} is new and empty: there was nowhere to copy its data from.",
+            "dataNotCopied": "The data of {name} could not be copied. Its page says why; you can copy it again from there.",
+            "repositoryClosed": "{name} was not created: its repository is not one your account can read. Connect that account and import it again.",
+            "serviceFailed": "{name} could not be created.",
+            "volumesEmpty": "The volumes of {name} start empty. Copy its files over before you point its domain here."
         },
         "refusal": {
             "notTarGz": "That is not a .tar.gz backup.",
@@ -95,6 +100,65 @@
             "absolutePath": "The backup contains an absolute path.",
             "leavesFolder": "The backup contains a path that leaves its folder.",
             "controlCharacters": "The backup contains a file name with control characters."
+        }
+    },
+    "importPlatform": {
+        "from": "From",
+        "cpanel": "cPanel backup",
+        "name": {
+            "coolify": "Coolify",
+            "dokploy": "Dokploy",
+            "caprover": "CapRover",
+            "portainer": "Portainer",
+            "kubernetes": "Kubernetes",
+            "kamal": "Kamal"
+        },
+        "address": "Its address",
+        "key": "API key",
+        "password": "Password",
+        "code": "Second-factor code, if it asks for one",
+        "keyHint": {
+            "coolify": "From Keys & Tokens > API tokens, with permission to read sensitive data.",
+            "dokploy": "From Settings > Profile > API keys.",
+            "portainer": "From My account > Access tokens."
+        },
+        "inClear": "This address is not encrypted, so the key can be read on its way there. Delete the key when the import ends.",
+        "accessFile": "Choose access file",
+        "accessFileHint": "The cluster's kubeconfig file",
+        "repository": "Repository",
+        "read": "See what there is",
+        "start": "{count, plural, one {Import # item} other {Import # items}}",
+        "chosen": "{on} of {total}",
+        "valuesHidden": "This key cannot read the values of some variables, so they will be missing here. Use a key that can.",
+        "domains": "Bring the domains",
+        "domainsHint": "Visitors keep reaching the old server until each domain points here.",
+        "pointDomains": "Point each domain at this server when you are ready. Until then, visitors keep reaching the old one.",
+        "data": {
+            "found": "with its data",
+            "ask": "starts empty",
+            "never": "starts empty"
+        },
+        "copyFrom": "Copy its data from",
+        "copyFromNone": "Connection string (optional)",
+        "copyFromWrong": "That is not a connection string for this database.",
+        "port": "Port {port}",
+        "variables": "{count, plural, one {# variable} other {# variables}}",
+        "volumes": "{count, plural, one {Its volume starts empty: the files stay on the old server.} other {Its # volumes start empty: the files stay on the old server.}}",
+        "left": {
+            "engine": "Polaris does not run this kind of database.",
+            "composeInRepository": "Its Compose file is in a repository. Add it from there with New service.",
+            "composeFile": "Its Compose file cannot be read.",
+            "builtThere": "It was built there from files that are not in a repository.",
+            "noSource": "It has no image or repository to bring.",
+            "job": "Scheduled jobs are set up on a service here.",
+            "unsupported": "It cannot be brought."
+        },
+        "field": {
+            "address": "Enter the address you open it at.",
+            "key": "Enter the key.",
+            "file": "Choose a file under 512 KB.",
+            "repository": "Enter the repository's address.",
+            "branch": "Enter the branch."
         }
     },
     "binSettings": {

@@ -12,7 +12,7 @@ import { rateLimit } from "@/lib/rate-limit-service";
 import type { CompatCaller } from "@/lib/polar/compat/auth";
 import { compatError, type CompatError } from "@/lib/polar/compat/errors";
 import type { GatewayUsageClient } from "@/lib/polar/usage";
-import { capReached, profileSpend, type GatewayProfile } from "@/lib/polar/gateway/profiles";
+import { capReached, isCapped, profileSpend, type GatewayProfile } from "@/lib/polar/gateway/profiles";
 
 /** Calls one key or URL token may make a minute, beside the per-account limit
  *  `prepareCall` holds: a key handed to one client cannot spend the account's
@@ -66,6 +66,12 @@ function limited(retryAfterMs: number, message: string): CompatError {
     return compatError("rate_limit_error", message, Math.max(1, Math.ceil(retryAfterMs / 1000)));
 }
 
+const CAP_REACHED = {
+    tokens: "This key has used its monthly token allowance. It resets at the start of next month.",
+    requests: "This key has made its monthly number of requests. It resets at the start of next month.",
+    money: "This key has reached its monthly spending limit. It resets at the start of next month."
+} as const;
+
 /** The credential's own rate limit and the profile's ceilings, or why the
  *  call may not run. */
 export async function gatewayAdmission(
@@ -82,8 +88,8 @@ export async function gatewayAdmission(
         if (!key.ok) return limited(key.retryAfterMs, "Too many requests with this key. Try again shortly.");
     }
     const profile = caller.profile;
-    if (profile && (profile.monthlyRequests !== null || profile.monthlyTokens !== null)) {
-        let reached: "tokens" | "requests" | null;
+    if (profile && isCapped(profile)) {
+        let reached: ReturnType<typeof capReached>;
         try {
             reached = capReached(profile, await profileSpend(profile.id));
         } catch (error) {
@@ -94,9 +100,7 @@ export async function gatewayAdmission(
         if (reached) {
             return compatError(
                 "rate_limit_error",
-                reached === "tokens"
-                    ? "This key has used its monthly token allowance. It resets at the start of next month."
-                    : "This key has made its monthly number of requests. It resets at the start of next month."
+                CAP_REACHED[reached]
             );
         }
     }

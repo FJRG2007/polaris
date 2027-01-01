@@ -1,6 +1,7 @@
 import type { GameDefinition } from "../types";
 import {
     Bird,
+    Brush,
     CircleDot,
     CircleHelp,
     PieChart,
@@ -13,9 +14,16 @@ import {
     Grid2x2Check,
     GalleryHorizontalEnd,
     Grid3x3,
+    KeyRound,
+    Zap,
     LayoutGrid,
     Sailboat,
-    Shell
+    Shell,
+    Ticket,
+    Dice4,
+    Spade,
+    Club,
+    Target
 } from "lucide-react";
 
 export const PARTY_GAMES: readonly GameDefinition[] = [
@@ -132,6 +140,22 @@ export const PARTY_GAMES: readonly GameDefinition[] = [
         party: "shed"
     },
     {
+        id: "brisca",
+        icon: Spade,
+        multiplayer: true,
+        solo: true,
+        genres: ["cards", "strategy"],
+        party: "brisca"
+    },
+    {
+        id: "chinchon",
+        icon: Club,
+        multiplayer: true,
+        solo: true,
+        genres: ["cards"],
+        party: "chinchon"
+    },
+    {
         id: "twin-cards",
         icon: Copy,
         multiplayer: true,
@@ -146,5 +170,53 @@ export const PARTY_GAMES: readonly GameDefinition[] = [
         solo: true,
         genres: ["strategy"],
         party: "mines"
+    },
+    {
+        id: "five-keys",
+        icon: KeyRound,
+        multiplayer: true,
+        solo: true,
+        genres: ["quiz"],
+        party: "word"
+    },
+    {
+        id: "spark",
+        icon: Zap,
+        multiplayer: true,
+        solo: true,
+        genres: ["action"],
+        party: "reaction"
+    },
+    {
+        id: "doodle-clues",
+        icon: Brush,
+        multiplayer: true,
+        solo: false,
+        genres: ["quiz"],
+        party: "draw"
+    },
+    {
+        id: "bingo",
+        icon: Ticket,
+        multiplayer: true,
+        solo: true,
+        genres: ["board"],
+        party: "bingo"
+    },
+    {
+        id: "dominoes",
+        icon: Dice4,
+        multiplayer: true,
+        solo: true,
+        genres: ["board", "strategy"],
+        party: "dominoes"
+    },
+    {
+        id: "felt-eight",
+        icon: Target,
+        multiplayer: true,
+        solo: true,
+        genres: ["strategy"],
+        party: "pool"
     }
 ];

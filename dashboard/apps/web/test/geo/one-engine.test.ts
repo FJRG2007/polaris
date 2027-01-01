@@ -13,6 +13,8 @@ const SRC = resolve(__dirname, "../../src");
 const ENGINE = join(SRC, "lib", "ip-location.ts");
 /** Where Dymo's client is defined: the engine is the only caller of what it exports. */
 const DYMO_CLIENT = join(SRC, "lib", "integrations", "dymo.ts");
+/** Says what each outside name is for on the outbound screen; it calls none of them. */
+const OUTBOUND_NAMES = join(SRC, "lib", "outbound", "known.ts");
 
 function sources(dir: string): string[] {
     return readdirSync(dir).flatMap((name) => {
@@ -30,7 +32,9 @@ const FORBIDDEN: readonly [string, RegExp][] = [
 ];
 
 describe("the one IP location engine", () => {
-    const files = sources(SRC).filter((path) => path !== ENGINE && path !== DYMO_CLIENT);
+    const files = sources(SRC).filter(
+        (path) => ![ENGINE, DYMO_CLIENT, OUTBOUND_NAMES].includes(path)
+    );
 
     for (const [what, pattern] of FORBIDDEN) {
         it(`nothing outside it ${what}`, () => {
@@ -40,6 +44,10 @@ describe("the one IP location engine", () => {
             expect(offenders).toEqual([]);
         });
     }
+
+    it("only names the providers where the outbound screen explains them", () => {
+        expect(readFileSync(OUTBOUND_NAMES, "utf8")).not.toMatch(/\bfetch|https?:|\bimport\b/);
+    });
 
     it("is the file that does", () => {
         const engine = readFileSync(ENGINE, "utf8");

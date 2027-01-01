@@ -34,6 +34,8 @@ import { RowSkeletons } from "@/components/row-skeletons";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { EnvVarView } from "@/lib/env-var-service";
 import type { VariableLink } from "@/lib/deploy/variable-links";
+import type { VariableCheck } from "@/lib/deploy/variable-check";
+import { useDisplayFormat } from "@/components/display-format";
 import type { RawEntry } from "@/lib/deploy/variable-raw";
 import { VariablesRawDialog } from "./variables-raw-dialog";
 import {
@@ -75,6 +77,7 @@ import {
     RotateCw,
     Search,
     Share2,
+    ShieldCheck,
     TriangleAlert,
     Trash2,
     Undo2,
@@ -92,6 +95,7 @@ import {
 import { writeClipboardText } from "@polaris/ui/clipboard";
 
 type Outcome = { error?: string };
+type CheckState = "pending" | { check?: VariableCheck; error?: string };
 type Redeployed = Outcome & { redeployed?: boolean; skipped?: number; referrers?: number };
 
 /**
@@ -113,6 +117,8 @@ export interface VariableSource {
     redeploy?(): Promise<Redeployed>;
     promote?(id: string): Promise<Outcome>;
     seal?(id: string): Promise<Outcome>;
+    /** Asks whoever issued the stored credential whether it still works. */
+    check?(id: string): Promise<{ check?: VariableCheck; error?: string }>;
     setGenerator?(id: string, generator: string | null, regenerate: boolean): Promise<Outcome>;
     /** A button that restores an earlier set, when the variables keep a history;
      *  `onRestored` reads them again. */
@@ -143,6 +149,48 @@ function SecretMask() {
                 <span key={index} className="size-1 rounded-full bg-muted-foreground/50" />
             ))}
         </span>
+    );
+}
+
+/** What asking the issuer answered, under the value it is about. */
+function CheckNote({ state }: { state: CheckState }) {
+    const t = useTranslations("deployConfig");
+    const format = useDisplayFormat();
+    if (state === "pending") {
+        return (
+            <p role="status" className="mt-1 text-xs text-muted-foreground">
+                {t("variables.check.pending")}
+            </p>
+        );
+    }
+    const check = state.check;
+    if (!check) {
+        return (
+            <p role="status" className="mt-1 text-xs text-danger-ink">
+                {state.error ?? t("variables.check.failed")}
+            </p>
+        );
+    }
+    const issuer = check.issuer ?? "";
+    const said =
+        check.status === "works" && !check.issuer
+            ? t("variables.check.worksHere")
+            : t(`variables.check.${check.status}`, { issuer });
+    const bad = check.status === "refused" || check.status === "expired";
+    const good = check.status === "works" || check.status === "limited";
+    return (
+        <p
+            role="status"
+            className={cn(
+                "mt-1 text-xs",
+                bad ? "text-danger-ink" : good ? "text-success-ink" : "text-muted-foreground"
+            )}
+        >
+            {said}
+            {check.expires && good
+                ? ` ${t("variables.check.until", { date: format.date(`${check.expires}T12:00:00.000Z`) })}`
+                : ""}
+        </p>
     );
 }
 
@@ -220,6 +268,7 @@ export function VariablesEditor({
     const [copied, setCopied] = useState<string | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const [checks, setChecks] = useState<Readonly<Record<string, CheckState>>>({});
     const [notice, setNotice] = useState<"pending" | "redeploying" | null>(null);
     const [skipped, setSkipped] = useState(0);
     const [referrers, setReferrers] = useState(0);
@@ -237,6 +286,8 @@ export function VariablesEditor({
     const nextId = () => `new-${++counter.current}`;
 
     function load(): void {
+        // What was checked may not be what is read back.
+        setChecks({});
         void source
             .list()
             .then(setRows)
@@ -479,6 +530,17 @@ export function VariablesEditor({
         forgetRow(row.id);
         load();
         return {};
+    }
+
+    async function check(row: EnvVarView): Promise<void> {
+        setChecks((held) => ({ ...held, [row.id]: "pending" }));
+        const result = await source
+            .check?.(row.id)
+            .catch(() => ({ error: t("variables.check.failed") }));
+        setChecks((held) => ({
+            ...held,
+            [row.id]: result ?? { error: t("variables.check.failed") }
+        }));
     }
 
     async function saveGenerator(
@@ -885,6 +947,9 @@ export function VariablesEditor({
                                             )}
                                         </span>
                                     )}
+                                    {checks[row.id] && change?.value === undefined && (
+                                        <CheckNote state={checks[row.id]!} />
+                                    )}
                                 </div>
                                 <div className="flex shrink-0 items-center gap-1">
                                     {!removed && !row.sealed && (
@@ -975,6 +1040,14 @@ export function VariablesEditor({
                                                         {isSecret
                                                             ? t("variables.makePlain")
                                                             : t("variables.makeSecret")}
+                                                    </DropdownMenuItem>
+                                                )}
+                                                {source.check && change?.value === undefined && (
+                                                    <DropdownMenuItem
+                                                        disabled={checks[row.id] === "pending"}
+                                                        onSelect={() => void check(row)}
+                                                    >
+                                                        <ShieldCheck /> {t("variables.check.action")}
                                                     </DropdownMenuItem>
                                                 )}
                                                 {source.promote && (

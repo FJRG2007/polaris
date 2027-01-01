@@ -425,6 +425,10 @@ export interface PolarisDesktop {
     /** The page's own note of the call it is on now, or null for none: handed
      *  back by `relaunched` after a restart the app makes, never otherwise. */
     holdCall?(note: string | null): Promise<boolean>;
+    /** The page is playing a game, or no longer is: while it is, the window's own
+     *  shortcuts (close, reload, minimize, zoom, back) are left to the game. Newer
+     *  than `holdCall`: a page feature-detects it. */
+    holdGameKeys?(playing: boolean): Promise<boolean>;
     /** Ask for a newer version of this app now and say what was found. Newer
      *  than `installUpdate`: a page feature-detects it. */
     checkForUpdates?(): Promise<UpdateCheck>;
@@ -1045,6 +1049,7 @@ export const CHANNELS = {
     updateCurrent: "desktop:update-current",
     relaunched: "desktop:relaunched",
     holdCall: "desktop:hold-call",
+    holdGameKeys: "desktop:hold-game-keys",
     installUpdate: "desktop:install-update",
     checkUpdates: "desktop:check-updates",
     vpnDeviceName: "desktop:vpn-device-name",

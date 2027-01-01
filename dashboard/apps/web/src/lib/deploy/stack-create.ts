@@ -47,7 +47,7 @@ export async function namesTaken(environmentId: string, names: readonly string[]
 }
 
 /** Where a service's code comes from, as a service stores it. */
-function sourceOf(service: StackService, repository: StackDestination["repository"]) {
+function sourceOf(service: StackService, repository: StackDestination["repository"]): ServiceOrigin {
     const run = {
         ...(service.port ? { port: service.port } : {}),
         ...(service.command ? { command: [...service.command] } : {}),
@@ -84,13 +84,27 @@ function sourceOf(service: StackService, repository: StackDestination["repositor
     };
 }
 
-async function createOne(service: StackService, to: StackDestination): Promise<string> {
-    const fromSource = service.build !== null && to.repository !== null;
+/** Where a service comes from when something other than its own file says so. */
+export interface ServiceOrigin {
+    readonly sourceType: "image" | "dockerfile" | "nixpacks";
+    readonly sourceConfig: Record<string, unknown>;
+    readonly buildConfig?: Record<string, unknown>;
+}
+
+/** One service, whole or not at all. */
+export async function createService(
+    service: StackService,
+    to: StackDestination,
+    origin?: ServiceOrigin
+): Promise<string> {
+    const fromSource = origin
+        ? origin.sourceType !== "image"
+        : service.build !== null && to.repository !== null;
     const app = await createApplication(to.ownerId, {
         environmentId: to.environmentId,
         targetId: to.targetId,
         name: service.name,
-        ...sourceOf(service, to.repository),
+        ...(origin ?? sourceOf(service, to.repository)),
         autoDeploy: fromSource && Boolean(to.repository?.autoDeploy),
         deployBranch: fromSource ? (to.repository?.branch ?? null) : null,
         keepReleases: to.keepReleases,
@@ -139,7 +153,7 @@ export async function createStack(
 ): Promise<CreatedService[]> {
     const created: CreatedService[] = [];
     try {
-        for (const service of services) created.push({ id: await createOne(service, to), service });
+        for (const service of services) created.push({ id: await createService(service, to), service });
         await linkStack(created, to);
         return created;
     } catch (error) {
@@ -154,16 +168,26 @@ export async function removeStack(created: readonly CreatedService[], ownerId: s
 
 /** Where only linked services see each other, link the ones that call each other. */
 async function linkStack(created: readonly CreatedService[], to: StackDestination): Promise<void> {
+    const ids = new Map(created.map((entry) => [entry.service.key, entry.id]));
+    const all = created.map((entry) => entry.service);
+    await linkServices(
+        to,
+        created.flatMap(({ id, service }) =>
+            reaches(service, all).map((key) => ({ source: id, target: ids.get(key) as string }))
+        )
+    );
+}
+
+/** Link these where the environment only lets linked services see each other. */
+export async function linkServices(
+    to: Pick<StackDestination, "environmentId" | "ownerId">,
+    wanted: readonly { readonly source: string; readonly target: string }[]
+): Promise<void> {
     const environment = await prisma.environment.findUnique({
         where: { id: to.environmentId },
         select: { networkMode: true, layout: true }
     });
     if (environment?.networkMode !== "links") return;
-    const ids = new Map(created.map((entry) => [entry.service.key, entry.id]));
-    const all = created.map((entry) => entry.service);
-    const wanted = created.flatMap(({ id, service }) =>
-        reaches(service, all).map((key) => ({ source: id, target: ids.get(key) as string }))
-    );
     if (wanted.length === 0) return;
     let layout: Record<string, unknown> = {};
     try {

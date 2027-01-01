@@ -13,7 +13,7 @@
  * is a thing you go into, so it has an inside.
  */
 
-import { Activity, BellRing, Bug, Gauge, KeyRound, Layers, Settings, ShieldCheck, Tag, type LucideIcon } from "lucide-react";
+import { Activity, BellRing, Bug, ChartLine, Combine, Filter, Gauge, KeyRound, Layers, Settings, ShieldCheck, Tag, Waypoints, type LucideIcon } from "lucide-react";
 
 export interface Section {
     /** What it is called in the URL. Short and stable: it ends up in links
@@ -46,6 +46,20 @@ export const SECTIONS: readonly Section[] = [
         readOnly: true
     },
     {
+        key: "traces",
+        label: "Traces", // i18n-ignore
+        icon: Waypoints,
+        hint: "What one request did, step by step, in every service", // i18n-ignore
+        readOnly: true
+    },
+    {
+        key: "metrics",
+        label: "Metrics", // i18n-ignore
+        icon: ChartLine,
+        hint: "The numbers your application counts, in charts", // i18n-ignore
+        readOnly: true
+    },
+    {
         key: "releases",
         label: "Releases", // i18n-ignore
         icon: Tag,
@@ -58,6 +72,18 @@ export const SECTIONS: readonly Section[] = [
         icon: Layers,
         hint: "Where the events came from, and their issues", // i18n-ignore
         readOnly: true
+    },
+    {
+        key: "grouping",
+        label: "Grouping", // i18n-ignore
+        icon: Combine,
+        hint: "Which events are one issue, and whose it is" // i18n-ignore
+    },
+    {
+        key: "inbound",
+        label: "Filters", // i18n-ignore
+        icon: Filter,
+        hint: "What is turned away, and the monthly quota" // i18n-ignore
     },
     {
         key: "alerts",

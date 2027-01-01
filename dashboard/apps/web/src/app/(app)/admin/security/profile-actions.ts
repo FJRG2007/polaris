@@ -17,20 +17,15 @@ import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/session";
-import { recordAudit } from "@/lib/audit-service";
 import { stepUpRefusal } from "@/lib/step-up-gate";
 import { getTranslations } from "@/lib/i18n/request";
 import {
     SECURITY_PROFILE_RULES,
-    securityProfileChoiceSchema,
-    securityProfileRank
+    securityProfileChoiceSchema
 } from "@polaris/core";
-import {
-    getInstanceAlwaysAsk,
-    getInstanceSecurityProfile,
-    setInstanceAlwaysAsk,
-    setInstanceSecurityProfile
-} from "@/lib/security-profile";
+import { getInstanceAlwaysAsk, getInstanceSecurityProfile } from "@/lib/security-profile";
+import { applyProfile, profileLowers } from "@/lib/second-person/changes";
+import { secondPerson } from "@/lib/second-person/service";
 
 const saveSecurityProfileInput = securityProfileChoiceSchema.extend({
     acceptRisk: z.boolean().default(false)
@@ -38,7 +33,7 @@ const saveSecurityProfileInput = securityProfileChoiceSchema.extend({
 
 export async function saveSecurityProfileAction(
     input: unknown
-): Promise<{ error?: string; ok?: string; stepUp?: boolean }> {
+): Promise<{ error?: string; ok?: string; stepUp?: boolean; held?: boolean }> {
     const admin = await requireAdmin();
     const t = await getTranslations("admin");
     const parsed = saveSecurityProfileInput.safeParse(input);
@@ -53,8 +48,10 @@ export async function saveSecurityProfileAction(
     const profileChanged = choice !== from;
     if (!profileChanged && alwaysAsk === askedBefore) return { ok: t("security.saved") };
 
-    const lowering =
-        securityProfileRank(choice) < securityProfileRank(from) || (askedBefore && !alwaysAsk);
+    const lowering = profileLowers(
+        { level: from, alwaysAsk: askedBefore },
+        { level: choice, alwaysAsk }
+    );
     if (lowering && !acceptRisk) return { error: t("security.errors.riskNotAccepted") };
     if (lowering) {
         const unproved = await stepUpRefusal(admin, "lower-security");
@@ -69,18 +66,11 @@ export async function saveSecurityProfileAction(
         if (own === 0) return { error: t("security.profile.needOwnKey") };
     }
 
-    if (profileChanged) await setInstanceSecurityProfile(choice === "off" ? null : choice);
-    if (alwaysAsk !== askedBefore) await setInstanceAlwaysAsk(alwaysAsk);
-    await recordAudit({
-        actorId: admin.id,
-        action: "instance.security.profile",
-        metadata: {
-            from,
-            to: choice,
-            ...(alwaysAsk !== askedBefore ? { alwaysAskSecondStep: alwaysAsk } : {}),
-            ...(lowering ? { lowered: true, riskAccepted: true } : {})
-        }
-    });
+    if (lowering) {
+        const held = await secondPerson(admin, "security.profile", { level: choice, alwaysAsk });
+        if (held) return held;
+    }
+    await applyProfile(admin.id, { level: choice, alwaysAsk });
     revalidatePath("/admin/security");
     return { ok: t("security.saved") };
 }

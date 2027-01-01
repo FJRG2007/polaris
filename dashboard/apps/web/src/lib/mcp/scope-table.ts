@@ -69,6 +69,7 @@ export const PERMISSION_CATEGORIES: Readonly<Record<Permission, McpCategory>> = 
     "vpn.use": "account",
     "mail.use": "mail",
     "mailserver.manage": "mail",
+    "mailserver.send": "mail",
     "calendar.use": "calendar",
     "crm.use": "productivity",
     "translate.use": "productivity",
