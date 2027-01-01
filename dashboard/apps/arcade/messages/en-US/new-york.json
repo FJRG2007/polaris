@@ -324,7 +324,7 @@
         "tvRemote": "TV remote"
     },
     "shooter": {
-        "vehicle": "Vehicle",
+        "vehicleHealth": "Vehicle",
         "hint": "Right mouse to aim, left mouse to fire, R to reload, wheel or 1-4 to switch weapon (again to fight with your fists)",
         "health": "Health",
         "shield": "Shield",

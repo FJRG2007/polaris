@@ -123,9 +123,9 @@ class CombatHud {
     const value = Math.ceil(ratio * 100);
     fill.style.transform = `scaleX(${ratio})`;
     fill.style.background = ratio < 0.35 ? '#ef4444' : '#f59e0b';
-    el.setAttribute('aria-label', t('shooter.vehicle'));
+    el.setAttribute('aria-label', t('shooter.vehicleHealth'));
     el.setAttribute('aria-valuenow', String(value));
-    write(label, `${t('shooter.vehicle')} ${formatNumber(value)}%`);
+    write(label, `${t('shooter.vehicleHealth')} ${formatNumber(value)}%`);
   }
 
   /** A small bar over each damaged vehicle nearby: { x, y, z, ratio }. */
