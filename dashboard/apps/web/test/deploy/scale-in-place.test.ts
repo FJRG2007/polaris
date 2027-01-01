@@ -38,7 +38,7 @@ vi.mock("@polaris/db", () => ({
         domain: { deleteMany: vi.fn(async () => ({ count: 0 })) }
     }
 }));
-vi.mock("@/lib/notifications/deploy-events", () => ({ notifyDeployFinished: vi.fn(async () => undefined) }));
+vi.mock("@/lib/notifications/deploy-events", () => ({ notifyDeployFinished: vi.fn(async () => undefined), notifyDeployStarted: vi.fn(async () => undefined) }));
 vi.mock("@/lib/deploy/runtime", () => ({
     getPorts: vi.fn(async () => ({ dispose: vi.fn(async () => undefined) })),
     getDriver: vi.fn(() => ({})),

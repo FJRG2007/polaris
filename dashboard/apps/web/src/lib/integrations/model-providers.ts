@@ -1510,18 +1510,6 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         defaultModel: { label: "Claude Sonnet 4.6 (Apertis)", slug: "apertis/claude-sonnet-4-6" } // i18n-ignore
     },
     {
-        slug: "apipie",
-        name: "APIpie",
-        kind: "gateway",
-        envVar: "APIPIE_API_KEY",
-        summary: "Models from many providers behind one key.",
-        docsUrl: "https://apipie.ai/docs/Features/Completions",
-        outsideIndex: true,
-        baseUrl: "https://apipie.ai/v1",
-        wire: "openai",
-        defaultModel: { label: "GPT-4o mini (APIpie)", slug: "apipie/gpt-4o-mini" } // i18n-ignore
-    },
-    {
         slug: "avian",
         name: "Avian",
         kind: "host",

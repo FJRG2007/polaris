@@ -69,6 +69,7 @@ export function MonitorForm({
     values,
     submitLabel,
     saved,
+    blocked,
     onSubmit,
     children
 }: {
@@ -79,6 +80,8 @@ export function MonitorForm({
     submitLabel: string;
     /** What is stored, when this edits: nothing to send until it differs. */
     saved?: Values;
+    /** Something is still missing that the schema alone would let through. */
+    blocked?: boolean;
     onSubmit: () => Promise<void>;
     children: (errors: Record<string, string>) => ReactNode;
 }) {
@@ -87,7 +90,11 @@ export function MonitorForm({
     const [pending, setPending] = useState(false);
     const parsed = schema.safeParse(values);
     const wrong = parsed.success ? [] : parsed.error.issues.map((issue) => String(issue.path[0]));
-    const ready = parsed.success && !pending && (saved === undefined || isDirty(saved, values));
+    const ready =
+        parsed.success &&
+        !blocked &&
+        !pending &&
+        (saved === undefined || isDirty(saved, values));
     // An empty field is incomplete, not wrong: only a value that is there is
     // reported.
     const shown = Object.fromEntries(

@@ -42,6 +42,6 @@ describe("a provider that takes no key", () => {
         const found = { state: "found", baseUrl: "http://192.168.1.20:8000/v1", auth: "none", models: ["qwen"] };
         const form = prefillFromDiscovery(found, "http://192.168.1.20:8000/v1", EMPTY_PROVIDER_FORM);
         expect(form.keyless).toBe("yes");
-        expect(customProviderSchema.parse(form).keyless).toBe(true);
+        expect(customProviderSchema.parse({ ...form, name: "Home vLLM", envVar: "HOME_VLLM_API_KEY" }).keyless).toBe(true);
     });
 });

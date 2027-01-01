@@ -34,6 +34,8 @@ export interface CatalogItem {
     readonly schedule?: SchedulePresetKey;
     /** Set on the website form: the webhook trigger as a form endpoint. */
     readonly form?: true;
+    /** Set on a home case offered by name in Basics: its key under `picker.home`. */
+    readonly home?: "deviceChange" | "dayNight";
     /** Set on an event an installed app's manifest declares: its name, worded by the manifest. */
     readonly appEvent?: string;
 }
@@ -97,6 +99,30 @@ const schedule = (key: SchedulePresetKey): CatalogItem => ({
 /** The webhook trigger set up as a website form's endpoint. */
 export const WEBSITE_FORM_VALUE = "core.webhook#form";
 const websiteForm: CatalogItem = { value: WEBSITE_FORM_VALUE, type: "core.webhook", form: true };
+/** The home cases people look for first, offered in Basics where Places is here. */
+const HOME_DEVICE: CatalogItem = {
+    value: "home.trigger.change#device",
+    type: "home.trigger.change",
+    home: "deviceChange"
+};
+const HOME_DAY_NIGHT: CatalogItem = {
+    value: "home.condition.check#dayNight",
+    type: "home.condition.check",
+    home: "dayNight"
+};
+
+/** After sunset and before sunrise: the night, as the sun condition reads it. */
+function nightConditions() {
+    const night = {
+        id: core.automationNodeId(),
+        kind: "sun",
+        after: { event: "sunset" },
+        before: { event: "sunrise" }
+    };
+    const group = { id: core.automationNodeId(), match: "all", items: [night] };
+    return { match: "all", groups: [group] };
+}
+
 /** How an app's manifest names one of its events: `<app id>.<event>`. */
 const APP_EVENT_NAME = /^[a-z][a-z0-9-]{1,47}\.[a-z][a-z0-9.-]{0,63}$/;
 const appEvent = (name: string): CatalogItem => ({
@@ -164,12 +190,14 @@ export function catalogGroups(options: {
             .filter((node) => (node.kind === "trigger") === triggers)
             .map((node) => ({ id: node.app, items: [plain(node.type)] }));
     const groups: CatalogGroup[] = [];
+    const offers = (item: CatalogItem) => nodes.some((node) => node.type === item.type);
     if (options.triggers) {
         groups.push(
             {
                 id: "basics",
                 items: [
                     plain("core.manual"),
+                    ...[HOME_DEVICE].filter(offers),
                     plain("core.schedule"),
                     ...(Object.keys(SCHEDULE_PRESETS) as SchedulePresetKey[]).map(schedule),
                     plain("core.webhook"),
@@ -213,6 +241,7 @@ export function catalogGroups(options: {
             groups.push({ id: event.app, items: [appEvent(event.name)] });
     }
     if (options.steps === false) return mergeSame(groups);
+    if (offers(HOME_DAY_NIGHT)) groups.push({ id: "basics", items: [HOME_DAY_NIGHT] });
     groups.push(
         {
             id: "logic",
@@ -288,6 +317,8 @@ export function pickedNode(
     const [type, key] = value.split("#", 2) as [string, string | undefined];
     if (key === undefined) return { type };
     if (value === WEBSITE_FORM_VALUE) return { type, config: core.newWebsiteFormConfig() };
+    if (value === HOME_DEVICE.value) return { type };
+    if (value === HOME_DAY_NIGHT.value) return { type, config: nightConditions() };
     if (type === "core.schedule") {
         if (!Object.hasOwn(SCHEDULE_PRESETS, key)) return null;
         const preset = SCHEDULE_PRESETS[key as SchedulePresetKey];
@@ -325,6 +356,11 @@ export function isTriggerType(type: string): boolean {
  * the picked value of a preset (`core.onEvent#<key>`, `core.schedule#<key>`).
  */
 export const SEARCH_WORDS: Readonly<Record<string, string>> = {
+    "home.trigger.change#device":
+        "door open close window contact motion movement button press switch light sensor turn on puerta abre abrir cerrar ventana contacto movimiento boton pulsador interruptor luz luces encender",
+    "home.condition.check#dayNight":
+        "day night sun sunset sunrise dark daylight condition only if dia noche sol anochecer atardecer amanecer oscuro condicion solo si",
+    "home.trigger.sun": "night day sunset sunrise noche dia anochecer atardecer amanecer",
     "core.manual": "button click start now by hand boton pulsar iniciar ahora a mano",
     "core.schedule":
         "timer cron clock time every day hour temporizador reloj hora cada dia programar",

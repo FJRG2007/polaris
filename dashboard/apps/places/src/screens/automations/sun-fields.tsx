@@ -28,6 +28,7 @@ import { DurationField } from "./flow-fields";
 import { Checkbox, Select } from "@polaris/ui";
 import * as auto from "../../lib/automation-kinds";
 import * as words from "../../lib/automation-words";
+import Link from "next/link";
 import { UseLocationButton } from "../location-button";
 import { Field, useIssue } from "@polaris/ui/automation";
 
@@ -89,7 +90,7 @@ export function todayAt(
 /** What is missing for the sun to be timed and the button that sets it, right
  *  there - once per block, however many events the block names. Nothing once
  *  the place has a location. */
-function SunLocationNotice() {
+export function SunLocationNotice() {
     const t = usePlacesT();
     const scope = useScope();
     if (scope.location) return null;
@@ -107,9 +108,32 @@ function SunLocationNotice() {
     );
 }
 
+/** Today's sunrise and sunset at the place, with where its location is changed. */
+export function SunPlaceToday() {
+    const t = usePlacesT();
+    return (
+        <div className="flex min-w-0 flex-col items-start gap-1">
+            <SunToday event="sunrise" named />
+            <SunToday event="sunset" named />
+            <Link href="/places" className="text-xs underline underline-offset-2">
+                {t("automations.nodeFields.placeLocation")}
+            </Link>
+        </div>
+    );
+}
+
 /** "Today: 08:21" or "Not today" for one event; nothing without a location,
  *  which `SunLocationNotice` asks for once for the whole block. */
-function SunToday({ event, offset }: { event: SunEvent; offset?: Offset }) {
+function SunToday({
+    event,
+    offset,
+    named = false
+}: {
+    event: SunEvent;
+    offset?: Offset;
+    /** Says which event the time is of. */
+    named?: boolean;
+}) {
     const t = usePlacesT();
     const scope = useScope();
     if (!scope.location) return null;
@@ -122,6 +146,7 @@ function SunToday({ event, offset }: { event: SunEvent; offset?: Offset }) {
     );
     return (
         <p className="text-xs text-muted-foreground sm:col-span-2">
+            {named ? `${t(`automations.fields.sunEvents.${event}`)}. ` : null}
             {time === null
                 ? t("automations.fields.sunNotToday")
                 : t("automations.fields.sunToday", { time })}

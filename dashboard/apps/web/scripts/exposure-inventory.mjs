@@ -25,7 +25,7 @@ const CLASSES = [
     ["delegates", /appRouteHandler\(/],
     [
         "api-key",
-        /deployRoute\(|variableRoutes\(|importRoute\(|authenticateRun\(|authenticateDevice|deviceProof|verifyDeviceProof|requireApiKey|verifyAccessToken|authenticateRequest|authorizeRequest|bearerUser|requireBearer|resolveApiKey|requireMyInstantsScope|requireScope|requireMcp|apiKeyUser|authenticateClient/
+        /deployRoute\(|storeRoute\(|readFlagRequest\(|exchangeCiIdentity\(|variableRoutes\(|importRoute\(|authenticateRun\(|authenticateDevice|deviceProof|verifyDeviceProof|requireApiKey|verifyAccessToken|authenticateRequest|authorizeRequest|bearerUser|requireBearer|resolveApiKey|requireMyInstantsScope|requireScope|requireMcp|apiKeyUser|authenticateClient/
     ],
     ["api-key-read", /authenticateApiKey/],
     [

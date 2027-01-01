@@ -32,6 +32,7 @@ const FILES = [
     "upload-source.tsx",
     "private-network-panel.tsx",
     "gpu-card.tsx",
+    "hardening-card.tsx",
     "deploy-hooks-card.tsx",
     "restart-policy-card.tsx",
     "release-steps-card.tsx",
@@ -39,7 +40,8 @@ const FILES = [
     "server-section.tsx",
     "standby-card.tsx",
     "build-options-card.tsx",
-    "registries/registry-pick-card.tsx"
+    "registries/registry-pick-card.tsx",
+    "repo-file-card.tsx"
 ];
 
 /** Each `<SettingsCard ...>` opening tag in a file, as text. */

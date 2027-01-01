@@ -124,16 +124,17 @@ export function ScheduleInbox({
                     value={repoId}
                     onValueChange={setRepoId}
                     fixed={[{ value: ALL, label: t("sessionLifecycle.scheduled.inbox.allRepos") }]}
+                    placeholder={t("sessionLifecycle.scheduled.repo")}
                     searchPlaceholder={t("code.searchRepos")}
                     emptyText={t("code.noRepoMatch")}
                     aria-label={t("sessionLifecycle.scheduled.repo")}
                 />
                 <label className="flex items-center gap-1.5 text-[0.8125rem]">
-                    <ui.Checkbox checked={unreadOnly} onCheckedChange={(on) => setUnreadOnly(on === true)} />
+                    <ui.Checkbox checked={unreadOnly} onChange={(event) => setUnreadOnly(event.target.checked)} />
                     {t("sessionLifecycle.scheduled.inbox.unreadOnly")}
                 </label>
                 <label className="flex items-center gap-1.5 text-[0.8125rem]">
-                    <ui.Checkbox checked={archived} onCheckedChange={(on) => setArchived(on === true)} />
+                    <ui.Checkbox checked={archived} onChange={(event) => setArchived(event.target.checked)} />
                     {t("sessionLifecycle.scheduled.inbox.archived")}
                 </label>
             </div>

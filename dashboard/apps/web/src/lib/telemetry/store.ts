@@ -17,15 +17,24 @@
  * for, and leaving it to be noticed is how a fixed bug quietly stops being fixed.
  */
 
+import { pruneAttachments } from "@/lib/telemetry/attachments";
+import { pruneSessions } from "@/lib/telemetry/sessions";
+import { pruneTallies } from "@/lib/telemetry/inbound";
+import { matchFingerprintRule, ownerFor, type FingerprintRule, type OwnershipRule } from "@/lib/telemetry/grouping-rules";
 import { createHash } from "node:crypto";
 import { prisma } from "@polaris/db";
+import { pruneMetrics } from "@/lib/telemetry/metric-store";
+import { pruneTraces } from "./trace-store";
 import * as core from "@polaris/core";
+import { pruneSourceMaps, sweepChunks, symbolicate } from "@/lib/telemetry/source-maps";
 import { reopenReason } from "@/lib/telemetry/issue-query";
 
 /** The project an event is being written into, as the caller resolved it. */
 export interface IngestProject {
     readonly id: string;
     readonly platform: string | null;
+    readonly fingerprintRules?: readonly FingerprintRule[];
+    readonly ownershipRules?: readonly OwnershipRule[];
 }
 
 /** Midnight UTC of the day an event happened on. One row per issue per day, and
@@ -47,22 +56,39 @@ function dayOf(at: Date): Date {
 export async function captureEvent(project: IngestProject, event: core.CapturedEvent): Promise<void> {
     try {
         const title = core.titleOf(event);
-        const existing = await prisma.telemetryIssue.findUnique({
-            where: { projectId_fingerprint: { projectId: project.id, fingerprint: event.fingerprint } },
-            select: {
-                id: true,
-                status: true,
-                resolvedInRelease: true,
-                lastSeen: true,
-                timesSeen: true,
-                ignoredUntil: true,
-                ignoreUntilSeen: true
-            }
+        // A project's own rule replaces what the stack would have said.
+        const rule = matchFingerprintRule(project.fingerprintRules ?? [], event);
+        const fingerprint = rule ? core.fingerprintOf(event, ["polaris-rule", rule.id]) : event.fingerprint;
+        const select = {
+            id: true,
+            status: true,
+            resolvedInRelease: true,
+            lastSeen: true,
+            timesSeen: true,
+            ignoredUntil: true,
+            ignoreUntilSeen: true
+        } as const;
+        let existing = await prisma.telemetryIssue.findUnique({
+            where: { projectId_fingerprint: { projectId: project.id, fingerprint } },
+            select
         });
+        // Only a fingerprint with no issue of its own can have been merged into
+        // another, so the second read is paid by a first sighting and by nothing
+        // else.
+        let merged = false;
+        if (!existing) {
+            const where = { projectId_fingerprint: { projectId: project.id, fingerprint } };
+            const alias = await prisma.telemetryIssueAlias.findUnique({ where, select: { issue: { select } } });
+            if (alias) {
+                existing = alias.issue;
+                merged = true;
+                await prisma.telemetryIssueAlias.update({ where, data: { timesSeen: { increment: 1 } } });
+            }
+        }
 
         const { issueId, isNew, regressed } = existing
-            ? { ...(await touchIssue(existing, event, title, project.id)), isNew: false }
-            : { ...(await openIssue(project.id, event, title)), regressed: false };
+            ? { ...(await touchIssue(existing, event, title, project.id, merged)), isNew: false }
+            : { ...(await openIssue(project.id, { ...event, fingerprint }, title)), regressed: false };
 
         await prisma.telemetryEvent.create({
             data: {
@@ -79,6 +105,8 @@ export async function captureEvent(project: IngestProject, event: core.CapturedE
                 url: event.url,
                 method: event.method,
                 userLabel: event.user,
+                fingerprint,
+                userHash: event.userKey ? userHash(event.userKey) : null,
                 // One JSON column rather than five tables. What goes in here is
                 // read whole, by one screen, and never queried across - and a
                 // schema for it would be a migration every time a client starts
@@ -92,7 +120,9 @@ export async function captureEvent(project: IngestProject, event: core.CapturedE
                     contexts: event.contexts,
                     request: event.request,
                     sdk: event.sdk,
-                    ip: event.ip
+                    ip: event.ip,
+                    debugIds: event.debugIds,
+                    dist: event.dist
                 }),
                 at: event.at
             }
@@ -106,6 +136,13 @@ export async function captureEvent(project: IngestProject, event: core.CapturedE
         });
 
         await countUser(issueId, event.userKey);
+
+        const owners = project.ownershipRules ?? [];
+        if (isNew && owners.length > 0) {
+            void giveToOwner(project.id, issueId, title, owners, event).catch((error: unknown) =>
+                console.error("polaris: could not assign a telemetry issue:", error)
+            );
+        }
 
         // Alert rules run after the event is stored and are not waited on: the
         // client is answered now, and a slow notification never holds it.
@@ -135,6 +172,36 @@ export async function captureEvent(project: IngestProject, event: core.CapturedE
     } catch (error) {
         console.error("polaris: could not store a telemetry event:", error);
     }
+}
+
+/** Hand a new issue to whoever owns a file in its stack. Read through the
+ *  source maps first: ownership is written against source paths. */
+async function giveToOwner(
+    projectId: string,
+    issueId: string,
+    title: string,
+    rules: readonly OwnershipRule[],
+    event: core.CapturedEvent
+): Promise<void> {
+    const { frames } = await symbolicate(projectId, {
+        ...event,
+        dist: event.dist ?? null,
+        debugIds: event.debugIds ?? {}
+    });
+    const userId = ownerFor(rules, { ...event, frames });
+    if (!userId) return;
+    // Access may have been taken away since the rule was written.
+    const [workflow, grants] = await Promise.all([
+        import("@/lib/telemetry/workflow-service"),
+        import("@/lib/access/grants")
+    ]);
+    const held = await grants.grantedSubjects(userId, "telemetry.project");
+    if (!(await workflow.mayRead(userId, [projectId], new Set(held.keys())))) return;
+    const { count } = await prisma.telemetryIssue.updateMany({
+        where: { id: issueId, assignedToId: null },
+        data: { assignedToId: userId }
+    });
+    if (count > 0) await workflow.notifyAssigned([{ id: issueId, projectId, title }], userId, "");
 }
 
 /** The stored form of a user key: what a person was called never leaves the
@@ -178,6 +245,7 @@ async function openIssue(
             level: event.level,
             firstSeen: event.at,
             lastSeen: event.at,
+            firstRelease: event.release,
             lastRelease: event.release,
             timesSeen: 1
         },
@@ -200,7 +268,10 @@ async function touchIssue(
     },
     event: core.CapturedEvent,
     title: string,
-    projectId: string
+    projectId: string,
+    /** It arrived under a fingerprint merged into this issue, which keeps its
+     *  own title. */
+    merged = false
 ): Promise<{ issueId: string; regressed: boolean }> {
     // Seen again after being resolved. In the release it was resolved in it is
     // an event from before the fix shipped and is left alone; in any other, the
@@ -226,7 +297,7 @@ async function touchIssue(
             // Only ever forward: events arrive out of order, and an old one must
             // not drag "last seen" backwards.
             ...(event.at > existing.lastSeen
-                ? { lastSeen: event.at, title, culprit: event.culprit, level: event.level }
+                ? { lastSeen: event.at, ...(merged ? {} : { title, culprit: event.culprit, level: event.level }) }
                 : {}),
             ...(event.release ? { lastRelease: event.release } : {}),
             ...(reason
@@ -277,10 +348,19 @@ export async function pruneTelemetry(now: Date = new Date()): Promise<number> {
         removed += count;
         // The slow transactions kept for drill-down go with the events.
         await prisma.telemetryPerfSample.deleteMany({ where: { projectId: project.id, at: { lt: before } } });
+        await pruneTraces(project.id, before);
+        await pruneSessions(project.id, days, now);
+        await pruneAttachments(project.id, days, now);
+        await pruneSourceMaps(project.id, days, now).catch((error: unknown) =>
+            console.error("polaris: could not prune source maps:", error)
+        );
     }
     // A year of counts, which is longer than any project's events and short
     // enough that the table cannot grow without bound.
     const yearAgo = new Date(now.getTime() - 365 * 24 * 60 * 60 * 1000);
     await prisma.telemetryDay.deleteMany({ where: { day: { lt: yearAgo } } });
+    await pruneTallies(now);
+    await pruneMetrics(now).catch((error: unknown) => console.error("polaris: could not prune metrics:", error));
+    await sweepChunks(now).catch((error: unknown) => console.error("polaris: could not sweep uploads:", error));
     return removed;
 }

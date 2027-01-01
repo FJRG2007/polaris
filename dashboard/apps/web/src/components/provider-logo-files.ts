@@ -283,6 +283,10 @@ export const PROVIDER_LOGO_FILES: Readonly<Record<string, ProviderLogoFile>> = {
     // drawn from the icon each one's own site serves (fetched 2026-12-13).
     // abliteration.ai/icon.svg, on its own light tile.
     "abliteration-ai": { src: "/logos/providers/abliteration-ai.svg", ink: "image" },
+    // tetrate.io/favicon.svg.
+    tetrate: { src: "/logos/providers/tetrate.svg", ink: "image" },
+    // The mark tokendance.space serves as its icon, on its own black tile.
+    tokendance: { src: "/logos/providers/tokendance.svg", ink: "image" },
     // aigrow.gg/assets/brand/apple-touch-icon.png.
     aigrow: { src: "/logos/providers/aigrow.webp", ink: "image" },
     // dinference.com/favicon.png, the green prompt the site uses as its icon.

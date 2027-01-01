@@ -52,6 +52,9 @@ export interface RegistryFormValues {
     host: string;
     username: string;
     password: string;
+    /** The day the token expires, `YYYY-MM-DD`, or empty when it does not. Left
+     *  out, an edit keeps the stored day. */
+    expires?: string;
 }
 
 /** One normalizer for both sides: trimmed text, a canonical host, and the
@@ -63,8 +66,25 @@ export function normalizeRegistryForm(values: RegistryFormValues): RegistryFormV
         name: values.name.trim(),
         host: host || REGISTRY_DEFAULT_HOST[values.kind] || "",
         username: values.username.trim(),
-        password: values.password
+        password: values.password,
+        ...(values.expires === undefined ? {} : { expires: values.expires.trim() })
     };
+}
+
+/** A real day written `YYYY-MM-DD`: "2026-02-31" is refused rather than rolled over. */
+function isDay(value: string): boolean {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const day = new Date(`${value}T00:00:00.000Z`);
+    return !Number.isNaN(day.getTime()) && day.toISOString().startsWith(value);
+}
+
+/** How long before a token expires its owner is told. */
+export const REGISTRY_EXPIRY_NOTICE_DAYS = 14;
+
+/** Whole days left until `day` ends, 0 on the day itself, negative once past. */
+export function daysUntil(day: string, now: Date): number {
+    const today = Date.parse(`${now.toISOString().slice(0, 10)}T00:00:00.000Z`);
+    return Math.round((Date.parse(`${day}T00:00:00.000Z`) - today) / 86_400_000);
 }
 
 const baseSchema = z.object({
@@ -79,7 +99,11 @@ const baseSchema = z.object({
         .min(1, { message: "form.usernameRequired" })
         .max(REGISTRY_USERNAME_MAX, { message: "form.usernameTooLong" })
         .regex(/^[^\s:]+$/, { message: "form.usernameInvalid" }),
-    password: z.string().max(REGISTRY_SECRET_MAX, { message: "form.secretTooLong" })
+    password: z.string().max(REGISTRY_SECRET_MAX, { message: "form.secretTooLong" }),
+    expires: z
+        .string()
+        .refine((value) => value === "" || isDay(value), { message: "form.expiresInvalid" })
+        .optional()
 });
 
 /** A new login: the secret is required. */

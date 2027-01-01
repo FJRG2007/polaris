@@ -27,6 +27,8 @@ import type { DnsProviderInfo } from "@/lib/dns-provider";
 import type { ZoneDnsProvisionResult, ZoneDnsReport } from "@/lib/domain-dns";
 import { CLOUDFLARE_DNS_TOKEN_URL } from "@/lib/integrations/cloudflare-token-link";
 import { connectCloudflareAccountAction } from "@/app/(app)/admin/integrations/actions";
+import { DnsAccountForm } from "@/components/dns/dns-account-form";
+import { dnsHost } from "@/lib/dns/providers/catalog";
 import { FORWARD_RULES, gameForwardRules, type RouterForwardRule } from "@/lib/router-guide";
 import {
     Badge,
@@ -451,7 +453,7 @@ export function DomainSetupWizard({ onState }: { onState?: (state: DomainSetupSt
                     hasDuckToken={state.domains.hasDuckdnsToken}
                     useForDashboard={useForDashboard}
                     provider={provider}
-                    cloudflareConnected={state.cloudflareConnected}
+                    connected={dnsConnected(provider, state)}
                     onBaseDomain={setBaseDomain}
                     onZones={setZones}
                     onDuckSub={setDuckSub}
@@ -841,7 +843,7 @@ function DomainStep({
     hasDuckToken,
     useForDashboard,
     provider,
-    cloudflareConnected,
+    connected,
     onBaseDomain,
     onZones,
     onDuckSub,
@@ -857,7 +859,7 @@ function DomainStep({
     hasDuckToken: boolean;
     useForDashboard: boolean;
     provider: DnsProviderInfo | null;
-    cloudflareConnected: boolean;
+    connected: boolean;
     onBaseDomain: (next: string) => void;
     onZones: (next: ZoneRow[]) => void;
     onDuckSub: (next: string) => void;
@@ -982,7 +984,7 @@ function DomainStep({
             )}
 
             {provider && (
-                <ProviderHint provider={provider} cloudflareConnected={cloudflareConnected} />
+                <ProviderHint provider={provider} connected={connected} />
             )}
 
             <div className="flex flex-col gap-2">
@@ -1251,11 +1253,13 @@ function DnsStep({
         );
     }
 
-    // Automation is only offered where it can work: a token writes into the Cloudflare
-    // zone, so on a domain served by someone else the button could only ever fail, and
-    // the hint above already points at the panel that can. An undetected provider keeps
-    // the offer - a lookup that failed is not evidence the domain is not on Cloudflare.
-    const cloudflarePossible = provider === null || provider.id === "cloudflare";
+    // Automation is only offered where it can work: at a host Polaris can write to. On
+    // any other the button could only ever fail, and the hint above already points at
+    // the panel that can. An undetected provider keeps the offer - a lookup that failed
+    // is not evidence of where the domain is.
+    const possible = provider === null || provider.automatable;
+    const connected = dnsConnected(provider, state);
+    const host = dnsHost(provider?.id);
     // Proven, not assumed: a zone counts as done only once the check has seen both of
     // its names answer with this server's address.
     const done = new Map(
@@ -1317,7 +1321,7 @@ function DnsStep({
             />
 
             {provider && (
-                <ProviderHint provider={provider} cloudflareConnected={state.cloudflareConnected} />
+                <ProviderHint provider={provider} connected={dnsConnected(provider, state)} />
             )}
 
             <div className="flex flex-wrap items-center gap-2">
@@ -1329,11 +1333,14 @@ function DnsStep({
                     nothing left to create, and a live button there invites a second run
                     whose only possible outcome is "already correct". Any zone still
                     pending brings it back, since that one does have records to write. */}
-                {cloudflarePossible &&
+                {possible &&
                     !verified &&
-                    (state.cloudflareConnected ? (
+                    (connected ? (
                         <Button size="sm" onClick={() => create()} disabled={busy !== null}>
-                            <Globe className="size-4" /> {t("domainsSetup.dns.createOnCloudflare")}
+                            <Globe className="size-4" />{" "}
+                            {provider?.label
+                                ? t("domainsSetup.dns.createAt", { provider: provider.label })
+                                : t("domainsSetup.dns.createForMe")}
                         </Button>
                     ) : (
                         <Button
@@ -1349,7 +1356,19 @@ function DnsStep({
             {/* The token is asked for here rather than under Integrations: it is the
                 same token either way, and a detour into another page mid-setup is
                 where operators put the domain down and do not come back. */}
-            {connecting && !state.cloudflareConnected && (
+            {connecting && !connected && host && (
+                <div className="rounded-md border border-primary/30 bg-primary/5 p-3">
+                    <DnsAccountForm
+                        fixed={host.id}
+                        submitLabel={t("domainsSetup.cloudflare.connect")}
+                        onConnected={async () => {
+                            await onRefresh();
+                            await create();
+                        }}
+                    />
+                </div>
+            )}
+            {connecting && !connected && !host && (
                 <CloudflareConnect
                     zone={provider?.zone ?? state.zones.baseDomain}
                     onConnected={async () => {
@@ -1401,6 +1420,18 @@ function DnsStep({
             />
         </div>
     );
+}
+
+/** Whether an account is connected where this domain's records are. With the provider
+ *  unknown any account may be the one, and writing the records finds out. */
+function dnsConnected(
+    provider: DnsProviderInfo | null,
+    state: Pick<DomainSetupState, "cloudflareConnected" | "dnsHosts">
+): boolean {
+    if (!provider?.id) return state.cloudflareConnected || state.dnsHosts.length > 0;
+    return provider.id === "cloudflare"
+        ? state.cloudflareConnected
+        : state.dnsHosts.includes(provider.id);
 }
 
 /**
@@ -1533,13 +1564,13 @@ function CloudflareConnect({
  */
 function ProviderHint({
     provider,
-    cloudflareConnected
+    connected
 }: {
     provider: DnsProviderInfo;
-    cloudflareConnected: boolean;
+    connected: boolean;
 }) {
     const t = useTranslations("admin");
-    const automated = provider.automatable && cloudflareConnected;
+    const automated = provider.automatable && connected;
     return (
         <div
             className={cn(

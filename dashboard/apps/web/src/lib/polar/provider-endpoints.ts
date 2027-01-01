@@ -143,7 +143,6 @@ export const PROVIDER_ENDPOINTS: Readonly<Record<string, ProviderEndpoint>> = {
     ai21: { api: "openai", baseUrl: "https://api.ai21.com/studio/v1" },
     alayanew: { api: "openai", baseUrl: "https://token.alayanew.com/v1" },
     apertis: { api: "openai", baseUrl: "https://api.apertis.ai/v1" },
-    apipie: { api: "openai", baseUrl: "https://apipie.ai/v1" },
     avian: { api: "openai", baseUrl: "https://api.avian.io/v1" },
     clfaigateway: { api: "openai", baseUrl: "https://api.clfaigateway.dev/v1" },
     darkbloom: { api: "openai", baseUrl: "https://api.darkbloom.dev/v1" },

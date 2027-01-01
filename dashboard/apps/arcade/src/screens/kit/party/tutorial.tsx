@@ -3,6 +3,7 @@
 /** A game's guided tutorial, played on the game's own board. */
 
 import { Button } from "@polaris/ui";
+import { hostUi } from "@polaris/app-host/client";
 import { useArcadeT } from "../../i18n";
 import { Spotlight } from "./spotlight";
 import { useMemo, useState } from "react";
@@ -41,9 +42,11 @@ export function Tutorial({
 }) {
     const t = useArcadeT();
     const steps = TUTORIALS[kind] ?? [];
+    const locale = hostUi.i18nProvider?.useLocale();
     const [text] = useState<TutorialText>(() => ({
         you: t("party.you"),
         rival: t("party.computer"),
+        locale,
         quiz: {
             title: t("party.tutorial.quiz.title"),
             questions: [

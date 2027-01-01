@@ -18,6 +18,8 @@ import { firstIssue, reply } from "./reply";
 import { requirePermission } from "@/lib/session";
 import * as activity from "@/lib/activity/activity";
 import { recordDeployAudit } from "@/lib/deploy-audit";
+import { rateLimit } from "@/lib/rate-limit-service";
+import { checkVariableValue, type VariableCheck } from "@/lib/deploy/variable-check";
 import { redeployForEnvScope } from "@/lib/deploy-service";
 import {
     requireEnvScopeAccess,
@@ -519,5 +521,42 @@ export async function setEnvVarGeneratorAction(input: unknown): Promise<{ error?
             error:
                 caught instanceof Error ? caught.message : await reply("variables.generatorFailed")
         };
+    }
+}
+
+/**
+ * Ask whoever issued a variable's credential whether it still works. The value
+ * goes to that issuer and never to the screen, so a sealed one can be checked
+ * too; only somebody who may change the variable may have it sent.
+ */
+export async function checkEnvVarAction(
+    input: unknown
+): Promise<{ check?: VariableCheck; error?: string }> {
+    const user = await requirePermission("deploy.manage");
+    const parsed = variableIdSchema.safeParse(input);
+    if (!parsed.success) return { error: await reply("variables.gone") };
+    try {
+        const variable = await writableVariable(user, parsed.data.id);
+        if (!variable) return { error: await reply("variables.gone") };
+        const limit = await rateLimit(`variable-check:${user.id}`, 30, 60_000);
+        if (!limit.ok) return { error: await reply("variables.checkFailed") };
+        const check = await checkVariableValue(
+            (await sealedValue(parsed.data.id, variable.ownerId)) ?? ""
+        );
+        // Only when it left for its issuer: that is what a later reader asks about.
+        if (check.issuer) {
+            await audit(
+                user.id,
+                variable.orgId,
+                variable.scope,
+                variable.scopeId,
+                "deploy.variable.check",
+                { key: variable.key, issuer: check.issuer }
+            );
+        }
+        return { check };
+    } catch (caught) {
+        console.error("[deploy] checking a variable failed", caught);
+        return { error: await reply("variables.checkFailed") };
     }
 }

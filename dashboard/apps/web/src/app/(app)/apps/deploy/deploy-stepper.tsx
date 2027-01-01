@@ -13,7 +13,7 @@
 import { cn } from "@polaris/ui";
 import { useEffect, useState } from "react";
 import { Check, Loader2, Minus, TriangleAlert, X } from "lucide-react";
-import type { DeployStep, DeployStepState } from "@/lib/deploy/deploy-steps";
+import type { DeployStep, DeployStepId, DeployStepState } from "@/lib/deploy/deploy-steps";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceKey, NamespaceTranslator } from "@/lib/i18n/types";
 
@@ -55,10 +55,22 @@ const STEP_LABEL: Readonly<Record<string, NamespaceKey<"deployService">>> = {
     Build: "steps.labels.build",
     Keep: "steps.labels.keep",
     Start: "steps.labels.start",
+    Check: "steps.labels.check",
     Live: "steps.labels.live"
 };
 
-function stepLabel(label: string, t: NamespaceTranslator<"deployService">): string {
+/** A duration the way a stopwatch says it: 4.2s, 48s, 3m 05s. */
+export function stepDuration(seconds: number): string {
+    // i18n-ignore a duration in seconds
+    if (seconds < 10) return `${seconds.toFixed(1)}s`;
+    const whole = Math.round(seconds);
+    // i18n-ignore a duration in seconds
+    if (whole < 60) return `${whole}s`;
+    // i18n-ignore a duration in minutes and seconds
+    return `${Math.floor(whole / 60)}m ${String(whole % 60).padStart(2, "0")}s`;
+}
+
+export function stepLabel(label: string, t: NamespaceTranslator<"deployService">): string {
     const key = STEP_LABEL[label];
     return key ? t(key) : label;
 }
@@ -72,8 +84,22 @@ function Glyph({ state }: { state: DeployStepState }) {
     return <span className="size-1.5 rounded-full bg-foreground-subtle" aria-hidden />;
 }
 
-/** The full stepper, for the top of a build log. */
-export function DeployStepper({ steps }: { steps: readonly DeployStep[] }) {
+/**
+ * The full stepper, for the top of a build log. Where the caller can show one
+ * step's own part of the log, the steps that wrote one are buttons for it.
+ */
+export function DeployStepper({
+    steps,
+    readable,
+    selected = null,
+    onSelect
+}: {
+    steps: readonly DeployStep[];
+    /** The steps with a part of the log to show. */
+    readable?: ReadonlySet<DeployStepId>;
+    selected?: DeployStepId | null;
+    onSelect?: (id: DeployStepId | null) => void;
+}) {
     const t = useTranslations("deployService");
     const last = steps.reduce((furthest, step, index) => (step.state !== "pending" ? index : furthest), 0);
     const progress = steps.length > 1 ? (last / (steps.length - 1)) * 100 : 0;
@@ -87,12 +113,10 @@ export function DeployStepper({ steps }: { steps: readonly DeployStep[] }) {
                 style={{ width: `calc((100% - 2rem) * ${progress / 100})` }}
                 aria-hidden
             />
-            {steps.map((step) => (
-                <li
-                    key={step.id}
-                    className="relative flex min-w-0 flex-1 flex-col items-center gap-1 text-center"
-                    aria-label={t("steps.aria", { step: stepLabel(step.label, t), state: t(STATE_WORD[step.state]) })}
-                >
+            {steps.map((step) => {
+                const name = t("steps.aria", { step: stepLabel(step.label, t), state: t(STATE_WORD[step.state]) });
+                const face = (
+                    <>
                     <span
                         className={cn(
                             "flex size-6 items-center justify-center rounded-full border ring-4 ring-card",
@@ -114,11 +138,34 @@ export function DeployStepper({ steps }: { steps: readonly DeployStep[] }) {
                         {stepLabel(step.label, t)}
                     </span>
                     <span className="h-3.5 text-[0.625rem] tabular-nums text-foreground-subtle">
-                        {/* i18n-ignore: a duration in seconds */}
-                        {step.seconds !== undefined ? `${step.seconds < 10 ? step.seconds.toFixed(1) : Math.round(step.seconds)}s` : ""}
+                        {step.seconds !== undefined ? stepDuration(step.seconds) : ""}
                     </span>
-                </li>
-            ))}
+                    </>
+                );
+                const column = "flex w-full min-w-0 flex-col items-center gap-1 text-center";
+                return (
+                    <li key={step.id} className="relative min-w-0 flex-1" aria-label={name}>
+                        {onSelect && readable?.has(step.id) ? (
+                            <button
+                                type="button"
+                                aria-pressed={selected === step.id}
+                                aria-label={t("steps.show", { step: stepLabel(step.label, t) })}
+                                title={t("steps.show", { step: stepLabel(step.label, t) })}
+                                onClick={() => onSelect(selected === step.id ? null : step.id)}
+                                className={cn(
+                                    column,
+                                    "rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring [&>span:nth-child(2)]:hover:underline",
+                                    selected === step.id && "[&>span:nth-child(2)]:underline"
+                                )}
+                            >
+                                {face}
+                            </button>
+                        ) : (
+                            <div className={column}>{face}</div>
+                        )}
+                    </li>
+                );
+            })}
         </ol>
     );
 }

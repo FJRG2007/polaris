@@ -10,6 +10,8 @@
  */
 
 import { z } from "zod";
+import { DnsHostError } from "@/lib/dns/providers/driver";
+import { isHostedElsewhere } from "@/lib/dns/providers/zone-id";
 
 const API_BASE = "https://api.cloudflare.com/client/v4";
 
@@ -32,8 +34,40 @@ export class CloudflareApiError extends Error {
     }
 }
 
-/** Call the Cloudflare API and return `result`, throwing the API's own error text. */
-async function cf<T>(token: string, method: string, path: string, body?: unknown): Promise<T> {
+/**
+ * A token that also reaches the domains at the other DNS hosts an administrator
+ * connected. What follows the mark is Cloudflare's own token, or nothing when no
+ * Cloudflare account is connected.
+ */
+const EVERY_HOST = "every-dns-host:";
+
+export function withEveryHost(cloudflareToken: string | null): string {
+    return `${EVERY_HOST}${cloudflareToken ?? ""}`;
+}
+
+/** Loaded when a domain at another host is asked for, and never otherwise. */
+const otherHosts = () => import("@/lib/dns/providers/gateway");
+
+/** Cloudflare's own token inside one of either kind, or null when there is none. */
+function ownToken(token: string): string | null {
+    return token.startsWith(EVERY_HOST) ? token.slice(EVERY_HOST.length) || null : token;
+}
+
+/** Call the Cloudflare API and return `result`, throwing the API's own error text.
+ *  A domain at another host is answered by that host, in the same terms. */
+async function cf<T>(given: string, method: string, path: string, body?: unknown): Promise<T> {
+    if (given.startsWith(EVERY_HOST) && isHostedElsewhere(path.split(/[/?]/)[2] ?? "")) {
+        try {
+            return (await (await otherHosts()).hostRequest(method, path, body)) as T;
+        } catch (caught) {
+            if (caught instanceof DnsHostError)
+                throw new CloudflareApiError(caught.message, caught.status);
+            throw caught;
+        }
+    }
+    const token = ownToken(given);
+    if (!token)
+        throw new CloudflareApiError("This needs a Cloudflare account, and none is connected", 400);
     let res: Response;
     try {
         res = await fetch(`${API_BASE}${path}`, {
@@ -100,8 +134,22 @@ export interface CfZone {
     name: string;
 }
 
-/** The zones (domains) this token can manage DNS for. */
+/** The zones (domains) this token can manage DNS for, at Cloudflare and at every other
+ *  host it reaches. A domain listed at both is said once, as Cloudflare has it. */
 export async function listZones(token: string): Promise<CfZone[]> {
+    if (!token.startsWith(EVERY_HOST)) return listOwnZones(token);
+    const own = ownToken(token);
+    const [mine, others] = await Promise.all([
+        own ? listOwnZones(own) : [],
+        otherHosts().then((module) => module.hostedZones())
+    ]);
+    const names = new Set(mine.map((zone) => zone.name));
+    return [...mine, ...others.filter((zone) => !names.has(zone.name)).map(plainZone)];
+}
+
+const plainZone = ({ id, name }: CfZone): CfZone => ({ id, name });
+
+async function listOwnZones(token: string): Promise<CfZone[]> {
     const result = await cf<Array<{ id?: unknown; name?: unknown }>>(
         token,
         "GET",
@@ -147,6 +195,22 @@ export async function listZonesPage(
         direction: "asc"
     });
     const query = options.query.trim().toLowerCase();
+    // The other hosts' domains come first and Cloudflare's pages follow them.
+    if (token.startsWith(EVERY_HOST)) {
+        const others = (await (await otherHosts()).hostedZones()).filter((zone) =>
+            zone.name.includes(query)
+        );
+        const ahead = Math.ceil(others.length / perPage);
+        const own = ownToken(token);
+        if (page > ahead)
+            return own
+                ? listZonesPage(own, { ...options, page: page - ahead })
+                : { zones: [], more: false };
+        return {
+            zones: others.slice((page - 1) * perPage, page * perPage).map(plainZone),
+            more: page < ahead || own !== null
+        };
+    }
     if (query) params.set("name", `contains:${query}`);
     const result = await cf<unknown[]>(token, "GET", `/zones?${params.toString()}`);
     if (!Array.isArray(result)) throw new Error("Unexpected zones response from Cloudflare");
@@ -176,6 +240,7 @@ export function zoneForHostname(zones: readonly CfZone[], hostname: string): CfZ
 
 /** Find the zone whose name is the longest suffix of a hostname (app.example.com -> example.com). */
 export async function resolveZoneForHostname(token: string, hostname: string): Promise<CfZone> {
+    if (token.startsWith(EVERY_HOST)) return resolveAnywhere(token, hostname);
     const match = zoneForHostname(await listZones(token), hostname);
     if (!match) {
         throw new CloudflareApiError(
@@ -183,6 +248,37 @@ export async function resolveZoneForHostname(token: string, hostname: string): P
         );
     }
     return match;
+}
+
+/** The same across every connected host, at the one the domain's nameservers name. */
+async function resolveAnywhere(token: string, hostname: string): Promise<CfZone> {
+    const own = ownToken(token);
+    const module = await otherHosts();
+    const [mine, others] = await Promise.allSettled([
+        own ? listOwnZones(own) : Promise.resolve([]),
+        module.hostedZones()
+    ]);
+    const zones = [
+        ...(mine.status === "fulfilled"
+            ? mine.value.map((zone) => ({ ...zone, provider: "cloudflare" }))
+            : []),
+        ...(others.status === "fulfilled" ? others.value : [])
+    ];
+    const name = zoneForHostname(zones, hostname)?.name;
+    if (!name) {
+        // One of them not answering is not the domain being nowhere.
+        if (mine.status === "rejected") throw mine.reason;
+        if (others.status === "rejected") throw others.reason;
+        throw new CloudflareApiError(
+            `${hostname} is not on a domain in any connected DNS account. Connect the one that manages it first.`
+        );
+    }
+    const found = await module.servingZone(zones.filter((zone) => zone.name === name));
+    if ("servedBy" in found)
+        throw new CloudflareApiError(
+            `${name} is served by ${found.servedBy}, so a record written in the connected account would change nothing. Connect ${found.servedBy}, or point the domain's nameservers at the account that is.`
+        );
+    return plainZone(found.zone);
 }
 
 export interface CfTunnel {
@@ -397,7 +493,7 @@ export async function pruneDnsRecords(
     records: CfDnsRecord[]
 ): Promise<void> {
     for (const record of records) {
-        if (record.id !== keepId) await deleteDnsRecord(token, zoneId, record.id);
+        if (record.id !== keepId) await deleteDnsRecordIfPresent(token, zoneId, record.id);
     }
 }
 
