@@ -108,6 +108,23 @@ async function refusalOf(response: Response): Promise<Refusal> {
     return { message: typeof error === "string" ? error : `Polaris answered ${response.status}.`, envelope: false };
 }
 
+/** Where and as whom these options call, with the same refusals as a client. */
+export function connectionOf(options: TransportOptions = {}): { address: PolarAddress; apiKey: string | undefined } {
+    const url = options.baseUrl ?? env("POLARIS_URL");
+    if (!url) throw new TypeError("Set baseUrl or POLARIS_URL to the address of your Polaris.");
+    const address = resolveAddress(url);
+    const apiKey = options.anonymous ? undefined : (options.apiKey ?? env("POLAR_API_KEY") ?? env("POLARIS_API_KEY"));
+    if (apiKey && inBrowser() && !options.dangerouslyAllowBrowser) {
+        throw new PolarError(
+            "Refusing to use an API key in a browser, where every visitor can read it. Call Polaris from your server, or pass dangerouslyAllowBrowser: true."
+        );
+    }
+    if (!apiKey && !options.anonymous && !inBrowser() && !/\/t\/[^/]+$/.test(address.base)) {
+        throw new TypeError("Set apiKey, POLAR_API_KEY or POLARIS_API_KEY.");
+    }
+    return { address, apiKey };
+}
+
 export class Transport {
     readonly #key: string | undefined;
     readonly #address: PolarAddress;
@@ -118,18 +135,9 @@ export class Transport {
     #legacy = false;
 
     constructor(options: TransportOptions = {}) {
-        const address = options.baseUrl ?? env("POLARIS_URL");
-        if (!address) throw new TypeError("Set baseUrl or POLARIS_URL to the address of your Polaris.");
-        this.#address = resolveAddress(address);
-        this.#key = options.anonymous ? undefined : (options.apiKey ?? env("POLAR_API_KEY") ?? env("POLARIS_API_KEY"));
-        if (this.#key && inBrowser() && !options.dangerouslyAllowBrowser) {
-            throw new PolarError(
-                "Refusing to use an API key in a browser, where every visitor can read it. Call Polaris from your server, or pass dangerouslyAllowBrowser: true."
-            );
-        }
-        if (!this.#key && !options.anonymous && !inBrowser() && !/\/t\/[^/]+$/.test(this.#address.base)) {
-            throw new TypeError("Set apiKey, POLAR_API_KEY or POLARIS_API_KEY.");
-        }
+        const { address, apiKey } = connectionOf(options);
+        this.#address = address;
+        this.#key = apiKey;
         this.#fetch = options.fetch ?? ((input, init) => fetch(input, init));
         this.#headers = { ...options.headers };
         this.#timeoutMs = options.timeoutMs ?? 120_000;
