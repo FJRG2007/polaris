@@ -55,7 +55,6 @@ export default async function ApiKeysPage() {
             {polar ? (
                 <PolarKeyAccess
                     initial={polar.view}
-                    models={polar.models}
                     apiHost={await workingApiUrl()}
                     readOnly={Boolean(user.viewingAs)}
                 />

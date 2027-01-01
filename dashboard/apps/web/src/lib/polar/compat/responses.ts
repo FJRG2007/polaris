@@ -34,7 +34,7 @@ import { streamBody } from "@/lib/polar/compat/stream-body";
 export async function createResponse(request: Request): Promise<Response> {
     const caller = await compatCaller(request);
     if (isCompatError(caller)) return errorResponse(caller, "openai");
-    const body = await readJsonBody(request, responsesRequestSchema);
+    const body = await readJsonBody(request, responsesRequestSchema, caller);
     if (isCompatError(body)) return errorResponse(body, "openai");
     if (body.previous_response_id) {
         return errorResponse(

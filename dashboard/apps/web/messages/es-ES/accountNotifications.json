@@ -573,8 +573,8 @@
             "description": "Una respuesta de Polar acabó, se paró o te necesita mientras estabas fuera."
         },
         "polarKeyBudget": {
-            "label": "Una clave de IA llega a su límite",
-            "description": "Una clave de proveedor alcanzó el 80 % o la totalidad de un tope diario o mensual que le pusiste."
+            "label": "Una clave de IA o una app está cerca de su límite",
+            "description": "Una clave de proveedor o una app ha llegado al 80% de un tope."
         },
         "storageUnreachable": {
             "label": "El almacenamiento no responde",

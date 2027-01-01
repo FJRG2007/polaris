@@ -6,6 +6,7 @@
  */
 
 import { prisma } from "@polaris/db";
+import { warnNearLimit } from "@/lib/polar/gateway/app-warnings";
 import { rateLimit } from "@/lib/rate-limit-service";
 import type { AppRules } from "@/lib/polar/gateway/app-rules";
 import { compatError, type CompatError } from "@/lib/polar/compat/errors";
@@ -22,7 +23,9 @@ export function dayStart(now: Date): Date {
 export async function appAdmission(
     profileId: string,
     rules: AppRules,
-    now = new Date()
+    now = new Date(),
+    /** Given, its owner hears once when a daily limit is near. */
+    owner?: { userId: string; name: string }
 ): Promise<CompatError | null> {
     if (rules.minuteRequests !== null) {
         const minute = await rateLimit(`polar-app:${profileId}`, rules.minuteRequests, 60_000);
@@ -52,5 +55,11 @@ export async function appAdmission(
         (rules.dayRequests !== null && day._count._all >= rules.dayRequests) ||
         (rules.dayTokens !== null && tokens >= rules.dayTokens) ||
         (rules.dayUsd !== null && (day._sum.costUsd ?? 0) >= rules.dayUsd);
+    if (owner && !spent)
+        warnNearLimit({ ...owner, id: profileId }, "day", [
+            [day._count._all, rules.dayRequests],
+            [tokens, rules.dayTokens],
+            [day._sum.costUsd ?? 0, rules.dayUsd]
+        ], now);
     return spent ? compatError("rate_limit_error", DAY_LIMIT) : null;
 }

@@ -37,7 +37,7 @@ import {
     type GeminiChunk
 } from "@/lib/polar/compat/gemini-stream";
 import { SSE_HEADERS } from "@/lib/polar/compat/anthropic-stream";
-import { allFrames, answerFrames, openCall, prepareCall, readJsonBody, type CompatCall, type WireWriter } from "@/lib/polar/compat/run";
+import { allFrames, answerFrames, openCall, prepareCall, readJsonBody, withRouteHeaders, type CompatCall, type WireWriter } from "@/lib/polar/compat/run";
 import { streamBody } from "@/lib/polar/compat/stream-body";
 import { textTokens } from "@/lib/polar/compat/tokens";
 import { TIER_MODEL_IDS } from "@/lib/polar/compat/route-model";
@@ -179,7 +179,7 @@ export async function geminiAction(request: Request, segment: string): Promise<R
     if (action !== "generateContent" && action !== "streamGenerateContent") {
         return geminiErrorResponse(compatError("not_found_error", "This method is not one Polaris answers."));
     }
-    const body = await readJsonBody(request, geminiRequestSchema);
+    const body = await readJsonBody(request, geminiRequestSchema, caller);
     if (isCompatError(body)) return geminiErrorResponse(body);
     const messages = geminiToModelMessages(body);
     if (!messages.some((message) => message.role !== "system")) {
@@ -223,19 +223,19 @@ export async function geminiAction(request: Request, segment: string): Promise<R
         error: (error: CompatError) => writer.error(error)
     };
     const frames = answerFrames(opened, wire);
-    const cacheHeader = { "x-polar-cache": opened.cached ? "hit" : "miss" };
     if (action === "streamGenerateContent") {
         if (new URL(request.url).searchParams.get("alt") === "sse") {
-            return new Response(streamBody(frames, geminiSseFrame), { headers: { ...SSE_HEADERS, ...cacheHeader } });
+            return withRouteHeaders(new Response(streamBody(frames, geminiSseFrame), { headers: SSE_HEADERS }), opened);
         }
-        return new Response(streamBody(geminiJsonArray(frames), (text: string) => text, "\n"), {
-            headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-cache", ...cacheHeader }
+        const array = new Response(streamBody(geminiJsonArray(frames), (text: string) => text, "\n"), {
+            headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-cache" }
         });
+        return withRouteHeaders(array, opened);
     }
     const answer = aggregateGemini(await allFrames(frames));
     if ("error" in answer) {
         const error = answer.error as { code: number; status: string; message: string };
         return Response.json(answer, { status: error.code });
     }
-    return Response.json(answer, { headers: cacheHeader });
+    return withRouteHeaders(Response.json(answer), opened);
 }

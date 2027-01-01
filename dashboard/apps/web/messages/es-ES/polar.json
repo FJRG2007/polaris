@@ -18,7 +18,9 @@
         },
         "subagentDoneTitle": "El subagente {name} terminó",
         "subagentFailedTitle": "El subagente {name} no terminó",
-        "subagentBody": "En el chat \"{title}\"."
+        "subagentBody": "En el chat \"{title}\".",
+        "appLimitTitle": "{app} está cerca de su límite",
+        "appLimitBody": "Ha usado el {percent}% de su límite {period, select, day {diario} other {mensual}}."
     },
     "toggle": {
         "title": "Pide a Polar ({keys})",
@@ -4945,7 +4947,7 @@
             "invalid": "Revisa el formulario e inténtalo de nuevo.",
             "not_found": "Eso ya no existe.",
             "too_many": "Has llegado al máximo que puede tener una cuenta.",
-            "rateLimited": "Demasiados tokens de URL nuevos en poco tiempo. Inténtalo más tarde.",
+            "rateLimited": "Demasiadas claves o tokens nuevos en poco tiempo. Prueba más tarde.",
             "adminOnly": "Solo un administrador puede cambiar esto."
         },
         "connect": {

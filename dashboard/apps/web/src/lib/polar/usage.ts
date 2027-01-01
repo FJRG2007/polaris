@@ -122,6 +122,8 @@ export async function recordPolarUsage(input: {
     gateway?: GatewayUsageClient | null;
     /** Answered from the gateway's response cache: no provider was called. */
     cached?: boolean;
+    /** Models that refused before this one answered. */
+    fallbacks?: number;
 }): Promise<void> {
     await prisma.polarUsage.create({
         data: {
@@ -146,7 +148,9 @@ export async function recordPolarUsage(input: {
             urlTokenId: input.gateway?.urlTokenId ?? null,
             profileId: input.gateway?.profileId ?? null,
             groupId: input.groupId ?? null,
-            cached: input.cached === true
+            cached: input.cached === true,
+            tags: input.gateway?.tags ?? [],
+            fallbacks: input.fallbacks ?? 0
         }
     });
     // What the company pays for moves its limits (`company/limits.ts`).
@@ -177,6 +181,8 @@ export interface GatewayUsageClient {
     apiKeyId: string | null;
     urlTokenId: string | null;
     profileId: string | null;
+    /** The request's own tags (`gateway/tags.ts`). */
+    tags?: string[];
 }
 
 /** How long one answer took: to its first token (null when it wrote none) and to its end. */

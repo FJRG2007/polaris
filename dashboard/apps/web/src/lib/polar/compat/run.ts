@@ -42,7 +42,14 @@ import {
     toolNamesOf,
     type ToolNameCodec
 } from "@/lib/polar/compat/tool-names";
-import { answerUsage, polarLimitReached, recordPolarUsage, routeRecord } from "@/lib/polar/usage";
+import { noteAppError } from "@/lib/polar/gateway/app-errors";
+import {
+    answerTiming,
+    answerUsage,
+    polarLimitReached,
+    recordPolarUsage,
+    routeRecord
+} from "@/lib/polar/usage";
 import { isStepCount, streamText, type ModelMessage, type TextStreamPart, type ToolSet } from "ai";
 import {
     compatError,
@@ -71,6 +78,8 @@ import {
     usageClient,
     withProfilePrompt
 } from "@/lib/polar/gateway/call";
+import { requestTags } from "@/lib/polar/gateway/tags";
+import { answeredHeaders } from "@/lib/polar/gateway/answer-headers";
 import { resolveAppCall } from "@/lib/polar/gateway/app-plan";
 import { routesAsUsual } from "@/lib/polar/gateway/app-resolve";
 import type { AppRules } from "@/lib/polar/gateway/app-rules";
@@ -97,7 +106,9 @@ export const COMPAT_BODY_MAX = 32 * 1024 * 1024;
 /** The request body read and checked, or why it cannot be. */
 export async function readJsonBody<Schema extends z.ZodTypeAny>(
     request: Request,
-    schema: Schema
+    schema: Schema,
+    /** Given, the request's tags are put on it (`gateway/tags.ts`). */
+    caller?: CompatCaller
 ): Promise<z.infer<Schema> | CompatError> {
     const bytes = await readCappedBody(request, COMPAT_BODY_MAX);
     if (!bytes) return compatError("request_too_large", "The request body is too large.");
@@ -107,6 +118,9 @@ export async function readJsonBody<Schema extends z.ZodTypeAny>(
     } catch {
         return compatError("invalid_request_error", "The request body is not valid JSON.");
     }
+    // Before the schema, which may drop fields it does not know.
+    if (caller)
+        caller.tags = requestTags(request.headers, (json as { metadata?: unknown } | null)?.metadata);
     const parsed = schema.safeParse(json);
     if (!parsed.success) {
         const issue = parsed.error.issues[0];
@@ -212,6 +226,12 @@ export function exactPick(
 
 /** The model a call runs on, or why it cannot run. */
 export async function prepareCall(call: CompatCall): Promise<PreparedCall | CompatError> {
+    const prepared = await preparedCall(call);
+    if (isCompatError(prepared)) noteAppError(call.caller, prepared);
+    return prepared;
+}
+
+async function preparedCall(call: CompatCall): Promise<PreparedCall | CompatError> {
     const { userId, access } = call.caller;
     const limited = await rateLimit(`polar-api:${userId}`, CALLS_PER_MINUTE, 60_000);
     if (!limited.ok) {
@@ -406,14 +426,22 @@ export function withRouteHeaders(
     });
 }
 
+/** The steps of a call that refused before it was answered, or all of them. */
+function passedOver(resolved: ResolvedModel) {
+    const routed = resolved.routed;
+    if (!routed) return [];
+    return routed.answered() ? routed.passedOver() : routed.refusals();
+}
+
 /** The routing headers for a call that has started answering. */
 export function callHeaders(resolved: ResolvedModel, detail: boolean): Record<string, string> {
     const routed = resolved.routed;
     const answered = routed?.answered() ?? null;
-    const passed = routed ? (answered ? routed.passedOver() : routed.refusals()) : [];
+    const passed = passedOver(resolved);
     const timings = routed?.attempts() ?? [];
     const via = answered ?? (routed ? null : resolved);
-    return routingHeaders(
+    const who = via ? { provider: via.option.provider, model: via.option.model } : null;
+    const trail = routingHeaders(
         via
             ? {
                   provider: via.option.provider,
@@ -437,6 +465,7 @@ export function callHeaders(resolved: ResolvedModel, detail: boolean): Record<st
         })),
         detail
     );
+    return { ...trail, ...answeredHeaders(who, passed.length) };
 }
 
 /** How the finish reasons that end a complete answer read; anything else
@@ -453,6 +482,7 @@ function replayed(call: CompatCall, hit: CachedAnswer): OpenedCall {
     let recorded = false;
     return {
         cached: true,
+        headers: answeredHeaders(hit, 0),
         parts: parts(),
         record: () => {
             if (recorded) return;
@@ -485,6 +515,7 @@ async function failedCall(
     resolved: ResolvedModel,
     error: unknown
 ): Promise<CompatError> {
+    noteAppError(call.caller, providerError(error));
     const runId = call.caller.runId;
     if (runId) {
         const { message } = providerError(error);
@@ -547,6 +578,8 @@ export async function openCall(
         { messages, tools: call.tools, toolChoice: call.toolChoice },
         codec
     );
+    const startedAt = Date.now();
+    let firstTokenAt: number | undefined;
     const result = streamText({
         model: resolved.model,
         // A client's history with a call and no result is answered as
@@ -597,7 +630,10 @@ export async function openCall(
             return failedCall(call, resolved, next.value.error);
         }
         held.push(next.value);
-        if (speaks(next.value)) break;
+        if (speaks(next.value)) {
+            firstTokenAt = Date.now();
+            break;
+        }
     }
     // What the answer is remembered as, while it fits a cache entry.
     let kept: Part[] | null = key ? [] : null;
@@ -660,6 +696,8 @@ export async function openCall(
             payer: answered.credential.source,
             usage,
             ...routeRecord(resolved),
+            fallbacks: passedOver(resolved).length,
+            timing: answerTiming(startedAt, firstTokenAt, Date.now()),
             surface: "api",
             gateway: usageClient(call.caller)
         }).catch((error: unknown) => {

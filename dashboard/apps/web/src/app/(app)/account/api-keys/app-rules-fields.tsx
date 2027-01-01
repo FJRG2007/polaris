@@ -288,6 +288,15 @@ export function AppRulesFields({
                                             <X className="size-4" />
                                         </Button>
                                     </div>
+                                    {choice?.plan ? (
+                                        <p className={settingType.hint}>
+                                            {t(
+                                                choice.plan === "chatgpt"
+                                                    ? "apiKeys.polar.app.planChatgpt"
+                                                    : "apiKeys.polar.app.planClaude"
+                                            )}
+                                        </p>
+                                    ) : null}
                                     {choice ? (
                                         <Models
                                             choice={choice}

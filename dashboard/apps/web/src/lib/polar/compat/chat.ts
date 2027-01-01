@@ -42,7 +42,7 @@ type Frame = Chunk | "[DONE]";
 export async function createChatCompletion(request: Request): Promise<Response> {
     const caller = await compatCaller(request);
     if (isCompatError(caller)) return errorResponse(caller, "openai");
-    const body = await readJsonBody(request, chatRequestSchema);
+    const body = await readJsonBody(request, chatRequestSchema, caller);
     if (isCompatError(body)) return errorResponse(body, "openai");
     const fusion = fusionFieldOf(body);
     if (isCompatError(fusion)) return errorResponse(fusion, "openai");

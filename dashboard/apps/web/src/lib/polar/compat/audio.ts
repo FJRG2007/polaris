@@ -25,9 +25,14 @@ import {
 import { readJsonBody } from "@/lib/polar/compat/run";
 import { SPEECH_MEDIA_TYPES, speechRequestSchema } from "@/lib/polar/compat/gateway-schemas";
 import { textTokens } from "@/lib/polar/compat/tokens";
+import { requestTags } from "@/lib/polar/gateway/tags";
+import { answeredHeaders } from "@/lib/polar/gateway/answer-headers";
+import { noteAppError } from "@/lib/polar/gateway/app-errors";
 import { gatewayAdmission, usageClient } from "@/lib/polar/gateway/call";
 import { resolveSpeechModel, transcriptionPick } from "@/lib/polar/gateway/media";
-import { polarTranscriber } from "@/lib/polar/voice";
+import { appRoom } from "@/lib/polar/gateway/app-plan";
+import { TRANSCRIPTION_PROVIDERS } from "@/lib/polar/transcription";
+import { polarTranscriber, VOICE_PROVIDERS } from "@/lib/polar/voice";
 import { polarLimitReached, recordPolarUsage } from "@/lib/polar/usage";
 import { readCappedBody } from "@/lib/request-body";
 import { appPermits } from "@/lib/polar/gateway/app-resolve";
@@ -44,17 +49,21 @@ const sharedLimit = () =>
 export async function createSpeech(request: Request): Promise<Response> {
     const caller = await compatCaller(request);
     if (isCompatError(caller)) return errorResponse(caller, "openai");
-    const body = await readJsonBody(request, speechRequestSchema);
+    const body = await readJsonBody(request, speechRequestSchema, caller);
     if (isCompatError(body)) return errorResponse(body, "openai");
     const admitted = await gatewayAdmission(caller, { perUser: true });
     if (admitted) return errorResponse(admitted, "openai");
     const voice = typeof body.voice === "string" ? body.voice : body.voice?.id;
+    const rules = await appRoom(caller.profile, (slug) =>
+        VOICE_PROVIDERS.some((provider) => provider.slug === slug)
+    );
+    if (isCompatError(rules)) return errorResponse(rules, "openai");
     const speaker = await resolveSpeechModel(
         caller.userId,
         caller.access,
         body.model,
         voice,
-        caller.profile?.app
+        rules
     );
     if (!speaker) {
         return errorResponse(
@@ -112,10 +121,16 @@ export async function createSpeech(request: Request): Promise<Response> {
             result.audio.mediaType ||
             (body.response_format ? SPEECH_MEDIA_TYPES[body.response_format] : speaker.mediaType);
         return new Response(new Uint8Array(result.audio.uint8Array), {
-            headers: { "content-type": mediaType, "cache-control": "no-store" }
+            headers: {
+                "content-type": mediaType,
+                "cache-control": "no-store",
+                ...answeredHeaders({ provider: speaker.provider, model: speaker.modelId }, 0)
+            }
         });
     } catch (error) {
-        return errorResponse(providerError(error), "openai");
+        const failed = providerError(error);
+        noteAppError(caller, failed);
+        return errorResponse(failed, "openai");
     }
 }
 
@@ -198,6 +213,7 @@ export async function createTranscription(request: Request): Promise<Response> {
     // Who is asking, before a byte of the upload is read.
     const caller = await compatCaller(request);
     if (isCompatError(caller)) return errorResponse(caller, "openai");
+    caller.tags = requestTags(request.headers);
     const admitted = await gatewayAdmission(caller, { perUser: true });
     if (admitted) return errorResponse(admitted, "openai");
     const type = request.headers.get("content-type") ?? "";
@@ -254,9 +270,13 @@ export async function createTranscription(request: Request): Promise<Response> {
             "openai"
         );
     }
+    const room = await appRoom(caller.profile, (slug) =>
+        TRANSCRIPTION_PROVIDERS.some((provider) => provider.slug === slug)
+    );
+    if (isCompatError(room)) return errorResponse(room, "openai");
     if (
         !appPermits(
-            caller.profile?.app,
+            room,
             transcriber.option.provider,
             transcriber.option.model,
             transcriber.keyId ?? null
@@ -327,8 +347,13 @@ export async function createTranscription(request: Request): Promise<Response> {
             language: result.language,
             durationInSeconds: result.durationInSeconds
         });
-        return new Response(answer.body, { headers: { "content-type": answer.type } });
+        const who = { provider: transcriber.option.provider, model: transcriber.option.model };
+        return new Response(answer.body, {
+            headers: { "content-type": answer.type, ...answeredHeaders(who, 0) }
+        });
     } catch (error) {
-        return errorResponse(providerError(error), "openai");
+        const failed = providerError(error);
+        noteAppError(caller, failed);
+        return errorResponse(failed, "openai");
     }
 }

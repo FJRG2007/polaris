@@ -901,6 +901,7 @@
     "polar.limit.request_decided": "Answered a request for a higher Polar limit",
     "polar.access.update": "Changed who can use Polar",
     "polar.code.update": "Changed Polar's code access",
+    "polar.gateway.key.rotated": "Rotated an app key",
     "polar.gateway.profile.deleted": "Deleted an AI gateway profile",
     "polar.gateway.settings.updated": "Changed the AI gateway settings",
     "polar.gateway.token.created": "Created an AI gateway token",

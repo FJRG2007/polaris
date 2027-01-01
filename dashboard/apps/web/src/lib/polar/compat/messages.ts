@@ -40,7 +40,7 @@ import { compressCall, fusionFieldOf, withQualityHeaders } from "@/lib/polar/qua
 export async function createMessage(request: Request): Promise<Response> {
     const caller = await compatCaller(request);
     if (isError(caller)) return errorResponse(caller, "anthropic");
-    const body = await readJsonBody(request, messagesRequestSchema);
+    const body = await readJsonBody(request, messagesRequestSchema, caller);
     if (isError(body)) return errorResponse(body, "anthropic");
     const fusion = fusionFieldOf(body);
     if (isError(fusion)) return errorResponse(fusion, "anthropic");
@@ -110,7 +110,7 @@ export async function createMessage(request: Request): Promise<Response> {
 export async function countTokens(request: Request): Promise<Response> {
     const caller = await compatCaller(request);
     if (isError(caller)) return errorResponse(caller, "anthropic");
-    const body = await readJsonBody(request, messagesRequestSchema);
+    const body = await readJsonBody(request, messagesRequestSchema, caller);
     if (isError(body)) return errorResponse(body, "anthropic");
     return Response.json({ input_tokens: countRequestTokens(body) });
 }

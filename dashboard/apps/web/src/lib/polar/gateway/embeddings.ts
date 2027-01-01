@@ -204,6 +204,8 @@ export interface EmbeddingAnswer {
     credential: ChatCredential;
     embeddings: number[][];
     tokens: number;
+    /** Keys and members that refused before this one. */
+    fallbacks?: number;
 }
 
 export type EmbeddingRefusal =
@@ -273,6 +275,7 @@ export async function embedWithFailover(
             ? { kind: "no_key" }
             : { kind: "unknown_model" };
     let lastError: unknown = null;
+    let fallbacks = 0;
     let anyKey = false;
     let limited = false;
     let limitRead: boolean | null = null;
@@ -310,11 +313,13 @@ export async function embedWithFailover(
                     member,
                     credential,
                     embeddings: result.embeddings,
-                    tokens: result.tokens
+                    tokens: result.tokens,
+                    ...(fallbacks > 0 ? { fallbacks } : {})
                 };
             } catch (error) {
                 if (signal.aborted || ruleStopOf(error)) return { kind: "failed", error };
                 lastError = error;
+                fallbacks += 1;
                 const failure = classifyProviderFailure(error);
                 console.warn(
                     `polar gateway: embedding refused (${member.provider}, ${failure.kind})`

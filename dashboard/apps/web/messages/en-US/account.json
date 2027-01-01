@@ -128,7 +128,7 @@
         "downloads": "Downloads"
     },
     "errors": {
-        "checkProfile": "Pick a client profile from the list.",
+        "checkProfile": "Pick an app from the list.",
         "unsupportedChoice": "Unsupported choice.",
         "unsupportedSize": "Not a size Polaris offers",
         "notAPresence": "That is not a status",
@@ -1100,6 +1100,24 @@
                 "postDeployCiToken": {
                     "summary": "Exchange a pipeline's identity for a key",
                     "description": "The identity GitHub Actions or GitLab CI signed for the job, addressed to polaris-deploy: and the project's id. The repository has to be trusted in the project's tokens. The key deploys that project for half an hour. No API key is needed."
+                },
+                "getApps": {
+                    "summary": "List AI apps",
+                    "description": "This account's apps with their rules and limits. Needs polar.apps; a key that belongs to an app is refused."
+                },
+                "postApps": {
+                    "summary": "Create an AI app",
+                    "description": "rules sets which connections and models the app may use, in what order, its model names and limits. Connection ids come from /api/v1/apps/connections. Needs polar.apps."
+                },
+                "putAppsById": {
+                    "summary": "Change an AI app",
+                    "description": "A field left out keeps what is stored. Needs polar.apps.",
+                    "params": {
+                        "id": "An app id"
+                    }
+                },
+                "getAppsConnections": {
+                    "summary": "List what an AI app may use"
                 }
             }
         },
@@ -1234,7 +1252,7 @@
                 "amount": "Enter an amount like 20 or 12.50, or leave it empty for no limit."
             },
             "title": "Polar as an API",
-            "hint": "URL tokens and client profiles for programs that call Polar. Keys are the ones above: give a key the Polar permission to use it.",
+            "hint": "URL tokens and apps for programs that call Polar. Keys are the ones above: give a key the Polar permission to use it.",
             "keyProfile": {
                 "title": "Polar app",
                 "hint": "What this key may use when a program calls Polar with it. Apps are made at the bottom of the keys page."
@@ -1279,7 +1297,79 @@
                 },
                 "atLimit": "When a connection reaches its limit",
                 "atLimitNext": "Use the next one",
-                "atLimitStop": "Stop"
+                "atLimitStop": "Stop",
+                "planChatgpt": "Subscription: answers chat only, not embeddings, images or audio.",
+                "planClaude": "Subscription: answers chat only, through your own computer while it is connected."
+            },
+            "appPage": {
+                "newAppHint": "Give it a name. Its keys, providers and limits are set on its page.",
+                "keys": "Keys",
+                "newKey": "New key",
+                "newKeyHint": "The key works only for this app and is shown once.",
+                "noKeys": "No keys yet. Create one to call this app.",
+                "rotate": "Rotate",
+                "rotateTitle": "Rotate {name}?",
+                "rotateHint": "A new key is shown once and the old one stops at once.",
+                "revokeHint": "Every program using it stops working at once.",
+                "connect": "Connect",
+                "copy": "Copy",
+                "snippets": {
+                    "env": "Environment variables",
+                    "curl": "curl",
+                    "node": "JavaScript",
+                    "openai": "Python"
+                },
+                "tryIt": "Try it",
+                "tryModel": "Model to ask for",
+                "tryPrompt": "Write a message",
+                "send": "Send",
+                "sending": "Sending...",
+                "answeredBy": "{model} from {provider} answered",
+                "whyFirst": "First choice by: {strategy}",
+                "whyFallback": "{count, plural, one {# model refused first} other {# models refused first}}: {trail}",
+                "spent": "{tokens} tokens, {ms} ms",
+                "spentTokens": "{tokens} tokens",
+                "ms": "{ms} ms",
+                "usage": "Usage",
+                "window": "Last 30 days",
+                "noUsage": "No calls yet.",
+                "figures": {
+                    "requests": "Requests",
+                    "tokens": "Tokens",
+                    "money": "Cost",
+                    "errors": "Errors",
+                    "answerTime": "Answer time",
+                    "firstToken": "First word"
+                },
+                "none": "None yet",
+                "share": "Share per connection",
+                "shareOf": "{percent}% - {count, plural, one {# call} other {# calls}}, {amount}",
+                "tags": "By tag",
+                "tagSpend": "{count, plural, one {# call} other {# calls}}, {amount}",
+                "recent": "Last calls",
+                "errorKinds": {
+                    "rate_limit_error": "Over a limit",
+                    "permission_error": "Not allowed",
+                    "invalid_request_error": "Badly formed request",
+                    "not_found_error": "Not found",
+                    "api_error": "Provider failed",
+                    "overloaded_error": "Provider busy",
+                    "authentication_error": "Key refused",
+                    "request_too_large": "Request too large",
+                    "model_not_allowed": "Model not allowed",
+                    "model_not_found": "Unknown model",
+                    "app_no_connections": "No connection available",
+                    "no_capable_model": "No model can take it",
+                    "connection_limit": "Connection limit reached",
+                    "insufficient_quota": "Quota used up",
+                    "other": "Other"
+                },
+                "settings": "Settings",
+                "saved": "Saved",
+                "logo": "Logo",
+                "logoPick": "Choose image",
+                "logoBad": "That image could not be used.",
+                "deleteApp": "Delete app"
             }
         }
     },

@@ -17,6 +17,7 @@ import { candidateOf } from "@/lib/polar/router/profile-route";
 import type { RouteAsk } from "@/lib/polar/router/profile-route";
 import { statsOf, hydrateRouteStats } from "@/lib/polar/router/stats";
 import { compatError, type CompatError } from "@/lib/polar/compat/errors";
+import { openConnections } from "@/lib/polar/gateway/app-open";
 import { connectionId, type AppRules } from "@/lib/polar/gateway/app-rules";
 import { polarCatalogue, resolveAppModel, type ResolvedModel } from "@/lib/polar/models";
 import {
@@ -55,6 +56,18 @@ export async function appUsage(
     add(usage.month, month);
     for (const row of month) usage.monthTotal += row._count._all;
     return usage;
+}
+
+/** An app's rules without the connections at their own limit, for a job only
+ *  some providers do, or the refusal. */
+export async function appRoom(
+    profile: { id: string; app?: AppRules | null } | null | undefined,
+    serves: (provider: string) => boolean
+): Promise<AppRules | null | undefined | CompatError> {
+    const rules = profile?.app;
+    if (!profile || !rules) return rules;
+    const open = openConnections(rules, await appUsage(profile.id, rules), serves);
+    return open ?? appRefusalError({ kind: "limit" });
 }
 
 /** Cheapest, fastest or balanced, with the router's own scoring. */

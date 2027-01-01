@@ -29,7 +29,7 @@ const under = (app: ApiApp, prefix: string, route: string, names: readonly strin
 /** Each alias covers its path and everything under it. */
 export const API_ALIASES: readonly ApiAlias[] = [
     // Polar's gateway, URL tokens (`t`) included.
-    ...under("polar", "v1", "/api/v1", ["chat", "completions", "messages", "responses", "models", "embeddings", "images", "audio", "usage", "t"]),
+    ...under("polar", "v1", "/api/v1", ["chat", "completions", "messages", "responses", "models", "embeddings", "images", "audio", "usage", "t", "apps"]),
     // The agents on a watch.
     ...under("polar", "v1", "/api/v1", ["watch"]),
     { app: "polar", path: "/polar/v1beta", route: "/api/v1beta" },
