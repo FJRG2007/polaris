@@ -500,7 +500,8 @@
         "tabs": {
             "runs": "All runs",
             "workflows": "Workflows",
-            "settings": "Settings"
+            "settings": "Settings",
+            "caches": "Caches"
         },
         "run": {
             "graph": "Graph",
@@ -604,6 +605,24 @@
             "done": "Done",
             "close": "Close",
             "tooMany": "Choose at most {count} runs."
+        },
+        "caches": {
+            "used": "Last used",
+            "created": "Created",
+            "size": "Size",
+            "sort": "Sort by",
+            "order": "Order",
+            "descending": "Descending",
+            "ascending": "Ascending",
+            "usage": "{size} in {count, plural, one {# cache} other {# caches}}",
+            "none": "No caches.",
+            "chosen": "Chosen caches",
+            "pick": "Choose cache {key}",
+            "delete": "Delete cache",
+            "kind": "cache",
+            "confirmOne": "Delete the cache {key}? The next job that needs it builds it again.",
+            "confirm": "Delete {count} caches? The next jobs that need them build them again.",
+            "failed": "{count, plural, one {# cache was} other {# caches were}} not deleted."
         }
     }
 }

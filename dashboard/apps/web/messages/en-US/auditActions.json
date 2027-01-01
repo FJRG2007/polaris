@@ -1193,5 +1193,6 @@
     "runner.job.rerun": "Re-ran one job",
     "runner.workflow.dispatch": "Ran a workflow by hand",
     "runner.workflow.enable": "Turned a workflow on",
-    "runner.workflow.disable": "Turned a workflow off"
+    "runner.workflow.disable": "Turned a workflow off",
+    "runner.cache.delete": "Deleted an Actions cache"
 }

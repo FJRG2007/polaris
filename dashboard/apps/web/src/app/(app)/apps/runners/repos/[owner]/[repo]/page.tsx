@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { RunList } from "@/app/(app)/apps/runners/run-list";
+import { CachesTab } from "./caches-tab";
 import { WorkflowsTab } from "./workflows-tab";
 import { cn, PageHeader, Skeleton } from "@polaris/ui";
 import { requirePermission } from "@/lib/session";
@@ -12,7 +13,7 @@ import { RepoSettings } from "@/app/(app)/apps/runners/repo-settings";
 
 export const dynamic = "force-dynamic";
 
-const TABS = ["runs", "workflows", "settings"] as const;
+const TABS = ["runs", "workflows", "caches", "settings"] as const;
 
 export default async function RunnerRepoPage({
     params,
@@ -54,6 +55,8 @@ export default async function RunnerRepoPage({
                 <RunList key={key} repo={key} />
             ) : tab === "workflows" ? (
                 <WorkflowsTab key={key} repo={key} />
+            ) : tab === "caches" ? (
+                <CachesTab key={key} repo={key} />
             ) : (
                 <Suspense fallback={<Skeleton className="h-40 w-full" />}>
                     <RepoSettings ownerId={user.id} repoKey={key} />

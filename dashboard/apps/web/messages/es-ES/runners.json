@@ -500,7 +500,8 @@
         "tabs": {
             "runs": "Ejecuciones",
             "workflows": "Flujos",
-            "settings": "Ajustes"
+            "settings": "Ajustes",
+            "caches": "Cachés"
         },
         "run": {
             "graph": "Grafo",
@@ -604,6 +605,24 @@
             "done": "Hecho",
             "close": "Cerrar",
             "tooMany": "Elige como máximo {count} ejecuciones."
+        },
+        "caches": {
+            "used": "Último uso",
+            "created": "Creada",
+            "size": "Tamaño",
+            "sort": "Ordenar por",
+            "order": "Orden",
+            "descending": "Descendente",
+            "ascending": "Ascendente",
+            "usage": "{size} en {count, plural, one {# caché} other {# cachés}}",
+            "none": "Sin cachés.",
+            "chosen": "Cachés elegidas",
+            "pick": "Elegir la caché {key}",
+            "delete": "Eliminar",
+            "kind": "caché",
+            "confirmOne": "¿Eliminar la caché {key}? El siguiente trabajo que la necesite la creará de nuevo.",
+            "confirm": "¿Eliminar {count} cachés? Los siguientes trabajos que las necesiten las crearán de nuevo.",
+            "failed": "{count, plural, one {No se eliminó # caché.} other {No se eliminaron # cachés.}}"
         }
     }
 }

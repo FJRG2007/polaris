@@ -81,7 +81,10 @@ export function WorkflowTools({
                 <Button size="sm" variant="ghost" onClick={() => setOpen("file")}>
                     {t("view.manage.viewFile")}
                 </Button>
-                <CopyButton value={badgeMarkdown(repo, workflow)} label={t("view.manage.badge")} />
+                <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                    {t("view.manage.badge")}
+                    <CopyButton value={badgeMarkdown(repo, workflow)} label={t("view.manage.badge")} />
+                </span>
             </div>
             {why ? <p className="text-xs text-muted-foreground">{why}</p> : null}
             {error && open !== "off" ? <p className="text-xs text-danger">{error}</p> : null}
@@ -172,7 +175,7 @@ function RunDialog({ repo, workflow, close }: Props) {
                 <Switch
                     aria-label={input.name}
                     checked={value === "true"}
-                    onCheckedChange={(next: boolean) => set(String(next))}
+                    onChange={(next) => set(String(next))}
                 />
             );
         }

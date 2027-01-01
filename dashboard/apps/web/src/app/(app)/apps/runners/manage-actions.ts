@@ -163,3 +163,23 @@ export async function dispatchWorkflowAction(input: unknown): Promise<Answer> {
     const audit = { action: "runner.workflow.dispatch", metadata: { workflow, ref } };
     return answered(await write(to.user.id, to.repo, call, audit), to.t);
 }
+
+const cachesSchema = z.object({ repo: repoName, caches: z.array(id).min(1).max(100) });
+
+export async function deleteCachesAction(input: unknown): Promise<Answer> {
+    const parsed = cachesSchema.safeParse(input);
+    if (!parsed.success) return badChoice();
+    const { repo: key, caches } = parsed.data;
+    const to = await writable(key);
+    if ("error" in to) return { error: to.error };
+    const results = await mapLimit(caches, 3, (cache) =>
+        write(
+            to.user.id,
+            to.repo,
+            { method: "DELETE", path: `/actions/caches/${cache}` },
+            { action: "runner.cache.delete", metadata: { cache } }
+        )
+    );
+    const failed = results.filter((result) => result !== "done").length;
+    return failed ? { error: to.t("view.caches.failed", { count: failed }) } : {};
+}

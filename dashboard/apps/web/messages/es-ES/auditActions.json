@@ -1193,5 +1193,6 @@
     "runner.job.rerun": "Repitió un trabajo",
     "runner.workflow.dispatch": "Ejecutó un flujo a mano",
     "runner.workflow.enable": "Activó un flujo",
-    "runner.workflow.disable": "Desactivó un flujo"
+    "runner.workflow.disable": "Desactivó un flujo",
+    "runner.cache.delete": "Eliminó una caché de Actions"
 }

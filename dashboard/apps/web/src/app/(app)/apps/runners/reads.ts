@@ -10,7 +10,7 @@ import { liveTarget } from "@/lib/runners/live-log-target";
 import { readLiveChunk, type Chunk } from "@/lib/runners/live-log";
 import { runningFacts, type RunningFacts } from "@/lib/runners/running-facts";
 import { requirePermission } from "@/lib/session";
-import { listAnnotations, listArtifacts, waitingFor, type Annotation, type Artifact } from "@/lib/runners/run-extras";
+import { CACHE_SORTS, listCaches, type CacheList, listAnnotations, listArtifacts, waitingFor, type Annotation, type Artifact } from "@/lib/runners/run-extras";
 import type { DispatchInput } from "@/lib/runners/dispatch-inputs";
 import { dispatchForm } from "@/lib/runners/dispatch-form";
 import { readPins } from "@/lib/runners/workflow-pins";
@@ -196,6 +196,18 @@ export async function readWorkflowFile(input: z.infer<typeof graphQuery>): Promi
     const { repo } = await served(input.repo);
     const text = repo ? await api.workflowFile(repo, input.path) : null;
     return text === null ? { problem: "missing" } : { data: text };
+}
+
+export const cachesQuery = z.object({
+    repo: repoKey,
+    sort: z.enum(CACHE_SORTS),
+    direction: z.enum(["asc", "desc"]),
+    page: optional(z.coerce.number().int().min(1).max(1000))
+});
+
+export async function readCaches(input: z.infer<typeof cachesQuery>): Promise<api.Read<CacheList>> {
+    const { repo } = await served(input.repo);
+    return repo ? listCaches(repo, input.sort, input.direction, input.page) : { problem: "missing" };
 }
 
 /** `github`: nothing of the owner's to read. `remote`: on a registered server. */
