@@ -47,6 +47,7 @@ import { copyText, readClipboard } from "@/lib/context-menu/editing";
 import { usePolarOptional, type PolarServerBinding } from "@/components/polar/polar-state";
 import { FIND_HIGHLIGHT_LIMIT, TerminalFindBar, type TerminalSearch } from "./terminal-find-bar";
 import * as keys from "@/lib/terminal-keys";
+import { linksIn } from "@/lib/terminal-links";
 import { usePhone } from "@/components/use-phone";
 import * as phoneTerm from "@/lib/polar/phone/terminal";
 import { PhoneTerminalBar } from "@/components/terminal/phone-terminal-bar";
@@ -140,6 +141,34 @@ function useCoarsePointer(): boolean {
         return () => query.removeEventListener("change", update);
     }, []);
     return coarse;
+}
+
+/** In a tab of its own that cannot reach back into this one. */
+function openLink(url: string): void {
+    for (const link of linksIn(url).slice(0, 1))
+        window.open(link.url, "_blank", "noopener,noreferrer");
+}
+
+/** The links touching one row of the screen, an address that wrapped included. */
+function linksOn(term: Terminal, row: number) {
+    const buffer = term.buffer.active;
+    let first = row - 1;
+    while (first > 0 && buffer.getLine(first)?.isWrapped) first -= 1;
+    let text = "";
+    for (let at = first; at < buffer.length; at += 1) {
+        const line = buffer.getLine(at);
+        if (!line || (at > first && !line.isWrapped)) break;
+        text += line.translateToString(false);
+    }
+    const cell = (offset: number) => ({
+        x: (offset % term.cols) + 1,
+        y: first + Math.floor(offset / term.cols) + 1
+    });
+    return linksIn(text).map(({ start, end, url }) => ({
+        text: url,
+        range: { start: cell(start), end: cell(end - 1) },
+        activate: () => openLink(url)
+    }));
 }
 
 export function TerminalView({
@@ -258,9 +287,16 @@ export function TerminalView({
                 theme: { background: "#0b0e14" },
                 // The search addon draws its match highlights as decorations,
                 // which xterm only offers behind this flag.
-                allowProposedApi: true
+                allowProposedApi: true,
+                // Links a program marks itself. Without this xterm asks with
+                // the browser's own confirm box.
+                linkHandler: { activate: (_event, url) => openLink(url) }
             });
             undo.push(() => term.dispose());
+            const links = term.registerLinkProvider({
+                provideLinks: (row, done) => done(linksOn(term, row))
+            });
+            undo.push(() => links.dispose());
             const fit = new FitAddon();
             term.loadAddon(fit);
             const finder = new SearchAddon({ highlightLimit: FIND_HIGHLIGHT_LIMIT });
