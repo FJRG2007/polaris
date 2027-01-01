@@ -360,18 +360,22 @@ export function PolarWorkbench({
             projectId: fresh && fresh !== "1" ? fresh : null
         };
         show();
+        const given = {
+            prompt: params.get("prompt")?.slice(0, MAX_HANDED_PROMPT),
+            model: modelFromAddress(params.get(CHAT_MODEL_PARAM)),
+            agent: params.get("agent"),
+            skill: trialFromAddress(params.get("skill"))
+        };
+        // With nothing to hand over, an untouched new one is used before
+        // another is added, or every visit would leave a tab behind.
+        const again = tried || Object.values(given).some(Boolean);
         let handed = false;
         change((now) => {
-            const next = bench.openTab(now, target, { again: true });
+            const next = bench.openTab(now, target, { again });
             const tab = next.recent[0];
-            if (tab && next !== now && !handed) {
+            if (again && tab && next !== now && !handed) {
                 handed = true;
-                handTo(tab, {
-                    prompt: params.get("prompt")?.slice(0, MAX_HANDED_PROMPT),
-                    model: modelFromAddress(params.get(CHAT_MODEL_PARAM)),
-                    agent: params.get("agent"),
-                    skill: trialFromAddress(params.get("skill"))
-                });
+                handTo(tab, given);
             }
             return next;
         });

@@ -19,6 +19,7 @@ export interface PlanUsageState {
 }
 
 const AGAIN_MS = 60_000;
+const FAILED_MS = 10_000;
 const EMPTY: PlanUsageState = { accounts: null, failed: false, refreshing: false };
 
 let state = EMPTY;
@@ -45,6 +46,11 @@ async function ask(refresh: boolean): Promise<void> {
         else set({ failed: true });
     } catch {
         set({ failed: true });
+        // A read the network dropped is tried again while somebody is looking.
+        setTimeout(() => {
+            if (state.failed && listeners.size > 0 && document.visibilityState === "visible")
+                void ask(false);
+        }, FAILED_MS);
     } finally {
         asking = false;
         set({ refreshing: false });
