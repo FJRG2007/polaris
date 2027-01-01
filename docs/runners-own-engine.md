@@ -1,10 +1,11 @@
 # Running workflows without GitHub Actions
 
-Status: design, partly built (`dashboard/apps/web/src/lib/runners/engine/`).
-Written: planning, event intake, the kept copy of the code, the job message and
-the in-container driver. The official worker has run a job built this way with
-no GitHub involved. Nothing in Polaris starts a run, no screen offers it, and no
-repository can turn it on.
+Status: built and switched off (`dashboard/apps/web/src/lib/runners/engine/`).
+A recorded event is planned into runs, each job runs in its own throwaway
+container, and the run, its jobs and their logs are stored. No screen shows them,
+no switch turns it on, no check or status is written to GitHub. The whole pass
+has only run against fakes in tests; what ran for real is under "What was
+observed".
 
 ## Why
 
@@ -104,9 +105,22 @@ network, 1 CPU, 1 GB, the message built by `job-message.ts` from workflow text.
   the complete log on the container's standard output.
 - **Ids.** The worker names a log file after each step, so a step id equal to
   the job id fails the job with `The file ... already exists`.
-- **Actions.** A `uses: owner/repo@ref` step does not run: with no launch
-  service the job fails with `Launch client is not initialized` after retries of
-  about 45 seconds.
+- **Actions.** With no launch service a `uses: owner/repo@ref` step fails with
+  `Launch client is not initialized`. With `system.github.launch_endpoint` the
+  worker posts `actions/build/{plan}/jobs/{job}/runnerresolve/actions`
+  (`src/Sdk/WebApi/WebApi/LaunchHttpClient.cs`), and with
+  `ACTIONS_RUNNER_ACTION_ARCHIVE_CACHE` set it takes `{owner_repo}/{sha}.tar.gz`
+  from that folder instead of downloading (`ActionManager.cs`). A composite
+  action using another, and a local `./` composite using one, both ran with no
+  network. The reason for a 422 is only read when the variable
+  `actions_display_helpful_actions_download_errors` is `true`.
+- **Delivery.** The driver, the job and the archives written with
+  `docker exec -i` into a container waiting for a last file: the job file was
+  gone when the first step looked, and its secrets were in neither the command
+  line nor the environment of process 1.
+- **Cancel.** `docker stop -t 30` ended a running job as `canceled`, its
+  `always()` step ran.
+- **Git.** The image has git 2.56.
 
 The protocol is not a public contract, so the pin only moves with a conformance
 suite passing.
@@ -116,20 +130,52 @@ suite passing.
 - `job-message.ts` turns one job of `readWorkflow` into the message. It refuses
   by name: a run `trustedRun` refuses, `docker://` actions, `with` on a `run`
   step, `shell` or `working-directory` on a `uses` step, text around `${{ }}` in
-  `if`, and step timeouts that are not whole minutes (the worker cuts the
-  fraction, and zero is no limit). A job's `timeout-minutes` travels as
-  `polarisTimeoutMinutes` and the driver cancels on it.
-- `worker-driver.mjs` runs inside the container with no dependencies: the
-  message on standard input, the worker started, `completejob` answered on
-  localhost, the masked log printed, then one `::polaris-result::` line.
-  SIGTERM cancels. A cancel takes longer than the engine's default 10 seconds of
-  stop grace, so whoever stops the container must allow more.
-- `job-result.ts` reads that line back. It is the job's own account: a job can
-  print a line, but only the driver's last one is read.
+  `if`, and step timeouts that are not whole minutes.
+- The container starts with no environment of the job's and waits. Polaris writes
+  the driver, the action archives, the message and then an empty file that starts
+  it: on this machine through the host service's existing `fs/write` call, on a
+  server over `docker exec -i`. No new call was added. The daemon stages an
+  upload in a file under its deploy root and unlinks it before writing it in.
+- `worker-driver.mjs` reads the message once and deletes it, answers the
+  worker's `completejob` and action lookups on localhost, prints the masked log
+  and one `::polaris-result::` line. Outputs past 8,000 bytes fail the job.
+- The log is masked again with the job's secrets before it is kept (a step can
+  write past the worker), its last 200,000 characters.
 
-Not written: delivering the driver and the message to a container (today's
-runner start passes only environment and command, and the message must be in
-neither), and making the runner image run the driver instead of `run.sh`.
+## How a run goes
+
+- Only for repositories with the engine switched on, and only while their level
+  is `down`. A workflow GitHub did make a run of for the commit is left to it.
+- One run per repository, workflow, event and commit (`RunnerEngineRun`), one
+  row per job and matrix combination (`RunnerEngineJob`). A job is claimed under
+  one database lock and marked running before the file that starts it is
+  written: a start cut short before that is tried again (three times), anything
+  later is never run twice.
+- The pool's concurrency, per-repository limit, budgets, policy, secrets,
+  resources, priority and pause-when-busy apply. Its idle GitHub runners make
+  room for waiting jobs. Only contained pools: not workspace or virtual-machine
+  ones.
+- `ubuntu-*` runs on the pool's container, beside the pool's own labels.
+- The job token is an installation token for that one repository with the
+  workflow's `permissions` (without any: contents read), revoked when it ends.
+  Secrets are the ones kept for the pool; variables the repository's own.
+- Refused before anything starts, by name: reusable workflows, `container`,
+  `services`, `environment`, `id-token`, `defaults`, Windows and macOS,
+  `docker://` and container actions, artifact, cache and Pages actions, a secret
+  with no copy, a variable that cannot be read, parts of the `github` context
+  Polaris does not have, `read-all`, and a paths filter when the changed files
+  are not known (every push).
+
+## Where it differs from GitHub
+
+- A pull request runs its head commit (`refs/pull/N/head`), not the merge with
+  its base.
+- `github.event` holds only what was kept of the event.
+- `actions/checkout` gets the code from GitHub with the job token, as on GitHub.
+  When git at GitHub is down it fails; the kept archive is not put in its place.
+- A `setup-*` action's own `cache:` input has no cache service and goes on
+  without one.
+- Organization variables and secrets are not read.
 
 ## Parts
 
@@ -204,8 +250,9 @@ what may run here.
 
 1. Planning, event intake and code copy (done).
 2. Spike, job message and driver (done).
-3. Handing the message to a container, job token, logs, checks, secrets copy.
-4. The launch service and action cache, artifacts, caches. Until then only
-   `run` steps and actions already in the workspace can work.
-5. Conformance suite against GitHub, then the per-repository switch, off by
-   default.
+3. Handing the message to a container, job token, logs, action cache, runs and
+   jobs (done, unproven end to end on a real install).
+4. Check runs and commit statuses, the claim the pick job reads, a screen for
+   runs, logs and the secret copies.
+5. Artifacts and caches, virtual-machine pools, conformance suite against GitHub,
+   then the per-repository switch, off by default.
