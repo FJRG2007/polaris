@@ -140,6 +140,9 @@ class Shooter {
     this.others = null; // () => the other players on foot, as { x, z }
     this.match = null;
     this.matchEndsAt = 0;
+    this.director = null; // modes/director.js: arenas and the battle royale
+    this.holdReinforce = false; // a royale's bots come in as they land
+    this.weaponLock = false; // a gun game hands out the weapon
     this.onMatchEnd = null; // (result) => void, once a match is decided
     this.ammoStash = {};
     this.grid = null;
@@ -274,7 +277,8 @@ class Shooter {
     this.combatHud.render(hudState({
       vitals: this.vitals, order: this.order, inventory: this.inventory, current: this.unarmed ? null : this.current, time: this.time
     }));
-    const driven = this.controllerManager.activeMode === 'car' ? this.controllerManager.entities?.car : null;
+    const ridden = this.controllerManager.activeMode;
+    const driven = ridden === 'person' ? null : this.controllerManager.entities?.[ridden];
     this.combatHud.renderVehicle(driven ? conditionOf(driven) / VEHICLE_HEALTH : null);
     this.renderDamageNumbers();
     this.hud.cross.style.display = this.unarmed ? 'none' : '';
@@ -289,10 +293,13 @@ class Shooter {
   /** How many are left in the match, and the team still up. */
   renderStanding() {
     let text = '';
-    if (this.match) {
+    const mode = this.director?.hudText() ?? null;
+    if (this.match?.arena) text = mode ?? '';
+    else if (this.match) {
       text = t('shooter.standing', { players: playersAlive(this.match), teams: teamsAlive(this.match) });
       const mates = this.match.entrants.filter((e) => e.team === 0 && !e.isPlayer);
       if (mates.length) text += ` · ${t('shooter.team', { alive: mates.filter((e) => e.state !== 'out').length, total: mates.length })}`;
+      if (mode) text += ` · ${mode}`;
     }
     if (this.hud.standing.textContent !== text) this.hud.standing.textContent = text;
   }
@@ -306,7 +313,8 @@ class Shooter {
   /** Damaged vehicles around smoke, burn and blow up, each with its health over it. */
   updateVehicles(dt, player) {
     const controller = this.controllerManager;
-    const driven = controller.activeMode === 'car' ? controller.entities?.car : null;
+    const mode = controller.activeMode;
+    const driven = mode === 'person' ? null : controller.entities?.[mode] ?? null;
     const around = this.vehiclesAround();
     if (driven) {
       const { x, y, z } = driven.position;
@@ -314,7 +322,7 @@ class Shooter {
         x, y, z, ref: driven,
         wreck: () => {
           controller.setMode('person', { follow: true });
-          controller.fleet?.respawn('car');
+          controller.fleet?.respawn(mode);
         }
       });
     }
@@ -328,6 +336,7 @@ class Shooter {
         const distance = Math.hypot(player.x - x, player.z - z);
         if (ref === driven || distance < 6) this.hurtPlayer(ref === driven ? 60 : Math.round(60 * (1 - distance / 6)), { x, z });
         for (const target of this.civilians?.targets({ x, z }, 5) ?? []) this.civilians.hurt(target.person, 100, { x, z });
+        this.blastCrew(x, z, ref === driven);
         continue;
       }
       const stage = stageOf(ref);
@@ -337,6 +346,20 @@ class Shooter {
     this.damageFx.update(dt);
     const camera = this.cameraSystem.camera;
     this.combatHud.renderVehicleBars(bars, (n) => screenPoint(n, camera, window.innerWidth, window.innerHeight, _screen));
+  }
+
+  /** A vehicle blowing up beside gunmen: the nearer, the worse. Teammates are spared. */
+  blastCrew(x, z, byPlayer) {
+    for (const m of [...this.crew]) {
+      const distance = Math.hypot(m.x - x, m.z - z);
+      if (!m.alive || distance >= 7 || (this.match && isFriend(m.team, 0))) continue;
+      m.rig.hit(Math.atan2(m.x - x, m.z - z));
+      this.damageCrew(m, Math.round(150 * (1 - distance / 7)), byPlayer);
+    }
+  }
+
+  damageCrew(member, amount, byPlayer = false) {
+    if (damageMember(member, amount)) this.takedown(member, byPlayer);
   }
 
   /** The player's health, the shield not counted. */
@@ -452,7 +475,7 @@ class Shooter {
 
   /** Takes a carried weapon in hand, or puts away the one already there; a reload left half done is given up. */
   equip(id) {
-    if (!this.inventory[id]) return;
+    if (this.weaponLock || !this.inventory[id]) return;
     if (id === this.current && !this.unarmed) {
       this.holster();
       return;
@@ -464,13 +487,14 @@ class Shooter {
   }
 
   holster() {
+    if (this.weaponLock) return;
     this.inventory[this.current].reloadingUntil = 0;
     this.unarmed = true;
   }
 
   enabled() {
     const mode = this.controllerManager.activeMode;
-    return (mode === 'person' || mode === 'car') && this.cameraSystem.getActivePreset?.().category !== 'scenic';
+    return !this.director?.dropping && (mode === 'person' || mode === 'car') && this.cameraSystem.getActivePreset?.().category !== 'scenic';
   }
 
   isAiming() {
@@ -598,6 +622,7 @@ class Shooter {
     this.emitShot(weapon, _tip, _turn, _side, member.y);
     // A car in the way takes the round meant for them
     const stopped = Boolean(stop.vehicle) && stop.distance < distance - 0.4;
+    if (stopped && stop.vehicle.ref) hurtVehicle(stop.vehicle.ref, Math.max(1, Math.round(damageAt(weapon, stop.distance, 'body') / 5)));
     this.emitRound(weapon, _tip, _end, hit && !stopped && foe.isPlayer ? { atPlayer: true } : mark);
     return stopped;
   }
@@ -621,7 +646,7 @@ class Shooter {
   }
 
   inArena(x, z) {
-    return !this.match || Math.hypot(x - this.match.center.x, z - this.match.center.z) <= ARENA_RADIUS;
+    return !this.match || Boolean(this.director?.quiet) || Math.hypot(x - this.match.center.x, z - this.match.center.z) <= ARENA_RADIUS;
   }
 
   /**
@@ -631,8 +656,12 @@ class Shooter {
   spawnCrew(player, { team = 1, entrant = null } = {}) {
     const grid = this.colliderGrid();
     const ally = Boolean(this.match) && isFriend(team, 0);
-    let at = null;
-    if (ally) {
+    // The director says where in an arena or under a parachute; undefined leaves it to the city's own rule
+    const placed = this.director?.spawnPoint(team);
+    let at = placed ?? null;
+    if (placed !== undefined) {
+      if (!at) return null;
+    } else if (ally) {
       for (let i = 0; i < 12 && !at; i++) {
         const angle = Math.random() * Math.PI * 2;
         const x = player.x + Math.sin(angle) * 4, z = player.z + Math.cos(angle) * 4;
@@ -670,7 +699,16 @@ class Shooter {
     member.group.position.set(x, member.y, z);
     this.root.add(member.group);
     this.crew.push(member);
+    this.director?.spawned(member);
     return member;
+  }
+
+  /** Another weapon in a bot's hands. */
+  armMember(member, weapon) {
+    this.root.remove(member.gun);
+    member.weapon = weapon;
+    member.gun = createWeaponModel(this.weapons[weapon].model);
+    this.root.add(member.gun);
   }
 
   // Matches
@@ -698,10 +736,10 @@ class Shooter {
 
   /** Brings in whoever is due: the player's team first, then one hostile at a time. */
   reinforce(player) {
-    if (this.time < this.nextSpawnAt) return;
+    if (this.holdReinforce || this.time < this.nextSpawnAt) return;
     if (this.match) {
       const entrant = nextEntrant(this.match);
-      this.nextSpawnAt = this.time + (entrant?.team === 0 ? 0.3 : 3);
+      this.nextSpawnAt = this.time + (entrant?.team === 0 || this.match.arena ? 0.3 : 3);
       if (entrant && this.spawnCrew(player, { team: entrant.team, entrant: entrant.id })) enter(this.match, entrant.id);
       return;
     }
@@ -710,10 +748,20 @@ class Shooter {
   }
 
   /** Somebody is out of the match; says how it ended the first time it is decided. */
-  knockedOut(entrant) {
+  knockedOut(entrant, killer = null) {
     if (!this.match || entrant === null || entrant === undefined) return;
+    if (this.match.arena) {
+      this.director.kill(entrant, killer);
+      return;
+    }
     const result = eliminate(this.match, entrant);
-    if (!result || this.match.reported) return;
+    if (result) this.decide(result);
+  }
+
+  /** Says how the match ended, once, and shows the match screen a moment later. */
+  decide(result) {
+    if (this.match.reported) return;
+    this.match.result = result;
     this.match.reported = true;
     this.say(t(result.won ? 'shooter.victory' : 'shooter.defeat', { place: result.place }), 4);
     this.matchEndsAt = this.time + 4;
@@ -757,6 +805,11 @@ class Shooter {
       m.y = this.groundAt(m.x, m.z);
       m.group.position.set(m.x, m.y, m.z);
       m.group.rotation.y = m.heading;
+      // Too far to be seen: neither posed nor drawn
+      const away = Math.hypot(m.x - player.x, m.z - player.z) > 220;
+      m.group.visible = !away;
+      if (m.alive) m.gun.visible = !away;
+      if (away) continue;
       const down = !m.alive ? Math.min(this.time - m.downAt, DOWN_POSE_SECONDS)
         : m.knockedAt === undefined ? -1 : knockPose(this.time - m.knockedAt) ?? -1;
       const up = m.alive && m.state === 'engage' && m.sees ? 1 : 0;
@@ -949,15 +1002,15 @@ class Shooter {
     if (this.crew.some((m) => m.alive && Math.hypot(m.x - player.x, m.z - player.z) < AI.hearing)) raiseWanted(this.wanted, 'shot');
   }
 
-  takedown(member, byPlayer = true) {
+  takedown(member, byPlayer = true, killer = byPlayer ? 0 : null) {
     if (byPlayer && !this.match) raiseWanted(this.wanted, 'takedown');
-    this.knockedOut(member.entrant);
+    this.knockedOut(member.entrant, killer);
     member.downAt = this.time;
     member.rig.fallBack = member.rig.hitSide > 0; // shot in the back, they go down on their face
     member.gun.visible = member.marker.visible = false;
     member.removeAt = this.time + 8;
-    // What they carried is left where they fell
-    this.dropPickup(member.x + 0.6, member.z, member.weapon, this.groundAt(member.x + 0.6, member.z));
+    // What they carried is left where they fell, except in an arena
+    if (!this.match?.arena) this.dropPickup(member.x + 0.6, member.z, member.weapon, this.groundAt(member.x + 0.6, member.z));
   }
 
   dropPickup(x, z, weapon, y, rarity = 'common') {
@@ -1107,6 +1160,11 @@ class Shooter {
         goal = { x: m.x * 2 - m.target.x, z: m.z * 2 - m.target.z };
         speed = 4.8;
       }
+      const order = this.director?.order(m);
+      if (order) {
+        goal = order;
+        speed = 4.2;
+      }
       if (m.state !== 'cover') m.cover = null;
       // Down behind their cover, and the careful ones down to shoot as well
       m.crouching = (m.state === 'cover' && Boolean(m.cover) && Math.hypot(m.cover.x - m.x, m.cover.z - m.z) <= 0.5)
@@ -1175,6 +1233,7 @@ class Shooter {
 
   /** A bot with nothing to fight wanders; in a match, around a circle that closes on the arena's middle. */
   wanderPoint(m) {
+    if (this.director?.quiet) return this.director.wander(m);
     if (!this.match) return { x: m.home.x + (Math.random() - 0.5) * 30, z: m.home.z + (Math.random() - 0.5) * 30 };
     const closed = Math.min(1, (this.time - this.match.startedAt) / ARENA_CLOSE_SECONDS);
     const radius = Math.random() * Math.max(25, ARENA_RADIUS * (1 - closed));
@@ -1197,6 +1256,9 @@ class Shooter {
     if (!hit || stopped) return;
     const damage = damageAt(weapon, distance, 'body');
     if (foe.isPlayer) {
+      // A round that finds the player at the wheel finds the vehicle too
+      const ridden = this.controllerManager.activeMode;
+      if (ridden !== 'person') hurtVehicle(this.controllerManager.entities[ridden], Math.max(1, Math.round(damage / 5)));
       this.hurtPlayer(damage * BOT_DAMAGE * (inCar ? 0.6 : 1), m);
       this.controllerManager.entities?.person?.rig?.hit(Math.atan2(foe.x - m.x, foe.z - m.z));
       return;
@@ -1208,7 +1270,7 @@ class Shooter {
       foe.stateTime = 0;
       foe.target = { x: m.x, z: m.z };
     }
-    if (damageMember(foe, damage * BOT_ON_BOT_DAMAGE)) this.takedown(foe, false);
+    if (damageMember(foe, damage * BOT_ON_BOT_DAMAGE)) this.takedown(foe, false, m.entrant);
   }
 
   /** @param {{ x: number, z: number }} [source] where it came from, for the HUD's arc */
@@ -1219,6 +1281,12 @@ class Shooter {
     const { dead } = applyDamage(this.vitals, amount, this.time);
     this.hurt = Math.min(1, this.hurt + amount / 30);
     if (!dead) return;
+    if (this.match?.arena) {
+      this.deadUntil = Infinity;
+      this.say(t(this.match.arena.rules.respawn ? 'shooter.wasted' : 'shooter.eliminated'), 3);
+      this.knockedOut(0, source?.entrant ?? null);
+      return;
+    }
     if (this.match) {
       // Out for the rest of the match; the team, if any is left, fights on
       this.deadUntil = Infinity;
@@ -1228,6 +1296,14 @@ class Shooter {
     }
     this.deadUntil = this.time + 3.5;
     this.say(t('shooter.wasted'), 3.5);
+  }
+
+  /** The player back on their feet in an arena, the bots left as they are. */
+  revive() {
+    this.vitals = createVitals(this.theme.vitals);
+    this.damageNumbers.length = 0;
+    this.feedback.reset();
+    this.deadUntil = 0;
   }
 
   respawn() {
@@ -1319,7 +1395,7 @@ class Shooter {
       this.near = this.colliders.filter((c) => c.maxX > player.x - NEAR_RADIUS && c.minX < player.x + NEAR_RADIUS
         && c.maxZ > player.z - NEAR_RADIUS && c.minZ < player.z + NEAR_RADIUS);
       // A game with chests has nothing lying about: it is found in them
-      if (!this.loot && this.pickups.length === 0 && on) {
+      if (!this.loot && this.pickups.length === 0 && on && !this.director?.quiet) {
         for (const id of this.theme.pickups) {
           const a = Math.random() * Math.PI * 2, d = 12 + Math.random() * 25;
           const x = player.x + Math.sin(a) * d, z = player.z + Math.cos(a) * d;
@@ -1386,7 +1462,7 @@ class Shooter {
     }
     // A match goes on whatever the player is looking at; the open city's crews come only while they can be fought
     if (on || this.match) this.reinforce(player);
-    if (this.loot?.update(this.time, dt, player, (x, z) => this.inArena(x, z)) === 'announce') {
+    if (!this.match?.arena && this.loot?.update(this.time, dt, player, (x, z) => this.inArena(x, z)) === 'announce') {
       this.say(t('shooter.supplyDrop'), 3);
     }
     this.updateCrew(dt, player, this.controllerManager.activeMode === 'car');
