@@ -795,6 +795,8 @@ export function PolarChat({
     // does not start a turn of its own before the message's.
     const denyingForMessage = useRef(false);
     const [editing, setEditing] = useState<string | null>(null);
+    // An edit sent while an answer was being written, waiting for it to stop.
+    const pendingEdit = useRef<{ threadId: string; id: string; send: () => void } | null>(null);
     const [confirmRewind, rewindDialog] = useConfirm();
     const [files, setFiles] = useState<AttachmentData[]>([]);
     const [fileError, setFileError] = useState<string | null>(null);
@@ -1446,12 +1448,20 @@ export function PolarChat({
     useEffect(() => {
         if (busy || compacting || waitingApproval || queue.length === 0 || chat.status === "error")
             return;
-        if (queueHeld === threadId) return;
+        if (queueHeld === threadId || pendingEdit.current) return;
         const [next, ...rest] = queue;
         saveQueue(rest);
         if (next) sendQueued(next);
     }, [busy, compacting, waitingApproval, queue.length, chat.status, queueHeld]);
     polarRuns.useReleaseOnceAnswered(queueHeld, () => setQueueHeld(null));
+
+    // After the queue's drain, which stands aside while this one is waiting.
+    useEffect(() => {
+        const edit = pendingEdit.current;
+        if (!edit || busy) return;
+        pendingEdit.current = null;
+        if (edit.threadId === threadId) edit.send();
+    }, [busy, threadId]);
 
     /** A temporary chat that was written to is deleted as soon as it is left.
      *  `keepalive` lets the request finish while the tab closes; the hourly
@@ -2340,7 +2350,8 @@ export function PolarChat({
             busy,
             waitingApproval: !!waitingApproval,
             queued: queue.length,
-            computer: usingComputer(chat.messages)
+            computer: usingComputer(chat.messages),
+            editing: editAt >= 0
         });
         // A queued message keeps words and files only.
         if ((route === "queue" || route === "redirect") && pointed.length > 0) {
@@ -2357,13 +2368,31 @@ export function PolarChat({
         setQuote(null);
         clearFiles();
         if (editing) {
-            const index = editAt;
+            const id = editing;
             setEditing(null);
-            if (index >= 0 && !busy) {
+            if (editAt >= 0) {
                 // The edited message stays in the tree as the earlier version.
-                turnChoice.current = ownChoice;
-                chat.setMessages(chat.messages.slice(0, index));
-                return void chat.sendMessage(withScreen(message));
+                const replace = () => {
+                    const at = chat.messages.findIndex((entry) => entry.id === id);
+                    turnChoice.current = ownChoice;
+                    if (at >= 0) chat.setMessages(chat.messages.slice(0, at));
+                    void chat.sendMessage(withScreen(message));
+                };
+                if (route !== "stop-then-edit") return replace();
+                // Read again once stopped: the list has moved on since now.
+                pendingEdit.current = {
+                    threadId,
+                    id,
+                    send: () => {
+                        turnChoice.current = ownChoice;
+                        chat.setMessages((now) => {
+                            const at = now.findIndex((entry) => entry.id === id);
+                            return at >= 0 ? now.slice(0, at) : now;
+                        });
+                        void chat.sendMessage(withScreen(message));
+                    }
+                };
+                return void stopTurn();
             }
         }
         if (route === "queue" || route === "redirect") {

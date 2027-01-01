@@ -113,6 +113,8 @@ describe("Polar's computer tools", () => {
         expect(usingComputer([{ role: "assistant", parts: [{ type: "text" }] }])).toBe(false);
         expect(chatSendRoute({ busy: true, waitingApproval: false, queued: 0, computer: true })).toBe("redirect");
         expect(chatSendRoute({ busy: true, waitingApproval: false, queued: 0 })).toBe("queue");
+        // An edit is not a new message to queue, even with the queue full.
+        expect(chatSendRoute({ busy: true, waitingApproval: false, queued: 99, editing: true })).toBe("stop-then-edit");
     });
 
     it("logs the app and the kind of step, never what was typed", async () => {

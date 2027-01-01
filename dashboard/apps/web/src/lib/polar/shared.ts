@@ -244,7 +244,12 @@ export function chatSendRoute(input: {
     queued: number;
     /** The answer being written is using the computer. */
     computer?: boolean;
-}): "deny-then-send" | "redirect" | "queue" | "full" | "send" {
+    /** An earlier message is being changed, not a new one written. */
+    editing?: boolean;
+}): "deny-then-send" | "redirect" | "queue" | "full" | "send" | "stop-then-edit" {
+    // An edit replaces what is being answered: queued, it would go out as a
+    // new message and leave the old one standing.
+    if (input.editing && input.busy) return "stop-then-edit";
     // What is said while Polar uses the computer redirects it at once.
     if (input.computer && input.busy && !input.waitingApproval) return "redirect";
     if (input.waitingApproval && !input.busy) return "deny-then-send";
