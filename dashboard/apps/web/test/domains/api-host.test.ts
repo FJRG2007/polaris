@@ -264,13 +264,16 @@ describe("the OpenAPI document with an API hostname", () => {
         );
         expect(doc.servers).toEqual([
             { url: "https://api.example.com" },
-            { url: "https://polaris.example.com" }
+            { url: "https://polaris.example.com/api" }
         ]);
+        const paths = doc.paths as Record<string, { servers?: unknown }>;
+        expect(paths["/polar/v1/models"]).toBeDefined();
+        expect(paths["/api/mcp"]!.servers).toEqual([{ url: "https://api.example.com" }, { url: "https://polaris.example.com" }]);
     });
 
     it("names one address when there is only one", () => {
         expect(buildOpenApi("https://polaris.example.com").servers).toEqual([
-            { url: "https://polaris.example.com" }
+            { url: "https://polaris.example.com/api" }
         ]);
     });
 });
