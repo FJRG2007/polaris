@@ -95,7 +95,8 @@ function seatDue(match: engine.Match, computer: boolean): number {
     if (computer) return 0;
     if (match.kind === "quiz") return match.answering;
     if (match.race) return match.race.turn;
-    if (match.shed) return match.shed.turn;
+    const cards = match.shed ?? match.brisca ?? match.chinchon;
+    if (cards) return cards.turn;
     if (match.memory) return match.memory.turn;
     if (match.mines) return match.mines.turn;
     if (match.word) return match.word.turn;
@@ -111,17 +112,18 @@ export function LocalMatch(options: LocalOptions) {
     const [match, setMatch] = useState(() => begin(options));
     const computer = options.level !== undefined;
     const due = seatDue(match, computer);
+    const table = match.shed ?? match.brisca ?? match.chinchon;
     // Ships and cards are hidden between players, so each asks for the device
     const hidden =
         !computer &&
         ((match.kind === "sea" && (match.phase === "placing" || match.phase === "playing")) ||
             (match.phase === "playing" && match.dominoes?.step === "play") ||
-            (match.phase === "playing" && match.shed !== null && match.shed.step !== "scored"));
+            (match.phase === "playing" && table !== null && table.step !== "scored"));
     const [holder, setHolder] = useState<number | null>(hidden ? null : due);
     const player = match.players[due];
     // Between rounds nobody holds the cards, so the next hand asks for its owner
     const dealtOut =
-        (match.shed !== null && (match.shed.step === "scored" || match.phase === "over")) ||
+        (table !== null && (table.step === "scored" || match.phase === "over")) ||
         (match.dominoes !== null &&
             (match.dominoes.step === "scored" || match.phase === "over"));
     useEffect(() => {

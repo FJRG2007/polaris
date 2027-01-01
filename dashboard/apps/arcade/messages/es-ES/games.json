@@ -137,6 +137,16 @@
             "name": "Dominó",
             "summary": "Casa los extremos y quédate sin fichas.",
             "aliases": "domino, dominó, fichas, mula"
+        },
+        "brisca": {
+            "name": "Brisca",
+            "summary": "Gana bazas con el triunfo y suma tus puntos.",
+            "aliases": "brisca, briscola, cartas, baraja española, bazas"
+        },
+        "chinchon": {
+            "name": "Chinchón",
+            "summary": "Liga tus siete cartas y cierra antes que nadie.",
+            "aliases": "chinchon, cartas, baraja española, rummy, escaleras"
         }
     },
     "invite": "Invitar a jugar",
@@ -400,7 +410,9 @@
             "reaction": "Espera a que la luz se ponga verde y pulsa. Pulsar antes es falta. Cinco rondas.",
             "draw": "Por turnos, se dibuja una palabra secreta. Los demás la escriben en el chat: cuanto antes aciertes, más puntos, y quien dibuja suma por cada acierto.",
             "bingo": "Las bolas salen de una en una. Canta línea, dos líneas o bingo en cuanto tu cartón lo tenga.",
-            "dominoes": "Pon una ficha que case con un extremo. Cierra primero o quédate con menos puntos si nadie puede."
+            "dominoes": "Pon una ficha que case con un extremo. Cierra primero o quédate con menos puntos si nadie puede.",
+            "brisca": "Juega cualquier carta: gana la baza el triunfo más alto o la mayor del palo de salida. As 11, tres 10, rey 4, caballo 3 y sota 2. Gana quien más sume de los 120 puntos; cuatro forman dos parejas.",
+            "chinchon": "Roba una carta y tira otra. Los tríos y las escaleras de un palo, de tres o más, no cuentan. Cierra tirando una carta cuando te sobre poco. Quien llega al límite queda fuera."
         },
         "noTouch": "Los barcos no pueden tocarse, ni en las esquinas.",
         "shipName": "Barco de {length} casillas",
@@ -888,6 +900,34 @@
                         "text": "Ninguna ficha tuya tiene un 6. Pasa el turno.",
                         "done": "Si nadie puede, gana quien tenga menos puntos."
                     }
+                },
+                "brisca": {
+                    "lead": {
+                        "text": "Pintan copas. Sal bajo y guarda tus puntos: juega el dos de espadas.",
+                        "done": "Bien. Salir sin puntos es seguro."
+                    },
+                    "higher": {
+                        "text": "Hay un rey de oros en la mesa. Gánalo con tu as de oros.",
+                        "done": "La carta más alta del palo de salida gana la baza."
+                    },
+                    "trump": {
+                        "text": "El tres de oros vale 10. Gánalo con un triunfo.",
+                        "done": "Cualquier triunfo gana a los otros palos."
+                    }
+                },
+                "chinchon": {
+                    "take": {
+                        "text": "Tienes el 1 y el 2 de bastos. Coge el tres de los descartes.",
+                        "done": "Tres seguidas del mismo palo son una escalera."
+                    },
+                    "throw": {
+                        "text": "Ahora tira una carta: elige el caballo de copas y tíralo.",
+                        "done": "El turno siempre acaba tirando."
+                    },
+                    "close": {
+                        "text": "Solo te sobra el as. Elige el rey de oros y cierra.",
+                        "done": "Has cerrado. Lo que les sobre a los demás suma."
+                    }
                 }
             }
         },
@@ -1051,6 +1091,20 @@
                     "teams": "Por parejas, dos contra dos",
                     "mode": "Si no puedes jugar",
                     "target": "Puntos para ganar"
+                },
+                "brisca": {
+                    "players": "Jugadores",
+                    "deals": "Duración",
+                    "exchange": "Cambiar triunfo con 7 o 2",
+                    "songs": "Cantes de rey y caballo"
+                },
+                "chinchon": {
+                    "players": "Jugadores",
+                    "limit": "Límite",
+                    "close": "Cerrar con un máximo de",
+                    "chinchonWins": "Chinchón gana la partida",
+                    "jokers": "Comodines",
+                    "eightNine": "Jugar con 8 y 9"
                 }
             },
             "values": {
@@ -1297,6 +1351,23 @@
                         "100": "100",
                         "150": "150",
                         "200": "200"
+                    }
+                },
+                "brisca": {
+                    "players": {
+                        "2": "2",
+                        "4": "4"
+                    },
+                    "deals": {
+                        "one": "Una mano",
+                        "three": "Mejor de 3"
+                    }
+                },
+                "chinchon": {
+                    "limit": {
+                        "50": "50",
+                        "100": "100",
+                        "150": "150"
                     }
                 }
             }
@@ -1688,6 +1759,68 @@
             "out": "Cierra {name}: +{count} puntos.",
             "locked": "Tranca: {name}, +{count} puntos.",
             "tied": "Tranca empatada: sin puntos."
+        },
+        "spanish": {
+            "card": "{rank} de {suit}",
+            "joker": "Comodín",
+            "ranks": {
+                "1": "As",
+                "10": "Sota",
+                "11": "Caballo",
+                "12": "Rey"
+            },
+            "suits": {
+                "coins": "Oros",
+                "cups": "Copas",
+                "swords": "Espadas",
+                "clubs": "Bastos"
+            },
+            "yourHand": "Tu mano: {count, plural, one {# carta} other {# cartas}}"
+        },
+        "brisca": {
+            "stock": "Mazo de {count}, triunfo {trump}",
+            "trumps": "Pinta: {suit}",
+            "left": "{count} en el mazo",
+            "trick": "Baza",
+            "swap": "Cambiar triunfo",
+            "sing": "Cantar {points} en {suit}",
+            "next": "Otra mano",
+            "pairWins": "Ganan {first} y {second}",
+            "points": "{count, plural, one {# punto} other {# puntos}}",
+            "deals": "{count, plural, one {# mano} other {# manos}}",
+            "events": {
+                "scored": "Mano acabada: {first} a {second}",
+                "sing": "{name} canta",
+                "swap": "{name} cambia el triunfo",
+                "trick": "{name} gana la baza",
+                "play": "{name} juega",
+                "deal": "Cartas dadas"
+            }
+        },
+        "chinchon": {
+            "drawPile": "Robar del mazo, {count, plural, one {# carta} other {# cartas}}",
+            "top": "Coger: {card}",
+            "noDiscard": "Sin descartes",
+            "discard": "Tirar",
+            "close": "Cerrar",
+            "next": "Otra mano",
+            "points": "{count, plural, one {# punto} other {# puntos}}",
+            "out": "Fuera",
+            "sortSuit": "Por palo",
+            "sortRank": "Por número",
+            "moveLeft": "Izquierda",
+            "moveRight": "Derecha",
+            "events": {
+                "chinchon": "¡Chinchón de {name}!",
+                "clean": "{name} cierra con todo ligado",
+                "out": "{name} cierra y alguien queda fuera",
+                "close": "{name} cierra",
+                "reshuffle": "Se barajan los descartes",
+                "take": "{name} coge el descarte",
+                "draw": "{name} roba",
+                "play": "{name} tira",
+                "deal": "Cartas dadas"
+            }
         }
     },
     "controllers": {

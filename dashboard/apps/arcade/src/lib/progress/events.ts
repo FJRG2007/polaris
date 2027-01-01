@@ -6,6 +6,7 @@
 import * as sea from "../party/rules/sea";
 import { SHARP_TRIES, TRIES, boardOf } from "../party/word/rules";
 import { FLASH_MS, HITS_FOR_AVERAGE, averageOf, hitsOf } from "../party/reaction/rules";
+import { pointsOf } from "../party/brisca/game";
 import type { Match } from "../party/engine";
 
 /** Takes one event of one player. */
@@ -46,6 +47,19 @@ export function stepEvents(before: Match, after: Match, emit: Emit) {
         }
     }
     drawEvents(before, after, emit);
+    const table = after.brisca;
+    if (table?.last && table.events.includes("trick")) {
+        const worth = table.last.plays.reduce((sum, play) => sum + pointsOf(play.card), 0);
+        const id = after.players[table.last.winner]?.id;
+        // An ace and a three in one trick, or more
+        if (id && worth >= 21) emit(id, "rich-trick");
+    }
+    const hands = after.chinchon;
+    if (hands && hands.closer !== null && hands.events.includes("close")) {
+        const id = after.players[hands.closer]?.id;
+        if (id && hands.events.includes("clean")) emit(id, "clean-close");
+        if (id && hands.events.includes("chinchon")) emit(id, "chinchon");
+    }
     const strike = after.strike;
     if (strike && strike.seq !== before.strike?.seq && strike.weapon === "sonar") {
         const id = after.players[strike.by]?.id;
@@ -74,6 +88,9 @@ export function winnerOf(match: Match): number | "draw" | null {
     if (match.shed) return match.shed.winner;
     if (match.draw?.winners)
         return match.draw.winners.length === 1 ? match.draw.winners[0]! : "draw";
+    // A pair wins together: `winners` holds both, this is the first of them
+    if (match.brisca?.winners) return match.brisca.winners[0]!;
+    if (match.chinchon) return match.chinchon.winner;
     if (match.race) return match.race.winner;
     return match.winner;
 }

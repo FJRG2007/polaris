@@ -27,6 +27,9 @@ import { isBoardKind } from "../../lib/party/boards/rules";
 import { isRaceKind } from "../../lib/party/race/rules";
 import { RaceView } from "./race-view";
 import { ShedView } from "./shed-view";
+import { BriscaView } from "./brisca/view";
+import { ChinchonView } from "./chinchon/view";
+import { isCardKind } from "../../lib/party/engine";
 import { MemoryView } from "./memory/view";
 import { MinesView } from "./mines/view";
 import { WordView } from "./word/view";
@@ -252,7 +255,7 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
                 />
             ) : (
                 !isAsking(view.kind) &&
-                view.kind !== "shed" &&
+                !isCardKind(view.kind) &&
                 view.kind !== "draw" &&
                 !isTableKind(view.kind) &&
                 !isRaceKind(view.kind) &&
@@ -264,7 +267,7 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
                 view.kind !== "draw" &&
                 view.playerCount < view.seats &&
                 (isRaceKind(view.kind) ||
-                    view.kind === "shed" ||
+                    isCardKind(view.kind) ||
                     isPuzzleKind(view.kind) ||
                     isTableKind(view.kind) ||
                     !view.players.some((player) => player.computer)) && (
@@ -274,7 +277,7 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
                         levels={view.kind !== "chess"}
                         name={
                             isRaceKind(view.kind) ||
-                            view.kind === "shed" ||
+                            isCardKind(view.kind) ||
                             isPuzzleKind(view.kind) ||
                             isTableKind(view.kind)
                                 ? freeName(t("party.computer"), view)
@@ -346,6 +349,10 @@ function Play({ view, send, shared, code, onTv, coach }: MatchProps & { code?: s
           ? RaceView
           : view.kind === "shed"
           ? ShedView
+          : view.kind === "brisca"
+          ? BriscaView
+          : view.kind === "chinchon"
+          ? ChinchonView
           : view.kind === "memory"
           ? MemoryView
           : view.kind === "mines"

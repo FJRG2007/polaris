@@ -818,7 +818,7 @@ function seatComputer(
     if (entry.match.kind === "draw") return false;
     // A race and a card table have room for several; the other games take one
     const { kind } = entry.match;
-    const several = isRaceKind(kind) || kind === "shed" || engine.isTableKind(kind);
+    const several = isRaceKind(kind) || engine.isCardKind(kind) || engine.isTableKind(kind);
     if (entry.computers.size > 0 && !several) return false;
     const id = token();
     const next = engine.joinMatch(entry.match, { id, name: action.name, computer: true });

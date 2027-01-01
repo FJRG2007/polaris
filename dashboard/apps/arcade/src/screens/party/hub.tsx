@@ -33,7 +33,7 @@ import { PlayOnTv, useHasTv } from "../play-on-tv";
 import { useGuestPolicy } from "../use-guest-policy";
 import { LocalMatch, type LocalOptions } from "./local-match";
 import { useHouseRules } from "./use-rules";
-import { isPuzzleKind, isTableKind } from "../../lib/party/engine";
+import { isCardKind, isPuzzleKind, isTableKind } from "../../lib/party/engine";
 import type { HouseRules } from "../../lib/party/rules/options";
 import { RulesSetup } from "../kit/party/rules-setup";
 import { ChessSetup, useChessRules } from "./chess/chess-setup";
@@ -219,7 +219,7 @@ export function PartyHub({
         const played = isPuzzleKind(kind) ? seatedRules(kind, mode, rules) : rules;
         const seats = isRaceKind(kind)
             ? raceSeats(house.rules)
-            : kind === "shed" || isTableKind(kind)
+            : isCardKind(kind) || isTableKind(kind)
               ? Number(house.rules.players)
               : isPuzzleKind(kind)
                 ? Number(played.players)
@@ -419,7 +419,7 @@ export function PartyHub({
                             isTableKind(kind) ||
                             kind === "chess" ||
                             kind === "draw" ||
-                            kind === "shed") && (
+                            isCardKind(kind)) && (
                         <p className="mx-auto max-w-xl text-center text-sm text-muted-foreground">
                             {t(`party.rules.${kind}`)}
                         </p>

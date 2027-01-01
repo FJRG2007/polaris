@@ -55,6 +55,11 @@ const OWN: Record<PartyKind, readonly Seed[]> = {
     // The newest games carry the common ones only
     trivia: [],
     shed: [],
+    brisca: [egg("richTrick", { event: "rich-trick" }, "gem")],
+    chinchon: [
+        egg("cleanClose", { event: "clean-close" }, "target"),
+        egg("sevenRun", { event: "chinchon", win: true }, "crown")
+    ],
     memory: [],
     mines: [],
     word: [egg("sharp", { event: "sharp" }, "gem")],

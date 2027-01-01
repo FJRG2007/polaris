@@ -84,6 +84,8 @@ export const SEAT_COLORS = {
         "#a3e635",
         "#cbd5e1"
     ],
+    brisca: ["#fb7185", "#60a5fa", "#4ade80", "#fbbf24"],
+    chinchon: ["#fb7185", "#60a5fa", "#4ade80", "#fbbf24", "#a78bfa", "#f472b6"],
     dots: DOTS_COLORS.seats,
     mancala: MANCALA_COLORS.seats,
     // The race games color their seats from the pawns (`kit/race/pawn`)
@@ -114,6 +116,8 @@ export const ACCENTS = {
     checkers: "#b91c1c",
     chess: "#92400e",
     shed: "#6d28d9",
+    brisca: "#166534",
+    chinchon: "#9f1239",
     dots: "#0e7490",
     mancala: "#c2410c",
     parchis: "#a16207",

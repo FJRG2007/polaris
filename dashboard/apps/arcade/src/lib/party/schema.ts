@@ -18,6 +18,8 @@ export const PARTY_KINDS = [
     "sea",
     "chess",
     "shed",
+    "brisca",
+    "chinchon",
     ...BOARD_KINDS,
     ...RACE_KINDS,
     "memory",
@@ -155,7 +157,7 @@ export const actionSchema = z.discriminatedUnion("type", [
     z
         .object({
             type: z.literal("card"),
-            do: z.enum(["play", "draw", "pass", "take", "challenge", "call", "catch", "next"]),
+            do: z.enum(["play", "draw", "pass", "take", "challenge", "call", "catch", "next", "swap", "sing", "close"]),
             card: z.number().int().min(0).max(255).optional(),
             color: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]).optional(),
             target: z.number().int().min(0).max(15).optional()

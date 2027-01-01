@@ -150,6 +150,8 @@ describe("answering a question", () => {
         position: null,
         race: null,
         shed: null,
+        brisca: null,
+        chinchon: null,
         seats: 8,
         phase,
         turns: false,

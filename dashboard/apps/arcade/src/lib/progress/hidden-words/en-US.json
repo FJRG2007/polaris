@@ -114,5 +114,17 @@
     "locksmith": {
         "title": "Locksmith",
         "body": "Win a set on a locked round."
+    },
+    "richTrick": {
+        "title": "Full plate",
+        "body": "Take 21 points in one trick."
+    },
+    "cleanClose": {
+        "title": "Nothing spare",
+        "body": "Close with all seven melded."
+    },
+    "sevenRun": {
+        "title": "Seven in a row",
+        "body": "Win with a chinchón."
     }
 }

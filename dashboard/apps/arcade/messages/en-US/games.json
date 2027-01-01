@@ -137,6 +137,16 @@
             "name": "Dominoes",
             "summary": "Match the ends and empty your hand.",
             "aliases": "domino, dominoes, tiles, fichas"
+        },
+        "brisca": {
+            "name": "Brisca",
+            "summary": "Take tricks with the trump and count your points.",
+            "aliases": "brisca, briscola, cards, cartas, spanish deck, baraja, tricks"
+        },
+        "chinchon": {
+            "name": "Chinchón",
+            "summary": "Meld your seven cards and close before the others.",
+            "aliases": "chinchon, cards, cartas, rummy, spanish deck, baraja, melds"
         }
     },
     "invite": "Invite to play",
@@ -400,7 +410,9 @@
             "reaction": "Wait for the light to turn green, then press. Pressing early is a foul. Five rounds.",
             "draw": "Take turns drawing a secret word. Everyone else types guesses in the chat: the faster you get it, the more points, and whoever draws earns points for each right guess.",
             "bingo": "Balls come out one at a time. Claim a line, two lines or the full house as soon as your card has it.",
-            "dominoes": "Lay a tile that matches an open end. Go out first, or hold the fewest pips when nobody can play."
+            "dominoes": "Lay a tile that matches an open end. Go out first, or hold the fewest pips when nobody can play.",
+            "brisca": "Play any card: the highest trump takes the trick, else the highest of the suit led. Aces are worth 11, threes 10, kings 4, knights 3 and jacks 2. Most of the 120 points wins; four players make two pairs.",
+            "chinchon": "Draw a card and throw one. Sets of a number and runs of a suit, three cards or more, cost nothing. Close by throwing a card when what is left is small. Reach the limit and you are out."
         },
         "noTouch": "Ships cannot touch, not even at the corners.",
         "shipName": "Ship of {length} cells",
@@ -888,6 +900,34 @@
                         "text": "None of your tiles has a 6. Pass your turn.",
                         "done": "If nobody can play, the lowest pips win the round."
                     }
+                },
+                "brisca": {
+                    "lead": {
+                        "text": "Cups are trumps. Lead low and keep your points: play your two of swords.",
+                        "done": "Good. A card worth nothing is a safe lead."
+                    },
+                    "higher": {
+                        "text": "A king of coins is on the table. Take it with your ace of coins.",
+                        "done": "The highest card of the suit led takes the trick."
+                    },
+                    "trump": {
+                        "text": "A three of coins is worth 10. Take it with a trump.",
+                        "done": "Any trump beats the other suits."
+                    }
+                },
+                "chinchon": {
+                    "take": {
+                        "text": "Your clubs go 1 and 2. Take the three of clubs from the discards.",
+                        "done": "Three of a suit in a row is a run."
+                    },
+                    "throw": {
+                        "text": "Now throw one card away: pick the knight of cups and discard it.",
+                        "done": "A turn always ends with a discard."
+                    },
+                    "close": {
+                        "text": "Only your ace is left over. Pick the king of coins and close.",
+                        "done": "You closed. What the others have left adds to their score."
+                    }
                 }
             }
         },
@@ -1051,6 +1091,20 @@
                     "teams": "Pairs, two against two",
                     "mode": "When you cannot play",
                     "target": "Points to win"
+                },
+                "brisca": {
+                    "players": "Players",
+                    "deals": "Match length",
+                    "exchange": "Swap the trump with a 7 or 2",
+                    "songs": "Sing king and knight"
+                },
+                "chinchon": {
+                    "players": "Players",
+                    "limit": "Out at",
+                    "close": "Close with at most",
+                    "chinchonWins": "Chinchón wins the game",
+                    "jokers": "Jokers",
+                    "eightNine": "Keep the 8 and 9"
                 }
             },
             "values": {
@@ -1297,6 +1351,23 @@
                         "100": "100",
                         "150": "150",
                         "200": "200"
+                    }
+                },
+                "brisca": {
+                    "players": {
+                        "2": "2",
+                        "4": "4"
+                    },
+                    "deals": {
+                        "one": "One hand",
+                        "three": "Best of 3"
+                    }
+                },
+                "chinchon": {
+                    "limit": {
+                        "50": "50",
+                        "100": "100",
+                        "150": "150"
                     }
                 }
             }
@@ -1688,6 +1759,68 @@
             "out": "Out: {name}, +{count} points.",
             "locked": "Locked: {name}, +{count} points.",
             "tied": "Locked and tied: no points."
+        },
+        "spanish": {
+            "card": "{rank} of {suit}",
+            "joker": "Joker",
+            "ranks": {
+                "1": "Ace",
+                "10": "Jack",
+                "11": "Knight",
+                "12": "King"
+            },
+            "suits": {
+                "coins": "Coins",
+                "cups": "Cups",
+                "swords": "Swords",
+                "clubs": "Clubs"
+            },
+            "yourHand": "Your hand: {count, plural, one {# card} other {# cards}}"
+        },
+        "brisca": {
+            "stock": "Stock of {count}, trump card {trump}",
+            "trumps": "Trumps: {suit}",
+            "left": "{count} in the stock",
+            "trick": "Trick",
+            "swap": "Swap the trump",
+            "sing": "Sing {points} in {suit}",
+            "next": "Next hand",
+            "pairWins": "{first} and {second} win",
+            "points": "{count, plural, one {# point} other {# points}}",
+            "deals": "{count, plural, one {# hand} other {# hands}}",
+            "events": {
+                "scored": "Hand over: {first} to {second}",
+                "sing": "{name} sings",
+                "swap": "{name} swaps the trump",
+                "trick": "{name} takes the trick",
+                "play": "{name} plays",
+                "deal": "Cards dealt"
+            }
+        },
+        "chinchon": {
+            "drawPile": "Draw from the stock, {count, plural, one {# card} other {# cards}}",
+            "top": "Take the {card}",
+            "noDiscard": "No discards",
+            "discard": "Discard",
+            "close": "Close",
+            "next": "Next hand",
+            "points": "{count, plural, one {# point} other {# points}}",
+            "out": "Out",
+            "sortSuit": "By suit",
+            "sortRank": "By number",
+            "moveLeft": "Move left",
+            "moveRight": "Move right",
+            "events": {
+                "chinchon": "Chinchón by {name}!",
+                "clean": "{name} closes with every card melded",
+                "out": "{name} closes, and someone is out",
+                "close": "{name} closes",
+                "reshuffle": "The discards are shuffled back",
+                "take": "{name} takes the discard",
+                "draw": "{name} draws",
+                "play": "{name} discards",
+                "deal": "Cards dealt"
+            }
         }
     },
     "controllers": {

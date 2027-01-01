@@ -29,6 +29,8 @@ import * as trivia from "./trivia/play";
 import { SPIN_MS } from "./trivia/options";
 import * as chess from "./chess/match";
 import * as shed from "./shed/game";
+import * as brisca from "./brisca/game";
+import * as chinchon from "./chinchon/game";
 import type { ChessState } from "./chess/game";
 import { parseChessRules } from "./chess/options";
 import type { Action, PartyKind, Quiz } from "./schema";
@@ -93,6 +95,9 @@ export interface Match {
     chess: ChessState | null;
     /** The card game, hands and all: only `shedView` of it ever leaves. */
     shed: shed.ShedState | null;
+    /** The Spanish deck games, each seen only through its own view. */
+    brisca: brisca.BriscaState | null;
+    chinchon: chinchon.ChinchonState | null;
     /** The puzzle games, whose rules live in `memory` and `mines`. */
     /** The level of the Twin cards path this match is, where it is one. */
     level?: number;
@@ -160,6 +165,10 @@ export interface Actor {
 /** Whether the game asks questions: a host runs it for any number of players. */
 export const isAsking = (kind: PartyKind): boolean => kind === "quiz" || kind === "trivia";
 
+/** The games played with a hand of cards nobody else sees. */
+export const isCardKind = (kind: PartyKind): kind is "shed" | "brisca" | "chinchon" =>
+    kind === "shed" || kind === "brisca" || kind === "chinchon";
+
 /** The games one to four may play, every seat on the same footing. */
 export const isPuzzleKind = (kind: PartyKind): kind is "memory" | "mines" | "word" | "reaction" =>
     kind === "memory" || kind === "mines" || kind === "word" || kind === "reaction";
@@ -172,7 +181,7 @@ export const isTableKind = (kind: PartyKind): kind is "bingo" | "dominoes" =>
  *  for a game that only starts full. */
 export function fewestToStart(kind: PartyKind): number {
     if (kind === "bingo") return 1;
-    return kind === "shed" || kind === "dominoes" || kind === "draw" ? 2 : 0;
+    return kind === "shed" || kind === "chinchon" || kind === "dominoes" || kind === "draw" ? 2 : 0;
 }
 
 export function shapeOf(kind: PartyKind, rules?: HouseRules): grid.GridShape {
@@ -185,7 +194,8 @@ export function maxPlayers(
     if (race.isRaceKind(match.kind))
         return race.raceSeats(match.rules ?? race.raceDefaults(match.kind));
     if (match.kind === "draw") return DRAW_PLAYERS;
-    if (match.kind === "shed") return Number(match.rules?.players ?? 4);
+    if (isCardKind(match.kind))
+        return Number((match.rules ?? defaultRules(match.kind)).players);
     if (match.kind === "bingo") return bingo.MAX_BINGO_PLAYERS;
     if (match.kind === "dominoes") return Number((match.rules ?? defaultRules(match.kind)).players);
     if (isPuzzleKind(match.kind))
@@ -232,6 +242,8 @@ export function createMatch(
         trivia: options.bank ? trivia.createTrivia(options.bank) : null,
         race: null,
         shed: null,
+        brisca: null,
+        chinchon: null,
         phase: "lobby",
         players: [],
         index: 0,
@@ -390,6 +402,12 @@ function beginRound(
     match.shed =
         match.kind === "shed"
             ? shed.startRound(match.players.length, match.starter, match.rules)
+            : null;
+    match.brisca =
+        match.kind === "brisca" ? brisca.startDeal(match.players.length, match.starter) : null;
+    match.chinchon =
+        match.kind === "chinchon"
+            ? chinchon.startDeal(match.players.length, match.starter, match.rules)
             : null;
     if (match.kind === "chess") {
         chess.beginChess(match);
@@ -716,22 +734,44 @@ function advanceRace(
     return next;
 }
 
+/** The card game after a seat's move, and who has won it if it is over; null
+ *  where the move is refused. No winners at all is a drawn game. */
+function tableAfter(match: Match, seat: number, action: Extract<Action, { type: "card" }>) {
+    const { rules } = match;
+    if (match.shed) {
+        if (action.do === "play" && action.card === undefined) return null;
+        const state = shed.act(match.shed, seat, action as shed.CardAction, rules);
+        return state && { state: { shed: state }, winners: state.winner === null ? null : [state.winner] };
+    }
+    if (match.brisca) {
+        const state = brisca.actBrisca(match.brisca, seat, action, rules);
+        const winners = state && state.winner !== null ? (state.winners ?? []) : null;
+        return state && { state: { brisca: state }, winners };
+    }
+    if (match.chinchon) {
+        const state = chinchon.actChinchon(match.chinchon, seat, action, rules);
+        const winners = state && state.winner !== null ? [state.winner] : null;
+        return state && { state: { chinchon: state }, winners };
+    }
+    return null;
+}
+
 /** What a player does at the card table. */
 function playCard(
     match: Match,
     seat: number,
     action: Extract<Action, { type: "card" }>
 ): Match | null {
-    if (match.kind !== "shed" || match.phase !== "playing" || !match.shed || seat < 0) return null;
-    if (action.do === "play" && action.card === undefined) return null;
-    const state = shed.act(match.shed, seat, action as shed.CardAction, match.rules);
-    if (!state) return null;
-    const next = copy(match);
-    next.shed = state;
-    if (state.winner !== null) {
+    if (!isCardKind(match.kind) || match.phase !== "playing" || seat < 0) return null;
+    const after = tableAfter(match, seat, action);
+    if (!after) return null;
+    const next: Match = { ...copy(match), ...after.state };
+    if (after.winners) {
         next.phase = "over";
-        const winner = next.players[state.winner];
-        if (winner) winner.score += 1;
+        for (const each of after.winners) {
+            const player = next.players[each];
+            if (player) player.score += 1;
+        }
     }
     return next;
 }
@@ -803,6 +843,8 @@ function unseat(match: Match, playerId: string, now: number): Match | null {
         next.dominoes = null;
         next.race = null;
         next.shed = null;
+        next.brisca = null;
+        next.chinchon = null;
         next.memory = null;
         next.mines = null;
         next.word = null;
@@ -998,7 +1040,7 @@ export function act(
             // of its rules, with an increment
             if (!actor.host || isAsking(match.kind) || match.kind === "chess") return null;
             if (match.kind === "draw") return null;
-            if (race.isRaceKind(match.kind) || match.kind === "shed" || isPuzzleKind(match.kind))
+            if (race.isRaceKind(match.kind) || isCardKind(match.kind) || isPuzzleKind(match.kind))
                 return null;
             if (isTableKind(match.kind)) return null;
             if (match.phase !== "lobby" && match.phase !== "over") return null;
@@ -1114,6 +1156,8 @@ export interface MatchView {
     readonly position: Position | null;
     readonly race: RaceState | null;
     readonly shed: shed.ShedView | null;
+    readonly brisca: brisca.BriscaView | null;
+    readonly chinchon: chinchon.ChinchonView | null;
     readonly memory: memory.MemoryView | null;
     readonly mines: mines.MinesView | null;
     readonly word: word.WordView | null;
@@ -1243,7 +1287,9 @@ export function viewFor(match: Match, actor: Actor, now: number): MatchView {
         board: match.board,
         position: match.position,
         race: match.race,
-        shed: match.shed && shed.shedView(match.shed, index < 0 ? null : index, match.rules),
+        shed: match.shed && shed.shedView(match.shed, chair, match.rules),
+        brisca: match.brisca && brisca.briscaView(match.brisca, chair, match.rules),
+        chinchon: match.chinchon && chinchon.chinchonView(match.chinchon, chair, match.rules),
         memory: match.memory ? memory.memoryView(match.memory, chair, now) : null,
         mines: match.mines ? mines.minesView(match.mines, chair, now) : null,
         word: match.word ? word.wordView(match.word, chair) : null,
