@@ -374,6 +374,13 @@ async function visit(target: Page, stop: Stop, variant: (typeof VARIANTS)[number
     expect.soft(await checks.overflow(target), `${label}: wider than the window`).toEqual([]);
     expect.soft(found.unnamed, `${label}: controls with no name`).toEqual([]);
     expect.soft(found.small, `${label}: too small to tap`).toEqual([]);
+    // A hydration mismatch (React 418) says nothing about where in a production
+    // build: keep what the server sent and what the browser drew to compare.
+    if (errors.some((error) => error.includes("#418"))) {
+        const sent = await target.request.get(path);
+        writeFileSync(join(OUT, `hydration-${stop.name}--${variant.name}.server.html`), await sent.text());
+        writeFileSync(join(OUT, `hydration-${stop.name}--${variant.name}.browser.html`), await target.content());
+    }
     expect.soft(errors, `${label}: console errors`).toEqual([]);
 }
 
