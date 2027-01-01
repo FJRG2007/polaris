@@ -1139,6 +1139,10 @@ function bootEnv(boot: Bootstrap): Record<string, string> {
         // No tool the agent runs reports home. First, so an environment that
         // wants one of them on says so; the session image sets the same.
         ...TELEMETRY_OFF,
+        // The images set no locale, and tmux draws every non-ASCII character as
+        // an underscore without one. Not on somebody's server: see
+        // SESSION_BOOT_FOR_HOST, which keeps theirs.
+        ...(boot.home ? { LANG: "C.UTF-8" } : {}),
         // The environment's variables and secrets first, so every name of
         // Polaris's below wins (the schema keeps them from using those anyway).
         ...environmentEnv(boot.environment),

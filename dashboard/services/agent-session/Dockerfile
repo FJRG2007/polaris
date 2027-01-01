@@ -30,7 +30,9 @@ ENV DO_NOT_TRACK=1 \
     WRANGLER_SEND_METRICS=false \
     GH_TELEMETRY=false
 
-ENV CHROME_PATH=/usr/bin/chromium \
+# Without a locale tmux draws every non-ASCII character as an underscore.
+ENV LANG=C.UTF-8 \
+    CHROME_PATH=/usr/bin/chromium \
     PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 

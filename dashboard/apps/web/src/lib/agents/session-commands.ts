@@ -2648,6 +2648,7 @@ export function hostSessionScope(sessionId: string, create = false): string {
  */
 export const SESSION_BOOT_FOR_HOST = [
     "set -eu",
+    'case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in *[Uu][Tt][Ff]*) ;; *) if locale -a 2>/dev/null | grep -qiE "^c\\.utf-?8$"; then LANG=C.UTF-8; LC_CTYPE=C.UTF-8; export LANG LC_CTYPE; [ -z "${LC_ALL:-}" ] || unset LC_ALL; fi ;; esac',
     `rm -f ${AGENT_READY_FLAG}`,
     ...REQUIRE_TMUX,
     'mkdir -p "$(dirname "$POLARIS_WORKDIR")"',
