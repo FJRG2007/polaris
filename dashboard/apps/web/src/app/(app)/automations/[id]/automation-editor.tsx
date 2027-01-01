@@ -123,6 +123,7 @@ import { StepAdvanced } from "./step-advanced";
 import { StepPanel, StepSelectionContext } from "./step-panel";
 import { AdvancedBox } from "./advanced-box";
 import { TestInputDialog } from "./test-input-dialog";
+import { HistoryButtons, SilentChange, useHistoryKeys } from "./history-controls";
 import {
     canPublish,
     editorState,
@@ -530,6 +531,7 @@ function Loaded({
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
     }, [dirty, readOnly, save, t, toast]);
+    useHistoryKeys(!readOnly, draft.undo, draft.redo);
 
     const update = (change: Partial<core.ListFlow>) =>
         flow &&
@@ -612,597 +614,608 @@ function Loaded({
     );
 
     return (
-        <AssistPrepare value={prepare}>
-            <EditorGraphProvider value={editorGraph}>
-                <TestRunStarted.Provider value={setTestRunId}>
-                    {naming !== null ? (
-                        <form
-                            className="mb-5 flex min-w-0 flex-wrap items-center gap-2"
-                            onSubmit={(event) => {
-                                event.preventDefault();
-                                if (!nameValid) return;
-                                setNaming(null);
-                                void rename(naming);
-                            }}
-                        >
-                            <Input
-                                autoFocus
-                                className="min-w-0 flex-1 sm:max-w-md"
-                                value={naming}
-                                maxLength={core.AUTOMATION_LIMITS.nameLength}
-                                aria-label={t("create.name")}
-                                onChange={(event) => setNaming(event.target.value)}
-                                onKeyDown={(event) => {
-                                    if (event.key === "Escape") setNaming(null);
+        <SilentChange.Provider value={draft.silently}>
+            <AssistPrepare value={prepare}>
+                <EditorGraphProvider value={editorGraph}>
+                    <TestRunStarted.Provider value={setTestRunId}>
+                        {naming !== null ? (
+                            <form
+                                className="mb-5 flex min-w-0 flex-wrap items-center gap-2"
+                                onSubmit={(event) => {
+                                    event.preventDefault();
+                                    if (!nameValid) return;
+                                    setNaming(null);
+                                    void rename(naming);
                                 }}
-                            />
-                            <Button
-                                type="submit"
-                                size="sm"
-                                disabled={!nameValid}
-                                aria-disabled={!nameValid}
                             >
-                                <Check aria-hidden="true" />
-                                {t("editor.renameSave")}
-                            </Button>
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => setNaming(null)}
-                            >
-                                {t("create.cancel")}
-                            </Button>
-                        </form>
-                    ) : null}
-                    <PageHeader
-                        title={name}
-                        description={detail.description || undefined}
-                        actions={
-                            readOnly ? undefined : (
-                                <div className="flex flex-wrap gap-2">
-                                    {naming === null ? (
+                                <Input
+                                    autoFocus
+                                    className="min-w-0 flex-1 sm:max-w-md"
+                                    value={naming}
+                                    maxLength={core.AUTOMATION_LIMITS.nameLength}
+                                    aria-label={t("create.name")}
+                                    onChange={(event) => setNaming(event.target.value)}
+                                    onKeyDown={(event) => {
+                                        if (event.key === "Escape") setNaming(null);
+                                    }}
+                                />
+                                <Button
+                                    type="submit"
+                                    size="sm"
+                                    disabled={!nameValid}
+                                    aria-disabled={!nameValid}
+                                >
+                                    <Check aria-hidden="true" />
+                                    {t("editor.renameSave")}
+                                </Button>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => setNaming(null)}
+                                >
+                                    {t("create.cancel")}
+                                </Button>
+                            </form>
+                        ) : null}
+                        <PageHeader
+                            title={name}
+                            description={detail.description || undefined}
+                            actions={
+                                readOnly ? undefined : (
+                                    <div className="flex flex-wrap gap-2">
+                                        {naming === null ? (
+                                            <Button
+                                                variant="ghost"
+                                                size="icon-sm"
+                                                className="self-center"
+                                                aria-label={t("editor.rename")}
+                                                title={t("editor.rename")}
+                                                onClick={() => setNaming(name)}
+                                            >
+                                                <Pencil aria-hidden="true" />
+                                            </Button>
+                                        ) : null}
+                                        {dirty ? (
+                                            <span className="self-center text-xs text-muted-foreground">
+                                                {t("editor.unsaved")}
+                                            </span>
+                                        ) : null}
+                                        <Button
+                                            variant="outline"
+                                            disabled={!dirty || pending}
+                                            onClick={() =>
+                                                act(
+                                                    async () =>
+                                                        void (
+                                                            (await save()) &&
+                                                            toast.show({ title: t("editor.saved") })
+                                                        )
+                                                )
+                                            }
+                                        >
+                                            {t("editor.save")}
+                                        </Button>
+                                        <Button
+                                            variant="outline"
+                                            disabled={pending || testing}
+                                            title={t("canvas.testHint")}
+                                            onClick={() =>
+                                                act(async () => {
+                                                    // The dialog reads the saved draft's trigger, so save first.
+                                                    if (dirty && !(await save())) return;
+                                                    setTestOpen(true);
+                                                })
+                                            }
+                                        >
+                                            <FlaskConical aria-hidden="true" />
+                                            {testing ? t("canvas.testing") : t("canvas.test")}
+                                        </Button>
+                                        <Button
+                                            disabled={
+                                                pending || publishBlocked || !canPublish(stateInput)
+                                            }
+                                            title={
+                                                publishBlocked
+                                                    ? t("issues.publishBlocked")
+                                                    : !canPublish(stateInput)
+                                                      ? t("editorState.nothingToPublish")
+                                                      : undefined
+                                            }
+                                            onClick={() =>
+                                                act(async () => {
+                                                    if (dirty && !(await save())) return;
+                                                    const answer = await publishAction(detail.id);
+                                                    toast.show({
+                                                        title: answer.ok
+                                                            ? t("editor.published")
+                                                            : answer.error
+                                                    });
+                                                    if (answer.ok) onChanged();
+                                                })
+                                            }
+                                        >
+                                            {unpublished
+                                                ? t("editorState.publishChanges")
+                                                : t("editor.publish")}
+                                        </Button>
+                                        <Button
+                                            variant="secondary"
+                                            disabled={pending || !detail.published || !hasManual}
+                                            title={
+                                                !hasManual
+                                                    ? t("editor.noManual")
+                                                    : !detail.published
+                                                      ? t("list.notPublished")
+                                                      : undefined
+                                            }
+                                            onClick={() =>
+                                                act(async () => {
+                                                    const answer = await runNowAction(detail.id);
+                                                    toast.show({
+                                                        title: answer.ok
+                                                            ? t("editor.runStarted")
+                                                            : answer.error
+                                                    });
+                                                })
+                                            }
+                                        >
+                                            <Play aria-hidden="true" />
+                                            {t("editor.runNow")}
+                                        </Button>
+                                        <PolarHere
+                                            about={{
+                                                kind: "automation",
+                                                id: detail.id,
+                                                name: detail.name
+                                            }}
+                                            prepare={prepare}
+                                            disabled={pending}
+                                        />
                                         <Button
                                             variant="ghost"
-                                            size="icon-sm"
-                                            className="self-center"
-                                            aria-label={t("editor.rename")}
-                                            title={t("editor.rename")}
-                                            onClick={() => setNaming(name)}
+                                            size="icon"
+                                            aria-label={t("editor.delete")}
+                                            title={t("editor.delete")}
+                                            onClick={() => setDeleting(true)}
                                         >
-                                            <Pencil aria-hidden="true" />
+                                            <Trash2 aria-hidden="true" />
                                         </Button>
-                                    ) : null}
-                                    {dirty ? (
-                                        <span className="self-center text-xs text-muted-foreground">
-                                            {t("editor.unsaved")}
-                                        </span>
-                                    ) : null}
-                                    <Button
-                                        variant="outline"
-                                        disabled={!dirty || pending}
-                                        onClick={() =>
-                                            act(
-                                                async () =>
-                                                    void (
-                                                        (await save()) &&
-                                                        toast.show({ title: t("editor.saved") })
-                                                    )
-                                            )
-                                        }
-                                    >
-                                        {t("editor.save")}
-                                    </Button>
-                                    <Button
-                                        variant="outline"
-                                        disabled={pending || testing}
-                                        title={t("canvas.testHint")}
-                                        onClick={() =>
-                                            act(async () => {
-                                                // The dialog reads the saved draft's trigger, so save first.
-                                                if (dirty && !(await save())) return;
-                                                setTestOpen(true);
-                                            })
-                                        }
-                                    >
-                                        <FlaskConical aria-hidden="true" />
-                                        {testing ? t("canvas.testing") : t("canvas.test")}
-                                    </Button>
-                                    <Button
-                                        disabled={
-                                            pending || publishBlocked || !canPublish(stateInput)
-                                        }
-                                        title={
-                                            publishBlocked
-                                                ? t("issues.publishBlocked")
-                                                : !canPublish(stateInput)
-                                                  ? t("editorState.nothingToPublish")
-                                                  : undefined
-                                        }
-                                        onClick={() =>
-                                            act(async () => {
-                                                if (dirty && !(await save())) return;
-                                                const answer = await publishAction(detail.id);
-                                                toast.show({
-                                                    title: answer.ok
-                                                        ? t("editor.published")
-                                                        : answer.error
-                                                });
-                                                if (answer.ok) onChanged();
-                                            })
-                                        }
-                                    >
-                                        {unpublished
-                                            ? t("editorState.publishChanges")
-                                            : t("editor.publish")}
-                                    </Button>
-                                    <Button
-                                        variant="secondary"
-                                        disabled={pending || !detail.published || !hasManual}
-                                        title={
-                                            !hasManual
-                                                ? t("editor.noManual")
-                                                : !detail.published
-                                                  ? t("list.notPublished")
-                                                  : undefined
-                                        }
-                                        onClick={() =>
-                                            act(async () => {
-                                                const answer = await runNowAction(detail.id);
-                                                toast.show({
-                                                    title: answer.ok
-                                                        ? t("editor.runStarted")
-                                                        : answer.error
-                                                });
-                                            })
-                                        }
-                                    >
-                                        <Play aria-hidden="true" />
-                                        {t("editor.runNow")}
-                                    </Button>
-                                    <PolarHere
-                                        about={{
-                                            kind: "automation",
-                                            id: detail.id,
-                                            name: detail.name
-                                        }}
-                                        prepare={prepare}
-                                        disabled={pending}
-                                    />
-                                    <Button
-                                        variant="ghost"
-                                        size="icon"
-                                        aria-label={t("editor.delete")}
-                                        title={t("editor.delete")}
-                                        onClick={() => setDeleting(true)}
-                                    >
-                                        <Trash2 aria-hidden="true" />
-                                    </Button>
-                                </div>
-                            )
-                        }
-                    />
-                    <div className="flex flex-wrap items-center gap-2">
-                        <Badge
-                            variant={
-                                state === "draft" || state === "paused"
-                                    ? "neutral"
-                                    : state === "live"
-                                      ? "success"
-                                      : "warning"
+                                    </div>
+                                )
                             }
-                            title={t("editorState.stateLabel")}
-                        >
-                            {t(`editorState.${state}`)}
-                        </Badge>
-                        {detail.publishedVersion ? (
-                            <span className="min-w-0 truncate text-xs text-muted-foreground">
-                                {differs
-                                    ? t("versions.draftDiffers", {
-                                          number: detail.publishedVersion.number
-                                      })
-                                    : t("versions.draftSame", {
-                                          number: detail.publishedVersion.number
-                                      })}
-                            </span>
-                        ) : null}
-                        <Button variant="ghost" size="sm" onClick={() => setVersionsOpen(true)}>
-                            <History aria-hidden="true" />
-                            {t("versions.title")}
-                        </Button>
-                        {testRun ? (
-                            <Link
-                                href={`/automations/runs/${testRun.id}`}
-                                className="inline-flex min-w-0 items-center gap-2 text-xs text-muted-foreground hover:text-foreground"
+                        />
+                        <div className="flex flex-wrap items-center gap-2">
+                            <Badge
+                                variant={
+                                    state === "draft" || state === "paused"
+                                        ? "neutral"
+                                        : state === "live"
+                                          ? "success"
+                                          : "warning"
+                                }
+                                title={t("editorState.stateLabel")}
                             >
-                                <span className="truncate">{t("canvas.lastTest")}</span>
-                                <StatusChip status={testRun.status} />
-                                {testError ? <span className="truncate">{testError}</span> : null}
-                            </Link>
-                        ) : null}
-                        <SegmentedControl
-                            className="ms-auto"
-                            size="sm"
-                            value={view}
-                            onValueChange={choose}
-                            aria-label={t("canvas.view")}
-                            options={[
-                                ...(builder
-                                    ? [
-                                          {
-                                              value: "simple" as const,
-                                              label: t("canvas.viewSimple"),
-                                              disabled: !simpleFits,
-                                              title: !simpleFits
-                                                  ? t("canvas.simpleUnavailable")
-                                                  : undefined
-                                          }
-                                      ]
-                                    : []),
-                                { value: "canvas", label: t("canvas.viewCanvas") },
-                                {
-                                    value: "list",
-                                    label: t("canvas.viewList"),
-                                    disabled: !flow,
-                                    title: listBlocker
-                                        ? t("canvas.listUnavailableAt", {
-                                              name: reasonName(listBlocker.node) ?? "?"
+                                {t(`editorState.${state}`)}
+                            </Badge>
+                            {detail.publishedVersion ? (
+                                <span className="min-w-0 truncate text-xs text-muted-foreground">
+                                    {differs
+                                        ? t("versions.draftDiffers", {
+                                              number: detail.publishedVersion.number
                                           })
-                                        : undefined
-                                }
-                            ]}
-                        />
-                    </div>
-                    {readOnly ? (
-                        <p className="text-sm text-muted-foreground">{t("editor.readOnly")}</p>
-                    ) : null}
-                    {!readOnly ? (
-                        <p
-                            role="status"
-                            className={`rounded-md border px-3 py-2 text-sm ${
-                                state === "liveChanged"
-                                    ? "border-warning-edge bg-warning-soft text-warning-ink"
-                                    : "border-border bg-muted text-muted-foreground"
-                            }`}
-                        >
-                            {state === "live" || state === "liveChanged"
-                                ? t("editorState.bannerLive")
-                                : state === "paused"
-                                  ? t("editorState.bannerPaused")
-                                  : t("editorState.bannerDraft")}
-                        </p>
-                    ) : null}
-                    {listBlocker
-                        ? notice(
-                              t(listBlocker.join ? "canvas.listJoin" : "canvas.listUnavailableAt", {
-                                  name: reasonName(listBlocker.node) ?? "?"
-                              }),
-                              listBlocker.node
-                          )
-                        : null}
-                    {beyondSimple && !listBlocker
-                        ? notice(
-                              reasonName(simpleBlocker)
-                                  ? t("canvas.simpleUnavailableAt", {
-                                        name: reasonName(simpleBlocker)!
-                                    })
-                                  : t("canvas.simpleUnavailable"),
-                              simpleBlocker
-                          )
-                        : null}
-                    {!readOnly ? <IssuesPanel issues={issues} title={titleOf} /> : null}
-                    {view === "canvas" && !wide && !readOnly ? (
-                        <p className="text-xs text-muted-foreground">{t("canvas.phoneReadOnly")}</p>
-                    ) : null}
-
-                    {view === "simple" && builder ? (
-                        <AppSlotView
-                            slot={{
-                                ...builder.slot,
-                                props: {
-                                    graph,
-                                    setGraph: (next: core.AutomationGraph) =>
-                                        draft.change(() => core.placeNew(next), { group: true }),
-                                    disabled: readOnly,
-                                    onUnsupported: (node?: string | null) => {
-                                        setRefused(true);
-                                        setRefusedNode(node ?? null);
-                                    },
-                                    onAdded
-                                }
-                            }}
-                        />
-                    ) : view === "canvas" ? (
-                        <StepSelectionContext.Provider value={panel}>
-                            <CanvasEditor
-                                key={focused ?? "canvas"}
-                                focus={focused}
-                                graph={graph}
-                                change={draft.change}
-                                undo={draft.undo}
-                                redo={draft.redo}
-                                readOnly={readOnly || !wide}
-                                detail={detail}
-                                secrets={secrets}
-                                samples={samples}
-                                states={states}
-                                issues={issuesByNode}
-                                onChanged={onChanged}
-                                onAdded={onAdded}
-                                onRunFrom={
-                                    readOnly || testing
-                                        ? undefined
-                                        : (nodeId) =>
-                                              act(async () => {
-                                                  if (dirty && !(await save())) return;
-                                                  const answer = await startPartialRunAction({
-                                                      automationId: detail.id,
-                                                      nodeId
-                                                  });
-                                                  if (!answer.ok) {
-                                                      const missing =
-                                                          "missing" in answer ? answer.missing : [];
-                                                      const names = missing
-                                                          .map((id) =>
-                                                              nodeLabel(
-                                                                  t,
-                                                                  graph.nodes.find(
-                                                                      (node) => node.id === id
-                                                                  )
-                                                              )
-                                                          )
-                                                          .join(", ");
-                                                      return void toast.show({
-                                                          title: answer.error,
-                                                          body: names || undefined
-                                                      });
-                                                  }
-                                                  setTestRunId(answer.runId);
-                                                  toast.show({
-                                                      title: t("canvas.runFromStarted", {
-                                                          name: nodeLabel(
-                                                              t,
-                                                              graph.nodes.find(
-                                                                  (node) => node.id === nodeId
-                                                              )
-                                                          )
-                                                      })
-                                                  });
-                                              })
-                                }
-                            />
-                        </StepSelectionContext.Provider>
-                    ) : flow ? (
-                        <StepSelectionContext.Provider value={panel}>
-                            <div
-                                className={`mx-auto w-full gap-6 ${
-                                    selected && beside
-                                        ? "max-w-7xl lg:grid lg:grid-cols-[minmax(0,1fr)_26rem] lg:items-start"
-                                        : "max-w-4xl"
-                                }`}
-                            >
-                                <div className="min-w-0 space-y-6">
-                                    <p className="text-xs text-muted-foreground">
-                                        {t("editor.references", {
-                                            example: "{{trigger.body.name}}"
-                                        })}
-                                    </p>
-                                    {core.listBlocks(flow).map((block, at, blocks) => {
-                                        const setBlock = (change: Partial<core.ListBlock>) =>
-                                            draft.change(
-                                                (current) =>
-                                                    core.placeNew({
-                                                        ...core.graphWithListBlock(flow, at, {
-                                                            ...block,
-                                                            ...change
-                                                        }),
-                                                        notes: current.notes
-                                                    }),
-                                                { group: true }
-                                            );
-                                        return (
-                                            <SharedRows
-                                                key={
-                                                    block.triggers[0]?.id ??
-                                                    block.steps[0]?.node.id ??
-                                                    at
-                                                }
-                                                shared={shared}
-                                                at={at}
-                                                openedIn={openedIn}
-                                                onOpenedIn={setOpenedIn}
-                                            >
-                                                <div
-                                                    className={`space-y-6 ${
-                                                        at > 0 ? "border-t border-border pt-6" : ""
-                                                    }`}
-                                                >
-                                                    <Section
-                                                        title={t("editor.when")}
-                                                        hint={
-                                                            !block.triggers.length &&
-                                                            blocks.length > 1
-                                                                ? t("editor.noTrigger")
-                                                                : flow.when &&
-                                                                    flow.when.kind !== "any"
-                                                                  ? t("flow.whenCombined")
-                                                                  : blocks.length > 1
-                                                                    ? t("editor.blockHint")
-                                                                    : t("editor.whenHint")
-                                                        }
-                                                    >
-                                                        {at === 0 ? (
-                                                            <WhenFields
-                                                                when={flow.when ?? { kind: "any" }}
-                                                                triggers={blocks.reduce(
-                                                                    (sum, entry) =>
-                                                                        sum + entry.triggers.length,
-                                                                    0
-                                                                )}
-                                                                readOnly={!detail.canEdit}
-                                                                onChange={(when) =>
-                                                                    update({ when })
-                                                                }
-                                                            />
-                                                        ) : null}
-                                                        <NodeList
-                                                            nodes={block.triggers.map((node) => ({
-                                                                node
-                                                            }))}
-                                                            onChange={(steps) =>
-                                                                setBlock({
-                                                                    triggers: steps.map(
-                                                                        (step) => step.node
-                                                                    )
-                                                                })
-                                                            }
-                                                            only="triggers"
-                                                            addLabel={t("editor.addTrigger")}
-                                                            onAdded={onAdded}
-                                                            detail={detail}
-                                                            secrets={secrets}
-                                                            readOnly={readOnly}
-                                                            onChanged={onChanged}
-                                                        />
-                                                    </Section>
-                                                    <Section
-                                                        title={t("editor.steps")}
-                                                        hint={t("editor.stepsHint")}
-                                                    >
-                                                        <NodeList
-                                                            nodes={block.steps}
-                                                            onChange={(steps) =>
-                                                                setBlock({ steps })
-                                                            }
-                                                            only="steps"
-                                                            addLabel={t("editor.addStep")}
-                                                            detail={detail}
-                                                            secrets={secrets}
-                                                            readOnly={readOnly}
-                                                            onChanged={onChanged}
-                                                        />
-                                                    </Section>
-                                                </div>
-                                            </SharedRows>
-                                        );
-                                    })}
-                                    <AdvancedBox
-                                        title={t("editor.always")}
-                                        hint={t("editor.alwaysHint")}
-                                        defaultOpen={flow.finally.length > 0}
-                                    >
-                                        <NodeList
-                                            nodes={flow.finally}
-                                            onChange={(steps) => update({ finally: steps })}
-                                            only="steps"
-                                            addLabel={t("editor.addStep")}
-                                            detail={detail}
-                                            secrets={secrets}
-                                            readOnly={readOnly}
-                                            onChanged={onChanged}
-                                        />
-                                        <label className="flex items-center gap-2 text-sm">
-                                            <Checkbox
-                                                checked={flow.finallyOnCancel}
-                                                disabled={readOnly}
-                                                onChange={(event) =>
-                                                    update({
-                                                        finallyOnCancel: event.target.checked
-                                                    })
-                                                }
-                                            />
-                                            {t("editor.alsoOnCancel")}
-                                        </label>
-                                    </AdvancedBox>
-                                </div>
-                                {selected && beside ? (
-                                    <aside
-                                        ref={setSlot}
-                                        aria-label={t("stepPanel.settings")}
-                                        className="min-w-0 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto lg:overscroll-contain"
+                                        : t("versions.draftSame", {
+                                              number: detail.publishedVersion.number
+                                          })}
+                                </span>
+                            ) : null}
+                            <Button variant="ghost" size="sm" onClick={() => setVersionsOpen(true)}>
+                                <History aria-hidden="true" />
+                                {t("versions.title")}
+                            </Button>
+                            {testRun ? (
+                                <Link
+                                    href={`/automations/runs/${testRun.id}`}
+                                    className="inline-flex min-w-0 items-center gap-2 text-xs text-muted-foreground hover:text-foreground"
+                                >
+                                    <span className="truncate">{t("canvas.lastTest")}</span>
+                                    <StatusChip status={testRun.status} />
+                                    {testError ? <span className="truncate">{testError}</span> : null}
+                                </Link>
+                            ) : null}
+                            <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+                                {!readOnly ? (
+                                    <HistoryButtons
+                                        canUndo={draft.canUndo}
+                                        canRedo={draft.canRedo}
+                                        undo={draft.undo}
+                                        redo={draft.redo}
                                     />
                                 ) : null}
+                                <SegmentedControl
+                                    size="sm"
+                                    value={view}
+                                    onValueChange={choose}
+                                    aria-label={t("canvas.view")}
+                                    options={[
+                                        ...(builder
+                                            ? [
+                                                  {
+                                                      value: "simple" as const,
+                                                      label: t("canvas.viewSimple"),
+                                                      disabled: !simpleFits,
+                                                      title: !simpleFits
+                                                          ? t("canvas.simpleUnavailable")
+                                                          : undefined
+                                                  }
+                                              ]
+                                            : []),
+                                        { value: "canvas", label: t("canvas.viewCanvas") },
+                                        {
+                                            value: "list",
+                                            label: t("canvas.viewList"),
+                                            disabled: !flow,
+                                            title: listBlocker
+                                                ? t("canvas.listUnavailableAt", {
+                                                      name: reasonName(listBlocker.node) ?? "?"
+                                                  })
+                                                : undefined
+                                        }
+                                    ]}
+                                />
                             </div>
-                        </StepSelectionContext.Provider>
-                    ) : null}
-
-                    <div className="mx-auto w-full max-w-4xl space-y-6">
-                        {sceneRow}
+                        </div>
                         {readOnly ? (
-                            <AdvancedBox
-                                title={t("editor.advanced")}
-                                hint={t("editor.advancedHint")}
+                            <p className="text-sm text-muted-foreground">{t("editor.readOnly")}</p>
+                        ) : null}
+                        {!readOnly ? (
+                            <p
+                                role="status"
+                                className={`rounded-md border px-3 py-2 text-sm ${
+                                    state === "liveChanged"
+                                        ? "border-warning-edge bg-warning-soft text-warning-ink"
+                                        : "border-border bg-muted text-muted-foreground"
+                                }`}
                             >
-                                {networkRow}
-                            </AdvancedBox>
-                        ) : (
-                            <Settings
-                                key={detail.name}
-                                detail={detail}
-                                onSaved={onChanged}
-                                advancedExtra={networkRow}
-                            />
-                        )}
-                    </div>
+                                {state === "live" || state === "liveChanged"
+                                    ? t("editorState.bannerLive")
+                                    : state === "paused"
+                                      ? t("editorState.bannerPaused")
+                                      : t("editorState.bannerDraft")}
+                            </p>
+                        ) : null}
+                        {listBlocker
+                            ? notice(
+                                  t(listBlocker.join ? "canvas.listJoin" : "canvas.listUnavailableAt", {
+                                      name: reasonName(listBlocker.node) ?? "?"
+                                  }),
+                                  listBlocker.node
+                              )
+                            : null}
+                        {beyondSimple && !listBlocker
+                            ? notice(
+                                  reasonName(simpleBlocker)
+                                      ? t("canvas.simpleUnavailableAt", {
+                                            name: reasonName(simpleBlocker)!
+                                        })
+                                      : t("canvas.simpleUnavailable"),
+                                  simpleBlocker
+                              )
+                            : null}
+                        {!readOnly ? <IssuesPanel issues={issues} title={titleOf} /> : null}
+                        {view === "canvas" && !wide && !readOnly ? (
+                            <p className="text-xs text-muted-foreground">{t("canvas.phoneReadOnly")}</p>
+                        ) : null}
 
-                    <TestInputDialog
-                        open={testOpen}
-                        onOpenChange={setTestOpen}
-                        automationId={detail.id}
-                        triggers={triggerChoices}
-                        running={pending || testing}
-                        onRun={(triggerNodeId, data) =>
-                            act(async () => {
-                                const answer = await startTestRunAction({
-                                    automationId: detail.id,
-                                    triggerNodeId,
-                                    data
-                                });
-                                if (!answer.ok) return void toast.show({ title: answer.error });
-                                setTestOpen(false);
-                                setTestRunId(answer.runId);
-                                toast.show({ title: t("canvas.testStarted") });
-                            })
-                        }
-                    />
-                    <VersionsDialog
-                        open={versionsOpen}
-                        onOpenChange={setVersionsOpen}
-                        automationId={detail.id}
-                        canRestore={!readOnly}
-                        onRestored={(restored) => {
-                            const laid = core.layoutGraph(restored);
-                            draft.change(() => laid, { group: false });
-                            setSaved(JSON.stringify(laid));
-                            onStored(restored);
-                            toast.show({ title: t("versions.restored") });
-                        }}
-                    />
-                    <ConfirmDeleteDialog
-                        open={deleting}
-                        onOpenChange={setDeleting}
-                        name={detail.name}
-                        kind={t("title")}
-                        requireTyping={false}
-                        confirmLabel={t("editor.delete")}
-                        onConfirm={() => {
-                            setDeleting(false);
-                            const back = `/automations/${detail.id}`;
-                            void automationDepartures
-                                .leave(detail.id, () => deleteAutomationAction(detail.id))
-                                .then((said) => {
-                                    if (said === null) {
-                                        return void toast.show({ title: t("editor.deleted") });
+                        {view === "simple" && builder ? (
+                            <AppSlotView
+                                slot={{
+                                    ...builder.slot,
+                                    props: {
+                                        graph,
+                                        setGraph: (next: core.AutomationGraph) =>
+                                            draft.change(() => core.placeNew(next), { group: true }),
+                                        disabled: readOnly,
+                                        onUnsupported: (node?: string | null) => {
+                                            setRefused(true);
+                                            setRefusedNode(node ?? null);
+                                        },
+                                        onAdded
                                     }
-                                    toast.show({ title: said || t("errors.generic") });
-                                    router.push(back);
-                                });
-                            router.push(listHref(detail));
-                        }}
-                    />
-                </TestRunStarted.Provider>
-            </EditorGraphProvider>
-        </AssistPrepare>
+                                }}
+                            />
+                        ) : view === "canvas" ? (
+                            <StepSelectionContext.Provider value={panel}>
+                                <CanvasEditor
+                                    key={focused ?? "canvas"}
+                                    focus={focused}
+                                    graph={graph}
+                                    change={draft.change}
+                                    undo={draft.undo}
+                                    redo={draft.redo}
+                                    readOnly={readOnly || !wide}
+                                    detail={detail}
+                                    secrets={secrets}
+                                    samples={samples}
+                                    states={states}
+                                    issues={issuesByNode}
+                                    onChanged={onChanged}
+                                    onAdded={onAdded}
+                                    onRunFrom={
+                                        readOnly || testing
+                                            ? undefined
+                                            : (nodeId) =>
+                                                  act(async () => {
+                                                      if (dirty && !(await save())) return;
+                                                      const answer = await startPartialRunAction({
+                                                          automationId: detail.id,
+                                                          nodeId
+                                                      });
+                                                      if (!answer.ok) {
+                                                          const missing =
+                                                              "missing" in answer ? answer.missing : [];
+                                                          const names = missing
+                                                              .map((id) =>
+                                                                  nodeLabel(
+                                                                      t,
+                                                                      graph.nodes.find(
+                                                                          (node) => node.id === id
+                                                                      )
+                                                                  )
+                                                              )
+                                                              .join(", ");
+                                                          return void toast.show({
+                                                              title: answer.error,
+                                                              body: names || undefined
+                                                          });
+                                                      }
+                                                      setTestRunId(answer.runId);
+                                                      toast.show({
+                                                          title: t("canvas.runFromStarted", {
+                                                              name: nodeLabel(
+                                                                  t,
+                                                                  graph.nodes.find(
+                                                                      (node) => node.id === nodeId
+                                                                  )
+                                                              )
+                                                          })
+                                                      });
+                                                  })
+                                    }
+                                />
+                            </StepSelectionContext.Provider>
+                        ) : flow ? (
+                            <StepSelectionContext.Provider value={panel}>
+                                <div
+                                    className={`mx-auto w-full gap-6 ${
+                                        selected && beside
+                                            ? "max-w-7xl lg:grid lg:grid-cols-[minmax(0,1fr)_26rem] lg:items-start"
+                                            : "max-w-4xl"
+                                    }`}
+                                >
+                                    <div className="min-w-0 space-y-6">
+                                        <p className="text-xs text-muted-foreground">
+                                            {t("editor.references", {
+                                                example: "{{trigger.body.name}}"
+                                            })}
+                                        </p>
+                                        {core.listBlocks(flow).map((block, at, blocks) => {
+                                            const setBlock = (change: Partial<core.ListBlock>) =>
+                                                draft.change(
+                                                    (current) =>
+                                                        core.placeNew({
+                                                            ...core.graphWithListBlock(flow, at, {
+                                                                ...block,
+                                                                ...change
+                                                            }),
+                                                            notes: current.notes
+                                                        }),
+                                                    { group: true }
+                                                );
+                                            return (
+                                                <SharedRows
+                                                    key={
+                                                        block.triggers[0]?.id ??
+                                                        block.steps[0]?.node.id ??
+                                                        at
+                                                    }
+                                                    shared={shared}
+                                                    at={at}
+                                                    openedIn={openedIn}
+                                                    onOpenedIn={setOpenedIn}
+                                                >
+                                                    <div
+                                                        className={`space-y-6 ${
+                                                            at > 0 ? "border-t border-border pt-6" : ""
+                                                        }`}
+                                                    >
+                                                        <Section
+                                                            title={t("editor.when")}
+                                                            hint={
+                                                                !block.triggers.length &&
+                                                                blocks.length > 1
+                                                                    ? t("editor.noTrigger")
+                                                                    : flow.when &&
+                                                                        flow.when.kind !== "any"
+                                                                      ? t("flow.whenCombined")
+                                                                      : blocks.length > 1
+                                                                        ? t("editor.blockHint")
+                                                                        : t("editor.whenHint")
+                                                            }
+                                                        >
+                                                            {at === 0 ? (
+                                                                <WhenFields
+                                                                    when={flow.when ?? { kind: "any" }}
+                                                                    triggers={blocks.reduce(
+                                                                        (sum, entry) =>
+                                                                            sum + entry.triggers.length,
+                                                                        0
+                                                                    )}
+                                                                    readOnly={!detail.canEdit}
+                                                                    onChange={(when) =>
+                                                                        update({ when })
+                                                                    }
+                                                                />
+                                                            ) : null}
+                                                            <NodeList
+                                                                nodes={block.triggers.map((node) => ({
+                                                                    node
+                                                                }))}
+                                                                onChange={(steps) =>
+                                                                    setBlock({
+                                                                        triggers: steps.map(
+                                                                            (step) => step.node
+                                                                        )
+                                                                    })
+                                                                }
+                                                                only="triggers"
+                                                                addLabel={t("editor.addTrigger")}
+                                                                onAdded={onAdded}
+                                                                detail={detail}
+                                                                secrets={secrets}
+                                                                readOnly={readOnly}
+                                                                onChanged={onChanged}
+                                                            />
+                                                        </Section>
+                                                        <Section
+                                                            title={t("editor.steps")}
+                                                            hint={t("editor.stepsHint")}
+                                                        >
+                                                            <NodeList
+                                                                nodes={block.steps}
+                                                                onChange={(steps) =>
+                                                                    setBlock({ steps })
+                                                                }
+                                                                only="steps"
+                                                                addLabel={t("editor.addStep")}
+                                                                detail={detail}
+                                                                secrets={secrets}
+                                                                readOnly={readOnly}
+                                                                onChanged={onChanged}
+                                                            />
+                                                        </Section>
+                                                    </div>
+                                                </SharedRows>
+                                            );
+                                        })}
+                                        <AdvancedBox
+                                            title={t("editor.always")}
+                                            hint={t("editor.alwaysHint")}
+                                            defaultOpen={flow.finally.length > 0}
+                                        >
+                                            <NodeList
+                                                nodes={flow.finally}
+                                                onChange={(steps) => update({ finally: steps })}
+                                                only="steps"
+                                                addLabel={t("editor.addStep")}
+                                                detail={detail}
+                                                secrets={secrets}
+                                                readOnly={readOnly}
+                                                onChanged={onChanged}
+                                            />
+                                            <label className="flex items-center gap-2 text-sm">
+                                                <Checkbox
+                                                    checked={flow.finallyOnCancel}
+                                                    disabled={readOnly}
+                                                    onChange={(event) =>
+                                                        update({
+                                                            finallyOnCancel: event.target.checked
+                                                        })
+                                                    }
+                                                />
+                                                {t("editor.alsoOnCancel")}
+                                            </label>
+                                        </AdvancedBox>
+                                    </div>
+                                    {selected && beside ? (
+                                        <aside
+                                            ref={setSlot}
+                                            aria-label={t("stepPanel.settings")}
+                                            className="min-w-0 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto lg:overscroll-contain"
+                                        />
+                                    ) : null}
+                                </div>
+                            </StepSelectionContext.Provider>
+                        ) : null}
+
+                        <div className="mx-auto w-full max-w-4xl space-y-6">
+                            {sceneRow}
+                            {readOnly ? (
+                                <AdvancedBox
+                                    title={t("editor.advanced")}
+                                    hint={t("editor.advancedHint")}
+                                >
+                                    {networkRow}
+                                </AdvancedBox>
+                            ) : (
+                                <Settings
+                                    key={detail.name}
+                                    detail={detail}
+                                    onSaved={onChanged}
+                                    advancedExtra={networkRow}
+                                />
+                            )}
+                        </div>
+
+                        <TestInputDialog
+                            open={testOpen}
+                            onOpenChange={setTestOpen}
+                            automationId={detail.id}
+                            triggers={triggerChoices}
+                            running={pending || testing}
+                            onRun={(triggerNodeId, data) =>
+                                act(async () => {
+                                    const answer = await startTestRunAction({
+                                        automationId: detail.id,
+                                        triggerNodeId,
+                                        data
+                                    });
+                                    if (!answer.ok) return void toast.show({ title: answer.error });
+                                    setTestOpen(false);
+                                    setTestRunId(answer.runId);
+                                    toast.show({ title: t("canvas.testStarted") });
+                                })
+                            }
+                        />
+                        <VersionsDialog
+                            open={versionsOpen}
+                            onOpenChange={setVersionsOpen}
+                            automationId={detail.id}
+                            canRestore={!readOnly}
+                            onRestored={(restored) => {
+                                const laid = core.layoutGraph(restored);
+                                draft.change(() => laid, { group: false });
+                                setSaved(JSON.stringify(laid));
+                                onStored(restored);
+                                toast.show({ title: t("versions.restored") });
+                            }}
+                        />
+                        <ConfirmDeleteDialog
+                            open={deleting}
+                            onOpenChange={setDeleting}
+                            name={detail.name}
+                            kind={t("title")}
+                            requireTyping={false}
+                            confirmLabel={t("editor.delete")}
+                            onConfirm={() => {
+                                setDeleting(false);
+                                const back = `/automations/${detail.id}`;
+                                void automationDepartures
+                                    .leave(detail.id, () => deleteAutomationAction(detail.id))
+                                    .then((said) => {
+                                        if (said === null) {
+                                            return void toast.show({ title: t("editor.deleted") });
+                                        }
+                                        toast.show({ title: said || t("errors.generic") });
+                                        router.push(back);
+                                    });
+                                router.push(listHref(detail));
+                            }}
+                        />
+                    </TestRunStarted.Provider>
+                </EditorGraphProvider>
+            </AssistPrepare>
+        </SilentChange.Provider>
     );
 }
 

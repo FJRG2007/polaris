@@ -68,6 +68,7 @@ export const marketplaceInstall = defineScene({
     // the store as Configure opens it.
     path: "/apps/marketplace",
     actions: (ctx) => ({
+        mayAddServerAction: () => true,
         listInstallTargetsAction: () => [
             {
                 id: "local",
