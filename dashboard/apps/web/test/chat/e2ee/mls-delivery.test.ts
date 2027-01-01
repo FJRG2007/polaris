@@ -1050,6 +1050,12 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         await bob.sync(CHANNEL);
         const epochOne = await alice.historyKey(CHANNEL, 1n);
         expect(await bob.historyKey(CHANNEL, 1n)).toEqual(epochOne);
+        // The group moves on: an epoch gone by is the one whose key nothing but the store still holds.
+        const carol = await open(CAROL, "carol-laptop");
+        await carol.register();
+        await alice.addAccounts(CHANNEL, [CAROL]);
+        await bob.sync(CHANNEL);
+        expect(bob.currentEpoch(CHANNEL)).toBe(2n);
         // Restarted: a new run over the same store, no account key, nothing held in memory.
         const restarted = await open(BOB, "bob-phone-1", store, notes, through(BOB), undefined, await IndexedDbHistoryKeyStore.open("bob-phone-1"));
         expect(await restarted.historyKey(CHANNEL, 1n)).toEqual(epochOne);

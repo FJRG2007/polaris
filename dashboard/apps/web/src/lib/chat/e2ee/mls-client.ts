@@ -1757,7 +1757,10 @@ export class MlsDevice {
         const trusted = epoch >= SWEEP_EPOCH_FLOOR || exported || this.signerHoldsLeaf(channelId, opened.signer);
         if (!trusted) {
             // Read again through the log when the epoch is ahead of this copy: the committer's own copy is checked there.
-            const fromLog = await this.keyFromLog(channelId, epoch, unlocked);
+            // At the epoch itself the envelope stands: it is what these rows were sealed under, whatever the exporter says.
+            const groupId = this.groupOf(channelId);
+            const ahead = groupId !== null && epoch > this.member.epoch(groupId);
+            const fromLog = ahead ? await this.keyFromLog(channelId, epoch, unlocked) : null;
             if (fromLog) return fromLog;
             this.readOnlyKeys.set(slot, key);
             return key;
