@@ -52,6 +52,7 @@ it("adds a server from its dialog, and says there why it cannot", async () => {
     fireEvent.click(submit);
     await waitFor(() => expect(addServiceServerAction).toHaveBeenCalledWith("app", "srv-2"));
     await waitFor(() => expect(page.getByRole("alert").textContent).toContain("cannot reach"));
+    await waitFor(() => expect(submit.disabled).toBe(false));
     fireEvent.click(submit);
     await waitFor(() => expect(page.queryByRole("dialog")).toBeNull());
 });

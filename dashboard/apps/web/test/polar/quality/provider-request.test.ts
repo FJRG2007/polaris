@@ -67,7 +67,8 @@ describe("sanitizing", () => {
         expect(out.messages).toEqual([
             { role: "user", content: "hi" },
             { role: "assistant", content: "", tool_calls: [{ id: "1", type: "function", function: { name: "f", arguments: "{}" } }] },
-            { role: "tool", tool_call_id: "1", content: "ok", name: "f" }
+            // Groq refuses a name on a message.
+            { role: "tool", tool_call_id: "1", content: "ok" }
         ]);
         // Mistral also reads `prefix`.
         const prefixed = { messages: [{ role: "assistant", content: "a", prefix: true, reasoning_content: "r" }] };

@@ -306,7 +306,9 @@ const OPTION = {
     providerName: "Anthropic",
     model: "m-1",
     name: "M 1",
-    reasoning: false
+    reasoning: false,
+    inputs: [],
+    attachments: true
 };
 
 vi.mock("@/lib/polar/models", () => ({
