@@ -210,6 +210,24 @@ describe("what a turn carries", () => {
         expect(read(2).text.length).toBe(9000);
     });
 
+    it("cuts a result once, and the turns after send the same bytes", () => {
+        const long = {
+            role: "tool" as const,
+            content: [
+                {
+                    type: "tool-result" as const,
+                    toolCallId: "1",
+                    toolName: "read_page",
+                    output: { type: "text" as const, value: fenceUntrusted("https://x.com", "a".repeat(9000)) }
+                }
+            ]
+        };
+        const next = trimEarlierResults([long, { role: "user" as const, content: "one" }]);
+        expect(trimEarlierResults(next)).toEqual(next);
+        const later = trimEarlierResults([long, ...next.slice(1), { role: "user" as const, content: "two" }]);
+        expect(JSON.stringify(later.slice(0, next.length))).toBe(JSON.stringify(next));
+    });
+
     it("keeps one cache breakpoint as the steps go by", () => {
         const first = withCachedHistory([{ role: "user" as const, content: "a" }]);
         const next = withCachedHistory([...first, { role: "user" as const, content: "b" }]);
