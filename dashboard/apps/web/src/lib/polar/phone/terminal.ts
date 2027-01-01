@@ -32,7 +32,8 @@ const prefsSchema = z.object({
 });
 export type TerminalPrefs = z.infer<typeof prefsSchema>;
 
-const STORE = "polaris.terminal.phone.v1";
+/** Forgotten with the account (`lib/account-switch`): it holds commands typed. */
+export const STORE = "polaris.terminal.phone.v1";
 export const NO_PREFS: TerminalPrefs = { keys: [], history: [], font: FONT.first, wide: false };
 
 export function parsePrefs(raw: string | null): TerminalPrefs {
