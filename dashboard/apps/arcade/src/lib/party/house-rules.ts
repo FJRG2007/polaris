@@ -13,6 +13,7 @@ import { WORD_OPTIONS } from "./word/rules";
 import { REACTION_OPTIONS } from "./reaction/rules";
 import { MEMORY_OPTIONS } from "./memory/rules";
 import { CHESS_OPTIONS } from "./chess/options";
+import { DRAW_OPTIONS } from "./draw/options";
 import { SHED_OPTIONS } from "./shed/options";
 import { DOTS_OPTIONS } from "./boards/dots";
 import { QUIZ_OPTIONS } from "./rules/quiz";
@@ -43,7 +44,8 @@ export function gameOptions(kind: PartyKind): RuleOptions {
         memory: MEMORY_OPTIONS,
         mines: MINES_OPTIONS,
         word: WORD_OPTIONS,
-        reaction: REACTION_OPTIONS
+        reaction: REACTION_OPTIONS,
+        draw: DRAW_OPTIONS
     };
     return all[kind];
 }

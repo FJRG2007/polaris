@@ -94,5 +94,13 @@
     "flash": {
         "title": "Más veloz que la luz",
         "body": "Reacciona en menos de 220 milisegundos."
+    },
+    "sharpEye": {
+        "title": "Vista aguda",
+        "body": "Acierta el primero tres veces en una partida."
+    },
+    "crystalClear": {
+        "title": "Clarísimo",
+        "body": "Haz un dibujo que todos acierten."
     }
 }

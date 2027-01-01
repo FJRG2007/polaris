@@ -59,6 +59,10 @@ const OWN: Record<PartyKind, readonly Seed[]> = {
     mines: [],
     word: [egg("sharp", { event: "sharp" }, "gem")],
     reaction: [egg("flash", { event: "flash" }, "zap")],
+    draw: [
+        egg("sharpEye", { event: "first-guess", atLeast: 3 }, "target"),
+        egg("crystalClear", { event: "all-guessed" }, "gem")
+    ],
     quiz: [
         egg("flawless", { event: "perfect" }, "gem"),
         egg("fullHouse", { event: "crowd", win: true }, "crown")
@@ -118,7 +122,7 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
     ...PARTY_KINDS.flatMap((game) =>
         [
             ...COMMON,
-            ...(game === "quiz" || game === "trivia" ? [] : [MACHINE]),
+            ...(game === "quiz" || game === "trivia" || game === "draw" ? [] : [MACHINE]),
             ...OWN[game]
         ].map((seed) => declare(game, seed))
     ),

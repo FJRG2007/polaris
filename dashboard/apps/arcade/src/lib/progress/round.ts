@@ -61,7 +61,9 @@ export function hasStarted(match: Match): boolean {
         puzzled ||
         match.mines?.mine ||
         match.word?.boards.some((board) => board.length) ||
-        match.reaction?.results[0]!.some((each) => each !== null)
+        match.reaction?.results[0]!.some((each) => each !== null) ||
+        match.draw?.ops.length ||
+        (match.draw?.turn ?? 0) > 1
     );
 }
 
@@ -157,6 +159,8 @@ function resultsOf(round: Round, match: Match, seats: Seats, now: number): Match
         match.mines?.winners ??
         match.word?.winners ??
         match.reaction?.winners;
+    const winners = match.race?.winners ?? match.memory?.winners ?? match.mines?.winners;
+    const drawn = match.draw?.winners;
     const hard = [...seats.computers.values()].includes("hard");
     const table = match.memory;
     const path = table?.level ? levelRules(table.level) : null;
@@ -168,7 +172,9 @@ function resultsOf(round: Round, match: Match, seats: Seats, now: number): Match
         else if (match.quiz) {
             const own = sides?.find((side) => side.id === player.side) ?? player;
             outcome = ranked(own) < top ? "loss" : tied ? "draw" : "win";
-        } else if (winners) outcome = winners.includes(seat) ? "win" : "loss";
+        } else if (drawn)
+            outcome = !drawn.includes(seat) ? "loss" : drawn.length > 1 ? "draw" : "win";
+        else if (winners) outcome = winners.includes(seat) ? "win" : "loss";
         else outcome = winner === "draw" ? "draw" : winner === seat ? "win" : "loss";
         let result = resultOf(round, match, seats, seat, outcome, now);
         if (!result) return [];

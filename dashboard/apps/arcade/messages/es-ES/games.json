@@ -122,6 +122,11 @@
             "name": "Cinta Glotona",
             "summary": "Recoge semillas, crece sin morderte, a solas o contra otras cintas.",
             "aliases": "serpiente, culebrilla, gusano, snake, juego de la serpiente"
+        },
+        "doodle-clues": {
+            "name": "Garabatos",
+            "summary": "Uno dibuja la palabra secreta y el resto intenta adivinarla.",
+            "aliases": "dibujar, adivinar, dibujo, adivina el dibujo, draw, guess, sketch"
         }
     },
     "invite": "Invitar a jugar",
@@ -382,7 +387,8 @@
             "memory": "Levanta dos cartas. Si son iguales, te las quedas; si no, recuerda dónde estaban. Gana quien más parejas tenga o, en carrera, quien las encuentre antes.",
             "mines": "Cada número cuenta las minas que tocan su casilla. Destapa las demás. Marca con el botón derecho, pulsación larga o F; pulsa un número con sus banderas puestas para abrir el resto.",
             "word": "Adivina la palabra de cinco letras. Casilla rellena: letra en su sitio; con borde: está en otro sitio; atenuada: no está en la palabra.",
-            "reaction": "Espera a que la luz se ponga verde y pulsa. Pulsar antes es falta. Cinco rondas."
+            "reaction": "Espera a que la luz se ponga verde y pulsa. Pulsar antes es falta. Cinco rondas.",
+            "draw": "Por turnos, se dibuja una palabra secreta. Los demás la escriben en el chat: cuanto antes aciertes, más puntos, y quien dibuja suma por cada acierto."
         },
         "noTouch": "Los barcos no pueden tocarse, ni en las esquinas.",
         "shipName": "Barco de {length} casillas",
@@ -836,6 +842,16 @@
                         "text": "El panel está verde: púlsalo.",
                         "done": "Ese ha sido tu tiempo de reacción."
                     }
+                },
+                "draw": {
+                    "pick": {
+                        "text": "Te toca dibujar. Elige una de las palabras.",
+                        "done": "La palabra solo la ves tú. Los demás ven huecos y responden en el chat."
+                    },
+                    "paint": {
+                        "text": "Elige relleno, luego celeste y pulsa el dibujo.",
+                        "done": "Lienzo relleno. Dibuja con el lápiz; acertar antes da más puntos."
+                    }
                 }
             }
         },
@@ -977,6 +993,13 @@
                 "reaction": {
                     "players": "Jugadores",
                     "mode": "Modo"
+                },
+                "draw": {
+                    "rounds": "Rondas",
+                    "seconds": "Segundos de dibujo",
+                    "choices": "Palabras a elegir",
+                    "hints": "Pistas: letras",
+                    "customOnly": "Solo tus palabras"
                 }
             },
             "values": {
@@ -1167,6 +1190,27 @@
                     "mode": {
                         "together": "Misma señal",
                         "turns": "Por turnos"
+                    }
+                },
+                "draw": {
+                    "rounds": {
+                        "1": "1",
+                        "2": "2",
+                        "3": "3",
+                        "4": "4",
+                        "5": "5"
+                    },
+                    "seconds": {
+                        "45": "45",
+                        "60": "60",
+                        "80": "80",
+                        "100": "100",
+                        "120": "120"
+                    },
+                    "choices": {
+                        "2": "2",
+                        "3": "3",
+                        "4": "4"
                     }
                 }
             }
@@ -1453,6 +1497,54 @@
             "points": "{name}: {count} rondas",
             "pad": "Panel de señal",
             "results": "Resultados"
+        },
+        "drawing": {
+            "canvas": "Dibujo",
+            "turn": "Ronda {cycle} de {rounds}",
+            "youDraw": "Dibujas tú",
+            "draws": "Dibuja {name}",
+            "choosing": "Eligiendo palabra…",
+            "pick": "Elige palabra para dibujar",
+            "typeGuess": "Escribe tu respuesta en el chat.",
+            "gotIt": "¡Acertaste! +{points}",
+            "guessed": "Acertó",
+            "final": "Resultado final",
+            "needWords": "Añade al menos {count} palabras tuyas para empezar.",
+            "ownCount": "{count, plural, one {# palabra del anfitrión} other {# palabras del anfitrión}}",
+            "ownLabel": "Tus palabras, separadas por comas",
+            "ownAdd": "Añadir",
+            "ownInvalid": "De 2 a 30 letras; valen espacios y guiones.",
+            "size": "Grosor {number}",
+            "tools": {
+                "pen": "Lápiz",
+                "fill": "Relleno",
+                "eraser": "Goma",
+                "undo": "Anular",
+                "clear": "Limpiar"
+            },
+            "colors": {
+                "1": "Negro",
+                "2": "Gris",
+                "3": "Rojo",
+                "4": "Naranja",
+                "5": "Amarillo",
+                "6": "Verde",
+                "7": "Celeste",
+                "8": "Azul",
+                "9": "Violeta",
+                "10": "Rosa",
+                "11": "Marrón"
+            },
+            "categories": {
+                "animals": "Animal",
+                "food": "Comida",
+                "objects": "Objeto",
+                "places": "Lugar",
+                "nature": "Naturaleza",
+                "transport": "Transporte",
+                "clothes": "Ropa"
+            },
+            "wordLanguage": "es"
         }
     },
     "controllers": {

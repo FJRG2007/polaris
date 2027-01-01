@@ -94,5 +94,13 @@
     "flash": {
         "title": "Faster than light",
         "body": "React in under 220 milliseconds."
+    },
+    "sharpEye": {
+        "title": "Sharp eye",
+        "body": "Guess first three times in one game."
+    },
+    "crystalClear": {
+        "title": "Crystal clear",
+        "body": "Draw something everybody guesses."
     }
 }

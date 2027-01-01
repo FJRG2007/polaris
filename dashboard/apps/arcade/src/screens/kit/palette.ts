@@ -92,7 +92,8 @@ export const SEAT_COLORS = {
     memory: SEAT_PALETTE,
     mines: SEAT_PALETTE,
     word: SEAT_PALETTE,
-    reaction: SEAT_PALETTE
+    reaction: SEAT_PALETTE,
+    draw: SEAT_PALETTE
 } as const;
 
 /** One color a ship of the fleet, in the order of `FLEET`. */
@@ -117,7 +118,8 @@ export const ACCENTS = {
     memory: "#6d28d9",
     mines: "#0f766e",
     word: "#15803d",
-    reaction: "#b45309"
+    reaction: "#b45309",
+    draw: "#c2410c"
 } as const;
 
 const AVATARS = [
