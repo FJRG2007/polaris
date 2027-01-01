@@ -2175,6 +2175,16 @@ export const LAUNCH_AGENT = [
     "fi"
 ];
 
+/** Exit 0 when the sign-in in the variable named first was renewed after the
+ *  file named second. Neither is printed. */
+const STORED_NEWER_PROGRAM = [
+    'const fs = require("node:fs");',
+    "const when = (text) => { try { return Date.parse(JSON.parse(text).last_refresh) || 0; } catch { return 0; } };",
+    'const stored = when(Buffer.from(process.env[process.argv[1]] || "", "base64").toString("utf8"));',
+    'const kept = when(fs.readFileSync(process.argv[2], "utf8"));',
+    "process.exit(kept > 0 && stored > kept ? 0 : 1);"
+].join(" ");
+
 const START_AGENT = [
     // Enigma's own settings, into the home the agent reads - the skills, the
     // memory file, the commands, the trust and bypass settings.
@@ -2194,11 +2204,16 @@ const START_AGENT = [
     // written over a newer one is a login that stops working. Each value is
     // base64 already, so it never carried a control character, and it leaves
     // the environment here either way.
+    // Except where Polaris renewed its copy after the home's was written
+    // (both say when in `last_refresh`, as Codex's auth.json does): the
+    // refresh token in the home is then spent, and Codex would end the
+    // sign-in with "refresh_token_reused".
+    `stored_newer() { command -v node >/dev/null 2>&1 && node -e ${shellQuote(STORED_NEWER_PROGRAM)} "$1" "$2" 2>/dev/null; }`,
     'for pair in $POLARIS_CREDENTIAL_FILES; do',
     '  name=$(printf %s "$pair" | cut -d= -f1)',
     '  rel=$(printf %s "$pair" | cut -d= -f2-)',
     '  value=$(printenv "$name" 2>/dev/null || true)',
-    '  if [ -n "$value" ] && [ -n "$POLARIS_HOME" ] && [ ! -s "$POLARIS_HOME/$rel" ]; then',
+    '  if [ -n "$value" ] && [ -n "$POLARIS_HOME" ] && { [ ! -s "$POLARIS_HOME/$rel" ] || stored_newer "$name" "$POLARIS_HOME/$rel"; }; then',
     '    mkdir -p "$(dirname "$POLARIS_HOME/$rel")"',
     '    printf %s "$value" | base64 -d > "$POLARIS_HOME/$rel" 2>/dev/null || rm -f "$POLARIS_HOME/$rel"',
     '    chmod 0600 "$POLARIS_HOME/$rel" 2>/dev/null || true',
