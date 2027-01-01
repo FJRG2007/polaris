@@ -13,8 +13,9 @@ import { checkInputs } from "@/lib/runners/dispatch-inputs";
 import { actOnRun } from "@/lib/runners/rerun";
 import { mapLimit } from "@/lib/runners/map-limit";
 import { BULK_ACTIONS, MAX_BULK } from "@/lib/runners/run-actions-list";
-import { listCiRepos } from "@/lib/runners/ci-repos";
+import { listCiRepos, type CiRepo } from "@/lib/runners/ci-repos";
 import { getTranslations } from "@/lib/i18n/request";
+import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { machinesRefuseForks } from "@/lib/runners/fork-safety";
 import { forgetReads, getRun } from "@/lib/runners/actions-api";
 import { forkAwaitingApproval, write, type WriteResult } from "@/lib/runners/run-extras";
@@ -35,9 +36,19 @@ export async function pinWorkflowAction(input: unknown): Promise<{ error?: true 
 
 type Answer = { error?: string };
 
+interface Writable {
+    error?: never;
+    user: { id: string };
+    repo: CiRepo;
+    t: NamespaceTranslator<"runners">;
+}
+
 /** The signed-in person and their repository, ready to be written to, or the
  *  sentence saying why not. */
-async function writable(key: string, permission: "actions" | "deployments" = "actions") {
+async function writable(
+    key: string,
+    permission: "actions" | "deployments" = "actions"
+): Promise<Writable | { error: string }> {
     const user = await requirePermission("system.manage");
     const t = await getTranslations("runners");
     const repo = (await listCiRepos(user.id)).find((entry) => entry.key === key);
@@ -52,7 +63,7 @@ async function badChoice(): Promise<Answer> {
     return { error: (await getTranslations("runners"))("errors.checkChoice") };
 }
 
-function answered(result: WriteResult, t: Awaited<ReturnType<typeof getTranslations<"runners">>>): Answer {
+function answered(result: WriteResult, t: NamespaceTranslator<"runners">): Answer {
     if (result === "done") return {};
     return { error: t(result === "refused" ? "view.manage.refused" : "errors.githubRefused") };
 }
@@ -64,7 +75,7 @@ export async function deleteArtifactAction(input: unknown): Promise<Answer> {
     if (!parsed.success) return badChoice();
     const { repo: key, artifact } = parsed.data;
     const to = await writable(key);
-    if ("error" in to) return { error: to.error };
+    if (to.error !== undefined) return { error: to.error };
     const call = { method: "DELETE" as const, path: `/actions/artifacts/${artifact}` };
     return answered(await write(to.user.id, to.repo, call, { action: "runner.artifact.delete", metadata: { artifact } }), to.t);
 }
@@ -76,7 +87,7 @@ export async function rerunJobAction(input: unknown): Promise<Answer> {
     if (!parsed.success) return badChoice();
     const { repo: key, job, debug } = parsed.data;
     const to = await writable(key);
-    if ("error" in to) return { error: to.error };
+    if (to.error !== undefined) return { error: to.error };
     const call = {
         method: "POST" as const,
         path: `/actions/jobs/${job}/rerun`,
@@ -126,7 +137,7 @@ export async function setWorkflowEnabledAction(input: unknown): Promise<Answer> 
     if (!parsed.success) return badChoice();
     const { repo: key, workflow, enabled } = parsed.data;
     const to = await writable(key);
-    if ("error" in to) return { error: to.error };
+    if (to.error !== undefined) return { error: to.error };
     const verb = enabled ? "enable" : "disable";
     const call = { method: "PUT" as const, path: `/actions/workflows/${workflow}/${verb}` };
     const audit = { action: `runner.workflow.${verb}`, metadata: { workflow } };
@@ -146,7 +157,7 @@ export async function dispatchWorkflowAction(input: unknown): Promise<Answer> {
     if (!parsed.success) return badChoice();
     const { repo: key, workflow, ref, inputs } = parsed.data;
     const to = await writable(key);
-    if ("error" in to) return { error: to.error };
+    if (to.error !== undefined) return { error: to.error };
     const form = (await dispatchForm(to.repo, workflow, ref)).data;
     if (!form?.inputs || Object.keys(checkInputs(form.inputs, inputs, form.environments)).length > 0) {
         return { error: to.t("errors.checkChoice") };
@@ -173,7 +184,7 @@ export async function deleteCachesAction(input: unknown): Promise<Answer> {
     if (!parsed.success) return badChoice();
     const { repo: key, caches } = parsed.data;
     const to = await writable(key);
-    if ("error" in to) return { error: to.error };
+    if (to.error !== undefined) return { error: to.error };
     const results = await mapLimit(caches, 3, (cache) =>
         write(
             to.user.id,
@@ -195,7 +206,7 @@ export async function approveForkRunAction(input: unknown): Promise<Answer> {
     if (!parsed.success) return badChoice();
     const { repo: key, run } = parsed.data;
     const to = await writable(key);
-    if ("error" in to) return { error: to.error };
+    if (to.error !== undefined) return { error: to.error };
     forgetReads(to.repo);
     const found = (await getRun(to.repo, run)).data;
     if (!found || !forkAwaitingApproval(to.repo, found)) return { error: to.t("view.manage.refused") };
@@ -217,7 +228,7 @@ export async function reviewDeploymentAction(input: unknown): Promise<Answer> {
     if (!parsed.success) return badChoice();
     const { repo: key, run, environments, approve, comment } = parsed.data;
     const to = await writable(key, "deployments");
-    if ("error" in to) return { error: to.error };
+    if (to.error !== undefined) return { error: to.error };
     const call = {
         method: "POST" as const,
         path: `/actions/runs/${run}/pending_deployments`,

@@ -117,6 +117,7 @@ export function CachesTab({ repo }: { repo: string }) {
                     {caches.map((cache) => (
                         <li key={cache.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-xs">
                             <Checkbox
+                                readOnly
                                 checked={selection.chosen.includes(String(cache.id))}
                                 onClick={(event) => selection.pressBox(String(cache.id), event)}
                                 aria-label={t("view.caches.pick", { key: cache.key })}

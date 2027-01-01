@@ -10,6 +10,7 @@ vi.mock("next/navigation", () => ({
     useSearchParams: () => new URLSearchParams()
 }));
 vi.mock("@/app/(app)/apps/runners/run-actions", () => ({ runAction: vi.fn(async () => ({})) }));
+vi.mock("@/app/(app)/apps/runners/manage-actions", () => ({}));
 vi.mock("@/app/(app)/apps/runners/repos/actions", () => ({
     setRepoPolicyAction: vi.fn(async () => ({})),
     setForkApprovalAction: vi.fn(async () => ({}))
@@ -53,6 +54,9 @@ const ANSWERS: Record<string, unknown> = {
     "/api/runners/workflow-graph": {
         data: { nodes: [{ key: "build", label: "build", jobIds: [] }], edges: [] }
     },
+    "/api/runners/access": { data: { locked: "permission" } },
+    "/api/runners/annotations": { data: [] },
+    "/api/runners/artifacts": { data: [] },
     "/api/runners/run": {
         data: {
             run,
@@ -64,7 +68,12 @@ const ANSWERS: Record<string, unknown> = {
                 ],
                 edges: [{ from: "build", to: "test" }]
             },
-            locked: "permission"
+            locked: "permission",
+            latestAttempt: 1,
+            waitingFor: null,
+            fork: null,
+            deployments: [],
+            deploymentsLocked: "permission"
         }
     }
 };

@@ -547,9 +547,9 @@
             "kind": "ejecución",
             "refused": "GitHub no permite hacer eso con esta ejecución.",
             "rerunDebug": "Repetir con depuración",
-            "rerunFailedDebug": "Repetir fallidos con depuración",
-            "forceCancel": "Forzar cancelación",
-            "rerunJob": "Repetir trabajo",
+            "rerunFailedDebug": "Repetir fallidos con registro",
+            "forceCancel": "Forzar cancelar",
+            "rerunJob": "Repetir tarea",
             "rerunJobDebug": "Repetir con depuración"
         },
         "confirm": {
@@ -590,10 +590,10 @@
             "disable": "Desactivar",
             "disableQuestion": "¿Desactivar {name}? Nada lo inicia hasta que se vuelva a activar.",
             "viewFile": "Ver archivo",
-            "badge": "Copiar insignia"
+            "badge": "Copiar estado"
         },
         "bulk": {
-            "label": "Ejecuciones elegidas",
+            "label": "Elegidas",
             "pick": "Elegir la ejecución #{number}",
             "cancel": "Cancelar",
             "rerun": "Repetir",
@@ -610,7 +610,7 @@
             "used": "Último uso",
             "created": "Creada",
             "size": "Tamaño",
-            "sort": "Ordenar por",
+            "sort": "Ordenar",
             "order": "Orden",
             "descending": "Descendente",
             "ascending": "Ascendente",
