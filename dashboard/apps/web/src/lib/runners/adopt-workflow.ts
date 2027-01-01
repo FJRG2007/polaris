@@ -14,7 +14,7 @@ export const PICK_JOB = "polaris-pick";
 export const PICK_ACTION = "./.github/actions/polaris-runner";
 
 /** Where the deciding job itself runs: the runner `POLARIS_QUICK` names, which
- *  Polaris sets while the repository prefers its own servers, and otherwise
+ *  Polaris sets while GitHub's machines are not serving, and otherwise
  *  GitHub's machines. The conditions are the pick action's `trusted`: nothing a
  *  stranger wrote is ever sent to an own machine. */
 export const PICK_RUNS_ON =

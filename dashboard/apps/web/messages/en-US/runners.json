@@ -391,7 +391,7 @@
         "modeHints": {
             "github": "Every job runs on GitHub's machines and waits while they are busy.",
             "failover": "Jobs move to your servers when GitHub stops serving them, or leaves one waiting 10 minutes.",
-            "primary": "Jobs run on your servers, and on GitHub's machines while yours are offline. If Polaris itself stops, they wait for it.",
+            "primary": "Jobs run on your servers, and on GitHub's machines while yours are offline.",
             "balance": "Jobs go to your servers when GitHub has more runs waiting, and to GitHub while yours are offline."
         },
         "needsVariables": "Polaris cannot save this. In your GitHub App, under Permissions, give Repository permissions > Variables: Read and write, then accept it on the installation.",

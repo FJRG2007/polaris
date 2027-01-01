@@ -391,7 +391,7 @@
         "modeHints": {
             "github": "Todo se ejecuta en las máquinas de GitHub y espera mientras estén ocupadas.",
             "failover": "Los trabajos pasan a tus servidores si GitHub deja de atenderlos o uno espera 10 minutos.",
-            "primary": "Los trabajos van a tus servidores, o a GitHub si no responden. Si Polaris se para, esperan a que vuelva.",
+            "primary": "Los trabajos van a tus servidores, o a GitHub mientras no respondan.",
             "balance": "Van a tus servidores si GitHub acumula más cola, y a GitHub mientras los tuyos no respondan."
         },
         "needsVariables": "Polaris no puede guardarlo. En tu GitHub App, en Permisos, da Permisos de repositorio > Variables: lectura y escritura, y acéptalo en la instalación.",
