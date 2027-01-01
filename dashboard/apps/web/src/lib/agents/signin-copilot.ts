@@ -197,12 +197,46 @@ export function copilotBaseUrl(
 }
 
 /** The headers every Copilot chat carries (github-copilot.ts `applyHeaders`).
- *  A chat turn is the person's own, so the initiator is `user`. */
+ *  `copilotTurnHeaders` says per request who started it. */
 export function copilotChatHeaders(): Record<string, string> {
     return {
         "Openai-Intent": "conversation-edits",
         "X-GitHub-Api-Version": COPILOT_API_VERSION,
         "x-initiator": "user"
+    };
+}
+
+const isPart = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+
+/**
+ * What one request's own body says about it, as Copilot asks to be told
+ * (OpenCode's `github-copilot.ts`): a step that follows a tool result is the
+ * agent's, not the person's, so it is not counted as another prompt of theirs,
+ * and a request carrying a picture is refused without the vision header.
+ */
+export function copilotTurnHeaders(raw: string): Record<string, string> {
+    let body: unknown;
+    try {
+        body = JSON.parse(raw);
+    } catch {
+        return {};
+    }
+    if (!isPart(body)) return {};
+    const chat = Array.isArray(body.messages);
+    const items = chat ? body.messages : body.input;
+    if (!Array.isArray(items) || items.length === 0) return {};
+    const last: unknown = items[items.length - 1];
+    const vision = items.some((item) => {
+        if (!isPart(item)) return false;
+        return [item.content, item.output].some(
+            (parts) =>
+                Array.isArray(parts) &&
+                parts.some((part) => isPart(part) && (part.type === "image_url" || part.type === "input_image"))
+        );
+    });
+    return {
+        "x-initiator": isPart(last) && last.role === "user" ? "user" : "agent",
+        ...(vision ? { "Copilot-Vision-Request": "true" } : {})
     };
 }
 

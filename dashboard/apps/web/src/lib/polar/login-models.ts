@@ -14,7 +14,8 @@ import {
     copilotBaseUrl,
     copilotChatHeaders,
     copilotEndpoint,
-    copilotListsModel
+    copilotListsModel,
+    copilotTurnHeaders
 } from "@/lib/agents/signin-copilot";
 import { loginRequest, type LoginRequest } from "@/lib/agents/provider-login-http";
 import {
@@ -46,6 +47,17 @@ const STATELESS_RESPONSES: LanguageModelMiddleware = {
     })
 };
 
+/** Each request says whether the person or the agent started it, and whether
+ *  it carries a picture. */
+export function copilotFetch(request: typeof fetch = (input, init) => fetch(input, init)): typeof fetch {
+    return (async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (typeof init?.body !== "string") return request(input, init);
+        const headers = new Headers(init.headers);
+        for (const [name, value] of Object.entries(copilotTurnHeaders(init.body))) headers.set(name, value);
+        return request(input, { ...init, headers });
+    }) as typeof fetch;
+}
+
 /** A Copilot model on the API that answers it: `/responses` for the models
  *  served only there, `/chat/completions` for the rest (`copilotEndpoint`). */
 /**
@@ -64,7 +76,7 @@ export function copilotModel(credential: ChatCredential, model: string): Languag
     const baseURL = copilotBaseUrl(credential.oauth?.apiEndpoint, credential.oauth?.enterpriseUrl);
     const headers = copilotChatHeaders();
     if (copilotEndpoint(model) === "responses") {
-        const client = createOpenAI({ name: "github-copilot", baseURL, apiKey: credential.secret, headers });
+        const client = createOpenAI({ name: "github-copilot", baseURL, apiKey: credential.secret, headers, fetch: copilotFetch() });
         return wrapLanguageModel({ model: client.responses(model), middleware: STATELESS_RESPONSES });
     }
     return createOpenAICompatible({
@@ -73,7 +85,7 @@ export function copilotModel(credential: ChatCredential, model: string): Languag
         apiKey: credential.secret,
         headers,
         includeUsage: true,
-        fetch: providerRequestFetch("github-copilot")
+        fetch: providerRequestFetch("github-copilot", copilotFetch())
     })(model);
 }
 

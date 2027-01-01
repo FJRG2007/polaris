@@ -377,6 +377,9 @@ createServer(async (req, res) => {
         if (script === "429") return json(res, 429, errorBody(wire, 429, "Rate limit reached"), waitHeaders(wire, host));
         if (script === "529") return json(res, 529, errorBody(wire, 529, "Overloaded"), { "retry-after": "120" });
         strict(wire, host, body);
+        // Copilot reads a picture only on a request that declares one.
+        if (host === "api.githubcopilot.com" && raw.includes(PIXEL) && req.headers["copilot-vision-request"] !== "true")
+            refuse("missing required Copilot-Vision-Request header for vision requests");
         if (script === "IMAGE" && !raw.includes(PIXEL)) refuse("the image did not arrive");
         // Structured output is only answered when the schema arrived.
         if (script === "SCHEMA" && !raw.includes(WEATHER_SCHEMA_MARK)) refuse("the response schema did not arrive");
