@@ -276,12 +276,14 @@ export const environmentCreateSchema = z.object({
 
 export type EnvironmentCreateInput = z.infer<typeof environmentCreateSchema>;
 
-/** The deploy events an endpoint can subscribe to. An empty selection means all
+/** What an endpoint can subscribe to: a project's deploys and its addresses. An empty selection means all
  *  of them, so a webhook added without a choice still reports something. */
 export const PROJECT_WEBHOOK_EVENTS = [
     { id: "deploy.succeeded", label: "Deploy succeeded" },
     { id: "deploy.failed", label: "Deploy failed" },
-    { id: "deploy.started", label: "Deploy started" }
+    { id: "deploy.started", label: "Deploy started" },
+    { id: "domain.down", label: "Address down" },
+    { id: "domain.up", label: "Address back up" }
 ] as const;
 
 export type ProjectWebhookEvent = (typeof PROJECT_WEBHOOK_EVENTS)[number]["id"];

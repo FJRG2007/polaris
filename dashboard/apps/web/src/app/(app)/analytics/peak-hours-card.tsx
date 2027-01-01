@@ -57,7 +57,7 @@ export function PeakHoursCard(props: PanelProps) {
                     {t("peak.title")}
                 </CardTitle>
             </CardHeader>
-            <CardBody className="flex flex-col gap-3 pt-0">
+            <CardBody className="flex flex-col gap-3">
                 <Failure message={error} />
                 {!report && loading ? (
                     <Rows count={4} />

@@ -576,6 +576,58 @@ export async function goals(
     };
 }
 
+// --- experiments ---------------------------------------------------------------
+
+export interface ExperimentCounts {
+    readonly counts: core.VariantCount[];
+    /** People who were shown more than one version, left out of every count. */
+    readonly mixed: number;
+}
+
+/**
+ * Who was shown each version and went on to reach the goal. A person is their
+ * profile when the site knows them, so coming back on another day is not a
+ * second person, and their visit otherwise. Only what they did after being shown
+ * the version counts for it.
+ */
+export async function experiment(
+    window: ReportWindow,
+    definition: core.ExperimentDefinition
+): Promise<ExperimentCounts> {
+    const rows = await prisma.$queryRaw<
+        { variant: string | null; people: number; reached: number }[]
+    >(Prisma.sql`
+        WITH ${eventsCte(window)},
+        act AS (
+            SELECT ev.*, coalesce(v."visitorId"::text, ev."sessionId") AS who
+            FROM ev JOIN "AnalyticsSession" v ON v.id = ev."sessionId"
+        ),
+        shown AS (
+            SELECT who, min(at) AS at, min(props::jsonb ->> 'variant') AS variant,
+                   count(DISTINCT props::jsonb ->> 'variant')::int AS versions
+            FROM act
+            WHERE kind = 'event' AND name = ${core.EXPERIMENT_EVENT} AND props IS NOT NULL
+              AND props::jsonb ->> 'experiment' = ${definition.key}
+              AND props::jsonb ->> 'variant' <> ''
+            GROUP BY who
+        ),
+        won AS (
+            SELECT DISTINCT e.who FROM act e JOIN shown ON shown.who = e.who AND e.at >= shown.at
+            WHERE ${matchSql(definition.goal, "e")}
+        )
+        SELECT CASE WHEN shown.versions = 1 THEN shown.variant END AS variant,
+               count(*)::int AS people, count(won.who)::int AS reached
+        FROM shown LEFT JOIN won ON won.who = shown.who
+        GROUP BY 1 ORDER BY 1 NULLS FIRST LIMIT ${core.MAX_EXPERIMENT_VARIANTS + 1}
+    `);
+    return {
+        counts: rows
+            .filter((row): row is core.VariantCount => row.variant !== null)
+            .slice(0, core.MAX_EXPERIMENT_VARIANTS),
+        mixed: rows.find((row) => row.variant === null)?.people ?? 0
+    };
+}
+
 // --- retention -----------------------------------------------------------------
 
 export interface RetentionCell {

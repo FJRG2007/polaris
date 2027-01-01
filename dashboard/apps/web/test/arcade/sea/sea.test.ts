@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { seaShot } from "../../../../arcade/src/lib/party/ai";
 import * as sea from "../../../../arcade/src/lib/party/rules/sea";
 import * as engine from "../../../../arcade/src/lib/party/engine";
+import { defaultRules } from "../../../../arcade/src/lib/party/house-rules";
 
 const player = (id: string) => ({ host: false, playerId: id });
 /** One ship every other row, from the left edge: none touches another. */
@@ -12,7 +13,8 @@ const fleet: sea.Ship[] = sea.FLEET.map((length, row) => ({
 }));
 
 function placed() {
-    let match = engine.createMatch("sea");
+    // Turn by turn: these shots alternate, so a hit does not shoot again
+    let match = engine.createMatch("sea", { rules: { ...defaultRules("sea"), hitAgain: false } });
     match = engine.joinMatch(match, { id: "a", name: "Ana" })!;
     match = engine.joinMatch(match, { id: "b", name: "Ben" })!;
     match = engine.act(match, player("a"), { type: "place", ships: fleet }, 0)!;

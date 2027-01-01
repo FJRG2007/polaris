@@ -41,6 +41,8 @@ export function toSqliteSchema(source) {
             .replace(/ @db\.Uuid/g, "")
             // Nor a date-only type: a @db.Date column stays a plain DateTime there.
             .replace(/ @db\.Date\b/g, "")
+            // Nor a decimal of a set precision: the column keeps its plain Decimal type.
+            .replace(/ @db\.Decimal\([^)]*\)/g, "")
             // A GIN index (a list searched with `has`) is Postgres's own: the list
             // is a Json column there, which SQLite cannot index that way.
             .replace(/^[ \t]*@@index\([^\n]*\btype:\s*Gin\b[^\n]*\)[ \t]*\n/gm, "")

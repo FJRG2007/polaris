@@ -26,6 +26,7 @@ import * as promotion from "@/lib/deploy/promotion";
 import type { PromotionPreview } from "@/lib/deploy/promotion";
 import * as envSync from "@/lib/deploy/environment-sync";
 import * as projectService from "@/lib/deploy-project-service";
+import * as signedHooks from "@/lib/notifications/outbound-hooks";
 import { readMonthToDate, type StatementView } from "@/lib/billing/statement";
 import {
     deleteVolume,
@@ -36,6 +37,7 @@ import {
 } from "@/lib/deploy-volume-service";
 import {
     accessCan,
+    accessCanChangeByApi,
     accessInEnvironment,
     requireApplicationAccess,
     requireEnvironmentAccess,
@@ -68,13 +70,6 @@ import {
 } from "@polaris/core";
 
 const DEPLOY_PATH = "/apps/deploy";
-
-/** What a token that may change things can do through the Deploy API. */
-const TOKEN_CHANGE_CAPABILITIES: readonly ProjectCapability[] = [
-    "deploy.run",
-    "variables.write",
-    "domains.manage"
-];
 
 /** The one shape every action here answers with, so a caller never has to guess
  *  whether a missing `error` means success or a field it forgot to read. */
@@ -394,14 +389,8 @@ export async function createProjectTokenAction(
         );
         // A token acts with its minter's access and never more, so one that may
         // change things is only minted by somebody who can change something here.
-        if (
-            parsed.data.canManage &&
-            !TOKEN_CHANGE_CAPABILITIES.some((can) => accessCan(access, can))
-        ) {
-            return {
-                error: await reply("tokens.beyondYourAccess")
-            };
-        }
+        if (parsed.data.canManage && !accessCanChangeByApi(access))
+            return { error: await reply("tokens.beyondYourAccess") };
         const created = await projectService.createProjectToken({
             ...parsed.data,
             minterId: user.id
@@ -488,7 +477,9 @@ export async function projectWebhookTakenAction(
     }
 }
 
-export async function createProjectWebhookAction(input: ProjectWebhookInput): Promise<Result> {
+export async function createProjectWebhookAction(
+    input: ProjectWebhookInput
+): Promise<Result<{ secret: string | null }>> {
     return attempt("webhooks.addFailed", async () => {
         const user = await requirePermission("deploy.manage");
         const parsed = projectWebhookInputSchema.safeParse(input);
@@ -499,14 +490,65 @@ export async function createProjectWebhookAction(input: ProjectWebhookInput): Pr
             parsed.data.url
         );
         if (taken !== null) return { error: await reply("webhooks.taken", { name: taken.name }) };
-        await projectService.createProjectWebhook(parsed.data);
+        const { secret } = await projectService.createProjectWebhook(parsed.data);
         await recordDeployAudit({
             actorId: user.id,
             action: "deploy.project.webhook.add",
             targetType: "project",
             targetId: parsed.data.projectId
         });
-        return {};
+        return { secret };
+    });
+}
+
+const webhookRef = z.object({ projectId: z.string().uuid(), id: z.string().uuid() });
+
+/** A new signing secret for one endpoint, answered this once. */
+export async function rotateProjectWebhookSecretAction(
+    input: z.infer<typeof webhookRef>
+): Promise<Result<{ secret: string }>> {
+    return attempt("webhooks.updateFailed", async () => {
+        const user = await requirePermission("deploy.manage");
+        const { projectId, id } = webhookRef.parse(input);
+        await requireProjectAccess(projectId, user.id, "project.settings");
+        const secret = await projectService.rotateProjectWebhookSecret(projectId, id);
+        if (!secret) return { error: await reply("webhooks.updateFailed") };
+        await recordDeployAudit({
+            actorId: user.id,
+            action: "deploy.project.webhook.secret",
+            targetType: "project",
+            targetId: projectId
+        });
+        return { secret };
+    });
+}
+
+const webhookPage = webhookRef.extend({ cursor: z.string().uuid().nullable() });
+
+/** One page of an endpoint's delivery log. */
+export async function listProjectWebhookDeliveriesAction(
+    input: z.infer<typeof webhookPage>
+): Promise<Result<{ page: signedHooks.DeliveryPage }>> {
+    return attempt("webhooks.loadFailed", async () => {
+        const user = await requirePermission("deploy.manage");
+        const { projectId, id, cursor } = webhookPage.parse(input);
+        await requireProjectAccess(projectId, user.id, "project.settings");
+        const subject = signedHooks.projectSubject(projectId);
+        return { page: await signedHooks.listSubjectDeliveries(subject, id, cursor) };
+    });
+}
+
+/** Sends one logged delivery again. */
+export async function redeliverProjectWebhookAction(
+    input: z.infer<typeof webhookRef>
+): Promise<Result<{ delivery: signedHooks.OutboundDeliveryView; status: "sent" | "failed" }>> {
+    return attempt("webhooks.unreachable", async () => {
+        const user = await requirePermission("deploy.manage");
+        const { projectId, id } = webhookRef.parse(input);
+        await requireProjectAccess(projectId, user.id, "project.settings");
+        const subject = signedHooks.projectSubject(projectId);
+        const result = await signedHooks.redeliverSubject(subject, user.id, id);
+        return "error" in result ? { error: await reply("webhooks.unreachable") } : result;
     });
 }
 

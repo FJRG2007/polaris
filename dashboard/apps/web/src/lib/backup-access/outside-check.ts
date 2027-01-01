@@ -12,6 +12,7 @@
  */
 
 import { isIP } from "node:net";
+import { quoteArg } from "@polaris/deploy";
 import type { Verdict } from "./decision";
 
 /** The marker the answer line starts with, so a login banner is never read. */
@@ -27,27 +28,40 @@ const CONNECT_SECONDS = 5;
  * shell.
  */
 export function outsideScript(address: string, port = 443): string {
+    const url = `https://${isIP(address) === 6 ? `[${address}]` : address}:${port}/`;
+    return [
+        ...opening(address, port),
+        "if command -v curl >/dev/null 2>&1; then",
+        `  out=$(curl -sk -o /dev/null --connect-timeout ${CONNECT_SECONDS} --max-time ${CONNECT_SECONDS * 2} -w '%{time_connect}' '${url}' 2>/dev/null)`,
+        `  echo "${MARKER} curl $? $out"`,
+        ...withoutCurl()
+    ].join("\n");
+}
+
+/** What both scripts start with: the address, held to being one, and its route. */
+function opening(address: string, port: number): string[] {
     if (isIP(address) === 0) throw new Error("The address to check is not an IP address");
     if (!Number.isInteger(port) || port < 1 || port > 65535)
         throw new Error("The port to check is not a port");
-    const v6 = isIP(address) === 6;
-    const url = `https://${v6 ? `[${address}]` : address}:${port}/`;
     return [
         `addr='${address}'`,
         `port=${port}`,
         // A server with no IPv6 route of its own reaches no IPv6 address at all,
         // which says nothing about the house: answered as "cannot tell".
-        ...(v6
+        ...(isIP(address) === 6
             ? [
                   'if [ -r /proc/net/ipv6_route ] && ! awk \'$1 ~ /^0+$/ && $2 == "00" && $10 != "lo" { found = 1 } END { exit !found }\' /proc/net/ipv6_route; then',
                   `  echo "${MARKER} no-ipv6"`,
                   "  exit 0",
                   "fi"
               ]
-            : []),
-        "if command -v curl >/dev/null 2>&1; then",
-        `  out=$(curl -sk -o /dev/null --connect-timeout ${CONNECT_SECONDS} --max-time ${CONNECT_SECONDS * 2} -w '%{time_connect}' '${url}' 2>/dev/null)`,
-        `  echo "${MARKER} curl $? $out"`,
+            : [])
+    ];
+}
+
+/** Opening the connection where the server has no curl. */
+function withoutCurl(): string[] {
+    return [
         "elif command -v nc >/dev/null 2>&1; then",
         `  nc -z -w ${CONNECT_SECONDS} "$addr" "$port" >/dev/null 2>&1`,
         `  echo "${MARKER} nc $?"`,
@@ -58,8 +72,55 @@ export function outsideScript(address: string, port = 443): string {
         `  echo "${MARKER} none"`,
         "fi",
         ""
+    ];
+}
+
+/**
+ * The script for a web address: ask for it at `address`, whatever the server's own
+ * DNS says of the name, and say the status it answered with. The certificate is
+ * not judged, since a server with an old list of authorities would refuse a good
+ * one; nor is the server's proxy or curl configuration used. Without curl it only
+ * opens the connection.
+ */
+export function outsideWebScript(address: string, href: string, timeoutMs: number): string {
+    const url = new URL(href);
+    if (url.protocol !== "https:" && url.protocol !== "http:")
+        throw new Error("The address to check is not a web address");
+    const port = Number(url.port) || (url.protocol === "https:" ? 443 : 80);
+    const at = isIP(address) === 6 ? `[${address}]` : address;
+    const seconds = Math.max(1, Math.ceil(timeoutMs / 1000));
+    // Sent as the name in the address, dialed at the address that was vetted.
+    const named = isIP(url.hostname.replace(/^\[|\]$/g, "")) === 0;
+    return [
+        ...opening(address, port),
+        "if command -v curl >/dev/null 2>&1; then",
+        `  out=$(curl -q -gsk --noproxy '*' -o /dev/null --connect-timeout ${seconds} --max-time ${seconds} -A 'Polaris-StatusCheck/1' ${named ? `--resolve ${quoteArg(`${url.hostname}:${port}:${at}`)} ` : ""}-w '%{http_code} %{time_starttransfer}' ${quoteArg(url.href)} 2>/dev/null)`,
+        `  echo "${MARKER} web $? $out"`,
+        ...withoutCurl()
     ].join("\n");
 }
+
+export interface OutsideWebAnswer extends OutsideAnswer {
+    /** What the address answered with; null when it did not, or curl was missing. */
+    readonly status: number | null;
+}
+
+/** Read what the web script said. Null when it says nothing usable. */
+export function readOutsideWeb(output: string): OutsideWebAnswer | null {
+    const web = new RegExp(`^${MARKER} web (\\d+) (\\d{3}) ([\\d.]+)\\s*$`, "m").exec(output);
+    if (!web) {
+        const opened = readOutside(output);
+        return opened && { ...opened, status: null };
+    }
+    const status = Number(web[2]);
+    if (status > 0)
+        return { verdict: "up", ms: Math.round(Number(web[3]) * 1000), status };
+    // Names curl could not use, options it does not know: not the address's fault.
+    return CURL_NOT_ASKED.has(Number(web[1])) ? null : { verdict: "down", ms: null, status: null };
+}
+
+/** curl's codes for a request it never tried. */
+const CURL_NOT_ASKED = new Set([1, 2, 3, 4, 5]);
 
 export interface OutsideAnswer {
     readonly verdict: "up" | "down";

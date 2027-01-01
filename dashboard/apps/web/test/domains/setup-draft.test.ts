@@ -136,6 +136,7 @@ function setupState(saved: {
         domains: { duckdnsSubdomain: saved.duckSub ?? "" },
         strategy: saved.strategy ?? null,
         cloudflareConnected: false,
+        dnsHosts: [],
         records: []
     } as unknown as DomainSetupState;
 }

@@ -17,6 +17,7 @@ import { useLiveRead } from "@/components/use-live-resource";
 import { Badge, Button, EmptyState, Skeleton, cn, removingRow } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { RegistryShelf, RegistryView } from "@/lib/registry-credential-service";
+import { REGISTRY_EXPIRY_NOTICE_DAYS, daysUntil } from "@/lib/registries/registry-form";
 import {
     deleteRegistryAction,
     listRegistriesAction,
@@ -182,6 +183,7 @@ export function RegistriesView() {
                                     {registry.registry} - {registry.username}
                                 </span>
                             </div>
+                            <ExpiryBadge expires={registry.expires} />
                             <TestBadge registry={registry} />
                             {canManage && (
                                 <div className="flex shrink-0 items-center gap-1">
@@ -237,6 +239,19 @@ export function RegistriesView() {
             )}
             {confirmDialog}
         </div>
+    );
+}
+
+/** Shown once a token is within its notice period, or past its day. */
+function ExpiryBadge({ expires }: { expires: string | null }) {
+    const t = useTranslations("deployRegistries");
+    if (!expires) return null;
+    const days = daysUntil(expires, new Date());
+    if (days > REGISTRY_EXPIRY_NOTICE_DAYS) return null;
+    return (
+        <Badge variant={days < 0 ? "danger" : "warning"} className="shrink-0">
+            {days < 0 ? t("status.expired") : t("status.expires", { days })}
+        </Badge>
     );
 }
 

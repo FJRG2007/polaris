@@ -18,7 +18,8 @@ import { readsOrgWhere } from "@/lib/orgs/org-service";
 import { linksOfLayout, slugify } from "@polaris/deploy";
 import { redactSource } from "@/lib/deploy/redact-source";
 import { getCapabilities, loadEnv } from "@polaris/config";
-import { sendWebhook } from "./notifications/webhook-sender";
+import * as signed from "./notifications/outbound-hooks";
+import { bodyFor, sendWebhook, type WebhookPayload } from "./notifications/webhook-sender";
 import { networkModeOf } from "@/lib/deploy/service-networks";
 import { decryptSecret, encryptSecret } from "@polaris/storage";
 import {
@@ -524,7 +525,7 @@ export interface ProjectTokenView {
 
 export async function listProjectTokens(projectId: string): Promise<ProjectTokenView[]> {
     const rows = await prisma.apiKey.findMany({
-        where: { projectId },
+        where: { projectId, ciRuleId: null },
         orderBy: { createdAt: "desc" },
         select: {
             id: true,
@@ -629,7 +630,14 @@ export interface ProjectWebhookView {
     lastError: string | null;
     lastUsedAt: string | null;
     createdAt: string;
+    /** Signed, retried and logged: every raw JSON endpoint. */
+    signed: boolean;
+    /** Turned off by Polaris after too many failed deliveries in a row. */
+    switchedOff: boolean;
 }
+
+/** The format a program reads: sent signed, retried and kept in a log. */
+const SIGNED_FORMAT: WebhookFormat = "generic";
 
 const WEBHOOK_FIELDS = {
     id: true,
@@ -666,7 +674,9 @@ function toWebhookView(row: {
         status: row.status,
         lastError: row.lastError,
         lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
-        createdAt: row.createdAt.toISOString()
+        createdAt: row.createdAt.toISOString(),
+        signed: row.format === SIGNED_FORMAT,
+        switchedOff: false
     };
 }
 
@@ -676,7 +686,35 @@ export async function listProjectWebhooks(projectId: string): Promise<ProjectWeb
         orderBy: { createdAt: "asc" },
         select: WEBHOOK_FIELDS
     });
-    return rows.map(toWebhookView);
+    if (!rows.some((row) => row.format === SIGNED_FORMAT)) return rows.map(toWebhookView);
+    // A retry settles after the row was written, so what the log says wins.
+    const states = await signed.subjectHookStates(signed.projectSubject(projectId));
+    return rows.map((row) => {
+        const view = toWebhookView(row);
+        const state = states.get(row.id);
+        if (!state) return view;
+        return {
+            ...view,
+            enabled: row.enabled && state.enabled,
+            switchedOff: state.switchedOff,
+            ...(state.last && {
+                status: state.last.status === "sent" ? "ok" : "error",
+                lastError: failureOf(state.last),
+                lastUsedAt: state.last.createdAt
+            })
+        };
+    });
+}
+
+/** A signed delivery's outcome in the sentences this list stores, null when it went. */
+function failureOf(
+    delivery: Pick<signed.OutboundDeliveryView, "status" | "error" | "responseStatus">
+): string | null {
+    if (delivery.status === "sent" || !delivery.error) return null;
+    // i18n-ignore read in the reader's words through delivery-words
+    return delivery.responseStatus
+        ? `The endpoint answered HTTP ${delivery.responseStatus}.`
+        : "The endpoint could not be reached.";
 }
 
 /**
@@ -716,7 +754,7 @@ export async function projectWebhookWithUrl(
 
 export async function createProjectWebhook(
     input: ProjectWebhookInput
-): Promise<ProjectWebhookView> {
+): Promise<{ hook: ProjectWebhookView; secret: string | null }> {
     // Discord and Slack want their own JSON; guessing from the URL means the
     // common case needs no choice at all, and an explicit pick still wins.
     const format = input.format ?? detectWebhookFormat(input.url);
@@ -734,7 +772,16 @@ export async function createProjectWebhook(
         },
         select: WEBHOOK_FIELDS
     });
-    return toWebhookView(row);
+    const secret =
+        format === SIGNED_FORMAT
+            ? await signed.adoptSubjectHook(signed.projectSubject(input.projectId), {
+                  id: row.id,
+                  name: row.name,
+                  url: input.url,
+                  enabled: true
+              })
+            : null;
+    return { hook: toWebhookView(row), secret };
 }
 
 export async function setProjectWebhookEnabled(
@@ -743,15 +790,60 @@ export async function setProjectWebhookEnabled(
     enabled: boolean
 ): Promise<void> {
     await prisma.projectWebhook.updateMany({ where: { id, projectId }, data: { enabled } });
+    await signed.setSubjectHookEnabled(signed.projectSubject(projectId), id, enabled);
 }
 
 export async function deleteProjectWebhook(projectId: string, id: string): Promise<void> {
     await prisma.projectWebhook.deleteMany({ where: { id, projectId } });
+    await signed.deleteSubjectHook(signed.projectSubject(projectId), id);
+}
+
+/**
+ * A new signing secret, answered once. An endpoint added before Polaris signed
+ * them gets its first one here.
+ */
+export async function rotateProjectWebhookSecret(
+    projectId: string,
+    id: string
+): Promise<string | null> {
+    const resolved = await webhookUrl(id);
+    if (resolved?.projectId !== projectId || resolved.format !== SIGNED_FORMAT) return null;
+    const subject = signed.projectSubject(projectId);
+    return (
+        (await signed.adoptSubjectHook(subject, { id, ...resolved })) ??
+        (await signed.rotateSubjectHookSecret(subject, id))
+    );
+}
+
+/** Sends one message to one endpoint: signed and logged when it is raw JSON. */
+async function deliver(
+    id: string,
+    resolved: StoredWebhook,
+    payload: WebhookPayload,
+    options: { key?: string; once?: boolean } = {}
+): Promise<{ error?: string; pending?: boolean }> {
+    if (resolved.format !== SIGNED_FORMAT)
+        return sendWebhook(resolved.url, resolved.format, payload);
+    const subject = signed.projectSubject(resolved.projectId);
+    // One added before they were signed gets its signed half on its first send.
+    await signed.adoptSubjectHook(subject, { id, ...resolved });
+    const body = bodyFor(resolved.format, payload);
+    const sent = await signed.sendToSubjectHook(subject, id, payload.event, body, options);
+    const error = sent && failureOf(sent);
+    return error ? { error, pending: sent.status === "pending" } : {};
+}
+
+interface StoredWebhook {
+    projectId: string;
+    name: string;
+    url: string;
+    enabled: boolean;
+    format: WebhookFormat;
 }
 
 /** The URL behind a webhook. Server-side only - it is the credential, and is
  *  never handed back to a client. */
-async function webhookUrl(id: string): Promise<{ url: string; format: WebhookFormat } | null> {
+async function webhookUrl(id: string): Promise<StoredWebhook | null> {
     const row = await prisma.projectWebhook.findUnique({ where: { id } });
     if (!row) return null;
     try {
@@ -763,7 +855,13 @@ async function webhookUrl(id: string): Promise<{ url: string; format: WebhookFor
             },
             loadEnv().POLARIS_MASTER_KEY
         );
-        return { url, format: row.format as WebhookFormat };
+        return {
+            projectId: row.projectId,
+            name: row.name,
+            url,
+            enabled: row.enabled,
+            format: row.format as WebhookFormat
+        };
     } catch {
         return null;
     }
@@ -791,16 +889,21 @@ export async function testProjectWebhook(
     if (!resolved)
         return { error: (await readerWords("api"))("refusals.deploy.webhookUrlUnreadable") };
     const t = await readerWords("notices");
-    const result = await sendWebhook(resolved.url, resolved.format, {
-        event: "deploy.succeeded",
-        level: "info",
-        title: t("deployTest.title"),
-        body: t("deployTest.body"),
-        url: null,
-        at: new Date().toISOString()
-    });
+    const result = await deliver(
+        id,
+        resolved,
+        {
+            event: "test",
+            level: "info",
+            title: t("deployTest.title"),
+            body: t("deployTest.body"),
+            url: null,
+            at: new Date().toISOString()
+        },
+        { once: true }
+    );
     await recordWebhookResult(id, result.error ?? null);
-    return result;
+    return result.error ? { error: result.error } : {};
 }
 
 /**
@@ -824,13 +927,14 @@ export async function sendToProjectWebhook(
         await recordWebhookResult(id, "The stored URL could not be read.");
         return "gone";
     }
-    const result = await sendWebhook(resolved.url, resolved.format, {
+    const result = await deliver(id, resolved, {
         ...message,
         level: "info",
         at: new Date().toISOString()
     });
     await recordWebhookResult(id, result.error ?? null);
-    return result.error ? "failed" : null;
+    // One still being retried is on its way, not lost.
+    return result.error && !result.pending ? "failed" : null;
 }
 
 /**
@@ -845,16 +949,25 @@ export async function dispatchProjectWebhooks(input: {
     body: string | null;
     url: string | null;
     level: "info" | "success" | "warning" | "danger";
+    /** What it is about, for an endpoint a program reads. */
+    data?: Record<string, unknown>;
+    /** The same thing reported twice with one key is sent once. */
+    key?: string;
 }): Promise<void> {
     try {
         const hooks = await prisma.projectWebhook.findMany({
             where: { projectId: input.projectId, enabled: true },
             select: { id: true, events: true }
         });
+        if (hooks.length === 0) return;
         const at = new Date().toISOString();
+        // Whole, as a chat app refuses a link without its address. Loaded here:
+        // dispatch reaches the hooks above, so a static import is a cycle.
+        const { absoluteHref } = await import("./notifications/dispatch");
+        const url = await absoluteHref(input.url);
         for (const hook of hooks) {
             const wanted = safeList(hook.events);
-            // No selection means every deploy event, so a webhook added without a
+            // No selection means every event, so a webhook added without a
             // choice still reports something.
             if (wanted.length > 0 && !wanted.includes(input.event)) continue;
             const resolved = await webhookUrl(hook.id);
@@ -862,14 +975,20 @@ export async function dispatchProjectWebhooks(input: {
                 await recordWebhookResult(hook.id, "The stored URL could not be read.");
                 continue;
             }
-            const result = await sendWebhook(resolved.url, resolved.format, {
-                event: input.event,
-                level: input.level,
-                title: input.title,
-                body: input.body,
-                url: input.url,
-                at
-            });
+            const result = await deliver(
+                hook.id,
+                resolved,
+                {
+                    event: input.event,
+                    level: input.level,
+                    title: input.title,
+                    body: input.body,
+                    url,
+                    at,
+                    data: { projectId: input.projectId, ...input.data }
+                },
+                { key: input.key }
+            );
             await recordWebhookResult(hook.id, result.error ?? null);
         }
     } catch (error) {

@@ -603,9 +603,8 @@ export function CanvasEditor({
     ): boolean => {
         const mod = event.ctrlKey || event.metaKey;
         const key = event.key.toLowerCase();
-        if (mod && key === "z" && !readOnly) event.shiftKey ? redo() : undo();
-        else if (mod && key === "y" && !readOnly) redo();
-        else if (mod && key === "a") selectAll();
+        // Undo and redo are the editor's own keys, in every view (history-controls).
+        if (mod && key === "a") selectAll();
         else if (mod && key === "c") void copy(false);
         else if (mod && key === "x" && !readOnly) void copy(true);
         else if (mod && key === "v" && !readOnly) void paste(center());
@@ -942,7 +941,9 @@ export function Palette({
                             value: item.value,
                             // Under an app's own heading its name in front of a label is said twice.
                             label: catalog.plainAppLabel(
-                                item.appEvent
+                                item.home
+                                    ? t(`picker.home.${item.home}`)
+                                    : item.appEvent
                                     ? (appEventLabel(item.appEvent) ?? item.appEvent)
                                     : item.preset
                                       ? t(`picker.presets.${item.preset}`)
@@ -954,7 +955,9 @@ export function Palette({
                                 appName
                             ),
                             keywords: catalog.searchWords(item),
-                            description: item.appEvent
+                            description: item.home
+                                ? t(`picker.homeHints.${item.home}`)
+                                : item.appEvent
                                 ? t("picker.presetHint", { name: item.appEvent })
                                 : item.preset
                                   ? t("picker.presetHint", {

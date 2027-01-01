@@ -102,8 +102,8 @@ describe("each type's own rules", () => {
         expect(problem(draft({ type: "CNAME", content: "." }), "content")).toMatch(/hostname/);
     });
 
-    it("keeps the domain's own nameservers Cloudflare's", () => {
-        expect(problem(draft({ type: "NS", name: "@", content: "ns1.example.net" }), "name")).toMatch(/set by Cloudflare/);
+    it("keeps the domain's own nameservers its provider's", () => {
+        expect(problem(draft({ type: "NS", name: "@", content: "ns1.example.net" }), "name")).toMatch(/set by its DNS provider/);
     });
 
     it("MX priority is 0 to 65535", () => {
