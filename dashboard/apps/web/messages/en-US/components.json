@@ -1642,6 +1642,7 @@
         "workspaceId": "Workspace ID",
         "workspaceHint": "Only for a key not tied to one workspace. Find the ID on the Workspaces page of the Claude Console.",
         "workspaceShape": "A workspace ID starts with wrkspc_ followed by letters and numbers.",
+        "codingPlan": "The provider sells this plan for coding tools only. Use it in Code: in Chat, it may suspend it.",
         "apiKey": "API key",
         "keepStored": "Leave blank to keep the stored key",
         "gatewayNoKey": "Leave blank if your endpoint needs none",
