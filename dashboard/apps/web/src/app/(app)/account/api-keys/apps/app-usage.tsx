@@ -72,7 +72,7 @@ export function AppUsageSection({
                         <dt className={cn(settingType.small, "text-muted-foreground")}>
                             {t(`apiKeys.polar.appPage.figures.${id}`)}
                         </dt>
-                        <dd className="truncate text-sm font-medium" title={value}>
+                        <dd className={cn(settingType.body, "truncate font-medium")} title={value}>
                             {value}
                         </dd>
                     </div>

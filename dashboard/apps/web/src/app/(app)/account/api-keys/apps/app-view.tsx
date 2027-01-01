@@ -122,10 +122,7 @@ export function AppView({
                             className="size-8 shrink-0 rounded-md border border-border"
                         />
                     ) : null}
-                    <h1
-                        className="min-w-0 truncate text-[1.0625rem] font-semibold tracking-tight"
-                        title={profile.name}
-                    >
+                    <h1 className="min-w-0 truncate text-[1.0625rem] font-semibold tracking-tight" title={profile.name}>
                         {profile.name}
                     </h1>
                 </div>
