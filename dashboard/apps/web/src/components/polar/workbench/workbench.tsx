@@ -114,6 +114,11 @@ const FloatingTerminal = dynamic(
     { ssr: false }
 );
 
+interface FloatShell {
+    readonly sessionId: string;
+    readonly run?: { readonly command: string; readonly id: number };
+}
+
 /** Marks a drag that is a sidebar session rather than a tab. */
 const DRAGGED_SESSION = "session:";
 
@@ -626,21 +631,30 @@ export function PolarWorkbench({
             change((now) => bench.activateAt(now, position));
         }
     });
-    // A shell that floats over the tabs, on the task it was opened for.
-    const [float, setFloat] = useState<{
-        sessionId: string;
-        shown: boolean;
-        run?: { command: string; id: number };
-    } | null>(null);
-    // A saved command goes to the shell of the task on screen.
-    const runSaved = (command: string) =>
-        setFloat({ sessionId: session!, shown: true, run: { command, id: Date.now() } });
-    const toggleFloat = () => {
-        if (!wide || !codeOpen || (!float && !session)) return false;
-        setFloat((now) =>
-            now ? { ...now, shown: !now.shown } : { sessionId: session!, shown: true }
+    // Shells that float over the tabs, one to a task, one of them on screen.
+    // Opening another task's leaves the others running.
+    const [floats, setFloats] = useState<readonly FloatShell[]>([]);
+    const [floating, setFloating] = useState<string | null>(null);
+    const openFloat = (sessionId: string, run?: FloatShell["run"]) => {
+        setFloats((now) =>
+            now.some((entry) => entry.sessionId === sessionId)
+                ? now.map((entry) =>
+                      entry.sessionId === sessionId && run ? { ...entry, run } : entry
+                  )
+                : [...now, { sessionId, run }]
         );
+        setFloating(sessionId);
     };
+    const toggleFloat = () => {
+        if (!wide || !codeOpen) return false;
+        // With no task on screen, the last one opened comes back.
+        const target = session ?? floats.at(-1)?.sessionId;
+        if (floating && (!session || floating === session)) setFloating(null);
+        else if (target) openFloat(target);
+        else return false;
+    };
+    // A saved command goes to the shell of the task on screen.
+    const runSaved = (command: string) => openFloat(session!, { command, id: Date.now() });
     const waitingRows = (rows ?? []).filter((row) => row.state === "waiting");
     const openWaiting = () => {
         const row = waitingRows.at(-1);
@@ -1039,7 +1053,7 @@ export function PolarWorkbench({
                     working={(rows ?? []).filter((row) => row.state === "working").length}
                     asking={waitingRows.length}
                     onAsking={openWaiting}
-                    onTerminal={codeOpen && (session || float) ? toggleFloat : null}
+                    onTerminal={codeOpen && (session || floats.length > 0) ? toggleFloat : null}
                     repo={(session && byRow.get(session)?.repo) || null}
                     onRun={codeOpen && session ? runSaved : null}
                     onPreview={
@@ -1053,16 +1067,23 @@ export function PolarWorkbench({
                     }
                 />
             ) : null}
-            {float && wide && codeOpen ? (
-                <FloatingTerminal
-                    key={float.sessionId}
-                    sessionId={float.sessionId}
-                    shown={float.shown}
-                    run={float.run}
-                    onHide={() => setFloat({ ...float, shown: false })}
-                    onClose={() => setFloat(null)}
-                />
-            ) : null}
+            {codeOpen
+                ? floats.map((entry) => (
+                      <FloatingTerminal
+                          key={entry.sessionId}
+                          sessionId={entry.sessionId}
+                          shown={wide && floating === entry.sessionId}
+                          run={entry.run}
+                          onHide={() => setFloating(null)}
+                          onClose={() => {
+                              setFloating(null);
+                              setFloats((now) =>
+                                  now.filter((other) => other.sessionId !== entry.sessionId)
+                              );
+                          }}
+                      />
+                  ))
+                : null}
             {drag ? (
                 // Over everything while a tab is dragged, or a preview's frame
                 // would take the pointer and the drag would stop there.

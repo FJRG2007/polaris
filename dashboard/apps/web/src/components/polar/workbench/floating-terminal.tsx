@@ -42,6 +42,10 @@ export function FloatingTerminal({
     const { thread, failed } = useSessionFeed(sessionId, shown);
     const [box, setBox] = useState(() => float.keptBox(readStored(BOX_KEY), viewNow()));
     const [full, setFull] = useState(false);
+    // Another task's panel may have been moved since this one was on screen.
+    useEffect(() => {
+        if (shown) setBox(float.keptBox(readStored(BOX_KEY), viewNow()));
+    }, [shown]);
     useEffect(() => {
         const fit = () => setBox((now) => float.clampBox(now, viewNow()));
         window.addEventListener("resize", fit);
