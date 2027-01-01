@@ -289,6 +289,12 @@ async function settleJob(
             });
             job.state = state;
         }
+        // The screens name the workflow and the commit while the job runs, not
+        // only once the runner is gone. Read once: a run id never changes.
+        if (state === "busy" && !job.runId) {
+            const facts = await machine.facts(job.name, handle).catch(() => null);
+            if (facts) await prisma.runnerJob.update({ where: { id: job.id }, data: factsColumns(facts) });
+        }
         return true;
     }
 

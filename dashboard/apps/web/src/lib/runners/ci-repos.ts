@@ -81,17 +81,23 @@ export async function listCiRepos(ownerId?: string): Promise<CiRepo[]> {
     return [...found.values()];
 }
 
-async function github(repo: CiRepo, path: string, init: RequestInit = {}): Promise<Response> {
+/** One GitHub REST call about one repository, with the token its runners use. */
+export async function github(
+    repo: Pick<CiRepo, "owner" | "repo">,
+    path: string,
+    init: RequestInit = {}
+): Promise<Response> {
     const token = await runnerApiToken(repo.owner, repo.repo);
     return fetch(`${API}/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}${path}`, {
         ...init,
         headers: {
             Authorization: `Bearer ${token}`,
             Accept: "application/vnd.github+json",
-            "Content-Type": "application/json"
+            "Content-Type": "application/json",
+            ...(init.headers as Record<string, string> | undefined)
         },
         cache: "no-store",
-        signal: AbortSignal.timeout(10_000)
+        signal: init.signal ?? AbortSignal.timeout(10_000)
     });
 }
 

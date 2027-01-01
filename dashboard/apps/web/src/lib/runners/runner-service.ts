@@ -95,6 +95,13 @@ export interface RunnerJobView {
     /** Where this one was registered, so a job row says what it ran for. */
     target: string;
     state: RunnerJobState;
+    /** What it is running, as the guard recorded it; null until it takes a job. */
+    workflow: string | null;
+    jobName: string | null;
+    runId: string | null;
+    actor: string | null;
+    ref: string | null;
+    sha: string | null;
     error: string | null;
     startedAt: string;
     finishedAt: string | null;
@@ -193,6 +200,12 @@ export async function listRunnerPools(ownerId: string): Promise<RunnerPoolView[]
                 name: job.name,
                 target: targetKey(job.targetOwner, job.targetRepo),
                 state: job.state as RunnerJobState,
+                workflow: job.workflow,
+                jobName: job.jobName,
+                runId: job.runId,
+                actor: job.actor,
+                ref: job.ref,
+                sha: job.sha,
                 error: job.error,
                 startedAt: job.startedAt.toISOString(),
                 finishedAt: job.finishedAt?.toISOString() ?? null
