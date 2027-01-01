@@ -3951,5 +3951,37 @@
             "addPaired": "Añadir el reloj enlazado a este móvil",
             "sent": "Enviado. Abre Polaris en tu reloj."
         }
+    },
+    "vscode": {
+        "page": {
+            "title": "Entrar en VS Code",
+            "intro": "Escribe el código que muestra tu editor. No se inicia sesión hasta que lo digas."
+        },
+        "title": "Entrar en {device}",
+        "code": "Código {code}",
+        "system": "Sistema",
+        "version": "Versión de la extensión",
+        "askedFrom": "Pedido desde",
+        "on": "En",
+        "unknown": "Sin datos",
+        "asksTo": "Pide poder",
+        "consent": "Si dices que sí, Polaris para VS Code en este ordenador recibe una clave que actúa por tu cuenta durante un año, limitada a lo que aparece arriba. Aparece en Sesiones como este ordenador, donde puedes cerrarla.",
+        "working": "Procesando",
+        "approve": "Aceptar",
+        "deny": "No",
+        "signedIn": "Sesión iniciada.",
+        "signedInHint": "Vuelve a tu editor; sigue por sí solo. Aparece en <link>Sesiones</link>.",
+        "turnedAway": "Rechazado.",
+        "turnedAwayHint": "No se ha entregado nada. El editor lo indica y se detiene.",
+        "codeLabel": "El código que muestra el editor",
+        "looking": "Buscando",
+        "find": "Buscar",
+        "errors": {
+            "tooMany": "Demasiados códigos probados. Espera unos minutos.",
+            "notACode": "Ese no es un código de tu editor.",
+            "nothingWaiting": "No hay nada esperando con ese código. Vuelve a iniciar sesión desde el editor para obtener uno nuevo.",
+            "cannotAnswer": "No se puede responder a esa solicitud.",
+            "noScopes": "Tu cuenta no tiene acceso a Polar ni a las sesiones de agentes, así que el editor no podría hacer nada."
+        }
     }
 }

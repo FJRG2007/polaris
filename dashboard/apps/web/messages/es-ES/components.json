@@ -1507,7 +1507,8 @@
                 "companion": "Companion",
                 "tv": "Polaris TV",
                 "terminal": "Polaris Terminal",
-                "watch": "Reloj"
+                "watch": "Reloj",
+                "vscode": "VS Code"
             },
             "lockedHint": "Esta sesión solo funciona desde la última dirección en que se usó",
             "signedIn": "Sesión iniciada <time></time>",

@@ -115,7 +115,9 @@
         "tvUpdateReport": "Eso no es un informe de actualización.",
         "tvUpdateStale": "Esa solicitud de actualización ya no está vigente.",
         "terminalSignInAsk": "Envía el nombre del ordenador y solo permisos que Polaris Terminal pueda pedir.",
-        "terminalNotASignIn": "Esta clave no se entregó a Polaris Terminal al iniciar sesión, así que no puede cerrarse desde aquí. Revócala en la pantalla de claves de API."
+        "terminalNotASignIn": "Esta clave no se entregó a Polaris Terminal al iniciar sesión, así que no puede cerrarse desde aquí. Revócala en la pantalla de claves de API.",
+        "vscodeSignInAsk": "Envía el nombre del ordenador y solo permisos que Polaris para VS Code pueda pedir.",
+        "vscodeNotASignIn": "Esta clave no se entregó a Polaris para VS Code al iniciar sesión, así que no puede cerrarse desde aquí. Revócala en la pantalla de claves de API."
     },
     "refusals": {
         "session": {

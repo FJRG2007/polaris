@@ -13,7 +13,7 @@
 
 import type { LucideIcon } from "lucide-react";
 import type { ApiKeyKind } from "@polaris/auth";
-import { Grid3x3, SquareTerminal, Terminal, Tv, Watch } from "lucide-react";
+import { CodeXml, Grid3x3, SquareTerminal, Terminal, Tv, Watch } from "lucide-react";
 
 interface DeviceSessionKindEntry {
     /** The mark drawn beside the row. */
@@ -39,7 +39,8 @@ export const DEVICE_SESSION_KINDS = {
         icon: SquareTerminal,
         label: "sessionsTable.appSignIn.kinds.terminal",
         namesMachine: true
-    }
+    },
+    vscode: { icon: CodeXml, label: "sessionsTable.appSignIn.kinds.vscode", namesMachine: true }
 } as const satisfies Partial<Record<ApiKeyKind, DeviceSessionKindEntry>>;
 
 export type DeviceSessionKind = keyof typeof DEVICE_SESSION_KINDS;

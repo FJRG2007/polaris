@@ -384,7 +384,8 @@
                 "terminal": "Terminal",
                 "streamdeck": "Stream Deck",
                 "tv": "TV",
-                "watch": "Watch"
+                "watch": "Watch",
+                "vscode": "VS Code"
             },
             "appVersion": "{app} {version}",
             "reported": "Reported by its apps: {facts}",

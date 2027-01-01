@@ -32,6 +32,7 @@ COPY apps/finance/package.json ./apps/finance/
 COPY apps/hospitality/package.json ./apps/hospitality/
 COPY apps/game-servers/package.json ./apps/game-servers/
 COPY apps/places/package.json ./apps/places/
+COPY apps/vscode/package.json ./apps/vscode/
 # Every workspace manifest, one line each and all of them: a package missing here
 # is a package `npm ci` never links into node_modules, so it builds its own output
 # and every other package that imports it fails to resolve its types - which is
@@ -176,6 +177,9 @@ RUN mkdir -p /build/core-rs-runtime/scripts /build/core-rs-runtime/native /build
     && if ls packages/core-rs/native/polaris-core.linux-*.node > /dev/null 2>&1; then cp packages/core-rs/native/polaris-core.linux-*.node /build/core-rs-runtime/native/; fi \
     && cp -r "$(node -p 'require("node:path").dirname(require.resolve("@noble/hashes/sha2.js", { paths: ["packages/core-rs"] }))')" \
         /build/core-rs-runtime/node_modules/@noble/hashes
+
+# The editor extension this instance hands out (app/api/vscode/extension).
+RUN npm run package -w @polaris/vscode -- --out ../web/vscode-extension
 
 # Bundle the deploy terminal sidecar into one self-contained CJS file. It runs as
 # a separate process alongside the Next server, outside the standalone bundle, so
@@ -472,6 +476,7 @@ COPY --from=builder --chown=node:node /build/apps/web/.next/standalone ./
 # Static assets and public/ are not part of the traced standalone bundle.
 COPY --from=builder --chown=node:node /build/apps/web/.next/static ./apps/web/.next/static
 COPY --from=builder --chown=node:node /build/apps/web/public ./apps/web/public
+COPY --from=builder --chown=node:node /build/apps/web/vscode-extension ./apps/web/vscode-extension
 
 # The deploy terminal sidecar, bundled into a single self-contained CJS file in
 # the builder stage. server.js does not import it, so Next's output tracing omits

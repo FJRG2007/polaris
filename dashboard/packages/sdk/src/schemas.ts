@@ -318,3 +318,34 @@ export const copyBody = z
     })
     .strict();
 export const copyingSchema = z.object({ copying: z.number().int() });
+
+/** What a session is waiting on: a tool call to allow, a plan, or questions. */
+export const sessionPermissionSchema = z.object({
+    request: z
+        .object({
+            id: z.string(),
+            kind: z.enum(["permission", "plan", "question"]),
+            tool: z.string(),
+            /** The tool call in a line, or the plan. */
+            detail: z.string(),
+            questions: z.array(
+                z.object({ question: z.string(), multiSelect: z.boolean(), options: z.array(z.string()) })
+            )
+        })
+        .nullable()
+});
+export type SessionPermission = z.infer<typeof sessionPermissionSchema>;
+
+/** POST /api/v1/sessions/{id}/permission */
+export const answerPermissionBody = z
+    .object({
+        requestId: z.string().uuid(),
+        choice: z.enum(["allow", "deny", "always"]),
+        /** For a question: its text to the chosen label(s), joined with ", ". */
+        answers: z.record(z.string().max(500), z.string().trim().max(4000)).optional(),
+        /** For a refusal: what to do instead. */
+        feedback: z.string().trim().max(4000).optional()
+    })
+    .strict();
+export type AnswerPermissionBody = z.input<typeof answerPermissionBody>;
+export const answeredPermissionSchema = z.object({ status: z.enum(["allow", "deny", "always"]) });

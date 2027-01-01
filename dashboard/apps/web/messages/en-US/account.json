@@ -3951,5 +3951,37 @@
             "addPaired": "Add the watch paired with this phone",
             "sent": "Sent. Open Polaris on your watch."
         }
+    },
+    "vscode": {
+        "page": {
+            "title": "Sign in VS Code",
+            "intro": "Type the code your editor is showing. Nothing is signed in until you say so."
+        },
+        "title": "Sign in {device}",
+        "code": "Code {code}",
+        "system": "System",
+        "version": "Extension version",
+        "askedFrom": "Asked from",
+        "on": "On",
+        "unknown": "Unknown",
+        "asksTo": "It is asking to",
+        "consent": "Saying yes gives Polaris for VS Code on this computer a key that acts for your account for a year, limited to what is listed above. It is listed under Sessions as this computer, where you can sign it out.",
+        "working": "Working",
+        "approve": "Sign it in",
+        "deny": "Turn it away",
+        "signedIn": "Signed in.",
+        "signedInHint": "Go back to your editor; it carries on by itself. It is listed under <link>Sessions</link>.",
+        "turnedAway": "Turned away.",
+        "turnedAwayHint": "Nothing was handed over. The editor says so and stops.",
+        "codeLabel": "The code the editor is showing",
+        "looking": "Looking",
+        "find": "Find it",
+        "errors": {
+            "tooMany": "Too many codes tried. Wait a few minutes.",
+            "notACode": "That is not a code from your editor.",
+            "nothingWaiting": "Nothing is waiting on that code. Sign in from the editor again for a new one.",
+            "cannotAnswer": "That request cannot be answered.",
+            "noScopes": "Your account has no access to Polar or agent sessions, so the editor could do nothing."
+        }
     }
 }

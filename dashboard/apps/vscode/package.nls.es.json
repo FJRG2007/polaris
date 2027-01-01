@@ -1,0 +1,22 @@
+{
+    "name": "Polaris",
+    "description": "El chat de Polar, tus sesiones de agentes y sus cambios, desde tu propio Polaris.",
+    "untrusted": "En una carpeta no confiable no se lee nada del espacio de trabajo sin pedirlo.",
+    "config.completions": "Sugerir código mientras escribes, con un modelo de tu Polaris.",
+    "command.signIn": "Iniciar sesión",
+    "command.signOut": "Cerrar sesión",
+    "command.switchInstance": "Cambiar de Polaris",
+    "command.explain": "Explicar",
+    "command.fix": "Corregir",
+    "command.improve": "Mejorar",
+    "command.writeTests": "Escribir pruebas",
+    "command.ask": "Preguntar sobre esto",
+    "command.addSelection": "Añadir selección al chat",
+    "command.addFile": "Añadir archivo al chat",
+    "command.addProblems": "Añadir problemas al chat",
+    "command.addDiff": "Añadir cambios de Git al chat",
+    "command.addTerminal": "Añadir selección del terminal al chat",
+    "command.commitMessage": "Escribir mensaje de commit",
+    "command.toggleCompletions": "Activar o desactivar sugerencias",
+    "command.checkUpdate": "Buscar actualizaciones"
+}
