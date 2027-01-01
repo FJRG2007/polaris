@@ -180,11 +180,13 @@ function useContextWords(): (used: number, window: number | null) => string {
 const RING_RADIUS = 7;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 
+/** The share of the window below which the ring is not drawn. */
+const RING_FROM = 0.5;
+
 /**
  * A ring in the composer that fills as the chat uses the model's window, and
  * opens to the figures: tokens against the limit, what the chat has cost,
- * Compact, and the month's usage. With no known window the ring stays empty
- * and the figures say so. Nothing before the chat has any context.
+ * Compact, and the month's usage. Drawn from half of a known window on.
  */
 export function ContextRing({
     used,
@@ -208,9 +210,10 @@ export function ContextRing({
     const words = useContextWords();
     const [open, setOpen] = useState(false);
     const total = used + draft;
-    if (total <= 0) return null;
     const fill = contextFill(total, window);
-    const share = fill ? Math.min(1, fill.share) : 0;
+    // Quiet until the room is worth watching: half of the window gone.
+    if (!fill || fill.share < RING_FROM) return null;
+    const share = Math.min(1, fill.share);
     const label = `${t("contextUsage.title")}: ${words(total, window)}`;
     return (
         <Popover open={open} onOpenChange={setOpen}>
@@ -231,20 +234,18 @@ export function ContextRing({
                             strokeWidth="2.5"
                             className="stroke-muted"
                         />
-                        {fill ? (
-                            <circle
-                                cx="9"
-                                cy="9"
-                                r={RING_RADIUS}
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="2.5"
-                                strokeLinecap="round"
-                                strokeDasharray={RING_LENGTH}
-                                strokeDashoffset={RING_LENGTH * (1 - share)}
-                                className={LEVEL_RING[fill.level]}
-                            />
-                        ) : null}
+                        <circle
+                            cx="9"
+                            cy="9"
+                            r={RING_RADIUS}
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.5"
+                            strokeLinecap="round"
+                            strokeDasharray={RING_LENGTH}
+                            strokeDashoffset={RING_LENGTH * (1 - share)}
+                            className={LEVEL_RING[fill.level]}
+                        />
                     </svg>
                 </button>
             </PopoverTrigger>
@@ -261,7 +262,7 @@ export function ContextRing({
                         {words(total, window)}
                     </p>
                 </div>
-                {fill ? <ContextMeter fill={fill} /> : null}
+                <ContextMeter fill={fill} />
                 <ChatSpend threadId={threadId} />
                 <div className="flex flex-wrap justify-end gap-2">
                     <Button
@@ -322,7 +323,7 @@ export function ContextDialog({
                     <DialogTitle>{t("contextUsage.title")}</DialogTitle>
                     <DialogDescription>{words(used, window)}</DialogDescription>
                 </DialogHeader>
-                {fill ? <ContextMeter fill={fill} /> : null}
+                <ContextMeter fill={fill} />
                 <ChatSpend threadId={threadId} />
                 {children}
                 <div className="flex flex-wrap justify-end gap-2">
@@ -366,7 +367,8 @@ export function ContextBar({
     const locale = useLocale();
     const display = usePolarDisplay();
     const fill = contextFill(used + draft, window);
-    if (!display.showContextBar || !fill || !window) return null;
+    // Only once it is nearly full; below that the ring keeps the detail.
+    if (!display.showContextBar || !fill || !window || fill.level === "ok") return null;
     const share = Math.round(fill.share * 100);
     const detail = t("contextBar.detail", {
         used: formatTokens(used + draft, locale, numberLocale),

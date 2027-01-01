@@ -185,15 +185,20 @@ describe("the context bar", () => {
     }
 
     it("shows how full the context is, with the numbers on hover", () => {
-        bar(460);
+        bar(710);
         const meter = screen.getByRole("meter");
-        expect(meter.getAttribute("aria-valuenow")).toBe("50");
+        expect(meter.getAttribute("aria-valuenow")).toBe("75");
         expect(meter.getAttribute("aria-valuetext")).toContain("1,000");
         expect(screen.queryByRole("status")).toBeNull();
     });
 
     it("hides itself entirely when that switch is off", () => {
         display.polarDisplayStore.set({ ...POLAR_DISPLAY_DEFAULTS, showContextBar: false });
+        bar(710);
+        expect(document.querySelector("[data-polar-context-bar]")).toBeNull();
+    });
+
+    it("is not drawn while the window is under 70% full", () => {
         bar(460);
         expect(document.querySelector("[data-polar-context-bar]")).toBeNull();
     });
@@ -254,11 +259,10 @@ describe("the context ring", () => {
         expect(onCompact).toHaveBeenCalledOnce();
     });
 
-    it("stays empty and says the limit is unknown for such a model", () => {
+    it("is not drawn for a model whose window is unknown, or under half full", () => {
         ring(460, null);
-        const button = document.querySelector<HTMLElement>("[data-polar-context-ring]")!;
-        expect(button.getAttribute("aria-label")).toContain("limit isn't known");
-        expect(button.querySelectorAll("circle")).toHaveLength(1);
+        ring(100, 1000);
+        expect(document.querySelector("[data-polar-context-ring]")).toBeNull();
     });
 
     it("draws nothing before the chat has any context", () => {
