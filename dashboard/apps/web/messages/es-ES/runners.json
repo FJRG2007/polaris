@@ -470,7 +470,13 @@
             "event": "Evento",
             "everyEvent": "Todo evento",
             "status": "Estado",
-            "everyStatus": "Todo estado"
+            "everyStatus": "Todo estado",
+            "actor": "Autor",
+            "from": "Desde",
+            "to": "Hasta",
+            "text": "Buscar",
+            "waiting": "En espera",
+            "needsApproval": "Por aprobar"
         },
         "list": {
             "search": "Buscar repositorio",
@@ -484,7 +490,9 @@
             "openPools": "Abrir grupos",
             "previous": "Anterior",
             "next": "Después",
-            "page": "Página {page} de {pages}"
+            "page": "Página {page} de {pages}",
+            "loadMore": "Cargar más",
+            "allRuns": "Ejecuciones"
         },
         "tabs": {
             "runs": "Ejecuciones",

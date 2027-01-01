@@ -10,8 +10,9 @@ import { liveTarget } from "@/lib/runners/live-log-target";
 import { readLiveChunk, type Chunk } from "@/lib/runners/live-log";
 import { runningFacts, type RunningFacts } from "@/lib/runners/running-facts";
 import { requirePermission } from "@/lib/session";
+import { mapLimit } from "@/lib/runners/map-limit";
 import { listCiRepos } from "@/lib/runners/ci-repos";
-import { canWriteActions, findServedRepo } from "@/lib/runners/served-repos";
+import { canWriteActions, findServedRepo, listServedRepos } from "@/lib/runners/served-repos";
 import { fileGraph, type WorkflowGraph } from "@/lib/runners/workflow-graph";
 
 export const repoKey = z.string().max(140).regex(/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/);
@@ -23,7 +24,12 @@ export const runsQuery = z.object({
     workflow: optional(id),
     branch: optional(z.string().max(255)),
     event: optional(z.string().max(40).regex(/^[a-z_]+$/)),
-    status: optional(z.enum(["queued", "in_progress", "success", "failure", "cancelled", "skipped"])),
+    status: optional(
+        z.enum(["queued", "in_progress", "success", "failure", "cancelled", "skipped", "waiting", "action_required"])
+    ),
+    actor: optional(z.string().max(45).regex(/^[A-Za-z0-9-]+(\[bot\])?$/)),
+    from: optional(z.string().date()),
+    to: optional(z.string().date()),
     page: optional(z.coerce.number().int().min(1).max(1000))
 });
 export const runQuery = z.object({ repo: repoKey, run: id });
@@ -48,6 +54,32 @@ async function served(key: string) {
 export async function readRuns({ repo: key, ...filter }: z.infer<typeof runsQuery>): Promise<api.Read<api.RunPage>> {
     const { repo } = await served(key);
     return repo ? api.listRuns(repo, filter) : { problem: "missing" };
+}
+
+export const allRunsQuery = runsQuery.omit({ workflow: true }).extend({ repo: optional(repoKey) });
+
+export interface AllRuns {
+    runs: Array<api.RunView & { repo: string }>;
+    next: number | null;
+}
+
+/** A page of every served repository's runs, or of the one asked for. */
+export async function readAllRuns({ repo: only, ...filter }: z.infer<typeof allRunsQuery>): Promise<api.Read<AllRuns>> {
+    const user = await requirePermission("system.manage");
+    const repos = (await listServedRepos(user.id)).flatMap((entry) =>
+        entry.repo && (!only || entry.key === only) ? [{ key: entry.key, owner: entry.owner, repo: entry.repo }] : []
+    );
+    const answers = await mapLimit(repos, 5, async (repo) => ({
+        repo: repo.key,
+        answer: await api.listRuns(repo, { ...filter, perPage: only ? 30 : 10 }, 25_000)
+    }));
+    const runs = answers
+        .flatMap(({ repo, answer }) => (answer.data?.runs ?? []).map((run) => ({ ...run, repo })))
+        .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+    const problem = answers.find((entry) => entry.answer.problem)?.answer.problem;
+    if (problem && !answers.some((entry) => entry.answer.data)) return { problem };
+    const more = answers.some((entry) => entry.answer.data?.next);
+    return { data: { runs, next: more ? (filter.page ?? 1) + 1 : null }, problem };
 }
 
 /** Why the buttons of a run are off, or null when they are on. */

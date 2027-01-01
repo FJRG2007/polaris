@@ -36,6 +36,9 @@ export default async function RunnersPage({
     return (
         <>
             <PageHeader title={t("page.title")} description={t("page.description")} />
+            <Link href="/apps/runners/activity" className="mb-3 inline-block text-sm underline underline-offset-2">
+                {t("view.list.allRuns")}
+            </Link>
             <AutoRefresh />
             {repos.length === 0 ? (
                 <div className="flex flex-col items-start gap-2">

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { RunsTab } from "./runs-tab";
+import { RunList } from "@/app/(app)/apps/runners/run-list";
 import { WorkflowsTab } from "./workflows-tab";
 import { cn, PageHeader, Skeleton } from "@polaris/ui";
 import { requirePermission } from "@/lib/session";
@@ -51,7 +51,7 @@ export default async function RunnerRepoPage({
                 ))}
             </nav>
             {tab === "runs" ? (
-                <RunsTab key={key} repo={key} />
+                <RunList key={key} repo={key} />
             ) : tab === "workflows" ? (
                 <WorkflowsTab key={key} repo={key} />
             ) : (
