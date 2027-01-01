@@ -14,7 +14,7 @@ describe("sessionSearchWhere", () => {
         expect(where.OR).toEqual([
             { title: contains },
             { repo: { repoFullName: contains } },
-            { messages: { some: { role: "user", kind: "text", body: contains } } }
+            { messages: { some: { kind: { in: ["text", "tool", "result"] }, body: contains } } }
         ]);
     });
 });

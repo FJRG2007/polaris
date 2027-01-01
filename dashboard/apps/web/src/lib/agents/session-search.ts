@@ -1,11 +1,11 @@
 /**
  * Search over the Code sessions somebody started: the title, the repository and
- * what they asked for in it.
+ * the text of the conversation - what they asked, what the agent answered and
+ * what its tools returned.
  *
  * Bounded on the server: the scope is the person's own sessions, read through the
- * `startedById, createdAt` index, newest first, one page at a time. Only the
- * person's own prompts are searched, never the agent's output, which is both far
- * larger and not what anybody remembers a session by.
+ * `startedById, createdAt` index, newest first, one page at a time. Messages are
+ * only reached through their session's own index, so nobody else's are scanned.
  */
 
 import { z } from "zod";
@@ -46,7 +46,7 @@ export function sessionSearchWhere(
         OR: [
             { title: contains },
             { repo: { repoFullName: contains } },
-            { messages: { some: { role: "user", kind: "text", body: contains } } }
+            { messages: { some: { kind: { in: ["text", "tool", "result"] }, body: contains } } }
         ]
     };
 }
