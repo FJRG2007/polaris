@@ -31,6 +31,9 @@ on:
     paths:
       - "dashboard/apps/web/src/lib/agents/**"
       - "dashboard/apps/web/src/lib/code-review/**"
+      - "dashboard/apps/web/src/lib/computers/**"
+      - "dashboard/apps/web/runner-sidecar.mjs"
+      - "dashboard/apps/web/ws-server.mjs"
       - "dashboard/apps/web/src/app/api/deploy/github/webhook/**"
       - "dashboard/apps/web/src/lib/polar/**"
       - "dashboard/apps/web/src/components/polar/**"
@@ -121,6 +124,9 @@ on:
     paths:
       - "dashboard/apps/web/src/lib/agents/**"
       - "dashboard/apps/web/src/lib/code-review/**"
+      - "dashboard/apps/web/src/lib/computers/**"
+      - "dashboard/apps/web/runner-sidecar.mjs"
+      - "dashboard/apps/web/ws-server.mjs"
       - "dashboard/apps/web/src/app/api/deploy/github/webhook/**"
       - "dashboard/apps/web/src/lib/polar/**"
       - "dashboard/apps/web/src/components/polar/**"
@@ -517,7 +523,7 @@ jobs:
           export E2E_GITHUB_APP_KEY="$RUNNER_TEMP/github-app.pem"
           curl -fsS -o /dev/null http://127.0.0.1:4030/_gh/state
           export NODE_OPTIONS="--import $PWD/test/e2e/polar-code/stub/redirect.mjs"
-          npx vitest run --config test/e2e/polar-code/vitest.config.ts review.e2e limits.e2e
+          npx vitest run --config test/e2e/polar-code/vitest.config.ts review.e2e limits.e2e computer.e2e
 
       - name: Collect the session containers and hostd log
         if: always()
