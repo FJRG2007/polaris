@@ -40,7 +40,9 @@ export async function sweepIdleCompaction(now = new Date()): Promise<number> {
     for (const row of rows) {
         if (asleep.has(row.id)) continue;
         const said = await prisma.agentSessionMessage.findFirst({
-            where: { sessionId: row.id, role: "user" },
+            // A command typed to the tool is not a message of the person's: counting
+            // the "/compact" itself would send it again on every quiet spell.
+            where: { sessionId: row.id, role: "user", NOT: { body: { startsWith: "/" } } },
             orderBy: { createdAt: "desc" },
             select: { createdAt: true }
         });
