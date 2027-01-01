@@ -336,6 +336,9 @@ mv "$FILE".part "$FILE"`;
             `--pids-limit ${RUNNER_PIDS_LIMIT}`,
             "--cap-drop NET_RAW",
             "--sysctl net.ipv6.conf.all.disable_ipv6=1",
+            // Without these the fence makes every quiet connection die (BUG-0564).
+            "--sysctl net.ipv4.conf.all.rp_filter=0",
+            "--sysctl net.ipv4.conf.default.rp_filter=0",
             ...RUNNER_FENCE_DNS.map((server) => `--dns ${server}`),
             ...input.callback.hosts.map((entry) => `--add-host ${quoteArg(entry)}`)
         ];
