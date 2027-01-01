@@ -567,6 +567,14 @@ const prompted = new Map<string, boolean>();
 const userMessages = new Map<string, any>();
 // The assistant messages of the running turn, each as its text parts by id.
 const replies = new Map<string, Map<string, string>>();
+// Why the running turn failed, where it did: a refused key or an empty balance
+// is an assistant message with an error and no text.
+let failure = "";
+
+function errorText(error: any): string {
+    const said = error?.data?.message ?? error?.message ?? error?.name;
+    return typeof said === "string" && said ? ("API Error: " + said).slice(0, REPLY_MAX_CHARS) : "";
+}
 
 function lastReply(): string {
     for (const parts of [...replies.values()].reverse()) {
@@ -593,6 +601,7 @@ function switchTo(id: string): void {
     prompted.clear();
     userMessages.clear();
     replies.clear();
+    failure = "";
     report(${q(E["session-start"])}, { session_id: id });
 }
 
@@ -622,8 +631,12 @@ const hooks = {
                     if (id) switchTo(id);
                     if (message.role === "assistant" && !message.summary && !replies.has(message.id))
                         replies.set(message.id, new Map());
+                    if (message.role === "assistant" && message.error) failure = errorText(message.error);
                     if (message.role === "user") {
-                        if (!userMessages.has(message.id) && !prompted.has(message.id)) replies.clear();
+                        if (!userMessages.has(message.id) && !prompted.has(message.id)) {
+                            replies.clear();
+                            failure = "";
+                        }
                         userMessages.set(message.id, message);
                         const target = id ?? currentSession;
                         if (target) prompt(target, message.id, "");
@@ -647,8 +660,9 @@ const hooks = {
                     if (props.status?.type !== "idle") break;
                     const id = props.sessionID ?? currentSession;
                     if (!id || childSessions.has(id)) break;
-                    const text = lastReply();
+                    const text = lastReply() || failure;
                     replies.clear();
+                    failure = "";
                     report(${q(E.stop)}, { session_id: id, last_assistant_message: text });
                     break;
                 }

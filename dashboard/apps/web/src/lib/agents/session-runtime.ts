@@ -2017,6 +2017,7 @@ export async function promptSession(
         target === commands.TMUX_SESSION
     )
         throw new Error("The agent's machine did not take the prompt");
+    const since = new Date();
     if (options.confirmPaste) await pasteUntilShown(sessionId, placement.cli, sent, target);
     else
         await steer(
@@ -2030,6 +2031,58 @@ export async function promptSession(
         commands.submitCommand(target),
         "The prompt was pasted but not submitted"
     );
+    if (options.confirmPaste) await confirmTaken(sessionId, placement.cli, sent, target, since);
+}
+
+/** How often a hooked tool is asked whether it took the prompt, how many asks
+ *  pass before Enter is pressed again, and how many times it is. */
+const TAKEN_POLL_MS = 1000;
+const TAKEN_POLLS_PER_ENTER = 8;
+const TAKEN_ENTERS = 10;
+
+/**
+ * Make sure a hooked tool actually took its first prompt.
+ *
+ * A tool that is still booting draws its input box and accepts the paste, but
+ * can drop the Enter (OpenCode on a cold machine): the text sits in the box,
+ * tmux reports success and the session stays on "Starting". Its own prompt hook
+ * is the proof; while there is none and the text is still on screen, Enter is
+ * pressed again. Enter on an empty box does nothing, so a hook that is merely
+ * late costs nothing. The text is never pasted again, which could run it twice.
+ */
+async function confirmTaken(
+    sessionId: string,
+    cli: string,
+    text: string,
+    target: string,
+    since: Date
+): Promise<void> {
+    if (core.agentCliById(cli)?.observe !== "hooks") return;
+    const snippet = (text.trim().split("\n")[0] ?? "").slice(0, 16);
+    for (let enter = 0; ; enter++) {
+        for (let poll = 0; poll < TAKEN_POLLS_PER_ENTER; poll++) {
+            const heard = await prisma.agentSessionEvent.findFirst({
+                where: {
+                    sessionId,
+                    kind: { in: ["prompt", "turn.end"] },
+                    createdAt: { gte: since }
+                },
+                select: { id: true }
+            });
+            if (heard) return;
+            await pause(TAKEN_POLL_MS);
+        }
+        const screen = await paneScreen(sessionId, target);
+        // A collapsed long paste reads "[Pasted ...]" in place of the text.
+        const held = screen.includes(snippet) || /\[pasted/i.test(screen);
+        if (!held || enter >= TAKEN_ENTERS) break;
+        await steer(
+            sessionId,
+            commands.submitCommand(target),
+            "The prompt was pasted but not submitted"
+        );
+    }
+    throw new Error("the agent never reported taking it");
 }
 
 /**
@@ -2130,10 +2183,18 @@ export async function deliverFirstPrompt(
             await addSessionMessage(
                 sessionId,
                 "system",
-                `Polaris could not send the first prompt: ${error instanceof Error ? error.message : "unknown"}. Send it again from the box below.`
+                `Polaris could not send the first prompt: ${error instanceof Error ? error.message : "unknown"}. Its terminal may be asking a question: open it to answer, then send the prompt again from the box below.`
             ).catch((writeError: unknown) =>
                 logDeliveryFailure(sessionId, "could not say so on the session", writeError)
             );
+            // Nothing else moves a session off "Starting" once its agent is up, and
+            // one left there holds a slot until somebody stops it. Idle is the truth:
+            // nothing is running, and the queue may take the slot back.
+            await prisma.agentSession
+                .updateMany({ where: { id: sessionId, state: "starting" }, data: { state: "idle" } })
+                .catch((writeError: unknown) =>
+                    logDeliveryFailure(sessionId, "could not leave the starting state", writeError)
+                );
         }
     });
 }
