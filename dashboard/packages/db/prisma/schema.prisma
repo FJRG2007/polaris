@@ -26408,10 +26408,88 @@ model RunnerEngineEvent {
     action    String?
     // webhook | poll
     source    String
+    // What says who wrote the code, as `trustedRun` reads it.
+    facts     Json?
+    // When it was turned into runs, or passed over.
+    plannedAt DateTime?
     createdAt DateTime @default(now())
 
     @@unique([repoKey, key])
     @@index([createdAt])
+    @@index([plannedAt])
+}
+
+// One workflow run by Polaris itself, once per repository, workflow, event and commit.
+model RunnerEngineRun {
+    id                String    @id @default(uuid(7)) @db.Uuid
+    repoKey           String
+    // The workflow's path in the repository.
+    workflow          String
+    eventKey          String
+    sha               String
+    event             String
+    ref               String
+    // The workflow's text as read at the commit.
+    source            String
+    // The event's facts, as the jobs' `github` context is built from them.
+    context           Json
+    number            Int       @default(1)
+    // queued | running | done
+    state             String    @default("queued")
+    // success | failure | cancelled | skipped | refused
+    result            String?
+    reason            String?
+    concurrencyGroup  String?
+    cancelRequestedAt DateTime?
+    createdAt         DateTime  @default(now())
+    finishedAt        DateTime?
+
+    jobs RunnerEngineJob[]
+
+    @@unique([repoKey, workflow, eventKey, sha])
+    @@index([state])
+    @@index([createdAt])
+}
+
+// One job of a run, or one combination of its matrix.
+model RunnerEngineJob {
+    id                String    @id @default(uuid(7)) @db.Uuid
+    runId             String    @db.Uuid
+    jobId             String
+    index             Int       @default(0)
+    name              String
+    matrix            Json?
+    // queued | starting | running | done
+    state             String    @default("queued")
+    // success | failure | cancelled | skipped
+    result            String?
+    reason            String?
+    // A failure that does not fail the run (`continue-on-error`).
+    allowFailure      Boolean   @default(false)
+    outputs           Json?
+    concurrencyGroup  String?
+    cancelRequestedAt DateTime?
+    // The pool whose machine holds it, and that machine (null is this one).
+    poolId            String?   @db.Uuid
+    hostId            String?   @db.Uuid
+    container         String?
+    attempts          Int       @default(0)
+    timeoutMinutes    Int       @default(360)
+    // The job's repository token, kept until it is revoked, to mask and revoke it.
+    tokenValue        Bytes?
+    tokenNonce        Bytes?
+    tokenKeyId        String?
+    // The end of the job's masked log.
+    log               String?
+    claimedAt         DateTime?
+    startedAt         DateTime?
+    finishedAt        DateTime?
+
+    run RunnerEngineRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+    @@unique([runId, jobId, index])
+    @@index([state])
+    @@index([poolId, claimedAt])
 }
 
 // A run attempt whose artifacts were searched for test reports.

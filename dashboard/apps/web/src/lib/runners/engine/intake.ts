@@ -8,7 +8,7 @@
 import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { github } from "../ci-repos";
-import { trustedRun } from "./trust";
+import { trustedRun, type TrustFacts } from "./trust";
 import { keepCommit, pruneCode } from "./code-store";
 
 export interface EngineEvent {
@@ -21,6 +21,8 @@ export interface EngineEvent {
     readonly baseRef: string | null;
     readonly number: number | null;
     readonly action: string | null;
+    /** What says who wrote the code, as `trustedRun` reads it. */
+    readonly facts?: TrustFacts["payload"] & { readonly number?: number };
 }
 
 const sha = z.string().regex(/^[0-9a-f]{40}$/);
@@ -51,7 +53,8 @@ const pullHook = z.object({
     pull_request: pullSchema
 });
 
-const pushEvent = (repoKey: string, at: string, commit: string): EngineEvent => ({
+const pushEvent = (repoKey: string, at: string, commit: string, main: string): EngineEvent => ({
+    facts: { repository: { default_branch: main } },
     repoKey,
     key: `push:${at}:${commit}`,
     name: "push",
@@ -73,7 +76,16 @@ function pullEvent(repoKey: string, pr: z.infer<typeof pullSchema>, action: stri
         sha: pr.head.sha,
         baseRef: pr.base.ref,
         number: pr.number,
-        action
+        action,
+        facts: {
+            number: pr.number,
+            pull_request: {
+                head: { repo: pr.head.repo },
+                base: { repo: pr.base.repo },
+                author_association: pr.author_association,
+                user: pr.user
+            }
+        }
     };
 }
 
@@ -85,7 +97,7 @@ export function eventFromWebhook(name: string, payload: unknown): EngineEvent | 
         const { full_name: repoKey } = push.repository;
         if (!trustedRun({ event: "push", ref: push.ref, repository: repoKey, payload: push })) return null;
         // An annotated tag's `after` is the tag itself; the commit is beside it.
-        return pushEvent(repoKey, push.ref, push.head_commit?.id ?? push.after);
+        return pushEvent(repoKey, push.ref, push.head_commit?.id ?? push.after, push.repository.default_branch);
     }
     if (name !== "pull_request") return null;
     const hook = pullHook.safeParse(payload).data;
@@ -157,7 +169,7 @@ async function poll(repoKey: string, seen: Record<string, string> | null): Promi
     const next = Object.fromEntries(Object.entries(seen ?? {}).filter(([key]) => !key.startsWith("pr/")));
     for (const [at, commit] of refs) {
         next[at] = commit;
-        if (seen && seen[at] !== commit) await record(pushEvent(repoKey, at, commit), "poll");
+        if (seen && seen[at] !== commit) await record(pushEvent(repoKey, at, commit, main), "poll");
     }
     for (const pr of pulls) {
         const at = `pr/${pr.number}`;

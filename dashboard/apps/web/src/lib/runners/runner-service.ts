@@ -16,6 +16,7 @@
  * them has been cleaned up.
  */
 
+import { engineContainerNames } from "./engine/serving";
 import { prisma } from "@polaris/db";
 import { parseLabels } from "./runner-labels";
 import { resourceColumns, storedResources } from "./resources";
@@ -232,7 +233,7 @@ export async function liveRunnerNames(hostId: string | null, exceptPoolId?: stri
         },
         select: { name: true }
     });
-    return jobs.map((job) => job.name);
+    return [...jobs.map((job) => job.name), ...(await engineContainerNames(hostId))];
 }
 
 /** What a machine can be asked to do, read off the machine itself. The pool form

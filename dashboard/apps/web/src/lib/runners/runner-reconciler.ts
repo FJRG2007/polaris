@@ -37,6 +37,8 @@ import { parseLabels } from "./runner-labels";
 import { callbackRoute, NO_CALLBACK } from "./callback-route";
 import { renewCiLeases } from "./ci-repos";
 import { watchOutages } from "./outage-watch";
+import { runEngine } from "./engine/pass";
+import { engineDemand } from "./engine/serving";
 import { watchEngineEvents } from "./engine/intake";
 import { liveRunnerNames } from "./runner-service";
 import { syncPoolTargets } from "./runner-targets";
@@ -111,6 +113,7 @@ export async function reconcileRunnerPools(): Promise<void> {
     await renewCiLeases().catch((error) => console.error("polaris: could not report runners to GitHub:", error));
     await watchOutages().catch((error) => console.error("polaris: could not watch for outages:", error));
     await watchEngineEvents().catch((error) => console.error("polaris: could not look for new events:", error));
+    await runEngine().catch((error) => console.error("polaris: could not run workflows:", error));
 }
 
 /** What a job was registered against, from the job's own record of it. */
@@ -203,10 +206,21 @@ async function reconcilePool(pool: PoolRow): Promise<string | null> {
                 registered.get(targetKey(idle.targetOwner, idle.targetRepo))?.delete(idle.name);
             }
         }
+        // Jobs Polaris runs itself hold places too, and the ones waiting take
+        // them from runners still waiting for GitHub.
+        const engine = await engineDemand(pool.id, [...serving]);
+        const short = alive.length + engine.held + engine.waiting - pool.maxConcurrent;
+        if (engine.waiting > 0 && short > 0) {
+            for (const idle of alive.filter((job) => job.state === "idle").slice(0, short)) {
+                if (!(await withdraw(machine, idle))) continue;
+                alive.splice(alive.indexOf(idle), 1);
+                registered.get(targetKey(idle.targetOwner, idle.targetRepo))?.delete(idle.name);
+            }
+        }
         const states = buildStates(targets, alive, queued);
 
         const plan = placeRunners({
-            free: pool.maxConcurrent - alive.length,
+            free: Math.max(0, pool.maxConcurrent - alive.length - engine.held - engine.waiting),
             perTargetConcurrent: pool.perTargetConcurrent,
             targets: states
         });

@@ -19,7 +19,8 @@ const machine = vi.hoisted(() => ({
 const db = vi.hoisted(() => ({
     runnerPool: { findMany: vi.fn(), update: vi.fn(async () => ({})) },
     runnerPoolTarget: { findMany: vi.fn(async () => []), update: vi.fn() },
-    runnerJob: { update: vi.fn(), findMany: vi.fn(async () => []), create: vi.fn(async () => ({ id: "new" })) }
+    runnerJob: { update: vi.fn(), findMany: vi.fn(async () => []), create: vi.fn(async () => ({ id: "new" })) },
+    runnerEngineJob: { count: vi.fn(async () => 0), findMany: vi.fn(async () => []) }
 }));
 const github = vi.hoisted(() => ({
     createRunnerJitConfig: vi.fn(),

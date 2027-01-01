@@ -38,8 +38,24 @@ export async function poolUsage(
         select: { targetOwner: true, targetRepo: true, busyAt: true, finishedAt: true, startedAt: true }
     });
 
+    // What Polaris ran itself spends the same budgets.
+    const own = await prisma.runnerEngineJob.findMany({
+        where: { poolId, claimedAt: { gte: from } },
+        select: { claimedAt: true, startedAt: true, finishedAt: true, run: { select: { repoKey: true } } }
+    });
+    const ran = own.map((job) => {
+        const [targetOwner = "", targetRepo = ""] = job.run.repoKey.split("/");
+        return {
+            targetOwner,
+            targetRepo,
+            startedAt: job.claimedAt!,
+            busyAt: job.startedAt,
+            finishedAt: job.finishedAt
+        };
+    });
+
     const usage = new Map<string, RunnerUsage>();
-    for (const job of jobs) {
+    for (const job of [...jobs, ...ran]) {
         const key = targetKey(job.targetOwner, job.targetRepo);
         const current = usage.get(key) ?? { minutes: 0, jobsToday: 0 };
         // A runner still working counts what it has spent so far, so a job that has

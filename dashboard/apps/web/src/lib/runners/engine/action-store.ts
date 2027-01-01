@@ -41,6 +41,15 @@ export interface ResolvedAction {
     readonly file: string;
 }
 
+/** Why a `uses:` cannot run here, or null when it can be tried. */
+export function unsupportedUse(uses: string): string | null {
+    if (uses.startsWith("docker://")) return `${uses}: container actions are not supported`;
+    if (uses.startsWith("./")) return null;
+    const name = /^([\w.-]+\/[\w.-]+)[/@]/.exec(uses)?.[1];
+    const why = name ? UNSUPPORTED[name.toLowerCase()] : undefined;
+    return why ? `${name} needs ${why}, which Polaris does not provide` : null;
+}
+
 /** One GitHub API call about a repository, authorized as the job's repository. */
 export type ActionFetch = (repo: string, path: string, init?: RequestInit) => Promise<Response>;
 
@@ -147,7 +156,8 @@ export async function collectActions(
         if (depth > ACTION_LIMITS.depth || seen.size > ACTION_LIMITS.perJob) {
             throw new ActionError("Too many actions, or composite actions nested too deep");
         }
-        if (value.startsWith("docker://")) throw new ActionError(`${value}: container actions are not supported`);
+        const refused = unsupportedUse(value);
+        if (refused) throw new ActionError(refused);
         if (value.startsWith("./")) {
             for (const inner of await innerUses(await code(), value.slice(2), value)) await visit(inner, depth + 1);
             return;
@@ -155,8 +165,6 @@ export async function collectActions(
         const match = USES.exec(value);
         if (!match || value.includes("${{")) throw new ActionError(`uses: ${value} cannot be read`);
         const [, name = "", path = "", ref = ""] = match;
-        const why = UNSUPPORTED[name.toLowerCase()];
-        if (why) throw new ActionError(`${name} needs ${why}, which Polaris does not provide`);
         const key = `${name}@${ref}`;
         let action = found.get(key);
         if (!action) {
