@@ -17,6 +17,7 @@ import type { MessageParams } from "@polaris/core";
 import { readerWords } from "@/lib/i18n/reader-words";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import type { DomainOwner } from "@/lib/owner-domains";
+import { RECORD_ID, ZONE_ID } from "@/lib/dns/providers/zone-id";
 import { openText } from "@/lib/tls/managed-certificates";
 import { loadCloudflareToken } from "@/lib/integrations/cloudflare-account-service";
 import { loadOwnershipFacts, withOwners, type RecordOwner } from "./record-owners";
@@ -68,10 +69,6 @@ async function refusal(
     return new DnsEditError(t(key, params), problems);
 }
 
-/** Cloudflare's zone and record ids: 32 hexadecimal characters. Checked before
- *  one is put in a request path. */
-const CF_ID = /^[a-f0-9]{32}$/;
-
 interface Zone {
     readonly token: string;
     readonly id: string;
@@ -82,7 +79,7 @@ interface Zone {
 
 async function zoneFor(scope: DnsScope): Promise<Zone> {
     if (scope.kind === "instance") {
-        if (!CF_ID.test(scope.zoneId)) throw await refusal("errors.zoneNotEditable");
+        if (!ZONE_ID.test(scope.zoneId)) throw await refusal("errors.zoneNotEditable");
         const token = await loadCloudflareToken();
         if (!token) throw await refusal("errors.connectCloudflare");
         // Asked for by id, so a zone past the first page of a large account is as
@@ -261,7 +258,7 @@ export async function zoneOptions(request: {
     if (!token) return { items: [], next: null };
     if (request.ids) {
         const found = await Promise.all(
-            request.ids.filter((id) => CF_ID.test(id)).map((id) => getZone(token, id))
+            request.ids.filter((id) => ZONE_ID.test(id)).map((id) => getZone(token, id))
         );
         return { items: found.filter((zone): zone is { id: string; name: string } => zone !== null), next: null };
     }
@@ -303,7 +300,7 @@ export async function saveZoneRecord(
     const existing = await scopedRecords(zone);
     if (
         recordId !== null &&
-        !(CF_ID.test(recordId) && existing.some((record) => record.id === recordId))
+        !(RECORD_ID.test(recordId) && existing.some((record) => record.id === recordId))
     ) {
         throw await refusal("errors.recordNotInZone");
     }
@@ -328,7 +325,7 @@ async function requireOwnRecord(
     zone: Zone,
     recordId: string
 ): Promise<{ type: string; name: string }> {
-    if (!CF_ID.test(recordId)) throw await refusal("errors.recordNotInZone");
+    if (!RECORD_ID.test(recordId)) throw await refusal("errors.recordNotInZone");
     const current = await getDnsRecord(zone.token, zone.id, recordId);
     if (!current || !inside(zone, current.name)) throw await refusal("errors.recordNotInZone");
     return current;

@@ -54,6 +54,7 @@ const EXACT: ReadonlyMap<string, ValidationKey> = new Map<string, ValidationKey>
     [core.SAML_MESSAGES.certificate, "samlCertificate"],
     [core.SAML_MESSAGES.certificateTooLarge, "samlCertificateTooLarge"],
     [core.SAML_MESSAGES.name, "samlName"],
+    [core.SAML_MESSAGES.group, "samlGroup"],
     [core.SAML_MESSAGES.domainsMin, "samlDomainsMin"]
 ]);
 

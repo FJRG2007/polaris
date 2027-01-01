@@ -4,6 +4,7 @@
  */
 
 import { feedEvent, LIVE_PATH, REFUSED_EVENT } from "./feeds";
+import { onResume } from "./resume";
 
 /** The part of `EventSource` a follower of a feed uses. */
 export interface FeedSource {
@@ -78,8 +79,24 @@ function schedule(): void {
     setTimeout(connect, 0);
 }
 
+/** A connection that slept with the app is opened again, so every follower
+ *  hears `open` and reads what it missed. */
+let resumeWatched = false;
+
+function watchResume(): void {
+    if (resumeWatched) return;
+    resumeWatched = true;
+    onResume(() => {
+        if (followers.size === 0) return;
+        connection?.close();
+        connection = null;
+        connect();
+    });
+}
+
 /** Follow one feed over the shared connection. */
 export function openFeed(path: string): FeedSource {
+    watchResume();
     const source: FeedSource = {
         onopen: null,
         onmessage: null,

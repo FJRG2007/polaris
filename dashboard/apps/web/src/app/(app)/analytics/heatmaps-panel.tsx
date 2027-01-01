@@ -232,7 +232,7 @@ function Workspace(props: PanelProps & { state: RecordingState }) {
                 <CardHeader className="pb-2">
                     <CardTitle className="text-sm">{t("heatmaps.pages")}</CardTitle>
                 </CardHeader>
-                <CardBody className="flex flex-col gap-2 pt-0">
+                <CardBody className="flex flex-col gap-2">
                     <div className="relative">
                         <Search className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
                         <Input
@@ -607,7 +607,7 @@ function TargetList({ heat, clicks }: { heat: HeatmapRead; clicks: number }) {
             <CardHeader className="pb-2">
                 <CardTitle className="text-sm">{t("heatmaps.targets")}</CardTitle>
             </CardHeader>
-            <CardBody className="pt-0">
+            <CardBody>
                 {heat.targets.length === 0 ? (
                     <p className="px-2 py-4 text-center text-sm text-muted-foreground">{t("heatmaps.noTargets")}</p>
                 ) : (
@@ -644,7 +644,7 @@ function ReachList({ heat }: { heat: HeatmapRead }) {
             <CardHeader className="pb-2">
                 <CardTitle className="text-sm">{t("heatmaps.reachTitle")}</CardTitle>
             </CardHeader>
-            <CardBody className="pt-0">
+            <CardBody>
                 <ul className="flex flex-col text-sm">
                     {[25, 50, 75, 100].map((depth) => (
                         <li key={depth} className="flex min-w-0 items-center gap-3 py-1.5">

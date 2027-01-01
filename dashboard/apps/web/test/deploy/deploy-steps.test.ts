@@ -6,7 +6,12 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { deploySteps, type DeployStepState } from "@/lib/deploy/deploy-steps";
+import {
+    deploySeconds,
+    deployStepLogs,
+    deploySteps,
+    type DeployStepState
+} from "@/lib/deploy/deploy-steps";
 
 const states = (status: string, log: string): Record<string, DeployStepState> =>
     Object.fromEntries(deploySteps(status, log).map((step) => [step.id, step.state]));
@@ -21,13 +26,16 @@ const BUILD_LOG = [
     "Kept this release as polaris-release/shop-web-1a2b:0123456789ab, so it can be rolled back to.",
     "==> Starting the containers...",
     "==> Starting the containers: 3.2s",
+    "==> Waiting for it to come up...",
+    "==> Waiting for it to come up: 6.4s",
+    "Visitors now reach this release.",
     ""
 ].join("\n");
 
 describe("a build from a repository", () => {
     it("is all done once it is running, with how long each step took", () => {
         const steps = deploySteps("running", BUILD_LOG);
-        expect(steps.map((step) => step.state)).toEqual(["done", "done", "done", "done", "done", "done"]);
+        expect(steps.map((step) => step.state)).toEqual(Array(7).fill("done"));
         expect(steps.find((step) => step.id === "build")?.seconds).toBe(48);
         expect(steps.find((step) => step.id === "source")?.label).toBe("Clone");
     });
@@ -70,7 +78,53 @@ describe("an image, and a rollback", () => {
 describe("a deploy with no step lines", () => {
     it("is drawn from its status alone", () => {
         expect(states("queued", "")).toMatchObject({ queued: "current", live: "pending" });
-        expect(Object.values(states("running", ""))).toEqual(["done", "done", "done", "done", "done", "done"]);
+        expect(Object.values(states("running", ""))).toEqual(Array(7).fill("done"));
         expect(states("failed", "")).toMatchObject({ queued: "done", source: "failed" });
+    });
+});
+
+describe("a release that never answered", () => {
+    const LOG =
+        "==> Starting the containers...\n==> Starting the containers: 1.0s\n==> Waiting for it to come up...\n" +
+        "==> Waiting for it to come up: it did not, 60.0s\nError: listen EADDRINUSE\n==> Failed: it exited\n";
+
+    it("fails at the check, with how long it was waited for", () => {
+        expect(states("failed", LOG)).toMatchObject({ start: "done", check: "failed", live: "pending" });
+        expect(deploySteps("failed", LOG).find((step) => step.id === "check")?.seconds).toBe(60);
+    });
+
+    it("keeps what the container printed with the check", () => {
+        expect(deployStepLogs(LOG).get("check")).toContain("EADDRINUSE");
+        expect(deployStepLogs(LOG).has("live")).toBe(false);
+    });
+});
+
+describe("one step's own log", () => {
+    it("runs from its heading to the next one, and loses no line", () => {
+        const parts = deployStepLogs(BUILD_LOG);
+        expect(parts.get("source")).toContain("Cloning as someone.");
+        expect(parts.get("build")).toContain("load build definition");
+        expect(parts.get("build")).not.toContain("Cloning");
+        expect(parts.get("keep")).toContain("Kept this release as");
+        expect(parts.get("live")).toContain("Visitors now reach this release.");
+        const lines = [...parts.values()].join("\n").split("\n");
+        expect(lines.filter(Boolean)).toEqual(BUILD_LOG.split("\n").filter(Boolean));
+    });
+
+    it("says what came before the first step as the queue's", () => {
+        expect(deployStepLogs("Waiting for a build slot\n==> Pulling acme/web:1.2...\n").get("queued")).toBe(
+            "Waiting for a build slot"
+        );
+    });
+
+    it("has nothing for an empty log", () => {
+        expect(deployStepLogs("").size).toBe(0);
+    });
+});
+
+describe("how long a deploy took", () => {
+    it("adds up the steps that were timed", () => {
+        expect(deploySeconds(deploySteps("running", BUILD_LOG))).toBeCloseTo(59.7);
+        expect(deploySeconds(deploySteps("running", ""))).toBeNull();
     });
 });

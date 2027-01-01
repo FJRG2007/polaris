@@ -32,6 +32,7 @@
 import { z } from "zod";
 import { feedOf } from "@/lib/live/feeds";
 import { openFeed, streamRetryDelay, type FeedSource } from "@/lib/live/mux";
+import { onResume } from "@/lib/live/resume";
 import { noteStreamTrouble } from "@/lib/reachability";
 
 /** A frame as it reaches a subscriber. */
@@ -252,6 +253,15 @@ function followStream(
         }, SILENCE_MS);
     }
 
+    // A connection of its own that slept with the page is opened again, so its
+    // `open` says a gap happened. One over the shared feed is the mux's to reopen.
+    const stopResume = onResume(() => {
+        if (stopped || !source || !(source instanceof EventSource)) return;
+        source.close();
+        source = null;
+        connect();
+    });
+
     if (channel) {
         channel.onmessage = (event: MessageEvent<unknown>) => {
             // A tab that ended up serving itself has the frames first-hand and
@@ -301,6 +311,7 @@ function followStream(
 
     return () => {
         stopped = true;
+        stopResume();
         clearWatchdog();
         if (retry) clearTimeout(retry);
         if (beat) clearInterval(beat);

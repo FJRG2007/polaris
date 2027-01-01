@@ -18,6 +18,8 @@ import { prisma, Prisma } from "@polaris/db";
 import { getPorts } from "./runtime";
 import { currentReleaseRef } from "./releases";
 import { getPublicIp } from "@/lib/domain-service";
+import { checkDomain } from "@/lib/domain-health-probe";
+import { outsideMachine, webFrom } from "@/lib/outside-probe";
 import { isPrivateIp, isWildcardHostname } from "@polaris/core";
 import { listDeployZones } from "@/lib/domain-zones";
 import { acceptedAddresses, publishableAddress, publishedPortAddress } from "@/lib/serving-address";
@@ -31,6 +33,7 @@ const CACHE_MS = 30_000;
 const CACHE_LIMIT = 500;
 const LOOKUP_TIMEOUT_MS = 4_000;
 const PORTS_TIMEOUT_MS = 6_000;
+const REACH_TIMEOUT_MS = 8_000;
 /** More domains than this on one service are listed without a reading. */
 const DETAIL_LIMIT = 20;
 /** Raw TCP doors one service may hold. */
@@ -422,6 +425,78 @@ async function readCertificate(
             });
         });
     });
+}
+
+/** What another server found when it opened a domain the way a visitor does. */
+export interface DomainReach {
+    /** `reached` answered; `failing` answered with a server error; `closed` did not
+     *  answer; the rest could not be checked, and why. */
+    readonly verdict:
+        | "reached"
+        | "failing"
+        | "closed"
+        | "unresolved"
+        | "private"
+        | "noServer"
+        | "unclear";
+    readonly address: string | null;
+    readonly status: number | null;
+    readonly ms: number | null;
+}
+
+/**
+ * Open one domain from outside: from another enrolled server, or from this one
+ * when the service runs on a server elsewhere. The address is the one its name
+ * resolves to here, so a name that points somewhere else is found out too.
+ */
+export async function domainReach(domainId: string, ownerId: string): Promise<DomainReach> {
+    const domain = await prisma.domain.findFirst({
+        where: { id: domainId, application: { environment: { project: { ownerId } } } },
+        select: {
+            hostname: true,
+            certResolver: true,
+            certPem: true,
+            application: { select: { target: { select: { kind: true } } } }
+        }
+    });
+    if (!domain) throw new PublicNetRefusal("notFound");
+    const hostname = isWildcardHostname(domain.hostname)
+        ? `polaris-check.${domain.hostname.slice(2)}`
+        : domain.hostname;
+    const none = { address: null, status: null, ms: null };
+    const { addresses } = await lookup(hostname);
+    const address = addresses.find((entry) => !entry.includes(":")) ?? addresses[0];
+    if (!address) return { verdict: "unresolved", ...none };
+    if (isPrivateIp(address)) return { verdict: "private", ...none, address };
+
+    const https = Boolean(domain.certResolver || domain.certPem);
+    const found = (verdict: "up" | "down", status: number | null, ms: number | null) => ({
+        verdict:
+            verdict === "down"
+                ? ("closed" as const)
+                : status !== null && status >= 500
+                  ? ("failing" as const)
+                  : ("reached" as const),
+        address,
+        status,
+        ms
+    });
+    const host = await outsideMachine(addresses);
+    if (host) {
+        const url = `${https ? "https" : "http"}://${hostname}/`;
+        const answer = await withTimeout(
+            webFrom(host, address, url, REACH_TIMEOUT_MS),
+            REACH_TIMEOUT_MS * 2,
+            null
+        );
+        if (answer) return found(answer.verdict, answer.status, answer.ms);
+    }
+    // A service on another server is outside from here.
+    if (domain.application.target.kind !== "local") {
+        const health = await checkDomain({ hostname, https });
+        return found(health.code === null ? "down" : "up", health.code, health.latencyMs);
+    }
+    return { verdict: host ? "unclear" : "noServer", ...none, address };
 }
 
 /**

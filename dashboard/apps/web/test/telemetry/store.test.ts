@@ -35,6 +35,7 @@ const logActivity = vi.fn(async (_args: unknown) => ({}));
 
 vi.mock("@polaris/db", () => ({
     prisma: {
+        telemetryIssueAlias: { findUnique: async () => null },
         telemetryIssue: {
             findUnique: async () => issue,
             upsert: upsertIssue,

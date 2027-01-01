@@ -76,7 +76,7 @@ export async function accountUsageAction(
     const parsed = accountSchema.safeParse(input);
     if (!parsed.success) return { error: "invalid" };
     const keys = await prisma.apiKey.findMany({
-        where: { userId: user.id, kind: { notIn: DEVICE_KINDS } },
+        where: { userId: user.id, ciRuleId: null, kind: { notIn: DEVICE_KINDS } },
         select: { id: true, name: true, prefix: true, lastUsedAt: true, revokedAt: true },
         orderBy: { lastUsedAt: { sort: "desc", nulls: "last" } },
         take: ACCOUNT_KEYS

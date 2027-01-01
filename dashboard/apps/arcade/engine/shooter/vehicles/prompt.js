@@ -50,6 +50,7 @@ class VehiclePrompt {
     this.driving = driving;
     let text = null;
     if (action?.type === 'enter') text = t(`shooter.vehicle.${action.verb}`);
+    else if (action?.type === 'loot') text = t(`shooter.loot.${action.found.type}`);
     else if (driving && this.time < this.refusedUntil) text = t(`shooter.vehicle.${this.refused}`);
     else if (driving && !action.blocked && this.time < this.exitUntil) text = t('shooter.vehicle.leave');
     this.el.hidden = text === null;

@@ -40,6 +40,12 @@ export const WAF_BLOCK_CAUSES = [
     "ip_banned",
     /** A custom rule the operator gave a message to visitors. */
     "custom",
+    /** A sign-in with a password known from a data breach. */
+    "leaked_password",
+    /** No client certificate the service accepts. */
+    "certificate",
+    /** An address the service does not list, where only listed ones get in. */
+    "unknown_address",
     /** A signed-in account the service refuses by name. */
     "account_refused",
     /** A signed-in account the service does not admit. */
@@ -146,7 +152,12 @@ const EN: BlockCopy = {
         temporary_ban: "This address was blocked automatically for what was sent from it.",
         ip_banned: "The owner of this site has blocked your IP address.",
         custom: "This site runs a firewall, and one of its rules blocks this request.",
+        leaked_password:
+            "This password has appeared in a data breach, so it cannot be used here. Reset it and choose one you use nowhere else.",
         account_refused: "Your account has been blocked from this service.",
+        certificate:
+            "This service only opens on devices that have its certificate installed.",
+        unknown_address: "This service has nothing at this address.",
         account_not_admitted: "Your account does not have access to this service."
     },
     contactOwner:
@@ -186,7 +197,12 @@ const ES: BlockCopy = {
         temporary_ban: "Esta dirección se bloqueó automáticamente por lo que se envió desde ella.",
         ip_banned: "El propietario de este sitio ha bloqueado tu dirección IP.",
         custom: "Este sitio usa un cortafuegos y una de sus reglas bloquea esta petición.",
+        leaked_password:
+            "Esta contraseña ha aparecido en una filtración de datos y no se puede usar aquí. Restablécela y elige una que no uses en ningún otro sitio.",
         account_refused: "Tu cuenta tiene bloqueado el acceso a este servicio.",
+        certificate:
+            "Este servicio solo se abre en dispositivos que tienen instalado su certificado.",
+        unknown_address: "Este servicio no tiene nada en esta dirección.",
         account_not_admitted: "Tu cuenta no tiene acceso a este servicio."
     },
     contactOwner:
