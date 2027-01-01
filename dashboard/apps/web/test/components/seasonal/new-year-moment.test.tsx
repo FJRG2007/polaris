@@ -89,6 +89,19 @@ describe("the countdown", () => {
     });
 });
 
+describe("the corner card", () => {
+    it("stays under menus and dialogs and lets presses through all but its buttons", () => {
+        vi.setSystemTime(new Date(2026, 11, 31, 23, 50));
+        layer();
+        const classes = shown()!.classList;
+        // Menus, popovers, selects and dialogs are z-50, the app's bars z-40.
+        expect(classes.contains("z-30")).toBe(true);
+        expect(classes.contains("pointer-events-none")).toBe(true);
+        const close = shown()!.querySelector("button")!;
+        expect(close.classList.contains("pointer-events-auto")).toBe(true);
+    });
+});
+
 describe("the greeting", () => {
     it("closes on Escape and is remembered for the year", () => {
         layer();
