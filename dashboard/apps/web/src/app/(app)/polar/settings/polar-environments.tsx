@@ -42,6 +42,7 @@ import type { NamespaceTranslator } from "@/lib/i18n/types";
 import * as schema from "@/lib/agents/environments/schema";
 import type { EnvironmentView } from "@/lib/agents/environments/store";
 import * as actions from "./environments-actions";
+import { EnvironmentMachineButton } from "@/components/polar/machine/environment-machine";
 
 interface Draft {
     readonly id: string | null;
@@ -286,6 +287,7 @@ export function PolarEnvironments({
                                         </Button>
                                         {view.canEdit ? (
                                             <>
+                                                <EnvironmentMachineButton environmentId={view.id} name={view.name} />
                                                 <Button
                                                     type="button"
                                                     size="icon"

@@ -103,7 +103,10 @@ export function createWriteQueue<E extends QueuedEntry>(options: {
         readAll,
         enqueue(entry) {
             const full = { ...entry, state: "pending", attempts: 0, createdAt: stamp() } as E;
-            return store.write(kind, full.key, full);
+            return store.write(kind, full.key, full).then((kept) => {
+                notify(null);
+                return kept;
+            });
         },
         async retry(entry, change) {
             await store.write(kind, entry.key, { ...entry, ...change, state: "pending", attempts: 0, reason: undefined });

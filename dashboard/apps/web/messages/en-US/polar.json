@@ -457,8 +457,6 @@
         "batchDeny": "Deny all"
     },
     "permissionMode": {
-        "signInTitle": "Sign in with your vault",
-        "signInHint": "Modes where Polar may sign in. Your browser still asks you first.",
         "label": "Permission mode",
         "switch": "Change permission mode (Shift+Tab)",
         "modes": {
@@ -505,7 +503,9 @@
         "trustCapped": "Your administrator's limit turns these off: Polar asks for them as the mode says.",
         "loadFailed": "Couldn't load your permissions.",
         "retry": "Try again",
-        "trustedRead": "Trusted for reading"
+        "trustedRead": "Trusted for reading",
+        "signInTitle": "Sign in with your vault",
+        "signInHint": "Modes where Polar may sign in. Your browser still asks you first."
     },
     "page": {
         "title": "Polar"
@@ -1004,14 +1004,14 @@
             "hooks": "Hooks"
         },
         "browserSites": {
-            "signsIn": "Signs in",
             "title": "Your browser",
             "intro": "Sites Polar may use in your browser without asking. It asks before any other site.",
             "empty": "No site yet. Polar asks the first time it needs one.",
             "notConnected": "Your browser is not connected to Polar.",
             "forget": "Forget",
             "forgetLabel": "Stop letting Polar use {site}",
-            "forgetFailed": "Could not reach your browser. Try again."
+            "forgetFailed": "Could not reach your browser. Try again.",
+            "signsIn": "Signs in"
         },
         "showPages": "Show settings pages",
         "connectorCatalog": {
@@ -1869,8 +1869,6 @@
         "snowballing": "Snowballing"
     },
     "web": {
-        "signingInStep": "Signing in",
-        "signedInStep": "Sign-in step",
         "toggle": "Search the web",
         "searched": "Searched the web",
         "reading": "Reading {site}",
@@ -1939,7 +1937,9 @@
         },
         "searchingFor": "Searching the web for {query}",
         "searchedFor": "Searched the web for {query}",
-        "read": "Read {site}"
+        "read": "Read {site}",
+        "signingInStep": "Signing in",
+        "signedInStep": "Sign-in step"
     },
     "repo": {
         "overview": "Looking at {repo}",
@@ -2752,7 +2752,15 @@
                 "late": "Pull request #{number} isn't merged: it wasn't ready after a day."
             }
         },
-        "sentBy": "From {title}"
+        "sentBy": "From {title}",
+        "offline": {
+            "waiting": "Waiting for the network",
+            "failed": "It was not sent.",
+            "retry": "Send again",
+            "discard": "Discard",
+            "unreadable": "It could not be sent.",
+            "unsure": "It may already have been sent. Check the conversation before sending it again."
+        }
     },
     "compare": {
         "open": "Ask several models",
@@ -3299,95 +3307,6 @@
         },
         "startFailed": "The session could not start on this computer.",
         "preparingStep": "{tool}: {percent}%"
-    },
-    "localEngine": {
-        "title": "llama.cpp engine",
-        "inUse": "Build {build} in use",
-        "newer": "{build} available",
-        "latest": "Up to date",
-        "update": "Update now",
-        "check": "Check now",
-        "again": "Try again",
-        "unread": "The engine could not be read.",
-        "policy": {
-            "label": "How this server updates",
-            "auto": "Automatic",
-            "ask": "Ask me",
-            "pin": "Keep this one"
-        },
-        "hint": {
-            "auto": "Newer builds are used the next time a model loads. A build that fails is undone.",
-            "ask": "A newer build waits for you to press Update.",
-            "pin": "This server stays on this build."
-        },
-        "change": {
-            "updated": "Updated on {date}",
-            "rolled_back": "A newer build failed and was undone on {date}"
-        },
-        "measure": "Measure",
-        "measuring": "Measuring...",
-        "measured": "{speed} tokens/s, first token in {wait} s ({build})",
-        "unmeasured": "Not measured yet",
-        "failed": {
-            "step": "That could not be done. Try again.",
-            "check": "The list of releases could not be reached. Try again later.",
-            "measure": "The model did not answer the measurement. Check that it is loaded."
-        },
-        "access": {
-            "button": "Who can use it",
-            "title": "Who can use this model",
-            "default": "Server model users",
-            "defaultHint": "Whoever your roles let use server models.",
-            "everyone": "Everyone on Polar",
-            "everyoneHint": "Anyone who can use Polar.",
-            "chosen": "Chosen people and groups",
-            "chosenHint": "Only those you pick. Administrators always can.",
-            "search": "Search people and groups",
-            "nobody": "Nobody matches.",
-            "kind": {
-                "user": "Person",
-                "team": "Team",
-                "role": "Role"
-            },
-            "cancel": "Cancel",
-            "save": "Save",
-            "failed": "That could not be saved. Try again."
-        },
-        "serverWhy": {
-            "ollama": "Runs on Ollama, the default.",
-            "llamacpp": "Runs on llama.cpp, set in its settings."
-        },
-        "memory": "{size} in memory",
-        "ollama": {
-            "inUse": "Version {version}",
-            "undone": "The newer version did not work here and was undone.",
-            "updates": "How Ollama updates",
-            "restarts": "Updating restarts the model server. By itself only while no model is loaded."
-        }
-    },
-    "compareMore": {
-        "blind": "Hide model names until I pick",
-        "anonymous": "Model {letter}",
-        "instructions": "Instructions for this model",
-        "instructionsHint": "Extra instructions only this model gets",
-        "followUp": "Ask all of them a follow-up",
-        "send": "Send to all",
-        "wait": "Wait for every answer to finish",
-        "best": "Best answer",
-        "picked": "Your pick",
-        "picks": "Your picks so far",
-        "won": "{wins} of {shown}",
-        "seconds": "{seconds} s",
-        "tokens": "{count} tokens",
-        "specs": "Compare specs",
-        "specsIntro": "What each model is published to do and cost.",
-        "context": "Context",
-        "price": "Price per million tokens",
-        "reasoning": "Reasoning",
-        "images": "Reads images",
-        "free": "Free",
-        "yes": "Yes",
-        "no": "No"
     },
     "localModels": {
         "label": "Your computers",
@@ -6047,9 +5966,9 @@
             "projects": "Projects",
             "agents": "Agents",
             "resources": "Server resources",
-            "knowledge": "Knowledge",
             "people": "People",
-            "recent": "Recent"
+            "recent": "Recent",
+            "knowledge": "Knowledge"
         },
         "kinds": {
             "drive": "File",
@@ -6059,11 +5978,11 @@
             "session": "Code",
             "project": "Project",
             "agent": "Agent",
-            "knowledge": "Knowledge",
             "person": "Person",
             "resource": "Resource",
             "prompt": "Prompt",
-            "tool": "MCP tool"
+            "tool": "MCP tool",
+            "knowledge": "Knowledge"
         },
         "server": {
             "use": "Use in this conversation",
@@ -6495,8 +6414,6 @@
         }
     },
     "alwaysOn": {
-        "signIn": "Sign in with your vault",
-        "signInHint": "Your browser asks before it does.",
         "title": "Agents",
         "none": "Make an agent that works while you are away",
         "loadFailed": "Could not load. Try again",
@@ -6697,7 +6614,206 @@
             "failedBody": "Open its history to see why.",
             "stoppedTitle": "{agent} stopped itself",
             "stoppedBody": "It failed three times in a row."
+        },
+        "signIn": "Sign in with your vault",
+        "signInHint": "Your browser asks before it does."
+    },
+    "machine": {
+        "title": "Machine",
+        "loading": "Loading the machine",
+        "state": {
+            "running": "Running",
+            "paused": "Paused",
+            "stopped": "Stopped",
+            "gone": "Removed"
+        },
+        "none": "This session has no machine right now.",
+        "onComputer": "Runs on your computer, which Polaris does not manage.",
+        "onServer": "Runs directly on {server}, which Polaris does not manage.",
+        "cpu": "CPU",
+        "cpuLimit": "Up to {cores} cores",
+        "cpuUse": "{percent}% of {cores} cores",
+        "memory": "Memory",
+        "memoryLimit": "Up to {limit} GB",
+        "memoryUse": "{used} of {limit} GB",
+        "server": "Server",
+        "thisServer": "This server",
+        "builtFrom": "Built from",
+        "standard": "Standard setup",
+        "disk": "Disk",
+        "runningFor": "Running for",
+        "duration": "{hours} h {minutes} min",
+        "ports": "Ports",
+        "noPorts": "None open",
+        "pause": "Pause",
+        "resume": "Resume",
+        "pausedHint": "Everything is kept. It resumes when you use it.",
+        "size": {
+            "label": "Size",
+            "default": "Default size",
+            "small": "Small: {cores} CPU, {memory} GB",
+            "medium": "Medium: {cores} CPU, {memory} GB",
+            "large": "Large: {cores} CPU, {memory} GB",
+            "custom": "Custom",
+            "cores": "CPU cores",
+            "memory": "Memory (GB)",
+            "over": "The most allowed is {cores} CPU and {memory} GB.",
+            "apply": "Change size",
+            "applied": "Size changed"
+        },
+        "errors": {
+            "invalid": "That request is not valid.",
+            "notYours": "Only whoever started the session can do that.",
+            "unreadable": "The machine could not be read. Trying again.",
+            "failed": "That did not work. Try again.",
+            "running": "The agent is working. Pause it once it finishes.",
+            "finishing": "It is finishing a task on its own.",
+            "queued": "A message is waiting to be sent.",
+            "background": "A command is still running in the background.",
+            "terminal": "Somebody has its terminal open.",
+            "unsupported": "Update Polaris from Settings to do this.",
+            "gone": "This session has no machine right now.",
+            "full": "You have as many saved machines as allowed. Delete one first.",
+            "duplicate": "You already have one with that name.",
+            "noSaved": "That saved machine is not there anymore.",
+            "elsewhere": "It was saved on another server.",
+            "noRepo": "Only a session on a repository can be copied."
+        },
+        "banner": "This machine is paused. Everything is kept.",
+        "environment": {
+            "title": "Machine for {name}",
+            "hint": "Used by sessions that run in this environment. A session can choose its own.",
+            "idle": "Pause after minutes unused (0 never)",
+            "hours": "End after hours running (0 never)",
+            "cancel": "Cancel",
+            "save": "Save"
+        },
+        "saved": {
+            "open": "Save",
+            "title": "Saved machines",
+            "hint": "Keeps what was installed. Repository files and the agent's home are not included; keys written into other files are kept.",
+            "name": "Name",
+            "save": "Save this one",
+            "saving": "Saving the machine",
+            "savingNow": "Saving...",
+            "empty": "Nothing saved yet.",
+            "use": "New session",
+            "starting": "Starting...",
+            "restore": "Restore here",
+            "restoring": "Restoring...",
+            "restoreTitle": "Restore machine",
+            "restoreQuestion": "Put this session back to it?",
+            "restoreHint": "The machine restarts from the saved one. Repository files stay; anything else installed since is lost.",
+            "delete": "Delete",
+            "deleteHint": "Sessions already running on it keep working.",
+            "kind": "saved machine"
+        },
+        "copies": {
+            "open": "Copy",
+            "title": "Copy this session",
+            "hint": "Each copy gets this machine, the conversation and a branch of its own. Uncommitted file changes are not copied.",
+            "count": "How many",
+            "many": "{count, plural, one {# copy} other {# copies}}",
+            "make": "Make copies",
+            "started": "Copies appear in Sessions as they start",
+            "failed": "The copies could not be made: this machine could not be saved.",
+            "one": "A copy could not be started: {reason}"
+        },
+        "console": {
+            "open": "Console",
+            "title": "Machine console",
+            "hint": "What the machine printed while starting and running its setup script.",
+            "empty": "Nothing printed yet."
         }
+    },
+    "localEngine": {
+        "title": "llama.cpp engine",
+        "inUse": "Build {build} in use",
+        "newer": "{build} available",
+        "latest": "Up to date",
+        "update": "Update now",
+        "check": "Check now",
+        "again": "Try again",
+        "unread": "The engine could not be read.",
+        "policy": {
+            "label": "How this server updates",
+            "auto": "Automatic",
+            "ask": "Ask me",
+            "pin": "Keep this one"
+        },
+        "hint": {
+            "auto": "Newer builds are used the next time a model loads. A build that fails is undone.",
+            "ask": "A newer build waits for you to press Update.",
+            "pin": "This server stays on this build."
+        },
+        "change": {
+            "updated": "Updated on {date}",
+            "rolled_back": "A newer build failed and was undone on {date}"
+        },
+        "measure": "Measure",
+        "measuring": "Measuring...",
+        "measured": "{speed} tokens/s, first token in {wait} s ({build})",
+        "unmeasured": "Not measured yet",
+        "failed": {
+            "step": "That could not be done. Try again.",
+            "check": "The list of releases could not be reached. Try again later.",
+            "measure": "The model did not answer the measurement. Check that it is loaded."
+        },
+        "access": {
+            "button": "Who can use it",
+            "title": "Who can use this model",
+            "default": "Server model users",
+            "defaultHint": "Whoever your roles let use server models.",
+            "everyone": "Everyone on Polar",
+            "everyoneHint": "Anyone who can use Polar.",
+            "chosen": "Chosen people and groups",
+            "chosenHint": "Only those you pick. Administrators always can.",
+            "search": "Search people and groups",
+            "nobody": "Nobody matches.",
+            "kind": {
+                "user": "Person",
+                "team": "Team",
+                "role": "Role"
+            },
+            "cancel": "Cancel",
+            "save": "Save",
+            "failed": "That could not be saved. Try again."
+        },
+        "serverWhy": {
+            "ollama": "Runs on Ollama, the default.",
+            "llamacpp": "Runs on llama.cpp, set in its settings."
+        },
+        "memory": "{size} in memory",
+        "ollama": {
+            "inUse": "Version {version}",
+            "undone": "The newer version did not work here and was undone.",
+            "updates": "How Ollama updates",
+            "restarts": "Updating restarts the model server. By itself only while no model is loaded."
+        }
+    },
+    "compareMore": {
+        "blind": "Hide model names until I pick",
+        "anonymous": "Model {letter}",
+        "instructions": "Instructions for this model",
+        "instructionsHint": "Extra instructions only this model gets",
+        "followUp": "Ask all of them a follow-up",
+        "send": "Send to all",
+        "wait": "Wait for every answer to finish",
+        "best": "Best answer",
+        "picked": "Your pick",
+        "picks": "Your picks so far",
+        "won": "{wins} of {shown}",
+        "seconds": "{seconds} s",
+        "tokens": "{count} tokens",
+        "specs": "Compare specs",
+        "specsIntro": "What each model is published to do and cost.",
+        "context": "Context",
+        "price": "Price per million tokens",
+        "reasoning": "Reasoning",
+        "images": "Reads images",
+        "free": "Free",
+        "yes": "Yes",
+        "no": "No"
     },
     "access": {
         "nav": "Access",
@@ -6950,6 +7066,107 @@
             "web": "Only public web addresses can be read.",
             "load": "Could not load.",
             "failed": "That did not work. Try again."
+        }
+    },
+    "phone": {
+        "tabs": {
+            "feed": "Feed",
+            "chats": "Chats",
+            "code": "Code",
+            "agents": "Agents",
+            "more": "More"
+        },
+        "bar": "Polar sections",
+        "needsYou": "Needs you",
+        "failed": "Failed",
+        "working": "Working",
+        "done": "Done",
+        "away": "Snoozed and set aside",
+        "quiet": "Nothing needs you right now.",
+        "start": "Start something",
+        "actionsFor": "Actions for {title}",
+        "open": "Open",
+        "undo": "Undo",
+        "archived": "Archived",
+        "setAside": "Set aside",
+        "setAsideDone": "Set aside",
+        "bringBack": "Bring back",
+        "woke": "Woke from snooze",
+        "save": "Save",
+        "snooze": {
+            "title": "Snooze",
+            "done": "Snoozed",
+            "hour": "In one hour",
+            "evening": "This evening",
+            "tomorrow": "Tomorrow morning",
+            "week": "Next week",
+            "day": "Day",
+            "time": "Time",
+            "confirm": "Snooze until then"
+        },
+        "more": {
+            "title": "More options",
+            "sessions": "Sessions",
+            "board": "Board",
+            "scheduled": "Scheduled",
+            "reviews": "Reviews",
+            "artifacts": "Artifacts",
+            "settings": "Polar settings",
+            "home": "Polaris home"
+        },
+        "back": "Back to the list",
+        "switchTabs": "{title}. Switch between {count} tabs",
+        "tabCount": "{count, plural, one {# tab} other {# tabs}}",
+        "moreActions": "More actions",
+        "newTab": "New tab",
+        "closeTab": "Close tab",
+        "closeSwitcher": "Close the list",
+        "closeNamed": "Close {title}",
+        "other": "Everything else",
+        "git": {
+            "discarded": "Changes discarded.",
+            "undo": "Undo",
+            "restored": "Put back.",
+            "committed": "Committed",
+            "more": "Show more files"
+        },
+        "diff": {
+            "list": "Back to the files",
+            "position": "{at} of {total}",
+            "revert": "Revert file",
+            "revertTitle": "Revert this file?",
+            "revertBody": "{path} goes back to how the branch started. This cannot be undone.",
+            "revertFailed": "The file could not be reverted.",
+            "reverted": "Reverted.",
+            "previousFile": "Previous file",
+            "nextFile": "Next file",
+            "previousChange": "Previous change",
+            "nextChange": "Next change",
+            "noteOn": "Note on line {line}",
+            "note": "What should change here?",
+            "saveNote": "Add note",
+            "removeNote": "Remove note",
+            "send": "{count, plural, one {Send # note to the agent} other {Send # notes to the agent}}",
+            "sent": "Sent to the agent.",
+            "none": {
+                "failed": "The diff could not be read.",
+                "large": "This diff is too large to show.",
+                "binary": "A binary file: there are no lines to show.",
+                "gone": "This file no longer differs.",
+                "nocheckout": "The session has no files yet.",
+                "nobase": "There is nothing to compare with yet."
+            }
+        },
+        "files": {
+            "back": "Files",
+            "add": "New",
+            "inText": "Search inside files",
+            "folder": "Folder",
+            "up": "Up one folder",
+            "searching": "Searching...",
+            "typeMore": "Type at least two letters.",
+            "actionsFor": "Actions for {name}",
+            "done": "Save name"
         }
     }
 }

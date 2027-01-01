@@ -21,6 +21,10 @@
  * somebody who can only read sessions can follow them but not start one.
  */
 
+import { keptFetch, onPhone } from "@/lib/polar/phone/kept";
+import { newClientKey } from "@/lib/offline/outbox";
+import { keepPrompt } from "@/lib/polar/phone/offline-sends";
+import { WaitingPrompts } from "@/components/polar/phone/waiting";
 import Link from "next/link";
 import { runAction } from "@/lib/run-action";
 import { splitHunks, type Hunk } from "@/lib/polar/hunks";
@@ -514,7 +518,7 @@ export function usePolarCode({
     const refreshShared = pane?.refreshCode;
     const refresh = useCallback(() => {
         if (refreshShared) return refreshShared();
-        readPoll<PolarCodeOverview>("/api/polar/code", {}, signal())
+        readPoll<PolarCodeOverview>("/api/polar/code", {}, signal(), keptFetch)
             .then((answer) => {
                 took(answer);
                 writeStored(OVERVIEW_KEY, JSON.stringify(answer), "session");
@@ -1656,6 +1660,7 @@ function CodeStart({
                     marks={slash.marks}
                     header={slash.fields}
                     kit={voiceKit}
+                    dictation
                     notice={parts.notice}
                     onNotice={parts.setNotice}
                     inputId={inputId}
@@ -1993,7 +1998,7 @@ function CodeThread({
     });
 
     const read = useCallback(() => {
-        readPoll<PolarCodeThread | null>("/api/polar/code/thread", { sessionId }, signal())
+        readPoll<PolarCodeThread | null>("/api/polar/code/thread", { sessionId }, signal(), keptFetch)
             .then((answer) => {
                 setThread(answer);
                 setFailed(false);
@@ -2107,24 +2112,41 @@ function CodeThread({
         });
         setReply("");
         if (carried.length > 0) setPicks([]);
+        const clientKey = newClientKey();
+        const message = { sessionId, text: prompt, attachments };
         startTransition(() => {
             void runAction(
                 () =>
                     goal
-                        ? postCode<{ error?: string; queued?: boolean }>("/api/polar/code/goal", {
+                        ? postCode<{ error?: string; queued?: boolean; denied?: boolean; kept?: boolean }>("/api/polar/code/goal", {
                               action: "set",
                               sessionId,
                               condition: text
                           })
-                        : postCode<{ error?: string; queued?: boolean; denied?: boolean }>(
-                              "/api/polar/code/prompt",
-                              {
-                                  sessionId,
-                                  text: prompt,
-                                  attachments,
-                                  ...(goal ? {} : { mentions: slash.mentions })
-                              }
-                          ),
+                        : postCode<{
+                              error?: string;
+                              queued?: boolean;
+                              denied?: boolean;
+                              kept?: boolean;
+                          }>("/api/polar/code/prompt", {
+                              ...message,
+                              mentions: slash.mentions,
+                              ...(onPhone() ? { clientKey } : {})
+                          }).catch(async (error: unknown) => {
+                              // No network: it waits here and goes once it returns.
+                              const away =
+                                  error instanceof TypeError ||
+                                  /answered 50[234]$/.test(String((error as Error)?.message));
+                              const kept =
+                                  away &&
+                                  onPhone() &&
+                                  (await keepPrompt(clientKey, {
+                                      ...message,
+                                      mentions: slash.mentions
+                                  }));
+                              if (!kept) throw error;
+                              return { kept: true };
+                          }),
                 setError
             ).then((result) => {
                 // Refused: the message goes back where it was typed.
@@ -2134,6 +2156,10 @@ function CodeThread({
                     if (carried.length > 0) setPicks(carried);
                     if (result?.error) setError(result.error);
                     return;
+                }
+                if ("kept" in result && result.kept) {
+                    setSent(null);
+                    return parts.uploads.clear();
                 }
                 // Mid-turn it waits in the queue, drawn there rather than as
                 // a message the agent already has.
@@ -3041,6 +3067,7 @@ function CodeThread({
                                 </MessageContent>
                             </Message>
                         ) : null}
+                        <WaitingPrompts sessionId={sessionId} onSent={read} />
                         {sent !== null && pending ? (
                             <Message from="user">
                                 <MessageContent from="user">

@@ -101,6 +101,10 @@ fn capabilities(config: &Config) -> serde_json::Value {
         // older daemon refuses a spec that carries any, so a dashboard says so
         // before asking.
         "serviceFiles": true,
+        // Pauses, resizes and saves a Code session's machine, and removes a
+        // saved one (`session_machine`). A dashboard offers none of these
+        // beside a daemon that does not say this.
+        "sessionMachines": true,
         // Lets Polaris's own Matter bridge image, and nothing else, run on the
         // host's network (mDNS discovery needs it). A dashboard newer than this
         // daemon keeps the bridge on an isolated network until it updates.
@@ -417,12 +421,25 @@ fn docker_proxy<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Respo
         Err(_) => return Response::bad_request("invalid docker proxy request body"),
     };
 
+    if let Some(operation) = crate::session_machine::parse(&request.method, &request.path) {
+        return engine_answer(crate::session_machine::run(
+            &state.config.docker_socket,
+            &operation,
+        ));
+    }
+
     let allowed = match docker::validate(&request.method, &request.path) {
         Ok(a) => a,
         Err(msg) => return Response::forbidden(msg),
     };
 
-    match docker::forward(&state.config.docker_socket, &allowed) {
+    engine_answer(docker::forward(&state.config.docker_socket, &allowed))
+}
+
+/// An engine reply wrapped as `{ status, body }`, so the engine's status never
+/// masquerades as this daemon's own.
+fn engine_answer(answer: std::io::Result<(u16, Vec<u8>)>) -> Response {
+    match answer {
         Ok((status, body)) => Response::json(
             200,
             "OK",
@@ -2704,5 +2721,6 @@ mod tests {
         assert_eq!(caps["buildOptions"], true);
         assert_eq!(caps["buildNoCache"], true);
         assert_eq!(caps["serviceFiles"], true);
+        assert_eq!(caps["sessionMachines"], true);
     }
 }

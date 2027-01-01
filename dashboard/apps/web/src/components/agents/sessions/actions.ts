@@ -10,6 +10,7 @@
  * itself may have ended.
  */
 
+import { pausedSessionIds } from "@/lib/agents/machine/db";
 import * as previewCommand from "@/lib/agents/session-preview-command";
 import { permissionRulesSchema, type PermissionRule } from "@/lib/polar/agents/permissions";
 import { z } from "zod";
@@ -1037,6 +1038,8 @@ export async function sessionScreenAction(
         return { screen: "", preparing: computerProgress.computerProgress(sessionId) };
     }
     if (core.isSessionOver(session.state)) return { screen: "" };
+    // Watching is not using: a paused machine stays paused, with nothing to show.
+    if ((await pausedSessionIds([sessionId])).size > 0) return { screen: "" };
     try {
         return { screen: await runtime.captureSession(sessionId) };
     } catch {

@@ -15,6 +15,7 @@
  * wherever the session lives.
  */
 
+import { wakeMachine } from "./machine/pause";
 import { createHash } from "node:crypto";
 import * as core from "@polaris/core";
 import { DEFAULT_WORKDIR } from "./session-work";
@@ -80,6 +81,9 @@ export async function readAll(stream: ReadableStream<Uint8Array>, limit: number)
 }
 
 export async function containerOf(sessionId: string) {
+    // Opening its files is using it.
+    // A timed read leaves it asleep and finds no answer.
+    await wakeMachine(sessionId).catch(() => false);
     const placement = await sessionPlacement(sessionId);
     if (!placement || placement.place !== "local" || !placement.containerId) return null;
     if (core.isSessionOver(placement.state)) return null;
