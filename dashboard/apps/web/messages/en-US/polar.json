@@ -4335,6 +4335,12 @@
         }
     },
     "sessionLifecycle": {
+        "keepGoing": {
+            "title": "Keep going while you are away",
+            "on": "After a usage limit, it sends the turn again once the plan allows.",
+            "off": "After a usage limit, it waits for you.",
+            "waiting": "Waiting until {time}."
+        },
         "backToPolar": "Back to Polar",
         "cancel": "Cancel",
         "save": "Save",

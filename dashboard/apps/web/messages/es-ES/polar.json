@@ -4335,6 +4335,12 @@
         }
     },
     "sessionLifecycle": {
+        "keepGoing": {
+            "title": "Seguir mientras no estás",
+            "on": "Tras un límite de uso, reenvía el turno en cuanto el plan lo permite.",
+            "off": "Tras un límite de uso, te espera.",
+            "waiting": "Esperando hasta {time}."
+        },
         "backToPolar": "Volver a Polar",
         "cancel": "Cancelar",
         "save": "Guardar",
