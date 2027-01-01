@@ -80,16 +80,18 @@ export function CallMatch({
         };
     }, [offered, attempt]);
 
+    // The panel is what a board is sized against, not the window: its height caps
+    // the boards that measure in container units, and the width of the rest. A
+    // pool table is wide and low, so it takes the panel's whole width.
     return (
         <div
             className="kit-root flex h-full min-h-0 flex-col overflow-y-auto bg-background p-3"
-            style={
-                kind
-                    ? {
-                          backgroundImage: `radial-gradient(circle at 50% 0%, ${ACCENTS[kind]}33, transparent 70%)`
-                      }
+            style={{
+                containerType: "size",
+                backgroundImage: kind
+                    ? `radial-gradient(circle at 50% 0%, ${ACCENTS[kind]}33, transparent 70%)`
                     : undefined
-            }
+            }}
         >
             <KitStyles />
             {typeof state === "object" && live ? (
@@ -100,12 +102,18 @@ export function CallMatch({
                     host={host}
                 />
             ) : typeof state === "object" ? (
-                <RemoteMatch
-                    key={`${state.code}:${state.token}`}
-                    code={state.code}
-                    token={state.token}
-                    onClosed={() => host?.controls?.leaveGame()}
-                />
+                <div
+                    className="mx-auto flex w-full min-w-0 flex-1 flex-col"
+                    style={kind === "pool" ? undefined : { maxWidth: "max(20rem, 90cqh)" }}
+                >
+                    <RemoteMatch
+                        key={`${state.code}:${state.token}`}
+                        code={state.code}
+                        token={state.token}
+                        onClosed={() => host?.controls?.leaveGame()}
+                        stacked
+                    />
+                </div>
             ) : (
                 <div className="m-auto flex max-w-sm flex-col items-center gap-3 text-center">
                     <p role="status" className="text-sm text-muted-foreground">

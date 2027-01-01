@@ -238,6 +238,11 @@ describe("the call stage", () => {
         expect(drawn.closest("[data-stage-cell]")!.getAttribute("data-stage-cell")).toBe("shown");
         expect(drawn.closest("section")!.className).toContain("size-full");
         expect(callBandHeight("channel", true)).toMatch(/^h-\[\d+%\]$/);
+        // The game is sized against its panel, so it plays without full screen
+        if (surface === "party-surface") {
+            const panel = drawn.closest(".kit-root") as HTMLElement;
+            expect(panel.className).toContain("h-full");
+        }
     });
 
     it("mounts the frame of a game that has a page of its own", () => {
