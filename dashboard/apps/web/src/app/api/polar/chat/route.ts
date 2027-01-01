@@ -211,6 +211,7 @@ import { planPolarTurn } from "@/lib/polar/turn-plan";
 import { threadConversation } from "@/lib/polar/router/sticky";
 import { isToolFailure, toolFailureText, withTaggedToolErrors } from "@/lib/polar/tool-failure";
 import { POLAR_RUNS_MAX, beginPolarRun } from "@/lib/polar/runs";
+import { estimatedUsage } from "@/lib/polar/stopped-usage";
 import { GOAL_CONDITION_MAX, goalHasRoom, goalTurnOf } from "@/lib/polar/goals";
 import { goalCheckStream } from "@/lib/polar/goal-service";
 import { polarGoal, savePolarGoal, setPolarGoal } from "@/lib/polar/goal-store";
@@ -1545,6 +1546,20 @@ export async function POST(request: Request): Promise<Response> {
             if (toolMarkupIn(said)) {
                 const answered = answeredBy(resolved);
                 noteToolMarkup(user.id, answered.option.provider, answered.option.model);
+            }
+            // A stopped answer gets no count from the provider, and was not free.
+            if (!spent && run.signal.aborted) {
+                const written = (responseMessage?.parts ?? []).reduce(
+                    (total, part) =>
+                        part.type === "text" || part.type === "reasoning"
+                            ? total + part.text.length
+                            : total,
+                    0
+                );
+                spent = answerUsage(
+                    estimatedUsage(modelMessages, written, system.content) as never,
+                    answeredBy(resolved).option
+                );
             }
             if (spent) {
                 // Whether the stable prefix is being served from the cache.

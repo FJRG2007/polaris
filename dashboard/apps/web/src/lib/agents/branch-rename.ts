@@ -35,14 +35,26 @@ export async function proposeBranch(
 }
 
 /** The shell that renames it, saying one word. Pure. */
-export function renameScript(workdir: string, from: string, to: string): string {
+export function renameScript(
+    workdir: string,
+    from: string,
+    to: string,
+    /** The session's other repositories, cloned beside the checkout on the same
+     *  branch: each still on it and unpushed takes the new name too. */
+    extraDirs: readonly string[] = []
+): string {
     return [
         `cd ${shellPath(workdir)} 2>/dev/null || { echo polaris-rename unreachable; exit 0; }`,
         `from=${shellQuote(from)}`,
         `to=${shellQuote(to)}`,
         '[ "$(git symbolic-ref --quiet --short HEAD)" = "$from" ] || { echo polaris-rename moved; exit 0; }',
         'git rev-parse --verify --quiet "refs/remotes/origin/$from" >/dev/null && { echo polaris-rename pushed; exit 0; }',
-        'git branch -m "$from" "$to" && echo polaris-rename done || echo polaris-rename unreachable'
+        'git branch -m "$from" "$to" || { echo polaris-rename unreachable; exit 0; }',
+        ...extraDirs.map((dir) => {
+            const git = `git -C ${shellQuote(`../${dir}`)}`;
+            return `[ "$(${git} symbolic-ref --quiet --short HEAD 2>/dev/null)" = "$from" ] && ! ${git} rev-parse --verify --quiet "refs/remotes/origin/$from" >/dev/null && ${git} branch -m "$from" "$to"`;
+        }),
+        "echo polaris-rename done"
     ].join("\n");
 }
 
@@ -56,7 +68,8 @@ export async function renameBranch(
     // The branch the session works on. `workBranch` is only written when a
     // finished session's work is held, so it says nothing about a live one.
     if (!session.branch) return { problem: "moved" };
-    const ran = await runInSession(session.id, renameScript(workdir, session.branch, to));
+    const others = (session.extraRepos ?? []).map((each) => each.dir);
+    const ran = await runInSession(session.id, renameScript(workdir, session.branch, to, others));
     const word = /polaris-rename (\w+)/.exec(ran.output)?.[1];
     if (word !== "done")
         return { problem: word === "pushed" || word === "moved" ? word : "unreachable" };

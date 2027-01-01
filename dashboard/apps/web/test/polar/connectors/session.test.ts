@@ -191,6 +191,18 @@ describe("refreshing an OAuth token", () => {
         });
     });
 
+    it("takes another process's tokens when its own refresh is refused", async () => {
+        state.duringRefresh = () => {
+            state.secret = {
+                ...state.secret,
+                tokens: { accessToken: "theirs", refreshToken: "t1", expiresAt: null }
+            };
+            throw new Error("invalid_grant");
+        };
+        await session.callConnectorTool(OWNER, ID, "search", {});
+        expect(state.bearers).toEqual(["Bearer theirs"]);
+    });
+
     it("leaves tokens from a sign-in that finished while it ran", async () => {
         state.duringRefresh = () => {
             state.secret = {

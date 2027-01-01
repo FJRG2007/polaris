@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
     start: vi.fn(),
     repo: vi.fn(),
     linked: vi.fn(),
+    running: vi.fn(),
+    session: vi.fn(),
     user: vi.fn(),
     use: true,
     agents: true,
@@ -23,9 +25,15 @@ vi.mock("@/lib/session", () => ({
 }));
 vi.mock("@/lib/workspace-host", () => ({ orgAccess: async () => mocks.org }));
 vi.mock("@/lib/agents/shelf", () => ({ ORG_AGENTS_PERMISSION: "org.agents.manage" }));
-vi.mock("@polaris/db", () => ({ prisma: { agentRepo: { findFirst: mocks.repo } } }));
+vi.mock("@polaris/db", () => ({
+    prisma: {
+        agentRepo: { findFirst: mocks.repo },
+        agentSession: { findUnique: mocks.session },
+        agentSessionEvent: { findMany: async () => [{ kind: "turn.end" }] }
+    }
+}));
 vi.mock("@/lib/polar/always-on/db", () => ({
-    alwaysOnDb: () => ({ polarAgentRun: { updateMany: mocks.linked } })
+    alwaysOnDb: () => ({ polarAgentRun: { updateMany: mocks.linked, findMany: mocks.running } })
 }));
 vi.mock("@/lib/polar/always-on/memory", () => ({ notesPrompt: async () => "" }));
 vi.mock("@/lib/polar/always-on/run-chat", () => ({ runPrompt: () => "Fix the flaky test" }));
@@ -44,7 +52,8 @@ vi.mock("@/lib/agents/session-finish", () => ({ startFinish: mocks.start }));
 
 import { newFinish, type PolarFinish } from "@/lib/polar/finish";
 import type { AgentRecord, RunRecord } from "@/lib/polar/always-on/db";
-import { codeRunOutcome, startCodeRun } from "@/lib/polar/always-on/run-code";
+import { settleRun } from "@/lib/polar/always-on/engine";
+import { codeRunOutcome, followCodeRuns, startCodeRun } from "@/lib/polar/always-on/run-code";
 
 const agent = (over: Partial<AgentRecord> = {}) =>
     ({
@@ -155,5 +164,15 @@ describe("where a code run stands", () => {
     it("follows the turn where there is nothing to deliver", () => {
         expect(codeRunOutcome("idle", null, [])).toBeNull();
         expect(codeRunOutcome("idle", null, turn)).toEqual({ ok: true });
+    });
+});
+
+describe("what a code run cost", () => {
+    it("is kept on the run, so the agent's daily limit counts it", async () => {
+        const started = new Date();
+        mocks.running.mockResolvedValue([{ id: "run", sessionId: "s", startedAt: started, createdAt: started }]);
+        mocks.session.mockResolvedValue({ state: "idle", goal: null, costUsd: 3 });
+        await followCodeRuns(started);
+        expect(settleRun).toHaveBeenCalledWith("run", { ok: true, costUsd: 3 }, started);
     });
 });

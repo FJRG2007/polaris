@@ -1332,6 +1332,13 @@ export async function unwrapLogin(
             where: { id: row.id },
             data: envelope(rotated, row.provider, parseConfig(row.config))
         });
+    }, undefined, undefined, async () => {
+        const latest = await prisma.userModelKey.findUnique({
+            where: { id: row.id },
+            select: { encryptedSecret: true, secretNonce: true, secretKeyId: true }
+        });
+        const read = latest ? readSecret({ ...row, ...latest }) : null;
+        return read ? readOAuthSecret(read) : null;
     });
     return { secret: fresh.access, oauth: fresh.metadata ?? {} };
 }

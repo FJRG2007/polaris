@@ -181,7 +181,7 @@ export async function followCodeRuns(now = new Date()): Promise<void> {
         const [session, events] = await Promise.all([
             prisma.agentSession.findUnique({
                 where: { id: run.sessionId! },
-                select: { state: true, goal: true }
+                select: { state: true, goal: true, costUsd: true }
             }),
             prisma.agentSessionEvent.findMany({
                 where: {
@@ -200,9 +200,17 @@ export async function followCodeRuns(now = new Date()): Promise<void> {
                   events
               )
             : { ok: false, error: "session" };
-        if (outcome) await settleRun(run.id, outcome, now);
+        // What the session has cost so far, so the agent's daily limit counts it
+        // while it still works.
+        const costUsd = session?.costUsd ?? 0;
+        if (!outcome && costUsd > 0)
+            await alwaysOnDb().polarAgentRun.updateMany({
+                where: { id: run.id, status: "running" },
+                data: { costUsd }
+            });
+        if (outcome) await settleRun(run.id, { ...outcome, costUsd }, now);
         else if (now.getTime() - (run.startedAt ?? run.createdAt).getTime() > CODE_RUN_MS) {
-            await settleRun(run.id, { ok: false, error: "timeout" }, now);
+            await settleRun(run.id, { ok: false, error: "timeout", costUsd }, now);
         }
     }
 }

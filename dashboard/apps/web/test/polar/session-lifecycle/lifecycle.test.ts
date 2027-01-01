@@ -17,7 +17,9 @@ const store = vi.hoisted(() => ({
         parentId: string | null;
         polarHiddenAt: Date | null;
     }[],
-    updates: [] as unknown[]
+    updates: [] as unknown[],
+    /** The session just sent a message. */
+    sent: ""
 }));
 const mocks = vi.hoisted(() => ({
     deliver: vi.fn(),
@@ -53,8 +55,12 @@ vi.mock("@polaris/db", () => ({
     prisma: {
         agentSessionMessage: {
             // What an agent says is stored under the "agent" role.
-            findFirst: async ({ where }: { where: { sessionId: string; role: string } }) =>
-                where.role === "agent" ? { body: `done with ${where.sessionId}` } : null
+            findFirst: async ({ where }: { where: { sessionId: string; role: unknown } }) => {
+                if (where.role === "agent") return { body: `done with ${where.sessionId}` };
+                return where.sessionId === store.sent
+                    ? { role: "user", createdAt: new Date() }
+                    : null;
+            }
         },
         agentSession: {
             findFirst: vi.fn(
@@ -244,6 +250,13 @@ describe("waiting for other sessions", () => {
             ["busy", true, null],
             ["idle", false, "done with idle"]
         ]);
+    });
+
+    it("does not take an earlier answer for a message just sent", async () => {
+        store.sent = "idle";
+        const rows = await wait(["idle"]);
+        expect(rows![0]).toMatchObject({ working: true, answer: null });
+        store.sent = "";
     });
 
     it("holds until the last one stops", async () => {

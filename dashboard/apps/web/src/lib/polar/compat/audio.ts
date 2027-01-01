@@ -51,7 +51,7 @@ export async function createSpeech(request: Request): Promise<Response> {
     if (isCompatError(caller)) return errorResponse(caller, "openai");
     const body = await readJsonBody(request, speechRequestSchema, caller);
     if (isCompatError(body)) return errorResponse(body, "openai");
-    const admitted = await gatewayAdmission(caller, { perUser: true });
+    const admitted = await gatewayAdmission(caller, { perUser: true, feature: "voice" });
     if (admitted) return errorResponse(admitted, "openai");
     const voice = typeof body.voice === "string" ? body.voice : body.voice?.id;
     const rules = await appRoom(caller.profile, (slug) =>
@@ -214,7 +214,7 @@ export async function createTranscription(request: Request): Promise<Response> {
     const caller = await compatCaller(request);
     if (isCompatError(caller)) return errorResponse(caller, "openai");
     caller.tags = requestTags(request.headers);
-    const admitted = await gatewayAdmission(caller, { perUser: true });
+    const admitted = await gatewayAdmission(caller, { perUser: true, feature: "voice" });
     if (admitted) return errorResponse(admitted, "openai");
     const type = request.headers.get("content-type") ?? "";
     if (!/^multipart\/form-data/i.test(type)) {

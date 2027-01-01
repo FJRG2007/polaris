@@ -34,7 +34,7 @@ export async function createImages(request: Request): Promise<Response> {
     if (isCompatError(caller)) return errorResponse(caller, "openai");
     const body = await readJsonBody(request, imageRequestSchema, caller);
     if (isCompatError(body)) return errorResponse(body, "openai");
-    const admitted = await gatewayAdmission(caller, { perUser: true });
+    const admitted = await gatewayAdmission(caller, { perUser: true, feature: "media" });
     if (admitted) return errorResponse(admitted, "openai");
 
     const rules = await appRoom(caller.profile, (slug) =>

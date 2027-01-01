@@ -20,6 +20,7 @@ import { rulesConcern } from "@/lib/polar/rules/guard";
 import { enterRuleScope } from "@/lib/polar/rules/scope";
 import { quotaError, quotaRetryAfter } from "@/lib/polar/router/quota";
 import { withPairedToolCalls } from "@/lib/polar/tool-pairing";
+import { estimatedUsage } from "@/lib/polar/stopped-usage";
 import type { z } from "zod";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { readCappedBody } from "@/lib/request-body";
@@ -659,24 +660,52 @@ export async function openCall(
             });
         }
     };
+    // Characters the model has written, for a call its client leaves.
+    let written = 0;
+    const count = (part: Part) => {
+        if (part.type === "text-delta" || part.type === "reasoning-delta") written += part.text.length;
+        else if (part.type === "tool-input-delta") written += part.delta.length;
+    };
     async function* parts(): AsyncGenerator<Part> {
-        for (const part of held) {
-            keep(part);
-            yield part;
-        }
-        for (;;) {
-            let next: IteratorResult<Part>;
-            try {
-                next = await iterator.next();
-            } catch (error) {
-                kept = null;
-                yield { type: "error", error };
-                return;
+        // Whether the answer ended by itself, well or badly.
+        let ended = false;
+        try {
+            for (const part of held) {
+                count(part);
+                keep(part);
+                yield part;
             }
-            if (next.done) return;
-            if (next.value.type === "error" || next.value.type === "abort") kept = null;
-            else keep(next.value);
-            yield next.value;
+            for (;;) {
+                let next: IteratorResult<Part>;
+                try {
+                    next = await iterator.next();
+                } catch (error) {
+                    kept = null;
+                    ended = !call.signal.aborted;
+                    yield { type: "error", error };
+                    return;
+                }
+                if (next.done) {
+                    ended = !call.signal.aborted;
+                    return;
+                }
+                count(next.value);
+                if (next.value.type === "finish" || next.value.type === "error") ended = true;
+                if (next.value.type === "error" || next.value.type === "abort") kept = null;
+                else keep(next.value);
+                yield next.value;
+            }
+        } finally {
+            // A client that hangs up still spent tokens: counted by estimate,
+            // so leaving early is not a way around a key's or an app's limits.
+            // After a finish this records nothing (`recorded`).
+            if (!ended) {
+                void iterator.return?.();
+                record({
+                    type: "finish",
+                    totalUsage: estimatedUsage(call.messages, written)
+                } as Extract<Part, { type: "finish" }>);
+            }
         }
     }
     let recorded = false;

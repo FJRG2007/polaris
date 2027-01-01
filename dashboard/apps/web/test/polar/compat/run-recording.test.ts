@@ -8,7 +8,9 @@ import { describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({
     recorded: [] as Record<string, unknown>[],
     runWrites: [] as { data: Record<string, unknown> }[],
-    options: [] as Record<string, unknown>[]
+    options: [] as Record<string, unknown>[],
+    /** The model keeps writing and never finishes. */
+    endless: false
 }));
 
 vi.mock("@polaris/db", () => ({
@@ -87,6 +89,17 @@ vi.mock("@/lib/polar/models", () => ({
                             controller.enqueue({ type: "stream-start", warnings: [] });
                             controller.enqueue({ type: "text-start", id: "t" });
                             controller.enqueue({ type: "text-delta", id: "t", delta: "ok" });
+                            if (state.endless) {
+                                const more = setInterval(() => {
+                                    try {
+                                        controller.enqueue({ type: "text-delta", id: "t", delta: "ok" });
+                                    } catch {
+                                        clearInterval(more);
+                                    }
+                                }, 10);
+                                setTimeout(() => clearInterval(more), 2_000);
+                                return;
+                            }
                             controller.enqueue({ type: "text-end", id: "t" });
                             controller.enqueue({
                                 type: "finish",
@@ -135,5 +148,27 @@ describe("a run's call", () => {
             gateway: { profileId: null }
         });
         expect(state.runWrites[2]!.data).toEqual({ tokensIn: { increment: 12 }, tokensOut: { increment: 5 } });
+    });
+});
+
+describe("a client that hangs up", () => {
+    it("is still counted, by estimate", async () => {
+        state.endless = true;
+        state.recorded.length = 0;
+        const response = await createChatCompletion(
+            new Request("http://polaris.test/api/v1/chat/completions", {
+                method: "POST",
+                headers: { authorization: "Bearer rn.key", "content-type": "application/json" },
+                body: JSON.stringify({ model: "gpt", stream: true, messages: [{ role: "user", content: "hello there" }] })
+            })
+        );
+        const reader = response.body!.getReader();
+        const decoder = new TextDecoder();
+        for (let seen = ""; !seen.includes('"ok"'); ) seen += decoder.decode((await reader.read()).value);
+        await reader.cancel();
+        await vi.waitFor(() => expect(state.recorded).toHaveLength(1));
+        expect(state.recorded[0]).toMatchObject({ usage: { inputTokens: 3 } });
+        expect((state.recorded[0]!.usage as { outputTokens: number }).outputTokens).toBeGreaterThan(0);
+        state.endless = false;
     });
 });

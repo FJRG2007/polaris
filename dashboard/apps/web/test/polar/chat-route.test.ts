@@ -12,7 +12,7 @@ import { NextResponse } from "next/server";
 import { MockLanguageModelV4 } from "ai/test";
 import { tool, type LanguageModelV4StreamPart, type UIMessage } from "ai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { resetPolarRuns } from "@/lib/polar/runs";
+import { resetPolarRuns, stopPolarRun } from "@/lib/polar/runs";
 
 const USER = {
     id: "11111111-1111-4111-8111-111111111111",
@@ -728,6 +728,23 @@ describe("what a request has to look like", () => {
             state.recorded.filter((entry) => (entry as { messageId?: string }).messageId === id);
         await vi.waitFor(() => expect(mine()).toHaveLength(1));
         expect(mine()[0]).toMatchObject({ payer: "own", threadId: THREAD });
+    });
+
+    it("counts a stopped answer by estimate", async () => {
+        let release = () => {};
+        state.hold = new Promise<void>((resolve) => (release = resolve));
+        const answer = await post(body());
+        await vi.waitFor(() => expect(state.prompts).toHaveLength(1));
+        expect(stopPolarRun(USER.id, THREAD)).toBe(true);
+        release();
+        await answer.text();
+        await vi.waitFor(() =>
+            expect(state.recorded).toContainEqual(
+                expect.objectContaining({ usage: expect.objectContaining({ inputTokens: expect.any(Number) }) })
+            )
+        );
+        const [entry] = state.recorded as { usage: { inputTokens: number } }[];
+        expect(entry!.usage.inputTokens).toBeGreaterThan(0);
     });
 
     it("streams an answer and saves the turn", async () => {
