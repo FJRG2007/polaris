@@ -176,6 +176,10 @@ const nextConfig = {
     // below, and BUG-0308).
     experimental: {
         serverActions: { bodySizeLimit: "32mb" },
+        // Next cuts a larger body short without saying so wherever middleware
+        // runs: the whole API on its own hostname, and server actions. Just above
+        // the most either takes (`COMPAT_BODY_MAX`), so the route answers 413.
+        middlewareClientMaxBodySize: "33mb",
         webpackBuildWorker: true,
         webpackMemoryOptimizations: true,
         ...(BUILD_CPUS > 0 ? { cpus: BUILD_CPUS } : {})
