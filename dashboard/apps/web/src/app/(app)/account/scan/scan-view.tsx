@@ -393,7 +393,7 @@ function DecideCard({
                                     variant={picked === choice ? undefined : "outline"}
                                     aria-pressed={picked === choice}
                                     disabled={busy}
-                                    className="font-mono text-lg"
+                                    className="font-mono"
                                     onClick={() => setPicked(choice)}
                                 >
                                     {choice}
