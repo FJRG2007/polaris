@@ -6088,6 +6088,28 @@
             "title": "Búsqueda de texto: {word}",
             "none": "Sin resultados",
             "failed": "No se pudo buscar"
+        },
+        "tour": {
+            "step": "{step} de {total}",
+            "skip": "Saltar",
+            "next": "Siguiente",
+            "done": "Listo",
+            "tabs": {
+                "title": "Trabaja en pestañas",
+                "body": "Chats, sesiones y archivos se abren en pestañas. Clic derecho, o mantén pulsada, para ver sus acciones."
+            },
+            "panes": {
+                "title": "Divide la pantalla",
+                "body": "Arrastra una pestaña a un borde para ver dos cosas a la vez."
+            },
+            "palette": {
+                "title": "Busca y actúa",
+                "body": "Pulsa Ctrl+P, o Cmd+P, para buscar sesiones y archivos y ejecutar acciones."
+            },
+            "files": {
+                "title": "Los archivos de la sesión",
+                "body": "Abre un archivo para editarlo, previsualizarlo o ver quién escribió cada línea."
+            }
         }
     },
     "planUsage": {

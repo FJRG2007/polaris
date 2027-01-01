@@ -28,6 +28,7 @@ import * as bench from "@/lib/polar/workbench/layout";
 import { useTabDrag, type TabDrop } from "./use-tab-drag";
 import type { StoredLayout } from "@/lib/polar/workbench/layout-keeper";
 import { chatTabState, sessionTabState } from "./tab-state";
+import { WorkbenchTour } from "./tour";
 import { TabSwitcher } from "./tab-switcher";
 import { paletteActions } from "./palette-actions";
 import { sessionDetails } from "./session-info";
@@ -784,6 +785,7 @@ export function PolarWorkbench({
                     onActions={current ? () => phoneActions.handlers.more(current) : null}
                 />
             ) : null}
+            <WorkbenchTour />
             <UnsavedDialog leaving={leaving} settle={settle} />
             <TabSwitcher
                 entries={

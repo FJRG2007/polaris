@@ -6088,6 +6088,28 @@
             "title": "Text search for {word}",
             "none": "No matches",
             "failed": "Couldn't search the checkout"
+        },
+        "tour": {
+            "step": "{step} of {total}",
+            "skip": "Skip",
+            "next": "Next",
+            "done": "Done",
+            "tabs": {
+                "title": "Work in tabs",
+                "body": "Chats, sessions and files open as tabs. Right-click one, or hold it, for everything it can do."
+            },
+            "panes": {
+                "title": "Split the screen",
+                "body": "Drag a tab to an edge to see two things at once."
+            },
+            "palette": {
+                "title": "Find and do",
+                "body": "Press Ctrl+P, or Cmd+P, to find sessions and files and run actions."
+            },
+            "files": {
+                "title": "The session's files",
+                "body": "Open a file to edit it, preview it or see who wrote each line."
+            }
         }
     },
     "planUsage": {

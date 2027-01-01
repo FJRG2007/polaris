@@ -79,6 +79,7 @@ beforeEach(() => {
 describe("chat display settings", () => {
     it("are all on but reopening the last chat for a person with no row yet", async () => {
         expect(await (await preferences.GET()).json()).toEqual({
+            tourSeen: false,
             memory: true,
             notices: {},
             showTokens: true,
@@ -120,6 +121,7 @@ describe("chat display settings", () => {
             codeSteps: null,
             codeSuggestions: false,
             workflowSize: "small",
+            tourSeen: true,
             maxConcurrentAgents: 6,
             notices: { finished: "never" }
         };
