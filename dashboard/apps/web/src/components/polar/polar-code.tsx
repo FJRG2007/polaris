@@ -109,7 +109,6 @@ import * as greeting from "@/lib/polar/greeting";
 import {
     Message,
     MessageAction,
-    MessageActions,
     MessageContent,
     MessageResponse
 } from "@/components/polar/elements/message";
@@ -163,6 +162,12 @@ import {
     type CommandDraft
 } from "@/components/polar/polar-commands";
 import { ContextBar } from "@/components/polar/polar-context";
+import {
+    MessageToolbar,
+    useTapToReveal,
+    useCompactActions,
+    type ToolbarEntry
+} from "@/components/polar/message-toolbar";
 import * as codeStatus from "@/lib/polar/code-status";
 import {
     CodeContextCard,
@@ -3215,6 +3220,7 @@ function CodeThread({
                                     entry={block.entry}
                                     actions={messageActions(block.entry)}
                                     canReveal={thread.starter !== false}
+                                    last={index === blocks.length - 1}
                                 />
                             ) : (
                                 <CodeActions
@@ -3673,8 +3679,11 @@ export interface CodeMessageActions {
 export function CodeMessage({
     entry: raw,
     actions,
-    canReveal = false
+    canReveal = false,
+    last = false
 }: {
+    /** The newest line, which keeps its actions in view on a touch screen. */
+    last?: boolean;
     canReveal?: boolean;
     entry: PolarCodeEntry;
     actions: CodeMessageActions;
@@ -3687,6 +3696,8 @@ export function CodeMessage({
     const { onCompose } = actions;
     const masked = useMemo(() => maskEntry(raw), [raw]);
     const { value: entry, toggle } = useReveal(raw, masked, canReveal);
+    const compact = useCompactActions();
+    const tap = useTapToReveal(compact);
     // Polaris's own line (an account switch, a wait): quiet, not a reply. Its
     // times travel as ISO and are written in the reader's zone and format.
     if (entry.role === "system")
@@ -3703,8 +3714,88 @@ export function CodeMessage({
         from === "user"
             ? (sent?.text ?? parseVoiceDelegation(entry.text) ?? entry.text)
             : entry.text;
+    const entries: ToolbarEntry[] = [
+        ...(from === "user"
+            ? [
+                  {
+                      key: "edit",
+                      label: t("actions.edit"),
+                      icon: <Pencil />,
+                      onSelect: () => onCompose(words),
+                      main: true
+                  },
+                  ...(actions.onResend
+                      ? [
+                            {
+                                key: "resend",
+                                label: t("actions.resend"),
+                                icon: <RotateCw />,
+                                onSelect: actions.onResend
+                            }
+                        ]
+                      : []),
+                  ...(actions.onSaveCommand
+                      ? [
+                            {
+                                key: "save",
+                                label: t("commands.saveAs"),
+                                icon: <BookmarkPlus />,
+                                onSelect: actions.onSaveCommand
+                            }
+                        ]
+                      : []),
+                  ...(actions.onRewind
+                      ? [
+                            {
+                                key: "rewind",
+                                label: t("code.rewind.action"),
+                                icon: <History />,
+                                onSelect: actions.onRewind
+                            }
+                        ]
+                      : [])
+              ]
+            : []),
+        {
+            key: "reply",
+            label: t("actions.reply"),
+            icon: <Reply />,
+            onSelect: () => onCompose(quoteOf(words))
+        },
+        {
+            key: "copy",
+            label: copied ? t("actions.copied") : t("actions.copy"),
+            icon: <CopyIcon copied={copied} />,
+            onSelect: () => void copy(words),
+            main: true
+        },
+        ...(from === "assistant" && actions.onMark
+            ? [{ key: "rate" as const, mark: actions.mark ?? null, onMark: actions.onMark }]
+            : []),
+        ...(from === "assistant" && actions.speech && entry.text.trim()
+            ? [
+                  {
+                      key: "speak",
+                      label: reading.active ? t("actions.stopReading") : t("actions.readAloud"),
+                      icon: reading.active ? <Square /> : <Volume2 />,
+                      pressed: reading.active,
+                      pending: reading.loading,
+                      main: true,
+                      onSelect: () =>
+                          reading.active
+                              ? answerActions.stopReading()
+                              : answerActions.readAloud(
+                                    readId,
+                                    entry.text,
+                                    actions.payer,
+                                    (error) => toast.show({ title: t(`voice.errors.${error}`) })
+                                )
+                  }
+              ]
+            : [])
+    ];
     return (
-        <Message from={from}>
+        <Message from={from} onClick={tap.onClick}>
             {sent ? <SentBy id={sent.id} title={sent.title} /> : null}
             <MessageContent from={from}>
                 {from === "user" ? (
@@ -3716,70 +3807,24 @@ export function CodeMessage({
                 )}
             </MessageContent>
             {toggle}
-            <MessageActions className="opacity-0 transition-opacity duration-fast focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
-                {from === "user" ? (
-                    <MessageAction label={t("actions.edit")} onClick={() => onCompose(words)}>
-                        <Pencil />
-                    </MessageAction>
-                ) : null}
-                {from === "user" && actions.onResend ? (
-                    <MessageAction label={t("actions.resend")} onClick={actions.onResend}>
-                        <RotateCw />
-                    </MessageAction>
-                ) : null}
-                {from === "user" && actions.onSaveCommand ? (
-                    <MessageAction label={t("commands.saveAs")} onClick={actions.onSaveCommand}>
-                        <BookmarkPlus />
-                    </MessageAction>
-                ) : null}
-                {from === "user" && actions.onRewind ? (
-                    <MessageAction label={t("code.rewind.action")} onClick={actions.onRewind}>
-                        <History />
-                    </MessageAction>
-                ) : null}
-                <MessageAction label={t("actions.reply")} onClick={() => onCompose(quoteOf(words))}>
-                    <Reply />
-                </MessageAction>
-                <MessageAction
-                    label={copied ? t("actions.copied") : t("actions.copy")}
-                    onClick={() => void copy(words)}
-                >
-                    <CopyIcon copied={copied} />
-                </MessageAction>
-                {from === "assistant" && actions.onMark ? (
-                    <answerActions.AnswerMarks
-                        mark={actions.mark ?? null}
-                        onMark={actions.onMark}
-                    />
-                ) : null}
-                {from === "assistant" && actions.speech && entry.text.trim() ? (
-                    <MessageAction
-                        label={reading.active ? t("actions.stopReading") : t("actions.readAloud")}
-                        aria-pressed={reading.active}
-                        aria-busy={reading.loading}
-                        className={cn(reading.loading && "motion-safe:animate-pulse")}
-                        onClick={() =>
-                            reading.active
-                                ? answerActions.stopReading()
-                                : answerActions.readAloud(
-                                      readId,
-                                      entry.text,
-                                      actions.payer,
-                                      (error) => toast.show({ title: t(`voice.errors.${error}`) })
-                                  )
-                        }
-                    >
-                        {reading.active ? <Square /> : <Volume2 />}
-                    </MessageAction>
-                ) : null}
-                {/* Plain: an agent session's turn has no longer, shorter or
-                    other-model form to ask for; it is asked again as it was. */}
-                {from === "assistant" && actions.onRegenerate ? (
-                    <MessageAction label={t("actions.regenerate")} onClick={actions.onRegenerate}>
-                        <RotateCcw />
-                    </MessageAction>
-                ) : null}
-            </MessageActions>
+            <MessageToolbar
+                mine={from === "user"}
+                compact={compact}
+                shown={last || tap.revealed}
+                entries={entries}
+                again={
+                    /* Plain: an agent session's turn has no longer, shorter or
+                       other-model form to ask for; it is asked again as it was. */
+                    from === "assistant" && actions.onRegenerate ? (
+                        <MessageAction
+                            label={t("actions.regenerate")}
+                            onClick={actions.onRegenerate}
+                        >
+                            <RotateCcw />
+                        </MessageAction>
+                    ) : null
+                }
+            />
         </Message>
     );
 }

@@ -6,6 +6,7 @@
  * player. A picture with later versions shows the newest.
  */
 
+import Link from "next/link";
 import { useState } from "react";
 import dynamic from "next/dynamic";
 import * as shared from "@/lib/polar/media/shared";
@@ -67,6 +68,14 @@ export function MediaProblem({ code }: { code: string }) {
     return (
         <p role="alert" className="max-w-md text-sm text-muted-foreground">
             {t(`media.errors.${shared.mediaErrorCode(code)}`)}
+            {shared.mediaErrorCode(code) === "no_model" ? (
+                <>
+                    {" "}
+                    <Link href="/polar/settings/providers" className="text-primary hover:underline">
+                        {t("media.openProviders")}
+                    </Link>
+                </>
+            ) : null}
         </p>
     );
 }

@@ -280,6 +280,7 @@ export function ModelKeysView({
     copy,
     assist,
     footer,
+    tools,
     health,
     connectOptions,
     deployment,
@@ -310,6 +311,8 @@ export function ModelKeysView({
     /** What sits under the table: what a run falls back to on an account's own
      *  screen, and who may spend these on the deployment's. */
     footer?: ReactNode;
+    /** Drawn beside the add button: what else can be done with the keys. */
+    tools?: ReactNode;
     /** Drawn in a narrow column of another page: optional columns stay folded. */
     narrow?: boolean;
     /** The agent accounts and agent sign-ins this table can add, as Add
@@ -629,7 +632,9 @@ export function ModelKeysView({
     );
     // Rows are chosen the way Drive's file list chooses them. Only stored rows
     // can be: the deployment's keys shown on an account's table are not its own.
-    const selectable = Boolean(actions.removeMany);
+    // A table of only the deployment's keys has nothing to tick or to number.
+    const numbered = rows.length > 0;
+    const selectable = Boolean(actions.removeMany) && numbered;
     const choosableIds = useMemo(
         () => arranged.filter((entry) => entry.kind !== "deployment").map((entry) => entry.id),
         [arranged]
@@ -888,16 +893,19 @@ export function ModelKeysView({
                         <h2 className="text-sm font-medium">{copy.title}</h2>
                         <p className="text-muted-foreground text-xs">{copy.hint}</p>
                     </div>
-                    <Button
-                        size="sm"
-                        className="shrink-0"
-                        onClick={() => (inHub ? setConnecting(true) : setAdding(true))}
-                    >
-                        <Plus className="size-4 shrink-0" />
-                        {inHub
-                            ? t("modelKeys.connect.addConnection")
-                            : (copy.action ?? t("modelKeys.addKey"))}
-                    </Button>
+                    <div className="flex shrink-0 items-center gap-2">
+                        {tools}
+                        <Button
+                            size="sm"
+                            className="shrink-0"
+                            onClick={() => (inHub ? setConnecting(true) : setAdding(true))}
+                        >
+                            <Plus className="size-4 shrink-0" />
+                            {inHub
+                                ? t("modelKeys.connect.addConnection")
+                                : (copy.action ?? t("modelKeys.addKey"))}
+                        </Button>
+                    </div>
                 </div>
 
                 {/* The toolbar every Polaris list has: search, then filters. A
@@ -1029,13 +1037,15 @@ export function ModelKeysView({
                                         />
                                     </th>
                                 ) : null}
-                                <SortHeader
-                                    className="w-10"
-                                    label={<span className="sr-only sm:not-sr-only">#</span>}
-                                    order="priority"
-                                    sort={sort}
-                                    onSort={sortBy}
-                                />
+                                {numbered ? (
+                                    <SortHeader
+                                        className="w-10"
+                                        label={<span className="sr-only sm:not-sr-only">#</span>}
+                                        order="priority"
+                                        sort={sort}
+                                        onSort={sortBy}
+                                    />
+                                ) : null}
                                 <SortHeader
                                     label={t("modelKeys.provider")}
                                     order="provider"
@@ -1085,7 +1095,11 @@ export function ModelKeysView({
                             {arranged.length === 0 ? (
                                 <tr>
                                     <td
-                                        colSpan={(showStatus ? 8 : 7) + (selectable ? 1 : 0)}
+                                        colSpan={
+                                            (showStatus ? 7 : 6) +
+                                            (numbered ? 1 : 0) +
+                                            (selectable ? 1 : 0)
+                                        }
                                         className="text-muted-foreground px-3 py-8 text-center"
                                     >
                                         {entries.length === 0
@@ -1106,6 +1120,7 @@ export function ModelKeysView({
                                                 columns={columns}
                                                 showStatus={showStatus}
                                                 selectable={selectable}
+                                                numbered={numbered}
                                             />
                                         );
                                     }
@@ -1328,7 +1343,8 @@ function DeploymentRow({
     yours,
     columns,
     showStatus,
-    selectable
+    selectable,
+    numbered
 }: {
     slug: string;
     name: string;
@@ -1337,6 +1353,8 @@ function DeploymentRow({
     showStatus: boolean;
     /** Whether the table has a column of checkboxes, which this row leaves empty. */
     selectable: boolean;
+    /** Whether the table has its order column. */
+    numbered: boolean;
 }) {
     const t = useTranslations("components");
     const label = yours ? t("modelKeys.table.usingYours") : t("modelKeys.table.usingDeployment");
@@ -1355,9 +1373,11 @@ function DeploymentRow({
             title={t("modelKeys.table.deploymentHint")}
         >
             {selectable ? <td className="px-2 py-2" /> : null}
-            <td className="px-2 py-2">
-                <span className="sr-only">{t("modelKeys.table.readOnly")}</span>
-            </td>
+            {numbered ? (
+                <td className="px-2 py-2">
+                    <span className="sr-only">{t("modelKeys.table.readOnly")}</span>
+                </td>
+            ) : null}
             <td className="px-3 py-2">
                 <div className="flex max-w-40 items-center gap-2">
                     <IntegrationLogo slug={slug} name={name} className="size-4 shrink-0" />
@@ -1367,9 +1387,9 @@ function DeploymentRow({
                 </div>
             </td>
             <td className="w-full max-w-0 px-3 py-2">
-                <span className="flex min-w-0 items-center gap-2">
+                <span className="flex min-w-0 flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-2">
                     <span
-                        className="text-muted-foreground min-w-0 truncate"
+                        className="text-muted-foreground max-w-full min-w-0 truncate"
                         title={t("modelKeys.table.deploymentName")}
                     >
                         {t("modelKeys.table.deploymentName")}

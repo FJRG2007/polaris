@@ -176,7 +176,7 @@ export async function AiProvidersPanel({
     return (
         <Messages namespaces={["account", "badges", "validation"]}>
             <ConnectionHub>
-                <div className="flex flex-col gap-4">
+                <div className="flex flex-col gap-6">
                     {deploymentOrAccount && actions.logins ? (
                         <ProviderLogins actions={actions.logins} />
                     ) : null}
@@ -214,6 +214,14 @@ export async function AiProvidersPanel({
                             empty: fallback?.covered && emptyShared ? emptyShared : words.empty
                         }}
                         footer={owner.kind === "deployment" ? owner.footer(shared) : undefined}
+                        tools={
+                            actions.tools && strategies ? (
+                                <GatewayKeyTools
+                                    actions={actions.tools}
+                                    providers={strategyRows(keys, strategies)}
+                                />
+                            ) : undefined
+                        }
                         assist={
                             account && fallback
                                 ? {
@@ -235,12 +243,6 @@ export async function AiProvidersPanel({
                                 : undefined
                         }
                     />
-                    {actions.tools && strategies ? (
-                        <GatewayKeyTools
-                            actions={actions.tools}
-                            providers={strategyRows(keys, strategies)}
-                        />
-                    ) : null}
                     {after}
                 </div>
             </ConnectionHub>

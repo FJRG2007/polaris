@@ -318,7 +318,7 @@ export function SessionBoard({
                             description={canStart ? t("board.emptyHint") : undefined}
                             action={
                                 canStart ? (
-                                    <ui.Button asChild variant="primary" size="sm">
+                                    <ui.Button asChild variant="outline" size="sm">
                                         <Link href="/polar?session=new" prefetch={false}>
                                             {t("code.newTask")}
                                         </Link>

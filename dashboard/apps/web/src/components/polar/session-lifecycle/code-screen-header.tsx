@@ -32,7 +32,8 @@ export function CodeScreenHeader({
                     asChild
                     variant="ghost"
                     size="icon-sm"
-                    className="-ms-1.5 shrink-0 [@media(pointer:coarse)]:size-11"
+                    // Wide, the rail beside the page is the way back.
+                    className="-ms-1.5 shrink-0 md:hidden [@media(pointer:coarse)]:size-11"
                 >
                     <Link
                         href="/polar"

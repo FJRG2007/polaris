@@ -11,7 +11,7 @@
  *   or on another model for this turn only.
  */
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Bot, Check, ListMinus, ListPlus, RotateCcw, ThumbsDown, ThumbsUp, X } from "lucide-react";
 import {
     Button,
@@ -86,10 +86,13 @@ function RateIcon() {
  *  clears it; bad asks what was wrong, which can be skipped. */
 export function AnswerMarks({
     mark,
-    onMark
+    onMark,
+    children
 }: {
     mark: PolarMark | null;
     onMark: (change: MarkChange) => Promise<boolean>;
+    /** Draws the choices inside a menu of the caller's, instead of a button. */
+    children?: (items: ReactNode) => ReactNode;
 }) {
     const t = useTranslations("polar");
     const [asking, setAsking] = useState(false);
@@ -99,53 +102,62 @@ export function AnswerMarks({
         if (rating === "bad") return setAsking(true);
         void onMark({ rating: "bad" }).then((saved) => saved && setAsking(true));
     };
+    const items = (
+        <>
+            <DropdownMenuItem
+                aria-current={rating === "good" ? "true" : undefined}
+                onSelect={() => {
+                    if (rating !== "good") void onMark({ rating: "good" });
+                }}
+            >
+                <ThumbsUp className={cn(rating === "good" && "fill-current")} />
+                <span className="min-w-0 flex-1 truncate">{t("actions.good")}</span>
+                {rating === "good" ? <Check className="shrink-0" /> : null}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+                aria-current={rating === "bad" ? "true" : undefined}
+                onSelect={rateBad}
+            >
+                <ThumbsDown className={cn(rating === "bad" && "fill-current")} />
+                <span className="min-w-0 flex-1 truncate">{t("actions.bad")}</span>
+                {rating === "bad" ? <Check className="shrink-0" /> : null}
+            </DropdownMenuItem>
+            {rating ? (
+                <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={() => void onMark({ rating: null })}>
+                        <X />
+                        {t("actions.clearRating")}
+                    </DropdownMenuItem>
+                </>
+            ) : null}
+        </>
+    );
     return (
         <>
-            <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                    <MessageAction
-                        label={t("actions.rate")}
-                        className={cn(rating && "text-foreground")}
-                    >
-                        {rating === "good" ? (
-                            <ThumbsUp className="fill-current" />
-                        ) : rating === "bad" ? (
-                            <ThumbsDown className="fill-current" />
-                        ) : (
-                            <RateIcon />
-                        )}
-                    </MessageAction>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="min-w-44">
-                    <DropdownMenuItem
-                        aria-current={rating === "good" ? "true" : undefined}
-                        onSelect={() => {
-                            if (rating !== "good") void onMark({ rating: "good" });
-                        }}
-                    >
-                        <ThumbsUp className={cn(rating === "good" && "fill-current")} />
-                        <span className="min-w-0 flex-1 truncate">{t("actions.good")}</span>
-                        {rating === "good" ? <Check className="shrink-0" /> : null}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                        aria-current={rating === "bad" ? "true" : undefined}
-                        onSelect={rateBad}
-                    >
-                        <ThumbsDown className={cn(rating === "bad" && "fill-current")} />
-                        <span className="min-w-0 flex-1 truncate">{t("actions.bad")}</span>
-                        {rating === "bad" ? <Check className="shrink-0" /> : null}
-                    </DropdownMenuItem>
-                    {rating ? (
-                        <>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem onSelect={() => void onMark({ rating: null })}>
-                                <X />
-                                {t("actions.clearRating")}
-                            </DropdownMenuItem>
-                        </>
-                    ) : null}
-                </DropdownMenuContent>
-            </DropdownMenu>
+            {children ? (
+                children(items)
+            ) : (
+                <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                        <MessageAction
+                            label={t("actions.rate")}
+                            className={cn(rating && "text-foreground")}
+                        >
+                            {rating === "good" ? (
+                                <ThumbsUp className="fill-current" />
+                            ) : rating === "bad" ? (
+                                <ThumbsDown className="fill-current" />
+                            ) : (
+                                <RateIcon />
+                            )}
+                        </MessageAction>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start" className="min-w-44">
+                        {items}
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            )}
             {asking ? (
                 <BadAnswerDialog
                     initial={mark}

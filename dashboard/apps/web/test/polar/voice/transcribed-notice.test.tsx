@@ -19,7 +19,7 @@ describe("TranscribedNotice", () => {
     it("says the mode is slower and links to the providers", () => {
         render(<TranscribedNotice live={false} onLive={() => undefined} />, { wrapper: MessagesWrapper });
         expect(screen.getByText(/Voice by transcription: slower/)).toBeTruthy();
-        const link = screen.getByRole("link", { name: "Connect a provider" });
+        const link = screen.getByRole("link", { name: "Connect a provider with live voice" });
         expect(link.getAttribute("href")).toBe("/polar/settings/providers");
     });
     it("offers live voice back when it is on offer", () => {

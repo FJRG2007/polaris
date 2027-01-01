@@ -1102,7 +1102,9 @@ export function VoiceCall(props: VoiceCallProps) {
                       ? t("voice.stage.holdHint")
                       : tool
                         ? t("voice.stage.using", { tool: props.tools[tool]?.title ?? tool })
-                        : t(`voice.phase.${state.phase}`)
+                        : errorText && state.phase === "listening"
+                          ? null
+                          : t(`voice.phase.${state.phase}`)
             }
             detail={browserVoice ? t("voice.browserVoice") : t("voice.callDescription")}
             error={errorText ? { text: errorText } : null}

@@ -104,7 +104,6 @@ import {
     Clapperboard,
     Image as ImageIcon
 } from "lucide-react";
-import { PublishSiteAction } from "@/components/polar/sites/publish-site-action";
 import * as polarGoal from "@/components/polar/polar-goal";
 import * as polarBtw from "@/components/polar/polar-btw";
 import * as btw from "@/lib/polar/btw";
@@ -245,7 +244,6 @@ import {
 import {
     Message,
     MessageAction,
-    MessageActions,
     MessageBranchSelector,
     MessageContent,
     MessageResponse
@@ -271,6 +269,12 @@ import {
 } from "@/lib/polar/shared";
 import { screenFor } from "@/lib/polar/screen";
 import { choiceAfterAnswer } from "@/lib/polar/turn-fallback";
+import {
+    MessageToolbar,
+    useTapToReveal,
+    useCompactActions,
+    type ToolbarEntry
+} from "@/components/polar/message-toolbar";
 import { titleWithBadge } from "@/lib/favicon-style";
 import {
     isUiPart,
@@ -4011,6 +4015,8 @@ function MessageView({
     const { copied, copy } = useCopied();
     const toast = useToast();
     const reading = answerActions.useReading(message.id);
+    const compact = useCompactActions();
+    const tap = useTapToReveal(compact);
     const toolOf = (part: UIMessage["parts"][number]) => {
         if (!part.type.startsWith("tool-") && part.type !== "dynamic-tool") return null;
         const tool = part as unknown as ToolPart;
@@ -4163,8 +4169,105 @@ function MessageView({
     if (goalTurn === "continue" || goalTurn === "resume") {
         return <polarGoal.PolarGoalStep resumed={goalTurn === "resume"} />;
     }
+    const spoken = mine ? "" : wordsOf(message);
+    // An error says what happened on its own line; no model "answered" it.
+    const failedOnly =
+        !spoken && message.parts.some((part) => polarFailure.failureOf(part) !== null);
+    const answeredLine =
+        !mine && typeof meta.model === "string" && !failedOnly ? (
+            <>
+                {t(meta.automatic ? "picker.autoPicked" : "picker.answeredBy", {
+                    model: meta.model
+                })}
+                {spent ? <AnswerSpendLine spent={spent} /> : null}
+            </>
+        ) : null;
+    const entries: ToolbarEntry[] = [
+        ...(mine
+            ? [
+                  {
+                      key: "edit",
+                      label: t("actions.edit"),
+                      icon: <Pencil />,
+                      onSelect: onEdit,
+                      main: true
+                  },
+                  ...(!busy && onResend
+                      ? [
+                            {
+                                key: "resend",
+                                label: t("actions.resend"),
+                                icon: <RotateCw />,
+                                onSelect: onResend
+                            }
+                        ]
+                      : []),
+                  ...(!busy && onRewind
+                      ? [
+                            {
+                                key: "rewind",
+                                label: t("rewind.action"),
+                                icon: <Undo2 />,
+                                onSelect: onRewind
+                            }
+                        ]
+                      : []),
+                  {
+                      key: "save",
+                      label: t("commands.saveAs"),
+                      icon: <BookmarkPlus />,
+                      onSelect: onSaveCommand
+                  }
+              ]
+            : []),
+        { key: "reply", label: t("actions.reply"), icon: <Reply />, onSelect: onQuote },
+        {
+            key: "copy",
+            label: copied ? t("actions.copied") : t("actions.copy"),
+            icon: <CopyIcon copied={copied} />,
+            onSelect: () => void copy(textOf(message)),
+            main: true
+        },
+        ...(!busy && onBranch
+            ? [
+                  {
+                      key: "branch",
+                      label: t("actions.branch"),
+                      icon: <GitBranchPlus />,
+                      onSelect: onBranch
+                  }
+              ]
+            : []),
+        ...(!mine ? [{ key: "rate" as const, mark, onMark }] : []),
+        ...(spoken ? [{ key: "publish" as const, source: spoken }] : []),
+        ...(speech && spoken
+            ? [
+                  {
+                      key: "speak",
+                      label: reading.active ? t("actions.stopReading") : t("actions.readAloud"),
+                      icon: reading.active ? <Square /> : <Volume2 />,
+                      pressed: reading.active,
+                      pending: reading.loading,
+                      main: true,
+                      onSelect: () =>
+                          reading.active
+                              ? answerActions.stopReading()
+                              : answerActions.readAloud(message.id, spoken, payer, (error) =>
+                                    toast.show({ title: t(`voice.errors.${error}`) })
+                                )
+                  }
+              ]
+            : []),
+        ...(!mine && onShare
+            ? [{ key: "share", label: t("actions.share"), icon: <Share2 />, onSelect: onShare }]
+            : [])
+    ];
     return (
-        <Message from={from}>
+        <Message from={from} onClick={tap.onClick}>
+            {/* Who spoke, in a chat with more than one agent. */}
+            {!mine && typeof meta.speaker === "string" ? (
+                <p className="text-xs font-medium text-foreground">{meta.speaker}</p>
+            ) : null}
             {meta.fellBackFrom ? (
                 <p className="text-xs text-warning-ink">
                     {meta.fellBackWhy ? t("company.modelNotAllowed") : t("errors.modelGone")}
@@ -4192,7 +4295,8 @@ function MessageView({
                         : null}
                 </p>
             ) : null}
-            {typeof meta.fallbackAttempts === "number" &&
+            {!(meta.standInFor && meta.model) &&
+            typeof meta.fallbackAttempts === "number" &&
             meta.fallbackAttempts > 0 &&
             meta.routedVia ? (
                 <p className="text-xs text-muted-foreground">
@@ -4534,101 +4638,33 @@ function MessageView({
                     ) : null}
                 </div>
             ) : null}
-            {/* Named once there is an answer to name: a slow first word keeps the thinking line instead. */}
-            {!mine &&
-            typeof meta.model === "string" &&
-            !(streaming && showsNothingYet(message.parts as never)) ? (
-                <p className="text-xs text-foreground-subtle">
-                    {/* Who spoke, in a chat with more than one agent. */}
-                    {typeof meta.speaker === "string" ? (
-                        <span className="me-1.5 font-medium text-foreground">{meta.speaker}</span>
-                    ) : null}
-                    {t(meta.automatic ? "picker.autoPicked" : "picker.answeredBy", {
-                        model: meta.model
-                    })}
-                    {spent ? <AnswerSpendLine spent={spent} /> : null}
-                </p>
-            ) : null}
             {!streaming ? (
-                <MessageActions className="opacity-0 transition-opacity duration-fast focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
-                    <MessageBranchSelector
-                        current={version.current}
-                        total={version.total}
-                        onPrevious={() => onVersion(-1)}
-                        onNext={() => onVersion(1)}
-                    />
-                    {mine ? (
-                        <>
-                            <MessageAction label={t("actions.edit")} onClick={onEdit}>
-                                <Pencil />
-                            </MessageAction>
-                            {!busy && onResend ? (
-                                <MessageAction label={t("actions.resend")} onClick={onResend}>
-                                    <RotateCw />
-                                </MessageAction>
-                            ) : null}
-                            {!busy && onRewind ? (
-                                <MessageAction label={t("rewind.action")} onClick={onRewind}>
-                                    <Undo2 />
-                                </MessageAction>
-                            ) : null}
-                            <MessageAction label={t("commands.saveAs")} onClick={onSaveCommand}>
-                                <BookmarkPlus />
-                            </MessageAction>
-                        </>
-                    ) : null}
-                    <MessageAction label={t("actions.reply")} onClick={onQuote}>
-                        <Reply />
-                    </MessageAction>
-                    <MessageAction
-                        label={copied ? t("actions.copied") : t("actions.copy")}
-                        onClick={() => void copy(textOf(message))}
-                    >
-                        <CopyIcon copied={copied} />
-                    </MessageAction>
-                    {!busy && onBranch ? (
-                        <MessageAction label={t("actions.branch")} onClick={onBranch}>
-                            <GitBranchPlus />
-                        </MessageAction>
-                    ) : null}
-                    {!mine ? <answerActions.AnswerMarks mark={mark} onMark={onMark} /> : null}
-                    {!mine && wordsOf(message) ? <PublishSiteAction source={wordsOf(message)} /> : null}
-                    {!mine && speech && wordsOf(message) ? (
-                        <MessageAction
-                            label={
-                                reading.active ? t("actions.stopReading") : t("actions.readAloud")
-                            }
-                            aria-pressed={reading.active}
-                            aria-busy={reading.loading}
-                            className={cn(reading.loading && "motion-safe:animate-pulse")}
-                            onClick={() =>
-                                reading.active
-                                    ? answerActions.stopReading()
-                                    : answerActions.readAloud(
-                                          message.id,
-                                          wordsOf(message),
-                                          payer,
-                                          (error) =>
-                                              toast.show({ title: t(`voice.errors.${error}`) })
-                                      )
-                            }
-                        >
-                            {reading.active ? <Square /> : <Volume2 />}
-                        </MessageAction>
-                    ) : null}
-                    {!mine && onShare ? (
-                        <MessageAction label={t("actions.share")} onClick={onShare}>
-                            <Share2 />
-                        </MessageAction>
-                    ) : null}
-                    {!mine && last && !busy ? (
-                        <answerActions.RegenerateMenu
-                            providers={providers}
-                            currentModel={typeof meta.model === "string" ? meta.model : null}
-                            onRegenerate={onRegenerate}
-                        />
-                    ) : null}
-                </MessageActions>
+                <MessageToolbar
+                    mine={mine}
+                    compact={compact}
+                    shown={last || tap.revealed}
+                    lead={
+                        version.total > 1 ? (
+                            <MessageBranchSelector
+                                current={version.current}
+                                total={version.total}
+                                onPrevious={() => onVersion(-1)}
+                                onNext={() => onVersion(1)}
+                            />
+                        ) : null
+                    }
+                    entries={entries}
+                    again={
+                        !mine && last && !busy ? (
+                            <answerActions.RegenerateMenu
+                                providers={providers}
+                                currentModel={typeof meta.model === "string" ? meta.model : null}
+                                onRegenerate={onRegenerate}
+                            />
+                        ) : null
+                    }
+                    meta={answeredLine}
+                />
             ) : null}
         </Message>
     );
