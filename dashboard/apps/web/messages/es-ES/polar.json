@@ -5914,7 +5914,8 @@
             "review": "Code review",
             "reviews": "Tableros de revisión",
             "artifacts": "Artefactos",
-            "live": "En vivo"
+            "live": "En vivo",
+            "show": "Mostrar en la barra"
         },
         "chatGone": "Este chat se eliminó.",
         "chatFailed": "No se pudo leer este chat.",

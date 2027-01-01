@@ -5914,7 +5914,8 @@
             "review": "Code review",
             "reviews": "Review boards",
             "artifacts": "Artifacts",
-            "live": "Live"
+            "live": "Live",
+            "show": "Show on the rail"
         },
         "chatGone": "This chat was deleted.",
         "chatFailed": "This chat could not be read.",
