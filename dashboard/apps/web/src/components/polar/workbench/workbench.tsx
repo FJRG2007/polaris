@@ -9,6 +9,8 @@
 
 import dynamic from "next/dynamic";
 import * as ui from "@polaris/ui";
+import * as core from "@polaris/core";
+import { sendAction } from "@/lib/poll-fetch";
 import { useLayout } from "./use-layout";
 import { usePhone } from "@/components/use-phone";
 import { PhoneHome } from "@/components/polar/phone/home";
@@ -327,6 +329,7 @@ export function PolarWorkbench({
 
     // Opening things.
     const { show } = screen;
+    const toast = ui.useToast();
     const open = useCallback<PolarPane["open"]>(
         (target, options = {}) => {
             show();
@@ -347,6 +350,15 @@ export function PolarWorkbench({
         },
         [change, show, wide]
     );
+
+    /** Carries a stopped task on, on its own conversation. */
+    const restartSession = async (sessionId: string) => {
+        const answer = await sendAction<{ id?: string; error?: string }>("/api/polar/code/continue", {
+            sessionId
+        }).catch(() => ({ id: undefined, error: t("code.unreachable") }));
+        if (answer.id) open({ kind: "session", sessionId: answer.id });
+        else toast.show({ title: answer.error ?? t("code.continueFailed") });
+    };
     const fromList: OpenFromList = (target, how) => {
         setDrawer(false);
         show();
@@ -819,7 +831,11 @@ export function PolarWorkbench({
                               startNew: (mode) => startNew(mode),
                               findInFiles: () => showDock("find"),
                               floatTerminal: toggleFloat,
-                              openWaiting
+                              openWaiting,
+                              ended: core.isSessionOver(
+                                  byRow.get(session ?? "")?.state ?? "running"
+                              ),
+                              restart: (id) => void restartSession(id)
                           })
                         : NO_ACTIONS
                 }

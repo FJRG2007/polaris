@@ -5944,8 +5944,12 @@
             "chat": "Chat",
             "action": "Acción",
             "waiting": "Ir a la tarea que te espera",
+            "openPull": "Abrir una pull request",
+            "addCommand": "Guardar un comando",
+            "restart": "Reiniciar la sesión",
             "findInFiles": "Buscar en archivos",
             "why": {
+                "running": "La tarea sigue en marcha",
                 "code": "Tu cuenta no tiene acceso a Code",
                 "waiting": "Nada está esperando",
                 "narrow": "Necesita más pantalla",

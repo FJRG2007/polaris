@@ -5944,8 +5944,12 @@
             "chat": "Chat",
             "action": "Action",
             "waiting": "Go to the task waiting for you",
+            "openPull": "Open a pull request",
+            "addCommand": "Add a saved command",
+            "restart": "Restart the session",
             "findInFiles": "Search in files",
             "why": {
+                "running": "The task is still running",
                 "code": "Code is not open to your account",
                 "waiting": "Nothing is waiting",
                 "narrow": "Needs a wider screen",
