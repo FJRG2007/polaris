@@ -6,7 +6,7 @@
  * Server-only.
  */
 
-import { prisma } from "@polaris/db";
+import { Prisma, prisma } from "@polaris/db";
 import { discardSessionArtifacts } from "./session-artifacts";
 
 /** A conversation file where a coding tool keeps them; the path came from the
@@ -59,7 +59,14 @@ export async function purgeSession(userId: string, sessionId: string): Promise<b
         prisma.agentSessionWebhook.deleteMany({ where }),
         prisma.agentSession.update({
             where: { id: sessionId },
-            data: { title: "", tags: [], contentDeletedAt: new Date() },
+            data: {
+                title: "",
+                tags: [],
+                // Words out of the conversation, kept on the row itself.
+                todos: Prisma.DbNull,
+                goal: Prisma.DbNull,
+                contentDeletedAt: new Date()
+            },
             select: { id: true }
         })
     ]);
