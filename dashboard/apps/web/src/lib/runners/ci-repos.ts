@@ -215,7 +215,10 @@ const recordDecide = (repoKey: string, decideLabel: string | null) =>
  * itself is ever changed or removed: one somebody set by hand stays.
  */
 async function syncDecide(repo: CiRepo, choice: CiChoice | null): Promise<void> {
-    const want = choice?.mode === "primary" && repo.up ? repo.label : null;
+    // The variable is one for the repository, so a workflow that chose otherwise
+    // keeps every deciding job on GitHub's machines.
+    const prefers = choice !== null && [choice.mode, ...Object.values(choice.workflows)].every((mode) => mode === "primary");
+    const want = prefers && repo.up ? repo.label : null;
     const held = await prisma.runnerCiState.findUnique({ where: { repoKey: repo.key } });
     const ours = held?.decideLabel ?? null;
     if (!want && !ours) return;
