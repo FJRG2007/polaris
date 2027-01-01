@@ -17,6 +17,7 @@ import {
     POLAR_ATTACHMENT_MOST,
     POLAR_ATTACHMENT_TYPES
 } from "@/lib/polar/shared";
+import { shrinkImage, shrinkableImage } from "@/lib/polar/shrink-image";
 
 /** Upload refusals the composer explains; anything else reads as a failed upload. */
 export const UPLOAD_ERRORS = [
@@ -31,6 +32,8 @@ export type UploadError = (typeof UPLOAD_ERRORS)[number];
 
 /** Why a file cannot be attached at all, decided before a byte is sent. */
 export function refusalOf(file: Pick<File, "type" | "size">): UploadError | null {
+    // Redrawn on the way up (`uploadFile`), which refuses it if that fails.
+    if (shrinkableImage(file, POLAR_ATTACHMENT_TYPES, POLAR_ATTACHMENT_MAX_BYTES)) return null;
     if (!(POLAR_ATTACHMENT_TYPES as readonly string[]).includes(file.type))
         return "unsupported_type";
     if (file.size > POLAR_ATTACHMENT_MAX_BYTES) return "too_large";
@@ -38,9 +41,16 @@ export function refusalOf(file: Pick<File, "type" | "size">): UploadError | null
 }
 
 export async function uploadFile(
-    file: File,
+    picked: File,
     onProgress: (share: number) => void
 ): Promise<AttachmentData | string> {
+    let file = picked;
+    if (shrinkableImage(picked, POLAR_ATTACHMENT_TYPES, POLAR_ATTACHMENT_MAX_BYTES)) {
+        const smaller = await shrinkImage(picked, POLAR_ATTACHMENT_MAX_BYTES);
+        if (!smaller)
+            return picked.size > POLAR_ATTACHMENT_MAX_BYTES ? "too_large" : "unsupported_type";
+        file = smaller;
+    }
     const sent = await sendFile(
         `/api/polar/attachments?name=${encodeURIComponent(file.name)}`,
         file,
