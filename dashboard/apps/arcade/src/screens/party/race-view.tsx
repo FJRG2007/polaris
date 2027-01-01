@@ -68,6 +68,32 @@ function Race({ view, send, shared, race }: MatchProps & { race: RaceState }) {
         const timer = setTimeout(() => void send({ type: "move", move: only }), AUTO_MOVE_MS);
         return () => clearTimeout(timer);
     }, [only, race.ply, race.rolls, send]);
+    // Space or Enter throws, and a number key moves that pawn, from anywhere on the board
+    const canRoll = due && race.step === "roll";
+    useEffect(() => {
+        const onKey = (event: KeyboardEvent) => {
+            if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+            const target = event.target as HTMLElement | null;
+            if (target?.closest("input, textarea, select, [contenteditable='true'], button, [role='dialog']"))
+                return;
+            if (canRoll && (event.key === " " || event.key === "Enter")) {
+                event.preventDefault();
+                void send({ type: "roll" });
+                return;
+            }
+            const pawn = Number(event.key) - 1;
+            if (!Number.isInteger(pawn) || pawn < 0 || value === null) return;
+            const move = moves.find((each) => {
+                const decoded = decodeMove(each);
+                return decoded.pawn === pawn && decoded.value === value;
+            });
+            if (move === undefined) return;
+            event.preventDefault();
+            void send({ type: "move", move });
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, [canRoll, moves, value, send]);
     const found = kind === "parchis" && moves.length ? planned(race, view.rules) : [];
     // A team player whose pawns are all home moves the partner's
     const mover = kind === "parchis" ? moverOf(race, view.rules) : race.turn;

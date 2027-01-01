@@ -39,6 +39,17 @@ describe("the race games on one device", () => {
         expect(screen.getByText("party.turnOf:Ben")).toBeTruthy();
     });
 
+    it("throws with the space bar and moves with a pawn's number", () => {
+        vi.spyOn(Math, "random").mockReturnValue(0.7);
+        const rules = { ...raceDefaults("parchis"), players: "2", startOut: "4" };
+        render(<LocalMatch kind="parchis" names={["Ana", "Ben"]} rules={rules} />);
+        fireEvent.keyDown(window, { key: " " });
+        expect(screen.getByText(/party\.race\.threw/)).toBeTruthy();
+        fireEvent.keyDown(window, { key: "2" });
+        wait(1_000);
+        expect(screen.getByText("party.turnOf:Ben")).toBeTruthy();
+    });
+
     it("makes a lone move by itself", () => {
         vi.spyOn(Math, "random").mockReturnValue(0.7);
         const rules = { ...raceDefaults("parchis"), players: "2" };
