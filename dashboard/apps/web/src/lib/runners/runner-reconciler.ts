@@ -45,7 +45,7 @@ import { poolUsage, usageFor } from "./runner-usage";
 import { resolveRunnerRelease, runnerPlatform } from "./runner-release";
 import { describeDropped, markServed, refreshDemand } from "./runner-demand";
 import { openRunnerMachine, poolServerId, type RunnerMachine, type RunnerProbe } from "./runner-machine";
-import { policiesForPool, policyFor, refreshRepoSafety, visibilityOf } from "./runner-repo-config";
+import { onOldRules, policiesForPool, policyFor, refreshRepoSafety, visibilityOf } from "./runner-repo-config";
 import {
     createRunnerJitConfig,
     deleteGithubRunner,
@@ -172,6 +172,18 @@ async function reconcilePool(pool: PoolRow): Promise<string | null> {
             const key = targetKey(job.targetOwner, job.targetRepo);
             const still = await settleJob(machine, jobTarget(job), job, registered.get(key)?.get(job.name));
             if (still) alive.push(job);
+        }
+
+        // Somebody who just stopped allowing forks must not have one land on a
+        // runner that was started while they were allowed.
+        const decided = await prisma.runnerRepoConfig.findMany({
+            where: { poolId: pool.id },
+            select: { key: true, updatedAt: true }
+        });
+        for (const old of onOldRules(alive, decided)) {
+            if (!(await withdraw(machine, old))) continue;
+            alive.splice(alive.indexOf(old), 1);
+            registered.get(targetKey(old.targetOwner, old.targetRepo))?.delete(old.name);
         }
 
         // Asked before the budgets, because what a repository is decides whether it
