@@ -25,6 +25,20 @@ export function roundSolid({ x, z, rx, rz = rx, minY = 0, maxY, rot = 0, thin = 
   };
 }
 
+/**
+ * Fences, walls, railings and parapets from their runs on the ground, [[x1, z1, x2, z2], ...], `minY` to `maxY`, as
+ * thin solids. Their bounds are indexed like any other, so a long run costs only the cells it crosses.
+ */
+export function wallSolids(segments, minY, maxY, thickness = 0.2) {
+  return segments.flatMap(([x1, z1, x2, z2]) => {
+    const length = Math.hypot(x2 - x1, z2 - z1);
+    if (length < 0.4) return [];
+    return [boxSolid({
+      x: (x1 + x2) / 2, z: (z1 + z2) / 2, w: length, d: thickness, minY, maxY, rot: Math.atan2(z1 - z2, x2 - x1), thin: true
+    })];
+  });
+}
+
 /** Whether (x, z) is within `margin` of a turned box's footprint. */
 export function withinBox({ obb }, x, z, margin = 0) {
   const dx = x - obb.cx, dz = z - obb.cz;

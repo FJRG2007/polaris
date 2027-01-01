@@ -70,6 +70,7 @@ import { bryantParkLawn } from "./landmarks.js";
 import { BODY_SPECS } from "./cars.js";
 import { GameMenu } from "../../../engine/shooter/ui/game-menu.js";
 import { MatchLobby } from "../../../engine/shooter/ui/match-lobby.js";
+import { MatchDirector } from "../../../engine/shooter/modes/director.js";
 import { bindings, canonical, keyLabel } from "../../../engine/shooter/input/keybindings.js";
 import { installBrowserGuards } from "./browser-defaults.js";
 import { startRenderer } from "./graphics-start.js";
@@ -354,7 +355,10 @@ async function initApp() {
         return JSON.stringify({ version: 1, activeMode: controllerManager.activeMode, entities });
     }
 
+    let director = null;
     function savePlayerState() {
+        // Inside a match the player is wherever the match put them, not where they left the city
+        if (director?.quiet) return;
         try {
             localStorage.setItem("nyc-player-state", playerState());
         } catch {
@@ -524,6 +528,23 @@ async function initApp() {
     shooter.civilians = trafficSystem.civilians;
     shooter.others = () => remotePlayers.list().filter((p) => p.mode === "person");
     await stepDone("postFX");
+
+    // Arenas hide the whole city, and no match but the open city has traffic or passers-by
+    const trafficGroups = [trafficSystem.group, highwayTraffic.group];
+    const cityGroups = cullingRoots;
+    director = new MatchDirector({
+        scene,
+        shooter,
+        controllerManager,
+        cameraSystem,
+        colliders: allColliders,
+        dropCenter: NEW_YORK_WORLD.spawns.person,
+        hide: ({ city, traffic }) => {
+            for (const group of cityGroups) group.visible = !city;
+            for (const group of trafficGroups) group.visible = !traffic;
+            document.body.classList.toggle("in-arena", city);
+        }
+    });
 
     // 6. Wire UI Controls (Strictly using safe DOM APIs: textContent, classList, addEventListener)
     const cameraButtons = document.querySelectorAll("[data-camera]");
@@ -764,6 +785,7 @@ async function initApp() {
         if (action?.blocked) vehiclePrompt.refuse(action.blocked);
     };
     function useVehicle() {
+        if (director?.dropping) return;
         refusedVehicle(interact(controllerManager));
     }
     const vehiclePrompt = new VehiclePrompt(() => {
@@ -1074,9 +1096,8 @@ async function initApp() {
         phone: phonePad,
         rooms: { state: roomsState, open: openRooms, onChange: onRoomsChange },
         onOpenChange: (open) => {
-            // The first time the way to play is chosen, the match is picked next
-            if (!open && !lobbyShown) {
-                lobbyShown = true;
+            // The first time the way to play is chosen, and any time no match has been started, the match is picked next
+            if (!open && !matchChosen) {
                 lobby.open();
                 return;
             }
@@ -1089,10 +1110,11 @@ async function initApp() {
             document.body.dataset.input = choice === "phone" ? "gamepad" : choice;
         }
     });
-    let lobbyShown = false;
+    let matchChosen = false;
     lobby = new MatchLobby({
         onStart: (settings) => {
-            shooter.startMatch(settings);
+            matchChosen = true;
+            director.start(settings);
             shareMatch(settings);
         },
         onOpenChange: setPaused
@@ -1164,6 +1186,7 @@ async function initApp() {
                 break;
             case "KeyF":
             case "KeyE":
+                if (director.dropping) break;
                 handleInteractKey(code, e, controllerManager, mapSystem.isFullMapOpen, refusedVehicle);
                 break;
             case "KeyZ":
@@ -1261,7 +1284,7 @@ async function initApp() {
         if (mode === "car" || mode === "cyclist") {
             movers.push({ x, z, heading: entity.heading, speed: entity.speed, ...(mode === "car" ? { halfWidth: 0.86, halfLength: 2.18 } : { halfWidth: 0.35, halfLength: 0.85 }) });
         }
-        for (const list of [trafficSystem.cars, trafficSystem.buses]) {
+        for (const list of director.quiet ? [] : [trafficSystem.cars, trafficSystem.buses]) {
             for (const v of list) {
                 if (Math.abs(v.x - x) > 60 || Math.abs(v.z - z) > 60 || !(v.speed > 0.5)) continue;
                 movers.push({ x: v.x, z: v.z, heading: Math.atan2(v.tx, v.tz), speed: v.speed, halfWidth: v.halfWidth, halfLength: v.half });
@@ -1272,37 +1295,45 @@ async function initApp() {
 
     function simulate(dt, now) {
         elapsed += dt;
-        controllerManager.update(
-            dt,
-            elapsed,
-            cameraSystem.initialized ? cameraSystem.currentPos : null
-        );
+        // Under the bus or a parachute the director moves the player
+        if (!director.dropping) {
+            controllerManager.update(
+                dt,
+                elapsed,
+                cameraSystem.initialized ? cameraSystem.currentPos : null
+            );
+        }
         if (controllerManager.activeMode !== shownMode) showMode();
-        vehiclePrompt.update(dt, interaction(controllerManager));
+        vehiclePrompt.update(dt, director.dropping ? null : interaction(controllerManager));
         cameraSystem.update(dt, elapsed);
         streetDetails.signalClock.value = elapsed;
-        trafficSystem.update(
-            dt,
-            elapsed,
-            cameraSystem.currentPos,
-            controllerManager.getActiveEntity(),
-            controllerManager.activeMode,
-            cameraSystem.camera
-        );
-        highwayTraffic.update(
-            dt,
-            cameraSystem.camera,
-            controllerManager.getActiveEntity(),
-            controllerManager.activeMode
-        );
+        if (!director.quiet) {
+            trafficSystem.update(
+                dt,
+                elapsed,
+                cameraSystem.currentPos,
+                controllerManager.getActiveEntity(),
+                controllerManager.activeMode,
+                cameraSystem.camera
+            );
+            highwayTraffic.update(
+                dt,
+                cameraSystem.camera,
+                controllerManager.getActiveEntity(),
+                controllerManager.activeMode
+            );
+        }
         if (!document.hidden && now >= nextPlayerSave) {
             savePlayerState();
             nextPlayerSave = now + 5000;
         }
-        if (boroughs.update) boroughs.update(elapsed); // Roosevelt Island Tramway cabins
-        cityBlocks.update(cameraSystem.currentPos.x, cameraSystem.currentPos.z);
-        if (cityBlocks.updateLights) cityBlocks.updateLights(cameraSystem.camera);
-        if (streetDetails.update) streetDetails.update(cameraSystem.camera);
+        const inCity = !director.arena;
+        if (inCity) {
+            if (boroughs.update) boroughs.update(elapsed); // Roosevelt Island Tramway cabins
+            cityBlocks.update(cameraSystem.currentPos.x, cameraSystem.currentPos.z);
+            if (cityBlocks.updateLights) cityBlocks.updateLights(cameraSystem.camera);
+            if (streetDetails.update) streetDetails.update(cameraSystem.camera);
+        }
         lightingSystem.update(cameraSystem.currentPos);
         mapSystem.update();
         audioSystem.update(
@@ -1311,12 +1342,14 @@ async function initApp() {
             cameraSystem.camera,
             lightingSystem.activePresetId === "midnight"
         );
-        updateSceneCulling(cameraSystem.camera.position);
+        if (inCity) updateSceneCulling(cameraSystem.camera.position);
         // Traffic collisions can move the player after controller updates; finalize moving hierarchies here.
         for (const root of dynamicRoots) root.updateMatrixWorld();
         remotePlayers.update(dt, cameraSystem.camera);
-        looseProps?.update(dt, vehiclesNear(controllerManager.getActiveEntity()), (x, z) => shooter.blocked(x, z));
+        if (inCity) looseProps?.update(dt, vehiclesNear(controllerManager.getActiveEntity()), (x, z) => shooter.blocked(x, z));
         shooter.update(dt);
+        director.update(dt);
+        if (director.quiet) return;
         const onFoot = controllerManager.activeMode === "person" && shooter.deadUntil <= shooter.time;
         const blows = trafficSystem.brawlAt(onFoot ? shooter.brawlTarget : null);
         for (const shot of blows.shots) shooter.remoteShot({ weapon: "pistol", ...shot });

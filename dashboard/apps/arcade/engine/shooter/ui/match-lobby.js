@@ -1,12 +1,26 @@
-// The screen before a match: the mode and how good the bots are. It also shows how the last match ended. It is a modal
+// The screen before a match: open city, battle royale or arena, its game and map, and how good the bots are. It also
+// shows how the last match ended. It is a modal
 // <dialog> like the game menu, so the keyboard, the mouse and a gamepad (move/activate/goBack/close) all work it.
 
 import { storageKey } from '../config.js';
 import { onLocaleChange, t } from '../i18n.js';
-import { DIFFICULTIES, MATCH_MODES, readSettings } from '../modes/match.js';
+import { ARENA_GAMES, ARENA_MAP_IDS, DIFFICULTIES, MATCH_MODES, parseArenaMode, readSettings } from '../modes/match.js';
 
 function saved() {
   try { return JSON.parse(localStorage.getItem(storageKey('match'))); } catch { return null; }
+}
+
+// One press must not both open this screen and answer it: a held key repeats, and a TV remote's OK arrives twice
+const ARM_MS = 400;
+
+/** The next map of the rotation, remembered so a reload goes on from there. */
+function rotate() {
+  let turn = 0;
+  try {
+    turn = Number(localStorage.getItem(storageKey('match-turn'))) || 0;
+    localStorage.setItem(storageKey('match-turn'), String(turn + 1));
+  } catch { /* Storage is optional. */ }
+  return ARENA_MAP_IDS[turn % ARENA_MAP_IDS.length];
 }
 
 export class MatchLobby {
@@ -17,6 +31,14 @@ export class MatchLobby {
     this.settings = readSettings(saved());
     this.result = null;
     this.isOpen = false;
+    this.shown = false; // opened once: the way to play has been chosen
+    this.openedAt = 0;
+    // What each kind goes back to when it is picked again
+    const arena = parseArenaMode(this.settings.mode);
+    this.last = {
+      royale: Object.hasOwn(MATCH_MODES, this.settings.mode) ? this.settings.mode : 'solo',
+      game: arena?.game ?? 'tdm', map: arena?.map ?? 'auto'
+    };
     // With others: one player picks for everybody (embed.js matchSession)
     this.session = { lead: true, choice: null };
     this.dialog = document.createElement('dialog');
@@ -29,7 +51,11 @@ export class MatchLobby {
     this.dialog.addEventListener('click', (e) => {
       const button = e.target instanceof Element ? e.target.closest('button') : null;
       if (!button) return;
-      if (button.dataset.lobbyMode) this.pick({ mode: button.dataset.lobbyMode });
+      const { lobbyKind, lobbyMode, lobbyGame } = button.dataset;
+      if (lobbyKind) this.pick(this.modeOf(lobbyKind), `[data-lobby-kind="${lobbyKind}"]`);
+      else if (lobbyMode) this.pick(lobbyMode, `[data-lobby-mode="${lobbyMode}"]`);
+      else if (lobbyGame) this.pick(`${lobbyGame}@${this.last.map}`, `[data-lobby-game="${lobbyGame}"]`);
+      else if (button.dataset.lobbyMap) this.cycleMap();
       else if (button.dataset.lobbyDifficulty) this.cycleDifficulty();
       else if (button.dataset.lobbyStart) this.start();
     });
@@ -47,27 +73,27 @@ export class MatchLobby {
     });
   }
 
-  /** @param {{ won: boolean, place: number } | null} [result] how the match just played ended */
+  /** @param {object | null} [result] how the match just played ended (match.js or arena.js) */
   open(result = null) {
     this.result = result;
+    this.shown = true;
     this.draw();
     if (this.isOpen) return;
     this.isOpen = true;
+    this.openedAt = performance.now();
     this.dialog.showModal();
     this.focus('[data-lobby-start]');
     this.onOpenChange(true);
   }
 
-  /**
-   * The session's host or pick changed. A follower sees the host's pick here, and one already playing is moved into it.
-   */
+  /** The session's host or pick changed. A follower is shown the host's pick, to start it. */
   follow(session) {
     const picked = session.choice && readSettings(session.choice);
     const changed = !session.lead && picked && (picked.mode !== this.settings.mode || picked.difficulty !== this.settings.difficulty || !this.session.choice);
     this.session = session;
     if (changed) this.settings = picked;
-    if (this.isOpen) this.draw();
-    else if (changed) this.onStart(this.settings);
+    if (changed && this.shown && !this.isOpen) this.open();
+    else if (this.isOpen) this.draw();
   }
 
   focus(selector) {
@@ -86,30 +112,65 @@ export class MatchLobby {
 
   draw() {
     this.panel.replaceChildren();
+    this.panel.classList.add('lobby');
     this.add('h2', 'menu-head', t('lobby.title')).id = 'lobby-title';
-    if (this.result) {
-      this.add('p', 'menu-note', t(this.result.won ? 'lobby.won' : 'lobby.lost', { place: this.result.place })).setAttribute('role', 'status');
-    }
+    if (this.result) this.drawResult(this.result);
     const follows = !this.session.lead;
     if (follows) this.add('p', 'menu-note', t(this.session.choice ? 'lobby.hostPick' : 'lobby.waiting')).setAttribute('role', 'status');
-    for (const mode of [...Object.keys(MATCH_MODES), 'free']) {
-      const chosen = mode === this.settings.mode;
-      const button = this.add('button', `menu-item menu-option${chosen ? ' active' : ''}`, '', { lobbyMode: mode });
+    const { mode } = this.settings;
+    const arena = parseArenaMode(mode);
+    const kind = mode === 'free' ? 'free' : arena ? 'arena' : 'royale';
+    const row = () => this.add('div', 'lobby-row', '');
+    const choice = (parent, label, data, chosen) => {
+      const button = this.add('button', `menu-item lobby-choice${chosen ? ' active' : ''}`, label, data, parent);
       button.setAttribute('aria-pressed', String(chosen));
       button.disabled = follows;
-      this.add('span', 'menu-name', t(`lobby.modes.${mode}`), {}, button);
-      if (chosen) this.add('kbd', '', '✓', {}, button);
+    };
+    const kinds = row();
+    for (const name of ['free', 'royale', 'arena']) choice(kinds, t(`lobby.kinds.${name}`), { lobbyKind: name }, name === kind);
+    if (kind === 'royale') {
+      const sizes = row();
+      for (const size of Object.keys(MATCH_MODES)) choice(sizes, t(`lobby.modes.${size}`), { lobbyMode: size }, size === mode);
+    } else if (arena) {
+      const games = row();
+      for (const game of ARENA_GAMES) choice(games, t(`lobby.games.${game}`), { lobbyGame: game }, game === arena.game);
     }
-    if (this.settings.mode !== 'free') {
+    this.add('p', 'menu-note', t(arena ? `lobby.goals.${arena.game}` : `lobby.goals.${kind}`));
+    if (arena) {
+      this.add('button', 'menu-item menu-option', t('lobby.map', { map: t(`lobby.maps.${arena.map}`) }), { lobbyMap: 'next' }).disabled = follows;
+    }
+    if (kind !== 'free') {
       this.add('button', 'menu-item menu-option', t('lobby.difficulty', { level: t(`lobby.levels.${this.settings.difficulty}`) }), { lobbyDifficulty: 'next' }).disabled = follows;
     }
-    this.add('button', 'menu-item', t('lobby.start'), { lobbyStart: 'go' });
+    this.add('button', 'menu-item lobby-start', t('lobby.start'), { lobbyStart: 'go' });
   }
 
-  pick(change) {
-    this.settings = readSettings({ ...this.settings, ...change });
+  drawResult(result) {
+    const outcome = result.draw ? 'draw' : result.won ? 'won' : 'lost';
+    const text = result.kind
+      ? `${t(`lobby.result.${outcome}`)} ${t(result.kind === 'ffa' || result.kind === 'gun' ? 'lobby.score.solo' : 'lobby.score.teams', result)}`
+      : t(result.won ? 'lobby.won' : 'lobby.lost', { place: result.place });
+    this.add('p', 'menu-note lobby-result', text).setAttribute('role', 'status');
+  }
+
+  modeOf(kind) {
+    if (kind === 'free') return 'free';
+    return kind === 'royale' ? this.last.royale : `${this.last.game}@${this.last.map}`;
+  }
+
+  pick(mode, focus) {
+    this.settings = readSettings({ ...this.settings, mode });
+    const arena = parseArenaMode(this.settings.mode);
+    if (arena) Object.assign(this.last, { game: arena.game, map: arena.map });
+    else if (this.settings.mode !== 'free') this.last.royale = this.settings.mode;
     this.draw();
-    this.focus(`[data-lobby-mode="${this.settings.mode}"]`);
+    this.focus(focus);
+  }
+
+  cycleMap() {
+    const maps = ['auto', ...ARENA_MAP_IDS];
+    const { game, map } = parseArenaMode(this.settings.mode);
+    this.pick(`${game}@${maps[(maps.indexOf(map) + 1) % maps.length]}`, '[data-lobby-map]');
   }
 
   cycleDifficulty() {
@@ -120,11 +181,14 @@ export class MatchLobby {
   }
 
   start() {
-    if (!this.isOpen) return;
+    if (!this.isOpen || performance.now() - this.openedAt < ARM_MS) return;
     try { localStorage.setItem(storageKey('match'), JSON.stringify(this.settings)); } catch { /* Storage is optional. */ }
     this.isOpen = false;
     this.dialog.close();
-    this.onStart(this.settings);
+    // A rotating map is settled here, so everybody in a call is told the same one
+    const arena = parseArenaMode(this.settings.mode);
+    const played = arena?.map === 'auto' && this.session.lead ? { ...this.settings, mode: `${arena.game}@${rotate()}` } : this.settings;
+    this.onStart(played);
     this.onOpenChange(false);
   }
 
