@@ -1,3 +1,4 @@
+import { boxSolid, roundSolid } from '../../../engine/shooter/world/solids.js';
 import * as THREE from 'three/webgpu';
 import {
   float,
@@ -1514,7 +1515,34 @@ async function buildWaterfrontPiers(group) {
   B.build(group, new Set([BL, PA]));
 }
 
+// Colliders of what stands about the city (rocks, statues, benches, posts), for the player, crews and rounds.
+// Kept apart from the buildings: the road network and the planting are laid out before these count.
+let citySolids = [];
+
+/** The footprint of a standing mesh as a box; anything no taller than a kerb is walked over. */
+function solidMesh(mesh) {
+  mesh.geometry.computeBoundingBox();
+  const { min, max } = mesh.geometry.boundingBox;
+  if (max.y - min.y <= 0.45) return;
+  citySolids.push(boxSolid({
+    x: mesh.position.x, z: mesh.position.z, w: max.x - min.x, d: max.z - min.z,
+    minY: mesh.position.y + min.y, maxY: mesh.position.y + max.y, rot: mesh.rotation.y
+  }));
+}
+
+/** The same for something round or oval, `fill` the share of its bounds that is really rock or stone. */
+function solidRound(mesh, fill = 1) {
+  mesh.geometry.computeBoundingBox();
+  const { min, max } = mesh.geometry.boundingBox;
+  citySolids.push(roundSolid({
+    x: mesh.position.x, z: mesh.position.z,
+    rx: ((max.x - min.x) / 2) * mesh.scale.x * fill, rz: ((max.z - min.z) / 2) * mesh.scale.z * fill,
+    minY: mesh.position.y + min.y * mesh.scale.y, maxY: mesh.position.y + max.y * mesh.scale.y, rot: mesh.rotation.y
+  }));
+}
+
 async function buildCityGrid(scene) {
+  citySolids = [];
   streetGround.clear();
   const group = new THREE.Group();
   group.name = 'ManhattanCityGrid';
@@ -1677,6 +1705,7 @@ async function buildCityGrid(scene) {
     m.castShadow = cast;
     m.receiveShadow = true;
     group.add(m);
+    solidMesh(m);
     return m;
   }
   function addPlanter(x, z, w, d, baseY = PLAZA_Y) {
@@ -1971,15 +2000,18 @@ async function buildCityGrid(scene) {
   const bethesdaTerrace = new THREE.Mesh(new THREE.BoxGeometry(48, 2.2, 16), marbleArchMat);
   bethesdaTerrace.position.set(beth.x + 4, 1.8, beth.z + 20);
   group.add(bethesdaTerrace);
+  solidMesh(bethesdaTerrace);
   const bethesdaBasin = new THREE.Mesh(new THREE.CylinderGeometry(9.5, 10.2, 1.1, 20), marbleArchMat);
   bethesdaBasin.position.set(beth.x, 1.5, beth.z);
   group.add(bethesdaBasin);
+  solidRound(bethesdaBasin);
   const bethesdaStatue = new THREE.Mesh(
     new THREE.CylinderGeometry(0.8, 1.6, 5.2, 10),
     new THREE.MeshStandardNodeMaterial({ color: 0x5c7a68, metalness: 0.65, roughness: 0.35 })
   );
   bethesdaStatue.position.set(beth.x, 3.8, beth.z);
   group.add(bethesdaStatue);
+  solidRound(bethesdaStatue);
 
   // Manhattan Schist glacial outcrops: Umpire Rock (by the Heckscher ballfields), Rat Rock (Billy Johnson Playground),
   // Vista Rock under Belvedere Castle, a couple near the Pond & the Lake
@@ -2001,6 +2033,7 @@ async function buildCityGrid(scene) {
     rock.castShadow = true;
     rock.receiveShadow = true;
     group.add(rock);
+    solidRound(rock, 0.85);
 
     // Flanking lower glacial schist bedrock shelf
     const shelf = new THREE.Mesh(rockGeo, schistRockMat);
@@ -2010,15 +2043,18 @@ async function buildCityGrid(scene) {
     shelf.castShadow = true;
     shelf.receiveShadow = true;
     group.add(shelf);
+    solidRound(shelf, 0.85);
   }
 
   // Belvedere Castle overlooking Vista Rock & Turtle Pond (79th St)
   const castleKeep = new THREE.Mesh(new THREE.BoxGeometry(12, 11, 10), cpWallMat);
   castleKeep.position.set(belv.x, 10.5, belv.z);
   group.add(castleKeep);
+  solidMesh(castleKeep);
   const castleTurret = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.4, 16, 12), cpWallMat);
   castleTurret.position.set(belv.x + 6, 13.0, belv.z + 3);
   group.add(castleTurret);
+  solidRound(castleTurret);
 
   // Areas the Central Park woodland (street-details.js section 7) must keep clear: meadows, water, the loop
   // drives, the transverses, the Mall elm allée, Bethesda Terrace, Belvedere Castle & the schist outcrops
@@ -2048,6 +2084,7 @@ async function buildCityGrid(scene) {
   );
   shermanGold.position.set(gap.x, 2.6, gap.z - 28);
   group.add(shermanGold);
+  solidMesh(shermanGold);
 
   const colC = cpSite('Columbus Circle') || { x: -860, z: -1375 };
   const columbusCircle = new THREE.Mesh(new THREE.CylinderGeometry(15, 16, 0.5, 24), marbleArchMat);
@@ -2057,6 +2094,7 @@ async function buildCityGrid(scene) {
   const columbusColumn = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.5, 18, 12), marbleArchMat);
   columbusColumn.position.set(colC.x, 9.5, colC.z);
   group.add(columbusColumn);
+  solidRound(columbusColumn);
 
   await buildSlice();
   // 7B. Madison Square Park, Union Square Park, Washington Square Park, Tompkins Square Park & Battery Park
@@ -2524,6 +2562,10 @@ async function buildCityGrid(scene) {
   }
 
   // Instanced plaza & park furniture: NYC Parks slatted benches (seat facing +z) & cast-iron lampposts with globes
+  for (const { elements: e } of benchMatrices) {
+    citySolids.push(boxSolid({ x: e[12], z: e[14], w: 1.9, d: 0.55, minY: e[13], maxY: e[13] + 0.9, rot: Math.atan2(-e[2], e[0]) }));
+  }
+  for (const { elements: e } of lampMatrices) citySolids.push(roundSolid({ x: e[12], z: e[14], rx: 0.2, minY: e[13], maxY: e[13] + 4, thin: true }));
   if (benchMatrices.length) {
     const benchGeo = mergeGeometries([
       new THREE.BoxGeometry(1.9, 0.06, 0.46).translate(0, 0.45, 0.02),
@@ -2611,7 +2653,7 @@ async function buildCityGrid(scene) {
   const sidewalks = roadSidewalks;
   // Player colliders of the South Street Viaduct's columns, ramps and portal
   const colliders = (fdrViaduct && fdrViaduct.colliders) || [];
-  return { group, sidewalks, footprints, highwayLanes, colliders, roadPaint };
+  return { group, sidewalks, footprints, highwayLanes, colliders, solids: citySolids, roadPaint };
 }
 
 // =====================================================================================================================
@@ -3103,6 +3145,8 @@ async function buildManhattanWaterfrontEdge(group, { blockSidewalks, treeSites, 
     new THREE.CylinderGeometry(0.13, 0.07, 0.2, 8).translate(0, 3.85, 0)
   ]), new THREE.MeshStandardNodeMaterial({ color: 0x1c201d, roughness: 0.45, metalness: 0.6 }), lampSpots);
   instanced(new THREE.SphereGeometry(0.27, 12, 8).translate(0, 4.17, 0), glowMat, lampSpots);
+  for (const [x, y, z] of lampSpots) citySolids.push(roundSolid({ x, z, rx: 0.2, minY: y, maxY: y + 4, thin: true }));
+  for (const [x, y, z] of highwaySpots) citySolids.push(roundSolid({ x, z, rx: 0.16, minY: y, maxY: y + 10, thin: true }));
   instanced(mergeGeometries([
     new THREE.CylinderGeometry(0.09, 0.16, 10, 8).translate(0, 5, 0),
     new THREE.BoxGeometry(6.6, 0.12, 0.14).translate(0, 9.92, 0)

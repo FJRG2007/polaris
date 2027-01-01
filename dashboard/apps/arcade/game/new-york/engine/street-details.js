@@ -19,6 +19,7 @@ import { createTreeField } from './trees.js';
 import { REAL_TREES } from './tree-geodata.js';
 import { placeStreetTrees } from './tree-placements.js';
 import { createSubwayEntranceParts, createFoodCartParts } from './street-props.js';
+import { boxSolid, roundSolid } from '../../../engine/shooter/world/solids.js';
 import { createSubwayEntrances } from './subway-entrances.js';
 import { pavedPlazaRects, centralParkClearings, parkTreeSites, parkLampSites, drawnGroundAt } from './city-grid.js';
 import { bryantParkLawn } from './landmarks.js';
@@ -243,7 +244,10 @@ async function buildStreetDetails(scene, colliders = []) {
   // Only nearby poles can conflict, even with street furniture across the whole island.
   const POLE_CELL = 8;
   const poleCells = new Map();
+  // Colliders of the street furniture, handed to the player, crews and rounds once everything is placed
+  const solids = [];
   function addPole(x, z, width) {
+    solids.push(roundSolid({ x, z, rx: Math.min(width, 0.5) / 2, minY: 0, maxY: 4, thin: true }));
     const key = Math.floor(x / POLE_CELL) + ',' + Math.floor(z / POLE_CELL);
     let cell = poleCells.get(key);
     if (!cell) poleCells.set(key, cell = []);
@@ -662,6 +666,7 @@ async function buildStreetDetails(scene, colliders = []) {
     await buildSlice();
     const { x: sx, z: sz, windX, windZ } = steamLocations[sIdx];
     addFootprint(sx, sz, 2, 2); // stack + sawhorse barricades
+    solids.push(boxSolid({ x: sx, z: sz, w: 2, d: 2, maxY: 1.25 }), roundSolid({ x: sx, z: sz, rx: 0.36, maxY: 3.1 }));
 
     // 5-Band Alternating Orange & White Candy-Cane ConEd Steam Stack (height = 2.85m)
     for (let b = 0; b < 5; b++) {
@@ -835,6 +840,7 @@ async function buildStreetDetails(scene, colliders = []) {
     const { x, z } = site;
     cartMatrices.push(new THREE.Matrix4().makeTranslation(x, 0, z));
     addFootprint(x, z, 1.5, 2.2);
+    solids.push(boxSolid({ x, z, w: 1.5, d: 2.2, maxY: 1.35 }));
     streetPointSites.push({ x, y: 2.15, z, color: 0xffdf9e, intensity: 28, dist: 9.5 });
   }
   for (const part of createFoodCartParts()) {
@@ -876,6 +882,8 @@ async function buildStreetDetails(scene, colliders = []) {
     hydrantInst.setMatrixAt(i, dummy.matrix);
   });
   hydrantInst.instanceMatrix.needsUpdate = true;
+  for (const [x, z] of hydrantPositions) solids.push(roundSolid({ x, z, rx: 0.26, minY: 0.22, maxY: 1.07, thin: true }));
+  for (const [x, z] of mailboxPositions) solids.push(boxSolid({ x, z, w: 0.65, d: 0.65, minY: 0.22, maxY: 1.47 }));
   group.add(hydrantInst);
 
   const uspsMat = new THREE.MeshStandardNodeMaterial({ color: 0x183c7a, roughness: 0.45, metalness: 0.35 });
@@ -1033,6 +1041,8 @@ async function buildStreetDetails(scene, colliders = []) {
   await buildSlice();
   const treeField = await createTreeField(scene, treePositions, [...colliders, ...subwayColliders]);
   group.add(treeField.group);
+  // The trunks, not the crowns
+  for (const t of treeField.sites) solids.push(roundSolid({ x: t.x, z: t.z, rx: 0.28 * (t.scale ?? 1), minY: t.y ?? 0, maxY: (t.y ?? 0) + 3, thin: true }));
   sidewalkTreePositions = sidewalkTreePositions.filter((t) => treeField.sites.has(t));
   console.info(`[streetDetails] ${treeField.stats.trees} trees (${sidewalkTreePositions.length} street trees)`);
 
@@ -1232,7 +1242,8 @@ async function buildStreetDetails(scene, colliders = []) {
   }
 
   scene.add(group);
-  return { group, footprints, signalClock, signalIntersections, audioSignals, treeField, update, looseProps };
+  solids.push(...subwayColliders);
+  return { solids, group, footprints, signalClock, signalIntersections, audioSignals, treeField, update, looseProps };
 }
 
 export { buildStreetDetails };

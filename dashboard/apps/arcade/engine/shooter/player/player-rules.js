@@ -493,6 +493,8 @@ function clearLength(colliders, from, to, probe = PERSON_CAMERA.probe) {
   const ux = dx / length, uy = dy / length, uz = dz / length;
   let hit = Infinity;
   for (const c of colliders || []) {
+    // A post or a trunk does not pull the camera in
+    if (c.thin) continue;
     const t = rayEntersCollider(c, from.x, from.y, from.z, ux, uy, uz, length + probe);
     if (t < hit) hit = t;
   }

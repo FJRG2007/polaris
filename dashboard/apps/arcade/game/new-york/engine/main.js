@@ -240,6 +240,8 @@ async function initApp() {
         ...allColliders.filter((c) => !c.obb && (c.minY ?? 0) < 3.5)
     ]);
     await stepDone("traffic");
+    // Everything standing about blocks a body and stops a round; the road network above was laid out without it
+    allColliders.push(...cityGrid.solids, ...streetDetails.solids);
     const highwayTraffic = createHighwayTraffic(scene, cityGrid.highwayLanes);
     await yieldToHost();
     buildRoadPaint(scene, trafficSystem.network, cityGrid.roadPaint);

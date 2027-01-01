@@ -17,6 +17,7 @@ import { DIFFICULTIES, createMatch, eliminate, enter, isFriend, nextEntrant, pla
 import { findSpawnPoint } from './spawning.js';
 import { RARITIES, ammoOf } from './loot.js';
 import { ColliderGrid } from '../world/collider-grid.js';
+import { withinBox } from '../world/solids.js';
 import { LootField } from '../world/loot-field.js';
 import { WEAPON_POINTS, createWeaponModel } from './weapon-models.js';
 import { ShotEffects, surfaceNormal, surfaceStyle } from './shot-effects.js';
@@ -737,8 +738,10 @@ class Shooter {
     this.crewCrowd.end();
   }
 
+  /** Whether a gunman or a brawler standing at (x, z) would be inside something solid, parked vehicles too. */
   blocked(x, z) {
-    return this.colliderGrid().blocked(x, z);
+    return this.colliderGrid().blocked(x, z)
+      || Boolean(this.controllerManager.fleet?.colliders(x, z, 1).some((c) => withinBox(c, x, z, 0.3)));
   }
 
   hitTargets() {
@@ -1061,13 +1064,13 @@ class Shooter {
         if (gl > 0.5) {
           const nx = m.x + (gx / gl) * speed * dt, nz = m.z + (gz / gl) * speed * dt;
           // Along the wall when it cannot go straight
-          if (!grid.blocked(nx, nz)) {
+          if (!this.blocked(nx, nz)) {
             m.x = nx;
             m.z = nz;
           } else {
             m.patrol = null;
-            if (!grid.blocked(nx, m.z)) m.x = nx;
-            else if (!grid.blocked(m.x, nz)) m.z = nz;
+            if (!this.blocked(nx, m.z)) m.x = nx;
+            else if (!this.blocked(m.x, nz)) m.z = nz;
           }
           m.heading = Math.atan2(gx, gz);
         }
