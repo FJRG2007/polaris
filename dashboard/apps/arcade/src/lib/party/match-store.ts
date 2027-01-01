@@ -9,6 +9,7 @@
  */
 
 import * as engine from "./engine";
+import { timeoutTurn } from "./turn-timeout";
 import type { ColorWish } from "./colors";
 import { triviaBank } from "./trivia/bank";
 import * as progress from "../progress/round";
@@ -221,15 +222,19 @@ function broadcast(entry: Entry, wait = BROADCAST_MS) {
 function wind(entry: Entry) {
     if (entry.clock) clearTimeout(entry.clock);
     entry.clock = null;
-    const { deadline } = entry.match;
-    // A quiz question's time, or a board game's clock
-    if (deadline === null) return;
+    const { deadline: closes, turnDue } = entry.match;
+    // A quiz question's time, a board game's clock, or the turn timer
+    const due = [closes, turnDue].filter((at) => at !== null);
+    if (!due.length) return;
+    const deadline = Math.min(...due);
     entry.clock = setTimeout(
         () => {
-            const next = engine.tick(entry.match, Date.now(), fair);
+            const now = Date.now();
+            const next = engine.tick(entry.match, now, fair) ?? timeoutTurn(entry.match, now, fair);
             if (next) advance(entry, next);
             wind(entry);
             broadcast(entry);
+            think(entry);
         },
         Math.max(0, deadline - Date.now())
     );
@@ -259,6 +264,10 @@ function touch(entry: Entry) {
 function advance(entry: Entry, match: engine.Match) {
     const before = entry.match;
     entry.match = match;
+    // A seat that missed too many turns is the computer's from now on
+    for (const player of match.players)
+        if (player.computer && !entry.computers.has(player.id))
+            entry.computers.set(player.id, "easy");
     const seats = { accounts: entry.people, computers: entry.computers };
     const { round, results } = progress.follow(entry.round, before, match, seats, Date.now());
     entry.round = round;

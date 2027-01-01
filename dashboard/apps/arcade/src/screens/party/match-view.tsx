@@ -16,6 +16,7 @@ import { Avatar } from "../kit/player-header";
 import { Tones } from "../kit/tones";
 import { ColorPick, colorSwatches } from "../kit/party/color-pick";
 import { QuizView } from "./quiz-view";
+import { TurnClock } from "../kit/turn-clock";
 import { RulesSummary } from "../kit/party/rules-summary";
 import { changedRules } from "../../lib/party/house-rules";
 import { playersNeeded } from "../../lib/party/trivia/options";
@@ -379,6 +380,7 @@ function Play({ view, send, shared, code, onTv, coach }: MatchProps & { code?: s
             : GridView;
     return (
         <>
+            {view.turnLeftMs !== null && view.phase === "playing" && <TurnClock view={view} />}
             <Tones.Provider value={view.colors}>
                 <Game view={view} send={send} shared={shared} coach={coach} />
             </Tones.Provider>

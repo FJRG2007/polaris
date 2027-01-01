@@ -37,6 +37,7 @@ import { parseChessRules } from "./chess/options";
 import type { Action, PartyKind, Quiz } from "./schema";
 import { MAX_LOCAL_PLAYERS, MAX_QUIZ_PLAYERS } from "./schema";
 import { defaultRules, gameOptions } from "./house-rules";
+import { stampTurn } from "./turns";
 import { armsFor, colorOf } from "./race/parchis";
 import { assignColors, colorCount, type ColorWish } from "./colors";
 
@@ -156,6 +157,11 @@ export interface Match {
     banks: [number, number];
     /** Whether the game ended because somebody's time ran out. */
     timedOut: boolean;
+    /** The turn timer: when the running turn's time is up, and which turn it is. */
+    turnDue: number | null;
+    turnKey: string | null;
+    /** Turns each seat has let run out in a row. */
+    timeouts: readonly number[];
 }
 
 /** Who is asking: the one running the game, one of its players, or both. */
@@ -280,7 +286,10 @@ export function createMatch(
         strike: null,
         clockMs: 0,
         banks: [0, 0],
-        timedOut: false
+        timedOut: false,
+        turnDue: null,
+        turnKey: null,
+        timeouts: []
     };
 }
 
@@ -341,6 +350,7 @@ export function joinMatch(
     const full = !isAsking(next.kind) && next.players.length === maxPlayers(next);
     // A drawing game waits for its host, who may still be adding words
     if (full && next.kind !== "draw") beginRound(next, now);
+    stampTurn(next, now);
     return next;
 }
 
@@ -421,6 +431,9 @@ function beginRound(
     match.strike = null;
     match.banks = [match.clockMs, match.clockMs];
     match.timedOut = false;
+    match.timeouts = [];
+    match.turnKey = null;
+    match.turnDue = null;
     match.race = race.isRaceKind(match.kind)
         ? {
               ...race.RACES[match.kind].start(maxPlayers(match), match.starter, match.rules),
@@ -890,8 +903,38 @@ function unseat(match: Match, playerId: string, now: number): Match | null {
     return next;
 }
 
+/** The actions that are a player playing their turn. */
+const PLAYS: ReadonlySet<Action["type"]> = new Set([
+    "roll",
+    "move",
+    "card",
+    "domino",
+    "shoot",
+    "pool"
+]);
+
 /** The match after `actor` does `action`, or null where they may not. */
 export function act(
+    match: Match,
+    actor: Actor,
+    action: Action,
+    now: number,
+    random: () => number = Math.random
+): Match | null {
+    const next = acted(match, actor, action, now, random);
+    if (!next) return null;
+    // Somebody who plays is there: their missed turns stop counting
+    const seat = match.players.findIndex((player) => player.id === actor.playerId);
+    if (PLAYS.has(action.type) && next.timeouts[seat]) {
+        const timeouts = [...next.timeouts];
+        timeouts[seat] = 0;
+        next.timeouts = timeouts;
+    }
+    stampTurn(next, now);
+    return next;
+}
+
+function acted(
     match: Match,
     actor: Actor,
     action: Action,
@@ -1231,6 +1274,8 @@ export interface MatchView {
     /** Null where the game has no clock. */
     readonly clock: Clock | null;
     readonly timedOut: boolean;
+    /** What is left of the running turn's timer, or null where none runs. */
+    readonly turnLeftMs: number | null;
     /** Null but on the trivia wheel, once it starts. */
     readonly trivia: trivia.TriviaView | null;
 }
@@ -1365,6 +1410,7 @@ export function viewFor(match: Match, actor: Actor, now: number): MatchView {
         strike: match.strike,
         clock: clockView(match, now),
         timedOut: match.timedOut,
+        turnLeftMs: match.turnDue === null ? null : Math.max(0, match.turnDue - now),
         trivia:
             match.trivia && match.phase !== "lobby"
                 ? trivia.triviaView(match, actor, now, STANDINGS)
