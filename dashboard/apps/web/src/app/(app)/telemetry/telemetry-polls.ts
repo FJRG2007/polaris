@@ -7,6 +7,8 @@
 
 import { readPoll } from "@/lib/poll-fetch";
 import type * as telemetryActionsModule from "@/app/(app)/telemetry/actions";
+import type * as traceActionsModule from "@/app/(app)/telemetry/trace-actions";
+import type * as metricActionsModule from "@/app/(app)/telemetry/metric-actions";
 
 type Answer<F extends (...args: never[]) => Promise<unknown>> = Awaited<ReturnType<F>>;
 
@@ -63,6 +65,12 @@ export const telemetryEnvironments = inputPoll<typeof telemetryActionsModule.env
 export const telemetryPerformance = inputPoll<typeof telemetryActionsModule.performancePageAction>(
     "/api/telemetry/performance"
 );
+export const telemetryTraces = inputPoll<typeof traceActionsModule.tracesPageAction>("/api/telemetry/traces");
+export const telemetryTrace = inputPoll<typeof traceActionsModule.traceAction>("/api/telemetry/trace");
+export const telemetryMetrics = inputPoll<typeof metricActionsModule.metricsPageAction>("/api/telemetry/metrics");
+export const telemetryMetric = inputPoll<typeof metricActionsModule.metricAction>("/api/telemetry/metric");
+export const telemetryMetricChart = inputPoll<typeof metricActionsModule.metricChartAction>("/api/telemetry/metric-chart");
+export const telemetryCharts = inputPoll<typeof metricActionsModule.chartsAction>("/api/telemetry/charts");
 export const telemetryRoute = inputPoll<typeof telemetryActionsModule.routeDetailAction>(
     "/api/telemetry/performance-route"
 );

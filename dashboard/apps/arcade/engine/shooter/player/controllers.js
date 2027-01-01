@@ -8,7 +8,7 @@ import { VehicleFleet, doorPoint } from '../vehicles/fleet.js';
 import { HEADLIGHTS } from '../world/vehicle-lights.js';
 import {
   HELI_CRUISE_SPEED, KEY_BINDINGS, PERSON_MOVE, approachVelocity, arrivalFor, cameraRelativeMove, createJumpState, createTurnSignal,
-  heliTopSpeed, playerBrakeLamp, settleBody, signalTurn, slideVelocity, stepJump, stepTurbo, stepTurnSignal, toggleHazard,
+  heliTopSpeed, playerBrakeLamp, settleBody, signalTurn, slideVelocity, staysCrouched, stepJump, stepTurbo, stepTurnSignal, toggleHazard,
   turnLamps, turnToward, wrapAngle
 } from './player-rules.js';
 import { bindings, canonical, nextState } from '../input/keybindings.js';
@@ -284,21 +284,15 @@ class PlayerController {
     this._touchKeys = {};
     this._gamepadKeys = {};
 
-    // Ctrl crouches on a tap of its own, never held: a key held with Ctrl is the browser's (Ctrl+W closes the tab)
-    let ctrlAlone = false;
     const onKey = (e, isDown) => {
+      // Ctrl arrives as the crouch's own code (keybindings.js)
       const code = canonical(e.code);
       if (!code) return;
-      if (code === 'ControlLeft' || code === 'ControlRight') {
-        if (isDown) ctrlAlone = !isTypingInField(e);
-        else {
-          if (ctrlAlone) this.toggleCrouch();
-          ctrlAlone = false;
-        }
-        return;
-      }
-      ctrlAlone = false;
-      const typed = isDown && (e.ctrlKey || e.metaKey || isTypingInField(e));
+      const action = actionsByCode.get(code);
+      const typed = isDown && (e.metaKey || isTypingInField(e));
+      // Held with Ctrl to crouch, a game key is not the browser's shortcut. Ctrl+W can only be kept in full screen,
+      // where the host locks the keyboard
+      if (isDown && !typed && e.ctrlKey && (action || code === 'KeyC')) e.preventDefault();
       if (code === 'KeyC' && !typed && !e.repeat) {
         if (bindings.modes.crouch === 'hold') this.setCrouch(isDown);
         else if (isDown) this.toggleCrouch();
@@ -308,10 +302,8 @@ class PlayerController {
         this._keyboardKeys.handbrake = isDown;
         this._blendInput('handbrake');
       }
-      const action = actionsByCode.get(code);
-      // A key pressed with Ctrl or Cmd is the browser's shortcut, not a move: Ctrl+W must not also drive forward while
-      // the tab asks whether to close.
-      if (!action || (isDown && (isTypingInField(e) || e.ctrlKey || e.metaKey))) return;
+      // A key pressed with Cmd is the system's shortcut, not a move
+      if (!action || typed) return;
       // On foot a sprint may be switched on and off instead of held
       if (action === 'turbo' && this.activeMode === 'person' && bindings.modes.sprint === 'toggle') {
         this._sprintOn = nextState('toggle', this._sprintOn, isDown, e.repeat);
@@ -348,6 +340,13 @@ class PlayerController {
     if (this.activeMode !== 'person') return;
     const p = this.entities.person;
     p.crouching = !p.crouching;
+    // A switched sprint ends with the crouch, so the next press of it stands up and runs
+    if (p.crouching && this._sprintOn) {
+      this._sprintOn = false;
+      this._keyboardKeys.turbo = false;
+      this._blendInput('turbo');
+    }
+    this._sprintHeld = Boolean(this.keys.turbo);
   }
 
   _blendInput(action) {
@@ -928,7 +927,9 @@ class PlayerController {
     const yaw = Number.isFinite(this.viewYaw) ? this.viewYaw : p.heading;
     const move = cameraRelativeMove(Number(k.forward || 0) - Number(k.backward || 0), Number(k.right || 0) - Number(k.left || 0), yaw);
     // Sprinting stands up; aiming or firing (shooter.js sets `aiming`) holds the pace to a run
-    if (k.turbo && move.amount > 0.05) p.crouching = false;
+    const sprinting = Boolean(k.turbo) && move.amount > 0.05;
+    if (!k.turbo) this._sprintHeld = false;
+    p.crouching = staysCrouched(p.crouching, sprinting, this._sprintHeld);
     const top = p.crouching ? PERSON_MOVE.crouch : k.turbo && !this.aiming ? PERSON_MOVE.sprint : PERSON_MOVE.run;
     p.crouch = (p.crouch || 0) + (Number(Boolean(p.crouching)) - (p.crouch || 0)) * (1 - Math.exp(-PERSON_MOVE.crouchRate * dt));
     if (p.rig) p.rig.crouch = p.crouch;

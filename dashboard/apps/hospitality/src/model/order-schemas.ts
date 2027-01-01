@@ -49,6 +49,8 @@ export type OpenOrderInput = z.infer<typeof openOrderInput>;
 
 export const addLinesInput = z.object({
     orderId: id,
+    // When the device queued the round (ms), so one that waited offline keeps that hour.
+    offlineAt: z.number().int().positive().optional(),
     lines: z
         .array(
             z.object({

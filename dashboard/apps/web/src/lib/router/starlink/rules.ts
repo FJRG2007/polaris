@@ -48,6 +48,8 @@ export interface StarlinkState {
     readonly obstructionAlerted: boolean;
     /** Outage keys already announced, newest last. */
     readonly announced: readonly string[];
+    /** Whether a private network of this server covered the dish's address last look. */
+    readonly shadowed: boolean;
     readonly snapshot: Snapshot | null;
 }
 
@@ -61,6 +63,7 @@ export const EMPTY_STATE: StarlinkState = {
     obstructedPolls: 0,
     obstructionAlerted: false,
     announced: [],
+    shadowed: false,
     snapshot: null
 };
 
@@ -71,6 +74,9 @@ export function parseState(raw: string | null): StarlinkState {
         return {
             ...EMPTY_STATE,
             ...parsed,
+            // Kept by a version that could not go around a covering network:
+            // look now rather than after its backed-off wait.
+            ...(parsed.shadowed === undefined ? { nextAt: 0 } : {}),
             announced: Array.isArray(parsed.announced) ? parsed.announced : []
         };
     } catch {
@@ -228,4 +234,92 @@ export function labelIpChange(
               cause: best.event.cause ?? "unknown",
               seconds: Math.round(best.event.durationMs / 1000)
           };
+}
+
+/** What the dish recorded during one outage of the line that runs through it. */
+export type DishOutageLabel =
+    | { readonly kind: "outage"; readonly cause: string; readonly seconds: number }
+    | { readonly kind: "reboot" };
+
+/** The router and the dish notice the same drop at slightly different moments. */
+const DRIFT_MS = 2 * MINUTE;
+
+/**
+ * The dish event behind a line outage: the one that shares most of it, the
+ * margins included. Null when none matches.
+ */
+export function labelLineOutage(
+    from: number,
+    to: number | null,
+    events: readonly DishEvent[],
+    now: number
+): DishOutageLabel | null {
+    let best: { event: DishEvent; shared: number } | null = null;
+    for (const event of events) {
+        const shared =
+            Math.min((to ?? now) + DRIFT_MS, event.startedAt + event.durationMs) -
+            Math.max(from - DRIFT_MS, event.startedAt);
+        if (shared < 0) continue;
+        if (!best || shared > best.shared) best = { event, shared };
+    }
+    if (!best) return null;
+    return best.event.kind === "reboot"
+        ? { kind: "reboot" }
+        : {
+              kind: "outage",
+              cause: best.event.cause ?? "unknown",
+              seconds: Math.round(best.event.durationMs / 1000)
+          };
+}
+
+/**
+ * The MAC prefixes of Space Exploration Technologies in the IEEE MA-L registry
+ * (https://standards-oui.ieee.org/oui/oui.txt, read 2026-12-30: 00-26-12 is its
+ * only entry). Add one only from that registry, never from a sighting.
+ */
+const STARLINK_OUIS: readonly string[] = ["00:26:12"];
+
+export const isStarlinkMac = (mac: string | undefined): boolean =>
+    STARLINK_OUIS.includes((mac ?? "").toUpperCase().replace(/-/g, ":").slice(0, 8));
+
+/**
+ * The ports whose gateway is a Starlink router, from the router's ARP table. A
+ * gateway the table does not hold right now keeps what was found before.
+ */
+export function starlinkGateways(
+    gateways: ReadonlyMap<string, string>,
+    arp: readonly Readonly<Record<string, string | undefined>>[],
+    before: readonly string[]
+): string[] {
+    return [...gateways]
+        .filter(([port, gateway]) => {
+            const mac = arp.find((one) => one.interface === port && one.address === gateway)?.[
+                "mac-address"
+            ];
+            return mac ? isStarlinkMac(mac) : before.includes(port);
+        })
+        .map(([port]) => port)
+        .sort();
+}
+
+/**
+ * Which of a router's lines run through the dish: those whose gateway is a
+ * Starlink router or that are named Starlink, else those holding a carrier-grade NAT address (100.64.0.0/10), as Starlink hands out.
+ */
+export function starlinkPorts(
+    lines: readonly {
+        readonly port: string;
+        readonly name: string;
+        readonly address: string | null;
+    }[],
+    /** Ports whose gateway carries a Starlink router's MAC. */
+    detected: ReadonlySet<string> = new Set()
+): ReadonlySet<string> {
+    const named = lines.filter((line) => detected.has(line.port) || /starlink/i.test(line.name));
+    const chosen = named.length
+        ? named
+        : lines.filter((line) =>
+              /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(line.address ?? "")
+          );
+    return new Set(chosen.map((line) => line.port));
 }

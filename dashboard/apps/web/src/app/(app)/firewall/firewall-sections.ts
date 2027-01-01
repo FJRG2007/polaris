@@ -12,6 +12,7 @@ import type { WafOverviewPart } from "./actions";
 
 export const FIREWALL_SECTIONS = [
     { id: "rules", path: "/firewall", operator: false },
+    { id: "protections", path: "/firewall/protections", operator: false },
     { id: "traffic", path: "/firewall/traffic", operator: true },
     { id: "trusted", path: "/firewall/trusted", operator: true },
     { id: "bans", path: "/firewall/bans", operator: true },
@@ -21,7 +22,7 @@ export const FIREWALL_SECTIONS = [
 export type FirewallSectionId = (typeof FIREWALL_SECTIONS)[number]["id"];
 
 /** The sections that are instance panels, as `FirewallInstancePanels` takes them. */
-export type InstanceSection = Exclude<FirewallSectionId, "rules">;
+export type InstanceSection = Exclude<FirewallSectionId, "rules" | "protections">;
 
 /**
  * What the overview has to read for a section. The anomalies panel offers "trust this

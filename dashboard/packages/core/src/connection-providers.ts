@@ -46,6 +46,7 @@ export type ConnectionProviderSlug =
     | "github"
     | "gitlab"
     | "gitea"
+    | "bitbucket"
     | "google"
     | "microsoft"
     | "dropbox"
@@ -213,6 +214,25 @@ export const CONNECTION_PROVIDERS: readonly ConnectionProvider[] = [
         tokenHelp: "An access token with read permission on user and repository.",
         instance: "required",
         instanceTokenPath: "/user/settings/applications",
+        defaultLimit: 5,
+        requires: "nothing",
+        // A token for machines, not an account anybody signs in with here.
+        signInDefault: false,
+        signInWarning:
+            "This is an access token rather than an account you sign in to, so it cannot prove who you are."
+    },
+    {
+        slug: "bitbucket",
+        name: "Bitbucket",
+        category: "developer",
+        summary: "Deploy the repositories in your Bitbucket workspaces.",
+        description:
+            "Polaris lists the repositories your token reaches, builds the ones you deploy and follows their branches. Services already deployed keep running if you unlink it, but stop updating.",
+        acceptsToken: true,
+        tokenLabel: "API token",
+        tokenHelp:
+            "An API token with scopes, for Bitbucket: read on user, workspace, repository and pull request.",
+        tokenUrl: "https://id.atlassian.com/manage-profile/security/api-tokens",
         defaultLimit: 5,
         requires: "nothing",
         // A token for machines, not an account anybody signs in with here.

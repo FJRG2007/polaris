@@ -334,7 +334,7 @@ export async function reachOrganizations(
         // Polaris records no origin for a token made on a screen, so none is
         // revoked here: they are listed for the reporter to judge.
         prisma.apiKey.findMany({
-            where: { userId, kind: "key", revokedAt: null, project: { orgId: { in: orgIds } } },
+            where: { userId, kind: "key", ciRuleId: null, revokedAt: null, project: { orgId: { in: orgIds } } },
             select: {
                 id: true,
                 name: true,

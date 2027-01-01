@@ -17,7 +17,7 @@ import { useRouter } from "next/navigation";
 import { hostUi } from "@polaris/app-host/client";
 import { findGame } from "../../games/registry";
 import { call, type Failure } from "../party/api";
-import { MARSH_COLORS, POOL_COLORS } from "./colors";
+import { MARSH_COLORS, POOL_COLORS, RIBBON_COLORS } from "./colors";
 import type { LiveKind } from "../../lib/live/types";
 import { LiveOptions, useLiveRules } from "./options";
 import { useGameInput } from "../party/use-game-input";
@@ -65,7 +65,7 @@ export function LiveScreen({
     const idle = useRef<HTMLDivElement>(null);
     useGameInput(running ? idle : root);
     const versus = kind === "fireflies" && rules.mode === "versus";
-    const shared = kind === "fireflies" && rules.mode !== "classic";
+    const shared = kind === "snake" || (kind === "fireflies" && rules.mode !== "classic");
 
     const enter = useCallback(
         async (entered: string, asPad: boolean, asHunter: boolean) => {
@@ -144,7 +144,13 @@ export function LiveScreen({
     return (
         <GameStage
             title={name}
-            accent={kind === "tidepool" ? POOL_COLORS.edge : MARSH_COLORS.flare}
+            accent={
+                {
+                    tidepool: POOL_COLORS.edge,
+                    fireflies: MARSH_COLORS.flare,
+                    snake: RIBBON_COLORS.wall
+                }[kind]
+            }
             mood="lobby"
             exit={
                 running ? undefined : (

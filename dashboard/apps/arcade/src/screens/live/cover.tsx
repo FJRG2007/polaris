@@ -1,11 +1,32 @@
 /** The library covers of the real-time games, drawn in their own colors. */
 
-import { MARSH_COLORS, POOL_COLORS } from "./colors";
+import { MARSH_COLORS, POOL_COLORS, RIBBON_COLORS } from "./colors";
 import type { LiveKind } from "../../lib/live/types";
 
 const FRAME = "aspect-video w-full border-b border-border";
 
 export function LiveCover({ live }: { live: LiveKind }) {
+    if (live === "snake")
+        return (
+            <svg viewBox="0 0 320 180" className={FRAME} aria-hidden preserveAspectRatio="xMidYMid slice">
+                <rect width="320" height="180" fill={RIBBON_COLORS.bed} />
+                <g fill="none" strokeWidth="22" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M28 136 H100 V64 H180 V110 H226" stroke={RIBBON_COLORS.ribbons[0]} />
+                    <path d="M292 30 H236 V62" stroke={RIBBON_COLORS.ribbons[1]} />
+                </g>
+                {[
+                    [226, 104],
+                    [226, 118]
+                ].map(([x, y]) => (
+                    <g key={y}>
+                        <circle cx={x} cy={y} r="5" fill={RIBBON_COLORS.eye} />
+                        <circle cx={x! + 1} cy={y} r="2.5" fill={RIBBON_COLORS.ink} />
+                    </g>
+                ))}
+                <circle cx="274" cy="110" r="12" fill={RIBBON_COLORS.seed} />
+                <circle cx="60" cy="48" r="8" fill={RIBBON_COLORS.seed} />
+            </svg>
+        );
     if (live === "tidepool")
         return (
             <svg viewBox="0 0 320 180" className={FRAME} aria-hidden preserveAspectRatio="xMidYMid slice">

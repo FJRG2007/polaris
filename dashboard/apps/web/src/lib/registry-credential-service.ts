@@ -47,6 +47,8 @@ export interface RegistryView {
     updatedAt: string;
     lastTestedAt: string | null;
     lastTestOk: boolean | null;
+    /** The day the token expires, `YYYY-MM-DD`, when its owner gave one. */
+    expires: string | null;
 }
 
 /** Kept for the screens that read the old shape. */
@@ -61,7 +63,8 @@ const VIEW_SELECT = {
     orgId: true,
     updatedAt: true,
     lastTestedAt: true,
-    lastTestOk: true
+    lastTestOk: true,
+    expiresAt: true
 } as const;
 
 type ViewRow = {
@@ -74,6 +77,7 @@ type ViewRow = {
     updatedAt: Date;
     lastTestedAt: Date | null;
     lastTestOk: boolean | null;
+    expiresAt: Date | null;
 };
 
 function toView(row: ViewRow): RegistryView {
@@ -88,9 +92,13 @@ function toView(row: ViewRow): RegistryView {
         orgId: row.orgId,
         updatedAt: row.updatedAt.toISOString(),
         lastTestedAt: row.lastTestedAt?.toISOString() ?? null,
-        lastTestOk: row.lastTestOk
+        lastTestOk: row.lastTestOk,
+        expires: row.expiresAt?.toISOString().slice(0, 10) ?? null
     };
 }
+
+const dayOf = (expires: string): Date | null =>
+    expires ? new Date(`${expires}T00:00:00.000Z`) : null;
 
 /** Where a shelf's logins live: the person's own, or the organization's. */
 function shelfWhere(actorId: string, orgId: string | null) {
@@ -166,7 +174,8 @@ function sealed(password: string) {
     };
 }
 
-function opened(row: {
+/** The stored secret, or null when this Polaris can no longer read it. */
+export function opened(row: {
     encryptedPassword: Uint8Array;
     passwordNonce: Uint8Array;
     passwordKeyId: string;
@@ -210,6 +219,7 @@ export async function createRegistry(
             kind: input.kind,
             registry: input.host,
             username: input.username,
+            expiresAt: dayOf(input.expires ?? ""),
             ...sealed(input.password)
         },
         select: VIEW_SELECT
@@ -236,6 +246,9 @@ export async function updateRegistry(
             registry: input.host,
             username: input.username,
             ...(input.password ? sealed(input.password) : {}),
+            ...(input.expires === undefined ? {} : { expiresAt: dayOf(input.expires) }),
+            // A renewed token or another day is a new thing to be told about.
+            ...(input.password || input.expires !== undefined ? { expiryWarnedAt: null } : {}),
             ...(moved || input.password ? { lastTestedAt: null, lastTestOk: null } : {})
         },
         select: VIEW_SELECT

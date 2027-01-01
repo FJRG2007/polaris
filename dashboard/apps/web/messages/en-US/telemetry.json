@@ -35,6 +35,22 @@
         "environments": {
             "label": "Environments",
             "hint": "Where the events came from, and their issues"
+        },
+        "grouping": {
+            "label": "Grouping",
+            "hint": "Which events are one issue, and whose it is"
+        },
+        "inbound": {
+            "label": "Filters",
+            "hint": "What is turned away, and the monthly quota"
+        },
+        "traces": {
+            "label": "Traces",
+            "hint": "What one request did, step by step, in every service"
+        },
+        "metrics": {
+            "label": "Metrics",
+            "hint": "The numbers your application counts, in charts"
         }
     },
     "view": {
@@ -74,7 +90,9 @@
         "kind": "project",
         "deleteBody": "Every fault it recorded goes with it, and the address stops being accepted.",
         "deleteConfirm": "Delete project",
-        "guide": "Integration guide"
+        "guide": "Integration guide",
+        "tracesTo": "Traces and metrics to",
+        "tracesHint": "Give it to any OpenTelemetry exporter that sends over HTTP. Services deployed with Polaris already have it."
     },
     "issues": {
         "none": "Nothing here.",
@@ -87,6 +105,10 @@
         "users": "Users"
     },
     "issue": {
+        "askPolar": "Ask Polar",
+        "polarQuestion": "Explain this error and how to fix it.",
+        "fixWithPolar": "Fix with Polar",
+        "fixQuestion": "Find the cause of this error in {repository}, fix it with a test that fails without the fix, and open a pull request.",
         "back": "Back to the list",
         "resolved": "Resolved",
         "resolve": "Resolve",
@@ -117,7 +139,7 @@
         "changeProject": "That project could not be changed",
         "rotateKey": "That key could not be replaced",
         "deleteProject": "That project could not be deleted",
-        "saveRules": "Those rules could not be saved",
+        "saveRules": "Could not save the rules",
         "projectGone": "That project no longer exists",
         "noAccess": "You do not have access to that project",
         "nameAddress": "Name at least one address, or nothing will be able to report",
@@ -126,7 +148,7 @@
         "name": "Give it a name",
         "retention": "Keep events for between 1 and 365 days",
         "ownProject": "Polaris' own project cannot be deleted",
-        "readRules": "Those rules could not be read",
+        "readRules": "Could not read the rules",
         "makeKey": "That key could not be made",
         "removeKey": "That key could not be removed",
         "clear": "That could not be cleared",
@@ -146,7 +168,17 @@
         "readEnvironments": "Could not read the environments",
         "readPerformance": "Could not read the performance of this project.",
         "routeGone": "That route is no longer measured.",
-        "target": "Could not save the target."
+        "target": "Could not save the target.",
+        "deleteSourceMaps": "Could not remove the source maps",
+        "merge": "Could not merge the issues",
+        "unmerge": "Could not split the issue",
+        "readFilters": "Could not read the filters",
+        "saveFilters": "Could not save the filters",
+        "readExtras": "Could not read the attachments",
+        "link": "Could not update the linked issues",
+        "createIssue": "The Git server did not accept the issue",
+        "noGitAccount": "Connect an account for that Git server first",
+        "badIssueUrl": "Paste the address of an issue"
     },
     "grid": {
         "count": "{count, plural, one {One project} other {# projects}}",
@@ -180,7 +212,12 @@
             "os": "Operating system",
             "browser": "Browser",
             "device": "Machine"
-        }
+        },
+        "noSourceMaps": "No source maps for release {release}, so the stack shows the built files.",
+        "noSourceMapsNoRelease": "No source maps match this stack, so it shows the built files.",
+        "addSourceMaps": "Add source maps",
+        "builtAs": "Built as {where}",
+        "trace": "See the whole request"
     },
     "page": {
         "title": "Telemetry",
@@ -325,7 +362,24 @@
     "releases": {
         "none": "No releases yet",
         "noneHint": "Send a release with your events to see them here.",
-        "events": "{count, plural, one {One event} other {# events}}"
+        "events": "{count, plural, one {One event} other {# events}}",
+        "maps": "{count, plural, one {One source map} other {# source maps}}",
+        "noMaps": "No source maps",
+        "addTitle": "Add source maps",
+        "addHint": "Run this after your build, so stacks show your own files and lines. The release must be the one your app reports.",
+        "token": "The token is a Polaris API key that can deploy and configure apps.",
+        "apiKeys": "API keys",
+        "copy": "Copy the commands",
+        "removeMaps": "Remove source maps",
+        "removeKind": "source maps",
+        "removeBody": "Stacks from this release show the built files until they are uploaded again.",
+        "removeConfirm": "Remove",
+        "sessions": "{count, plural, one {One session} other {# sessions}}",
+        "users": "{count, plural, one {One user} other {# users}}",
+        "crashFreeSessions": "{share} crash-free sessions",
+        "crashFreeUsers": "{share} crash-free users",
+        "newIssues": "{count, plural, one {One new issue} other {# new issues}}",
+        "resolvedIssues": "{count} resolved"
     },
     "activity": {
         "title": "Activity",
@@ -342,14 +396,18 @@
         "retry": "Try again",
         "regressed": "Came back after it was resolved",
         "unignored": "The ignore ran out",
-        "automatic": "Polaris"
+        "automatic": "Polaris",
+        "merged": "{count, plural, one {Merged one issue into this one} other {Merged # issues into this one}}",
+        "unmerged": "Split off {title}"
     },
     "notify": {
         "assignedOne": "{name} assigned you an issue",
         "assignedMany": "{name} assigned you {count} issues",
         "alertNew": "New issue: {rule}",
         "alertFrequency": "Issue seen over {count} times in {minutes} min: {rule}",
-        "alertRegression": "Resolved issue came back: {rule}"
+        "alertRegression": "Resolved issue came back: {rule}",
+        "metricAbove": "{name} is above {value} over {minutes} min",
+        "metricBelow": "{name} is below {value} over {minutes} min"
     },
     "alerts": {
         "title": "Alert rules",
@@ -486,5 +544,158 @@
         "cancel": "Cancel",
         "save": "Save",
         "fixPrompt": "The {op} \"{name}\" is slower than it should be: p50 {p50}, p75 {p75}, p95 {p95}, target {target}.\nSlowest spans of a {sample} sample:\n{spans}\nFind out why it is slow and fix it."
+    },
+    "merged": {
+        "merge": "Merge",
+        "unmerge": "Unmerge",
+        "title": "Merged into this issue"
+    },
+    "grouping": {
+        "fingerprintNew": "New grouping rule",
+        "ownershipNew": "New ownership rule",
+        "fingerprintTitle": "Grouping rules",
+        "fingerprintHint": "New events that match go into one issue. * stands for anything. The first match wins.",
+        "fingerprintEmpty": "No grouping rules.",
+        "ownershipTitle": "Ownership rules",
+        "ownershipHint": "A new issue with a matching file in its stack is assigned. The last match wins.",
+        "ownershipEmpty": "No ownership rules.",
+        "field": "Match on",
+        "pattern": "Text to match",
+        "path": "Path, such as src/billing/*",
+        "add": "Add rule",
+        "gone": "Deleted account",
+        "remove": "Remove rule",
+        "fields": {
+            "type": "Error type",
+            "message": "Message",
+            "path": "Path"
+        }
+    },
+    "inbound": {
+        "messages": "Messages to ignore",
+        "releases": "Releases to ignore",
+        "browsers": "Browsers to ignore",
+        "patterns": "One per line. * stands for anything.",
+        "extension": "Ignore browser extension noise",
+        "quota": "Events per month",
+        "noQuota": "No limit",
+        "used": "{used} of {quota} events this month",
+        "usedNoQuota": "{used} events this month",
+        "dropped": "Dropped in the last 30 days",
+        "nothingDropped": "Nothing was dropped.",
+        "save": "Save changes",
+        "reasons": {
+            "message": "Message filter",
+            "release": "Release filter",
+            "browser": "Browser filter",
+            "extension": "Extension noise",
+            "quota": "Over quota",
+            "rate": "Requests over the rate limit"
+        }
+    },
+    "extras": {
+        "attachments": "Attachments",
+        "feedback": "User feedback",
+        "anonymous": "Anonymous",
+        "download": "Download {name}"
+    },
+    "links": {
+        "add": "Link a Git issue",
+        "create": "Create issue",
+        "link": "Link existing",
+        "unlink": "Remove link",
+        "url": "Issue address",
+        "search": "Search repositories",
+        "title": "Title",
+        "body": "Description",
+        "noRepos": "No repositories to file in.",
+        "connect": "Connect an account"
+    },
+    "traces": {
+        "search": "Search by request, service or trace ID",
+        "sort": "Order",
+        "recent": "Newest first",
+        "slowest": "Slowest first",
+        "failedOnly": "With errors",
+        "none": "No traces yet",
+        "noneHint": "Services you deploy with OpenTelemetry or Sentry tracing report here on their own after their next deploy.",
+        "noMatch": "No matches",
+        "noMatchHint": "Try another search or remove the filter.",
+        "connect": "Connect another app",
+        "steps": "{count, plural, one {# step} other {# steps}}",
+        "errors": "{count, plural, one {# error} other {# errors}}",
+        "back": "All traces",
+        "copyId": "Copy the trace ID",
+        "fold": "Show or hide what {name} called",
+        "startedAfter": "Started after",
+        "took": "Took",
+        "service": "Service",
+        "failed": "The traces could not be read. Try again.",
+        "gone": "This trace never arrived, or is no longer kept."
+    },
+    "metrics": {
+        "search": "Search metrics",
+        "charts": "Charts",
+        "all": "All metrics",
+        "range": "Period",
+        "none": "No metrics yet",
+        "noneHint": "Services you deploy with OpenTelemetry send theirs here on their own after their next deploy.",
+        "noMatchHint": "Try another name.",
+        "back": "All metrics",
+        "failed": "The metrics could not be read. Try again.",
+        "gone": "This metric never arrived, or is no longer kept.",
+        "kind": {
+            "gauge": "Level",
+            "sum": "Counter",
+            "histogram": "Distribution"
+        },
+        "measure": "Measure",
+        "measures": {
+            "avg": "Average",
+            "max": "Highest",
+            "min": "Lowest",
+            "sum": "Sum of all",
+            "rate": "Per second",
+            "total": "Total",
+            "p50": "Median",
+            "p95": "95% are under",
+            "p99": "99% are under"
+        },
+        "split": "Split by",
+        "noSplit": "Not split",
+        "splitBy": "Split by {label}",
+        "filter": "Add a filter",
+        "pickValue": "Pick a value",
+        "unfilter": "Remove the {label} filter",
+        "noLabel": "Without it",
+        "moreLines": "The {shown} largest of {count}.",
+        "overflowed": "It has more label combinations than are kept. Send fewer distinct values, such as no user IDs.",
+        "keep": "Keep this chart",
+        "saveChanges": "Save changes",
+        "kept": "Kept in Metrics.",
+        "edit": "Edit chart",
+        "delete": "Delete",
+        "deleteTitle": "Delete chart",
+        "deleteBody": "Its limit goes with it. The metric is kept.",
+        "chartMenu": "Options for {name}",
+        "past": "Past its limit",
+        "watched": "It warns past a limit",
+        "name": "Name",
+        "namePlaceholder": "Orders per second",
+        "board": "Group",
+        "boardPlaceholder": "Checkout",
+        "warn": "Warn past a limit",
+        "warnHint": "Everybody with access to the project is told once, and again only after it has come back.",
+        "when": "When it is",
+        "above": "Above",
+        "below": "Below",
+        "limit": "Limit",
+        "over": "over",
+        "minutes": "minutes",
+        "cancel": "Cancel",
+        "save": "Save",
+        "saveFailed": "The chart could not be saved. Try again.",
+        "chartGone": "Somebody deleted this chart.",
+        "full": "This project has as many charts as it can keep. Delete one first."
     }
 }

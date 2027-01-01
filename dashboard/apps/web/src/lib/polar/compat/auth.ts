@@ -178,7 +178,8 @@ async function runCaller(token: string, request: Request, cache: CacheHint): Pro
             systemPrompt: "",
             model: holder.model,
             monthlyTokens: null,
-            monthlyRequests: null
+            monthlyRequests: null,
+            monthlyUsd: null
         },
         urlTokenId: null,
         cache,

@@ -1,6 +1,6 @@
 /**
  * Git servers other than GitHub, read from an address: gitlab.com, a GitLab
- * somebody runs themselves, and any Gitea or Forgejo.
+ * somebody runs themselves, Bitbucket, and any Gitea or Forgejo.
  *
  * Pure and free of Node imports, so the connect dialog checks an address as it
  * is typed with the rule the server applies.
@@ -9,7 +9,7 @@
 import { parseGithubRepo } from "@/lib/repo-reference";
 import { isPrivateLanHost } from "@/lib/computers/lan-hosts";
 
-export type ForgeKind = "gitlab" | "gitea";
+export type ForgeKind = "gitlab" | "gitea" | "bitbucket";
 
 /** Where a server is: its kind and the address everything on it starts with. */
 export interface ForgeAddress {
@@ -18,10 +18,12 @@ export interface ForgeAddress {
 }
 
 export const GITLAB_COM = "https://gitlab.com";
+export const BITBUCKET_ORG = "https://bitbucket.org";
 
 /** Servers anybody can read a public repository from with no account. */
 export const PUBLIC_FORGES: readonly ForgeAddress[] = [
     { kind: "gitlab", base: GITLAB_COM },
+    { kind: "bitbucket", base: BITBUCKET_ORG },
     { kind: "gitea", base: "https://codeberg.org" },
     { kind: "gitea", base: "https://gitea.com" }
 ];
@@ -62,7 +64,7 @@ const SEGMENT = /^[A-Za-z0-9_.][A-Za-z0-9_.+-]*$/;
 
 /**
  * The repository an address names on one server - `group/subgroup/app` on
- * GitLab, `owner/app` on Gitea - or null when it is not one of its
+ * GitLab, `owner/app` on the others - or null when it is not one of its
  * repositories. Takes the clone address and any page inside the repository.
  */
 export function repositoryOn(forge: ForgeAddress, address: string): string | null {

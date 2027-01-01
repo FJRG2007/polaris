@@ -64,6 +64,10 @@ interface Channel {
     lastReadAt: number;
     read: ReadAccount;
     closed: boolean;
+    /** Every change on the account is arriving, as the driver says. */
+    live: boolean;
+    /** Told when that stops, so the account goes back to its own pace. */
+    dropped: () => void;
 }
 
 const REGISTRY = Symbol.for("polaris.places.devices.push");
@@ -128,6 +132,15 @@ function reopenLater(channel: Channel): void {
     channel.retry.unref?.();
 }
 
+/** The channel stopped carrying every change: read what it may have missed. */
+function lapse(channel: Channel): void {
+    if (!channel.live) return;
+    channel.live = false;
+    if (channel.closed) return;
+    changed(channel, []);
+    channel.dropped();
+}
+
 async function open(channel: Channel): Promise<void> {
     if (channel.closed) return;
     channel.controller = new AbortController();
@@ -141,7 +154,11 @@ async function open(channel: Channel): Promise<void> {
         await accounts.driverFor(channel.connection).listen!(
             credentials,
             (ids) => changed(channel, ids),
-            signal
+            signal,
+            (covered) => {
+                if (covered) channel.live = !channel.closed;
+                else lapse(channel);
+            }
         );
         // It closed. One that had been working starts over; one that closes as
         // soon as it opens is a failure like any other.
@@ -158,6 +175,7 @@ async function open(channel: Channel): Promise<void> {
         if (!(error instanceof DriverError))
             console.error("places: a device channel could not be opened:", error);
     }
+    lapse(channel);
     reopenLater(channel);
 }
 
@@ -178,7 +196,8 @@ function close(key: string, channel: Channel): void {
 export function keepListening(
     installedAppId: string,
     list: readonly Pick<accounts.DeviceAccountView, "id" | "connection">[],
-    read: ReadAccount
+    read: ReadAccount,
+    dropped: () => void = () => {}
 ): void {
     const wanted = new Map(
         list
@@ -192,6 +211,7 @@ export function keepListening(
         const held = channels().get(key);
         if (held) {
             held.read = read;
+            held.dropped = dropped;
             continue;
         }
         const channel: Channel = {
@@ -205,7 +225,9 @@ export function keepListening(
             flush: null,
             lastReadAt: 0,
             read,
-            closed: false
+            closed: false,
+            live: false,
+            dropped
         };
         channels().set(key, channel);
         void open(channel);
@@ -217,6 +239,15 @@ export function stopListening(installedAppId: string): void {
     for (const [key, channel] of channels()) {
         if (channel.installedAppId === installedAppId) close(key, channel);
     }
+}
+
+/** The accounts of an install every change of which is being pushed. */
+export function liveAccounts(installedAppId: string): Set<string> {
+    return new Set(
+        [...channels().values()]
+            .filter((channel) => channel.installedAppId === installedAppId && channel.live)
+            .map((channel) => channel.accountId)
+    );
 }
 
 /** The accounts of an install with a channel held for them, open or

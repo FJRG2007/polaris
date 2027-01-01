@@ -14,6 +14,7 @@ import { hostUi } from "@polaris/app-host/client";
 import * as importActions from "../actions/pos-import";
 import { FileInput, Undo2, Upload } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { decodeSheet } from "../model/catalog-csv";
 import type { ImportAction } from "../model/menu-bundle";
 import { unwrap, useHospitalityLocale, useHospitalityT } from "./i18n";
 import { POS_SOURCES, type PosSource } from "../model/pos-import/bundle";
@@ -107,7 +108,7 @@ export function PosImportPanel(props: { venueId: string; currency: string }) {
             return setPicked({ kind: "bundle", name: bundle.name, text: await bundle.text() });
         }
         if (total > MAX_SHEETS_BYTES) return setFailed(t("posImport.tooBig"));
-        const sheets = await Promise.all(files.map(async (f) => ({ name: f.name, text: await f.text(), sheet: guessSheet(f.name) })));
+        const sheets = await Promise.all(files.map(async (f) => ({ name: f.name, text: decodeSheet(await f.arrayBuffer()), sheet: guessSheet(f.name) })));
         setPicked({ kind: "sheets", sheets });
     };
 

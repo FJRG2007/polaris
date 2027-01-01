@@ -17,6 +17,7 @@
  */
 
 import { isPageView } from "@/lib/analytics-page-request";
+import { crawlerHit, pruneCrawlers, recordCrawlers, type CrawlerHit } from "@/lib/analytics-crawlers";
 import { pruneHeatmaps } from "@/lib/analytics-heatmap";
 import { pruneReplays } from "@/lib/analytics-replay";
 import { pruneRejections } from "@/lib/analytics-rejections";
@@ -67,6 +68,7 @@ export async function ingestEdgeVisits(now = Date.now()): Promise<{ recorded: nu
     const entries = parseHttpLogs(raw);
 
     let recorded = 0;
+    const crawlers: CrawlerHit[] = [];
     let newest = cursor.at;
     const newestKeys: string[] = cursor.at > 0 ? [...cursor.seen] : [];
 
@@ -77,12 +79,13 @@ export async function ingestEdgeVisits(now = Date.now()): Promise<{ recorded: nu
         if (at < cursor.at) continue;
         const key = entryKey(entry.time, entry.ip, entry.method, entry.path, entry.status);
         if (at === cursor.at && cursor.seen.includes(key)) continue;
-        if (!isPageView({ method: entry.method, path: entry.path, status: entry.status, headers: entry.fetch })) continue;
-
         const route = routes.get(entry.host.toLowerCase());
         if (!route) continue;
+        const crawler = crawlerHit(route.siteId, at, entry);
+        if (!crawler && !isPageView({ method: entry.method, path: entry.path, status: entry.status, headers: entry.fetch })) continue;
 
-        try {
+        if (crawler) crawlers.push(crawler);
+        else try {
             await recordVisit({
                 siteId: route.siteId,
                 at,
@@ -112,6 +115,8 @@ export async function ingestEdgeVisits(now = Date.now()): Promise<{ recorded: nu
         if (at === newest) newestKeys.push(key);
     }
 
+    // Before the cursor moves past them: a failed write is tried again on the next pass.
+    await recordCrawlers(crawlers);
     if (newest > cursor.at || newestKeys.length !== cursor.seen.length) {
         await writeCursor({ at: newest, seen: newestKeys.slice(-200) });
     }
@@ -452,6 +457,7 @@ export async function pruneAnalytics(
     // A browser that was only ever recognized, never named, goes with its visits.
     await pruneAnonymousVisitors(new Date(cutoff));
     await pruneRejections(now);
+    await pruneCrawlers(now);
     // Recordings and heatmap counts have their own windows, and one failing to be
     // pruned must not stop the other, or the sessions above, from aging out.
     await Promise.all([pruneHeatmaps(now), pruneReplays(now)]).catch((error) =>
