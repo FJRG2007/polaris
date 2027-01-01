@@ -546,7 +546,7 @@ async function runTool(tools: types.Tool[], call: types.ToolCall, signal: AbortS
     const tool = tools.find((entry) => entry.name === call.name);
     if (!tool?.run) return `Error: there is no tool named ${call.name}.`;
     if (call.args === undefined) return "Error: the arguments are not valid JSON.";
-    let args = call.args;
+    let args: unknown = call.args;
     if (tool.parameters) {
         const checked = await check(tool.parameters, args);
         if (!checked.ok) return `Error: invalid arguments: ${checked.issues.join("; ")}`;
