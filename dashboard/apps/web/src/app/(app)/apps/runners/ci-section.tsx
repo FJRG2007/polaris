@@ -1,5 +1,6 @@
 import { getTranslations } from "@/lib/i18n/request";
 import { RepoCiList } from "./repo-ci-list";
+import { actionsHealth } from "@/lib/runners/actions-health";
 import { listWorkflows, readCiChoice, type CiRepo } from "@/lib/runners/ci-repos";
 
 /** Where one repository's CI runs, asked of GitHub rather than assumed, so it
@@ -19,6 +20,7 @@ export async function CiSection({ repo }: { repo: CiRepo }) {
                     {
                         key: repo.key,
                         up: repo.up,
+                        trouble: actionsHealth(repo.key).level !== "ok",
                         mode: choice?.mode ?? "github",
                         workflowModes: choice?.workflows ?? {},
                         adopted: workflows?.filter((entry) => entry.plan.adopted).map((entry) => entry.file) ?? null,

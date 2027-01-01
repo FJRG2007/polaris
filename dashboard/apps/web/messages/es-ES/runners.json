@@ -230,7 +230,7 @@
     },
     "page": {
         "title": "Runners",
-        "description": "Tu CI y tus revisiones de código pueden ejecutarse aquí cuando GitHub no tiene máquinas.",
+        "description": "Ejecuta tus workflows de GitHub en tus servidores. GitHub sigue iniciando cada trabajo.",
         "connect": "Conecta GitHub antes de añadir runners.",
         "openIntegrations": "Abrir Integraciones"
     },
@@ -377,22 +377,22 @@
         "vmLimits": "Cada trabajo: una máquina virtual nueva, con CPU, memoria y disco limitados, 6 h, sin acceso a tu red."
     },
     "ci": {
-        "title": "Repositorios",
+        "title": "Dónde se ejecuta",
         "up": "Activos",
         "down": "Caídos",
         "modeFor": "Dónde se ejecuta {name}",
         "sameAsRepo": "Igual que el repositorio",
         "modes": {
             "github": "Solo GitHub",
-            "failover": "GitHub, luego Polaris",
-            "primary": "Polaris, luego GitHub",
-            "balance": "La cola más corta"
+            "failover": "GitHub y si no, los míos",
+            "primary": "Los míos y si no, GitHub",
+            "balance": "El menos ocupado"
         },
         "modeHints": {
-            "github": "Todos los trabajos van a las máquinas de GitHub.",
-            "failover": "Los trabajos pasan a tus runners cuando GitHub lleva 10 minutos sin máquinas. Si se cancelan, vuelve a ejecutar todos.",
-            "primary": "Los trabajos van a tus runners, y a GitHub mientras estén sin conexión.",
-            "balance": "Los trabajos van a tus runners cuando GitHub tiene más ejecuciones en cola que tú."
+            "github": "Todo se ejecuta en las máquinas de GitHub y espera mientras estén ocupadas.",
+            "failover": "Los trabajos pasan a tus servidores si GitHub deja de atenderlos o uno espera 10 minutos.",
+            "primary": "Se ejecutan en tus servidores, y en GitHub mientras los tuyos no respondan.",
+            "balance": "Van a tus servidores si GitHub acumula más cola, y a GitHub mientras los tuyos no respondan."
         },
         "needsVariables": "Polaris no puede guardarlo. En tu GitHub App, en Permisos, da Permisos de repositorio > Variables: lectura y escritura, y acéptalo en la instalación.",
         "needsWorkflows": "GitHub lo rechazó. La GitHub App necesita Contents, Pull requests y Workflows: lectura y escritura.",
@@ -412,7 +412,21 @@
         "opening": "Abriendo...",
         "openPull": "Revisarlo en GitHub",
         "nothingToMove": "No hay nada que cambiar.",
-        "githubFailed": "GitHub no abrió el pull request. Inténtalo de nuevo."
+        "githubFailed": "GitHub no abrió el pull request. Inténtalo de nuevo.",
+        "preferLabel": "Ejecutar en",
+        "prefer": {
+            "github": "Máquinas de GitHub",
+            "polaris": "Mis servidores",
+            "shorter": "El menos ocupado"
+        },
+        "fallbackLabel": "Si GitHub no tiene máquinas",
+        "fallback": {
+            "use": "Usar mis servidores",
+            "wait": "Esperar a GitHub"
+        },
+        "limit": "GitHub sigue iniciando cada trabajo en una de sus máquinas. Si GitHub Actions se cae del todo, nada se ejecuta.",
+        "trouble": "GitHub tiene problemas para atender trabajos ahora mismo.",
+        "troubleShort": "Fallos en GitHub"
     },
     "how": {
         "title": "Cómo funciona",
@@ -602,6 +616,33 @@
             "passed": "Superado",
             "failed": "Fallido",
             "skipped": "Omitido"
+        }
+    },
+    "setup": {
+        "title": "Configura tus runners",
+        "intro": "Tus workflows de GitHub, ejecutados en tus servidores.",
+        "done": "Hecho",
+        "todo": "Pendiente",
+        "steps": {
+            "github": "GitHub conectado",
+            "repository": "Repositorio añadido",
+            "machine": "Servidor listo",
+            "workflow": "El workflow lo usa",
+            "job": "Primer trabajo"
+        },
+        "hints": {
+            "github": "Polaris lo necesita para ver tus repositorios.",
+            "repository": "Crea un pool: qué repositorio y qué servidor lo ejecuta.",
+            "machine": "El pool dice por qué su servidor aún no puede ejecutar.",
+            "workflow": "Elige dónde se ejecuta y fusiona la pull request que abre Polaris.",
+            "job": "Sube un commit o repite el workflow."
+        },
+        "actions": {
+            "github": "Conectar",
+            "repository": "Añadir repo",
+            "machine": "Ver pools",
+            "workflow": "Preparar workflow",
+            "job": "Ver ejecuciones"
         }
     }
 }

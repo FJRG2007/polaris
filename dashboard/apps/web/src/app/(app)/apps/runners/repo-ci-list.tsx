@@ -9,13 +9,22 @@ import { AdoptDialog } from "./adopt-dialog";
 import { setCiModeAction } from "./ci-actions";
 import { useState, useTransition } from "react";
 import type { NamespaceKey } from "@/lib/i18n/types";
-import { CI_MODES, type CiMode } from "@polaris/core";
+import {
+    CI_MODES,
+    CI_PREFERENCES,
+    ciModeFor,
+    ciPreference,
+    type CiMode,
+    type CiPreference
+} from "@polaris/core";
 import { Badge, Card, CardBody, Select } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
 export interface RepoCiView {
     key: string;
     up: boolean;
+    /** GitHub's machines are not serving this repository's jobs. */
+    trouble: boolean;
     mode: CiMode;
     workflowModes: Record<string, CiMode>;
     /** The workflows that follow the choice, or null when GitHub would not say. */
@@ -47,6 +56,7 @@ function RepoCi({ repo }: { repo: RepoCiView }) {
     const modeName = (mode: CiMode) => t(`ci.modes.${mode}` as NamespaceKey<"runners">);
     const options = CI_MODES.map((mode) => ({ value: mode, label: modeName(mode) }));
     const mode = (chosen[""] as CiMode | undefined) ?? repo.mode;
+    const { prefer, fallback } = ciPreference(mode);
 
     function choose(value: string, workflow?: string) {
         const slot = workflow ?? "";
@@ -82,21 +92,45 @@ function RepoCi({ repo }: { repo: RepoCiView }) {
                         </span>
                         <Badge variant={repo.up ? "primary" : "neutral"}>{repo.up ? t("ci.up") : t("ci.down")}</Badge>
                     </span>
-                    <span className="flex flex-wrap items-center gap-2">
+                    <AdoptDialog repo={repo.key} />
+                </div>
+                <div className="flex flex-wrap items-end gap-3">
+                    <label className="flex min-w-0 flex-col gap-1 text-xs">
+                        {t("ci.preferLabel")}
                         <Select
                             aria-label={t("ci.modeFor", { name: repo.key })}
                             className="w-56"
-                            value={mode}
-                            onValueChange={(value) => choose(value)}
+                            value={prefer}
+                            onValueChange={(value) => choose(ciModeFor(value as CiPreference, true))}
                             disabled={repo.denied}
-                            options={options}
+                            options={CI_PREFERENCES.map((value) => ({
+                                value,
+                                label: t(`ci.prefer.${value}` as NamespaceKey<"runners">)
+                            }))}
                         />
-                        <AdoptDialog repo={repo.key} />
-                    </span>
+                    </label>
+                    {prefer === "github" ? (
+                        <label className="flex min-w-0 flex-col gap-1 text-xs">
+                            {t("ci.fallbackLabel")}
+                            <Select
+                                aria-label={t("ci.fallbackLabel")}
+                                className="w-56"
+                                value={fallback ? "use" : "wait"}
+                                onValueChange={(value) => choose(ciModeFor("github", value === "use"))}
+                                disabled={repo.denied}
+                                options={[
+                                    { value: "use", label: t("ci.fallback.use") },
+                                    { value: "wait", label: t("ci.fallback.wait") }
+                                ]}
+                            />
+                        </label>
+                    ) : null}
                 </div>
                 <p className="text-xs text-muted-foreground">
                     {t(`ci.modeHints.${mode}` as NamespaceKey<"runners">)}
                 </p>
+                <p className="text-xs text-muted-foreground">{t("ci.limit")}</p>
+                {repo.trouble ? <p className="text-xs text-warning">{t("ci.trouble")}</p> : null}
                 {repo.denied ? <p className="text-xs text-warning">{t("ci.needsVariables")}</p> : null}
                 {repo.adopted === null ? (
                     <p className="text-xs text-muted-foreground">{t("ci.unreadable")}</p>

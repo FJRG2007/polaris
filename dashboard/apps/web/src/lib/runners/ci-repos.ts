@@ -10,6 +10,7 @@
 import { prisma } from "@polaris/db";
 import { PICK_FILES } from "./pick-files";
 import { parseLabels } from "./runner-labels";
+import { actionsHealth } from "./actions-health";
 import { runnerApiToken } from "@/lib/github-runners";
 import { createPullRequest } from "@/lib/github-service";
 import { adoptWorkflow, planWorkflow, type WorkflowPlan } from "./adopt-workflow";
@@ -150,21 +151,35 @@ export function leased(choice: CiChoice, repo: CiRepo, now: number): CiChoice {
         label: repo.label,
         vm: repo.vmLabel ?? undefined,
         until: repo.up ? Math.floor(now / 1000) + CI_LEASE_SECONDS : 0,
+        degraded: actionsHealth(repo.key).level !== "ok",
         free: repo.free,
         waiting: repo.waiting
     };
 }
 
-let renewedAt = 0;
+/** Whether anything of this repository's may run on Polaris. */
+export const movesJobs = (choice: CiChoice) =>
+    [choice.mode, ...Object.values(choice.workflows)].some((mode) => mode !== "github");
 
-/** Tell every repository that opted in whether its runners are up. A Polaris that
- *  stops doing this is read as down once the lease runs out. */
+const renewals = new Map<string, { at: number; state: string; moves: boolean }>();
+
+/** The repositories that chose to use their runners, as last read. */
+export const optedInRepos = (): Set<string> =>
+    new Set([...renewals].filter(([, entry]) => entry.moves).map(([key]) => key));
+
+/** Tell every repository that opted in whether its runners are up and whether
+ *  GitHub's machines are serving: at once when either changes, and otherwise
+ *  often enough that the lease never runs out. A Polaris that stops doing this
+ *  is read as down once it does. */
 export async function renewCiLeases(now = Date.now()): Promise<void> {
-    if (now - renewedAt < RENEW_EVERY_MS) return;
-    renewedAt = now;
     for (const repo of await listCiRepos()) {
-        const { choice } = await readCiChoice(repo);
-        if (choice && choice.mode !== "github") await writeCiChoice(repo, leased(choice, repo, now));
+        const state = `${repo.up}:${actionsHealth(repo.key).level !== "ok"}`;
+        const held = renewals.get(repo.key);
+        if (held && held.state === state && now - held.at < RENEW_EVERY_MS) continue;
+        const { choice, denied } = await readCiChoice(repo);
+        const moves = choice ? movesJobs(choice) : denied && (held?.moves ?? false);
+        renewals.set(repo.key, { at: now, state, moves });
+        if (choice && moves) await writeCiChoice(repo, leased(choice, repo, now));
     }
 }
 

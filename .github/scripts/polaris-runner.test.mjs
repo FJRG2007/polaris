@@ -156,3 +156,13 @@ test("no workflow can send a fork's pull request to a self-hosted runner", () =>
         assert.ok(!/["']?(?:runner|os)["']?\s*:\s*["']?(self-hosted|polaris)/.test(text), name);
     }
 });
+
+test("a trouble flag moves a failover run at once, and no other run", async () => {
+    const degraded = choice({ degraded: true });
+    const quiet = async () => [];
+    assert.equal(await pick({ ...base, raw: degraded, listJobs: quiet }), "polaris-ci");
+    assert.equal(await pick({ ...base, raw: choice({ degraded: true, mode: "github" }), listJobs: quiet }), "");
+    assert.equal(await pick({ ...base, raw: choice({ degraded: true, until: 0 }), listJobs: quiet }), "");
+    const fork = context("pull_request", { pull_request: pr({ head: { repo: { full_name: "someone/fork" } } }) });
+    assert.equal(await pick({ ...base, context: fork, raw: degraded, listJobs: quiet }), "");
+});

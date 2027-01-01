@@ -264,6 +264,15 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         defaults: { inapp: true, email: true }
     },
     {
+        id: "runners.unavailable",
+        group: "deploy",
+        label: "A side of your CI is unavailable",
+        description: "GitHub's machines stop serving jobs, or a run is stuck on runners that are offline.",
+        level: "warning",
+        target: "/apps/runners",
+        defaults: { inapp: true, email: true }
+    },
+    {
         id: "deploy.weekly",
         group: "deploy",
         label: "Your services' week",

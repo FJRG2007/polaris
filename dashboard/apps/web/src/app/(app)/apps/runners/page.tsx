@@ -2,7 +2,9 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Github } from "lucide-react";
 import { JobLine } from "./job-line";
+import { SetupPath } from "./setup-path";
 import { AutoRefresh } from "./auto-refresh";
+import { actionsHealth } from "@/lib/runners/actions-health";
 import { requirePermission } from "@/lib/session";
 import { listRuns } from "@/lib/runners/actions-api";
 import { getTranslations } from "@/lib/i18n/request";
@@ -37,6 +39,9 @@ export default async function RunnersPage({
         <>
             <PageHeader title={t("page.title")} description={t("page.description")} />
             <AutoRefresh />
+            <Suspense fallback={null}>
+                <SetupPath ownerId={user.id} />
+            </Suspense>
             {repos.length === 0 ? (
                 <div className="flex flex-col items-start gap-2">
                     <p className="text-sm">{t("repos.none")}</p>
@@ -96,6 +101,9 @@ async function Row({ repo }: { repo: ServedRepo }) {
                         {repo.key}
                     </Link>
                     <Badge variant={up ? "primary" : "neutral"}>{up ? t("ci.up") : t("ci.down")}</Badge>
+                    {actionsHealth(repo.key).level !== "ok" ? (
+                        <Badge variant="warning">{t("ci.troubleShort")}</Badge>
+                    ) : null}
                     {repo.queued > 0 ? (
                         <Badge variant="neutral">{t("view.list.queued", { count: repo.queued })}</Badge>
                     ) : null}

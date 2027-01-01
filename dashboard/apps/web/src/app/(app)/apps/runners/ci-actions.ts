@@ -61,6 +61,7 @@ export async function setCiModeAction(input: unknown): Promise<{ error?: string 
         mode: workflow ? (choice?.mode ?? "github") : (mode ?? "github"),
         workflows,
         until: 0,
+        degraded: false,
         free: 0,
         waiting: 0
     };

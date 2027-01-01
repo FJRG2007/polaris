@@ -99,3 +99,37 @@ export async function onRunFinished(
         } else if (onDefault) await send(userId, "failed", told, detail);
     }
 }
+
+async function sendUnavailable(
+    userId: string,
+    key: "github" | "stranded",
+    repoKey: string,
+    href: string,
+    dedup: number
+): Promise<void> {
+    const t = await wordsFor(userId, "notices");
+    await notify({
+        userId,
+        event: "runners.unavailable",
+        title: t(`runners.${key}`, { repo: repoKey }),
+        body: t(`runners.${key}Body`),
+        href,
+        dedupKey: `runners.${key}:${repoKey}:${dedup}`
+    });
+}
+
+/** GitHub's machines stopped serving a repository's jobs. */
+export async function onGithubTrouble(repoKey: string, incident: number, owners: readonly string[]): Promise<void> {
+    for (const userId of owners) {
+        await sendUnavailable(userId, "github", repoKey, `/apps/runners/repos/${repoKey}`, incident);
+    }
+}
+
+/** A run waits for runners that are down, and Polaris cannot move it. */
+export async function onRunStranded(
+    told: { repoKey: string; runId: number },
+    owners: readonly string[]
+): Promise<void> {
+    const href = `/apps/runners/repos/${told.repoKey}/runs/${told.runId}`;
+    for (const userId of owners) await sendUnavailable(userId, "stranded", told.repoKey, href, told.runId);
+}

@@ -8,6 +8,7 @@ import { renderToReadableStream } from "react-dom/server";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/lib/session", () => ({ requirePermission: async () => ({ id: "me" }) }));
 vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => translatorFor("en-US", "runners") }));
+vi.mock("@/app/(app)/apps/runners/setup-path", () => ({ SetupPath: () => null }));
 vi.mock("@/lib/runners/actions-api", () => ({ listRuns: async () => ({ data: { runs: [], next: null } }) }));
 vi.mock("@/lib/runners/served-repos", () => ({
     listServedRepos: async () => [

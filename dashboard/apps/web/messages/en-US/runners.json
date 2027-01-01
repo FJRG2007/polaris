@@ -230,7 +230,7 @@
     },
     "page": {
         "title": "Runners",
-        "description": "Your CI and code reviews can run here when GitHub has no machines.",
+        "description": "Run your GitHub workflows on your own servers. GitHub still starts each job.",
         "connect": "Connect GitHub before adding runners.",
         "openIntegrations": "Open Integrations"
     },
@@ -377,22 +377,22 @@
         "vmLimits": "Each job: a new virtual machine, capped CPU, memory and disk, 6 h, no access to your network."
     },
     "ci": {
-        "title": "Repositories",
+        "title": "Where jobs run",
         "up": "Runners up",
         "down": "Runners offline",
         "modeFor": "Where {name} runs",
         "sameAsRepo": "Same as the repository",
         "modes": {
             "github": "GitHub only",
-            "failover": "GitHub, then Polaris",
-            "primary": "Polaris, then GitHub",
-            "balance": "Shorter queue"
+            "failover": "GitHub, then my servers",
+            "primary": "My servers, then GitHub",
+            "balance": "Whichever is less busy"
         },
         "modeHints": {
-            "github": "Every job runs on GitHub's machines.",
-            "failover": "Jobs move to your runners when GitHub has had none for 10 minutes. Re-run all jobs after a cancellation.",
-            "primary": "Jobs run on your runners, and on GitHub while they are offline.",
-            "balance": "Jobs go to your runners when GitHub has more runs queued than you do."
+            "github": "Every job runs on GitHub's machines and waits while they are busy.",
+            "failover": "Jobs move to your servers when GitHub stops serving them, or leaves one waiting 10 minutes.",
+            "primary": "Jobs run on your servers, and on GitHub's machines while yours are offline.",
+            "balance": "Jobs go to your servers when GitHub has more runs waiting, and to GitHub while yours are offline."
         },
         "needsVariables": "Polaris cannot save this. In your GitHub App, under Permissions, give Repository permissions > Variables: Read and write, then accept it on the installation.",
         "needsWorkflows": "GitHub refused. The GitHub App needs Contents, Pull requests and Workflows: Read and write.",
@@ -412,7 +412,21 @@
         "opening": "Opening...",
         "openPull": "Review it on GitHub",
         "nothingToMove": "Nothing to change.",
-        "githubFailed": "GitHub did not open the pull request. Try again."
+        "githubFailed": "GitHub did not open the pull request. Try again.",
+        "preferLabel": "Run jobs on",
+        "prefer": {
+            "github": "GitHub's machines",
+            "polaris": "My servers",
+            "shorter": "Whichever is less busy"
+        },
+        "fallbackLabel": "If GitHub has no machines",
+        "fallback": {
+            "use": "Use my servers",
+            "wait": "Wait for GitHub"
+        },
+        "limit": "GitHub still starts every job, on one of its machines first. While GitHub Actions is fully down, nothing runs.",
+        "trouble": "GitHub is having trouble serving jobs right now.",
+        "troubleShort": "GitHub trouble"
     },
     "how": {
         "title": "How it works",
@@ -602,6 +616,33 @@
             "passed": "Passed",
             "failed": "Failed",
             "skipped": "Skipped"
+        }
+    },
+    "setup": {
+        "title": "Set up your runners",
+        "intro": "Your GitHub workflows, run on your own servers.",
+        "done": "Done",
+        "todo": "Not yet",
+        "steps": {
+            "github": "GitHub connected",
+            "repository": "Repository added",
+            "machine": "Server ready",
+            "workflow": "Workflow uses it",
+            "job": "First job run"
+        },
+        "hints": {
+            "github": "Polaris needs it to see your repositories.",
+            "repository": "Create a pool: which repository, and which server runs it.",
+            "machine": "The pool says why its server cannot run jobs yet.",
+            "workflow": "Choose where jobs run, then merge the pull request Polaris opens.",
+            "job": "Push a commit, or run the workflow again."
+        },
+        "actions": {
+            "github": "Connect",
+            "repository": "Add repository",
+            "machine": "Open pools",
+            "workflow": "Set up workflow",
+            "job": "See runs"
         }
     }
 }

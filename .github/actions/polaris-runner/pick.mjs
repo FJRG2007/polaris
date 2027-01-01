@@ -51,7 +51,7 @@ export function readChoice(raw, workflow, now) {
         // `until` is a lease Polaris renews while its runners are up.
         if (!(Number(value.until) * 1000 > now)) return null;
         const vm = LABEL.test(value.vm ?? "") ? value.vm : "";
-        return { label: value.label, vm, mode, free: Number(value.free) || 0, waiting: Number(value.waiting) || 0 };
+        return { label: value.label, vm, mode, degraded: value.degraded === true, free: Number(value.free) || 0, waiting: Number(value.waiting) || 0 };
     } catch {
         return null;
     }
@@ -89,6 +89,8 @@ export async function pick({ raw, workflow, context, attempt, runnerName, listJo
     if (!choice) return "";
     if (choice.mode === "primary") return choice.label;
     if (choice.mode === "github") return "";
+    // Polaris saw GitHub's machines not serving jobs.
+    if (choice.degraded) return choice.label;
     try {
         if (choice.mode === "balance") {
             return choice.free > 0 && (await queuedRuns()) > choice.waiting ? choice.label : "";

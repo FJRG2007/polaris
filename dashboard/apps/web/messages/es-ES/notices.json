@@ -842,6 +842,10 @@
         "failed": "Un workflow ha fallado en {repo}",
         "recovered": "Un workflow se ha recuperado en {repo}",
         "yourRunFailed": "Tu ejecución falló en {repo}",
-        "approval": "Una ejecución de {repo} espera aprobación"
+        "approval": "Una ejecución de {repo} espera aprobación",
+        "github": "Las máquinas de GitHub no atienden {repo}",
+        "githubBody": "Los repositorios que pueden cambiar usan ya tus runners. Si GitHub Actions se para del todo, nada se ejecuta hasta que vuelva.",
+        "stranded": "Una ejecución de {repo} está parada: tus runners no responden",
+        "strandedBody": "Polaris no pudo pasarla a GitHub sin arriesgarse a repetir un paso. Ábrela para cancelarla o repetirla."
     }
 }
