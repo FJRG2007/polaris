@@ -73,6 +73,8 @@ export type ComposerAttach =
           readonly onFailed: (message: string) => void;
           readonly onRemove: (file: AttachmentData) => void;
           readonly onRetry: (file: AttachmentData) => void;
+          /** Set where nothing around the composer takes a drop itself. */
+          readonly takesDrops?: boolean;
       };
 
 /** A voice conversation from this composer, or why there is none. */
@@ -224,6 +226,20 @@ export function PolarComposer({
         <BorderBeam active={streaming} className={cn(hidden && "hidden", className)}>
             <PromptInput
                 onSubmit={onSubmit}
+                onDragOver={(event) => {
+                    if (!("files" in attach) || !attach.takesDrops) return;
+                    if (!event.dataTransfer.types.includes("Files")) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    event.dataTransfer.dropEffect = attach.disabled ? "none" : "copy";
+                }}
+                onDrop={(event) => {
+                    if (!("files" in attach) || !attach.takesDrops) return;
+                    if (!event.dataTransfer.types.includes("Files")) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (!attach.disabled) attach.onFiles(Array.from(event.dataTransfer.files));
+                }}
                 onKeyDownCapture={(event) => {
                     // Shift+Tab moves to the next permission mode, as in Claude Code.
                     if (
@@ -315,6 +331,12 @@ export function PolarComposer({
                         textareaProps?.onPaste?.(event);
                         if (event.defaultPrevented || !("files" in attach) || attach.disabled)
                             return;
+                        const copied = Array.from(event.clipboardData.files);
+                        if (copied.length > 0) {
+                            event.preventDefault();
+                            attach.onFiles(copied);
+                            return;
+                        }
                         const pasted = event.clipboardData.getData("text/plain");
                         const box = event.currentTarget;
                         const held = value.length - (box.selectionEnd - box.selectionStart);

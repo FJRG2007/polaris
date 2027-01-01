@@ -1175,7 +1175,8 @@ function useCodeComposerParts(
             onFiles: uploads.add,
             onFailed: uploads.setError,
             onRemove: uploads.remove,
-            onRetry: uploads.retry
+            onRetry: uploads.retry,
+            takesDrops: true
         },
         voiceMode: call ?? { refusal: refusal ?? t("code.voiceNeedsSession") }
     };
