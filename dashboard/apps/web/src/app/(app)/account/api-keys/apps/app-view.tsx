@@ -14,6 +14,7 @@ import { useRouter } from "next/navigation";
 import { AppUsageSection } from "./app-usage";
 import { apiRoot } from "@/lib/api-addresses";
 import { useAppUrl } from "@/components/app-url";
+import { CodeView } from "@/components/json-view";
 import { useConfirm } from "@/components/confirm-dialog";
 import { RelativeTime } from "@/components/relative-time";
 import type { AppPageData } from "@/lib/polar/gateway/app-page";
@@ -96,10 +97,10 @@ export function AppView({
 
     const model = profile.app?.aliases[0]?.name ?? "auto";
     const env = `POLAR_API_KEY=your-key\nOPENAI_BASE_URL=${bases.openai}\nOPENAI_API_KEY=$POLAR_API_KEY`;
-    const code =
+    const chosen =
         snippet === "env"
-            ? env
-            : (gatewaySnippets(bases, model).find((entry) => entry.id === snippet)?.code ?? env);
+            ? undefined
+            : gatewaySnippets(bases, model).find((entry) => entry.id === snippet);
 
     return (
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
@@ -245,17 +246,12 @@ export function AppView({
                     />
                 }
             >
-                <div className="flex min-w-0 items-start gap-2 rounded-md bg-field p-3">
-                    <pre
-                        className={cn(
-                            settingType.small,
-                            "min-w-0 flex-1 overflow-x-auto overscroll-contain font-mono"
-                        )}
-                    >
-                        {code}
-                    </pre>
-                    <CopyButton value={code} label={t("apiKeys.polar.appPage.copy")} />
-                </div>
+                <CodeView
+                    value={chosen?.code ?? env}
+                    language={chosen?.language ?? "bash"}
+                    label={t("apiKeys.polar.appPage.copy")}
+                    className="max-h-80"
+                />
             </Section>
 
             <Section title={t("apiKeys.polar.appPage.tryIt")}>
