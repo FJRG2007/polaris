@@ -6480,18 +6480,18 @@
         "runningFor": "Lleva activa",
         "duration": "{hours} h {minutes} min",
         "ports": "Puertos",
-        "noPorts": "Ninguno abierto",
+        "noPorts": "Ninguno",
         "pause": "Pausar",
         "resume": "Reanudar",
         "pausedHint": "Se conserva todo. Se reanuda cuando la usas.",
         "size": {
             "label": "Tamaño",
-            "default": "Tamaño por defecto",
+            "default": "Tamaño base",
             "small": "Pequeña: {cores} CPU, {memory} GB",
             "medium": "Mediana: {cores} CPU, {memory} GB",
             "large": "Grande: {cores} CPU, {memory} GB",
             "custom": "A medida",
-            "cores": "Núcleos de CPU",
+            "cores": "Núcleos",
             "memory": "Memoria (GB)",
             "over": "El máximo es {cores} CPU y {memory} GB.",
             "apply": "Cambiar tamaño",
@@ -6508,8 +6508,57 @@
             "background": "Hay un comando ejecutándose en segundo plano.",
             "terminal": "Alguien tiene su terminal abierta.",
             "unsupported": "Actualiza Polaris desde Ajustes para hacerlo.",
-            "gone": "Esta sesión no tiene máquina ahora."
+            "gone": "Esta sesión no tiene máquina ahora.",
+            "full": "Ya tienes todas las máquinas guardadas permitidas. Borra una.",
+            "duplicate": "Ya tienes una con ese nombre.",
+            "noSaved": "Esa máquina guardada ya no está.",
+            "elsewhere": "Se guardó en otro servidor.",
+            "noRepo": "Solo se copian sesiones de un repositorio."
         },
-        "banner": "La máquina está en pausa. Se conserva todo."
+        "banner": "La máquina está en pausa. Se conserva todo.",
+        "environment": {
+            "title": "Máquina de {name}",
+            "hint": "La usan las sesiones de este entorno. Cada sesión puede elegir la suya.",
+            "idle": "Pausar tras minutos sin uso (0 nunca)",
+            "cancel": "Cancelar",
+            "save": "Guardar"
+        },
+        "saved": {
+            "open": "Guardar",
+            "title": "Máquinas guardadas",
+            "hint": "Conserva lo instalado. No incluye los archivos del repositorio ni la carpeta del agente; las claves escritas en otros archivos se conservan.",
+            "name": "Nombre",
+            "save": "Guardar esta",
+            "saving": "Guardando la máquina",
+            "savingNow": "Guardando...",
+            "empty": "Aún no hay nada guardado.",
+            "use": "Nueva sesión",
+            "starting": "Iniciando...",
+            "restore": "Restaurar aquí",
+            "restoring": "Restaurando...",
+            "restoreTitle": "Restaurar máquina",
+            "restoreQuestion": "¿Volver esta sesión a ella?",
+            "restoreHint": "La máquina arranca desde la guardada. Los archivos del repositorio siguen; lo demás instalado desde entonces se pierde.",
+            "delete": "Borrar",
+            "deleteHint": "Las sesiones que ya la usan siguen funcionando.",
+            "kind": "máquina guardada"
+        },
+        "copies": {
+            "open": "Copiar",
+            "title": "Copiar esta sesión",
+            "hint": "Cada copia recibe esta máquina, la conversación y su propia rama. Los cambios sin confirmar no se copian.",
+            "count": "Cuántas",
+            "many": "{count, plural, one {# copia} other {# copias}}",
+            "make": "Hacer copias",
+            "started": "Las copias aparecen en Sesiones al arrancar",
+            "failed": "No se pudieron hacer las copias: no se pudo guardar la máquina.",
+            "one": "No se pudo iniciar una copia: {reason}"
+        },
+        "console": {
+            "open": "Consola",
+            "title": "Consola",
+            "hint": "Lo que la máquina escribió al arrancar y ejecutar su script de preparación.",
+            "empty": "Aún no ha escrito nada."
+        }
     }
 }

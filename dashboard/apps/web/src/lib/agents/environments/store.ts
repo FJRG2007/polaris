@@ -314,6 +314,15 @@ async function editable(
     return { row };
 }
 
+/** Why this person may not change one environment, or null when they may. */
+export async function environmentRefusal(
+    actor: EnvironmentActor,
+    id: string
+): Promise<{ problem: "notFound" } | { problem: "forbidden" } | null> {
+    const found = await editable(actor, id);
+    return "problem" in found ? found : null;
+}
+
 /** A name already used where this one would go, ignoring case. */
 async function nameTaken(
     actor: EnvironmentActor,

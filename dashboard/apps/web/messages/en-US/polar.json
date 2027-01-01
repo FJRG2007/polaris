@@ -6508,8 +6508,57 @@
             "background": "A command is still running in the background.",
             "terminal": "Somebody has its terminal open.",
             "unsupported": "Update Polaris from Settings to do this.",
-            "gone": "This session has no machine right now."
+            "gone": "This session has no machine right now.",
+            "full": "You have as many saved machines as allowed. Delete one first.",
+            "duplicate": "You already have one with that name.",
+            "noSaved": "That saved machine is not there anymore.",
+            "elsewhere": "It was saved on another server.",
+            "noRepo": "Only a session on a repository can be copied."
         },
-        "banner": "This machine is paused. Everything is kept."
+        "banner": "This machine is paused. Everything is kept.",
+        "environment": {
+            "title": "Machine for {name}",
+            "hint": "Used by sessions that run in this environment. A session can choose its own.",
+            "idle": "Pause after minutes unused (0 never)",
+            "cancel": "Cancel",
+            "save": "Save"
+        },
+        "saved": {
+            "open": "Save",
+            "title": "Saved machines",
+            "hint": "Keeps what was installed. Repository files and the agent's home are not included; keys written into other files are kept.",
+            "name": "Name",
+            "save": "Save this one",
+            "saving": "Saving the machine",
+            "savingNow": "Saving...",
+            "empty": "Nothing saved yet.",
+            "use": "New session",
+            "starting": "Starting...",
+            "restore": "Restore here",
+            "restoring": "Restoring...",
+            "restoreTitle": "Restore machine",
+            "restoreQuestion": "Put this session back to it?",
+            "restoreHint": "The machine restarts from the saved one. Repository files stay; anything else installed since is lost.",
+            "delete": "Delete",
+            "deleteHint": "Sessions already running on it keep working.",
+            "kind": "saved machine"
+        },
+        "copies": {
+            "open": "Copy",
+            "title": "Copy this session",
+            "hint": "Each copy gets this machine, the conversation and a branch of its own. Uncommitted file changes are not copied.",
+            "count": "How many",
+            "many": "{count, plural, one {# copy} other {# copies}}",
+            "make": "Make copies",
+            "started": "Copies appear in Sessions as they start",
+            "failed": "The copies could not be made: this machine could not be saved.",
+            "one": "A copy could not be started: {reason}"
+        },
+        "console": {
+            "open": "Console",
+            "title": "Machine console",
+            "hint": "What the machine printed while starting and running its setup script.",
+            "empty": "Nothing printed yet."
+        }
     }
 }
