@@ -331,6 +331,8 @@
         "agent_session_send_message": "Send a message to another agent session",
         "agent_session_ask": "Ask another agent session",
         "agent_session_inbox": "Read messages from other sessions",
+        "agent_session_ports": "See the ports a session opened",
+        "agent_session_copy": "Copy a session's machine",
         "agent_session_wait": "Wait for agent sessions",
         "agent_session_children": "List a session's child sessions",
         "agent_session_child_action": "Interrupt, stop or archive a child session",
