@@ -80,6 +80,7 @@ export async function sectionMetadata(id: PolarSettingsSection): Promise<Metadat
     const t = await getTranslations("polar");
     const names: Record<PolarSettingsSection, string> = {
         memory: t("settings.memory.title"),
+        knowledge: t("knowledge.title"),
         tools: t("settings.tools.title"),
         connectors: t("settings.nav.connectors"),
         skills: t("settings.nav.skills"),

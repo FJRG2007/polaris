@@ -184,6 +184,16 @@ export class DataConnectionError extends Error {
     }
 }
 
+/** Refused because this account has no such database: removed, or no longer
+ *  shared with it. Told apart from one that did not answer, since whatever was
+ *  kept of it has to go. */
+export class ConnectionGone extends DataConnectionError {
+    constructor(message: string) {
+        super(message);
+        this.name = "ConnectionGone";
+    }
+}
+
 /** The sentences this module refuses in that `words.ts` matches by shape. */
 export const CONNECTION_REFUSALS = {
     passwordAgain:
@@ -648,7 +658,7 @@ export async function saveConnection(userId: string, input: SaveConnectionInput)
         ? await prisma.dataConnection.findFirst({ where: { id: parsed.id, ownerId: userId } })
         : null;
     if (parsed.id && !existing)
-        throw new DataConnectionError("That connection is not there any more.");
+        throw new ConnectionGone("That connection is not there any more.");
 
     const id = existing?.id ?? randomUUID();
     const { fields } = await prepareConnection(userId, parsed, existing);
@@ -1326,7 +1336,7 @@ async function resolvedAddress(
     if (id === POLARIS_ID) {
         const address = polarisAddress();
         if (!address || !(await userHasPermission(userId, "system.manage"))) {
-            throw new DataConnectionError("That database is not one you can open.");
+            throw new ConnectionGone("That database is not one you can open.");
         }
         return address;
     }
@@ -1652,7 +1662,7 @@ export async function managedAddress(
             target: { select: { kind: true, host: { select: { id: true, address: true } } } }
         }
     });
-    if (!row) throw new DataConnectionError("That database is not there any more.");
+    if (!row) throw new ConnectionGone("That database is not there any more.");
     if (!core.isDbEngine(row.engine)) {
         throw new DataConnectionError(
             "An object store is browsed from its Buckets panel, not as a database."
