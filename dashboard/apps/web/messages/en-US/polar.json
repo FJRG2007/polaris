@@ -7461,6 +7461,7 @@
         "count": "{at} of {total}",
         "previous": "Previous match",
         "next": "Next match",
-        "close": "Close find"
+        "close": "Close find",
+        "quote": "Quote"
     }
 }

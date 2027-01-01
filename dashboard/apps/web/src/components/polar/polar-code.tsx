@@ -201,6 +201,8 @@ import type { PendingPermission } from "@/lib/agents/session-permissions";
 import { CodeAskCard, CodeTodos } from "@/components/polar/polar-code-asks";
 import { CodeSubagents } from "@/components/polar/polar-code-subagents";
 import { ThreadFindBar } from "@/components/polar/thread-find-bar";
+import { SelectionQuote } from "@/components/polar/selection-quote";
+import { withQuote } from "@/lib/polar/quote";
 import type { PolarCodeTask } from "@/lib/polar/code-task";
 import type {
     PolarCodeAccess,
@@ -3103,6 +3105,14 @@ function CodeThread({
                 ) : (
                     <>
                         {hasSteps && stepsPick === null && thread.canManage ? <StepsOffer /> : null}
+                        {canPrompt ? (
+                            <SelectionQuote
+                                onQuote={(text) => {
+                                    setReply((current) => withQuote(current, text));
+                                    focusInput(inputId);
+                                }}
+                            />
+                        ) : null}
                         {finding ? (
                             <ThreadFindBar
                                 texts={blockTexts}

@@ -7461,6 +7461,7 @@
         "count": "{at} de {total}",
         "previous": "Resultado anterior",
         "next": "Resultado siguiente",
-        "close": "Cerrar búsqueda"
+        "close": "Cerrar búsqueda",
+        "quote": "Citar"
     }
 }
