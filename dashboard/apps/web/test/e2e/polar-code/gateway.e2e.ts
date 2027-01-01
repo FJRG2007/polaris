@@ -209,6 +209,20 @@ describe("Polar as an API", () => {
             .toBeGreaterThan(0);
     });
 
+    it("manages apps over the API, and never with an app's own key", async () => {
+        const { userId } = s.readSeed();
+        const manager = await createApiKey(
+            userId,
+            createApiKeySchema.parse({ name: "apps manager", scopes: ["polar.apps"] })
+        );
+        const made = await call("/api/polar/v1/apps", manager.secret, { name: "made by api" });
+        expect(made.status, await made.clone().text()).toBe(201);
+        const list = await call("/api/v1/apps", manager.secret);
+        expect(JSON.stringify(await list.json())).toContain("made by api");
+        expect((await call("/api/v1/apps", plain)).status).toBe(403);
+        expect((await call("/api/v1/apps", chosen)).status).toBe(403);
+    });
+
     it("tells the model the JSON that was asked for", async () => {
         const schema = { type: "object", properties: { e2eTotal: { type: "number" } } };
         const answer = await call(

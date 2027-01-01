@@ -6,8 +6,6 @@
  */
 
 import { rateLimit } from "@/lib/rate-limit-service";
-import { notify } from "@/lib/notifications/dispatch";
-import { wordsFor } from "@/lib/notifications/notice-words";
 
 export const WARN_SHARE = 0.8;
 
@@ -39,6 +37,11 @@ export function warnNearLimit(
     void (async () => {
         const first = await rateLimit(`polar-app-warn:${app.id}:${period}:${stamp}`, 1, window);
         if (!first.ok) return;
+        // Loaded when needed: every gateway call imports this module.
+        const [{ notify }, { wordsFor }] = await Promise.all([
+            import("@/lib/notifications/dispatch"),
+            import("@/lib/notifications/notice-words")
+        ]);
         const t = await wordsFor(app.userId, "polar");
         await notify({
             userId: app.userId,
