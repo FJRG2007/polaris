@@ -54,6 +54,11 @@ function answer(value: unknown): Response {
 }
 
 // /config opens the settings through the router.
+vi.mock("@/components/agents/sessions/actions", () => ({
+    sessionTurnsAction: async () => ({ ok: false, error: "invalid" }),
+    stepSessionTurnAction: async () => ({ ok: false, error: "invalid" }),
+    forkSessionAction: async () => ({ ok: false, error: "invalid" })
+}));
 vi.mock("next/navigation", () => ({
     usePathname: () => "/polar",
     useRouter: () => ({ push: () => undefined })
