@@ -17,6 +17,7 @@ import {
     MAX_TEXT_CHARS,
     MAX_TOOL_RESULT_CHARS,
     toolInputSummary,
+    thoughtRow,
     type HistoryRow,
     type HistoryRole
 } from "../transcript-decoders";
@@ -89,6 +90,7 @@ export class AcpNormalizer {
                 const id = update.messageId ? clip(update.messageId, MAX_ID_CHARS) : null;
                 if (this.pending && (this.pending.role !== role || (id && this.pending.id !== id)))
                     rows.push(...this.flush());
+                rows.push(...this.settle());
                 if (!this.pending) {
                     this.segment += 1;
                     this.pending = {
@@ -97,7 +99,6 @@ export class AcpNormalizer {
                         text: ""
                     };
                 }
-                this.thought.clear();
                 if (this.pending.text.length < MAX_TEXT_CHARS)
                     this.pending.text += blockText(update.content);
                 return rows;
@@ -107,8 +108,7 @@ export class AcpNormalizer {
                 if (!this.pending) this.thought.add(blockText(update.content));
                 return rows;
             case "tool_call": {
-                this.thought.clear();
-                rows.push(...this.flush());
+                rows.push(...this.flush(), ...this.settle());
                 const ref = clip(update.toolCallId, MAX_ID_CHARS);
                 const known = this.calls.get(ref);
                 if (!known || !known.announced)
@@ -153,8 +153,7 @@ export class AcpNormalizer {
     /** The end of a turn: the message being gathered is whole, and a canceled
      *  turn reads as one the person interrupted. */
     finish(stopReason?: acp.StopReason): HistoryRow[] {
-        this.thought.clear();
-        const rows = this.flush();
+        const rows = [...this.flush(), ...this.settle()];
         if (stopReason === "cancelled") {
             this.segment += 1;
             rows.push({
@@ -168,6 +167,15 @@ export class AcpNormalizer {
             });
         }
         return rows;
+    }
+
+    /** What it was thinking, kept once it moves on to something else. */
+    private settle(): HistoryRow[] {
+        const thought = this.thought.draft();
+        this.thought.clear();
+        if (!thought) return [];
+        this.segment += 1;
+        return [thoughtRow(`${this.sessionId}:${this.segment}:thought`, thought.text.trim(), this.now())];
     }
 
     private flush(): HistoryRow[] {

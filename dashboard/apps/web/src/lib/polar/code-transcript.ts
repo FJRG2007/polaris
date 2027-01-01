@@ -60,6 +60,7 @@ export function transcriptMarkdown(
     lines.push(`- ${names.started}: ${session.createdAt}`, "");
     let inSteps = false;
     for (const entry of entries) {
+        if (entry.type === "thinking") continue;
         if (entry.type !== "message") {
             if (!inSteps) lines.push(`**${names.steps}**`, "");
             inSteps = true;

@@ -163,7 +163,7 @@ export interface PolarCodeEntry {
     readonly at: string;
     /** A message somebody said, a line of what the agent did, or one of its
      *  tool calls. */
-    readonly type: "message" | "event" | "tool";
+    readonly type: "message" | "event" | "tool" | "thinking";
     readonly role: string;
     readonly text: string;
     readonly detail: string;
@@ -458,6 +458,17 @@ export async function polarCodeThread(
             detail: step.input,
             step
         }));
+    // What it wrote of its reasoning, folded where it came between the steps.
+    const thoughts: PolarCodeEntry[] = (detail.tools ?? [])
+        .filter((row) => row.kind === "thinking")
+        .map((row) => ({
+            id: row.id,
+            at: row.at,
+            type: "thinking",
+            role: "agent",
+            text: row.body,
+            detail: ""
+        }));
     const shownEvents =
         tools.length > 0
             ? detail.events.filter((event) => !steps.STEP_EVENT_KINDS.has(event.kind))
@@ -486,7 +497,7 @@ export async function polarCodeThread(
     });
     // Stable on equal times, so a prompt and the event it caused keep the order
     // they were written in.
-    const entries = [...messages, ...events, ...tools].sort((a, b) => a.at.localeCompare(b.at));
+    const entries = [...messages, ...events, ...tools, ...thoughts].sort((a, b) => a.at.localeCompare(b.at));
     return {
         session: rowOf(t, detail.session, detail.events),
         entries,

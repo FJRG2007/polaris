@@ -282,7 +282,7 @@ export async function judgeSessionGoal(
         // The answer that ended the turn has to be stored before it is read.
         await ports.sync(sessionId).catch(() => undefined);
         const newest = await prisma.agentSessionMessage.findMany({
-            where: { sessionId },
+            where: { sessionId, kind: { not: "thinking" } },
             orderBy: [{ createdAt: "desc" }, { id: "desc" }],
             take: LINES_READ,
             select: { role: true, kind: true, subject: true, body: true }

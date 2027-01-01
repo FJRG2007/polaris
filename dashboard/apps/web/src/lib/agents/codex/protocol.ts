@@ -187,6 +187,11 @@ export const threadItemSchema = z.discriminatedUnion("type", [
     z.object({ type: z.literal("agentMessage"), id: text(256), text: z.string() }),
     z.object({ type: z.literal("plan"), id: text(256), text: z.string() }),
     z.object({
+        type: z.literal("reasoning"),
+        id: text(256),
+        summary: z.array(z.string()).max(256).optional()
+    }),
+    z.object({
         type: z.literal("commandExecution"),
         id: text(256),
         command: z.string(),

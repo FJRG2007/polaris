@@ -9,6 +9,7 @@
  * subagent's live line from the session's subagent tree.
  */
 
+import { Reasoning } from "@/components/polar/elements/reasoning";
 import { useMemo } from "react";
 import type { PolarCodeEntry, PolarCodeSubagent } from "@/lib/polar/code";
 import * as display from "@/lib/polar/action-display";
@@ -121,6 +122,14 @@ export function CodeActions({
         for (const piece of pieces) {
             if (piece.kind === "line") {
                 const { entry } = piece;
+                if (entry.type === "thinking") {
+                    list.push({
+                        key: `line:${piece.key}`,
+                        steps: 0,
+                        render: () => <Reasoning isStreaming={false} text={entry.text} />
+                    });
+                    continue;
+                }
                 list.push({
                     key: `line:${piece.key}`,
                     steps: 0,

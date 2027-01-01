@@ -339,7 +339,7 @@ export async function streamAfter(
             select: { id: true, kind: true, detail: true, subject: true, createdAt: true }
         }),
         prisma.agentSessionMessage.findMany({
-            where: { sessionId, ...afterPart(cursor.message) },
+            where: { sessionId, kind: { not: "thinking" }, ...afterPart(cursor.message) },
             orderBy: [{ createdAt: "asc" }, { id: "asc" }],
             take: STREAM_PAGE,
             select: { id: true, role: true, kind: true, subject: true, ref: true, body: true, createdAt: true }
@@ -388,7 +388,7 @@ export async function streamTail(sessionId: string): Promise<sdk.StreamCursor> {
             select: { id: true, createdAt: true }
         }),
         prisma.agentSessionMessage.findFirst({
-            where: { sessionId },
+            where: { sessionId, kind: { not: "thinking" } },
             orderBy: [{ createdAt: "desc" }, { id: "desc" }],
             select: { id: true, createdAt: true }
         })

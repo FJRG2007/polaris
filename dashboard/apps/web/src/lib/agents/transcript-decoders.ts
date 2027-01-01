@@ -14,7 +14,7 @@
 import { z } from "zod";
 
 export type HistoryRole = "user" | "agent" | "system";
-export type HistoryKind = "text" | "tool" | "result" | "marker";
+export type HistoryKind = "text" | "tool" | "result" | "marker" | "thinking";
 
 /** One row of history, before it is stored. */
 export interface HistoryRow {
@@ -48,6 +48,14 @@ export const MAX_TOOL_INPUT_CHARS = 400;
 /** The longest piece of what a tool answered. */
 export const MAX_TOOL_RESULT_CHARS = 2_000;
 const MAX_ID_CHARS = 128;
+
+/** What the agent wrote of its reasoning, as far as it is kept. */
+export function thoughtRow(vendorId: string, text: string, at: number | null): HistoryRow {
+    const body = text.length > MAX_THOUGHT_CHARS ? `${text.slice(0, MAX_THOUGHT_CHARS)}...` : text;
+    return { vendorId, role: "agent", kind: "thinking", subject: "", ref: "", body, at };
+}
+
+const MAX_THOUGHT_CHARS = 8_000;
 
 export type TranscriptDecoder = (line: string) => HistoryRow[];
 
@@ -87,6 +95,7 @@ const idSchema = z.string().min(1).max(MAX_ID_CHARS);
 
 const blockSchema = z.union([
     z.object({ type: z.literal("text"), text: z.string() }),
+    z.object({ type: z.literal("thinking"), thinking: z.string() }),
     z.object({
         type: z.literal("tool_use"),
         id: idSchema.optional(),
@@ -314,6 +323,11 @@ function decodeClaude(line: string, sidechain: boolean): HistoryRow[] {
                 });
             return;
         }
+        if (value.type === "thinking" && "thinking" in value && record.type === "assistant") {
+            const thought = value.thinking.trim();
+            if (thought) rows.push(thoughtRow(vendorId, thought, at));
+            return;
+        }
         if (value.type === "tool_use" && "name" in value && record.type === "assistant") {
             rows.push({
                 vendorId,
@@ -344,7 +358,7 @@ function decodeClaude(line: string, sidechain: boolean): HistoryRow[] {
                 at
             });
         }
-        // thinking, redacted_thinking, image and anything newer: not kept.
+        // redacted_thinking, image and anything newer: not kept.
     });
     return rows;
 }
@@ -469,6 +483,10 @@ export function decodeCodexLine(line: string): HistoryRow[] {
                 ref: "",
                 body: clip(text, MAX_TEXT_CHARS)
             });
+        }
+        case "reasoning": {
+            const thought = codexText(payload.summary).trim();
+            return thought ? [thoughtRow(vendorId, thought, at)] : [];
         }
         case "function_call":
         case "custom_tool_call": {

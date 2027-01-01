@@ -1311,12 +1311,12 @@ export async function sessionMessages(
 export async function sessionToolRows(
     sessionId: string,
     since: string | null,
-    limit = 300
+    limit = 400
 ): Promise<{ id: string; kind: string; subject: string; ref: string; body: string; at: string }[]> {
     const records = await prisma.agentSessionMessage.findMany({
         where: {
             sessionId,
-            kind: { in: ["tool", "result"] },
+            kind: { in: ["tool", "result", "thinking"] },
             ...(since ? { createdAt: { gte: new Date(since) } } : {})
         },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],

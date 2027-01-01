@@ -48,7 +48,7 @@ describe("decodeClaudeLine", () => {
         ]);
     });
 
-    it("keeps an assistant reply and its tool call, and drops the thinking", () => {
+    it("keeps an assistant reply and its tool call, with what it thought", () => {
         const rows = decodeClaudeLine(
             line({
                 type: "assistant",
@@ -74,6 +74,15 @@ describe("decodeClaudeLine", () => {
             })
         );
         expect(rows).toEqual([
+            {
+                vendorId: "a-1:0",
+                role: "agent",
+                kind: "thinking",
+                subject: "",
+                ref: "",
+                body: "the user wants...",
+                at: AT
+            },
             {
                 vendorId: "a-1:1",
                 role: "agent",

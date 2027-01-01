@@ -137,7 +137,8 @@ export function conversationFile(
     maxBytes = HANDOFF_FILE_MAX_BYTES
 ): string {
     const head = `# Conversation: ${oneLine(input.title)}\n\nAgent: ${oneLine(input.sourceAgent)}\n`;
-    const blocks = messages.map((message) => {
+    const said = messages.filter((message) => message.kind !== "thinking");
+    const blocks = said.map((message) => {
         const who =
             message.role === "user"
                 ? "User"
