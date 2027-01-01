@@ -755,7 +755,7 @@ function CardIcon({
         <ReorderHandle
             group={reorder.group ?? CARD_GROUP}
             id={cardKey}
-            label={t("quickActions.reorder", { name })}
+            label={t(opens ? "deviceCards.openOrMove" : "quickActions.reorder", { name })}
             onMove={(delta) => reorder.move(cardKey, delta)}
             onDrop={(to) => reorder.drop(cardKey, to)}
             onActivate={onOpen}

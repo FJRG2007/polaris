@@ -134,7 +134,7 @@ async function drawn(devices: DeviceView[], canControl = true, locale?: "es-ES")
 async function opened(device: DeviceView) {
     await drawn([device]);
     // A card that switches the unit does so where it is pressed; its icon opens it.
-    const icon = screen.queryByRole("button", { name: `Open ${device.name}` });
+    const icon = screen.queryByRole("button", { name: new RegExp(`^Open ${device.name}`) });
     fireEvent.click(icon ?? screen.getByText(device.name));
     return screen.findByRole("dialog");
 }

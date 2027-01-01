@@ -2,10 +2,10 @@
 
 Newest first. The first item is what Settings -> Apps shows beside an update.
 
-- 0.1.20: Pressing a light's or a switch's card turns it on or off; its icon opens it. Enter on a TV remote means OK again after a click, and a scene step that sets an air conditioner's display light runs.
+- 0.1.23: Pressing a light's or a switch's card turns it on or off; its icon opens it. Enter on a TV remote means OK again after a click, and a scene step that sets an air conditioner's display light runs.
+- 0.1.22: Opening a Nuki door while it is still busy with the last press now waits and opens it, instead of being refused; pressing again while it opens no longer sends another.
+- 0.1.21: Changes made on your devices or in their own apps now reach automations as they happen.
 - 0.1.20: In Automations, a new step can simply ask whether it is day or night at your place, and a place's location can be set from the step.
-- 0.1.19: Changes made on your devices or in their own apps now reach automations as they happen.
-- 0.1.21: Opening a Nuki door while it is still busy with the last press now waits and opens it, instead of being refused; pressing again while it opens no longer sends another.
 - 0.1.18: A Tuya switch pressed at the wall now reaches automations as it happens, and automations no longer mistake later presses for their own doing.
 - 0.1.15: A press on a Tapo, Kasa or Midea device no longer collides with a read of it.
 - 0.1.14: A change made on an LG speaker itself now reaches automations as it happens.

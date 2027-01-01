@@ -165,7 +165,7 @@ describe("the cards", () => {
         fireEvent.click(screen.getByRole("button", { name: "Desk lamp" }));
         expect(pressed.at(-1)).toEqual(["device-1", "turn-on"]);
         expect(screen.queryByRole("dialog")).toBeNull();
-        fireEvent.click(screen.getByRole("button", { name: "Open Desk lamp" }));
+        fireEvent.click(screen.getByRole("button", { name: /^Open Desk lamp/ }));
         expect(await screen.findByRole("dialog")).toBeTruthy();
     });
 

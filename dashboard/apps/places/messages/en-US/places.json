@@ -2356,7 +2356,8 @@
         "backlight": "Backlight",
         "allName": "Turn all of {name} on or off",
         "channelName": "Turn {channel} of {name} on or off",
-        "openName": "Open {name}"
+        "openName": "Open {name}",
+        "openOrMove": "Open {name}: drag or use arrow keys to move"
     },
     "devicesView": {
         "dismissBanner": "Dismiss the notice about {name}",

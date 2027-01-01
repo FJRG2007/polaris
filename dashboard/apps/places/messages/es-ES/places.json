@@ -2356,7 +2356,8 @@
         "backlight": "Luz de fondo",
         "allName": "Encender o apagar todo {name}",
         "channelName": "Encender o apagar {channel} de {name}",
-        "openName": "Abrir {name}"
+        "openName": "Abrir {name}",
+        "openOrMove": "Abrir {name}: arrastra o usa flechas para mover"
     },
     "devicesView": {
         "dismissBanner": "Descartar el aviso de {name}",
