@@ -10,6 +10,8 @@
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import { actionRoute } from "@/lib/poll-route";
+import { stopPortScript } from "@/lib/agents/port-stop";
+import { runInSession } from "@/lib/agents/session-runtime";
 import { writeCommitMessage } from "@/lib/polar/commit-message";
 import { requirePermission } from "@/lib/session";
 import * as checkout from "@/lib/agents/session-checkout";
@@ -116,6 +118,20 @@ const STEPS: Record<string, (request: Request) => Promise<Response>> = {
         { commit: z.string().regex(/^[0-9a-f]{4,40}$/) },
         (session, input) => checkout.sessionCommit(session, input.commit),
         { read: true }
+    ),
+    // Ends a process, so only whoever started the session may.
+    stopPort: step(
+        { port: z.number().int().min(1).max(65535) },
+        async (session, input, userId) => {
+            if (session.ownerId !== userId) return { ok: false, problem: "missing" };
+            try {
+                const ran = await runInSession(session.id, stopPortScript(input.port));
+                return { ok: ran.output.trim().endsWith("stopped") };
+            } catch (error) {
+                console.error(`[agent-session] ${session.id}: could not stop a port:`, error);
+                return { ok: false, problem: "unreachable" };
+            }
+        }
     ),
     halfway: step({ step: z.enum(HALFWAY_STEPS) }, (session, input) =>
         checkout.halfwaySession(session, input.step)

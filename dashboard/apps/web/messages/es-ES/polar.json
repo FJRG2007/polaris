@@ -6020,7 +6020,11 @@
                 "resources": "CPU y memoria"
             },
             "usedBy": "CPU {cpu}% - {memory}",
-            "machine": "La máquina de esta sesión"
+            "machine": "La máquina de esta sesión",
+            "stop": "Detener",
+            "stopTitle": "Detener el puerto {port}",
+            "stopWhy": "Se cierra el proceso que lo sirve. Lo que no haya guardado se pierde.",
+            "stopFailed": "No se detuvo nada."
         },
         "float": {
             "title": "Terminal flotante",

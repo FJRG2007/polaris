@@ -6020,7 +6020,11 @@
                 "resources": "CPU and memory"
             },
             "usedBy": "CPU {cpu}% - {memory}",
-            "machine": "This session's machine"
+            "machine": "This session's machine",
+            "stop": "Stop",
+            "stopTitle": "Stop port {port}",
+            "stopWhy": "The process serving it is ended. Anything it has not saved is lost.",
+            "stopFailed": "Nothing was stopped."
         },
         "float": {
             "title": "Floating terminal",

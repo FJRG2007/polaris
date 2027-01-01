@@ -67,6 +67,9 @@ export const committedFile = (sessionId: string, path: string, signal?: AbortSig
 export const blameFile = (sessionId: string, path: string, signal?: AbortSignal) =>
     ask<Awaited<ReturnType<typeof checkout.sessionBlame>>>("blame", sessionId, { path }, signal);
 
+export const stopPort = (sessionId: string, port: number) =>
+    ask<{ ok: boolean }>("stopPort", sessionId, { port });
+
 export const searchFiles = (sessionId: string, input: SearchInput, signal?: AbortSignal) =>
     ask<Awaited<ReturnType<typeof checkout.searchSession>>>("search", sessionId, input, signal);
 
