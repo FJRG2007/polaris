@@ -71,7 +71,7 @@ const WIRES: Record<string, Wire> = {
 
 /** One turn as it is stored: signed reasoning, an item id, a tool call, all
  *  marked with who wrote them, under an id some wires rewrite. */
-function turn(wire: Wire): { step: LanguageModelV4Prompt; next: LanguageModelV4Prompt } {
+function turn(wire: Wire, callId = "functions.list:0"): { step: LanguageModelV4Prompt; next: LanguageModelV4Prompt } {
     const mark = { polaris: { ...fit.originOf(wire.provider, wire.model, "key-1", AT) } };
     const step: LanguageModelV4Prompt = [
         { role: "user", content: [{ type: "text", text: "Which files changed?" }] },
@@ -90,7 +90,7 @@ function turn(wire: Wire): { step: LanguageModelV4Prompt; next: LanguageModelV4P
                 },
                 {
                     type: "tool-call",
-                    toolCallId: "functions.list:0",
+                    toolCallId: callId,
                     toolName: "list",
                     input: {},
                     providerOptions: { ...mark, openai: { itemId: "fc_1" }, google: { thoughtSignature: "sig" } }
@@ -102,7 +102,7 @@ function turn(wire: Wire): { step: LanguageModelV4Prompt; next: LanguageModelV4P
             content: [
                 {
                     type: "tool-result",
-                    toolCallId: "functions.list:0",
+                    toolCallId: callId,
                     toolName: "list",
                     output: { type: "json", value: { files: ["a.ts"] } }
                 }
@@ -128,7 +128,9 @@ async function sent(wire: Wire, prompt: LanguageModelV4Prompt): Promise<unknown[
         return new Response("{}", { status: 400, headers: { "content-type": "application/json" } });
     }) as Fetch);
     const fitted = fit.fitHistory(prompt, wire.provider, wire.model, { keyId: "key-1", at: AT + 60_000 });
-    await Promise.resolve(model.doGenerate({ prompt: fitted })).catch(() => undefined);
+    // Bedrock drops the earlier calls of a request that offers no tools.
+    const tools = [{ type: "function" as const, name: "list", inputSchema: { type: "object" as const } }];
+    await Promise.resolve(model.doGenerate({ prompt: fitted, tools })).catch(() => undefined);
     return body[wire.items] as unknown[];
 }
 
@@ -152,7 +154,7 @@ describe("the cached prefix from one turn to the next", () => {
     }
 
     it("keeps the item references and the reasoning of the same model and key", () => {
-        const { next } = turn(WIRES["OpenAI Responses"]!);
+        const { next } = turn(WIRES["OpenAI Responses"]!, "call_1");
         expect(fit.fitHistory(next, "openai", "gpt-5", { keyId: "key-1", at: AT })).toBe(next);
         expect(fit.fitHistory(next, "openai", "gpt-5-2027-01-01", { keyId: "key-1", at: AT })).toBe(next);
     });
