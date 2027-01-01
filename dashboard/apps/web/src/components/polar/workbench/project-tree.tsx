@@ -22,7 +22,7 @@ import { SessionCard, type SessionActions } from "./session-card";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { PolarCodeHistory } from "@/components/polar/polar-code";
 import { useSessionsActivity } from "@/components/polar/workbench/activity";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 const ShareDialog = dynamic(
     () => import("@/components/access/share-dialog").then((module) => module.ShareDialog),

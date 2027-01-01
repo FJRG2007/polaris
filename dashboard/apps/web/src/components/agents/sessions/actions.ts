@@ -60,6 +60,7 @@ import * as forking from "@/lib/agents/session-fork";
 import * as handoffs from "@/lib/agents/session-handoff-service";
 import * as handoff from "@/lib/agents/session-handoff";
 import { mergePullRequest, pullRequestChecks } from "@/lib/github-service";
+import * as github from "@/lib/github-service";
 import * as stacks from "@/lib/agents/pull-stack-service";
 import * as forks from "@/lib/agents/fork-sync";
 import * as rename from "@/lib/agents/branch-rename";
