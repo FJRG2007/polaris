@@ -312,7 +312,8 @@ function run(node: Node, context: Context): Value {
 
 export const evaluate = (source: string, context: Context): Value => run(parse(source), context);
 
-const HOLE = /\$\{\{((?:'(?:[^']|'')*'|(?!\}\}).)*)\}\}/gs;
+/** The `${{ }}` holes of a string; a `}}` inside quotes does not close one. */
+export const HOLE = /\$\{\{((?:'(?:[^']|'')*'|(?!\}\}).)*)\}\}/gs;
 
 /** A string of a workflow with its `${{ }}` filled in. One that is a single
  *  expression keeps that expression's type. */
@@ -330,6 +331,10 @@ const uses = (node: Node, names: ReadonlySet<string>): boolean => {
     if (node.type === "not" || node.type === "filter") return uses(node.of, names);
     return false;
 };
+
+/** Whether an expression decides on the job's status itself. Throws when it
+ *  cannot be read. */
+export const usesStatus = (source: string): boolean => uses(parse(source), STATUS_FUNCTIONS);
 
 /** An `if:`. Without a status function of its own it also requires success. */
 export function condition(text: string | undefined, context: Context & { status: Status }): boolean {

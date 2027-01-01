@@ -1,0 +1,261 @@
+{
+    "messageType": "RunnerJobRequest",
+    "plan": {
+        "planId": "30000000-0000-4000-8000-000000000001",
+        "scopeIdentifier": "30000000-0000-4000-8000-000000000001",
+        "planType": "Build",
+        "version": 12
+    },
+    "timeline": {
+        "id": "10000000-0000-4000-8000-000000000001"
+    },
+    "jobId": "20000000-0000-4000-8000-000000000001",
+    "jobName": "build",
+    "jobDisplayName": "build",
+    "requestId": 1,
+    "polarisTimeoutMinutes": 30,
+    "resources": {
+        "endpoints": [
+            {
+                "name": "SystemVssConnection",
+                "url": "http://127.0.0.1/",
+                "authorization": {
+                    "scheme": "OAuth",
+                    "parameters": {
+                        "AccessToken": "fake-access-token-000000"
+                    }
+                },
+                "data": {}
+            }
+        ]
+    },
+    "variables": {
+        "DEPLOY_KEY": {
+            "value": "fake-key-line-one\nfake.key.two",
+            "isSecret": true
+        },
+        "system.github.job": {
+            "value": "build"
+        },
+        "system.github.token": {
+            "value": "fake-job-token-000",
+            "isSecret": true
+        }
+    },
+    "mask": [
+        {
+            "type": "regex",
+            "value": "fake-key-line-one"
+        },
+        {
+            "type": "regex",
+            "value": "fake\\.key\\.two"
+        }
+    ],
+    "contextData": {
+        "github": {
+            "t": 2,
+            "d": [
+                {
+                    "k": "repository",
+                    "v": "example/repo"
+                },
+                {
+                    "k": "ref",
+                    "v": "refs/heads/main"
+                },
+                {
+                    "k": "event_name",
+                    "v": "push"
+                },
+                {
+                    "k": "event",
+                    "v": {
+                        "t": 2,
+                        "d": [
+                            {
+                                "k": "commits",
+                                "v": {
+                                    "t": 1,
+                                    "a": [
+                                        1
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        "needs": {
+            "t": 2,
+            "d": []
+        },
+        "strategy": {
+            "t": 2,
+            "d": []
+        },
+        "matrix": {
+            "t": 2,
+            "d": [
+                {
+                    "k": "node",
+                    "v": 22
+                }
+            ]
+        },
+        "vars": {
+            "t": 2,
+            "d": []
+        },
+        "inputs": {
+            "t": 2,
+            "d": []
+        }
+    },
+    "environmentVariables": [
+        {
+            "type": 2,
+            "map": [
+                {
+                    "Key": "STAGE",
+                    "Value": "ci"
+                }
+            ]
+        },
+        {
+            "type": 2,
+            "map": [
+                {
+                    "Key": "NODE_ENV",
+                    "Value": "test"
+                }
+            ]
+        }
+    ],
+    "jobOutputs": {
+        "type": 2,
+        "map": [
+            {
+                "Key": "version",
+                "Value": {
+                    "type": 3,
+                    "expr": "steps.version.outputs.value"
+                }
+            }
+        ]
+    },
+    "steps": [
+        {
+            "type": "action",
+            "id": "9e7b665f-c3a1-4688-850c-42b9e31bc9d5",
+            "name": "__1",
+            "contextName": "__run_1",
+            "displayNameToken": "Run actions/checkout@v4",
+            "condition": "success()",
+            "reference": {
+                "type": "repository",
+                "repositoryType": "GitHub",
+                "name": "actions/checkout",
+                "ref": "v4"
+            },
+            "inputs": {
+                "type": 2,
+                "map": [
+                    {
+                        "Key": "fetch-depth",
+                        "Value": 0
+                    }
+                ]
+            }
+        },
+        {
+            "type": "action",
+            "id": "6a153c7b-d73e-47c9-8d59-b7dfd3096c42",
+            "name": "__2",
+            "contextName": "version",
+            "displayNameToken": "Read the version",
+            "condition": "success()",
+            "reference": {
+                "type": "script"
+            },
+            "inputs": {
+                "type": 2,
+                "map": [
+                    {
+                        "Key": "script",
+                        "Value": "echo \"value=1.0.0\" >> \"$GITHUB_OUTPUT\""
+                    }
+                ]
+            }
+        },
+        {
+            "type": "action",
+            "id": "7600bde9-00c6-491c-8ef9-ae3688c64135",
+            "name": "__3",
+            "contextName": "__run_2",
+            "displayNameToken": "Run ./publish.sh",
+            "condition": "success() && (github.ref == 'refs/heads/main')",
+            "reference": {
+                "type": "script"
+            },
+            "inputs": {
+                "type": 2,
+                "map": [
+                    {
+                        "Key": "script",
+                        "Value": "./publish.sh"
+                    },
+                    {
+                        "Key": "shell",
+                        "Value": "bash"
+                    },
+                    {
+                        "Key": "workingDirectory",
+                        "Value": "packages/app"
+                    }
+                ]
+            },
+            "environment": {
+                "type": 2,
+                "map": [
+                    {
+                        "Key": "KEY",
+                        "Value": {
+                            "type": 3,
+                            "expr": "secrets.DEPLOY_KEY"
+                        }
+                    }
+                ]
+            },
+            "continueOnError": true,
+            "timeoutInMinutes": 5
+        },
+        {
+            "type": "action",
+            "id": "017767a4-d9e0-41f3-844e-c32add343501",
+            "name": "__4",
+            "contextName": "__run_3",
+            "displayNameToken": {
+                "type": 3,
+                "expr": "format('Report {0} {{done}}', matrix.node)"
+            },
+            "condition": "failure()",
+            "reference": {
+                "type": "script"
+            },
+            "inputs": {
+                "type": 2,
+                "map": [
+                    {
+                        "Key": "script",
+                        "Value": {
+                            "type": 3,
+                            "expr": "format('echo it''s {0}', matrix.node)"
+                        }
+                    }
+                ]
+            }
+        }
+    ]
+}
