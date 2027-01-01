@@ -110,7 +110,7 @@ describe("cards owed to a person playing the computer", () => {
     it("says so beside the pile, and the computer waits for the answer", () => {
         const match = owed();
         render(<Played start={match} />);
-        expect(screen.getByRole("alert").textContent).toBe("party.shed.owedChallenge:4,4");
+        expect(screen.getByRole("alert").textContent).toBe("party.shed.owedChallenge:4");
         expect(computerAction(match, 1, "hard")).toBeNull();
     });
 
