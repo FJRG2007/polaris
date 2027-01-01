@@ -470,7 +470,7 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
     // A workspace checks nothing out, so it needs no installation and asks for
     // no token. Refusing to start one because an organization has not connected
     // GitHub would be refusing over a repository nobody named.
-    const githubToken = session.repoFullName ? await cloneToken(session.startedById, session.repoFullName) : "";
+    const githubToken = session.repoFullName ? await cloneToken(session.ownerId, session.repoFullName) : "";
     const setup = session.repoId ? await repoSetupFor(session.repoId) : null;
     // Whether the repository has rules to hold this session to. A list that
     // does not read stops the start rather than running without them.
@@ -1182,7 +1182,7 @@ function asFile(contents: string): string {
 /** The other repositories, each with the starter's own sign-in and no other:
  *  one whose sign-in is gone by now says so on the session. */
 async function extraClones(session: SessionView): Promise<string> {
-    const userId = session.startedById;
+    const userId = session.ownerId;
     if (!userId || !session.extraRepos?.length) return "";
     const found = await Promise.all(
         session.extraRepos.map(async (each) => {
