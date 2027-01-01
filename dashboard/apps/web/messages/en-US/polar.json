@@ -6190,7 +6190,14 @@
             "shallow": "Only recent history was downloaded",
             "allHistory": "Download all history",
             "submodules": "{count, plural, one {# submodule is not downloaded} other {# submodules are not downloaded}}",
-            "getSubmodules": "Download"
+            "getSubmodules": "Download",
+            "fork": {
+                "sync": "Sync fork",
+                "notFork": "This repository is not a fork.",
+                "title": "Update {branch} of your fork?",
+                "description": "Brings {branch} on GitHub level with {parent}. Nothing of yours is overwritten.",
+                "done": "Your fork is up to date."
+            }
         },
         "problem": {
             "badBranch": "That branch name cannot be used.",

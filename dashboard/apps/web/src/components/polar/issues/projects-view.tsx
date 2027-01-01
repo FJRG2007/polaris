@@ -30,7 +30,7 @@ export function ProjectsView() {
     const [problem, setProblem] = useState<Failure | null>(null);
     const [busy, setBusy] = useState("");
     const [turn, setTurn] = useState(0);
-    const { confirm, confirmDialog } = useConfirm();
+    const [confirm, confirmDialog] = useConfirm();
     const toast = ui.useToast();
 
     useEffect(() => {

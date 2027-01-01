@@ -61,6 +61,7 @@ import * as handoffs from "@/lib/agents/session-handoff-service";
 import * as handoff from "@/lib/agents/session-handoff";
 import { mergePullRequest, pullRequestChecks } from "@/lib/github-service";
 import * as stacks from "@/lib/agents/pull-stack-service";
+import * as forks from "@/lib/agents/fork-sync";
 import { STACK_MAX } from "@/lib/agents/pull-stack";
 import { githubTokenForUser } from "@/lib/github-access";
 import { agentChoicesFor, agentOptionsFor, type AgentOption } from "@/lib/agents/agent-readiness";
@@ -2599,4 +2600,37 @@ export async function mergeSessionStackAction(
         : "";
     const before = list ? `${t("session.pr.stack.done", { list })} ` : "";
     return { said: `${before}${why}${said}` };
+}
+
+const forkSyncSchema = z
+    .object({ sessionId: sessionIdSchema, sync: z.boolean().optional() })
+    .strict();
+
+/** Whether the session's repository is a fork and, asked to, bring its main
+ *  branch level with where it was forked from, as the person themselves. */
+export async function sessionForkSyncAction(
+    input: unknown
+): Promise<{ fork?: forks.ForkFacts | null; done?: boolean; error?: string }> {
+    const user = await requirePermission("agents.manage");
+    const t = await getTranslations("agents");
+    const parsed = forkSyncSchema.safeParse(input);
+    if (!parsed.success) return { error: t("session.pr.errors.invalid") };
+    const session = await sessions.getSession(parsed.data.sessionId, user.id);
+    if (!session) return { error: t("sessions.errors.gone") };
+    if (!session.repoFullName) return { error: t("session.checks.noPull") };
+    const [owner, repo] = session.repoFullName.split("/") as [string, string];
+    const token = await githubTokenForUser(user.id, owner).catch(() => null);
+    if (!token) return { error: t("session.ship.refusals.noAuth") };
+    try {
+        const fork = await forks.readFork(owner, repo, token);
+        if (!fork || !parsed.data.sync) return { fork };
+        if ((await review.sessionPushSetting(session.id)) === "disabled")
+            return { error: t("session.ship.refusals.readOnly") };
+        const synced = await forks.syncFork(owner, repo, fork.branch, token);
+        if (synced.ok) return { fork, done: true };
+        return { error: t("session.merge.githubSaid", { message: synced.message }) };
+    } catch (error) {
+        console.error(`polaris: could not sync the fork of session ${session.id}:`, error);
+        return { error: t("session.checks.unreachable") };
+    }
 }
