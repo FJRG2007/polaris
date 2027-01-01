@@ -338,13 +338,17 @@ export async function recoverPasswordAction(input: unknown): Promise<ActionResul
     }
 
     const { totpCode, code, answers } = parsed.data;
+    let used = false;
     const proven = totpCode
         ? (await twoFactorEnabled(user.id)) &&
-          (await verifyTotpForSession(auth, await headers(), totpCode))
+          (await verifyTotpForSession(auth, await headers(), totpCode, (reason) => {
+              used = reason === "used";
+          }))
         : code !== undefined && (await answersWithCode(user.id, answers, code));
     if (!proven) {
         await recordAudit({ actorId: user.id, action: "account.password.recovery-failed" });
-        return { error: (await getTranslations("accountSecurity"))("errors.notVerified") };
+        const t = await getTranslations("accountSecurity");
+        return { error: t(used ? "known.codeUsed" : "errors.notVerified") };
     }
 
     const result = await resetUserPassword(auth, user.id, parsed.data.newPassword);

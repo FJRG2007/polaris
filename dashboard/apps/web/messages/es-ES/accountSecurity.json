@@ -729,6 +729,7 @@
         "askForCodeFirst": "Primero pide un código.",
         "codeExpired": "Ese código ha caducado. Pide uno nuevo.",
         "tooManyWrongTries": "Demasiados intentos fallidos. Pide un código nuevo.",
+        "codeUsed": "Ese código ya se usó. Espera al siguiente.",
         "wrongCode": "Ese código no es correcto.",
         "notAWayToConfirm": "Esa no es una forma con la que esta cuenta pueda confirmar.",
         "wrongStepUpPassword": "Esa contraseña no es correcta.",

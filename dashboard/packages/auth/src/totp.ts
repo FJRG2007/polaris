@@ -57,11 +57,18 @@ function hotp(secret: string, counter: number): string {
  * caller answers all of them the same way, because telling them apart tells
  * somebody guessing which part of their guess was wrong.
  *
+ * A code that matches is spent: it answers no the second time, and `onRefusal`
+ * is told it was used so the caller can ask for the next one.
+ *
  * This does NOT rate-limit. It is one check, and the endpoint that calls it owns
  * how many times it may be asked - counting attempts here would spread that
  * decision across two places.
  */
-export async function verifyTotpForUser(userId: string, code: string): Promise<boolean> {
+export async function verifyTotpForUser(
+    userId: string,
+    code: string,
+    onRefusal?: (reason: "used") => void
+): Promise<boolean> {
     const trimmed = code.replace(/\s+/g, "");
     if (!/^\d{6}$/.test(trimmed)) return false;
 
@@ -71,15 +78,28 @@ export async function verifyTotpForUser(userId: string, code: string): Promise<b
     });
     if (!row) return false;
 
-    let secret: string;
-    try {
-        secret = await symmetricDecrypt({ key: loadEnv().POLARIS_AUTH_SECRET, data: row.secret });
-    } catch {
-        return false;
-    }
+    const secret = await readSecret(row.secret);
+    if (secret === null) return false;
 
+    const step = matchingStep(secret, trimmed);
+    if (step === null) return false;
+    if (await claimStep(userId, step)) return true;
+    onRefusal?.("used");
+    return false;
+}
+
+async function readSecret(stored: string): Promise<string | null> {
+    try {
+        return await symmetricDecrypt({ key: loadEnv().POLARIS_AUTH_SECRET, data: stored });
+    } catch {
+        return null;
+    }
+}
+
+/** The newest accepted time step the code belongs to, or null for a wrong code. */
+function matchingStep(secret: string, code: string): number | null {
     const step = Math.floor(Date.now() / (PERIOD * 1000));
-    let matched = false;
+    let matched: number | null = null;
     for (let offset = -WINDOW; offset <= WINDOW; offset += 1) {
         // A counter is unsigned, and the step before the first one does not
         // exist. Only reachable with a clock set to the epoch, but it throws
@@ -88,9 +108,40 @@ export async function verifyTotpForUser(userId: string, code: string): Promise<b
         if (counter < 0) continue;
         // Every step is checked even after one matches, so how long this takes
         // does not say which step it was - the same shape the plugin uses.
-        matched = hotp(secret, counter) === trimmed || matched;
+        if (hotp(secret, counter) === code) matched = counter;
     }
     return matched;
+}
+
+/**
+ * Take a time step for the account, once. Only a later step than the last one
+ * taken wins, in one conditional write, so two requests carrying one code - on
+ * one process or several - cannot both be told yes (RFC 6238 section 5.2).
+ */
+async function claimStep(userId: string, step: number): Promise<boolean> {
+    const { count } = await prisma.twoFactor.updateMany({
+        where: { userId, OR: [{ lastUsedStep: null }, { lastUsedStep: { lt: step } }] },
+        data: { lastUsedStep: step }
+    });
+    return count > 0;
+}
+
+/**
+ * The same one-use rule for a code better-auth is about to check itself. Only a
+ * code that matches takes a step, so a wrong one costs the owner nothing; "used"
+ * is a right code that has already answered.
+ */
+export async function spendTotpStep(userId: string, code: string): Promise<"used" | "proceed"> {
+    if (!/^\d{6}$/.test(code)) return "proceed";
+    const row = await prisma.twoFactor.findFirst({
+        where: { userId },
+        select: { secret: true }
+    });
+    const secret = row ? await readSecret(row.secret) : null;
+    if (secret === null) return "proceed";
+    const step = matchingStep(secret, code);
+    if (step === null) return "proceed";
+    return (await claimStep(userId, step)) ? "proceed" : "used";
 }
 
 const fingerprint = (value: string) => createHash("sha256").update(value).digest();

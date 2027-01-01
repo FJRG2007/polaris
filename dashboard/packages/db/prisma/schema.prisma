@@ -1592,6 +1592,9 @@ model TwoFactor {
     verified                Boolean   @default(true)
     failedVerificationCount Int       @default(0)
     lockedUntil             DateTime?
+    // The newest authenticator time step already spent; a code at or before it
+    // is refused. Null until the first one.
+    lastUsedStep            Int?
 
     user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

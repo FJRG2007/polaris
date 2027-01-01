@@ -264,9 +264,13 @@ async function check(
             : { error: (await readerWords("accountSecurity"))("known.wrongStepUpPassword") };
     }
     if (proof.proof === "totp") {
-        return (await verifyTotpForSession(auth, await headers(), proof.code))
-            ? {}
-            : { error: (await readerWords("accountSecurity"))("known.wrongCode") };
+        let used = false;
+        const passed = await verifyTotpForSession(auth, await headers(), proof.code, (reason) => {
+            used = reason === "used";
+        });
+        if (passed) return {};
+        const t = await readerWords("accountSecurity");
+        return { error: t(used ? "known.codeUsed" : "known.wrongCode") };
     }
     return verifyStepUpCode(auth, userId, purpose, proof.code);
 }
