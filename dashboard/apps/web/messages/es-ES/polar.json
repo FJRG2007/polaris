@@ -2661,7 +2661,9 @@
                 "google": "Google",
                 "bing": "Bing",
                 "off": "Solo direcciones"
-            }
+            },
+            "choices": "Opciones de la página",
+            "choicesClose": "Cerrar la lista"
         },
         "shells": {
             "tabs": "Pestañas",

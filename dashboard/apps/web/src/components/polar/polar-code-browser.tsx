@@ -18,6 +18,7 @@ import { interruptSessionAction } from "@/components/agents/sessions/actions";
 import { readStored, writeStored } from "@/lib/polar/stored";
 import * as bars from "@/components/polar/browser-page-bars";
 import * as annotate from "@/components/polar/browser-annotate";
+import { BrowserSelect } from "@/components/polar/browser-select";
 import * as addresses from "@/lib/polar/browser-address";
 import { BrowserLogPanel } from "@/components/polar/browser-log";
 import { useChooseFiles } from "@/components/file-picker/use-choose-files";
@@ -583,6 +584,17 @@ export function BrowserPane({
                         }}
                     />
                     <annotate.PickOutlines picks={picks} />
+                    {state.select && !picking ? (
+                        <BrowserSelect
+                            key={`${state.select.box.x}:${state.select.box.y}`}
+                            select={state.select}
+                            disabled={!usable}
+                            onChoose={(index) => {
+                                void send({ kind: "choose", index });
+                                canvas.current?.focus();
+                            }}
+                        />
+                    ) : null}
                 </div>
                 {blank && visits.length > 0 ? (
                     <ul

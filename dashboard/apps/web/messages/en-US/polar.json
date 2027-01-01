@@ -2661,7 +2661,9 @@
                 "google": "Google",
                 "bing": "Bing",
                 "off": "Addresses only"
-            }
+            },
+            "choices": "Choices on the page",
+            "choicesClose": "Close the list"
         },
         "shells": {
             "tabs": "Terminal tabs",

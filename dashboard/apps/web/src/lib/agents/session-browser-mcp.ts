@@ -62,7 +62,7 @@ const BINARIES = ["chromium", "chromium-browser", "google-chrome", "google-chrom
 const TABS_MAX = ${protocol.TABS_MAX};
 const LOG_MAX = ${protocol.LOG_MAX};
 const state = { status: "idle", url: "", title: "", agentDriving: false,
-    revision: ${protocol.BROWSER_REVISION}, tabs: [], dialog: null, chooser: null, downloads: [] };
+    revision: ${protocol.BROWSER_REVISION}, tabs: [], dialog: null, chooser: null, select: null, downloads: [] };
 let driving = 0;
 let browser = null; // the page in front: { id, socket, call, on, url, title }
 let engine = null; // { child, port, control }
@@ -226,7 +226,7 @@ async function wire(link) {
     link.on("Page.frameNavigated", (params) => {
         if (!params.frame || params.frame.parentId) return;
         link.url = String(params.frame.url || "").slice(0, 4096);
-        publishState(link === browser ? { url: link.url, chooser: null } : {});
+        publishState(link === browser ? { url: link.url, chooser: null, select: null } : {});
     });
     link.on("Page.loadEventFired", () => { refreshTitle(link).catch(() => {}); });
     link.on("Page.javascriptDialogOpening", (params) => onDialog(link, params));
@@ -282,7 +282,7 @@ async function showPage(link) {
     browser = link;
     chooserNode = 0;
     await link.call("Page.bringToFront").catch(() => {});
-    publishState({ url: link.url, title: link.title, chooser: null });
+    publishState({ url: link.url, title: link.title, chooser: null, select: null });
     if (viewers.size > 0) await startCast();
 }
 function dropPage(id) {
@@ -293,7 +293,7 @@ function dropPage(id) {
     browser = null;
     const next = [...pages.values()].pop();
     if (next) showPage(next).catch(() => {});
-    else publishState({ status: "idle", url: "", title: "", dialog: null, chooser: null });
+    else publishState({ status: "idle", url: "", title: "", dialog: null, chooser: null, select: null });
 }
 async function openPage(url) {
     if (pages.size >= TABS_MAX) throw new Error("Too many pages are open. Close one first.");
@@ -353,7 +353,7 @@ async function launch() {
         engine = null;
         browser = null;
         pages.clear();
-        publishState({ status: "idle", dialog: null, chooser: null });
+        publishState({ status: "idle", dialog: null, chooser: null, select: null });
     });
     let port = 0;
     for (let i = 0; i < 100 && !port; i++) {
@@ -605,11 +605,63 @@ function findInPage(text, back) {
         " for (let at = h.indexOf(q.toLowerCase()); q && at !== -1 && count < 1000; at = h.indexOf(q.toLowerCase(), at + q.length)) count++;" +
         " return { count, found: Boolean(q) && window.find(q, false, " + Boolean(back) + ", true) }; })()";
 }
+// Runs in the page: the <select> at a point of it, or the focused one. Its list
+// is a window of its own the screencast never paints, so the person is given the
+// choices instead. Looks through open shadow roots and frames of the same
+// origin; another origin's frame cannot be read and keeps the browser's own.
+function selectThere(x, y) {
+    return "(() => { let el = null, left = 0, top = 0; const at = " + (x === null ? "null" : "[" + Number(x) + "," + Number(y) + "]") + ";" +
+        " if (at) { let px = at[0], py = at[1]; el = document.elementFromPoint(px, py);" +
+        " for (let i = 0; el && i < 20; i++) {" +
+        " if (el.shadowRoot) { const inner = el.shadowRoot.elementFromPoint(px, py); if (inner && inner !== el) { el = inner; continue; } }" +
+        " if (el.tagName === 'IFRAME' && el.contentDocument) { const r = el.getBoundingClientRect(); const dx = r.left + el.clientLeft, dy = r.top + el.clientTop;" +
+        " px -= dx; py -= dy; left += dx; top += dy; el = el.contentDocument.elementFromPoint(px, py); continue; }" +
+        " break; } if (el && el.closest) el = el.closest('select'); }" +
+        " else { el = document.activeElement; for (let i = 0; el && i < 20; i++) {" +
+        " if (el.shadowRoot && el.shadowRoot.activeElement) { el = el.shadowRoot.activeElement; continue; }" +
+        " if (el.tagName === 'IFRAME' && el.contentDocument) { const r = el.getBoundingClientRect(); left += r.left + el.clientLeft; top += r.top + el.clientTop; el = el.contentDocument.activeElement; continue; }" +
+        " break; } }" +
+        " if (!el || el.tagName !== 'SELECT' || el.disabled || el.multiple || el.size > 1) return null;" +
+        " el.focus(); window.__polarisSelect = el; const r = el.getBoundingClientRect();" +
+        " const cut = (v) => String(v || '').trim().slice(0, ${protocol.CHOICE_TEXT_MAX});" +
+        " const options = [...el.options].filter((o) => !o.hidden).slice(0, ${protocol.CHOICES_MAX}).map((o) => {" +
+        " const g = o.parentElement && o.parentElement.tagName === 'OPTGROUP' ? o.parentElement : null;" +
+        " return { index: o.index, label: cut(o.label || o.text), group: g ? cut(g.label) : '', disabled: Boolean(o.disabled || (g && g.disabled)) }; });" +
+        " return { options, selected: el.selectedIndex, box: { x: r.left + left, y: r.top + top, width: r.width, height: r.height } }; })()";
+}
+function chooseThere(index) {
+    return "(() => { const el = window.__polarisSelect; window.__polarisSelect = null; const i = " + Number(index) + ";" +
+        " if (!el || !el.isConnected || i < 0 || !el.options[i] || el.options[i].disabled || i === el.selectedIndex) return false;" +
+        " el.selectedIndex = i; el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));" +
+        " el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()";
+}
+// A press that opened a list here has its release kept from the page as well.
+let heldPointer = false;
+// Whether this input opened a list here instead of going to the page.
+async function opensList(method, params) {
+    const mouse = method === "Input.dispatchMouseEvent";
+    if (mouse && params.type === "mouseReleased" && heldPointer) { heldPointer = false; return true; }
+    const press = mouse && params.type === "mousePressed" && params.button === "left";
+    const key = method === "Input.dispatchKeyEvent" && params.type !== "keyUp" &&
+        (params.key === "Enter" || params.key === " " || params.key === "F4" || (params.key === "ArrowDown" && (params.modifiers & 1)));
+    if (!press && !key) return false;
+    // A page that refuses scripts keeps the input as it was.
+    const found = await evaluate(press ? selectThere(params.x, params.y) : selectThere(null, null)).catch(() => null);
+    if (press) heldPointer = Boolean(found);
+    if (found) publishState({ select: found });
+    else if (press && state.select) publishState({ select: null });
+    return Boolean(found);
+}
 async function relay(commands) {
     let result = null;
     for (const command of commands) {
         const params = command.params;
-        if (command.method === "Polaris.history") await history(params.delta < 0 ? -1 : 1);
+        if (await opensList(command.method, params)) continue;
+        if (command.method === "Polaris.choose") {
+            publishState({ select: null });
+            await evaluate(chooseThere(params.index));
+        }
+        else if (command.method === "Polaris.history") await history(params.delta < 0 ? -1 : 1);
         else if (command.method === "Polaris.tab") await tab(params.action, params.id);
         else if (command.method === "Polaris.dialog") await closeDialog(Boolean(params.accept), String(params.text || ""));
         else if (command.method === "Polaris.find") result = await evaluate(findInPage(params.text, params.back));

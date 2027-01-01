@@ -29,11 +29,14 @@ export const BROWSER_STREAM_PORT = 9334;
 
 /** What the container's server can do. A session booted before a revision says
  *  nothing, reads as 1, and is offered only what it had. */
-export const BROWSER_REVISION = 2;
+export const BROWSER_REVISION = 3;
 /** The most pages open at once, popups included. */
 export const TABS_MAX = 12;
 /** Console lines and requests kept, the oldest dropped. */
 export const LOG_MAX = 200;
+/** The most choices of a page's `<select>` listed, and how much of each. */
+export const CHOICES_MAX = 500;
+export const CHOICE_TEXT_MAX = 200;
 /** The most a person hands the page's file field in one go, decoded. */
 export const UPLOAD_MAX_BYTES = 8 << 20;
 export const UPLOAD_MAX_FILES = 10;
@@ -207,6 +210,7 @@ export const browserInputSchema = z.discriminatedUnion("kind", [
         accept: z.boolean(),
         text: z.string().max(2000).default("")
     }),
+    z.object({ kind: z.literal("choose"), index: z.number().int().min(-1).max(100_000) }),
     z.object({ kind: z.literal("find"), text: z.string().min(1).max(200), back: z.boolean().default(false) }),
     z.object({ kind: z.literal("pick"), x: unit, y: unit }),
     z.object({ kind: z.literal("agent"), device: z.enum(["desktop", "phone"]) }),
@@ -235,6 +239,7 @@ export const CDP_METHODS = [
     "Polaris.history",
     "Polaris.tab",
     "Polaris.dialog",
+    "Polaris.choose",
     "Polaris.find",
     "Polaris.pick",
     "Polaris.userAgent"
@@ -334,6 +339,8 @@ export function inputToCdp(input: BrowserInput): CdpCommand[] | null {
             return [{ method: "Polaris.tab", params: { action: input.action, id: input.id ?? "" } }];
         case "dialog":
             return [{ method: "Polaris.dialog", params: { accept: input.accept, text: input.text } }];
+        case "choose":
+            return [{ method: "Polaris.choose", params: { index: input.index } }];
         case "find":
             return [{ method: "Polaris.find", params: { text: input.text, back: input.back } }];
         case "pick":
@@ -389,6 +396,26 @@ export const browserStateSchema = z.object({
             type: z.enum(["alert", "confirm", "prompt", "beforeunload"]),
             message: z.string().max(2000),
             prompt: z.string().max(2000).default("")
+        })
+        .nullable()
+        .optional(),
+    /** A page's `<select>` the person opened. Its list is a window of its own in
+     *  the browser, which the picture does not show, so it is drawn here. The
+     *  box is in the page's pixels. */
+    select: z
+        .object({
+            options: z
+                .array(
+                    z.object({
+                        index: z.number().int().min(0),
+                        label: z.string().max(CHOICE_TEXT_MAX),
+                        group: z.string().max(CHOICE_TEXT_MAX).default(""),
+                        disabled: z.boolean().default(false)
+                    })
+                )
+                .max(CHOICES_MAX),
+            selected: z.number().int().min(-1),
+            box: z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() })
         })
         .nullable()
         .optional(),
