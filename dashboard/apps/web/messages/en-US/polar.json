@@ -353,6 +353,8 @@
     "picker": {
         "tryUnavailable": "This provider has no key you can test here.",
         "automatic": "Automatic",
+        "showVariants": "Show variants",
+        "hideVariants": "Hide variants",
         "automaticHint": "Picks a fast or a reasoning model for each message",
         "answeredBy": "Answered by {model}",
         "autoPicked": "Automatic chose {model}",

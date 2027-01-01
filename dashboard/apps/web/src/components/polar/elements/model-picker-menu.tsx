@@ -22,6 +22,7 @@ import {
     Brain,
     Check,
     ChevronLeft,
+    ChevronDown,
     ChevronRight,
     History,
     Image as ImageIcon,
@@ -192,6 +193,110 @@ function MoreModels({ onMore, label }: { onMore: () => void; label: string }) {
 function Mark({ on }: { on: boolean }) {
     return (
         <Check className={cn("size-3.5 shrink-0 text-primary", !on && "opacity-0")} aria-hidden />
+    );
+}
+
+/**
+ * Automatic as one row, laid out like a model's: its variants open under it
+ * from the chevron, or with the arrow keys, and the row names the one chosen.
+ * Mounted with the menu's list, so it starts closed every time.
+ */
+function AutomaticRows({ automatic }: { automatic: PickerAutomatic }) {
+    const t = useTranslations("polar");
+    const [open, setOpen] = useState(false);
+    const routes = automatic.routes ?? [];
+    const chosen = routes.find((route) => route.picked);
+    const name = chosen?.label ?? t("picker.automatic");
+    const toggle = t(open ? "picker.hideVariants" : "picker.showVariants");
+    const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+        if (routes.length === 0) return;
+        if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+        event.preventDefault();
+        setOpen(event.key === "ArrowRight");
+    };
+    return (
+        <>
+            <div className="relative">
+                <SheetMenuItem
+                    // Picking the row keeps a chosen variant as it is.
+                    onSelect={chosen?.onPick ?? automatic.onPick}
+                    onKeyDown={onKeyDown}
+                    aria-current={automatic.picked || Boolean(chosen)}
+                    aria-expanded={routes.length > 0 ? open : undefined}
+                    className="w-full items-start pe-9 [@media(pointer:coarse)]:pe-12"
+                >
+                    <Shuffle className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="flex min-w-0 items-center gap-2">
+                            <span className="min-w-0 truncate" title={name}>
+                                {name}
+                            </span>
+                            {automatic.picked || chosen ? <Mark on /> : null}
+                        </span>
+                        {chosen ? null : (
+                            <span className="text-xs text-muted-foreground">{automatic.hint}</span>
+                        )}
+                    </span>
+                </SheetMenuItem>
+                {routes.length > 0 ? (
+                    <button
+                        type="button"
+                        title={toggle}
+                        aria-label={toggle}
+                        aria-expanded={open}
+                        tabIndex={-1}
+                        onClick={(event) => {
+                            setOpen((value) => !value);
+                            refocusMenuSearch(event.currentTarget);
+                        }}
+                        className="absolute inset-y-0 end-0 grid w-8 place-items-center rounded-md text-muted-foreground hover:text-foreground [@media(pointer:coarse)]:w-11"
+                    >
+                        <ChevronDown
+                            className={cn("size-3.5 transition-transform", open && "rotate-180")}
+                            aria-hidden
+                        />
+                    </button>
+                ) : null}
+            </div>
+            {open ? (
+                <>
+                    {chosen ? (
+                        <VariantRow label={t("picker.automatic")} onPick={automatic.onPick} />
+                    ) : null}
+                    {routes.map((route) => (
+                        <VariantRow
+                            key={route.key}
+                            label={route.label}
+                            picked={route.picked}
+                            onPick={route.onPick}
+                        />
+                    ))}
+                </>
+            ) : null}
+        </>
+    );
+}
+
+/** One variant, its name under the other rows' names. */
+function VariantRow({
+    label,
+    picked = false,
+    onPick
+}: {
+    label: string;
+    picked?: boolean;
+    onPick: () => void;
+}) {
+    return (
+        <SheetMenuItem onSelect={onPick} aria-current={picked} className="pe-9">
+            <span className="size-3.5 shrink-0" aria-hidden />
+            <span className="flex min-w-0 flex-1 items-center gap-2">
+                <span className="min-w-0 truncate" title={label}>
+                    {label}
+                </span>
+                {picked ? <Mark on /> : null}
+            </span>
+        </SheetMenuItem>
     );
 }
 
@@ -792,41 +897,7 @@ export function ModelPickerMenu<R extends PickerRow>({
                                         {home ? <SourceProblemNotes problems={problems} /> : null}
                                         {home && !only && automatic ? (
                                             <>
-                                                <SheetMenuItem
-                                                    onSelect={automatic.onPick}
-                                                    aria-current={automatic.picked}
-                                                    className="items-start"
-                                                >
-                                                    <Shuffle
-                                                        className="mt-0.5 size-3.5 shrink-0 text-primary"
-                                                        aria-hidden
-                                                    />
-                                                    <span className="flex min-w-0 flex-1 flex-col">
-                                                        <span className="truncate">
-                                                            {t("picker.automatic")}
-                                                        </span>
-                                                        <span className="text-xs text-muted-foreground">
-                                                            {automatic.hint}
-                                                        </span>
-                                                    </span>
-                                                    <Mark on={automatic.picked} />
-                                                </SheetMenuItem>
-                                                {automatic.routes?.map((route) => (
-                                                    <SheetMenuItem
-                                                        key={route.key}
-                                                        onSelect={route.onPick}
-                                                        aria-current={route.picked}
-                                                        className="ps-7"
-                                                    >
-                                                        <span
-                                                            className="min-w-0 flex-1 truncate"
-                                                            title={route.label}
-                                                        >
-                                                            {route.label}
-                                                        </span>
-                                                        <Mark on={route.picked} />
-                                                    </SheetMenuItem>
-                                                ))}
+                                                <AutomaticRows automatic={automatic} />
                                                 <SheetMenuSeparator />
                                             </>
                                         ) : null}

@@ -353,6 +353,8 @@
     "picker": {
         "tryUnavailable": "Este proveedor no tiene ninguna clave que puedas probar aquí.",
         "automatic": "Automático",
+        "showVariants": "Ver variantes",
+        "hideVariants": "Ocultar variantes",
         "automaticHint": "Elige un modelo rápido o uno que razona por mensaje",
         "answeredBy": "Respondió {model}",
         "autoPicked": "Automático eligió {model}",

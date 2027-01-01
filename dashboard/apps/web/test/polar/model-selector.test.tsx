@@ -249,3 +249,30 @@ describe("model names in one provider", () => {
         ]);
     });
 });
+
+describe("the Automatic row", () => {
+    const ROUTES = [{ id: "auto:fast", kind: "strategy" as const, strategy: "fast" as const }];
+
+    it("is one row whose variants open under it", async () => {
+        const onChoice = vi.fn();
+        render(
+            <ModelSelector
+                providers={PROVIDERS}
+                routes={ROUTES}
+                choice={null}
+                onChoice={onChoice}
+            />,
+            { wrapper: MessagesWrapper }
+        );
+        fireEvent.pointerDown(screen.getByTitle("Model, intelligence and key"), {
+            button: 0,
+            ctrlKey: false,
+            pointerType: "mouse"
+        });
+        await screen.findByLabelText("Find a model");
+        expect(screen.queryByText("Automatic - fastest")).toBeNull();
+        fireEvent.click(screen.getByLabelText("Show variants"));
+        fireEvent.click(screen.getByRole("menuitem", { name: /Automatic - fastest/ }));
+        expect(onChoice).toHaveBeenCalledWith(expect.objectContaining({ model: "auto:fast" }));
+    });
+});
