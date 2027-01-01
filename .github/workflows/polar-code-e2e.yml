@@ -315,6 +315,18 @@ jobs:
         working-directory: dashboard/apps/web
         run: npx vitest run --config test/e2e/polar-code/vitest.config.ts engines.e2e
 
+      # Changing engine inside one session. The tools are switched to on the
+      # machine's own login, so the session image is made a signed-in machine
+      # first, after the scenarios that start on the seeded keys.
+      - name: Sign the session machine's tools in
+        if: ${{ !cancelled() && steps.dashboard.outcome == 'success' }}
+        working-directory: .
+        run: bash dashboard/apps/web/test/e2e/polar-code/ci/switch-overlay.sh
+      - name: Change engine in one session
+        if: ${{ !cancelled() && steps.dashboard.outcome == 'success' }}
+        working-directory: dashboard/apps/web
+        run: npx vitest run --config test/e2e/polar-code/vitest.config.ts switch.e2e
+
       - name: Collect the session containers and hostd log
         if: always()
         working-directory: .

@@ -33,9 +33,9 @@ export function switchableSources(sources: readonly CodeSource[]): CodeSource[] 
 }
 
 /**
- * Whether the thread offers the switch: a session on Polaris with a branch to
- * carry the work on, for somebody who may steer it - running, still starting,
- * or ended, but not one waiting for a slot. The same checks the server's
+ * Whether the thread offers the switch: a session on Polaris, for somebody who
+ * may steer it - running or still starting, or ended with a branch to carry the
+ * work on, but not one waiting for a slot. The same checks the server's
  * `switchRefusal` makes, so the button is never a refusal.
  */
 export function canSwitchAgent(
@@ -47,7 +47,7 @@ export function canSwitchAgent(
     return Boolean(
         thread?.canManage &&
             thread.view.place === "local" &&
-            thread.view.repoId &&
+            (thread.view.repoId || !["stopped", "failed"].includes(thread.view.state)) &&
             thread.view.state !== "queued"
     );
 }
