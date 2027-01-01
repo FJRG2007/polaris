@@ -40,7 +40,6 @@ import {
     runnerFenceScript,
     RUNNER_FENCE_WAIT,
     RUNNER_LOW_PRIORITY,
-    RUNNER_TOOLS,
     vmAliveScript,
     vmImageAlias,
     vmPrepareScript,
@@ -55,6 +54,7 @@ import {
     type JobFacts,
     type RunnerIsolation
 } from "@polaris/core";
+import { RUNNER_TOOLS } from "./runner-tools";
 import {
     CONTAINER_RUNNER_ROOT,
     type RunnerHandle,

@@ -20,7 +20,8 @@ import { HostdClient } from "@polaris/hostd-client";
 import { HostdPorts } from "@/lib/deploy/ports-hostd";
 import type { RunnerRelease } from "./runner-release";
 import { parseLoad1, parseMemAvailable } from "./host-load";
-import { factsFromLog, JOB_FACTS_MARKER, RUNNER_FENCE_WAIT, RUNNER_LOW_PRIORITY, RUNNER_TOOLS, type JobFacts, type MachineResources, type RunnerIsolation } from "@polaris/core";
+import { factsFromLog, JOB_FACTS_MARKER, RUNNER_FENCE_WAIT, RUNNER_LOW_PRIORITY, type JobFacts, type MachineResources, type RunnerIsolation } from "@polaris/core";
+import { RUNNER_TOOLS } from "./runner-tools";
 import {
     CONTAINER_RUNNER_ROOT,
     type RunnerHandle,
