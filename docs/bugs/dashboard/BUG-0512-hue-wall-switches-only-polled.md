@@ -1,7 +1,7 @@
 # BUG-0512: Philips Hue changes are only seen at the next poll
 
 - Area: Automations
-- Status: Open
+- Status: Fixed, watching
 - Reported: 2026-12-30 (audit after BUG-0511)
 - Where: `dashboard/apps/places/src/lib/drivers/hue-bridge.ts`
 
@@ -17,13 +17,11 @@ The driver only reads. The vendor side offers: The CLIP v2 event stream (`/event
 
 ## Fix
 
-Not made yet. Implement `DeviceDriver.listen` and call `live(true)` once every
-change of the account arrives.
+The driver listens to `/eventstream/clip/v2`, as aiohue does, and the account is then only reconciled every 5 minutes.
 
 ## Guard
 
-`test/home/driver-push-contract.test.ts` makes the driver state why it polls;
-the fix replaces that sentence with a test on a fake push source.
+`test/home/hue-events.test.ts`, against a fake bridge.
 
 ## Lesson
 

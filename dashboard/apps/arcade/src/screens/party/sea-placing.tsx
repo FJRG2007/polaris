@@ -111,7 +111,7 @@ export function Placing({
             <p className="max-w-md text-center text-sm text-muted-foreground">
                 {t("party.placeHint")}
             </p>
-            <div className="flex w-full min-w-0 max-w-[min(32rem,58vh)] flex-col items-center gap-2">
+            <div className="flex w-full min-w-0 max-w-[min(32rem,58cqh)] flex-col items-center gap-2">
                 <p className="max-w-full truncate font-medium">{t("party.placeTitle")}</p>
                 <div key={refused} className={cn("w-full", refused > 0 && "kit-shake")}>
                     <SeaBoard

@@ -129,6 +129,17 @@ pub struct ServiceSpec {
     /// The most memory, in MB, the container may use. Absent is no limit.
     #[serde(default)]
     pub memory_mb: Option<u32>,
+    /// Relative processor weight, 2-1024. Below the default of 1024 the container
+    /// yields to everything else. Absent is the default.
+    #[serde(default)]
+    pub cpu_shares: Option<u32>,
+    /// Relative disk weight, 10-500, where the kernel supports it.
+    #[serde(default)]
+    pub blkio_weight: Option<u16>,
+    /// How much sooner than its neighbors the kernel ends this container when
+    /// memory runs out. Only ever raised, never lowered.
+    #[serde(default)]
+    pub oom_score_adj: Option<u16>,
     /// NVIDIA cards handed to the container: `"all"` or a count. Rendered as a
     /// device reservation, which the engine turns into a device request for the
     /// `nvidia` driver. Absent is no card.
@@ -495,6 +506,20 @@ pub fn validate_spec(spec: &DeploySpec, config: &Config) -> Result<(), String> {
                     service.name
                 ));
             }
+        }
+        // Weights may only ever lower a container's standing, never raise it.
+        if service
+            .cpu_shares
+            .is_some_and(|shares| !(2..=1024).contains(&shares))
+            || service
+                .blkio_weight
+                .is_some_and(|weight| !(10..=500).contains(&weight))
+            || service.oom_score_adj.is_some_and(|score| score > 1000)
+        {
+            return Err(format!(
+                "resource weights for {} are out of range",
+                service.name
+            ));
         }
         if let Some(GpuCount::Count(count)) = service.gpus {
             if count == 0 || count > MAX_GPU_COUNT {
@@ -1061,6 +1086,15 @@ pub fn render_compose(spec: &DeploySpec, config: &Config) -> String {
             out.push_str("    sysctls:\n      - net.ipv6.conf.all.disable_ipv6=1\n");
         }
         out.push_str(&deploy_block(service));
+        if let Some(shares) = service.cpu_shares {
+            out.push_str(&format!("    cpu_shares: {shares}\n"));
+        }
+        if let Some(weight) = service.blkio_weight {
+            out.push_str(&format!("    blkio_config:\n      weight: {weight}\n"));
+        }
+        if let Some(score) = service.oom_score_adj {
+            out.push_str(&format!("    oom_score_adj: {score}\n"));
+        }
         if service.fenced {
             out.push_str(&fence_service(&service.name, &service.fence_allow));
         }
@@ -2896,6 +2930,37 @@ mod tests {
             r#"{"project":"p","services":[{"name":"a","image":"nginx","env":{"K":"v\nINJECT"}}]}"#,
         );
         assert!(validate_spec(&s, &config).is_err());
+    }
+
+    #[test]
+    fn renders_the_weights_and_limits_of_a_runner_that_yields() {
+        let spec = spec(
+            r#"{"project":"p","services":[{"name":"run","image":"nginx","fenced":true,"cpus":2,"memoryMb":2048,"cpuShares":2,"blkioWeight":10,"oomScoreAdj":500}]}"#,
+        );
+        assert!(validate_spec(&spec, &test_config()).is_ok());
+        let rendered = render_compose(&spec, &test_config());
+        for line in [
+            "    cpu_shares: 2\n",
+            "    blkio_config:\n      weight: 10\n",
+            "    oom_score_adj: 500\n",
+            "          memory: 2048M\n",
+        ] {
+            assert!(rendered.contains(line), "missing {line}");
+        }
+    }
+
+    #[test]
+    fn refuses_weights_that_would_raise_a_container() {
+        for weights in [
+            r#""cpuShares":4096"#,
+            r#""blkioWeight":1000"#,
+            r#""oomScoreAdj":2000"#,
+        ] {
+            let spec = spec(&format!(
+                r#"{{"project":"p","services":[{{"name":"web","image":"nginx",{weights}}}]}}"#
+            ));
+            assert!(validate_spec(&spec, &test_config()).is_err(), "{weights}");
+        }
     }
 
     #[test]

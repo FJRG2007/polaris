@@ -49,6 +49,8 @@ on:
       - ".github/scripts/lock-reaches.py"
       - ".github/scripts/tunnel-inputs.py"
   pull_request:
+    # A draft waits: its jobs run once it is marked ready (docs/ci.md).
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "crates/polaris-core*/**"
       - "dashboard/packages/core-rs/**"
@@ -99,6 +101,7 @@ env:
 
 jobs:
   changes:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # Reading this workflow's own past runs, to find the last green one.
@@ -550,7 +553,7 @@ jobs:
   # job above passed, or was skipped because nothing it checks changed.
   rust-core:
     needs: [changes, rust, native, wasm, interop, fuzz, bench]
-    if: always()
+    if: ${{ always() && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

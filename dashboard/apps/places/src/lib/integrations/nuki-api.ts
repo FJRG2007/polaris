@@ -39,7 +39,7 @@ const TIMEOUT_MS = 20_000;
  * answer has to leave everything exactly where it was.
  */
 export class NukiError extends Error {
-    readonly kind: "unauthorized" | "rate-limited" | "refused" | "unreachable";
+    readonly kind: "unauthorized" | "rate-limited" | "refused" | "unreachable" | "busy";
 
     constructor(message: string, kind: NukiError["kind"]) {
         super(message);
@@ -139,6 +139,14 @@ async function call(
         }
     }
 
+    // 423: the lock is still carrying out the last thing it was told, or their
+    // server has not reached it yet. Worth another try, not worth a refusal.
+    if (response.status === 423) {
+        throw new NukiError(
+            detailOf(payload) || `Nuki refused the request (HTTP ${response.status}).`,
+            "busy"
+        );
+    }
     if (!response.ok) {
         throw new NukiError(
             detailOf(payload) || `Nuki refused the request (HTTP ${response.status}).`,
@@ -184,12 +192,33 @@ export async function performAction(
     token: string,
     smartlockId: string,
     action: number,
-    option = 0
+    option = 0,
+    pause: (ms: number) => Promise<void> = wait
 ): Promise<void> {
-    await call(token, "POST", `/smartlock/${encodeURIComponent(smartlockId)}/action`, {
-        action,
-        option
-    });
+    // A lock busy with the action before (a door still opening, a lock still
+    // waking over its radio) answers 423 for a few seconds. Asked again once it
+    // is free, it does what was asked, so a press is not dropped for being
+    // early.
+    for (let attempt = 0; ; attempt += 1) {
+        try {
+            await call(token, "POST", `/smartlock/${encodeURIComponent(smartlockId)}/action`, {
+                action,
+                option
+            });
+            return;
+        } catch (caught) {
+            const busy = caught instanceof NukiError && caught.kind === "busy";
+            if (!busy || attempt >= BUSY_RETRIES_MS.length) throw caught;
+            await pause(BUSY_RETRIES_MS[attempt]!);
+        }
+    }
+}
+
+/** How long to wait before each further try at an action the lock was busy for. */
+export const BUSY_RETRIES_MS: readonly number[] = [1_000, 2_000, 3_000, 4_000];
+
+function wait(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 /**
