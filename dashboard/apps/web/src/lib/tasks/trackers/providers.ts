@@ -51,6 +51,12 @@ export interface TrackerClient {
     comment(issue: { id: string; key: string }, body: string): Promise<void>;
     /** The first hundred comments, oldest first. */
     comments(issue: { id: string; key: string }): Promise<TrackerComment[]>;
+    /** Where a new issue can be filed: Linear's teams, Jira's projects. */
+    targets(): Promise<{ id: string; name: string }[]>;
+    /** Files an issue in one of `targets` and answers its key. */
+    create(target: string, title: string, body: string): Promise<string>;
+    /** The states this issue can be moved to, by the names `setStatus` takes. */
+    statuses(issue: { id: string; key: string }): Promise<string[]>;
 }
 
 export interface TrackerComment {
@@ -128,7 +134,37 @@ function linearClient(credential: TrackerCredential): TrackerClient {
         ? { team: { key: { eq: credential.query.trim() } } }
         : undefined;
 
+    const statesOf = async (id: string): Promise<{ id: string; name: string }[]> => {
+        const data = (await graphql(
+            "query($id: String!) { issue(id: $id) { team { states(first: 100) { nodes { id name } } } } }",
+            { id }
+        )) as { issue?: { team?: { states?: { nodes?: { id: string; name: string }[] } } } };
+        return data.issue?.team?.states?.nodes ?? [];
+    };
+
     return {
+        async statuses(issue) {
+            return (await statesOf(issue.id)).map((state) => state.name);
+        },
+
+        async targets() {
+            const data = (await graphql("query { teams(first: 100) { nodes { id key name } } }")) as {
+                teams?: { nodes?: { id: string; key: string; name: string }[] };
+            };
+            const teams = data.teams?.nodes ?? [];
+            const wanted = credential.query.trim().toLowerCase();
+            const own = teams.filter((team) => team.key.toLowerCase() === wanted);
+            return (own.length ? own : teams).map((team) => ({ id: team.id, name: team.name }));
+        },
+
+        async create(target, title, body) {
+            const data = (await graphql(
+                "mutation($input: IssueCreateInput!) { issueCreate(input: $input) { issue { identifier } } }",
+                { input: { teamId: target, title, description: body } }
+            )) as { issueCreate?: { issue?: { identifier?: unknown } } };
+            return str(data.issueCreate?.issue?.identifier);
+        },
+
         async check() {
             try {
                 const data = (await graphql("query { viewer { name } }")) as {
@@ -176,22 +212,9 @@ function linearClient(credential: TrackerCredential): TrackerClient {
         },
 
         async setStatus(issue, statusName) {
-            const data = (await graphql(
-                `
-                    query ($filter: WorkflowStateFilter) {
-                        workflowStates(first: 100, filter: $filter) {
-                            nodes {
-                                id
-                                name
-                                type
-                            }
-                        }
-                    }
-                `,
-                { filter: filter ? { team: { key: { eq: credential.query.trim() } } } : undefined }
-            )) as { workflowStates?: { nodes?: { id: string; name: string }[] } };
-
-            const states = data.workflowStates?.nodes ?? [];
+            // The states of the issue's own team: another team's has the same
+            // name and cannot be given to it.
+            const states = await statesOf(issue.id);
             const wanted = flat(statusName);
             const state = states.find((candidate) => flat(candidate.name) === wanted);
             if (!state) {
@@ -282,18 +305,73 @@ function jiraClient(credential: TrackerCredential): TrackerClient {
     const get = async (path: string): Promise<unknown> =>
         (await call(`${base}${path}`, { headers })).json();
 
-    const post = async (path: string, body: unknown): Promise<void> => {
-        await call(`${base}${path}`, {
+    const post = (path: string, body: unknown): Promise<Response> =>
+        call(`${base}${path}`, {
             method: "POST",
             headers: { ...headers, "Content-Type": "application/json" },
             body: JSON.stringify(body)
         });
+
+    /** Jira's current API takes a document rather than text: one paragraph per
+     *  blank line, with no pretending to convert Markdown. */
+    const document = (text: string) => ({
+        type: "doc",
+        version: 1,
+        content: text
+            .split(/\n{2,}/)
+            .filter((part) => part.trim())
+            .map((part) => ({ type: "paragraph", content: [{ type: "text", text: part }] }))
+    });
+
+    const transitionsOf = async (
+        key: string
+    ): Promise<{ id: string; name: string; to?: { name?: string } }[]> => {
+        const data = (await get(`/issue/${encodeURIComponent(key)}/transitions`)) as {
+            transitions?: { id: string; name: string; to?: { name?: string } }[];
+        };
+        return data.transitions ?? [];
     };
 
-    const jql = credential.query.trim() || "order by updated DESC";
+    // Jira Cloud's search refuses a query that restricts nothing.
+    const jql = credential.query.trim() || "updated >= -520w order by updated DESC";
     const fields = "summary,description,status,assignee,updated";
 
     return {
+        async statuses(issue) {
+            return (await transitionsOf(issue.key)).map((each) => each.to?.name ?? each.name);
+        },
+
+        async targets() {
+            const data = (await get("/project/search?maxResults=50&orderBy=name")) as {
+                values?: { key: string; name: string }[];
+            };
+            return (data.values ?? []).map((each) => ({ id: each.key, name: each.name }));
+        },
+
+        async create(target, title, body) {
+            // Every project names its own types of issue; a task where it has one.
+            const data = (await get(
+                `/issue/createmeta/${encodeURIComponent(target)}/issuetypes`
+            )) as {
+                issueTypes?: { id: string; name: string; subtask?: boolean }[];
+                values?: { id: string; name: string; subtask?: boolean }[];
+            };
+            const types = (data.issueTypes ?? data.values ?? []).filter((type) => !type.subtask);
+            const type = types.find((each) => flat(each.name) === "task") ?? types[0];
+            if (!type) throw new TrackerError(`${target} takes no new issues from this account.`);
+            const made = (await (
+                await post("/issue", {
+                    fields: {
+                        project: { key: target },
+                        issuetype: { id: type.id },
+                        summary: title,
+                        ...(body.trim() ? { description: document(body) } : {})
+                    }
+                })
+            ).json()) as { key?: unknown };
+            return str(made.key);
+        },
+
         async check() {
             try {
                 const data = (await get("/myself")) as { displayName?: string };
@@ -352,10 +430,7 @@ function jiraClient(credential: TrackerCredential): TrackerClient {
         },
 
         async setStatus(issue, statusName) {
-            const data = (await get(`/issue/${encodeURIComponent(issue.key)}/transitions`)) as {
-                transitions?: { id: string; name: string; to?: { name?: string } }[];
-            };
-            const transitions = data.transitions ?? [];
+            const transitions = await transitionsOf(issue.key);
             const wanted = flat(statusName);
             // Jira does not set a status; it applies a transition, and the two are
             // named differently often enough that both are matched. The state it
@@ -394,14 +469,7 @@ function jiraClient(credential: TrackerCredential): TrackerClient {
 
         async comment(issue, body) {
             await post(`/issue/${encodeURIComponent(issue.key)}/comment`, {
-                // Jira's current API takes a document rather than text. One
-                // paragraph is enough for what Polaris has to say and avoids
-                // pretending to convert Markdown it did not produce.
-                body: {
-                    type: "doc",
-                    version: 1,
-                    content: [{ type: "paragraph", content: [{ type: "text", text: body }] }]
-                }
+                body: document(body)
             });
         }
     };

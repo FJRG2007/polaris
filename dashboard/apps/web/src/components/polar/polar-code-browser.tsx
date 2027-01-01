@@ -482,8 +482,17 @@ export function BrowserPane({
             ) : null}
             {/* Kept mounted while drawing: the stream goes on painting it. */}
             <div
-                className={`relative min-h-0 flex-1 overflow-auto overscroll-contain rounded-md border bg-muted/30 ${drawing ? "hidden" : ""}`}
+                className={`relative min-h-0 flex-1 overflow-auto overscroll-contain rounded-md border bg-muted/30 ${drawing ? "hidden" : ""} ${driving ? "border-primary" : ""}`}
             >
+                {driving ? (
+                    // The agent is the one using this page.
+                    <div
+                        aria-hidden
+                        className="pointer-events-none sticky top-0 z-10 h-0 w-full"
+                    >
+                        <div className="absolute inset-x-0 top-0 h-6 bg-gradient-to-b from-primary/30 to-transparent" />
+                    </div>
+                ) : null}
                 <div className={`relative ${actual ? "w-max" : "w-full"}`}>
                     <canvas
                         ref={canvas}

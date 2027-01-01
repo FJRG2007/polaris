@@ -10,6 +10,10 @@
  * mints a token from the App installation on the repository's owner instead,
  * scoped to that one repository and to reading and writing its contents.
  *
+ * A session with more than one repository says which one is asked for. Another
+ * of its repositories gets the person's own token and never the installation's,
+ * and one the session was not started with gets nothing.
+ *
  * Authorized by the session's own reporting token, which has to name the same
  * session as the URL, and which a finished session no longer has. The answer is
  * in git's credential format, because git is the only reader.
@@ -18,6 +22,8 @@
 import * as scoping from "@/lib/github-installation-scope";
 import { githubAppUserTokenFor } from "@/lib/github-access";
 import { githubAppInstallationToken } from "@/lib/github-service";
+import { askedRepository } from "@/lib/agents/extra-repos";
+import { extraReposOf } from "@/lib/agents/session-files";
 import { sessionForToken, sessionRepository, sessionStarter } from "@/lib/agents/session-service";
 
 export const runtime = "nodejs";
@@ -34,6 +40,13 @@ function refused(status: number): Response {
     return new Response("", { status, headers: { "cache-control": "no-store" } });
 }
 
+/** In git's credential format, never cached. */
+function answer(token: string): Response {
+    return new Response(scoping.gitCredentialAnswer(token), {
+        headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" }
+    });
+}
+
 export async function POST(
     request: Request,
     { params }: { params: Promise<{ id: string }> }
@@ -48,6 +61,22 @@ export async function POST(
         : null;
     if (!scoped) return refused(404);
 
+    const forGh = new URL(request.url).searchParams.get("tool") === "gh";
+    const asked = request.headers.get("x-polaris-repository");
+    const which = asked
+        ? askedRepository(asked, repository!, await extraReposOf(id).catch(() => []))
+        : { kind: "primary" as const };
+    // `gh` can name any repository itself, so its folder only picks a sign-in.
+    if (which.kind === "other" && !forGh) return refused(403);
+    if (which.kind === "extra") {
+        const person = await sessionStarter(id).catch(() => null);
+        const [owner = "", repo = ""] = which.repo.split("/");
+        const own = person
+            ? await githubAppUserTokenFor(person, owner, repo).catch(() => null)
+            : null;
+        return own ? answer(own) : refused(403);
+    }
+
     // The person's own token first. Never logged, and a failure here is only a
     // reason to use the installation.
     const starter = await sessionStarter(id).catch(() => null);
@@ -58,7 +87,6 @@ export async function POST(
     // permissions too. An App installed before it held those cannot mint them,
     // so that falls back to the git token: `gh` still works where it can, and
     // says what was refused where it cannot.
-    const forGh = new URL(request.url).searchParams.get("tool") === "gh";
     const mint = (permissions: scoping.InstallationScope["permissions"]) =>
         githubAppInstallationToken(scoped.owner, { ...scoped.scope, permissions }).catch((error) => {
             console.error(`[agent-session] ${id}: no scoped token for ${repository}:`, error);
@@ -69,7 +97,5 @@ export async function POST(
         (forGh ? await mint(scoping.AGENT_GH_PERMISSIONS) : null) ?? (await mint(scoping.AGENT_GIT_PERMISSIONS));
     if (!token) return refused(403);
 
-    return new Response(scoping.gitCredentialAnswer(token), {
-        headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" }
-    });
+    return answer(token);
 }

@@ -9,6 +9,7 @@
  * the agent works in the same folder and could have made one.
  */
 
+import { problemFile } from "./extra-repos";
 import { DEFAULT_WORKDIR } from "./session-work";
 import { shellPath, shellQuote } from "./session-hooks";
 
@@ -175,6 +176,19 @@ function baseLines(baseRef: string): string[] {
         '[ -n "$base" ] || base=$(g symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null | sed \'s#^origin/##\')',
         'g rev-parse --verify --quiet "refs/remotes/origin/$base" >/dev/null 2>&1 || base='
     ];
+}
+
+/** For each folder beside the checkout: "ok", or why it is not there. The
+ *  folders are plain names (`storedExtraRepos`). */
+export function extraStateScript(workdir: string, dirs: readonly string[]): string {
+    return [
+        ...start(workdir),
+        "say repos",
+        ...dirs.map(
+            (dir) =>
+                `if [ -d ${q(`../${dir}/.git`)} ]; then echo ${q(`${dir} ok`)}; else echo ${q(dir)} "$(head -c 20 ${q(`../${problemFile(dir)}`)} 2>/dev/null)"; fi`
+        )
+    ].join("\n");
 }
 
 export const BRING_STEPS = ["update", "history", "submodules"] as const;

@@ -14,6 +14,8 @@ import { useState, type ReactNode } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
 import * as gitView from "@/lib/polar/workbench/git-view";
 import { History } from "./history";
+import { extraPath } from "@/lib/agents/extra-repos";
+import { ExtraPull, RepoPicker, useExtraRepos } from "./git-repos";
 import { BranchSwitch } from "./branch-switch";
 import { drawGit, refreshGit, useGitFeed } from "./git-feed";
 import type { TabTarget } from "@/lib/polar/workbench/layout";
@@ -49,8 +51,23 @@ interface Row {
     readonly note?: string;
 }
 
-export function GitPanel({
+export function GitPanel(props: Omit<Parameters<typeof CheckoutPanel>[0], "dir">) {
+    const [dir, setDir] = useState("");
+    const repos = useExtraRepos(props.sessionId, props.live);
+    // One that went away is not looked at anymore.
+    const shown = repos.some((each) => each.dir === dir && !each.problem) ? dir : "";
+    if (!repos.length) return <CheckoutPanel {...props} dir="" />;
+    return (
+        <div className="flex min-h-0 flex-1 flex-col">
+            <RepoPicker repos={repos} value={shown} onChange={setDir} />
+            <CheckoutPanel key={shown} {...props} dir={shown} />
+        </div>
+    );
+}
+
+function CheckoutPanel({
     sessionId,
+    dir,
     live,
     stamp,
     onOpen,
@@ -58,6 +75,8 @@ export function GitPanel({
     counts,
     extra
 }: {
+    /** The folder of another repository of the session; "" for its own. */
+    dir: string;
     sessionId: string;
     live: boolean;
     stamp: string;
@@ -70,8 +89,11 @@ export function GitPanel({
     extra?: ReactNode;
 }) {
     const t = useTranslations("polar");
-    const { status, problem } = useGitFeed(sessionId, live, stamp);
-    const { message, amend } = useCommitDraft(sessionId);
+    // This checkout's own status and typed message.
+    const key = checkout.checkoutKey(sessionId, dir);
+    const inChanges = (path: string) => (dir ? extraPath(dir, path) : path);
+    const { status, problem } = useGitFeed(key, live, stamp);
+    const { message, amend } = useCommitDraft(key);
     const [busy, setBusy] = useState<string | null>(null);
     const [undo, setUndo] = useState<(() => Promise<boolean>) | null>(null);
     const [said, setSaid] = useState<{ error: boolean; text: string; detail?: string } | null>(
@@ -89,7 +111,7 @@ export function GitPanel({
         return problem ? (
             <div className="space-y-2 p-4 text-[0.8125rem] text-muted-foreground">
                 <p role="alert">{t(`bench.problem.${problem}`)}</p>
-                <ui.Button size="sm" variant="outline" onClick={() => void refreshGit(sessionId)}>
+                <ui.Button size="sm" variant="outline" onClick={() => void refreshGit(key)}>
                     {t("bench.editor.retry")}
                 </ui.Button>
             </div>
@@ -112,7 +134,7 @@ export function GitPanel({
             ok: false,
             problem: "offline"
         }));
-        await refreshGit(sessionId);
+        await refreshGit(key);
         setBusy(null);
         if (!answer.ok)
             setSaid({
@@ -124,7 +146,8 @@ export function GitPanel({
     };
     const files = async (step: GitStep, paths: readonly string[]) => {
         let back: (() => Promise<boolean>) | null = null;
-        if (step === "discard" && undoable && !busy) {
+        // Only the first repository's files can be kept to put back.
+        if (step === "discard" && undoable && !dir && !busy) {
             setBusy(step);
             back = await keepFiles(sessionId, paths);
             setBusy(null);
@@ -138,11 +161,11 @@ export function GitPanel({
             });
             if (!ok) return;
         }
-        drawGit(sessionId, (now) => after(now, step, new Set(paths)));
+        drawGit(key, (now) => after(now, step, new Set(paths)));
         const done = await run(step, async () => {
             for (let at = 0; at < paths.length; at += AT_ONCE) {
                 const answer = await checkout.gitPaths(
-                    sessionId,
+                    key,
                     step,
                     paths.slice(at, at + AT_ONCE)
                 );
@@ -172,10 +195,10 @@ export function GitPanel({
     const commit = async () => {
         if (blocked || busy) return;
         const ok = await run("commit", () =>
-            checkout.commit(sessionId, { message: message.trim(), all: everything, amend })
+            checkout.commit(key, { message: message.trim(), all: everything, amend })
         );
         if (!ok) return;
-        writeCommitDraft(sessionId, { message: "", amend: false });
+        writeCommitDraft(key, { message: "", amend: false });
         setSaid({ error: false, text: t("bench.git.committed") });
     };
     /** Written into the box, to be read and changed before it is committed. */
@@ -184,10 +207,10 @@ export function GitPanel({
         setBusy("write");
         setSaid(null);
         const answer = await checkout
-            .writeMessage(sessionId, { all: everything, amend })
+            .writeMessage(key, { all: everything, amend })
             .catch(() => ({ ok: false as const, problem: "offline" as const }));
         setBusy(null);
-        if (answer.ok) writeCommitDraft(sessionId, { message: answer.message });
+        if (answer.ok) writeCommitDraft(key, { message: answer.message });
         else if (
             answer.problem === "busy" ||
             answer.problem === "limit" ||
@@ -209,23 +232,23 @@ export function GitPanel({
         }
         let paused = false;
         const done = await run("halfway", async () => {
-            const answer = await checkout.halfway(sessionId, step);
+            const answer = await checkout.halfway(key, step);
             paused = answer.ok && answer.paused;
             return answer;
         });
         if (done && paused) setSaid({ error: false, text: t("bench.git.paused") });
     };
-    const sync = (step: SyncStep) => void run(step, () => checkout.sync(sessionId, step));
+    const sync = (step: SyncStep) => void run(step, () => checkout.sync(key, step));
     const bring = async (step: BringStep) => {
         let merged: { from: string; to: string } | undefined;
         const done = await run(step, async () => {
-            const answer = await checkout.bring(sessionId, step);
+            const answer = await checkout.bring(key, step);
             if (answer.ok) merged = answer.merged;
             return answer;
         });
         if (!done || !merged) return;
         const { from, to } = merged;
-        setUndo(() => () => checkout.unbring(sessionId, from, to).then((answer) => answer.ok));
+        setUndo(() => () => checkout.unbring(key, from, to).then((answer) => answer.ok));
         setUndone(t("bench.git.brought"));
     };
     const notice = (key: string, text: string, label: string, step: BringStep) => (
@@ -251,7 +274,7 @@ export function GitPanel({
                 sendAction<{ error?: string }>("/api/polar/code/prompt", {
                     sessionId,
                     text: t("bench.git.conflictPrompt", {
-                        files: status.conflicts.map(({ path }) => path).join(", ")
+                        files: status.conflicts.map(({ path }) => inChanges(path)).join(", ")
                     }),
                     attachments: []
                 }),
@@ -261,8 +284,8 @@ export function GitPanel({
             else if (answer) onOpen({ kind: "session", sessionId }, false);
         });
     const open = (path: string, keep: boolean) => {
-        showChanges(fileKey(sessionId, path), true);
-        onOpen({ kind: "file", sessionId, path }, !keep);
+        showChanges(fileKey(sessionId, inChanges(path)), true);
+        onOpen({ kind: "file", sessionId, path: inChanges(path) }, !keep);
     };
 
     const stage = { step: "stage" as const, label: t("bench.git.stage"), icon: <Plus /> };
@@ -298,7 +321,7 @@ export function GitPanel({
         <div className="flex min-h-0 flex-1 flex-col">
             {confirmDialog}
             <div className="flex h-8 shrink-0 items-center gap-0.5 px-3">
-                <BranchSwitch sessionId={sessionId} branch={status.branch} />
+                <BranchSwitch sessionId={key} branch={status.branch} />
                 <span
                     className="me-auto min-w-0 truncate text-xs text-muted-foreground"
                     role="status"
@@ -331,8 +354,14 @@ export function GitPanel({
             {status.shallow
                 ? notice("shallow", t("bench.git.shallow"), t("bench.git.allHistory"), "history")
                 : null}
-            <ForkSync sessionId={sessionId} />
-            <BranchRename sessionId={sessionId} />
+            {dir ? (
+                <ExtraPull checkoutKey={key} />
+            ) : (
+                <>
+                    <ForkSync sessionId={sessionId} />
+                    <BranchRename sessionId={sessionId} />
+                </>
+            )}
             {status.submodules
                 ? notice(
                       "subs",
@@ -349,7 +378,7 @@ export function GitPanel({
                     placeholder={t("bench.git.message")}
                     aria-label={t("bench.git.message")}
                     onChange={(event) =>
-                        writeCommitDraft(sessionId, { message: event.target.value })
+                        writeCommitDraft(key, { message: event.target.value })
                     }
                     onKeyDown={(event) => {
                         if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
@@ -364,7 +393,7 @@ export function GitPanel({
                         <ui.Checkbox
                             checked={amend}
                             onChange={(event) =>
-                                writeCommitDraft(sessionId, { amend: event.target.checked })
+                                writeCommitDraft(key, { amend: event.target.checked })
                             }
                         />
                         {t("bench.git.amend")}
@@ -488,7 +517,7 @@ export function GitPanel({
                 ) : null}
                 {extra}
                 <History
-                    sessionId={sessionId}
+                    sessionId={key}
                     head={`${status.branch} ${status.ahead} ${status.behind} ${stamp}`}
                 />
                 {status.truncated ? (

@@ -14,7 +14,7 @@ import { copyText } from "@/lib/context-menu/editing";
 import { HoverInfo, type HoverDetails } from "./hover-info";
 import type { ChangeLayout } from "@/lib/polar/workbench/layout-keeper";
 import * as bench from "@/lib/polar/workbench/layout";
-import { StateMark, type TabState } from "./tab-state";
+import { StateMark, type TabState, type TurnPlan } from "./tab-state";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
     useCallback,
@@ -64,6 +64,8 @@ export interface TabFace {
     /** The longer name, for the tooltip. */
     readonly full: string;
     readonly state: TabState | null;
+    /** How far the turn's plan is, while one runs. */
+    readonly plan?: TurnPlan | null;
     /** Something typed in it is not saved. */
     readonly unsaved?: boolean;
     /** What the card under the resting pointer says. */
@@ -359,7 +361,7 @@ export function TabStrip({
                                         {face.state &&
                                         face.state !== "off" &&
                                         face.state !== "done" ? (
-                                            <StateMark state={face.state} />
+                                            <StateMark state={face.state} plan={face.plan} />
                                         ) : null}
                                         {face.unsaved ? (
                                             <span

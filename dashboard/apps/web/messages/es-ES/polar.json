@@ -2931,7 +2931,7 @@
         "extraRepos": {
             "add": "Más repositorios",
             "some": "{count} repositorios más",
-            "hint": "Se clonan junto al primero. Los cambia su agente; tú los lees en Archivos y Cambios.",
+            "hint": "Se clonan junto al primero. Confirma y sube cada uno desde el panel de git.",
             "none": "Conecta otro repositorio para añadirlo."
         }
     },
@@ -6050,7 +6050,8 @@
             "queued": "Esperando un hueco libre",
             "asleep": "Dormida",
             "monitoring": "Vigilando algo en segundo plano",
-            "interrupted": "La detuviste"
+            "interrupted": "La detuviste",
+            "progress": "Trabajando: {done} de {total} pasos"
         },
         "colors": {
             "none": "Sin color",
@@ -6239,6 +6240,30 @@
                 "title": "¿Renombrar a {name}?",
                 "description": "Solo cambia la rama en la copia de esta sesión.",
                 "apply": "Renombrar"
+            },
+            "repos": {
+                "label": "Repositorio",
+                "own": "Base",
+                "problem": {
+                    "signIn": "{repo} no se ha clonado: entra otra vez en GitHub y reinicia la tarea.",
+                    "denied": "{repo} no se ha clonado: tu cuenta de GitHub no tiene acceso.",
+                    "space": "{repo} no se ha clonado: la máquina no tiene espacio en disco.",
+                    "network": "{repo} no se ha clonado: GitHub no respondió. Reinicia la tarea.",
+                    "failed": "{repo} no se ha clonado. Reinicia la tarea para reintentarlo."
+                },
+                "pull": "Abrir pull request",
+                "pullWill": "Sube la rama mostrada y abre una pull request hacia la rama por defecto.",
+                "title": "Título",
+                "body": "Descripción",
+                "cancel": "Cancelar",
+                "confirm": "Subir y abrir",
+                "opened": "Abierta #{number}",
+                "existing": "Ya abierta: #{number}",
+                "refused": {
+                    "noAuth": "Entra en GitHub con acceso a este repositorio.",
+                    "noChanges": "No hay commits que proponer en una rama propia.",
+                    "github": "GitHub no la abrió. Vuelve a intentarlo."
+                }
             }
         },
         "problem": {
@@ -8268,7 +8293,9 @@
             "busy": "El servidor de código pide esperar",
             "unreachable": "El servidor de código no respondió",
             "notConnected": "Conecta antes tu cuenta de ese servidor",
-            "offline": "No se pudo contactar con Polaris"
+            "offline": "No se pudo contactar con Polaris",
+            "refused": "El servidor no lo permite ahora. Compruébalo allí.",
+            "moved": "Ha cambiado desde que lo viste. Recárgalo."
         },
         "projects": {
             "title": "Proyectos",
@@ -8279,7 +8306,13 @@
             "partial": "Se muestran las primeras {count} tarjetas.",
             "move": "Mover",
             "moveTitle": "¿Mover a {column}?",
-            "actsAs": "Mueve {card} en GitHub como {login}, en {project}."
+            "actsAs": "Mueve {card} en GitHub como {login}, en {project}.",
+            "appSignIn": "El acceso de una GitHub App no ve proyectos. Conecta un token clásico con el permiso project.",
+            "view": "Vista",
+            "board": "Tablero",
+            "table": "Tabla",
+            "groupBy": "Agrupar por",
+            "item": "Tarea"
         },
         "assignees": "Asignados, separados por comas",
         "saveAssignees": "Guardar asignados",
@@ -8294,7 +8327,21 @@
             "mergeDescription": "Fusiona {from} en {into} en {commit}, como {login} en {host}.",
             "draft": "Borrador",
             "merged": "Fusionada",
-            "taskPrompt": "Revisa la pull request #{number}: {title}\n{url}"
-        }
+            "taskPrompt": "Revisa la pull request #{number}: {title}\n{url}",
+            "files": "Archivos",
+            "checks": "Estado",
+            "unread": "No se pudo leer del servidor.",
+            "noChecks": "Nada se ha ejecutado en el último commit.",
+            "check": {
+                "passed": "Correcta",
+                "failed": "Fallida",
+                "running": "En curso"
+            },
+            "moreFiles": "Hay más archivos en el servidor.",
+            "noPatch": "No hay cambios de texto que ver.",
+            "cutPatch": "El resto del archivo está en el servidor.",
+            "commentLine": "Comentar la línea {line}"
+        },
+        "target": "Equipo o proyecto"
     }
 }

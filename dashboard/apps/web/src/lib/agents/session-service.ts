@@ -145,6 +145,8 @@ export interface SessionView {
     readonly baseRef: string;
     /** Repositories cloned beside its own checkout. */
     readonly extraRepos?: readonly ExtraRepo[];
+    /** Set on a view of one of those: the folder its checkout steps run in. */
+    readonly repoDir?: string;
     /** A folder the person chose on their own computer, for a session there; empty otherwise. */
     readonly localFolder: string;
     readonly taskId: string | null;
@@ -628,7 +630,11 @@ export async function createSession(
                     : "",
             baseRef: input.baseRef,
             ...(input.extraRepos?.length
-                ? { extraRepos: input.extraRepos.map(({ repo, dir }) => ({ repo, dir })) }
+                ? { extraRepos: input.extraRepos.map(({ repo, dir, base }) => ({
+                          repo,
+                          dir,
+                          ...(base ? { base } : {})
+                      })) }
                 : {}),
             branch: createdSessionBranch(id, input.repoId, input.title, prefix),
             taskId: input.taskId,

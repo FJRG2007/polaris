@@ -10,6 +10,7 @@ import Link from "next/link";
 import * as ui from "@polaris/ui";
 import { useEffect, useState } from "react";
 import * as shapes from "@/lib/polar/issues/shapes";
+import { PullParts } from "./pull-files";
 import { readPoll, sendAction } from "@/lib/poll-fetch";
 import { useConfirm } from "@/components/confirm-dialog";
 import { RelativeTime } from "@/components/relative-time";
@@ -30,7 +31,15 @@ const HOSTS: Record<shapes.IssueHost, string> = {
     jira: "Jira"
 };
 
-type Failure = "denied" | "missing" | "busy" | "unreachable" | "notConnected" | "offline";
+type Failure =
+    | "denied"
+    | "missing"
+    | "busy"
+    | "refused"
+    | "moved"
+    | "unreachable"
+    | "notConnected"
+    | "offline";
 type Answer<T> = T | { error: Failure };
 
 interface Source {
@@ -145,7 +154,7 @@ export function IssuesView({ kind = "issue" }: { kind?: shapes.IssueKind }) {
                 {kind === "issue" ? (
                     <ui.Button
                     size="sm"
-                    disabled={!listed?.source.login || shapes.isTracker(listed.source.host)}
+                    disabled={!listed?.source.login}
                     onClick={() => setWriting(true)}
                     className="[@media(pointer:coarse)]:h-11"
                 >
@@ -559,7 +568,34 @@ function Detail({
             ) : issue.labels.length ? (
                 <p className="text-xs text-muted-foreground">{issue.labels.join(", ")}</p>
             ) : null}
+            {shapes.isTracker(host) && login ? (
+                <TrackerStatus
+                    source={source}
+                    number={number}
+                    current={issue.labels[0] ?? ""}
+                    disabled={busy}
+                    onPick={async (status) => {
+                        const yes = await confirm({
+                            title: t("issues.projects.moveTitle", { column: status }),
+                            description: t("issues.actsAs", { login, host: where, name }),
+                            confirmLabel: t("issues.projects.move")
+                        });
+                        if (yes) await send({ op: "status", source, number, status });
+                    }}
+                />
+            ) : null}
             <Text body={issue.body || t("issues.noDescription")} />
+            {pull ? (
+                <PullParts
+                    source={source}
+                    number={number}
+                    sha={pull.sha}
+                    actsAs={login ? t("issues.actsAs", { login, host: where, name }) : null}
+                    onComment={(place, body) =>
+                        send({ op: "line", source, number, sha: pull.sha, body, ...place })
+                    }
+                />
+            ) : null}
             <ul className="space-y-2">
                 {issue.thread.map((comment, index) => (
                     <li key={index} className="rounded-lg border border-border p-2">
@@ -604,6 +640,41 @@ function Detail({
     );
 }
 
+function TrackerStatus({
+    source,
+    number,
+    current,
+    disabled,
+    onPick
+}: {
+    source: string;
+    number: number;
+    current: string;
+    disabled: boolean;
+    onPick: (status: string) => void;
+}) {
+    const t = useTranslations("polar");
+    const read = useRead<{ statuses: readonly string[] }>(
+        { source, number: String(number), part: "statuses" },
+        // Read again once a change is done: where it can go next has changed.
+        disabled ? 1 : 0
+    );
+    if (!read || failed(read)) return null;
+    // Jira offers only where it can go from here, not where it is.
+    const all = read.statuses.includes(current) || !current ? read.statuses : [current, ...read.statuses];
+    return (
+        <div className="w-56 max-w-full">
+            <ui.Select
+                value={current}
+                onValueChange={(next) => (next !== current ? onPick(next) : undefined)}
+                options={all.map((each) => ({ value: each, label: each }))}
+                aria-label={t("issues.state")}
+                disabled={disabled}
+            />
+        </div>
+    );
+}
+
 /** A host's words, as written: never read as markup. */
 function Text({ body }: { body: string }) {
     return <p className="whitespace-pre-wrap break-words text-[0.8125rem] leading-5">{body}</p>;
@@ -626,6 +697,13 @@ function NewIssue({
     const [body, setBody] = useState(kept.slice(1).join("\n"));
     const [asked, setAsked] = useState("");
     const [busy, setBusy] = useState(false);
+    const tracker = shapes.isTracker(source.host);
+    const places = useRead<{ targets: readonly { id: string; name: string }[] }>(
+        tracker ? { source: source.url, part: "targets" } : null
+    );
+    const targets = places && !failed(places) ? places.targets : [];
+    const [picked, setPicked] = useState("");
+    const target = picked || targets[0]?.id || "";
     useEffect(() => {
         writeStored(key, title || body ? `${title}\n${body}` : "");
     }, [key, title, body]);
@@ -639,13 +717,14 @@ function NewIssue({
     );
     const similar = like && !failed(like) ? like.items.slice(0, 5) : [];
     const submit = async () => {
-        if (!title.trim() || busy) return;
+        if (!title.trim() || busy || (tracker && !target)) return;
         setBusy(true);
         const answer = await change({
             op: "create",
             source: source.url,
             title: title.trim(),
-            body
+            body,
+            ...(tracker ? { target } : {})
         });
         setBusy(false);
         if (failed(answer)) return toast.show({ title: t(`issues.problem.${answer.error}`) });
@@ -663,6 +742,15 @@ function NewIssue({
                         void submit();
                     }}
                 >
+                    {places && failed(places) ? <Problem error={places.error} /> : null}
+                    {targets.length > 1 ? (
+                        <ui.Select
+                            value={target}
+                            onValueChange={setPicked}
+                            options={targets.map((each) => ({ value: each.id, label: each.name }))}
+                            aria-label={t("issues.target")}
+                        />
+                    ) : null}
                     <ui.Input
                         autoFocus
                         value={title}

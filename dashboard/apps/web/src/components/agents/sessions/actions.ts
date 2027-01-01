@@ -250,6 +250,8 @@ async function startParsed(
         carry?: Carry;
         /** The parent's work that never reached GitHub. */
         work?: carried.CarriedWork | null;
+        /** The parent's branch, where each other repository starts from. */
+        extraBase?: string;
     } | null,
     agentPermission: PermissionRule[] = [],
     /** The workspace shelf it starts on; absent for a fork, which stays on its parent's. */
@@ -295,8 +297,9 @@ async function startParsed(
         });
         if (rows.length !== new Set(extraRepoIds).size)
             return { error: t("sessions.errors.repoNotConnected") };
-        // Each is cloned with the person's own sign-in, so each needs one now.
-        for (const row of rows) {
+        // Each is cloned with the person's own sign-in, so each needs one now. A
+        // fork starts anyway and says on the session which one it is missing.
+        for (const row of fork ? [] : rows) {
             const owner = row.repoFullName.split("/")[0]!;
             if (!(await githubTokenForUser(user.id, owner).catch(() => null)))
                 return {
@@ -306,7 +309,7 @@ async function startParsed(
         extraRepos = extraReposFor(
             repoFullName,
             rows.map((row) => row.repoFullName)
-        );
+        ).map((each) => (fork?.extraBase ? { ...each, base: fork.extraBase } : each));
     }
 
     // The machine everybody shares only exists where an administrator said so.
@@ -766,7 +769,26 @@ export async function forkSessionAction(
         (core.isSessionOver(parent.state) && parent.work?.state !== "kept")
             ? null
             : await carried.packWork(parent.id, runtime.runInSession);
-    return startParsed(user.id, parsed.data, t, { parentId: parent.id, enigma, carry, work });
+    // Its other repositories go with it, where the new place can clone them.
+    const beside =
+        parent.extraRepos?.length && parsed.data.place !== "computer"
+            ? await prisma.agentRepo.findMany({
+                  where: {
+                      ownerId: user.id,
+                      repoFullName: { in: parent.extraRepos.map((each) => each.repo) }
+                  },
+                  select: { id: true }
+              })
+            : [];
+    return startParsed(
+        user.id,
+        parsed.data,
+        t,
+        { parentId: parent.id, enigma, carry, work, extraBase: parent.branch },
+        [],
+        undefined,
+        beside.map((row) => row.id)
+    );
 }
 
 /**

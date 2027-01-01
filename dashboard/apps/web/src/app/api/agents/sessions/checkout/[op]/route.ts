@@ -15,6 +15,7 @@ import { runInSession } from "@/lib/agents/session-runtime";
 import { writeCommitMessage } from "@/lib/polar/commit-message";
 import { requirePermission } from "@/lib/session";
 import * as checkout from "@/lib/agents/session-checkout";
+import * as extras from "@/lib/agents/session-extra";
 import { readCommittedFile } from "@/lib/agents/session-files";
 import { getSession, type SessionView } from "@/lib/agents/session-service";
 import {
@@ -45,14 +46,22 @@ function step<S extends z.ZodRawShape>(
     options: { maxBody?: number; read?: boolean } = {}
 ) {
     return actionRoute(
-        z.object({ sessionId: z.string().uuid(), input: z.object(shape) }),
-        async ({ sessionId, input }) => {
+        z.object({
+            sessionId: z.string().uuid(),
+            /** The folder of another repository of the session, for a git step. */
+            repo: z.string().max(200).optional(),
+            input: z.object(shape)
+        }),
+        async ({ sessionId, repo, input }) => {
             const user = await requirePermission("agents.manage");
             if (user.viewingAs && !options.read) return { ok: false, problem: "viewing" };
             const session = await getSession(sessionId, user.id);
-            return session
-                ? run(session, input as z.infer<z.ZodObject<S>>, user.id)
-                : { ok: false, problem: "missing" };
+            const target = session && repo ? extras.extraView(session, repo) : session;
+            // Another repository is reached with the starter's sign-in, so only
+            // they change anything there.
+            if (!target || (repo && !options.read && session!.startedById !== user.id))
+                return { ok: false, problem: "missing" };
+            return run(target, input as z.infer<z.ZodObject<S>>, user.id);
         },
         { maxBody: options.maxBody }
     );
@@ -135,6 +144,15 @@ const STEPS: Record<string, (request: Request) => Promise<Response>> = {
                 return { ok: false, problem: "unreachable" };
             }
         }
+    ),
+    repos: step({}, (session) => extras.extraRepoStates(session), { read: true }),
+    // A pull request of another repository; the first one's has its own screen.
+    pull: step(
+        { title: z.string().trim().min(1).max(256), body: z.string().max(60_000) },
+        (session, input, userId) =>
+            session.repoDir
+                ? extras.openExtraPull(session, userId, input)
+                : Promise.resolve({ ok: false, problem: "missing" })
     ),
     bring: step({ step: z.enum(BRING_STEPS) }, (session, input) =>
         checkout.bringSession(session, input.step)

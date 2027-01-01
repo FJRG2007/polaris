@@ -376,7 +376,7 @@ export function SessionCard({
                                     <RelativeTime iso={row.lastAt ?? row.createdAt} micro />
                                 )}
                                 {state === "off" || state === "done" ? null : (
-                                    <StateMark state={state} />
+                                    <StateMark state={state} plan={activity?.plan} />
                                 )}
                             </span>
                             <ui.DropdownMenu>
