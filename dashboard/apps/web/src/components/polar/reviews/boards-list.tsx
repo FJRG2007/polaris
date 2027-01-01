@@ -2,6 +2,7 @@
 
 /** The reviews, each stack a tree that opens, and the way to start one. */
 
+import { PAGE_COLUMN, PAGE_TITLE } from "@/lib/polar/page-column";
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -185,10 +186,10 @@ export function BoardsList({
         </Button>
     );
     return (
-        <div className="flex flex-col gap-3">
+        <div className={PAGE_COLUMN}>
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
-                    <h1 className="text-lg font-semibold">{t("reviews.title")}</h1>
+                    <h1 className={PAGE_TITLE}>{t("reviews.title")}</h1>
                     <p className="text-sm text-muted-foreground">{t("reviews.intro")}</p>
                 </div>
                 {boards.length ? start : null}

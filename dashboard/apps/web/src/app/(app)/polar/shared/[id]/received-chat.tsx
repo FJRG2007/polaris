@@ -6,6 +6,7 @@
  * with you.
  */
 
+import { PAGE_COLUMN, PAGE_TITLE } from "@/lib/polar/page-column";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, useToast } from "@polaris/ui";
@@ -49,10 +50,10 @@ export function ReceivedChat({ id, thread }: { id: string; thread: ReceivedPolar
     };
 
     return (
-        <div className="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-6 py-4">
+        <div className={`${PAGE_COLUMN} py-4`}>
             <header className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0 space-y-1">
-                    <h1 className="break-words text-xl font-semibold text-foreground">
+                    <h1 className={`break-words text-foreground ${PAGE_TITLE}`}>
                         {thread.title}
                     </h1>
                     <p className="text-sm text-muted-foreground">

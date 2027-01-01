@@ -15,6 +15,7 @@
  * they sit side by side and scroll sideways.
  */
 
+import { PAGE_COLUMN } from "@/lib/polar/page-column";
 import { AgentLogo } from "@/components/logos";
 import Link from "next/link";
 import * as ui from "@polaris/ui";
@@ -201,7 +202,7 @@ export function SessionBoard({
     const count = (key: board.BoardColumn) => grouped.get(key)?.length ?? 0;
 
     return (
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+        <div className={`${PAGE_COLUMN} min-h-0 flex-1`}>
             <CodeScreenHeader
                 icon={<LayoutGrid />}
                 title={t("board.title")}

@@ -2,6 +2,7 @@
 
 /** The person's sites, and starting a copy of one somebody shared. */
 
+import { PAGE_COLUMN, PAGE_TITLE } from "@/lib/polar/page-column";
 import { Globe } from "lucide-react";
 import { SiteDialog } from "./site-dialog";
 import { siteRefusalKey } from "./site-parts";
@@ -53,8 +54,8 @@ export function SitesScreen() {
     };
 
     return (
-        <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-4 p-4">
-            <h1 className="text-lg font-semibold">{t("sites.title")}</h1>
+        <div className={PAGE_COLUMN}>
+            <h1 className={PAGE_TITLE}>{t("sites.title")}</h1>
             <div className="flex flex-wrap gap-2">
                 <Input
                     value={shared}

@@ -11,6 +11,7 @@
  * the list never holds more than the pages somebody asked for.
  */
 
+import { PAGE_COLUMN } from "@/lib/polar/page-column";
 import Link from "next/link";
 import * as ui from "@polaris/ui";
 import {
@@ -201,7 +202,7 @@ export function SessionsScreen({
     const narrowed = filters.status !== ALL || filters.tag !== null || filters.q.trim() !== "";
 
     return (
-        <div className="mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-4">
+        <div className={PAGE_COLUMN}>
             <CodeScreenHeader icon={<ListFilter />} title={t("sessionLifecycle.sessions.title")}>
                 <ui.Button
                     asChild

@@ -6,6 +6,7 @@
  * answer cited opens over it.
  */
 
+import { PAGE_TITLE } from "@/lib/polar/page-column";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AddSourceDialog, type AddKind } from "./add-source";
@@ -190,7 +191,7 @@ export function KnowledgePage({ id, passage }: { id: string; passage: string | n
             {back}
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex-1 basis-60">
-                    <h1 className="truncate text-lg font-semibold" title={detail.name}>
+                    <h1 className={`truncate ${PAGE_TITLE}`} title={detail.name}>
                         {detail.name}
                     </h1>
                     {detail.description ? (

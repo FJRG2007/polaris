@@ -8,6 +8,7 @@
  * switch it on or off, run it now, read its history, change it or remove it.
  */
 
+import { PAGE_COLUMN } from "@/lib/polar/page-column";
 import { AgentLogo } from "@/components/logos";
 import Link from "next/link";
 import { SCHEDULE_TEMPLATES } from "@/lib/polar/schedule-templates";
@@ -233,7 +234,7 @@ export function ScheduledScreen() {
               : t("sessionLifecycle.scheduled.newWorkspace", { agent: agentLabel(row.cli) });
 
     return (
-        <div className="mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-4">
+        <div className={PAGE_COLUMN}>
             <CodeScreenHeader
                 icon={<CalendarClock />}
                 title={t("sessionLifecycle.scheduled.title")}
