@@ -107,7 +107,7 @@ export async function sessionChoicesAction(): Promise<{
     // The first page only: it names the default and says whether there are
     // any. The picker reads the rest through `repoOptionsAction`.
     const [repos, sharedWorkspace] = await Promise.all([
-        repoOptions.firstRepoPage(user.id),
+        import("@/lib/agents/reachable-repos").then((repos) => repos.startRepoPage(user.id)),
         sharedWorkspaceAllowed()
     ]);
     return {
@@ -125,7 +125,8 @@ export async function repoOptionsAction(
     const user = await requirePermission("agents.manage");
     const parsed = repoOptions.repoOptionsInput.safeParse(input ?? {});
     if (!parsed.success) return { error: "invalid" };
-    return repoOptions.repoOptionsPage(user.id, parsed.data);
+    const { reachableRepoPage } = await import("@/lib/agents/reachable-repos");
+    return reachableRepoPage(user.id, parsed.data);
 }
 
 const listPage = z

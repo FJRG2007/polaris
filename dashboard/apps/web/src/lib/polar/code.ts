@@ -84,7 +84,8 @@ import * as repoOptions from "@/lib/agents/repo-options";
 import * as reachable from "@/lib/agents/reachable-repos";
 import { githubRepoOf } from "@/lib/agents/repo-ref";
 import { githubCredentialsForUser } from "@/lib/github-access";
-import { installGapMessage, type GithubInstallGap } from "@/lib/github-app-reach";
+import { connectPickedRepo } from "@/lib/agents/pick-repo";
+import type { GithubInstallGap } from "@/lib/github-app-reach";
 import {
     getSession,
     hideSessionFromPolar,
@@ -802,16 +803,7 @@ export async function polarCodeConnectRepo(
         return { error: (await getTranslations("polar"))("code.noAccess") };
     const parsed = connectRepoInput.safeParse(raw);
     if (!parsed.success) return { error: t("text.pickRepository") };
-    const result = await reachable.connectSessionRepo(user.id, parsed.data.fullName);
-    if ("id" in result) return { id: result.id, name: result.name };
-    if (result.kind === "gap") {
-        const message = installGapMessage(result.gap, parsed.data.fullName);
-        return { error: t(message.key, message.values), githubGap: result.gap };
-    }
-    return {
-        error:
-            result.kind === "unchecked" ? t("errors.accessUnchecked") : t("errors.unreachableRepo")
-    };
+    return connectPickedRepo(user.id, parsed.data.fullName);
 }
 
 /** A repository's branches for the composer's branch chip. */

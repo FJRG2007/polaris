@@ -2176,7 +2176,7 @@ export async function agentHandoffChoicesAction(): Promise<{
     // The first page only: the default and whether there are any. The picker
     // reads the rest through `agentHandoffRepoOptionsAction`.
     const [repos, agents] = await Promise.all([
-        repoOptions.firstRepoPage(user.id),
+        import("@/lib/agents/reachable-repos").then((repos) => repos.startRepoPage(user.id)),
         // With whether this account can sign each one in, for the same reason the
         // sessions screen carries it: a task handed to an agent nobody can sign
         // in is a task that goes quiet, and the board never learns why.
@@ -2193,7 +2193,8 @@ export async function agentHandoffRepoOptionsAction(
     if (!(await sessionCan(user, "agents.manage"))) return { items: [], next: null };
     const parsed = repoOptions.repoOptionsInput.safeParse(input ?? {});
     if (!parsed.success) return { error: "invalid" };
-    return repoOptions.repoOptionsPage(user.id, parsed.data);
+    const { reachableRepoPage } = await import("@/lib/agents/reachable-repos");
+    return reachableRepoPage(user.id, parsed.data);
 }
 
 /** Any object: the pick is checked by `resolvedStart`, the rest by the start. */
@@ -2217,6 +2218,15 @@ export async function handTaskToAgentAction(
         .nullable()
         .catch(null)
         .parse(rawFinish ?? null);
+    // A repository listed from GitHub with no row yet gets one now.
+    const ref = repoOptions.repoRefSchema.safeParse(asked.repoId);
+    if (ref.success) {
+        const { pickedRepo } = await import("@/lib/agents/pick-repo");
+        const repo = await pickedRepo(user.id, ref.data);
+        if (!repo) return { error: await errorText("errors.agentRunNoRepo") };
+        if ("error" in repo) return { error: repo.error };
+        asked.repoId = repo.id;
+    }
     const resolved = await resolvedStart(user, asked);
     if ("error" in resolved) return { error: resolved.error };
     const started = await startSessionAction(resolved.input);
@@ -2245,7 +2255,7 @@ const runFromTasksSchema = z
     .object({
         taskIds: z.array(z.string().uuid()).min(1).max(RUN_ITEMS_MAX),
         mode: z.enum(["coordinator", "workers"]),
-        repoId: z.string().uuid(),
+        repoId: repoOptions.repoRefSchema,
         // Checked by `resolvedStart`, as a single handoff's is.
         pick: z.unknown(),
         brief: z.string().trim().max(4000).default(""),
@@ -2280,11 +2290,10 @@ export async function startRunFromTasksAction(
     );
     if (writable.length !== ids.length)
         return { error: await errorText("errors.agentRunNoAccess") };
-    const repo = await prisma.agentRepo.findFirst({
-        where: { id: parsed.data.repoId, ownerId: user.id },
-        select: { id: true }
-    });
+    const { pickedRepo } = await import("@/lib/agents/pick-repo");
+    const repo = await pickedRepo(user.id, parsed.data.repoId);
     if (!repo) return { error: await errorText("errors.agentRunNoRepo") };
+    if ("error" in repo) return { error: repo.error };
     const resolved = await resolvedStart(user, { pick: parsed.data.pick });
     if ("error" in resolved) return { error: resolved.error };
     const cli = core.agentCliIdSchema.safeParse(resolved.input.cli);

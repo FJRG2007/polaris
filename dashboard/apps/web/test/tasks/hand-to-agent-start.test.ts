@@ -48,6 +48,18 @@ vi.mock("@/components/agents/sessions/actions", () => ({
     }
 }));
 
+// Reading and setting up repositories is test/agents/reachable-repos.test.ts.
+vi.mock("@/lib/agents/reachable-repos", () => ({}));
+vi.mock("@/lib/agents/pick-repo", () => ({
+    pickedRepo: async (_owner: string, ref: string) =>
+        ref === "github:acme/new"
+            ? { id: "44444444-4444-4444-8444-444444444444" }
+            : ref === "github:acme/closed"
+              ? { error: "GitHub says no" }
+              : ref === BODY.repoId
+                ? { id: ref }
+                : null
+}));
 vi.mock("@/lib/agents/session-finish", () => ({ startFinish: state.finish }));
 
 // The rest of Tasks' server graph is not reached here.
@@ -110,6 +122,22 @@ describe("handTaskToAgentAction", () => {
             modelChoice: null
         });
         expect(state.startedWith).not.toHaveProperty("pick");
+    });
+
+    it("starts on a repository that was never set up, and says why one cannot be", async () => {
+        const pick = { source: `account:${PLAN}`, provider: "anthropic", model: null };
+        expect(await handTaskToAgentAction({ ...BODY, pick, repoId: "github:acme/new" })).toEqual({
+            id: "started"
+        });
+        expect(state.startedWith).toMatchObject({ repoId: "44444444-4444-4444-8444-444444444444" });
+        state.startedWith = null;
+        expect(await handTaskToAgentAction({ ...BODY, pick, repoId: "github:acme/closed" })).toEqual({
+            error: "GitHub says no"
+        });
+        expect(
+            await handTaskToAgentAction({ ...BODY, pick, repoId: "55555555-5555-4555-8555-555555555555" })
+        ).toEqual({ error: "t:errors.agentRunNoRepo" });
+        expect(state.startedWith).toBeNull();
     });
 
     it("refuses an account without Agents, in Tasks' words, starting nothing", async () => {

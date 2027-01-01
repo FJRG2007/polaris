@@ -9,10 +9,11 @@
  */
 
 import { z } from "zod";
-import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { revalidatePath } from "next/cache";
 import { agentText } from "@/lib/agents/words";
+import { pickedRepo } from "@/lib/agents/pick-repo";
+import { repoRefSchema } from "@/lib/agents/repo-options";
 import { requirePermission } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import * as orchestration from "@/lib/agents/orchestration-service";
@@ -45,7 +46,7 @@ async function ownedRun(runId: string): Promise<{ userId: string } | null> {
 const createSchema = z
     .object({
         objective: z.string().trim().min(1).max(4000),
-        repoId: z.string().uuid(),
+        repoId: repoRefSchema,
         baseRef: z.string().trim().max(200).default(""),
         cli: core.agentCliIdSchema,
         coordinator: z.boolean()
@@ -57,14 +58,16 @@ export async function createRunAction(input: unknown): Promise<Result & { id?: s
     const t = await getTranslations("agents");
     const parsed = createSchema.safeParse(input);
     if (!parsed.success) return { error: t("orchestration.errors.invalid") };
-    const repo = await prisma.agentRepo.findFirst({
-        where: { id: parsed.data.repoId, ownerId: user.id },
-        select: { id: true }
-    });
+    const repo = await pickedRepo(user.id, parsed.data.repoId);
     if (!repo) return { error: t("sessions.errors.repoNotConnected") };
+    if ("error" in repo) return { error: repo.error };
     let id: string | undefined;
     const result = await acting(async () => {
-        ({ id } = await orchestration.createRun({ ownerId: user.id, ...parsed.data }));
+        ({ id } = await orchestration.createRun({
+            ownerId: user.id,
+            ...parsed.data,
+            repoId: repo.id
+        }));
     });
     return { ...result, id };
 }

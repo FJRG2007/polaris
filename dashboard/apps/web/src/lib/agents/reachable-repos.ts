@@ -15,8 +15,12 @@ import type { GithubRepo } from "@/lib/github-service";
 import { listReposForUser } from "@/lib/github-access";
 import { providersFor } from "@/lib/agents/model-keys";
 import { firstModelOf } from "@/lib/agents/model-default";
-import type { RepoOption, RepoOptionsRequest } from "@/lib/agents/repo-options";
-import { GITHUB_REPO_PREFIX } from "@/lib/agents/repo-ref";
+import {
+    repoOptionsInput,
+    type RepoOption,
+    type RepoOptionsRequest
+} from "@/lib/agents/repo-options";
+import { GITHUB_REPO_PREFIX, githubRepoOf } from "@/lib/agents/repo-ref";
 import { defaultConfigFor, upsertAgentRepo } from "@/lib/agents/agent-repo-service";
 import { githubInstallGapForRepo, type GithubInstallGap } from "@/lib/github-app-reach";
 
@@ -113,12 +117,23 @@ export async function reachableRepoPage(
     request: RepoOptionsRequest
 ): Promise<{ items: RepoOption[]; next: string | null }> {
     if (request.ids) {
-        const rows = await prisma.agentRepo.findMany({
-            where: { ownerId, id: { in: [...request.ids] } },
-            select: { id: true, repoFullName: true },
-            orderBy: { repoFullName: "asc" }
-        });
-        return { items: rows.map((row) => ({ id: row.id, name: row.repoFullName })), next: null };
+        // A reference without a row names itself.
+        const items: RepoOption[] = [];
+        const ids: string[] = [];
+        for (const id of request.ids) {
+            const name = githubRepoOf(id);
+            if (name) items.push({ id, name });
+            else ids.push(id);
+        }
+        const rows = ids.length
+            ? await prisma.agentRepo.findMany({
+                  where: { ownerId, id: { in: ids } },
+                  select: { id: true, repoFullName: true },
+                  orderBy: { repoFullName: "asc" }
+              })
+            : [];
+        items.push(...rows.map((row) => ({ id: row.id, name: row.repoFullName })));
+        return { items, next: null };
     }
     const [connected, github] = await Promise.all([
         prisma.agentRepo.findMany({
@@ -130,6 +145,27 @@ export async function reachableRepoPage(
         cachedReposForUser(ownerId)
     ]);
     return mergeRepoPage(connected, github, request);
+}
+
+/**
+ * What a start dialog opens with: the first page, led by the repository this
+ * person's latest session worked in. A dialog picks the first one until told
+ * otherwise, and the first by name is a repository nobody asked for.
+ */
+export async function startRepoPage(
+    ownerId: string
+): Promise<{ items: RepoOption[]; next: string | null }> {
+    const [page, last] = await Promise.all([
+        reachableRepoPage(ownerId, repoOptionsInput.parse({})),
+        prisma.agentSession.findFirst({
+            where: { startedById: ownerId, repo: { is: { ownerId } } },
+            orderBy: { createdAt: "desc" },
+            select: { repo: { select: { id: true, repoFullName: true } } }
+        })
+    ]);
+    if (!last?.repo) return page;
+    const { id, repoFullName: name } = last.repo;
+    return { ...page, items: [{ id, name }, ...page.items.filter((item) => item.id !== id)] };
 }
 
 /** Why a repository could not be set up for a session. */
