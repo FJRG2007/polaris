@@ -107,9 +107,9 @@ export function usePhoneActions({
                     headers: { "content-type": "application/json" },
                     body: JSON.stringify({ sessionId: item.id, action: "unarchive" })
                 }).catch(() => null);
-                const body = (await response?.json().catch(() => null)) as { ok?: boolean } | null;
+                const body = (await response?.json().catch(() => null)) as { value?: { ok?: boolean } } | null;
                 refreshCode();
-                return Boolean(response?.ok && body?.ok !== false);
+                return Boolean(response?.ok && body?.value?.ok);
             });
         });
     };
