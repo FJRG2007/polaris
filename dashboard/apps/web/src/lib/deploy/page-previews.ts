@@ -19,6 +19,7 @@ import { Prisma, prisma } from "@polaris/db";
 import { currentReleaseRef } from "./releases";
 import { getPorts } from "./runtime";
 import { polarisProjectIds } from "./managed-projects";
+import { SHOOT_SCRIPT } from "./page-preview-script";
 import { connectorNetworks } from "./service-networks";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import { shortHash, type ComposeSpec, type RuntimePorts } from "@polaris/deploy";
@@ -30,7 +31,7 @@ export const BROWSER_IMAGE =
 export const PREVIEW_WIDTH = 640;
 export const PREVIEW_HEIGHT = 400;
 const SCREEN = { width: 1280, height: 800 };
-const SHOT = "/tmp/preview.png";
+const SHOT = "/tmp/preview.jpg";
 const SETTING = "deploy.pagePreviews";
 
 /** How many are taken in one pass. */
@@ -100,7 +101,12 @@ export function previewAttempts(subject: PreviewSubject): string[][] {
         "timeout",
         "-k",
         "5",
-        "45",
+        "60",
+        "/bin/bash",
+        "-c",
+        SHOOT_SCRIPT,
+        "polaris",
+        SHOT,
         "/headless-shell/headless-shell",
         // The container is the boundary here: it holds nothing and lives for seconds.
         "--no-sandbox",
@@ -108,15 +114,16 @@ export function previewAttempts(subject: PreviewSubject): string[][] {
         "--disable-dev-shm-usage",
         "--hide-scrollbars",
         "--mute-audio",
-        "--user-data-dir=/tmp/profile",
-        `--window-size=${SCREEN.width},${SCREEN.height}`,
-        "--timeout=20000",
-        "--virtual-time-budget=8000",
-        `--screenshot=${SHOT}`
+        `--window-size=${SCREEN.width},${SCREEN.height}`
     ];
     return [
-        [...browser, `--host-resolver-rules=MAP ${subject.hostname}:80 ${to}`, `http://${subject.hostname}${path}`],
-        [...browser, `http://${to}${path}`]
+        [
+            ...browser,
+            "--user-data-dir=/tmp/profile-1",
+            `--host-resolver-rules=MAP ${subject.hostname}:80 ${to}`,
+            new URL(`http://${subject.hostname}${path}`).href
+        ],
+        [...browser, "--user-data-dir=/tmp/profile-2", new URL(`http://${to}${path}`).href]
     ];
 }
 
@@ -161,7 +168,11 @@ export async function takePreview(
         await ports.composeUp(browserSpec(project, networks));
         for (const argv of previewAttempts(subject)) {
             await ports.runIn(project, ["rm", "-f", SHOT]);
-            if ((await ports.runIn(project, argv)).code !== 0) continue;
+            const { code } = await ports.runIn(project, argv);
+            if (code !== 0) {
+                console.warn(`polaris: no picture of ${subject.hostname}: the browser ended with ${code}`);
+                continue;
+            }
             const image = await previewImage(await readShot(ports, project)).catch(() => null);
             if (image) return image;
         }

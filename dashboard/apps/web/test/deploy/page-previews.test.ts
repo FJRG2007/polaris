@@ -3,6 +3,7 @@
  * which never answered is not kept, and that the browser goes away however it ends.
  */
 
+import { spawnSync } from "node:child_process";
 import sharp from "sharp";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ComposeSpec, RuntimePorts } from "@polaris/deploy";
@@ -19,6 +20,7 @@ vi.mock("@/lib/deploy/releases", () => ({ currentReleaseRef: vi.fn() }));
 vi.mock("@/lib/deploy/service-networks", () => ({ connectorNetworks: vi.fn() }));
 vi.mock("@/lib/deploy/managed-projects", () => ({ polarisProjectIds: async () => new Set() }));
 
+const { SHOOT_SCRIPT } = await import("@/lib/deploy/page-preview-script");
 const previews = await import("@/lib/deploy/page-previews");
 
 const subject = { hostname: "shop.example.com", path: "/", container: "shop-web", port: 3000 };
@@ -61,6 +63,14 @@ describe("the addresses tried", () => {
         expect(named).toContain("--host-resolver-rules=MAP shop.example.com:80 shop-web:3000");
         expect(direct!.at(-1)).toBe("http://shop-web:3000/");
         expect(direct!.some((one) => one.startsWith("--host-resolver-rules"))).toBe(false);
+    });
+
+    it("speak to the browser, whose own screenshot switch never comes back", () => {
+        for (const argv of previews.previewAttempts(subject)) {
+            expect(argv.some((one) => one.startsWith("--screenshot"))).toBe(false);
+            expect(argv.slice(4, 8)).toEqual(["/bin/bash", "-c", SHOOT_SCRIPT, "polaris"]);
+        }
+        expect(spawnSync("bash", ["-n", "-c", SHOOT_SCRIPT], { windowsHide: true }).status).toBe(0);
     });
 
     it("keep the path the site is served under", () => {
