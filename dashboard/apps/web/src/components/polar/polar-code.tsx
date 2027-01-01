@@ -29,11 +29,12 @@ import { WaitingPrompts } from "@/components/polar/phone/waiting";
 import Link from "next/link";
 import { runAction } from "@/lib/run-action";
 import { splitHunks, type Hunk } from "@/lib/polar/hunks";
-import { rewindCommand } from "@/lib/polar/code-rewind";
+import { useRewindDialog } from "@/components/polar/rewind-dialog";
+import { rewindCommand, rewindTurnId } from "@/lib/polar/code-rewind";
+import { sessionTurnsAction, stepSessionTurnAction } from "@/components/agents/sessions/actions";
 import { sessionViewSubject } from "@/lib/notifications/view-subject";
 import { readSessionMessage } from "@/lib/agents/session-lifecycle-shared";
 import { CONTINUE_PROMPT } from "@/lib/polar/turn-stops";
-import { useConfirm } from "@/components/confirm-dialog";
 import { fromWire } from "@/lib/app-bundles/wire";
 import { readPoll, sendAction, useUnmountSignal } from "@/lib/poll-fetch";
 import { mergeCodeRows } from "@/lib/polar/code-history";
@@ -1965,7 +1966,7 @@ function CodeThread({
     // `/memory`: what the agent remembers of this session's repository.
     const [memoryOpen, setMemoryOpen] = useState(false);
     const [busy, startTransition] = useTransition();
-    const [confirmRewind, rewindDialog] = useConfirm();
+    const [askRewind, rewindDialog] = useRewindDialog();
     // Elements picked in the preview, carried ahead of the next message.
     const [picks, setPicks] = useState<readonly Picked[]>([]);
     const takePick = useCallback(
@@ -2584,16 +2585,32 @@ function CodeThread({
         retry.ask && sendText(parseVoiceDelegation(retry.ask.text) ?? retry.ask.text);
     useEffect(() => () => answerActions.stopReading(), []);
     const answerMarks = answerActions.useAnswerMarks({ session: sessionId });
-    // Polaris's own agent keeps the files of each turn (`/rewind`): a message
-    // of the person's can put them back to before its turn.
-    const rewinds = cli === NATIVE_ENGINE && live && !!thread?.canManage && canPrompt;
+    // Polaris's own agent rewinds its conversation, its files or both
+    // (`/rewind`). Any other agent only has its files put back, from the
+    // snapshot taken before that message's turn.
+    const native = cli === NATIVE_ENGINE;
+    const rewinds = live && !!thread?.canManage && (!native || canPrompt);
+    const rewindToast = useToast();
+    const restoreFiles = async (prompt: string, nth: number) => {
+        const listed = await sessionTurnsAction(sessionId).catch(() => null);
+        const answer = listed?.answer;
+        const turns = answer?.kind === "listing" ? answer.listing.turns : null;
+        const to = turns ? rewindTurnId(turns, prompt, nth) : null;
+        if (!to) {
+            rewindToast.show({ title: t(turns ? "code.rewind.noSnapshot" : "code.rewind.failed") });
+            return;
+        }
+        const stepped = await stepSessionTurnAction({ sessionId, direction: "undo", to }).catch(
+            () => null
+        );
+        const done =
+            stepped?.answer?.kind === "done" &&
+            (stepped.answer.result.kind === "undone" || stepped.answer.result.kind === "restored");
+        rewindToast.show({ title: t(done ? "code.rewind.restored" : "code.rewind.failed") });
+    };
     const rewindTo = async (entry: PolarCodeEntry) => {
-        const ok = await confirmRewind({
-            title: t("code.rewind.title"),
-            description: t("code.rewind.description"),
-            confirmLabel: t("code.rewind.confirm")
-        });
-        if (!ok) return;
+        const choice = await askRewind(native);
+        if (!choice) return;
         const users = (thread?.entries ?? []).filter(
             (other) =>
                 other.type === "message" &&
@@ -2601,8 +2618,9 @@ function CodeThread({
                 other.text.trim() === entry.text.trim()
         );
         // The same prompt sent again later: which one, counted from the newest.
-        const nth = users.length - users.indexOf(entry);
-        sendText(rewindCommand(entry.text, Math.max(1, nth)));
+        const nth = Math.max(1, users.length - users.indexOf(entry));
+        if (native) sendText(rewindCommand(entry.text, nth, choice));
+        else await restoreFiles(entry.text, nth);
     };
     // Somebody who received a message masked cannot send it again: the agent
     // would be told the mask.

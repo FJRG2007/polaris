@@ -2253,9 +2253,17 @@
         },
         "rewind": {
             "action": "Revertir",
-            "title": "¿Revertir los archivos a antes de este mensaje?",
-            "description": "Los archivos que Polar editó desde este mensaje vuelven a como estaban. Los cambios hechos por comandos se mantienen.",
-            "confirm": "Revertir"
+            "title": "¿Volver a antes de este mensaje?",
+            "choose": "Elige qué vuelve atrás. Los cambios hechos por comandos pueden quedarse.",
+            "remembers": "Solo vuelven los archivos. El agente aún recuerda la conversación posterior.",
+            "choice": {
+                "conversation": "Rebobinar la conversación, conservar archivos",
+                "both": "Rebobinar la conversación y los archivos",
+                "code": "Restaurar archivos, conservar la conversación"
+            },
+            "restored": "Los archivos están como antes.",
+            "noSnapshot": "No se guardó copia de los archivos para este mensaje.",
+            "failed": "No se pudieron restaurar los archivos. Reinténtalo."
         },
         "signIn": "{agent} aún no tiene sesión iniciada en esta cuenta.",
         "openSettings": "Conectarlo",

@@ -27,6 +27,7 @@
  */
 
 import { shellPath, shellQuote } from "./session-hooks";
+import { TURN_LABEL_CHARS } from "@/lib/polar/code-rewind";
 
 const MARK = "polaris-snapshots:";
 
@@ -38,7 +39,7 @@ const DEFAULT_WORKDIR = "/session/repo";
 export const MAX_LISTED_TURNS = 40;
 
 /** Characters of a prompt kept as its turn's label. */
-export const LABEL_CHARS = 160;
+export const LABEL_CHARS = TURN_LABEL_CHARS;
 
 /** The longest a snapshot may take before it is given up on, in seconds, so a
  *  huge checkout delays a prompt by this much at most. */

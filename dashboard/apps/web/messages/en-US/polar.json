@@ -2253,9 +2253,17 @@
         },
         "rewind": {
             "action": "Rewind files",
-            "title": "Rewind files to before this message?",
-            "description": "Files Polar edited since this message go back to how they were. Changes made by commands stay.",
-            "confirm": "Rewind"
+            "title": "Rewind to before this message?",
+            "choose": "Choose what goes back. Changes made by commands may stay.",
+            "remembers": "Only the files go back. The agent still remembers the conversation after this message.",
+            "choice": {
+                "conversation": "Rewind the conversation, keep the files",
+                "both": "Rewind the conversation and the files",
+                "code": "Put the files back, keep the conversation"
+            },
+            "restored": "The files are back to how they were.",
+            "noSnapshot": "No copy of the files was kept for this message.",
+            "failed": "The files couldn't be put back. Try again."
         },
         "signIn": "{agent} is not signed in on this account yet.",
         "openSettings": "Sign it in",

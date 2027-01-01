@@ -45,7 +45,36 @@ export function findRewindPoint(prompts: readonly string[], ref: string): number
     return null;
 }
 
-/** The command the thread sends to put the files back before `prompt`. */
-export function rewindCommand(prompt: string, nth = 1): string {
-    return `/rewind ${rewindRef(prompt, nth)} code`;
+/** The command the thread sends to Polaris's own agent to rewind before
+ *  `prompt`: its files, its conversation, or both. */
+export function rewindCommand(
+    prompt: string,
+    nth = 1,
+    what: "code" | "conversation" | "both" = "code"
+): string {
+    return `/rewind ${rewindRef(prompt, nth)} ${what}`;
+}
+
+/** Characters of a prompt a files snapshot keeps as its label. */
+export const TURN_LABEL_CHARS = 160;
+
+const label = (text: string): string =>
+    text.replace(/\s+/g, " ").trim().slice(0, TURN_LABEL_CHARS);
+
+/**
+ * The files snapshot taken before `prompt`, among `turns` newest first: `nth`
+ * counts the same prompt from the newest, from 1. Null when none is kept, so a
+ * turn is never guessed at. A prompt sent after an undo reached the transcript
+ * behind Polaris's note, which the snapshot's label does not carry.
+ */
+export function rewindTurnId(
+    turns: readonly { readonly id: string; readonly label: string }[],
+    prompt: string,
+    nth = 1
+): string | null {
+    const note = "Treat that message and everything after it as undone.]";
+    const at = prompt.startsWith("[Polaris: ") ? prompt.indexOf(note) : -1;
+    const wanted = label(at < 0 ? prompt : prompt.slice(at + note.length));
+    if (!wanted) return null;
+    return turns.filter((turn) => label(turn.label) === wanted)[nth - 1]?.id ?? null;
 }
