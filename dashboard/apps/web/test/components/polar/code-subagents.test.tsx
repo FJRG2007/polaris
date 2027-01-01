@@ -83,7 +83,7 @@ describe("CodeSubagents", () => {
         expect(onStop).toHaveBeenCalledTimes(1);
     });
 
-    it("opens a finished subagent's transcript, asked by session and agent id", async () => {
+    it("opens a subagent's transcript, asked by session and agent id", async () => {
         const fetchMock = vi.fn(async (_url: string) => ({
             ok: true,
             json: async () => ({
@@ -101,9 +101,9 @@ describe("CodeSubagents", () => {
         vi.stubGlobal("fetch", fetchMock);
         try {
             render(<CodeSubagents sessionId="s1" subagents={nodes} onStop={null} />, { wrapper: MessagesWrapper });
-            // Only the finished one: a running subagent has no transcript to open yet.
+            // A running one opens too: its transcript is written as it works.
             const open = screen.getAllByRole("button", { name: /Open transcript/ });
-            expect(open).toHaveLength(1);
+            expect(open).toHaveLength(2);
             await userEvent.click(open[0]!);
             expect(await screen.findByText("There are two.")).toBeTruthy();
             expect(screen.getByText("Task")).toBeTruthy();
@@ -123,7 +123,7 @@ describe("CodeSubagents", () => {
         );
         try {
             render(<CodeSubagents sessionId="s1" subagents={nodes} onStop={null} />, { wrapper: MessagesWrapper });
-            await userEvent.click(screen.getByRole("button", { name: /Open transcript/ }));
+            await userEvent.click(screen.getAllByRole("button", { name: /Open transcript/ })[0]!);
             expect(await screen.findByText("No transcript was kept for it.")).toBeTruthy();
         } finally {
             vi.unstubAllGlobals();
