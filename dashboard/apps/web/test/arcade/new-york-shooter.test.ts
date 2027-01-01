@@ -194,7 +194,7 @@ describe("crew temperaments", () => {
 
     it("finds a spot the foe cannot see, or none in the open", () => {
         const member = { x: 10, z: 0 };
-        // A wall hides everything more than a metre to one side
+        // A wall hides everything more than a meter to one side
         const spot = ai.findCover(member, player, () => false, (p: { z: number }) => Math.abs(p.z) < 1)!;
         expect(Math.abs(spot.z)).toBeGreaterThanOrEqual(1);
         expect(ai.findCover(member, player, () => false, () => true)).toBeNull();
