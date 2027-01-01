@@ -86,5 +86,49 @@
     "flock": {
         "title": "Whole flock",
         "body": "Land on three geese."
+    },
+    "sharp": {
+        "title": "Sharp mind",
+        "body": "Find a word in two tries or fewer."
+    },
+    "flash": {
+        "title": "Faster than light",
+        "body": "React in under 220 milliseconds."
+    },
+    "sharpEye": {
+        "title": "Sharp eye",
+        "body": "Guess first three times in one game."
+    },
+    "crystalClear": {
+        "title": "Crystal clear",
+        "body": "Draw something everybody guesses."
+    },
+    "swift": {
+        "title": "Early bird",
+        "body": "Win a full house within 55 balls."
+    },
+    "sweep": {
+        "title": "Clean sweep",
+        "body": "Take every prize of one game."
+    },
+    "locksmith": {
+        "title": "Locksmith",
+        "body": "Win a set on a locked round."
+    },
+    "richTrick": {
+        "title": "Full plate",
+        "body": "Take 21 points in one trick."
+    },
+    "cleanClose": {
+        "title": "Nothing spare",
+        "body": "Close with all seven melded."
+    },
+    "sevenRun": {
+        "title": "Seven in a row",
+        "body": "Win with a chinchón."
+    },
+    "opener": {
+        "title": "Opening act",
+        "body": "Pot off the break and win the frame."
     }
 }

@@ -45,7 +45,7 @@ const key = (type: "keydown" | "keyup", code: string, init: KeyboardEventInit = 
     window.dispatchEvent(new KeyboardEvent(type, { code, ...init }));
 
 describe("on foot", () => {
-    it("crouches on C and on a tap of Ctrl, never on a Ctrl shortcut", () => {
+    it("crouches on C and on Ctrl, and still walks while Ctrl is held", () => {
         const c = controller("person");
         key("keydown", "KeyC");
         key("keyup", "KeyC");
@@ -54,9 +54,12 @@ describe("on foot", () => {
         key("keyup", "ControlLeft");
         expect(c.entities.person.crouching).toBe(false);
         key("keydown", "ControlLeft", { ctrlKey: true });
-        key("keydown", "KeyF", { ctrlKey: true });
+        key("keydown", "KeyW", { ctrlKey: true });
+        expect(c.entities.person.crouching).toBe(true);
+        for (let i = 0; i < 30; i++) c.updatePerson(1 / 60);
+        expect(Math.hypot(c.entities.person.position.x, c.entities.person.position.z)).toBeGreaterThan(0.2);
+        key("keyup", "KeyW");
         key("keyup", "ControlLeft");
-        expect(c.entities.person.crouching).toBe(false);
     });
 
     it("faces the view while aiming, even walking sideways", () => {
