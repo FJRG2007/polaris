@@ -58,7 +58,8 @@ export function hasStarted(match: Match): boolean {
         match.chess?.san.length ||
         match.shed?.ply ||
         puzzled ||
-        match.mines?.mine
+        match.mines?.mine ||
+        match.pool?.shots
     );
 }
 
@@ -148,7 +149,11 @@ function resultsOf(round: Round, match: Match, seats: Seats, now: number): Match
     const tied = standings.filter((each) => each === top).length > 1;
     // A puzzle may be won by several at once, or by nobody
     const winners = match.race?.winners ?? match.memory?.winners ?? match.mines?.winners;
-    const hard = [...seats.computers.values()].includes("hard");
+    // Pool's computer takes its skill from the match's rules
+    const hard =
+        match.kind === "pool"
+            ? seats.computers.size > 0 && match.rules.skill === "hard"
+            : [...seats.computers.values()].includes("hard");
     const table = match.memory;
     const path = table?.level ? levelRules(table.level) : null;
     return match.players.flatMap((player, seat) => {

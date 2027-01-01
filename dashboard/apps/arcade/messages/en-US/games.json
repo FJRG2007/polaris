@@ -107,6 +107,11 @@
             "name": "Firefly Maze",
             "summary": "Gather the dew of a hedge maze while the toads hunt you. Alone, together or versus.",
             "aliases": "maze, chase, comecocos, laberinto, luciérnagas"
+        },
+        "felt-eight": {
+            "name": "Felt Eight",
+            "summary": "Break, claim your balls and sink the eight last.",
+            "aliases": "pool, billiards, 8 ball, eight ball, 9 ball"
         }
     },
     "invite": "Invite to play",
@@ -365,7 +370,8 @@
             "goose": "The dice move your pawn. From a goose you jump to the next one and throw again. Bridges and dice carry you across, the inn, the well and the prison make you wait, the maze and death send you back. First to reach square 63 wins.",
             "shed": "Play a card matching the color or the mark on top, or a wild. Draw if you cannot. Call when you are down to your last card: whoever catches you first makes you draw two. The first with no cards wins the round and scores what the others hold.",
             "memory": "Turn two cards over. If they match, you keep them; if not, remember where they were. Most pairs wins, or in a race, the first to find them all.",
-            "mines": "Each number counts the mines touching its cell. Dig every other cell. Flag with the right button, a long press or F; press a number whose flags are all placed to open the rest around it."
+            "mines": "Each number counts the mines touching its cell. Dig every other cell. Flag with the right button, a long press or F; press a number whose flags are all placed to open the rest around it.",
+            "pool": "Pot your group, then the 8. A scratch, the wrong ball first or no cushion after contact gives your rival the ball in hand."
         },
         "noTouch": "Ships cannot touch, not even at the corners.",
         "shipName": "Ship of {length} cells",
@@ -799,6 +805,20 @@
                         "text": "This 1 already has its flag. Press it to open around.",
                         "done": "That is a chord: it clears the rest at once."
                     }
+                },
+                "pool": {
+                    "pot": {
+                        "text": "Drag on the table to aim, set the power and press Shoot. Pot the 2.",
+                        "done": "In. Pot one of your balls and you shoot again."
+                    },
+                    "hand": {
+                        "text": "Your rival scratched: drag the cue ball where you like, then pot the 5.",
+                        "done": "A foul hands over the ball in hand."
+                    },
+                    "eight": {
+                        "text": "Your balls are gone. Sink the 8 to win.",
+                        "done": "The 8 goes last: sink it sooner and you lose."
+                    }
                 }
             }
         },
@@ -928,6 +948,11 @@
                     "noGuess": "Never needs a guess",
                     "questions": "Question marks",
                     "daily": "Daily field"
+                },
+                "pool": {
+                    "game": "Game",
+                    "guide": "Aim line",
+                    "skill": "Computer level"
                 }
             },
             "values": {
@@ -1101,6 +1126,22 @@
                     "lives": {
                         "one": "1",
                         "three": "3"
+                    }
+                },
+                "pool": {
+                    "game": {
+                        "eight": "8-ball",
+                        "nine": "9-ball"
+                    },
+                    "guide": {
+                        "long": "Long",
+                        "short": "Short",
+                        "off": "Off"
+                    },
+                    "skill": {
+                        "normal": "Normal",
+                        "easy": "Easy",
+                        "hard": "Hard"
                     }
                 }
             }
@@ -1347,6 +1388,26 @@
                 "gray": "Gray",
                 "lime": "Lime",
                 "coral": "Coral"
+            }
+        },
+        "pool": {
+            "table": "Pool table: drag to aim",
+            "power": "Power",
+            "shoot": "Shoot",
+            "spin": "Spin",
+            "center": "Center spin",
+            "solids": "Solids",
+            "stripes": "Stripes",
+            "lowest": "Lowest ball: {ball}",
+            "open": "Table open",
+            "break": "Break the rack",
+            "hand": "Ball in hand: drag the cue ball",
+            "keys": "Arrows aim, OK starts the power and shoots",
+            "fouls": {
+                "scratch": "Foul: the cue ball went in",
+                "miss": "Foul: no ball was hit",
+                "wrong": "Foul: wrong ball first",
+                "rail": "Foul: no ball reached a cushion"
             }
         }
     },

@@ -6,6 +6,7 @@
 
 import * as sea from "./rules/sea";
 import * as engine from "./engine";
+import { POOL_TUTORIAL } from "./pool/tutorial";
 import { mancala } from "./boards/mancala";
 import { encodeMove } from "./race/types";
 import { freshRace, HOME } from "./race/track";
@@ -321,6 +322,7 @@ const dig = (cell: number, what: "open" | "mark" | "chord"): Action => ({
 
 export const TUTORIALS: Readonly<Partial<Record<PartyKind, readonly TutorialStep[]>>> = {
     shed: CARD_TUTORIAL,
+    pool: POOL_TUTORIAL,
     three: [
         pick("mark", after("three", []), 4),
         pick("win", after("three", [0, 3, 1, 4]), 2)

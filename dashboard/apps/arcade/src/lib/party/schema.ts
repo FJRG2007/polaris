@@ -18,7 +18,8 @@ export const PARTY_KINDS = [
     ...BOARD_KINDS,
     ...RACE_KINDS,
     "memory",
-    "mines"
+    "mines",
+    "pool"
 ] as const;
 export type PartyKind = (typeof PARTY_KINDS)[number];
 
@@ -212,6 +213,18 @@ export const actionSchema = z.discriminatedUnion("type", [
             type: z.literal("dig"),
             cell: z.number().int().min(0).max(719),
             do: z.enum(["open", "mark", "chord"])
+        })
+        .strict(),
+    /** A pool shot: only what the player did, never where the balls end. */
+    z
+        .object({
+            type: z.literal("pool"),
+            angle: z.number().int().min(0).max(359_999),
+            power: z.number().int().min(1).max(100),
+            side: z.number().int().min(-100).max(100),
+            follow: z.number().int().min(-100).max(100),
+            x: z.number().int().min(0).max(2000).optional(),
+            y: z.number().int().min(0).max(1000).optional()
         })
         .strict(),
     z.object({ type: z.literal("chat"), text: chatTextSchema }).strict(),

@@ -397,7 +397,8 @@ export function PartyHub({
                             isRaceKind(kind) ||
                             isPuzzleKind(kind) ||
                             kind === "chess" ||
-                            kind === "shed") && (
+                            kind === "shed" ||
+                            kind === "pool") && (
                         <p className="mx-auto max-w-xl text-center text-sm text-muted-foreground">
                             {t(`party.rules.${kind}`)}
                         </p>
@@ -503,7 +504,7 @@ export function PartyHub({
                                                 <p className="flex-1 text-sm text-muted-foreground">
                                                     {t(`party.modes.${mode}.body`)}
                                                 </p>
-                                                {mode === "computer" && kind !== "chess" && (
+                                                {mode === "computer" && kind !== "chess" && kind !== "pool" && (
                                                     <SegmentedControl
                                                         value={level}
                                                         onValueChange={(value) =>

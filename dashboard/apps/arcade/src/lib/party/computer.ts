@@ -11,6 +11,7 @@ import { isBoardKind } from "./boards/rules";
 import { isRaceKind, RACES } from "./race/rules";
 import { minesBot } from "./mines/rules";
 import { memoryBot } from "./memory/rules";
+import { poolShot, type Skill } from "./pool/bot";
 import { boardMove } from "./boards/computer";
 import type { Action } from "./schema";
 import { botAction } from "./shed/bot";
@@ -28,10 +29,12 @@ export const CATCH_THINK_MS = 2500;
 const PUZZLE_THINK_MS = { easy: 1800, hard: 1000 } as const;
 
 /** How long the computer waits before its next move in this match. */
-export function thinkMs(match: Pick<engine.Match, "kind" | "shed">, level: ai.Level): number {
+export function thinkMs(match: Pick<engine.Match, "kind" | "shed"> & Partial<Pick<engine.Match, "pool">>, level: ai.Level): number {
     if (engine.isPuzzleKind(match.kind)) return PUZZLE_THINK_MS[level];
     if (isRaceKind(match.kind)) return RACE_THINK_MS;
     if (match.shed) return match.shed.exposed === null ? RACE_THINK_MS : CATCH_THINK_MS;
+    // Not before the last shot has been watched to its end
+    if (match.kind === "pool") return (match.pool?.last?.ms ?? 0) + THINK_MS * 2;
     return THINK_MS;
 }
 
@@ -72,6 +75,13 @@ export function computerAction(match: engine.Match, seat: number, level: ai.Leve
     if (match.phase === "placing")
         return match.fleets[seat] ? null : { type: "place", ships: randomFleet(Math.random, match.rules) };
     if (match.phase !== "playing" || match.turn !== seat) return null;
+    // Its skill is one of the match's own rules, which has three of them
+    if (match.kind === "pool") {
+        const skill = match.rules.skill as Skill;
+        return match.pool
+            ? { type: "pool", ...poolShot(match.pool, seat, skill, match.rules) }
+            : null;
+    }
     if (isBoardKind(match.kind))
         return match.position
             ? { type: "move", move: boardMove(match.kind, match.position, level) }

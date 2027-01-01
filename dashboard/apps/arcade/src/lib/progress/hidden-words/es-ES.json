@@ -86,5 +86,9 @@
     "flock": {
         "title": "Bandada",
         "body": "Cae en tres ocas."
+    },
+    "opener": {
+        "title": "Gran apertura",
+        "body": "Emboca en el saque y gana."
     }
 }

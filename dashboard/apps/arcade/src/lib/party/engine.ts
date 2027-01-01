@@ -13,6 +13,7 @@ import type { Position } from "./boards/types";
 import { isBoardKind, playMove, RULES } from "./boards/rules";
 import * as race from "./race/rules";
 import * as mines from "./mines/rules";
+import * as pool from "./pool/rules";
 import * as memory from "./memory/rules";
 import { freshSeed } from "./puzzle/seeded";
 import type { RaceState } from "./race/types";
@@ -92,6 +93,7 @@ export interface Match {
     level?: number;
     memory: memory.MemoryState | null;
     mines: mines.MinesState | null;
+    pool: pool.PoolState | null;
     /** What a puzzle is dealt from; a fresh one each round where left out. */
     seed?: string;
     /** Each seat's color in the round, by its place in the game's list. */
@@ -184,6 +186,7 @@ export function createMatch(
         chess: null,
         memory: null,
         mines: null,
+        pool: null,
         seed: options.seed,
         level: options.level,
         colors: [],
@@ -313,6 +316,7 @@ function beginRound(
     random: () => number = Math.random
 ) {
     colorRound(match, rematch, random);
+    match.pool = match.kind === "pool" ? pool.startPool(match.rules, random) : null;
     match.board = grid.emptyBoard(shapeOf(match.kind, match.rules));
     match.position = isBoardKind(match.kind) ? RULES[match.kind].start(match.starter, match.rules) : null;
     match.fleets = [null, null];
@@ -647,6 +651,7 @@ function unseat(match: Match, playerId: string, now: number): Match | null {
         next.shed = null;
         next.memory = null;
         next.mines = null;
+        next.pool = null;
         next.winner = null;
         next.deadline = null;
         next.timedOut = false;
@@ -786,6 +791,17 @@ export function act(
             return puzzled(match, {
                 mines: mines.digMines(match.mines, index, action.cell, action.do, now)
             });
+        case "pool": {
+            if (match.phase !== "playing" || !match.pool || seat === null) return null;
+            if (match.turn !== seat) return null;
+            const played = pool.playShot(match.pool, seat, action, match.rules);
+            if (!played) return null;
+            const next = copy(match);
+            next.pool = played.state;
+            if (played.winner !== null) finish(next, played.winner, []);
+            else next.turn = played.turn;
+            return next;
+        }
         case "place":
             return seat === null ? null : place(match, seat, action.ships, now);
         case "shoot":
@@ -797,6 +813,8 @@ export function act(
             if (!actor.host || isAsking(match.kind) || match.kind === "chess") return null;
             if (race.isRaceKind(match.kind) || match.kind === "shed" || isPuzzleKind(match.kind))
                 return null;
+            // A shot is watched for as long as the balls roll, so pool has no clock
+            if (match.kind === "pool") return null;
             if (match.phase !== "lobby" && match.phase !== "over") return null;
             const next = copy(match);
             next.clockMs = action.minutes * 60_000;
@@ -888,6 +906,8 @@ export interface MatchView {
     readonly shed: shed.ShedView | null;
     readonly memory: memory.MemoryView | null;
     readonly mines: mines.MinesView | null;
+    /** Nothing of a pool table is hidden. */
+    readonly pool: pool.PoolState | null;
     /** How many may play. */
     readonly seats: number;
     readonly sides: readonly [SeaSide, SeaSide] | null;
@@ -1011,6 +1031,7 @@ export function viewFor(match: Match, actor: Actor, now: number): MatchView {
         shed: match.shed && shed.shedView(match.shed, index < 0 ? null : index, match.rules),
         memory: match.memory ? memory.memoryView(match.memory, chair, now) : null,
         mines: match.mines ? mines.minesView(match.mines, chair, now) : null,
+        pool: match.pool,
         seats: maxPlayers(match),
         sides: match.kind === "sea" ? [seaSide(match, 0, seat), seaSide(match, 1, seat)] : null,
         turn: match.turn,

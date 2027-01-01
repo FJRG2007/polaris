@@ -13,6 +13,7 @@ import { GooseCover, ParchisCover } from "./party-covers-race";
 import { ChessCover } from "./party/chess/cover";
 import { ShedCover } from "./party/shed/cover";
 import { MemoryCover, MinesCover } from "./party-covers-puzzles";
+import { PoolCover } from "./party-covers-pool";
 
 type PartyId = NonNullable<GameDefinition["party"]>;
 
@@ -287,7 +288,8 @@ const COVERS: Readonly<Record<PartyId, () => ReactElement>> = {
     parchis: ParchisCover,
     goose: GooseCover,
     memory: MemoryCover,
-    mines: MinesCover
+    mines: MinesCover,
+    pool: PoolCover
 };
 
 /** A party game's cover; decorative, since the card names the game under it. */

@@ -29,6 +29,7 @@ import { RaceView } from "./race-view";
 import { ShedView } from "./shed-view";
 import { MemoryView } from "./memory/view";
 import { MinesView } from "./mines/view";
+import { PoolView } from "./pool/view";
 import { isPuzzleKind } from "../../lib/party/engine";
 import { Bot, GraduationCap, UserMinus, Users } from "lucide-react";
 import type { Level } from "../../lib/party/ai";
@@ -247,6 +248,7 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
             ) : (
                 !isAsking(view.kind) &&
                 view.kind !== "shed" &&
+                view.kind !== "pool" &&
                 !isRaceKind(view.kind) &&
                 !isPuzzleKind(view.kind) && <ClockChoice view={view} send={send} />
             )}
@@ -260,7 +262,7 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
                     <AddComputer
                         send={send}
                         // Chess sets its own strength with the rest of the match
-                        levels={view.kind !== "chess"}
+                        levels={view.kind !== "chess" && view.kind !== "pool"}
                         name={
                             isRaceKind(view.kind) || view.kind === "shed" || isPuzzleKind(view.kind)
                                 ? freeName(t("party.computer"), view)
@@ -330,6 +332,8 @@ function Play({ view, send, shared, code, onTv, coach }: MatchProps & { code?: s
           ? MemoryView
           : view.kind === "mines"
           ? MinesView
+          : view.kind === "pool"
+          ? PoolView
           : isAsking(view.kind)
           ? QuizView
           : view.kind === "chess"

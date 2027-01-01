@@ -107,6 +107,11 @@
             "name": "Luciérnagas",
             "summary": "Recoge el rocío de un laberinto mientras los sapos te cazan. Solo, en equipo o versus.",
             "aliases": "comecocos, laberinto, persecución, firefly maze"
+        },
+        "felt-eight": {
+            "name": "Ocho Verde",
+            "summary": "Rompe, reparte las bolas y mete la ocho al final.",
+            "aliases": "pool, billar, 8 ball, bola 8, bola ocho, billar americano"
         }
     },
     "invite": "Invitar a jugar",
@@ -365,7 +370,8 @@
             "goose": "Los dados mueven tu ficha. De oca a oca saltas y vuelves a tirar. Puentes y dados te llevan al otro, la posada, el pozo y la cárcel te hacen esperar, el laberinto y la muerte te devuelven atrás. Gana quien llegue antes a la casilla 63.",
             "shed": "Echa una carta del mismo color o marca que la de arriba, o un comodín. Si no puedes, roba. Avisa cuando te quede la última carta: quien te pille antes te hace robar dos. Quien se quede sin cartas gana la ronda y suma lo que tengan los demás.",
             "memory": "Levanta dos cartas. Si son iguales, te las quedas; si no, recuerda dónde estaban. Gana quien más parejas tenga o, en carrera, quien las encuentre antes.",
-            "mines": "Cada número cuenta las minas que tocan su casilla. Destapa las demás. Marca con el botón derecho, pulsación larga o F; pulsa un número con sus banderas puestas para abrir el resto."
+            "mines": "Cada número cuenta las minas que tocan su casilla. Destapa las demás. Marca con el botón derecho, pulsación larga o F; pulsa un número con sus banderas puestas para abrir el resto.",
+            "pool": "Mete tu grupo y luego la 8. Colar la blanca, tocar otra bola o no llegar a banda da al rival bola en mano."
         },
         "noTouch": "Los barcos no pueden tocarse, ni en las esquinas.",
         "shipName": "Barco de {length} casillas",
@@ -799,6 +805,20 @@
                         "text": "Este 1 ya tiene su bandera. Púlsalo para abrir alrededor.",
                         "done": "Así se abre de golpe todo lo demás."
                     }
+                },
+                "pool": {
+                    "pot": {
+                        "text": "Arrastra en la mesa para apuntar, elige fuerza y pulsa Tirar. Mete la 2.",
+                        "done": "Dentro. Si metes una tuya, vuelves a tirar."
+                    },
+                    "hand": {
+                        "text": "El rival coló la blanca: ponla donde quieras y mete la 5.",
+                        "done": "Una falta da la bola en mano."
+                    },
+                    "eight": {
+                        "text": "Ya no te quedan bolas. Mete la 8 y ganas.",
+                        "done": "La 8 va al final: antes, pierdes."
+                    }
                 }
             }
         },
@@ -928,6 +948,11 @@
                     "noGuess": "Nunca exige adivinar",
                     "questions": "Interrogaciones",
                     "daily": "Campo del día"
+                },
+                "pool": {
+                    "game": "Juego",
+                    "guide": "Línea guía",
+                    "skill": "Nivel del rival"
                 }
             },
             "values": {
@@ -1101,6 +1126,22 @@
                     "lives": {
                         "one": "1",
                         "three": "3"
+                    }
+                },
+                "pool": {
+                    "game": {
+                        "eight": "Bola 8",
+                        "nine": "Bola 9"
+                    },
+                    "guide": {
+                        "long": "Larga",
+                        "short": "Corta",
+                        "off": "No"
+                    },
+                    "skill": {
+                        "normal": "Normal",
+                        "easy": "Fácil",
+                        "hard": "Difícil"
                     }
                 }
             }
@@ -1347,6 +1388,26 @@
                 "gray": "Gris",
                 "lime": "Lima",
                 "coral": "Coral"
+            }
+        },
+        "pool": {
+            "table": "Mesa: arrastra y apunta",
+            "power": "Fuerza",
+            "shoot": "Tirar",
+            "spin": "Efecto",
+            "center": "Sin efecto",
+            "solids": "Lisas",
+            "stripes": "Rayadas",
+            "lowest": "Bola más baja: {ball}",
+            "open": "Mesa abierta",
+            "break": "Rompe el triángulo",
+            "hand": "Bola en mano: mueve la blanca",
+            "keys": "Flechas apuntan, OK carga y tira",
+            "fouls": {
+                "scratch": "Falta: entró la blanca",
+                "miss": "Falta: no tocaste bola",
+                "wrong": "Falta: bola equivocada",
+                "rail": "Falta: nada llegó a banda"
             }
         }
     },

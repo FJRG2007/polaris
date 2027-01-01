@@ -15,6 +15,7 @@ import {
     Grid3x3,
     LayoutGrid,
     Sailboat,
+    Target,
     Shell
 } from "lucide-react";
 
@@ -146,5 +147,13 @@ export const PARTY_GAMES: readonly GameDefinition[] = [
         solo: true,
         genres: ["strategy"],
         party: "mines"
+    },
+    {
+        id: "felt-eight",
+        icon: Target,
+        multiplayer: true,
+        solo: true,
+        genres: ["strategy"],
+        party: "pool"
     }
 ];
