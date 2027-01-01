@@ -80,6 +80,7 @@ describe("chat display settings", () => {
     it("are all on but reopening the last chat for a person with no row yet", async () => {
         expect(await (await preferences.GET()).json()).toEqual({
             memory: true,
+            notices: {},
             showTokens: true,
             showCost: true,
             showContextBar: true,
@@ -119,7 +120,8 @@ describe("chat display settings", () => {
             codeSteps: null,
             codeSuggestions: false,
             workflowSize: "small",
-            maxConcurrentAgents: 6
+            maxConcurrentAgents: 6,
+            notices: { finished: "never" }
         };
         expect(await (await preferences.GET()).json()).toEqual(state.preference);
     });
