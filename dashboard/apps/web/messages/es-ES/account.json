@@ -1102,7 +1102,7 @@
                     "description": "La identidad que GitHub Actions o GitLab CI firmó para el trabajo, dirigida a polaris-deploy: y el id del proyecto. El repositorio tiene que ser de confianza en los tokens del proyecto. La clave despliega ese proyecto durante media hora. No hace falta clave de API."
                 },
                 "getApps": {
-                    "summary": "Listar apps de IA",
+                    "summary": "Ver apps de IA",
                     "description": "Las apps de esta cuenta con sus reglas y límites. Necesita polar.apps; se rechaza una clave que sea de una app."
                 },
                 "postApps": {
@@ -1110,14 +1110,14 @@
                     "description": "rules fija qué conexiones y modelos puede usar la app, en qué orden, sus nombres de modelo y sus límites. Los ids salen de /api/v1/apps/connections. Necesita polar.apps."
                 },
                 "putAppsById": {
-                    "summary": "Cambiar una app de IA",
+                    "summary": "Editar una app de IA",
                     "description": "Un campo omitido conserva lo guardado. Necesita polar.apps.",
                     "params": {
-                        "id": "El id de una app"
+                        "id": "Id de la app"
                     }
                 },
                 "getAppsConnections": {
-                    "summary": "Listar lo que puede usar una app de IA"
+                    "summary": "Ver lo que puede usar una app"
                 }
             }
         },
@@ -1260,25 +1260,25 @@
             "madeFor": "Para {org}",
             "app": {
                 "purpose": "Para qué es",
-                "access": "Proveedores que puede usar",
-                "accessAll": "Todos mis proveedores",
+                "access": "Proveedores permitidos",
+                "accessAll": "Todos los míos",
                 "accessChosen": "Solo los que elija",
                 "allModels": "Todos sus modelos",
-                "findModel": "Buscar un modelo",
+                "findModel": "Buscar modelo",
                 "gone": "Ya no disponible",
                 "moveUp": "Subir",
                 "moveDown": "Bajar",
                 "remove": "Quitar",
                 "addConnection": "Añadir una conexión",
-                "addModel": "Añadir un modelo",
-                "callsADay": "Llamadas al día",
+                "addModel": "Añadir modelo",
+                "callsADay": "Llamadas/día",
                 "maxPercent": "Máximo % de llamadas",
                 "share": "Reparto %",
                 "strategy": "Cómo elegir",
                 "strategies": {
                     "order": "En mi orden",
-                    "cheap": "El más barato",
-                    "fast": "El más rápido",
+                    "cheap": "Más barato",
+                    "fast": "Más rápido",
                     "balanced": "Equilibrado",
                     "share": "Repartir por cuota"
                 },
@@ -1286,7 +1286,7 @@
                 "aliases": "Tus nombres de modelo",
                 "aliasesHint": "El código envía el nombre; la app prueba sus modelos en orden.",
                 "aliasName": "Nombre, como fast",
-                "addAlias": "Añadir nombre",
+                "addAlias": "Otro nombre",
                 "limits": {
                     "dayTokens": "Tokens al día",
                     "dayRequests": "Peticiones al día",
@@ -1304,7 +1304,7 @@
             "appPage": {
                 "newAppHint": "Ponle un nombre. Sus claves, proveedores y límites se ajustan en su página.",
                 "keys": "Claves",
-                "newKey": "Nueva clave",
+                "newKey": "Otra clave",
                 "newKeyHint": "La clave solo sirve para esta app y se muestra una vez.",
                 "noKeys": "Sin claves. Crea una para llamar a esta app.",
                 "rotate": "Rotar",
@@ -1338,26 +1338,26 @@
                     "tokens": "Tokens",
                     "money": "Coste",
                     "errors": "Errores",
-                    "answerTime": "Tiempo de respuesta",
-                    "firstToken": "Primera palabra"
+                    "answerTime": "Tiempo total",
+                    "firstToken": "1.ª palabra"
                 },
                 "none": "Nada aún",
                 "share": "Reparto por conexión",
                 "shareOf": "{percent}% - {count, plural, one {# llamada} other {# llamadas}}, {amount}",
-                "tags": "Por etiqueta",
+                "tags": "Etiquetas",
                 "tagSpend": "{count, plural, one {# llamada} other {# llamadas}}, {amount}",
-                "recent": "Últimas llamadas",
+                "recent": "Recientes",
                 "errorKinds": {
                     "rate_limit_error": "Límite superado",
                     "permission_error": "No permitido",
                     "invalid_request_error": "Petición mal formada",
-                    "not_found_error": "No encontrado",
+                    "not_found_error": "No existe",
                     "api_error": "Fallo del proveedor",
-                    "overloaded_error": "Proveedor saturado",
-                    "authentication_error": "Clave rechazada",
-                    "request_too_large": "Petición demasiado grande",
+                    "overloaded_error": "Proveedor ocupado",
+                    "authentication_error": "Clave inválida",
+                    "request_too_large": "Petición muy grande",
                     "model_not_allowed": "Modelo no permitido",
-                    "model_not_found": "Modelo desconocido",
+                    "model_not_found": "Modelo no existe",
                     "app_no_connections": "Sin conexión disponible",
                     "no_capable_model": "Ningún modelo puede",
                     "connection_limit": "Límite de conexión",

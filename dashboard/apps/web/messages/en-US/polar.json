@@ -4537,7 +4537,7 @@
             "formats": "Other formats",
             "noHost": "The API has no hostname of its own yet.",
             "domains": "Set one in Domains",
-            "toolLabel": "Tool"
+            "toolLabel": "Coding tool"
         },
         "ollamaMode": {
             "off": "Switched off: it answers nothing until it is switched on below.",

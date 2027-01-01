@@ -4527,7 +4527,7 @@
             "node": "Node.js",
             "openai": "Python",
             "curl": "curl",
-            "tool": "Herramienta de código",
+            "tool": "Herramienta",
             "other": "Otro",
             "address": "Dirección",
             "key": "Crear una clave",

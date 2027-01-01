@@ -3485,7 +3485,7 @@
             },
             "polar": {
                 "use": "Hablar con Polar",
-                "apps": "Gestionar apps de IA",
+                "apps": "Gestionar apps IA",
                 "spend": "Usar Polar con las claves del despliegue",
                 "servers": "Usar los modelos de los servidores del despliegue"
             },
