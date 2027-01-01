@@ -32,7 +32,9 @@ import {
     ToggleRight,
     User,
     Wrench,
-    BookOpen, Monitor } from "lucide-react";
+    BookOpen,
+    Monitor
+} from "lucide-react";
 import { menuTrigger } from "@/lib/polar/menu/trigger";
 import { connectorServer } from "@/lib/polar/tool-servers";
 import { expandTemplate } from "@/lib/polar/connectors/context";

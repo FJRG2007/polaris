@@ -30,7 +30,9 @@ import {
     SquareSlash,
     ToggleLeft,
     ToggleRight,
-    Wrench, Monitor } from "lucide-react";
+    Wrench,
+    Monitor
+} from "lucide-react";
 import {
     DropdownMenu,
     DropdownMenuContent,
