@@ -68,10 +68,19 @@ function mention(): { start: number; query: string } | null {
     const match = /(?:^|\s)@([^\s@]*)$/.exec(before);
     return match ? { start: before.length - match[1]!.length - 1, query: match[1]! } : null;
 }
+function highlight(): void {
+    [...suggestions.children].forEach((row, index) => {
+        row.id = `suggestion-${index}`;
+        row.setAttribute("aria-selected", String(index === picked));
+    });
+    if (suggestions.children.length > 0) chat.box.setAttribute("aria-activedescendant", `suggestion-${picked}`);
+    else chat.box.removeAttribute("aria-activedescendant");
+}
 function choose(path: string): void {
     const at = mention();
     if (at) chat.box.setRangeText("", at.start, chat.box.selectionStart, "end");
     suggestions.replaceChildren();
+    highlight();
     send({ type: "pick", path });
     chat.box.focus();
 }
@@ -84,6 +93,7 @@ function showFiles(files: string[]): void {
             return row;
         })
     );
+    highlight();
 }
 chat.box.addEventListener("input", () => {
     const at = mention();
@@ -99,10 +109,11 @@ chat.box.addEventListener(
         if (event.key === "Escape") suggestions.replaceChildren();
         else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             picked = (picked + (event.key === "ArrowDown" ? 1 : rows.length - 1)) % rows.length;
-            rows.forEach((row, index) => row.setAttribute("aria-selected", String(index === picked)));
+            highlight();
             rows[picked]!.scrollIntoView({ block: "nearest" });
         } else if (event.key === "Enter" || event.key === "Tab") choose(rows[picked]!.textContent ?? "");
         else return;
+        highlight();
         event.preventDefault();
         event.stopImmediatePropagation();
     },
@@ -191,6 +202,8 @@ function proposals(message: ChatMessage): Node | null {
 }
 
 const bubbles = new Map<string, HTMLElement>();
+/** What the log was last drawn from: redrawing the same would be read out again. */
+let drawn = "";
 
 function bubble(message: ChatMessage, last: boolean, streaming: boolean): HTMLElement {
     const content = el("div", { class: "content" }, ...body(message.text));
@@ -404,13 +417,17 @@ function draw(next: ViewState): void {
     );
     modelPick.value = next.model;
     const atEnd = first || log.scrollHeight - log.scrollTop - log.clientHeight < 40;
-    bubbles.clear();
-    log.replaceChildren(
-        ...(next.messages.length === 0
-            ? [el("p", { class: "muted" }, s.empty)]
-            : next.messages.map((message, index) => bubble(message, index === next.messages.length - 1, next.streaming)))
-    );
-    if (atEnd) log.scrollTop = log.scrollHeight;
+    const key = JSON.stringify([next.messages, next.streaming]);
+    if (key !== drawn) {
+        drawn = key;
+        bubbles.clear();
+        log.replaceChildren(
+            ...(next.messages.length === 0
+                ? [el("p", { class: "muted" }, s.empty)]
+                : next.messages.map((message, index) => bubble(message, index === next.messages.length - 1, next.streaming)))
+        );
+        if (atEnd) log.scrollTop = log.scrollHeight;
+    }
     chips.replaceChildren(
         ...next.chips.map((chip) =>
             el("li", {}, el("span", {}, chip.label), button("x", () => send({ type: "removeChip", id: chip.id }), { label: `${s.remove} ${chip.label}` }))
