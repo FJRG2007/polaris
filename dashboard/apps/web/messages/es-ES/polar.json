@@ -6206,7 +6206,7 @@
             },
             "repos": {
                 "label": "Repositorio",
-                "own": "Principal",
+                "own": "Base",
                 "problem": {
                     "signIn": "{repo} no se ha clonado: entra otra vez en GitHub y reinicia la tarea.",
                     "denied": "{repo} no se ha clonado: tu cuenta de GitHub no tiene acceso.",
