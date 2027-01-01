@@ -5791,6 +5791,8 @@
             "readOnly": "Read only",
             "changes": "Show what changed",
             "wrap": "Wrap long lines",
+            "popOut": "Open in a new window",
+            "popped": "This tab was closed. You can close the window.",
             "copyPath": "Copy path",
             "retry": "Try again",
             "changed": "This file changed after you opened it.",

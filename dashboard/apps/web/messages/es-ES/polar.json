@@ -5791,6 +5791,8 @@
             "readOnly": "Solo lectura",
             "changes": "Ver qué cambió",
             "wrap": "Ajustar líneas",
+            "popOut": "Abrir en otra ventana",
+            "popped": "Esta pestaña se cerró. Puedes cerrar la ventana.",
             "copyPath": "Copiar ruta",
             "retry": "Reintentar",
             "changed": "Este archivo cambió después de abrirlo.",

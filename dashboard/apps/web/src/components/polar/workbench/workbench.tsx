@@ -12,6 +12,7 @@ import * as ui from "@polaris/ui";
 import * as core from "@polaris/core";
 import { sendAction } from "@/lib/poll-fetch";
 import { useLayout } from "./use-layout";
+import { announcePopped, onPopped } from "@/lib/polar/workbench/pop-out";
 import { usePhone } from "@/components/use-phone";
 import { PhoneHome } from "@/components/polar/phone/home";
 import { markOf, type ItemMark } from "@/lib/polar/phone/marks";
@@ -139,8 +140,11 @@ export function PolarWorkbench({
     first,
     saves,
     userId,
-    userName
+    userName,
+    solo = null
 }: {
+    /** A window showing one tab, and the tab it came from. */
+    solo?: { from: string } | null;
     /** What was left open, read with the page. */
     first: StoredLayout;
     saves: boolean;
@@ -175,6 +179,15 @@ export function PolarWorkbench({
         const device = parseCommands(takeStored(DEVICE_COMMANDS_KEY));
         if (device.length > 0) setLayout((now) => withDeviceCommands(now, device));
     }, [saves, setLayout]);
+    // A tab this window shows alone, or one another window took over.
+    const popped = solo?.from;
+    useEffect(() => {
+        if (popped) announcePopped(userId, popped);
+    }, [popped, userId]);
+    useEffect(() => {
+        if (solo) return;
+        return onPopped(userId, (tabId) => change((now) => bench.closeTabs(now, [tabId])));
+    }, [Boolean(solo), userId, change]);
     const root = useRef<HTMLDivElement>(null);
     const [slots, setSlots] = useState<Readonly<Record<string, HTMLElement | null>>>({});
     const onSlot = useCallback(
@@ -749,6 +762,45 @@ export function PolarWorkbench({
     const sideShown = wide && !sideHidden;
     const dockShown = wide && dock !== null;
 
+    if (solo)
+        return (
+            <div ref={root} className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-card">
+                {focusedTab ? (
+                    <>
+                        <div className="flex h-9 items-center gap-2 border-b border-border px-2 [@media(pointer:coarse)]:h-12">
+                            <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                                {focusedTab.name || faceOf(focusedTab).title}
+                            </span>
+                            <div
+                                ref={(node) => onSlot(layout.focused, node)}
+                                className="flex shrink-0 items-center gap-0.5"
+                            />
+                        </div>
+                        <TabFrame
+                            key={focusedTab.id}
+                            tab={focusedTab}
+                            group={layout.focused}
+                            rect={{ left: 0, top: 0, width: 1, height: 1 }}
+                            focused
+                            slot={slots[layout.focused] ?? null}
+                            bare={false}
+                            sidebar={sidebar}
+                            access={code.access}
+                            history={shared}
+                            refreshCode={code.refresh}
+                            open={open}
+                            change={change}
+                            onGone={onGone}
+                            toggleSidebar={toggleSidebar}
+                            userName={userName}
+                        />
+                    </>
+                ) : (
+                    <p className="p-4 text-sm text-muted-foreground">{t("bench.popped")}</p>
+                )}
+                <UnsavedDialog leaving={leaving} settle={settle} />
+            </div>
+        );
     return (
         <div
             ref={root}
