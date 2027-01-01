@@ -2224,7 +2224,17 @@
             "signedIn": "Signed in to Polaris",
             "running": "running",
             "ask": "Restart the shop app",
-            "answer": "Done. shop is running again."
+            "answer": "Done. shop is running again.",
+            "tvMorning": "Good morning",
+            "tvAfternoon": "Good afternoon",
+            "tvEvening": "Good evening",
+            "tvNight": "Good night",
+            "tvInputs": "Inputs",
+            "tvSettings": "Settings",
+            "phoneTitle": "Connect to your Polaris",
+            "phoneHint": "The address you open Polaris at in a browser.",
+            "phoneConnect": "Connect",
+            "phoneScan": "Have Polaris on a computer? Scan its servers QR with your camera to add them all."
         },
         "guide": {
             "title": "Install and open it",
