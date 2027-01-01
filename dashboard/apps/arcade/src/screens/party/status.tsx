@@ -24,6 +24,8 @@ export interface Seats {
     readonly note?: (seat: number) => string;
     /** Said in place of whose turn it is or who won. */
     readonly line?: string;
+    /** The board seats the players itself, so no row of names here. */
+    readonly around?: boolean;
 }
 
 export function BoardStatus({
@@ -89,13 +91,15 @@ export function BoardStatus({
     );
     return (
         <div className="flex w-full min-w-0 shrink-0 flex-col items-center gap-2 text-center">
-            <PlayerHeader
-                players={view.players}
-                turn={over ? null : turn}
-                colors={colors}
-                note={seats?.note}
-                clock={view.clock}
-            />
+            {!seats?.around && (
+                <PlayerHeader
+                    players={view.players}
+                    turn={over ? null : turn}
+                    colors={colors}
+                    note={seats?.note}
+                    clock={view.clock}
+                />
+            )}
             {over && line ? (
                 <GameOverBanner
                     outcome={outcome}
