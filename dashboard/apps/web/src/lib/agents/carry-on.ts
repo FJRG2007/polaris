@@ -1,10 +1,12 @@
 /**
  * A turn the server's restart cut off carries on by itself, when the session's
- * switch is on. Apart from the sweep that calls it so it can be tested.
+ * switch is on or it was left to finish on its own. Apart from the sweep that calls it so it can be tested.
  * Server-only.
  */
 
 import { prisma } from "@polaris/db";
+import { readGoal } from "@/lib/polar/goals";
+import { finishActive } from "@/lib/polar/finish";
 import { addSessionMessage } from "@/lib/agents/session-service";
 
 /** What a turn the server's restart cut off is asked once the session is back. */
@@ -18,12 +20,19 @@ export const CARRY_ON_AFTER_RESTART =
  * not held up by the sweep.
  */
 export async function carryOnAfterReopen(
-    session: { id: string; state: string; autoResume: boolean; lastProbedAt: Date | null },
+    session: {
+        id: string;
+        state: string;
+        autoResume: boolean;
+        goal?: unknown;
+        lastProbedAt: Date | null;
+    },
     send: (sessionId: string, text: string) => Promise<unknown>
 ): Promise<void> {
-    if (session.state !== "working" || !session.autoResume) return;
+    const alone = finishActive(readGoal(session.goal)?.finish);
+    if (session.state !== "working" || !(session.autoResume || alone)) return;
     const claimed = await prisma.agentSession.updateMany({
-        where: { id: session.id, autoResume: true, lastProbedAt: session.lastProbedAt },
+        where: { id: session.id, lastProbedAt: session.lastProbedAt },
         data: { lastProbedAt: new Date() }
     });
     if (claimed.count === 0) return;

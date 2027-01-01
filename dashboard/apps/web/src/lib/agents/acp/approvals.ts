@@ -35,6 +35,30 @@ export function optionFor(status: PermissionStatus, options: readonly acp.Permis
     return null;
 }
 
+/** The tool each kind of call is weighed as (`action-risk.ts`). A kind left out
+ *  is one it does not know, and so risky. */
+export const ACP_KIND_TOOLS: Readonly<Record<string, string>> = {
+    read: "Read",
+    search: "Grep",
+    think: "TodoWrite",
+    edit: "Edit",
+    execute: "Bash",
+    fetch: "WebFetch"
+};
+
+/** The call's input under the names `action-risk.ts` reads, once per file it
+ *  touches so every one is weighed. Pure. */
+export function acpRiskInputs(call: acp.ToolCallUpdate): Record<string, unknown>[] {
+    const raw =
+        call.rawInput && typeof call.rawInput === "object" && !Array.isArray(call.rawInput)
+            ? (call.rawInput as Record<string, unknown>)
+            : {};
+    const command = Array.isArray(raw.command) ? raw.command.join(" ") : raw.command;
+    const input = { ...raw, ...(command === undefined ? {} : { command }) };
+    const paths = (call.locations ?? []).map((location) => location.path);
+    return paths.length > 0 ? paths.map((path) => ({ ...input, file_path: path })) : [input];
+}
+
 /** What the prompt names: the tool call's title, else its kind. Pure. */
 export function promptFor(request: acp.RequestPermissionRequest): { tool: string; detail: string } {
     const call = request.toolCall;

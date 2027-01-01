@@ -223,7 +223,9 @@ describe("CodexSessionDriver against a fake app-server on stdio", () => {
             }
         });
         expect(sent).toContainEqual({ id: "srv-2", result: { decision: "accept" } });
-        expect(asked).toEqual([{ tool: "shell", detail: "npm test\nRun the test suite" }]);
+        expect(asked).toMatchObject([
+            { tool: "shell", detail: "npm test\nRun the test suite", command: "npm test" }
+        ]);
 
         expect(rows.map((row) => [row.role, row.kind, row.subject, row.body])).toEqual([
             ["user", "text", "", "run tests"],

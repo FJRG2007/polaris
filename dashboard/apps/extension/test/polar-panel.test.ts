@@ -71,9 +71,10 @@ describe("the frame", () => {
 
     it("adds nothing a web page may ask the worker for", () => {
         // The page is read by the panel itself; no message reads a tab. The two
-        // launcher messages are the on-page search, not the panel.
+        // launcher messages are the on-page search and the polarBrowser ones the
+        // bar in a tab Polar is using, not the panel.
         expect(
-            [...FROM_PAGE].filter((kind) => kind !== "polarBrowserStop" && !kind.startsWith("launcher"))
+            [...FROM_PAGE].filter((kind) => !kind.startsWith("polarBrowser") && !kind.startsWith("launcher"))
         ).toHaveLength(15);
     });
 });

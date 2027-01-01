@@ -14,7 +14,7 @@ import { withAgentPath } from "../session-commands";
 import { touchSession } from "../session-live";
 import { sessionDrafts } from "../session-drafts";
 import { storeHistoryRows } from "../session-history";
-import { sessionPermissionHandler } from "./approvals";
+import { ACP_KIND_TOOLS, acpRiskInputs, optionFor, sessionPermissionHandler } from "./approvals";
 import { shellQuote } from "../session-hooks";
 import {
     noteChatConversation,
@@ -111,7 +111,22 @@ const deps: DriverDeps = {
             data: { agentCommands: commands.map((command) => ({ ...command })) }
         });
     },
-    permission: (sessionId) => sessionPermissionHandler(sessionId),
+    permission(sessionId) {
+        const ask = sessionPermissionHandler(sessionId);
+        return async (request, signal) => {
+            const { unattendedPermission } = await import("../session-finish");
+            const call = request.toolCall;
+            const tool = ACP_KIND_TOOLS[call.kind ?? ""] ?? "";
+            let status: "allow" | "deny" | null = null;
+            for (const input of acpRiskInputs(call)) {
+                const alone = await unattendedPermission(sessionId, tool, input);
+                if (!alone) return ask(request, signal);
+                status = alone.status;
+                if (status === "deny") break;
+            }
+            return status ? optionFor(status, request.options) : ask(request, signal);
+        };
+    },
     async ask(sessionId, request, signal) {
         const { unattendedAnswer } = await import("../session-finish");
         const alone = await unattendedAnswer(sessionId, "questions");
@@ -162,7 +177,21 @@ const codexDeps: CodexDriverDeps = {
     recordEvents: deps.recordEvents,
     recordVendorId: deps.recordVendorId,
     async ask(sessionId, prompt, signal) {
-        const id = await openPermissionRequest(sessionId, { ...prompt, suggestions: null });
+        const { unattendedPermission } = await import("../session-finish");
+        const alone = await (prompt.tool === "shell"
+            ? unattendedPermission(sessionId, "Bash", { command: prompt.command })
+            : unattendedPermission(
+                  sessionId,
+                  prompt.inside ? "Edit" : "",
+                  // Codex does not name the files, only that they are its own.
+                  { file_path: "patch" }
+              ));
+        if (alone) return alone.status;
+        const id = await openPermissionRequest(sessionId, {
+            tool: prompt.tool,
+            detail: prompt.detail,
+            suggestions: null
+        });
         return (await awaitPermission(id, sessionId, undefined, signal)).status;
     },
     turnEnded: afterTurnEnd,

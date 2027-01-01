@@ -17,6 +17,7 @@ interface Sealed {
     readonly secretNames: readonly string[];
     readonly encryptedValues: Uint8Array;
     readonly valuesNonce: Uint8Array;
+    readonly valuesKeyId: string;
 }
 
 const SEALED = {
@@ -24,14 +25,16 @@ const SEALED = {
     args: true,
     secretNames: true,
     encryptedValues: true,
-    valuesNonce: true
+    valuesNonce: true,
+    valuesKeyId: true
 } as const;
 
 function open(row: Sealed): Record<string, string> {
     return decryptCredentials<Record<string, string>>(
         {
             ciphertext: Buffer.from(row.encryptedValues),
-            nonce: Buffer.from(row.valuesNonce)
+            nonce: Buffer.from(row.valuesNonce),
+            keyId: row.valuesKeyId
         },
         loadEnv().POLARIS_MASTER_KEY
     );
@@ -90,7 +93,8 @@ export async function saveLaunchOptions(
         args: input.args,
         secretNames: input.variables.filter((one) => one.secret).map((one) => one.name),
         encryptedValues: new Uint8Array(blob.ciphertext),
-        valuesNonce: new Uint8Array(blob.nonce)
+        valuesNonce: new Uint8Array(blob.nonce),
+        valuesKeyId: blob.keyId
     };
     const row = await prisma.agentLaunchOption.upsert({
         where,
@@ -104,13 +108,15 @@ export async function saveLaunchOptions(
 /** What a session of this owner and tool starts with. Throws when the saved
  *  values cannot be opened: a session must not start without them unsaid. */
 export async function launchOptionsForBoot(
-    userId: string,
+    userId: string | null,
     cli: string
 ): Promise<{ args: string; variables: Record<string, string> }> {
-    const row = await prisma.agentLaunchOption.findUnique({
-        where: { userId_cli: { userId, cli } },
-        select: SEALED
-    });
+    const row = userId
+        ? await prisma.agentLaunchOption.findUnique({
+              where: { userId_cli: { userId, cli } },
+              select: SEALED
+          })
+        : null;
     if (!row) return { args: "", variables: {} };
     const variables = Object.fromEntries(
         Object.entries(open(row)).filter(

@@ -6,5 +6,6 @@ CREATE TABLE IF NOT EXISTS "AgentLaunchOption" (
     "secretNames" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
     "encryptedValues" BYTEA NOT NULL,
     "valuesNonce" BYTEA NOT NULL,
+    "valuesKeyId" TEXT NOT NULL,
     PRIMARY KEY ("userId", "cli")
 );

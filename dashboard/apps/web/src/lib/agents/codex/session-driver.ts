@@ -84,7 +84,7 @@ export interface CodexDriverDeps {
     /** Put a request to the person; resolves to their answer. */
     ask(
         sessionId: string,
-        prompt: { tool: string; detail: string },
+        prompt: ReturnType<typeof protocol.approvalPrompt>,
         signal: AbortSignal
     ): Promise<PermissionStatus>;
     /** A turn completed: the session's next queued message goes now. */

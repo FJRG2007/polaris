@@ -108,7 +108,7 @@ import { closeDeadServerRuns } from "@/lib/agents/agent-run-service";
 import { startWaitingServerRuns } from "@/lib/agents/server-run-slots";
 import { sweepSpares } from "@/lib/agents/session-spares";
 import { pollPullFacts } from "@/lib/agents/session-pr-facts";
-import { sweepFinishes } from "@/lib/agents/session-finish";
+import { sweepFinishes, sweepStalled } from "@/lib/agents/session-finish";
 import { sweepReviews } from "@/lib/agents/session-reviewer-service";
 import { sweepStaleGitlabReviews } from "@/lib/code-review/gitlab-review";
 import { readPool } from "@/lib/agents/session-placement";
@@ -1216,6 +1216,9 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: async () => {
             await sweepFinishes().catch((error: unknown) =>
                 console.error("polaris: unfinished sessions could not be swept:", error)
+            );
+            await sweepStalled().catch((error: unknown) =>
+                console.error("polaris: stuck sessions could not be picked up:", error)
             );
             return pollPullFacts();
         }

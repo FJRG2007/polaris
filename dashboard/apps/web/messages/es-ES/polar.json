@@ -2868,12 +2868,12 @@
             "merged": "Hecho. Pull request #{number} fusionado.",
             "closed": "El pull request #{number} se cerró sin fusionar.",
             "saved": "Hecho. El trabajo está en su rama.",
-            "stops": "Con estos permisos seguirá esperando tu OK. Elige Acceso total para evitarlo.",
+            "stops": "No parará a preguntar: se salta lo que estos permisos te consultarían. Elige Acceso total para permitirlo todo.",
             "progress": "{turns, plural, one {# turno} other {# turnos}}, {hours} h {minutes} min",
             "handBack": "Que deje de ir por su cuenta",
             "needsRepo": "Elige antes un repositorio: ahí va el trabajo al terminar.",
             "reason": {
-                "limit": "Parado tras un día de trabajo sin terminar.",
+                "limit": "Parado tras dos semanas de trabajo sin terminar.",
                 "impossible": "Parado: no se puede hacer tal como se pidió.",
                 "idle": "Parado: no estaba avanzando.",
                 "push": "Terminado, pero no se pudo subir la rama.",
@@ -2882,7 +2882,8 @@
                 "protected": "El pull request #{number} necesita que alguien lo apruebe.",
                 "refused": "Tu cuenta de GitHub no puede fusionar el pull request #{number}.",
                 "behind": "No se pudo poner al día el pull request #{number} con su base.",
-                "late": "Pull request #{number} sin fusionar: no estaba listo tras un día."
+                "late": "Pull request #{number} sin fusionar: no estuvo listo en dos semanas.",
+                "machine": "Parado: su máquina se cerraba una y otra vez."
             }
         },
         "sentBy": "De {title}",

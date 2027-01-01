@@ -19,6 +19,8 @@ const opened = (at = NOW - 10 * 60_000): finishes.PolarFinish => ({
     reason: null
 });
 
+const TURN = { awaitingApproval: false, interrupted: false, usedTools: true, tokens: 0 };
+
 const green = (over: Partial<finishes.MergeFacts> = {}): finishes.MergeFacts => ({
     state: "open",
     draft: false,
@@ -82,11 +84,46 @@ describe("mergeStep", () => {
     });
 });
 
+describe("trying a failed turn again", () => {
+    const MINUTE = 60_000;
+    const working = (retry?: { count: number; at: number }): finishes.PolarFinish => ({
+        ...finishes.newFinish("pull", NOW),
+        ...(retry ? { retry } : {})
+    });
+
+    it("waits five minutes, then twice as long each time, never over an hour", () => {
+        let retry: { count: number; at: number } | undefined;
+        let at = NOW;
+        const waits: number[] = [];
+        for (let n = 0; n < 7; n++) {
+            let minutes = 0;
+            let due: { count: number; at: number } | null = null;
+            while (!due) due = finishes.retryDue(working(retry), at, at + ++minutes * MINUTE);
+            waits.push(minutes);
+            retry = due;
+            at = due.at;
+        }
+        expect(waits).toEqual([5, 10, 20, 40, 60, 60, 60]);
+    });
+
+    it("counts from the last try when nothing was heard after it", () => {
+        const tried = { count: 1, at: NOW };
+        const failedAt = NOW - 30 * MINUTE;
+        expect(finishes.retryDue(working(tried), failedAt, NOW + 5 * MINUTE)).toBeNull();
+        expect(finishes.retryDue(working(tried), failedAt, NOW + 10 * MINUTE)?.count).toBe(2);
+    });
+
+    it("starts over after hours of work without a failure", () => {
+        const tried = { count: 5, at: NOW - 5 * 60 * MINUTE };
+        expect(finishes.retryDue(working(tried), NOW, NOW + 5 * MINUTE)?.count).toBe(1);
+    });
+});
+
 describe("the goal of a task left on its own", () => {
-    it("gets a day and a hundred turns, where a typed goal keeps its hour", () => {
+    it("gets days and turns to spare, where a typed goal keeps its hour", () => {
         const alone = goals.newGoal("g1", "x", NOW, "pull");
-        expect(alone.deadline - NOW).toBe(24 * 60 * 60_000);
-        expect(alone.maxTurns).toBe(100);
+        expect(alone.deadline - NOW).toBeGreaterThanOrEqual(7 * 24 * 60 * 60_000);
+        expect(alone.maxTurns).toBeGreaterThanOrEqual(1_000);
         expect(alone.finish).toEqual({
             mode: "pull",
             status: "working",
@@ -97,6 +134,32 @@ describe("the goal of a task left on its own", () => {
         const typed = goals.newGoal("g2", "x", NOW);
         expect(typed.deadline - NOW).toBe(60 * 60_000);
         expect("finish" in typed).toBe(false);
+    });
+
+    it("goes on through a thousand turns that move the work", () => {
+        let goal = goals.newGoal("g1", "x", NOW, "pull");
+        for (let turn = 0; turn < 1_000; turn++) {
+            const outcome = { ...TURN, lines: `+${turn} -0` };
+            goal = goals.goalAfterTurn(goal, outcome, { verdict: "not_met", reason: "" }, NOW)!;
+            expect(goals.continuesAfter(goal)).toBe(true);
+        }
+    });
+
+    it("stops going round in circles, and counts again once something changes", () => {
+        let goal = goals.newGoal("g1", "x", NOW, "pull");
+        const turn = (lines: string) =>
+            (goal = goals.goalAfterTurn(
+                goal,
+                { ...TURN, lines },
+                { verdict: "not_met", reason: "" },
+                NOW
+            )!);
+        for (let n = 0; n < goals.GOAL_STILL_MAX; n++) turn("+1 -0");
+        expect(goals.continuesAfter(goal)).toBe(true);
+        turn("+2 -0");
+        for (let n = 0; n < goals.GOAL_STILL_MAX; n++) turn("+2 -0");
+        expect(goal.verdict).toBe("idle");
+        expect(goals.continuesAfter(goal)).toBe(false);
     });
 
     it("reads back what was stored, and goals from before it existed", () => {

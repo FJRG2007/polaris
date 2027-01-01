@@ -24,8 +24,15 @@ import { noticeSessionFinish, polarSessionHref } from "@/lib/agents/agent-notice
 import * as review from "@/lib/agents/session-review";
 import { checksTally } from "@/lib/agents/session-review-loop";
 import { sessionViewById } from "@/lib/agents/session-service";
-import { continuesAfter, readGoal, type PolarGoal } from "@/lib/polar/goals";
-import { judgeSessionGoal, sessionGoal, setSessionGoal } from "@/lib/agents/session-goal";
+import { continuationText, continuesAfter, readGoal, type PolarGoal } from "@/lib/polar/goals";
+import { classifyActionRisk } from "@/lib/agents/action-risk";
+import { agentRunsUnattended, type AgentSessionPlace } from "@polaris/core";
+import {
+    judgeSessionGoal,
+    sendGoalTurn,
+    sessionGoal,
+    setSessionGoal
+} from "@/lib/agents/session-goal";
 
 /** The states in which the agent may still add to the branch. */
 const BUSY = new Set(["queued", "starting", "working", "waiting"]);
@@ -141,6 +148,40 @@ export async function unattendedAnswer(
 }
 
 /**
+ * What nobody being there answers for a permission, or null when the person is
+ * there to be asked. Everything is allowed where the session has full access;
+ * elsewhere what `auto` would let through is, and the rest is refused with
+ * words the agent can act on. Never left waiting: that ends the night's work.
+ */
+export async function unattendedPermission(
+    sessionId: string,
+    tool: string,
+    input: unknown
+): Promise<{ status: "allow" | "deny"; answer: { feedback?: string } } | null> {
+    const session = await prisma.agentSession
+        .findUnique({
+            where: { id: sessionId },
+            select: {
+                goal: true,
+                place: true,
+                workdir: true,
+                unattended: true,
+                permissionMode: true
+            }
+        })
+        .catch(() => null);
+    if (!session || !finishes.finishActive(readGoal(session.goal)?.finish)) return null;
+    const full = session.permissionMode
+        ? session.permissionMode === "full"
+        : agentRunsUnattended(session.place as AgentSessionPlace, session.unattended);
+    const allowed =
+        full || classifyActionRisk(tool, input, { cwd: session.workdir || null }).risk === "safe";
+    return allowed
+        ? { status: "allow", answer: {} }
+        : { status: "deny", answer: { feedback: finishes.NOT_ALLOWED_ALONE } };
+}
+
+/**
  * After a turn ends with nothing queued behind it: judge the goal, and once
  * there is nothing left to continue, ship the work. Never throws.
  */
@@ -181,6 +222,9 @@ export async function sweepFinishes(now = Date.now()): Promise<void> {
         where: {
             state: "idle",
             lastEventAt: { lt: new Date(now - SETTLE_MS) },
+            // Resting until a limit resets or a time comes: those wake it.
+            limitWaitUntil: null,
+            goalWakeAt: null,
             goal: { path: ["finish", "status"], equals: "working" },
             OR: [
                 { NOT: { goal: { path: ["status"], equals: "active" } } },
@@ -188,10 +232,11 @@ export async function sweepFinishes(now = Date.now()): Promise<void> {
             ]
         },
         orderBy: { lastEventAt: "desc" },
-        select: { id: true },
+        select: { id: true, turnFailedAt: true },
         take: SWEEP_TAKE
     });
-    for (const { id } of stuck) {
+    for (const { id, turnFailedAt } of stuck) {
+        if (turnFailedAt && (await retryTurn(id, turnFailedAt.getTime(), now))) continue;
         await settleTurn(id);
         try {
             const row = await finishRow(id);
@@ -207,6 +252,91 @@ export async function sweepFinishes(now = Date.now()): Promise<void> {
                 await noticeSessionFinish(id, "stopped", { reason, number: row.finish.number });
         } catch (error) {
             console.error(`[agent-session] ${id}: unfinished work could not be swept`, error);
+        }
+    }
+}
+
+/** Whether this person may still run sessions: asked again at each retry. */
+async function mayRun(ownerId: string): Promise<boolean> {
+    const { ownerMayRun } = await import("@/lib/agents/schedule-events");
+    return (await ownerMayRun(ownerId)) !== null;
+}
+
+/**
+ * The turn again after it failed at `failedAt`. True when the session is this
+ * function's to handle, tried now or still waiting its turn; false when its
+ * goal is over and there is only the work to ship. Never throws.
+ */
+async function retryTurn(sessionId: string, failedAt: number, now: number): Promise<boolean> {
+    try {
+        const row = await finishRow(sessionId);
+        if (!row || row.goal.status !== "active") return false;
+        if (row.goal.pausedAt || row.goal.waiting || now >= row.goal.deadline) return true;
+        const retry = finishes.retryDue(row.finish, failedAt, now);
+        if (!retry || !(await mayRun(row.ownerId))) return true;
+        // Claimed first, so two sweeps never send it twice.
+        if (await saveFinish(sessionId, row, { retry, at: now }))
+            await sendGoalTurn(sessionId, row.ownerId, row.goal);
+    } catch (error) {
+        console.error(`[agent-session] ${sessionId}: the failed turn was not tried again`, error);
+    }
+    return true;
+}
+
+/**
+ * Work left on its own whose turn hung, or whose machine ended under it: a hung
+ * turn is stopped and asked again, an ended machine is started again on the
+ * same conversation. One a person stopped is never brought back.
+ */
+export async function sweepStalled(now = Date.now()): Promise<void> {
+    const quiet = { lt: new Date(now - finishes.STALL_MS) };
+    const rows = await prisma.agentSession.findMany({
+        where: {
+            limitWaitUntil: null,
+            AND: [
+                { goal: { path: ["status"], equals: "active" } },
+                { goal: { path: ["finish", "status"], equals: "working" } }
+            ],
+            OR: [
+                { state: { in: ["working", "waiting"] }, lastEventAt: quiet },
+                {
+                    state: "failed",
+                    finishedAt: { gt: new Date(now - RESUME_WITHIN_MS) }
+                }
+            ]
+        },
+        orderBy: { lastEventAt: "asc" },
+        select: { id: true, state: true, lastEventAt: true, finishedAt: true },
+        take: SWEEP_TAKE
+    });
+    for (const session of rows) {
+        try {
+            const row = await finishRow(session.id);
+            if (!row || row.state !== session.state || row.goal.pausedAt) continue;
+            const ended = session.state === "failed";
+            const since = (ended ? session.finishedAt : session.lastEventAt)?.getTime() ?? now;
+            const retry = finishes.retryDue(row.finish, since, now);
+            if (!retry || !(await mayRun(row.ownerId))) continue;
+            if (ended && retry.count > finishes.RESTARTS_MAX) {
+                const reason = "machine" as const;
+                if (await saveFinish(session.id, row, { status: "stopped", reason, at: now }))
+                    await noticeSessionFinish(session.id, "stopped", {
+                        reason,
+                        number: row.finish.number
+                    });
+                continue;
+            }
+            if (!(await saveFinish(session.id, row, { retry, at: now }))) continue;
+            if (ended) {
+                const { deliverIntoSession } = await import("@/lib/agents/session-deliver");
+                await deliverIntoSession(session.id, row.ownerId, continuationText(row.goal));
+                continue;
+            }
+            const { interruptSession } = await import("@/lib/agents/session-runtime");
+            await interruptSession(session.id).catch(() => undefined);
+            await sendGoalTurn(session.id, row.ownerId, row.goal);
+        } catch (error) {
+            console.error(`[agent-session] ${session.id}: stuck work was not picked up`, error);
         }
     }
 }

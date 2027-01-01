@@ -12,8 +12,9 @@
  * report or a Stop must not fail because the bell did.
  */
 
-import type { FinishReason } from "@/lib/polar/finish";
 import { prisma } from "@polaris/db";
+import { readGoal } from "@/lib/polar/goals";
+import { finishActive, type FinishReason } from "@/lib/polar/finish";
 import { notify, pushNotice } from "@/lib/notifications/dispatch";
 import { wordsFor } from "@/lib/notifications/notice-words";
 import { publishApproval } from "@/lib/notifications/approval-feed";
@@ -126,6 +127,20 @@ function quietly(what: string, error: unknown): void {
     console.error(`polaris: could not raise the agent notice for ${what}:`, error);
 }
 
+/** Work left to finish on its own answers its own prompts a moment later, so
+ *  nobody is woken for one. A sign-in is the exception: only a person can. */
+async function answersItself(sessionId: string): Promise<boolean> {
+    const row = await prisma.agentSession.findUnique({
+        where: { id: sessionId },
+        select: {
+            goal: true,
+            events: { orderBy: { createdAt: "desc" }, take: 1, select: { kind: true } }
+        }
+    });
+    if (!finishActive(readGoal(row?.goal)?.finish)) return false;
+    return row?.events?.[0]?.kind !== "signin.needed";
+}
+
 /**
  * The session started waiting on its owner.
  *
@@ -135,6 +150,7 @@ function quietly(what: string, error: unknown): void {
  */
 export async function noticeSessionWaiting(sessionId: string): Promise<void> {
     try {
+        if (await answersItself(sessionId)) return;
         const claimed = await prisma.agentSession.updateMany({
             where: { id: sessionId, waitingNotifiedAt: null },
             data: { waitingNotifiedAt: new Date() }

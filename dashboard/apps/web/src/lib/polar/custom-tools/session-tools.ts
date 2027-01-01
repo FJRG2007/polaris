@@ -103,6 +103,9 @@ async function alwaysAllowed(sessionId: string, tool: string): Promise<boolean> 
 /** Asks on the session, the way the agent's own permission prompts are asked. */
 async function ask(sessionId: string, tool: string, detail: string, signal?: AbortSignal): Promise<string | null> {
     if (await alwaysAllowed(sessionId, tool)) return null;
+    const { unattendedPermission } = await import("@/lib/agents/session-finish");
+    const alone = await unattendedPermission(sessionId, tool, null);
+    if (alone) return alone.status === "allow" ? null : permissions.denialMessage(alone.answer);
     // Its denial is this tool's result, read in the same turn.
     const requestId = await permissions.openPermissionRequest(sessionId, {
         tool,

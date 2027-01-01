@@ -588,7 +588,7 @@
             "stoppedTitle": "{session} te necesita",
             "saved": "El trabajo está en su rama.",
             "opened": "El pull request #{number} tiene lo hecho.",
-            "limit": "Trabajó un día sin llegar a terminar.",
+            "limit": "Trabajó dos semanas sin llegar a terminar.",
             "impossible": "No se puede hacer como se pidió.",
             "idle": "No estaba avanzando.",
             "push": "Terminó, pero no se pudo subir la rama.",
@@ -597,7 +597,8 @@
             "protected": "El repositorio pide una aprobación antes de fusionar.",
             "refused": "Tu cuenta de GitHub no puede fusionarlo.",
             "behind": "GitHub no dejó poner al día su rama.",
-            "late": "No estaba listo para fusionar tras un día."
+            "late": "No estuvo listo para fusionar en dos semanas.",
+            "machine": "Su máquina se cerraba una y otra vez."
         }
     },
     "cloudLeft": {

@@ -31,7 +31,9 @@ interface KeyRow {
 const db = vi.hoisted(() => ({
     session: null as Record<string, unknown> | null,
     keys: [] as KeyRow[],
-    prompt: "Fix the flaky test" as string | null
+    prompt: "Fix the flaky test" as string | null,
+    /** Whether the session was left to finish on its own. */
+    alone: false
 }));
 
 function same(left: unknown, right: unknown): boolean {
@@ -57,8 +59,8 @@ vi.mock("@polaris/db", () => ({
                 Object.assign(row, data);
                 return { count: 1 };
             },
-            findMany: async ({ where }: { where: { autoResume?: boolean } }) =>
-                db.session && (db.session.autoResume ?? true) === (where.autoResume ?? true)
+            findMany: async ({ where }: { where: { OR?: unknown[] } }) =>
+                db.session && where.OR && ((db.session.autoResume ?? true) || db.alone)
                     ? [{ ...db.session }]
                     : []
         },
@@ -305,6 +307,16 @@ describe("handleTurnFailure", () => {
         expect(await rotation.resumeLimitedSessions(seen.ports, NOW)).toBe(0);
         expect(db.session!.limitWaitUntil).toEqual(new Date(NOW - 1));
         expect(seen.resent).toEqual([]);
+    });
+
+    it("carries on work left on its own even with that switched off", async () => {
+        db.session!.limitWaitUntil = new Date(NOW - 1);
+        db.session!.autoResume = false;
+        db.alone = true;
+        db.keys[0]!.coolingUntil = new Date(NOW - 1);
+        const seen = ports();
+        expect(await rotation.resumeLimitedSessions(seen.ports, NOW)).toBe(1);
+        expect(seen.resent).toEqual([SESSION]);
     });
 
     it("sends an overloaded turn again after a wait, without rotating, at most twice", async () => {

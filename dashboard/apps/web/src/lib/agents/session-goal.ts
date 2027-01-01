@@ -164,7 +164,9 @@ const PORTS: SessionGoalPorts = {
 function restedOn(goal: PolarGoal, lines: readonly GoalLine[], now: number): PolarGoal {
     if (goal.status !== "active" || goal.verdict === "met") return goal;
     const last = lines.filter((line) => line.role === "agent" && line.kind === "text" && line.body.trim()).at(-1);
-    const waiting = last ? parseWait(last.body, now) : null;
+    const asked = last ? parseWait(last.body, now) : null;
+    // Left on its own, there is nobody whose answer would come.
+    const waiting = goal.finish && asked?.for === "answer" ? null : asked;
     // A turn that ends in a wait did what it could: it is not an idle one.
     return waiting ? { ...goal, waiting, idle: 0, verdict: "not_met" } : goal;
 }
@@ -204,6 +206,16 @@ export async function changeSessionGoal(
               ? resumeGoal(goal, now)
               : editGoal(goal, change.condition);
     return (await saveChanged(sessionId, next, now)) ? next : null;
+}
+
+/** The goal's next turn, sent outside the end of one: after a failure, a
+ *  restart or a turn that hung. */
+export async function sendGoalTurn(
+    sessionId: string,
+    ownerId: string,
+    goal: PolarGoal
+): Promise<void> {
+    await PORTS.prompt(sessionId, `${continuationText(goal)}\n\n${WAIT_HINT}`, ownerId);
 }
 
 /** How often a goal waiting on checks looks at them. */
@@ -273,7 +285,13 @@ export async function judgeSessionGoal(
     try {
         const row = await prisma.agentSession.findUnique({
             where: { id: sessionId },
-            select: { goal: true, state: true, startedById: true }
+            select: {
+                goal: true,
+                state: true,
+                startedById: true,
+                linesAdded: true,
+                linesRemoved: true
+            }
         });
         const goal = readGoal(row?.goal);
         // A session with nobody behind it has no helper model to judge with.
@@ -288,7 +306,12 @@ export async function judgeSessionGoal(
             select: { role: true, kind: true, subject: true, body: true }
         });
         const lines = newest.reverse();
-        const outcome = sessionTurnOutcome(lines, row.state === "waiting");
+        const outcome = {
+            ...sessionTurnOutcome(lines, row.state === "waiting"),
+            ...(typeof row.linesAdded === "number"
+                ? { lines: `+${row.linesAdded} -${row.linesRemoved ?? 0}` }
+                : {})
+        };
         // Nothing to judge (waits on a person, or was stopped): nothing changes.
         if (!goalAfterTurn(goal, outcome, null, ports.now())) return null;
         const judgement =

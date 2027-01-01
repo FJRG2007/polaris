@@ -28,6 +28,9 @@ export const GOAL_TURNS_MAX = 20;
 export const GOAL_MINUTES_MAX = 60;
 /** Turns in a row with no tool use before the goal waits for the person. */
 export const GOAL_IDLE_MAX = 3;
+/** Turns in a row that left the work's line counts as they were before work
+ *  left on its own is taken to be going round in circles. */
+export const GOAL_STILL_MAX = 40;
 /** Longest reason kept from the judge. */
 export const GOAL_REASON_MAX = 400;
 
@@ -65,6 +68,9 @@ export const polarGoalSchema = z.object({
     maxTurns: z.number().int().min(1),
     /** Turns in a row that used no tool. */
     idle: z.number().int().min(0),
+    /** The work's line counts after the last turn, and the turns they have not
+     *  changed for (a Code session left to finish on its own only). */
+    still: z.object({ mark: z.string().max(40), turns: z.number().int().min(0) }).nullish(),
     tokens: z.number().int().min(0),
     startedAt: z.number().int().min(0),
     /** When the time limit runs out, as epoch milliseconds. */
@@ -178,7 +184,7 @@ export function continuationText(goal: PolarGoal): string {
     return [
         `Keep working toward the goal: ${goal.condition}`,
         goal.reason ? `Not met yet: ${goal.reason}` : null,
-        `Turn ${goal.turns + 1} of ${goal.maxTurns}. Show the evidence that the condition holds once it does.`,
+        `Turn ${goal.turns + 1}${goal.finish ? "" : ` of ${goal.maxTurns}`}. Show the evidence that the condition holds once it does.`,
         goal.finish
             ? `Nobody is there to answer: decide what is open yourself. Once everything is done, checked and committed, end with a line saying only ${finishes.FINISH_DONE_MARK}.`
             : null
@@ -195,6 +201,8 @@ export interface GoalTurnOutcome {
     interrupted: boolean;
     usedTools: boolean;
     tokens: number;
+    /** The lines the work adds and removes so far, when they are counted. */
+    lines?: string;
 }
 
 /** The judge's answer for one turn; null when it could not give one. */
@@ -211,8 +219,16 @@ export function goalAfterTurn(
     now: number
 ): PolarGoal | null {
     if (goal.status !== "active" || goal.pausedAt || outcome.awaitingApproval || outcome.interrupted) return null;
-    const counted = {
+    const counted: PolarGoal = {
         ...goal,
+        ...(goal.finish && outcome.lines !== undefined
+            ? {
+                  still: {
+                      mark: outcome.lines,
+                      turns: goal.still?.mark === outcome.lines ? goal.still.turns + 1 : 0
+                  }
+              }
+            : {}),
         // A turn ran, so whatever it was resting for is over.
         waiting: null,
         turns: goal.turns + 1,
@@ -238,7 +254,8 @@ export function goalAfterTurn(
         return end("limit", "limit", reason);
     }
     if (!judgement) return { ...counted, verdict: "unchecked", reason: null };
-    if (counted.idle >= GOAL_IDLE_MAX) return { ...counted, verdict: "idle", reason };
+    if (counted.idle >= GOAL_IDLE_MAX || (counted.still?.turns ?? 0) >= GOAL_STILL_MAX)
+        return { ...counted, verdict: "idle", reason };
     return { ...counted, verdict: "not_met", reason };
 }
 

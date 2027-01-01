@@ -19,6 +19,7 @@ vi.mock("@/lib/agents/session-service", () => ({
     addSessionMessage: async (_id: string, _role: string, body: string) => void state.notes.push(body)
 }));
 
+import { newGoal } from "@/lib/polar/goals";
 import { CARRY_ON_AFTER_RESTART, carryOnAfterReopen } from "@/lib/agents/carry-on";
 
 const session = { id: "s", state: "working", autoResume: true, lastProbedAt: null };
@@ -41,6 +42,13 @@ describe("carrying on after a restart", () => {
         await carryOnAfterReopen({ ...session, autoResume: false }, send);
         await carryOnAfterReopen({ ...session, state: "idle" }, send);
         expect(send).not.toHaveBeenCalled();
+    });
+
+    it("carries on work left on its own with the switch off", async () => {
+        const send = vi.fn(async () => true);
+        const goal = newGoal("g1", "x", 0, "pull");
+        await carryOnAfterReopen({ ...session, autoResume: false, goal }, send);
+        expect(send).toHaveBeenCalledOnce();
     });
 
     it("says so when the agent did not take it", async () => {

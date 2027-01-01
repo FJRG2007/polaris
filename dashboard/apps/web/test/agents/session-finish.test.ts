@@ -12,7 +12,17 @@ const SESSION = "00000000-0000-4000-8000-000000000001";
 const OWNER = "00000000-0000-4000-8000-0000000000aa";
 
 const world = vi.hoisted(() => ({
-    row: null as { goal: any; state: string; startedById: string | null } | null,
+    row: null as {
+        goal: any;
+        state: string;
+        startedById: string | null;
+        place?: string;
+        permissionMode?: string | null;
+    } | null,
+    sent: vi.fn(async (..._: unknown[]) => undefined),
+    delivered: vi.fn(async (..._: unknown[]) => ({ outcome: "reopened" })),
+    interrupted: vi.fn(async (..._: unknown[]) => undefined),
+    mayRun: true,
     judged: null as unknown,
     agentRuns: 0,
     pull: { state: "open", draft: false } as { state: string; draft: boolean } | null,
@@ -25,7 +35,13 @@ const world = vi.hoisted(() => ({
     } as any,
     merge: vi.fn(),
     update: vi.fn(async () => "updated"),
-    idle: [] as { id: string }[],
+    idle: [] as {
+        id: string;
+        state?: string;
+        turnFailedAt?: Date;
+        lastEventAt?: Date;
+        finishedAt?: Date;
+    }[],
     asked: null as any,
     notice: vi.fn(async () => undefined),
     open: vi.fn(),
@@ -63,11 +79,17 @@ vi.mock("@polaris/db", () => ({
 }));
 vi.mock("@/lib/agents/session-goal", () => ({
     judgeSessionGoal: async () => world.judged,
+    sendGoalTurn: world.sent,
     sessionGoal: async () => world.row?.goal ?? null,
     setSessionGoal: vi.fn(async (_id: string, condition: string, now: number, mode: FinishMode) => {
         world.row!.goal = goals.newGoal("new", condition, now, mode);
     })
 }));
+vi.mock("@/lib/agents/schedule-events", () => ({
+    ownerMayRun: async (id: string) => (world.mayRun ? { id, isAdmin: false } : null)
+}));
+vi.mock("@/lib/agents/session-deliver", () => ({ deliverIntoSession: world.delivered }));
+vi.mock("@/lib/agents/session-runtime", () => ({ interruptSession: world.interrupted }));
 vi.mock("@/lib/agents/session-service", () => ({
     sessionViewById: async () => ({
         id: SESSION,
@@ -125,6 +147,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     world.judged = null;
     world.agentRuns = 0;
+    world.mayRun = true;
     world.pull = { state: "open", draft: false };
     world.checks = [{ name: "test", status: "completed", conclusion: "success" }];
     world.mergeableState = "clean";
@@ -384,6 +407,129 @@ describe("unattendedAnswer", () => {
         expect(await finish.unattendedAnswer(SESSION, "questions")).toBeNull();
         world.row!.goal = null;
         expect(await finish.unattendedAnswer(SESSION, "questions")).toBeNull();
+    });
+});
+
+describe("a turn that fails with nobody there", () => {
+    const MINUTE = 60_000;
+    const failed = (minutesAgo: number) => {
+        world.idle = [{ id: SESSION, turnFailedAt: new Date(Date.now() - minutesAgo * MINUTE) }];
+    };
+
+    it("is sent again, and only once however many sweeps see it", async () => {
+        given("pull", { verdict: "not_met" });
+        failed(6);
+        await Promise.all([finish.sweepFinishes(), finish.sweepFinishes()]);
+        expect(world.sent).toHaveBeenCalledOnce();
+        expect(now().retry.count).toBe(1);
+        expect(now().status).toBe("working");
+    });
+
+    it("never gives the work up, however long the provider is down", async () => {
+        given("pull", { verdict: "not_met" });
+        const start = Date.now();
+        for (let minute = 0; minute < 12 * 60; minute += 5) {
+            const at = start + minute * MINUTE;
+            // Every try fails at once.
+            const last = now().retry?.at ?? start;
+            world.idle = [{ id: SESSION, turnFailedAt: new Date(last) }];
+            await finish.sweepFinishes(at);
+        }
+        expect(now().status).toBe("working");
+        expect(world.notice).not.toHaveBeenCalled();
+        expect(world.open).not.toHaveBeenCalled();
+        expect(world.sent.mock.calls.length).toBeGreaterThan(10);
+        expect(world.sent.mock.calls.length).toBeLessThan(20);
+    });
+
+    it("waits its turn, and is not judged meanwhile", async () => {
+        given("pull", { verdict: "not_met" });
+        failed(2);
+        await finish.sweepFinishes();
+        expect(world.sent).not.toHaveBeenCalled();
+        expect(now().status).toBe("working");
+    });
+
+    it("is not sent for somebody who may no longer run sessions, nor while held", async () => {
+        given("pull", { verdict: "not_met" });
+        failed(10);
+        world.mayRun = false;
+        await finish.sweepFinishes();
+        world.mayRun = true;
+        given("pull", { verdict: "not_met", pausedAt: 1 });
+        await finish.sweepFinishes();
+        expect(world.sent).not.toHaveBeenCalled();
+    });
+
+    it("leaves a session resting until its limit resets or its time comes", async () => {
+        world.idle = [];
+        await finish.sweepFinishes();
+        expect(world.asked.where).toMatchObject({ limitWaitUntil: null, goalWakeAt: null });
+    });
+});
+
+describe("sweepStalled", () => {
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+
+    it("stops a turn that hung and asks for it again", async () => {
+        given("pull", { verdict: "not_met" }, "working");
+        world.idle = [{ id: SESSION, state: "working", lastEventAt: ago(100) }];
+        await finish.sweepStalled();
+        expect(world.interrupted).toHaveBeenCalledOnce();
+        expect(world.sent).toHaveBeenCalledOnce();
+    });
+
+    it("starts a machine that ended again, and gives up only after several in a row", async () => {
+        given("pull", { verdict: "not_met" }, "failed");
+        const ended = [{ id: SESSION, state: "failed", finishedAt: ago(70) }];
+        world.idle = ended;
+        await finish.sweepStalled();
+        expect(world.delivered).toHaveBeenCalledWith(SESSION, OWNER, expect.any(String));
+        world.row!.goal.finish.retry = { count: 6, at: Date.now() - 65 * 60_000 };
+        await finish.sweepStalled();
+        expect(world.delivered).toHaveBeenCalledOnce();
+        expect(now()).toMatchObject({ status: "stopped", reason: "machine" });
+        expect(world.notice).toHaveBeenCalledOnce();
+    });
+});
+
+describe("unattendedPermission", () => {
+    const ask = (tool: string, input: unknown) =>
+        finish.unattendedPermission(SESSION, tool, input);
+
+    it("leaves a permission to the person when they are there", async () => {
+        given("pull");
+        delete world.row!.goal.finish;
+        expect(await ask("Bash", { command: "ls" })).toBeNull();
+    });
+
+    it("allows everything with full access, and in a container nobody restricted", async () => {
+        given("pull");
+        world.row!.place = "local";
+        expect((await ask("Bash", { command: "rm -rf build" }))?.status).toBe("allow");
+        world.row!.place = "host";
+        world.row!.permissionMode = "full";
+        expect((await ask("Bash", { command: "rm -rf build" }))?.status).toBe("allow");
+    });
+
+    it.each(["ask", "edits", "auto"])(
+        "in %s, lets ordinary work through and refuses the rest at once, in words",
+        async (mode) => {
+            given("pull");
+            world.row!.place = "local";
+            world.row!.permissionMode = mode;
+            expect((await ask("Edit", { file_path: "src/a.ts" }))?.status).toBe("allow");
+            expect((await ask("Bash", { command: "npm test" }))?.status).toBe("allow");
+            const refused = await ask("Bash", { command: "sudo rm -rf /" });
+            expect(refused?.status).toBe("deny");
+            expect(refused?.answer.feedback).toContain("another way");
+        }
+    );
+
+    it("is careful on a person's own server unless told otherwise", async () => {
+        given("pull");
+        world.row!.place = "host";
+        expect((await ask("Bash", { command: "sudo reboot" }))?.status).toBe("deny");
     });
 });
 

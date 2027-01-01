@@ -588,7 +588,7 @@
             "stoppedTitle": "{session} needs you",
             "saved": "The work is on its branch.",
             "opened": "Pull request #{number} has what it did.",
-            "limit": "It worked for a day without finishing.",
+            "limit": "It worked for two weeks without finishing.",
             "impossible": "It can't be done as asked.",
             "idle": "It wasn't making progress.",
             "push": "It finished, but the branch couldn't be pushed.",
@@ -597,7 +597,8 @@
             "protected": "The repository asks for an approval before merging.",
             "refused": "Your GitHub account isn't allowed to merge it.",
             "behind": "GitHub refused to bring its branch up to date.",
-            "late": "It wasn't ready to merge after a day."
+            "late": "It wasn't ready to merge in two weeks.",
+            "machine": "Its machine kept ending."
         }
     },
     "cloudLeft": {

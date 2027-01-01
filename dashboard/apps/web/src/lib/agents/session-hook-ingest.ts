@@ -35,7 +35,11 @@ import { after } from "next/server";
 import * as history from "@/lib/agents/session-history";
 import { deliverNextQueued } from "@/lib/agents/session-prompt-queue";
 import { isSignInRefusal, noteRefusedSignIn } from "@/lib/agents/signin-refusal";
-import { settleTurn, unattendedAnswer } from "@/lib/agents/session-finish";
+import {
+    settleTurn,
+    unattendedAnswer,
+    unattendedPermission
+} from "@/lib/agents/session-finish";
 import {
     handleTurnFailure,
     noteTurnFinished,
@@ -226,6 +230,12 @@ export async function decidePermissionHook(
             !Array.isArray(call.tool_input)
                 ? (call.tool_input as Record<string, unknown>)
                 : {};
+        const alone = await unattendedPermission(id, String(call.tool_name ?? ""), input);
+        if (alone)
+            return permissions.hookDecision(alone.status, asked.tool, null, alone.answer) as Record<
+                string,
+                unknown
+            >;
         const offered = hunks.hunkDiffOf(String(call.tool_name ?? ""), input, call.file_before);
         const requestId = await permissions.openPermissionRequest(id, {
             ...asked,

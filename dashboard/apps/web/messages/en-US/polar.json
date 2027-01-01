@@ -2868,12 +2868,12 @@
             "merged": "Done. Pull request #{number} is merged.",
             "closed": "Pull request #{number} was closed without merging.",
             "saved": "Done. The work is on its branch.",
-            "stops": "With these permissions it still stops for your OK. Pick Full access so it doesn't.",
+            "stops": "It won't stop to ask: what these permissions would ask about is skipped. Pick Full access to allow it all.",
             "progress": "{turns, plural, one {# turn} other {# turns}}, {hours} h {minutes} min",
             "handBack": "Stop finishing on its own",
             "needsRepo": "Pick a repository first: that is where the work goes when it's done.",
             "reason": {
-                "limit": "Stopped after a day of work without finishing.",
+                "limit": "Stopped after two weeks of work without finishing.",
                 "impossible": "Stopped: it can't be done as asked.",
                 "idle": "Stopped: it wasn't making progress.",
                 "push": "Finished, but the branch couldn't be pushed.",
@@ -2882,7 +2882,8 @@
                 "protected": "Pull request #{number} needs somebody's approval to merge.",
                 "refused": "Your GitHub account can't merge pull request #{number}.",
                 "behind": "Pull request #{number} couldn't be brought up to date with its base.",
-                "late": "Pull request #{number} isn't merged: it wasn't ready after a day."
+                "late": "Pull request #{number} isn't merged: it wasn't ready in two weeks.",
+                "machine": "Stopped: its machine kept ending."
             }
         },
         "sentBy": "From {title}",

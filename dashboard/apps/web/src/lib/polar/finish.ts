@@ -41,7 +41,8 @@ export const FINISH_REASONS = [
     "protected",
     "refused",
     "behind",
-    "late"
+    "late",
+    "machine"
 ] as const;
 export type FinishReason = (typeof FINISH_REASONS)[number];
 
@@ -55,13 +56,28 @@ export const finishSchema = z.object({
     at: z.number().int().min(0),
     /** The commit a merge is waiting on; a new one starts `at` again. */
     head: z.string().nullish(),
+    /** The failures in a row behind it, and when the last one was tried again. */
+    retry: z.object({ count: z.number().int().min(0), at: z.number().int().min(0) }).nullish(),
     reason: z.enum(FINISH_REASONS).nullable()
 });
 export type PolarFinish = z.infer<typeof finishSchema>;
 
-/** A night's work, a usage limit's reset included, rather than an hour. */
-export const FINISH_TURNS_MAX = 100;
-export const FINISH_MINUTES_MAX = 24 * 60;
+/** Until it is done, days included: these only end work that never would. What
+ *  stops a task that gets nowhere is `GOAL_IDLE_MAX` and `GOAL_STILL_MAX`. */
+export const FINISH_TURNS_MAX = 2_000;
+export const FINISH_MINUTES_MAX = 14 * 24 * 60;
+
+/** A turn that failed (the provider down, a limit with no known reset) is tried
+ *  again after this long, twice as long each time, up to an hour apart. */
+export const RETRY_FIRST_MS = 5 * 60_000;
+export const RETRY_MOST_MS = 60 * 60_000;
+/** Working this long since the last retry starts the waits over. */
+const RETRY_FORGET_MS = 2 * 60 * 60_000;
+/** Times in a row a machine that ended is started again before giving up. */
+export const RESTARTS_MAX = 6;
+/** No sign of life this long in the middle of a turn: it is stuck. Longer than
+ *  any one command a coding tool waits for. */
+export const STALL_MS = 90 * 60_000;
 
 /** How long after a push its checks may still be registering. */
 export const CHECKS_GRACE_MS = 2 * 60_000;
@@ -76,6 +92,26 @@ export const FINISH_DONE_MARK = "TASK COMPLETE";
 /** What a question gets when nobody is there to answer it. */
 export const NOBODY_THERE =
     "Nobody is available to answer: this task was left to finish on its own. Decide yourself, pick the safest option that fits what was asked, say which one you took and carry on.";
+
+/** What an action its permissions would ask about gets when nobody is there. */
+export const NOT_ALLOWED_ALONE =
+    "Nobody is available to approve this, and the permissions this task was given do not cover it. Do not ask again: reach the goal another way, or leave this part out and say so at the end.";
+
+/**
+ * The retry of work left on its own that failed at `failedAt`, or null while it
+ * is too soon for one.
+ */
+export function retryDue(
+    finish: PolarFinish,
+    failedAt: number,
+    now: number
+): { count: number; at: number } | null {
+    const before = finish.retry;
+    const count = before && failedAt - before.at < RETRY_FORGET_MS ? before.count : 0;
+    const wait = Math.min(RETRY_FIRST_MS * 2 ** Math.min(count, 10), RETRY_MOST_MS);
+    // From the last try when nothing was heard after it.
+    return now - Math.max(failedAt, before?.at ?? 0) >= wait ? { count: count + 1, at: now } : null;
+}
 
 export function newFinish(mode: FinishMode, now: number): PolarFinish {
     return { mode, status: "working", number: null, at: now, reason: null };

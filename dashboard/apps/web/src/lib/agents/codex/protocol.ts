@@ -144,13 +144,20 @@ export function decisionFor(
 export function approvalPrompt(
     method: ApprovalMethod,
     params: ApprovalParams
-): { tool: string; detail: string } {
+): { tool: string; detail: string; command: string | null; inside: boolean } {
     if (method === "item/commandExecution/requestApproval") {
         const detail = [params.command, params.reason].filter(Boolean).join("\n");
-        return { tool: "shell", detail: detail.slice(0, 400) };
+        const command = params.command ?? null;
+        return { tool: "shell", detail: detail.slice(0, 400), command, inside: false };
     }
     const detail = [params.grantRoot, params.reason].filter(Boolean).join("\n");
-    return { tool: "apply_patch", detail: detail.slice(0, 400) };
+    return {
+        tool: "apply_patch",
+        detail: detail.slice(0, 400),
+        command: null,
+        // Codex names a root only for a change outside the checkout.
+        inside: !params.grantRoot
+    };
 }
 
 export const threadResultSchema = z.object({ thread: z.object({ id: text(256) }) });

@@ -786,8 +786,15 @@ export async function resumeLimitedSessions(
     now = Date.now()
 ): Promise<number> {
     const due = await prisma.agentSession.findMany({
-        // Switched off, it waits for somebody to say so.
-        where: { limitWaitUntil: { lte: new Date(now) }, autoResume: true },
+        // Switched off, it waits for somebody to say so, unless it was left to
+        // finish with nobody there.
+        where: {
+            limitWaitUntil: { lte: new Date(now) },
+            OR: [
+                { autoResume: true },
+                { goal: { path: ["finish", "status"], equals: "working" } }
+            ]
+        },
         select: {
             id: true,
             startedById: true,
