@@ -23,6 +23,9 @@ export function framesFor(data: unknown, only?: readonly string[]): boolean {
     return topics.some((topic) => (only ? only.includes(String(topic)) : topic !== "display" && topic !== "devices" && topic !== "clock"));
 }
 
+/** How long after the live channel is refused before asking again. */
+const RECONNECT_MS = 3_000;
+
 export function useHospitalityLive(venueId: string | null, reload: () => void, only?: readonly string[]): void {
     const latest = useRef(reload);
     latest.current = reload;
@@ -31,13 +34,33 @@ export function useHospitalityLive(venueId: string | null, reload: () => void, o
         if (typeof EventSource === "undefined") return;
         let banked = false;
         const wanted = topics ? topics.split(",") : undefined;
-        const source = new EventSource(`/api/hospitality/stream${venueId ? `?venue=${encodeURIComponent(venueId)}` : ""}`);
-        source.onmessage = (event: MessageEvent) => {
-            // A till moving the amount on the customer screen is not a reason for every other screen to read again.
-            if (!framesFor(event.data, wanted)) return;
+        const changed = () => {
             if (document.visibilityState === "hidden") banked = true;
             else latest.current();
         };
+        let source: EventSource;
+        let again: ReturnType<typeof setTimeout> | undefined;
+        /** The channel dropped: whatever changed meanwhile was never said. */
+        let missed = false;
+        const open = () => {
+            source = new EventSource(`/api/hospitality/stream${venueId ? `?venue=${encodeURIComponent(venueId)}` : ""}`);
+            source.onmessage = (event: MessageEvent) => {
+                // A till moving the amount on the customer screen is not a reason for every other screen to read again.
+                if (framesFor(event.data, wanted)) changed();
+            };
+            source.onopen = () => {
+                if (missed) changed();
+                missed = false;
+            };
+            source.onerror = () => {
+                missed = true;
+                // A server answering an error (restarting under an update) closes it for good: open another.
+                if (source.readyState !== EventSource.CLOSED) return;
+                clearTimeout(again);
+                again = setTimeout(open, RECONNECT_MS);
+            };
+        };
+        open();
         const onVisible = () => {
             if (document.visibilityState === "visible" && banked) {
                 banked = false;
@@ -46,6 +69,7 @@ export function useHospitalityLive(venueId: string | null, reload: () => void, o
         };
         document.addEventListener("visibilitychange", onVisible);
         return () => {
+            clearTimeout(again);
             source.close();
             document.removeEventListener("visibilitychange", onVisible);
         };

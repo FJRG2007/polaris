@@ -82,6 +82,7 @@ import {
     type EffortLevel,
     type ModelWire
 } from "@/lib/polar/native/model-wire";
+import { patienceFor, pause } from "@/lib/polar/native/patience";
 import type { PathRule } from "@/lib/polar/native/rules";
 import type { Workspace } from "@/lib/polar/native/workspace";
 import { TranscriptWriter, type TranscriptBlock, type TranscriptBlockToolResult } from "@/lib/polar/native/transcript";
@@ -182,11 +183,22 @@ export interface SessionUsage {
     lastInputTokens: number;
 }
 
+/** Characters of the person's latest request kept word for word through a
+ *  compaction. */
+const REQUEST_KEPT_CHARS = 20_000;
+/** Share of the window the conversation must grow by, after one compaction,
+ *  before the next: a system prompt and tools that fill the threshold on their
+ *  own would otherwise compact on every step. */
+const COMPACT_AGAIN_SHARE = 0.05;
+/** Rough characters per token, for a conversation no answer has measured. */
+const CHARS_PER_TOKEN = 4;
+
 const SUMMARY_PROMPT = [
     "Summarize this conversation so the work can continue from the summary alone.",
     "Keep: the user's requests and constraints in their own words, decisions made, files read and changed with what changed,",
     "commands run and their outcomes, errors and how they were fixed, the current task list, and exactly what remains to do next.",
-    "Be specific: paths, names, commands. Do not add anything that did not happen."
+    "Be specific: paths, names, commands. Do not add anything that did not happen.",
+    "Answer with the summary as text and nothing else: do not call any tool."
 ].join(" ");
 
 export interface NativeSessionOptions {
@@ -229,6 +241,8 @@ export interface NativeSessionOptions {
     readonly userHooks?: UserHooks;
     /** Where a hook's warning or failure is told to the person. */
     readonly onHookNotice?: (line: string) => void;
+    /** Waits between tries of a busy model (`patience.ts`); replaced in tests. */
+    readonly pause?: (ms: number, signal: AbortSignal) => Promise<void>;
     /** Polaris's web route for WebFetch and WebSearch; absent, both say so. */
     readonly web?: WebClient;
     /** Which wire the model speaks; absent is the OpenAI-compatible one. */
@@ -274,7 +288,7 @@ export interface TurnResult {
 
 /** A conversation as plain text: who said what, and each tool call and
  *  result in a line or two. For /export and a rewound transcript. Pure. */
-export function conversationText(messages: readonly ModelMessage[]): string {
+export function conversationText(messages: readonly ModelMessage[], resultChars = 500): string {
     const lines: string[] = [];
     const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}...` : text);
     for (const message of messages) {
@@ -285,7 +299,7 @@ export function conversationText(messages: readonly ModelMessage[]): string {
         for (const part of message.content as readonly { type: string; text?: string; toolName?: string; input?: unknown; output?: { value?: unknown } }[]) {
             if (part.type === "text" && part.text?.trim()) lines.push(message.role === "user" ? `> ${part.text}` : part.text);
             else if (part.type === "tool-call") lines.push(`[${part.toolName}] ${clip(JSON.stringify(part.input ?? {}), 300)}`);
-            else if (part.type === "tool-result") lines.push(`  -> ${clip(String(part.output?.value ?? ""), 500)}`);
+            else if (part.type === "tool-result") lines.push(`  -> ${clip(String(part.output?.value ?? ""), resultChars)}`);
         }
         lines.push("");
     }
@@ -318,6 +332,15 @@ export class NativeSession {
     private checkpointBytes = 0;
     /** Where in `messages` the turn being answered started. */
     private turnStart = 0;
+    /** The prompt being answered, kept word for word through a compaction. */
+    private request = "";
+    /** The step input an automatic compaction last left, or gave up at, in
+     *  tokens; null right after one, until a step measures it. */
+    private compactFloor: number | null = 0;
+    /** How long the conversation was, in characters, when an automatic
+     *  compaction last gave up; 0 when none did. Read while no answer has
+     *  measured it or the model's window is unknown. */
+    private compactFloorChars = 0;
     private effort: EffortLevel | null;
     private wire: ModelWire;
     private contextWindow: number | null;
@@ -382,6 +405,8 @@ export class NativeSession {
         if (this.options.wire) this.wire = wireFor(name);
         if (this.options.contextWindow !== undefined) this.contextWindow = contextWindowFor(name);
         this.usage.lastInputTokens = 0;
+        this.compactFloor = 0;
+        this.compactFloorChars = 0;
     }
 
     /** The model the session answers with now. */
@@ -634,6 +659,7 @@ export class NativeSession {
         }
         if (conversation) {
             this.messages = withPairedToolCalls(this.messages.slice(0, point.messages));
+            this.compactFloorChars = 0;
             this.checkpoints.splice(index);
             this.checkpointBytes = this.checkpoints.reduce((sum, entry) => sum + [...entry.files.values()].reduce((size, buffer) => size + (buffer?.length ?? 0), 0), 0);
             // A resume reads from the last boundary on: the kept turns, as text.
@@ -700,13 +726,68 @@ export class NativeSession {
         this.usage.reasoningTokens += usage.outputTokenDetails?.reasoningTokens ?? usage.reasoningTokens ?? 0;
         this.usage.steps += 1;
         if (input > 0) this.usage.lastInputTokens = input;
+        if (input > 0) this.compactFloor ??= input;
+    }
+
+    /** A model call, asked again after a wait while the model is only busy. */
+    private async patiently<T>(call: () => Promise<T>, signal: AbortSignal): Promise<T> {
+        for (let tried = 0; ; tried++) {
+            try {
+                return await call();
+            } catch (error) {
+                const wait = signal.aborted ? null : patienceFor(error, tried);
+                if (wait === null) throw error;
+                this.options.onHookNotice?.(
+                    `the model is busy, trying again in ${Math.round(wait / 1000)} s`
+                );
+                await (this.options.pause ?? pause)(wait, signal);
+            }
+        }
+    }
+
+    /** Compacts before a step that is due for it. One that fails leaves the
+     *  conversation as it was: the step may still fit, and when it does not
+     *  its own answer says so. */
+    private async compactAhead(signal: AbortSignal): Promise<void> {
+        try {
+            await this.compact(signal, "auto");
+        } catch (error) {
+            if (signal.aborted) throw error;
+            this.holdCompaction();
+            this.options.onHookNotice?.(
+                `the conversation was not compacted: ${error instanceof Error ? error.message : "the model gave no summary"}`
+            );
+        }
+    }
+
+    /** Leaves the next automatic compaction until the conversation has grown. */
+    private holdCompaction(): void {
+        this.compactFloor = this.usage.lastInputTokens || null;
+        this.compactFloorChars = JSON.stringify(this.messages).length;
     }
 
     /** Whether the conversation is due for compaction before the next step. */
     private dueForCompaction(): boolean {
         const window = this.contextWindow;
-        if (window && this.usage.lastInputTokens > 0) return this.usage.lastInputTokens > window * COMPACT_AT_SHARE;
-        return JSON.stringify(this.messages).length > (this.options.compactAtChars ?? COMPACT_AT_CHARS);
+        const measured = this.usage.lastInputTokens;
+        if (window && measured > 0) {
+            const floor = this.compactFloor ?? 0;
+            return (
+                measured > window * COMPACT_AT_SHARE &&
+                (floor === 0 || measured > floor + window * COMPACT_AGAIN_SHARE)
+            );
+        }
+        // Nothing measured yet: a conversation just reopened, or handed to a
+        // model with a smaller window.
+        const length = JSON.stringify(this.messages).length;
+        const most = window
+            ? window * COMPACT_AT_SHARE * CHARS_PER_TOKEN
+            : (this.options.compactAtChars ?? COMPACT_AT_CHARS);
+        return (
+            length > most &&
+            (this.compactFloorChars === 0 ||
+                length > this.compactFloorChars + most * COMPACT_AGAIN_SHARE)
+        );
     }
 
     /** One user turn, to its end, an interruption, the step ceiling or the
@@ -752,6 +833,7 @@ export class NativeSession {
             this.persistCheckpoints();
         }
         this.turnStart = this.messages.length;
+        this.request = prompt;
         this.messages.push({ role: "user", content: promptWithContext(prompt, submitted.context) });
         const maxSteps = this.options.maxSteps ?? (this.options.child ? SUBAGENT_MAX_STEPS : NATIVE_MAX_STEPS);
         let text = "";
@@ -765,10 +847,7 @@ export class NativeSession {
         try {
             while (steps < maxSteps) {
                 if (signal.aborted) throw signal.reason ?? new Error("aborted");
-                if (this.dueForCompaction()) {
-                    await this.compact(signal, "auto");
-                    this.turnStart = 0;
-                }
+                if (this.dueForCompaction()) await this.compactAhead(signal);
                 const events = [this.pendingEvents, this.takeSteered(), this.options.child?.inbox?.() ?? null, drainMonitors(this.state), drainShells(this.state), this.drainAgents()]
                     .filter(Boolean)
                     .join("\n\n");
@@ -790,13 +869,12 @@ export class NativeSession {
                 };
                 let result: Awaited<ReturnType<typeof call>>;
                 try {
-                    result = await call();
+                    result = await this.patiently(call, signal);
                 } catch (error) {
                     // Too long for the model after all: compact once and try again.
                     if (signal.aborted || !isContextOverflow(error) || this.messages.length < 2) throw error;
                     await this.compact(signal, "auto");
-                    this.turnStart = 0;
-                    result = await call();
+                    result = await this.patiently(call, signal);
                 }
                 this.countUsage(result.usage as never);
                 this.messages.push(...(result.response.messages as ModelMessage[]));
@@ -1368,6 +1446,7 @@ export class NativeSession {
         this.state.tasks.clear();
         this.state.webSearches = 0;
         this.usage.lastInputTokens = 0;
+        this.compactFloorChars = 0;
         // A resume reads from the last boundary on: from here, nothing.
         this.transcript.compacted();
     }
@@ -1382,6 +1461,41 @@ export class NativeSession {
         this.compactInstructions = text.trim().slice(0, 5_000);
     }
 
+    /**
+     * The conversation summarized, never an empty text. Asked first exactly as
+     * a step is - same system prompt, tools and messages - so all but the
+     * request is read from the provider's cache instead of being paid for
+     * again. When it no longer fits, or the model answers with a tool call or
+     * nothing, it is asked over the conversation as text with its tool results
+     * cut shorter, which also leaves out images. Throws when none gives one.
+     */
+    private async summarize(ask: string, signal: AbortSignal): Promise<string> {
+        const most = this.contextWindow ? this.contextWindow * 2 : 200_000;
+        const asText = (text: string) => ({
+            system: "You write faithful, specific summaries of coding sessions.",
+            messages: [{ role: "user" as const, content: `<conversation>\n${text}\n</conversation>\n\n${ask}` }]
+        });
+        const asStep = () => {
+            const system = this.systemPrompt(this.options.environment.memory);
+            const sent: ModelMessage[] = [...withoutEarlierReasoning(this.messages, this.turnStart), { role: "user", content: ask }];
+            return { ...(this.wire === "anthropic" ? cacheMarked(system, sent) : { system, messages: sent }), tools: this.toolSet(), ...this.stepOptions() };
+        };
+        const tries = [asStep, () => asText(conversationText(this.messages, 4_000)), () => asText(conversationText(this.messages).slice(-most))];
+        let failure: unknown = new Error("the model gave no summary");
+        for (const request of tries) {
+            try {
+                const result = await this.patiently(() => generateText({ model: this.model, ...request(), maxRetries: 0, abortSignal: signal }), signal);
+                this.countUsage(result.usage as never);
+                const text = result.text.trim();
+                if (text && result.toolCalls.length === 0) return text;
+            } catch (error) {
+                if (signal.aborted || !isContextOverflow(error)) throw error;
+                failure = error;
+            }
+        }
+        throw failure;
+    }
+
     /** Replaces the conversation with a summary the work can continue from. */
     async compact(signal: AbortSignal, trigger: "auto" | "manual" = "manual", instructions?: string): Promise<void> {
         if (this.messages.length === 0) return;
@@ -1389,22 +1503,20 @@ export class NativeSession {
         await this.options.hooks.event({ ...this.base("PreCompact"), trigger, custom_instructions: custom });
         const before = await this.userHook("PreCompact", { trigger, custom_instructions: custom || null }, signal);
         // A PreCompact hook may hold compaction off; its output adds instructions.
-        if (before.blocked !== null) return;
-        const result = await generateText({
-            model: this.model,
-            system: "You write faithful, specific summaries of coding sessions.",
-            messages: [
-                ...withoutEarlierReasoning(this.messages, this.messages.length),
-                { role: "user", content: [SUMMARY_PROMPT, ...(custom ? [`Focus the summary on: ${custom}`] : []), ...before.context].join("\n\n") }
-            ],
-            maxRetries: 0,
-            abortSignal: signal
-        });
-        this.countUsage(result.usage as never);
+        if (before.blocked !== null) {
+            this.holdCompaction();
+            return;
+        }
+        const written = await this.summarize([SUMMARY_PROMPT, ...(custom ? [`Focus the summary on: ${custom}`] : []), ...before.context].join("\n\n"), signal);
         const open = this.state.todos.filter((todo) => todo.status !== "completed");
         const tasks = open.length ? `\n\nThe task list as it stands:\n${this.state.todos.map((todo) => `- [${todo.status}] ${todo.content}`).join("\n")}` : "";
-        const summary = `This session continues from an earlier conversation, summarized here:\n\n${result.text.trim()}${tasks}`;
+        // A summary paraphrases; what was asked must not be.
+        const asked = this.request.trim() ? `\n\nThe person's latest request, word for word:\n${this.request.trim().slice(0, REQUEST_KEPT_CHARS)}` : "";
+        const summary = `This session continues from an earlier conversation, summarized here:\n\n${written}${asked}${tasks}`;
         this.messages = [{ role: "user", content: summary }];
+        this.turnStart = 0;
+        this.compactFloor = null;
+        this.compactFloorChars = 0;
         // What was read before is no longer in view: read it again before editing.
         this.state.read.clear();
         this.usage.lastInputTokens = 0;

@@ -23,6 +23,14 @@ export function defineWeapons(weapons) {
     for (const key of NUMBERS) {
       if (!Number.isFinite(weapon[key]) || weapon[key] < 0) throw new Error(`weapon ${id}: ${key} must be a number`);
     }
+    const { falloff, multipliers, kick } = weapon;
+    if (falloff && !(falloff.start >= 0 && falloff.end > falloff.start && falloff.min >= 0 && falloff.min <= 1)) {
+      throw new Error(`weapon ${id}: falloff needs start < end and min between 0 and 1`);
+    }
+    if (multipliers && !['head', 'body', 'limb'].every((part) => multipliers[part] >= 0)) {
+      throw new Error(`weapon ${id}: multipliers need head, body and limb`);
+    }
+    if (kick !== undefined && !(kick >= 0)) throw new Error(`weapon ${id}: kick must be a number`);
     if (!MODELS.has(weapon.model)) throw new Error(`weapon ${id}: unknown model ${weapon.model}`);
     if (!MODELS.has(weapon.sound)) throw new Error(`weapon ${id}: unknown sound ${weapon.sound}`);
   }

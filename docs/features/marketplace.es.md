@@ -56,8 +56,8 @@ Almacenamiento, donde puedes liberarlos más tarde.
 ## Algunas de las apps que añade
 
 Cada una como se ve una vez instalada: Herramientas, Páginas de estado,
-Servidor de correo, Servidores en la nube, Análisis de seguridad, CRM y Filtro
-de red.
+Servidor de correo, Servidores en la nube, Análisis de seguridad, CRM y el filtro
+de red de Router.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="../assets/media/tools-light-es-desktop.webp">
@@ -90,8 +90,8 @@ de red.
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="../assets/media/network-filter-light-es-desktop.webp">
-  <img src="../assets/media/network-filter-dark-es-desktop.webp" alt="Filtro de red">
+  <source media="(prefers-color-scheme: light)" srcset="../assets/media/router-filter-light-es-desktop.webp">
+  <img src="../assets/media/router-filter-dark-es-desktop.webp" alt="Router: el filtro de red">
 </picture>
 
 <picture>

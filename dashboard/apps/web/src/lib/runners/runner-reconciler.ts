@@ -34,6 +34,8 @@ import { prisma } from "@polaris/db";
 import { randomUUID } from "node:crypto";
 import { targetKey } from "./runner-scope";
 import { parseLabels } from "./runner-labels";
+import { callbackRoute, NO_CALLBACK } from "./callback-route";
+import { renewCiLeases } from "./ci-repos";
 import { liveRunnerNames } from "./runner-service";
 import { syncPoolTargets } from "./runner-targets";
 import { secretsForTarget } from "./runner-secrets";
@@ -55,10 +57,15 @@ import {
     placeRunners,
     renderJobGuard,
     repoServingRefusal,
+    runnerContainerLimits,
+    runnerVmLimits,
+    RUNNER_JOB_MAX_DISK_BYTES,
+    RUNNER_JOB_MAX_MINUTES,
     runnerName,
     runnerNamePrefix,
     RUNNER_JOB_LIVE_STATES,
     type JobFacts,
+    type RunnerContainerLimits,
     type RunnerIsolation,
     type RunnerJobState,
     type RunnerWindow,
@@ -94,6 +101,8 @@ export async function reconcileRunnerPools(): Promise<void> {
             await prisma.runnerPool.update({ where: { id: pool.id }, data: { error } }).catch(() => undefined);
         }
     }
+    // After the pass, so what each pool could reach is what gets reported.
+    await renewCiLeases().catch((error) => console.error("polaris: could not report runners to GitHub:", error));
 }
 
 /** What a job was registered against, from the job's own record of it. */
@@ -148,6 +157,11 @@ async function reconcilePool(pool: PoolRow): Promise<string | null> {
 
         const alive: JobRow[] = [];
         for (const job of current) {
+            const over = await overCap(machine, job);
+            if (over) {
+                await standDown(machine, job, over);
+                continue;
+            }
             const key = targetKey(job.targetOwner, job.targetRepo);
             const still = await settleJob(machine, jobTarget(job), job, registered.get(key)?.get(job.name));
             if (still) alive.push(job);
@@ -285,6 +299,23 @@ async function settleJob(
 }
 
 /**
+ * Why a running job has to be stopped, or null. A job that never ends or fills the
+ * disk is how one workflow takes a whole machine down with it.
+ */
+async function overCap(machine: RunnerMachine, job: JobRow): Promise<string | null> {
+    if (job.state !== "busy" || !job.handle) return null;
+    if (job.busyAt && Date.now() - job.busyAt.getTime() > RUNNER_JOB_MAX_MINUTES * 60_000) {
+        // i18n-ignore stored, and said in the reader's words by lib/runners/words
+        return "The job ran past the six hour limit and was stopped.";
+    }
+    const written = await machine.diskBytes({ isolation: job.isolation as RunnerIsolation, handle: job.handle });
+    // i18n-ignore stored, and said in the reader's words by lib/runners/words
+    return written !== null && written > RUNNER_JOB_MAX_DISK_BYTES
+        ? "The job wrote more than 30 GB and was stopped."
+        : null;
+}
+
+/**
  * Stop one runner and give its slot back: off the machine, out of GitHub, closed
  * in the record. Used both for a repository that has left the pool's scope and for
  * an idle runner being moved to one that has work.
@@ -342,7 +373,14 @@ async function applyBudgets(pool: PoolRow, targets: readonly StoredTarget[]): Pr
         // The policy comes first: a repository nobody may run anything on is not
         // worth reporting a budget for, and its refusal is the more useful thing
         // to read.
-        const refusal = repoServingRefusal(policy, visibilityOf(target.visibility));
+        const visibility = visibilityOf(target.visibility);
+        // A public repository's jobs only ever run in a throwaway container.
+        const uncontained =
+            visibility === "public" && pool.isolation === "workspace"
+                ? // i18n-ignore stored, and said in the reader's words by lib/runners/words
+                  "This repository is public, so its jobs only run in containers. Make a contained pool for it."
+                : null;
+        const refusal = uncontained ?? repoServingRefusal(policy, visibility);
         const verdict = budgetVerdict(usageFor(usage, target.key), limits);
         // `warn` reports the overage without withholding the runner, so what is
         // stored is the sentence and what gates placement is `allowed`.
@@ -393,7 +431,7 @@ function overBudgetNote(blocked: Map<string, string | null>): string | null {
 async function prepareMachine(
     machine: RunnerMachine,
     pool: PoolRow
-): Promise<{ release: Awaited<ReturnType<typeof resolveRunnerRelease>>; isolation: RunnerIsolation }> {
+): Promise<PreparedMachine> {
     const probed = await machine.probe();
     const platform = runnerPlatform(probed.platform, probed.arch);
     if (!platform) throw new Error(`GitHub publishes no runner for ${probed.platform} on ${probed.arch}`);
@@ -409,7 +447,14 @@ async function prepareMachine(
 
     const release = await resolveRunnerRelease(platform);
     await machine.prepare(release, isolation);
-    return { release, isolation };
+    const limits = isolation === "vm" ? runnerVmLimits(probed.resources, pool.maxConcurrent) : runnerContainerLimits(probed.resources, pool.maxConcurrent);
+    return { release, isolation, limits };
+}
+
+interface PreparedMachine {
+    readonly release: Awaited<ReturnType<typeof resolveRunnerRelease>>;
+    readonly isolation: RunnerIsolation;
+    readonly limits: RunnerContainerLimits & { readonly diskGb?: number };
 }
 
 /**
@@ -425,9 +470,9 @@ async function startRunner(
     machine: RunnerMachine,
     pool: PoolRow,
     target: StoredTarget,
-    ready: { release: Awaited<ReturnType<typeof resolveRunnerRelease>>; isolation: RunnerIsolation }
+    ready: PreparedMachine
 ): Promise<void> {
-    const { release, isolation } = ready;
+    const { release, isolation, limits } = ready;
     const policy = await policyFor(pool.id, target.key);
     const guard = renderJobGuard({ policy, visibility: visibilityOf(target.visibility) });
     const secrets = await secretsForTarget(pool.id, target.key, { allowed: policy.secrets });
@@ -457,7 +502,11 @@ async function startRunner(
             release,
             jitConfig: jit.encodedConfig,
             guard,
-            secrets
+            secrets,
+            limits,
+            // A public repository gets no way to anything private, Polaris included.
+            // Nor does a virtual machine, which reaches the internet only.
+            callback: isolation !== "vm" && visibilityOf(target.visibility) === "private" ? await callbackRoute() : NO_CALLBACK
         });
         await prisma.runnerJob.update({ where: { id: job.id }, data: { handle: handle.handle } });
         await markServed(target.id);

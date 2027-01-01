@@ -24,7 +24,7 @@ import {
 } from "../actions/catalog";
 import { hostUi } from "@polaris/app-host/client";
 import { xlsxToCsv } from "../model/catalog-xlsx";
-import { parseCsv, parsePrice } from "../model/catalog-csv";
+import { decodeSheet, parseCsv, parsePrice } from "../model/catalog-csv";
 import type { Duplicate, DuplicateReason } from "../model/duplicates";
 import { BULK_KINDS, previewBulkChange, ROUNDING_RULES, type BulkChange, type RoundingRule } from "../model/bulk-price";
 
@@ -539,7 +539,7 @@ export function ImportDialog(props: { menu: MenuView; money: Money; onClose: () 
                                     void choose({ accept: IMPORT_ACCEPT, title: t("import.title") }).then(([picked]) => {
                                         if (!picked) return;
                                         setFile(picked.name);
-                                        const text = /\.xlsx$/i.test(picked.name) ? picked.arrayBuffer().then((bytes) => xlsxToCsv(bytes)) : picked.text();
+                                        const text = /\.xlsx$/i.test(picked.name) ? picked.arrayBuffer().then((bytes) => xlsxToCsv(bytes)) : picked.arrayBuffer().then(decodeSheet);
                                         text.then(load).catch(() => toast.show({ title: t("import.unreadable") }));
                                     })
                                 }

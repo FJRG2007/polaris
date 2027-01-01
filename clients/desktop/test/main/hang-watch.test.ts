@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { runTask } from "@/main/current-task";
 import { startHangWatch, type HangWatch } from "@/main/hang-watch";
 
 let folder: string;
@@ -42,9 +43,20 @@ describe("the hang watcher", () => {
         await sleep(100);
         blockFor(600);
         const lines = await linesOf(file, 2);
-        expect(lines[0]).toMatch(/^\d{4}-\d{2}-\d{2}T\S+Z main-stuck ms=\d+$/);
-        expect(lines[1]).toMatch(/^\d{4}-\d{2}-\d{2}T\S+Z main-back ms=\d+$/);
-        expect(Number(lines[1]!.split("ms=")[1])).toBeGreaterThanOrEqual(Number(lines[0]!.split("ms=")[1]));
+        expect(lines[0]).toMatch(/^\d{4}-\d{2}-\d{2}T\S+Z main-stuck ms=\d+ task=none last=\S+$/);
+        expect(lines[1]).toMatch(/^\d{4}-\d{2}-\d{2}T\S+Z main-back ms=\d+ task=none last=\S+$/);
+        expect(Number(/ms=(\d+)/.exec(lines[1]!)?.[1])).toBeGreaterThanOrEqual(Number(/ms=(\d+)/.exec(lines[0]!)?.[1]));
+    }, 10_000);
+
+    it("names the work that holds this thread, on both lines", async () => {
+        const file = join(folder, "perf.log");
+        watch = startHangWatch(file, 25, [150]);
+        await sleep(100);
+        runTask("ipc:desktop:test", () => runTask("fs:readFileSync", () => blockFor(600)));
+        const lines = await linesOf(file, 2);
+        expect(lines[0]).toContain(" main-stuck ");
+        expect(lines[1]).toContain(" main-back ");
+        for (const line of lines) expect(line).toContain("task=ipc:desktop:test+fs:readFileSync ");
     }, 10_000);
 
     it("writes nothing while this thread keeps beating", async () => {

@@ -365,6 +365,34 @@ export class HostdClient {
     }
 
     /**
+     * One of the Starlink dish's reads, asked from the host's network, for when
+     * a private network covers the dish's address inside the dashboard. `reply`
+     * is null when the dish did not answer; the whole answer is null from a
+     * daemon that predates the call.
+     */
+    public async starlinkDish(request: "status" | "history"): Promise<{
+        shadowed: boolean;
+        reply: Uint8Array | null;
+        grpcStatus: number | null;
+    } | null> {
+        const response = await this.call("POST", "/v1/host/dish", JSON.stringify({ request }));
+        if (response.status === 404) return null;
+        if (response.status !== 200) {
+            throw new Error(`hostd dish reading failed (${response.status})`);
+        }
+        const parsed = JSON.parse(response.body) as {
+            shadowed?: unknown;
+            reply?: unknown;
+            grpcStatus?: unknown;
+        };
+        return {
+            shadowed: parsed.shadowed === true,
+            reply: typeof parsed.reply === "string" ? Buffer.from(parsed.reply, "hex") : null,
+            grpcStatus: typeof parsed.grpcStatus === "number" ? parsed.grpcStatus : null
+        };
+    }
+
+    /**
      * How the disks of the host are doing, as the daemon read them: NVMe health
      * logs, kernel I/O errors, filesystem error counts. The report is returned as
      * parsed JSON for `lib/disk-health` to validate; null from a daemon that

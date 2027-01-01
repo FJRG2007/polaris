@@ -25,11 +25,15 @@ const credential = (provider: string) => ({
     gatewayModel: null
 });
 
+/** Not seeded: their rows come with the provider index (`provider-catalog.ts`),
+ *  which lists them without an address of their own. */
+const FROM_THE_INDEX = ["vercel", "deepinfra", "aihubmix", "meta", "infer"];
+
 describe("the providers Polar can call", () => {
     it("serves every provider it has an endpoint for, and each is a catalog provider", () => {
         const seeded = new Set(MODEL_PROVIDER_SEEDS.map((seed) => seed.slug));
         for (const slug of Object.keys(PROVIDER_ENDPOINTS)) {
-            expect(seeded.has(slug), slug).toBe(true);
+            expect(seeded.has(slug) || FROM_THE_INDEX.includes(slug), slug).toBe(true);
             expect(polarServesProvider(slug), slug).toBe(true);
         }
         expect(Object.keys(PROVIDER_ENDPOINTS).length).toBeGreaterThan(40);
@@ -49,10 +53,11 @@ describe("the providers Polar can call", () => {
     });
 
     it("still refuses a provider it has no way to reach", () => {
-        // Cohere, then Venice, were the example until their OpenAI-compatible
-        // endpoints were added.
-        expect(polarServesProvider("deepinfra")).toBe(false);
-        expect(() => languageModel(credential("deepinfra"), "glm")).toThrow();
+        expect(polarServesProvider("no-such-provider")).toBe(false);
+        expect(() => languageModel(credential("no-such-provider"), "glm")).toThrow();
+        // Cohere, Venice, then DeepInfra were the example until their endpoints
+        // were added.
+        expect(polarServesProvider("deepinfra")).toBe(true);
         expect(polarServesProvider("cohere")).toBe(true);
         expect(polarServesProvider("venice")).toBe(true);
     });

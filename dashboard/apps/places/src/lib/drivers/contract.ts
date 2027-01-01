@@ -281,7 +281,7 @@ export interface DeviceBatching {
  * ask a device to speak up. A driver that cannot do either is a driver, not a
  * broken one.
  */
-export interface DeviceDriver {
+interface DriverBase {
     /** The connection id from the registry this implements. */
     readonly connection: string;
     /**
@@ -335,20 +335,6 @@ export interface DeviceDriver {
          *  always the device's own kind's. */
         command?: DeviceCommand
     ): Promise<void>;
-    /**
-     * Hear the devices change as it happens, where the make pushes it: a hub's
-     * event stream, a broker's subscription. Calls `changed` with the external
-     * ids that changed, or none when it cannot tell which, and resolves when
-     * the channel closes or `signal` aborts; rejects, with a `DriverError`,
-     * only when it could not be opened. Never a read of its own: what changed
-     * is read through `list`, the one path every reading takes
-     * (`device-push.ts`). Present only where the make has such a channel.
-     */
-    listen?(
-        credentials: Credentials,
-        changed: (externalIds: readonly string[]) => void,
-        signal: AbortSignal
-    ): Promise<void>;
     /** Present on a connection made by pairing rather than by typing. */
     readonly pair?: DevicePairing;
     /**
@@ -381,6 +367,42 @@ export interface DeviceDriver {
      *  (`driver-addresses.ts`). */
     locate?(mac: string): Promise<string | null>;
 }
+
+/**
+ * How Places learns of a change nobody asked for - a press at the wall, the
+ * maker's own app. Every driver says one of the two: it hears them (`listen`),
+ * or why it can only poll (`polledBecause`).
+ */
+export type DeviceDriver = DriverBase &
+    (
+        | {
+              /**
+               * Hear the devices change as it happens: a local socket, a hub's
+               * event stream, a broker's subscription. Calls `changed` with the
+               * external ids that changed, or none when it cannot tell which.
+               * Calls `live(true)` while every change of every device on the
+               * account arrives, which slows the account's poll to a
+               * reconciliation; `live(false)` when that stops. Resolves when the
+               * channel closes or `signal` aborts; rejects, with a
+               * `DriverError`, only when it could not be opened. What changed is
+               * read through `list`, the one path every reading takes
+               * (`device-push.ts`).
+               */
+              listen(
+                  credentials: Credentials,
+                  changed: (externalIds: readonly string[]) => void,
+                  signal: AbortSignal,
+                  live: (covered: boolean) => void
+              ): Promise<void>;
+              readonly polledBecause?: never;
+          }
+        | {
+              /** Why this make is only polled: what its vendor does not offer,
+               *  or what Polaris does not do with it yet. */
+              readonly polledBecause: string;
+              readonly listen?: never;
+          }
+    );
 
 /** A unit a scan found: what it calls itself and where it is. */
 export interface DiscoveredUnit {

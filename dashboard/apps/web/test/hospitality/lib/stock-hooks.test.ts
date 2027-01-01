@@ -22,6 +22,7 @@ const db = vi.hoisted(() => ({
 vi.mock("@polaris/db", () => {
     const tx = {
         hospitalityPayment: { findMany: vi.fn(async () => []) },
+        hospitalityPrintJob: { create: vi.fn(async () => ({})), findMany: vi.fn(async () => []) },
         hospitalityOrderLine: {
             findMany: vi.fn(async () => db.lines.filter((l) => l.status !== "void")),
             updateMany: vi.fn(async ({ where }: { where: { id: { in: string[] } } }) => {

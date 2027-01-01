@@ -6,9 +6,27 @@
  * Pure: the words come translated, the lines as the order stored them.
  */
 
+import { z } from "zod";
 import { modifierLabel } from "./modifiers";
 import type { TicketDocumentInput } from "./print-contract";
 import type { PrintLine, PrintOrder, TicketWords } from "./order-tickets";
+
+/** A VOID paper still owed, as the print outbox keeps it: the lines as they were when taken off. */
+export const voidNoticeSchema = z.object({
+    key: z.string(),
+    reason: z.string(),
+    lines: z.array(
+        z
+            .object({ id: z.string(), name: z.string(), quantity: z.number(), station: z.string(), status: z.string(), course: z.number(), modifiers: z.array(z.any()) })
+            .passthrough()
+    )
+});
+export interface VoidNotice {
+    /** Unique per removal. */
+    readonly key: string;
+    readonly reason: string;
+    readonly lines: readonly PrintLine[];
+}
 
 export interface VoidTicketWords {
     /** "VOID", printed large over the table. */

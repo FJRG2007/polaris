@@ -258,6 +258,11 @@ export async function readRepoSafety(owner: string, repo: string): Promise<RepoS
     return { visibility, forkApproval };
 }
 
+/** The token the runner features call GitHub with for one repository. */
+export function runnerApiToken(owner: string, repo: string): Promise<string> {
+    return tokenFor({ scope: "repo", owner, repo });
+}
+
 /**
  * Ask GitHub to require approval before anybody outside the repository can run a
  * workflow on it. Offered where the repository page says the setting is loose,

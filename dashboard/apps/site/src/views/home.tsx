@@ -107,11 +107,16 @@ export async function HomeView({ locale }: { locale: SiteLocale }) {
     ];
     return (
         <>
-            <section className="flex flex-col items-center gap-6 pt-8 text-center sm:pt-14">
+            <section className="relative isolate flex flex-col items-center gap-6 pt-8 text-center sm:pt-14">
+                {/* A wash of the brand color behind the promise, from the theme's own token. */}
+                <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 -top-16 -z-10 h-[32rem] bg-[radial-gradient(ellipse_at_50%_20%,hsl(var(--primary)/0.22),transparent_65%)]"
+                />
                 <span className="rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground">
                     {t.eyebrow}
                 </span>
-                <h1 className="max-w-4xl text-balance text-4xl font-semibold tracking-tight sm:text-6xl">
+                <h1 className="max-w-4xl text-balance text-4xl font-bold tracking-tight sm:text-7xl">
                     {t.title}
                 </h1>
                 <p className="max-w-2xl text-pretty text-lg text-muted-foreground">{t.intro}</p>
@@ -144,7 +149,7 @@ export async function HomeView({ locale }: { locale: SiteLocale }) {
                     </a>
                 </div>
                 {lead ? (
-                    <div className="mt-4 w-full max-w-5xl">
+                    <div className="mt-4 w-full max-w-6xl drop-shadow-2xl">
                         <ShotGallery shots={[shot(lead)]} words={all.viewer} hero />
                     </div>
                 ) : null}

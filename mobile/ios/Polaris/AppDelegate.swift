@@ -40,6 +40,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         if let url = contexts.first?.url { open(url) }
     }
 
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        UpdateCheck.run { [weak self] note in self?.present(note) }
+    }
+
     /// The Polaris open now, on `path` when one is given.
     func showStart(path: String? = nil) {
         if let host = ServerStore.active {

@@ -2273,6 +2273,35 @@
             "all": "Ver los {count} asistentes"
         },
         "mobile": {
+            "paidProfileName": "Registrar este iPhone en Polaris",
+            "paidProfileDescription": "Envía a tu Polaris el identificador de este iPhone para poder firmar la app para él.",
+            "paidStepEnroll": "Registra este iPhone",
+            "paidEnroll": "Descargar el perfil de registro",
+            "paidEnrollHint": "En Safari, toca Permitir. Después abre Ajustes, toca Perfil descargado e Instalar.",
+            "paidDevices": "Tus dispositivos registrados: {devices}",
+            "paidStepInstall": "Instala Polaris",
+            "paidInstall": "Instalar la app",
+            "paidOpenOnPhone": "Haz los dos pasos en Safari en el iPhone, con tu sesión iniciada en este Polaris en:",
+            "paidSlots": "Plazas de Apple usadas este año: {iphones} de {limit} iPhone, {ipads} de {limit} iPad.",
+            "paidUnreachable": "No se pudo consultar el estado de la instalación.",
+            "paidRetry": "Reintentar",
+            "paidState": {
+                "off": "Todavía desactivado: antes un administrador tiene que añadir una cuenta de Apple Developer.",
+                "insecure": "iOS solo instala apps desde una dirección HTTPS con un certificado de confianza, y este Polaris no tiene ninguna aquí.",
+                "unpublished": "La app para iPhone aún no se ha publicado.",
+                "enroll": "Registra primero tu iPhone.",
+                "processing": "Apple aún está registrando tu dispositivo. En una cuenta nueva puede tardar hasta 72 horas; esta página se actualiza sola.",
+                "preparing": "Firmando la app para tu dispositivo...",
+                "failed": "No se pudo preparar la app. Un administrador puede ver el motivo en Gestión > App en iPhone."
+            },
+            "paidFix": {
+                "off": "Añadir la cuenta",
+                "insecure": "Poner dirección"
+            },
+            "paidReturn": {
+                "failed": "No se pudo registrar el iPhone. Vuelve a descargar el perfil.",
+                "full": "Ya tienes registrados todos los dispositivos que puede tener una persona."
+            },
             "title": "Polaris en el móvil",
             "description": "Chat, llamadas y todo lo demás en el móvil.",
             "elsewhere": "La app de Android y sus archivos están en la página Descargas de tu Polaris.",
@@ -2287,7 +2316,7 @@
             "recommended": "Recomendado",
             "sidestore": "Gratis; 3 apps, contando SideStore. Renueva cada 7 días en el iPhone. Pide ordenador al configurarlo o si caduca su emparejamiento.",
             "altstore": "Gratis; 3 apps. Cada renovación, cada 7 días, necesita AltServer en un ordenador en la misma Wi-Fi o por cable.",
-            "paid": "99 USD al año. Firma de un año, permisos de push y VPN, sin revisión de App Store. La app aún no tiene túnel VPN propio.",
+            "paid": "Cuenta de Apple de pago: tu Polaris firma la app con su propia cuenta de Apple Developer y la instala desde Safari, sin ordenador. La firma dura un año.",
             "freeTitle": "Límites con un Apple ID gratuito",
             "freeExpiry": "Caduca cada 7 días si no se renueva",
             "freeApps": "3 apps instaladas así, 10 identificadores cada 7 días",

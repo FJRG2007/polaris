@@ -56,7 +56,7 @@ freed later.
 ## Some of the apps it adds
 
 Each one as it looks once installed: Tools, Status pages, Mail server, Cloud
-servers, Security scans, CRM and Network filter.
+servers, Security scans, CRM and the network filter in Router.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="../assets/media/tools-light-en-desktop.webp">
@@ -89,8 +89,8 @@ servers, Security scans, CRM and Network filter.
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="../assets/media/network-filter-light-en-desktop.webp">
-  <img src="../assets/media/network-filter-dark-en-desktop.webp" alt="Network filter">
+  <source media="(prefers-color-scheme: light)" srcset="../assets/media/router-filter-light-en-desktop.webp">
+  <img src="../assets/media/router-filter-dark-en-desktop.webp" alt="Router: the network filter">
 </picture>
 
 <picture>

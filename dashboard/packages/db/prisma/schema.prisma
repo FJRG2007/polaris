@@ -33,6 +33,7 @@ datasource db {
 
 model User {
     pushSubscriptions PushSubscription[]
+    appleDevices      AppleDevice[]
     placeFavorites    PlaceFavorite[]
     placeDeviceOrders PlaceDeviceOrder[]
     protectedSites    ProtectedSite[]
@@ -23834,6 +23835,42 @@ model HospitalityPrintRoute {
     @@index([createdAt])
 }
 
+// Kitchen paper owed to a station, written in the same transaction as the step
+// that owes it, so a server that dies before printing still prints it
+// (lib/print-outbox in the Hospitality app).
+model HospitalityPrintJob {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    venueId   String   @db.Uuid
+    orderId   String   @db.Uuid
+    // "kitchen": the lines of a round. "moved": a check that changed table after its ticket.
+    kind      String   @default("kitchen")
+    lineIds   String[] @db.Uuid
+    notice    Json?
+    // The stations still owed paper; empty means every station of the lines.
+    stations  String[]
+    // The printer layer's jobs that took the paper, watched until it is out.
+    hostJobs  Json     @default("[]")
+    // pending, printing, queued (with the printer), done, failed, dismissed.
+    state     String   @default("pending")
+    problem   String   @default("")
+    attempts  Int      @default(0)
+    // Raised when the printer lost a paper, so the next try is a new one.
+    round     Int      @default(0)
+    reprint   Boolean  @default(false)
+    language  String
+    actorId   String
+    actorName String   @default("")
+    nextAt    DateTime @default(now())
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    venue HospitalityVenue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+
+    @@index([state, nextAt])
+    @@index([venueId, state])
+    @@index([orderId])
+}
+
 // A venue (a bar, a restaurant, a terrace of its own): what is printed on its
 // tickets, its currency and how a shared device picks who is serving.
 model HospitalityVenue {
@@ -23969,6 +24006,7 @@ model HospitalityVenue {
     areas     HospitalityArea[]
     overrides HospitalityPriceOverride[]
     reservations HospitalityReservation[]
+    printJobs    HospitalityPrintJob[]
     displays     HospitalityDisplay[]
 
     @@index([orgId])
@@ -26040,6 +26078,60 @@ model TelemetryIssueLink {
     issue TelemetryIssue @relation(fields: [issueId], references: [id], onDelete: Cascade)
 
     @@unique([issueId, url])
+}
+
+// The operator's Apple Developer account, used to sign the iPhone app for this
+// Polaris's own members (lib/ios-install). One row, id "default". The API key
+// (.p8) and the distribution certificate's private key are sealed with the
+// master key and never leave the server.
+model AppleDeveloperAccount {
+    id                 String    @id @default("default")
+    keyId              String
+    issuerId           String
+    apiKeyCiphertext   Bytes
+    apiKeyNonce        Bytes
+    apiKeyKeyId        String
+    certResourceId     String?
+    certPem            String?
+    certExpiresAt      DateTime?
+    certKeyCiphertext  Bytes?
+    certKeyNonce       Bytes?
+    certKeyKeyId       String?
+    bundleResourceId   String?
+    bundleIdentifier   String?
+    profileResourceId  String?
+    profileContent     String?
+    // The certificate and the device ids the profile was made for.
+    profileFingerprint String?
+    profileExpiresAt   DateTime?
+    teamId             String?
+    teamName           String?
+    iphoneCount        Int       @default(0)
+    ipadCount          Int       @default(0)
+    lastError          String?
+    checkedAt          DateTime?
+    createdAt          DateTime  @default(now())
+    updatedAt          DateTime  @updatedAt
+}
+
+// A member's iPhone or iPad, registered with Apple so the app can be signed for it.
+model AppleDevice {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    userId    String   @db.Uuid
+    udid      String   @unique
+    product   String
+    osVersion String
+    // Apple's own id for it, and the state Apple keeps (ENABLED, PROCESSING, ...).
+    appleId   String?
+    status    String   @default("PENDING")
+    // Whether the current provisioning profile lists it.
+    inProfile Boolean  @default(false)
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@index([userId])
 }
 
 // A review board: an agent's explanation of a change, written block by block,

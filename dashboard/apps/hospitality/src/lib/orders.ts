@@ -11,6 +11,7 @@
  * Server-only.
  */
 
+import { randomUUID } from "node:crypto";
 import { carryOver, subtotalOf } from "./carry-over";
 import { customRateBp } from "../model/custom-item";
 import { worksAt } from "../model/staff-venues";
@@ -36,6 +37,7 @@ import { effectiveRate, readRates } from "../model/tax-presets";
 import { Prisma } from "@polaris/db";
 import { prisma, inVenueCatalog, inOrderCatalog } from "./catalog-owner";
 import { HospitalityRefusal } from "./outcome";
+import { enqueuePrint, ticketLanguage } from "./print-outbox";
 import type { HospitalityKey } from "../../messages";
 import { audit, LIVE, nextNumber, ownVenue, STANDING, touchOrder, type Actor } from "./audit";
 import { pickupKey, pickupLabel } from "../model/pickup";
@@ -248,6 +250,8 @@ export interface PaidPickup {
 }
 
 export interface ServiceView {
+    /** The venue's time zone, the clock its floor reads bookings on. Absent on a cached copy from before. */
+    readonly zone?: string;
     readonly rooms: RoomView[];
     readonly orders: OrderView[];
     /** Paid takeaways still waiting to be collected (the last twelve hours), oldest number first. */
@@ -606,6 +610,7 @@ export async function readService(venueId: string): Promise<ServiceView> {
             ticketNo: o.ticketNo,
             total: o.total
         })),
+        zone: venueZone(terms ?? {}),
         tillOpen: shift !== null,
         deliveryTerms: terms ? termsOf(terms) : undefined
     };
@@ -855,6 +860,9 @@ const asJson = (value: readonly object[]) => value as unknown as Prisma.InputJso
  * gone is refused by name, so the waiter can tell the table. Adding never
  * needs the version the device saw: two waiters adding to one table both land.
  */
+/** The longest a round waits offline and still counts as taken when it was. */
+const OFFLINE_ROUND_MS = 12 * 60 * 60 * 1000;
+
 export async function addLines(input: AddLinesInput, actor: Actor): Promise<void> {
     const order = await liveOrder(input.orderId, actor);
     // The dishes chosen in set menus are read with the products: their names, stations and sold-out marks.
@@ -880,7 +888,11 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
         // The product's route (kitchen, bar, served directly) made a station for the room the table is in (model/stations).
         routerFor(prisma, order.venueId, order.tableId)
     ]);
-    const clock = clockAt(Date.now(), venueZone(venue ?? {}));
+    // A round that waited offline is priced, offered and timed as of when it was taken.
+    // The device's clock is not believed ahead of the server's, nor further back than a shift.
+    const now = Date.now();
+    const takenAt = new Date(Math.min(now, Math.max(input.offlineAt ?? now, now - OFFLINE_ROUND_MS)));
+    const clock = clockAt(takenAt, venueZone(venue ?? {}));
     // The shared option groups the products use, in one query.
     const library = await inVenueCatalog(order.venueId, () => sharedGroups(products.flatMap(setRefsOf)));
     // Catalog (at today's price, model/menu-days) -> venue -> area, in one query per layer (lib/pricing).
@@ -1140,7 +1152,7 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
     }
     const added = await prisma.$transaction(async (tx) => {
         await touchOrder(tx, order.id, actor);
-        const made = await tx.hospitalityOrderLine.createMany({ data: rows, skipDuplicates: true });
+        const made = await tx.hospitalityOrderLine.createMany({ data: rows.map((row) => ({ ...row, createdAt: takenAt })), skipDuplicates: true });
         if (made.count > 0) {
             await repriceOrder(tx, order.id);
             await audit(tx, actor, {
@@ -1443,6 +1455,7 @@ export async function fireLines(
 ): Promise<string[]> {
     const order = await liveOrder(orderId, actor);
     const sentAt = new Date();
+    const language = await ticketLanguage();
     const fired = await prisma.$transaction(async (tx) => {
         await touchOrder(tx, orderId, actor);
         // Read under the order's lock, so a second till firing at once finds them sent.
@@ -1516,6 +1529,14 @@ export async function fireLines(
                 where: { id: { in: sets }, orderId, sentAt: null },
                 data: { sentAt }
             });
+        // The stations' paper is owed from here: written with the send, so it outlives a crash.
+        await enqueuePrint(tx, {
+            venueId: order.venueId,
+            orderId,
+            lineIds: ids.filter((id) => !direct.includes(id)),
+            actor,
+            language
+        });
         await audit(tx, actor, {
             venueId: order.venueId,
             orderId,
@@ -1554,6 +1575,7 @@ export async function remakeLine(
     // At a station that only prints, the remake is its ticket and nothing waits on a screen.
     const sentAt = new Date();
     const printOnly = (await prepModesFor(prisma, order.venueId))(line.station) === "print";
+    const language = await ticketLanguage();
     const made = await prisma.$transaction(async (tx) => {
         await touchOrder(tx, order.id, actor);
         const created = await tx.hospitalityOrderLine.createMany({
@@ -1587,6 +1609,8 @@ export async function remakeLine(
             skipDuplicates: true
         });
         if (created.count === 0) return false;
+        if (line.station !== DIRECT)
+            await enqueuePrint(tx, { venueId: order.venueId, orderId: order.id, lineIds: [input.id], actor, language });
         await audit(tx, actor, {
             venueId: order.venueId,
             orderId: order.id,
@@ -1768,6 +1792,18 @@ export async function removeLine(
         servedAt: l.servedAt?.toISOString() ?? null,
         stockAt: l.stockAt?.toISOString() ?? null
     });
+    // Each removal its own paper: removed, undone and removed again tells the kitchen twice.
+    const voided = fired
+        ? {
+              orderId: order.id,
+              reason: reason.trim(),
+              key: `line:${lineId}:${randomUUID()}`,
+              lines: [line, ...dishes]
+                  .filter((l) => l.status !== "pending" && l.status !== SET_STATUS)
+                  .map(voidedLine)
+          }
+        : null;
+    const language = await ticketLanguage();
     const removed = await prisma.$transaction(async (tx) => {
         await touchOrder(tx, order.id, actor, seen);
         // Read again under the lock: a line another till fired or removed a moment ago.
@@ -1798,6 +1834,8 @@ export async function removeLine(
         }
         await repriceOrder(tx, order.id);
         await assertPaidCovered(tx, order.id);
+        // The stations' VOID paper is owed from here: written with the removal, so it outlives a crash.
+        if (voided) await oweVoid(tx, order.venueId, voided, actor, language);
         await audit(tx, actor, {
             venueId: order.venueId,
             orderId: order.id,
@@ -1818,16 +1856,27 @@ export async function removeLine(
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
     if (fired && dishes.some((d) => d.status === "sent"))
         publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "kitchen" });
-    // What the stations had and lost: their VOID paper is printed by the caller (lib/printing printVoid).
-    if (!fired) return null;
-    return {
-        orderId: order.id,
-        reason: reason.trim(),
-        key: `line:${lineId}`,
-        lines: [line, ...dishes]
-            .filter((l) => l.status !== "pending" && l.status !== SET_STATUS)
-            .map(voidedLine)
-    };
+    // Written down above; the caller prints it now (lib/print-outbox printNow).
+    return voided;
+}
+
+/** Writes the VOID paper of what a station had into the outbox. */
+async function oweVoid(
+    tx: Prisma.TransactionClient,
+    venueId: string,
+    voided: VoidedLines,
+    actor: Actor,
+    language: string
+): Promise<void> {
+    const lines = voided.lines.filter((l) => l.station !== DIRECT);
+    await enqueuePrint(tx, {
+        venueId,
+        orderId: voided.orderId,
+        lineIds: lines.map((l) => l.id),
+        actor,
+        language,
+        voided: { key: voided.key, reason: voided.reason, lines }
+    });
 }
 
 /** Lines a station already had, taken off: what its VOID paper lists. */
@@ -1879,14 +1928,24 @@ const removedLine = z
         setName: z.string().optional(),
         status: z.string(),
         discount: z.unknown(),
-        byName: z.string()
+        byName: z.string(),
+        // What the line was charged and when it was taken; absent on a removal recorded before these.
+        promoOff: z.number().int().optional(),
+        promoName: z.string().optional(),
+        held: z.boolean().optional(),
+        round: z.number().int().optional(),
+        createdAt: z.coerce.date().optional()
     })
     .passthrough();
 
 const removedLineSchema = z.object({ line: removedLine, set: z.array(removedLine).optional() });
 
-/** Undo of a removal: the line comes back as it was, from the audit trail, once. */
-export async function restoreLine(lineId: string, actor: Actor): Promise<void> {
+/**
+ * Undo of a removal: the line comes back as it was, from the audit trail, once.
+ * Answers the lines a station had, whose order the caller prints again: the
+ * kitchen was told they were off.
+ */
+export async function restoreLine(lineId: string, actor: Actor): Promise<{ orderId: string; fired: string[] } | null> {
     const event = await prisma.hospitalityAuditEvent.findFirst({
         where: {
             subjectId: lineId,
@@ -1899,6 +1958,10 @@ export async function restoreLine(lineId: string, actor: Actor): Promise<void> {
     if (!event || !parsed.success) throw new HospitalityRefusal("orders.undoExpired");
     const was = parsed.data.line;
     const order = await liveOrder(was.orderId, actor);
+    // What the station had goes to it again; what was still pending waits for its send.
+    const back = [was, ...(parsed.data.set ?? [])].filter((l) => l.status !== "pending" && l.status !== SET_STATUS);
+    const fired = back.map((l) => l.id);
+    const language = await ticketLanguage();
     const restored = await prisma.$transaction(async (tx) => {
         await touchOrder(tx, order.id, actor);
         const now = await tx.hospitalityOrderLine.findUnique({
@@ -1909,6 +1972,13 @@ export async function restoreLine(lineId: string, actor: Actor): Promise<void> {
         // A set menu comes back with the dishes it took off with it.
         for (const line of [was, ...(parsed.data.set ?? [])]) await putBack(tx, line);
         await repriceOrder(tx, order.id);
+        await enqueuePrint(tx, {
+            venueId: order.venueId,
+            orderId: order.id,
+            lineIds: back.filter((l) => l.station !== DIRECT).map((l) => l.id),
+            actor,
+            language
+        });
         await audit(tx, actor, {
             venueId: order.venueId,
             orderId: order.id,
@@ -1918,8 +1988,11 @@ export async function restoreLine(lineId: string, actor: Actor): Promise<void> {
         });
         return true;
     });
-    if (restored)
-        publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
+    if (!restored) return null;
+    publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
+    if (fired.length === 0) return null;
+    publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "kitchen" });
+    return { orderId: order.id, fired };
 }
 
 /** One removed line as it was: its status back when it was voided, the row again when it was deleted. */
@@ -1960,7 +2033,12 @@ async function putBack(
             discount:
                 was.discount == null ? Prisma.DbNull : (was.discount as Prisma.InputJsonValue),
             byName: was.byName,
-            surcharge: was.surcharge ?? 0
+            surcharge: was.surcharge ?? 0,
+            promoOff: was.promoOff ?? 0,
+            promoName: was.promoName ?? "",
+            held: was.held ?? false,
+            round: was.round ?? 0,
+            ...(was.createdAt ? { createdAt: was.createdAt } : {})
         }
     });
 }
@@ -2156,8 +2234,26 @@ export async function moveOrder(
     // Moving only the unpaid items is the way forward, and the sentence says so.
     if (target && (await paidInClosedShift(orderId)))
         throw new HospitalityRefusal("orders.paidBeforeClose");
+    const language = await ticketLanguage();
     await prisma.$transaction(async (tx) => {
         await touchOrder(tx, orderId, actor, seen);
+        // The stations cooking for this check are told where it went; read before its lines leave.
+        if (order.tableId !== tableId) {
+            const told = await cooking(tx, order.venueId, await tx.hospitalityOrderLine.findMany({ where: { orderId } }));
+            if (told.length > 0)
+                await enqueuePrint(tx, {
+                    venueId: order.venueId,
+                    orderId: target?.id ?? orderId,
+                    lineIds: told.map((l) => l.id),
+                    actor,
+                    language,
+                    notice: {
+                        from: await placeName(tx, orderId),
+                        to: await tableName(tx, tableId),
+                        lines: told.map((l) => ({ station: l.station, name: l.name, quantity: l.quantity }))
+                    }
+                });
+        }
         if (target) {
             await touchOrder(tx, target.id, actor);
             // What the joining check was given goes with it, before its lines do.
@@ -2240,6 +2336,39 @@ export async function moveOrder(
     return target?.id ?? orderId;
 }
 
+/** The lines a station has been given and is still on: what a move must tell it about. */
+async function cooking<T extends { station: string; status: string; sentAt: Date | null }>(
+    tx: Prisma.TransactionClient,
+    venueId: string,
+    lines: readonly T[]
+): Promise<T[]> {
+    const given = lines.filter((l) => l.station !== DIRECT && l.sentAt != null);
+    if (given.length === 0) return given;
+    const modeOf = await prepModesFor(tx, venueId);
+    return given.filter(
+        (l) =>
+            (l.status === "sent" ||
+                l.status === "ready" ||
+                // At a station that only prints, "served" is all a ticket ever gets.
+                (l.status === "served" && modeOf(l.station) === "print"))
+    );
+}
+
+async function tableName(tx: Prisma.TransactionClient, tableId: string): Promise<string> {
+    const table = await tx.hospitalityTable.findUnique({ where: { id: tableId }, select: { name: true } });
+    return table?.name ?? "";
+}
+
+/** Where a check is as its ticket named it: the table, else its label or number. */
+async function placeName(tx: Prisma.TransactionClient, orderId: string): Promise<string> {
+    const order = await tx.hospitalityOrder.findUnique({
+        where: { id: orderId },
+        select: { tableId: true, label: true, pickupNo: true }
+    });
+    if (order?.tableId) return tableName(tx, order.tableId);
+    return order?.label || (order?.pickupNo ? `#${order.pickupNo}` : "");
+}
+
 /**
  * Splits a table: the chosen quantities of the chosen lines go to another
  * table - onto the order already there, or a new one with the id the device
@@ -2264,6 +2393,7 @@ export async function splitOrder(input: SplitInput, actor: Actor): Promise<strin
         select: { id: true }
     });
     const targetId = existing?.id ?? input.targetOrderId;
+    const language = await ticketLanguage();
     await prisma.$transaction(async (tx) => {
         await touchOrder(tx, order.id, actor, input.version);
         // Read under the lock, so the quantities split are the ones stored now.
@@ -2336,6 +2466,34 @@ export async function splitOrder(input: SplitInput, actor: Actor): Promise<strin
                     data: { allergies: allergenList([...(to?.allergies ?? []), ...from.allergies]) }
                 });
         }
+        // What moves and a station already has is told to it, in the quantities that leave.
+        if (order.tableId !== input.tableId) {
+            const leaving = new Map(input.lines.map((l) => [l.lineId, l]));
+            const all = await tx.hospitalityOrderLine.findMany({ where: { orderId: order.id } });
+            const moving = all.flatMap((l) => {
+                const own = leaving.get(l.id);
+                if (own && !(l.setOf && !l.remakeOf))
+                    return [{ ...l, id: own.quantity < l.quantity ? own.newLineId : l.id, quantity: Math.min(own.quantity, l.quantity) }];
+                const dish = l.setOf ? leaving.get(l.setOf) : undefined;
+                const head = dish ? all.find((x) => x.id === l.setOf) : undefined;
+                if (!dish || !head) return [];
+                return [{ ...l, quantity: leavingShare(l.quantity, dish.quantity, head.quantity) }];
+            });
+            const told = await cooking(tx, order.venueId, moving);
+            if (told.length > 0)
+                await enqueuePrint(tx, {
+                    venueId: order.venueId,
+                    orderId: targetId,
+                    lineIds: told.map((l) => l.id),
+                    actor,
+                    language,
+                    notice: {
+                        from: await placeName(tx, order.id),
+                        to: await tableName(tx, input.tableId),
+                        lines: told.map((l) => ({ station: l.station, name: l.name, quantity: l.quantity }))
+                    }
+                });
+        }
         for (const move of input.lines) {
             const line = byId.get(move.lineId);
             if (!line) throw new HospitalityRefusal("orders.changed");
@@ -2347,17 +2505,17 @@ export async function splitOrder(input: SplitInput, actor: Actor): Promise<strin
                     where: { id: line.id },
                     data: { orderId: targetId }
                 });
-                if (line.status === SET_STATUS)
-                    await tx.hospitalityOrderLine.updateMany({
-                        where: { orderId: order.id, setOf: line.id },
-                        data: { orderId: targetId }
-                    });
+                // A set menu's dishes, and the lines of options made elsewhere, go with their dish.
+                await tx.hospitalityOrderLine.updateMany({
+                    where: { orderId: order.id, setOf: line.id },
+                    data: { orderId: targetId }
+                });
                 continue;
             }
             // Part of a set menu's line would leave its dishes behind: set menus move whole.
             if (line.status === SET_STATUS)
                 throw new HospitalityRefusal("setMenu.refused.splitWhole", { name: line.name });
-            const { id: _id, orderId: _orderId, createdAt: _createdAt, ...rest } = line;
+            const { id: _id, orderId: _orderId, ...rest } = line;
             // The surcharge goes with the units, to the cent.
             const [stays = 0, goes = 0] = allocate(line.surcharge, [
                 line.quantity - quantity,
@@ -2395,6 +2553,10 @@ export async function splitOrder(input: SplitInput, actor: Actor): Promise<strin
                     discount: discountFor(1)
                 }
             });
+            const parted = [{ from: line.id, to: move.newLineId }];
+            if (hasStationOption(line.modifiers))
+                parted.push(...(await splitOptionLines(tx, line, quantity, move.newLineId, targetId)));
+            await oweMovedUnits(tx, order.id, parted);
         }
         await audit(tx, actor, {
             venueId: order.venueId,
@@ -2408,6 +2570,76 @@ export async function splitOrder(input: SplitInput, actor: Actor): Promise<strin
     });
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
     return targetId;
+}
+
+/** How many of an option's line leave with `moving` of a dish's `of` units. */
+function leavingShare(quantity: number, moving: number, of: number): number {
+    return Math.round((quantity * Math.min(moving, of)) / of);
+}
+
+/** Part of a dish leaves: the lines of its options made elsewhere leave in the same proportion. */
+async function splitOptionLines(
+    tx: Prisma.TransactionClient,
+    dish: Prisma.HospitalityOrderLineGetPayload<object>,
+    moving: number,
+    newDishId: string,
+    targetId: string
+): Promise<Array<{ from: string; to: string }>> {
+    const made: Array<{ from: string; to: string }> = [];
+    const children = await tx.hospitalityOrderLine.findMany({
+        where: { orderId: dish.orderId, setOf: dish.id }
+    });
+    const optionIds = readModifiers(dish.modifiers).flatMap((m) => (m.id ? [m.id] : []));
+    for (const child of children) {
+        // Part of the dish stays, so at least one of each of its options stays with it.
+        const share = leavingShare(child.quantity, moving, dish.quantity);
+        const goes = Math.min(share, child.quantity - 1);
+        if (goes <= 0) continue;
+        const option = optionIds.find((id) => childId(dish.id, id) === child.id);
+        await tx.hospitalityOrderLine.update({
+            where: { id: child.id },
+            data: { quantity: child.quantity - goes }
+        });
+        const { id: _id, orderId: _orderId, ...rest } = child;
+        const id = option ? childId(newDishId, option) : randomUUID();
+        made.push({ from: child.id, to: id });
+        await tx.hospitalityOrderLine.create({
+            data: {
+                ...rest,
+                id,
+                orderId: targetId,
+                setOf: newDishId,
+                quantity: goes,
+                modifiers: (child.modifiers ?? []) as Prisma.InputJsonValue,
+                discount:
+                    child.discount === null
+                        ? Prisma.DbNull
+                        : (child.discount as Prisma.InputJsonValue)
+            }
+        });
+    }
+    return made;
+}
+
+/** A station ticket still owed for a line also owes the units split off it, or they are never cooked. */
+async function oweMovedUnits(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+    parted: ReadonlyArray<{ from: string; to: string }>
+): Promise<void> {
+    const jobs = await tx.hospitalityPrintJob.findMany({
+        where: { orderId, kind: "kitchen", state: { in: ["pending", "printing", "failed"] } },
+        select: { id: true, lineIds: true },
+        take: 100
+    });
+    for (const job of jobs) {
+        const more = parted.filter((p) => job.lineIds.includes(p.from)).map((p) => p.to);
+        if (more.length > 0)
+            await tx.hospitalityPrintJob.update({
+                where: { id: job.id },
+                data: { lineIds: [...job.lineIds, ...more] }
+            });
+    }
 }
 
 /** Saves a room's plan: tables kept are moved, new ones made, missing ones removed. */
@@ -2512,7 +2744,9 @@ export async function voidOrder(
             id: true,
             venueId: true,
             status: true,
-            total: true,
+            discount: true,
+            taxIncluded: true,
+            serviceBp: true,
             lines: { where: { status: { not: "void" } } },
             _count: { select: { payments: { where: STANDING } } },
             channel: true
@@ -2531,6 +2765,29 @@ export async function voidOrder(
         where: { venueId: order.venueId, closedAt: null },
         select: { id: true }
     });
+    const voided =
+        fired > 0
+            ? {
+                  orderId: order.id,
+                  reason: input.reason ?? "",
+                  key: `order:${order.id}`,
+                  lines: order.lines
+                      .filter((l) => l.status !== "pending" && l.status !== SET_STATUS)
+                      .map(voidedLine)
+              }
+            : null;
+    // Worked out here: an open check stores no total until it is paid.
+    const total = orderTotals(
+        order.lines.map((l) => ({
+            ...l,
+            modifiers: readModifiers(l.modifiers),
+            discount: readDiscount(l.discount)
+        })),
+        readDiscount(order.discount),
+        order.taxIncluded,
+        order.serviceBp
+    ).total;
+    const language = await ticketLanguage();
     await prisma.$transaction(async (tx) => {
         await touchOrder(tx, order.id, actor, input.version);
         // Under the lock: a payment taken a moment ago on another till wins.
@@ -2552,6 +2809,7 @@ export async function voidOrder(
             data: { status: "void", closedAt: new Date(), shiftId: shift?.id ?? null }
         });
         if (order.channel === "delivery") await cancelWithOrder(tx, order.id);
+        if (voided) await oweVoid(tx, order.venueId, voided, actor, language);
         await audit(tx, actor, {
             venueId: order.venueId,
             orderId: order.id,
@@ -2562,7 +2820,7 @@ export async function voidOrder(
                 lines: order.lines.length,
                 fired,
                 // What the check came to when it was closed unpaid: the voids report's amount.
-                total: order.total,
+                total,
                 approvedBy: approvedBy
                     ? { id: approvedBy.id, name: approvedBy.name, via: approvedBy.via }
                     : null
@@ -2570,13 +2828,5 @@ export async function voidOrder(
         });
     });
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
-    if (fired === 0) return null;
-    return {
-        orderId: order.id,
-        reason: input.reason ?? "",
-        key: `order:${order.id}`,
-        lines: order.lines
-            .filter((l) => l.status !== "pending" && l.status !== SET_STATUS)
-            .map(voidedLine)
-    };
+    return voided;
 }
