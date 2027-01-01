@@ -164,6 +164,53 @@ describe("a file saved from the editor", () => {
     });
 });
 
+describe("what the list of files leaves out", () => {
+    it(
+        "names ignored files and linked folders, and opens one that stays in the checkout",
+        async () => {
+            const put = (name: string) => {
+                fs.mkdirSync(path.dirname(at(name)), { recursive: true });
+                fs.writeFileSync(at(name), "x");
+            };
+            put("lab/.env");
+            put("lab/deps/left/index.js");
+            put("lab/código.ts");
+            fs.writeFileSync(at("lab/.gitignore"), ".env\ndeps\n");
+            // Windows needs a right of its own to make a link.
+            const linked = process.platform !== "win32";
+            if (linked) {
+                fs.symlinkSync("deps/left", at("lab/inner"));
+                fs.symlinkSync(root, at("lab/outer"));
+            }
+            try {
+                const top = await checkout.sessionUnlisted(session, "");
+                if (!top.ok) throw new Error(top.problem);
+                expect([...top.ignored].sort()).toEqual(["lab/.env", "lab/deps/"]);
+                expect([...top.links].sort()).toEqual(linked ? ["lab/inner/", "lab/outer/"] : []);
+                expect(await checkout.sessionUnlisted(session, "lab/deps")).toMatchObject({
+                    ignored: ["lab/deps/left/"]
+                });
+                expect(await checkout.sessionUnlisted(session, "lab/none")).toMatchObject({
+                    problem: "gone"
+                });
+                expect(await checkout.sessionUnlisted(session, "../far")).toMatchObject({
+                    problem: "path"
+                });
+                if (!linked) return;
+                expect(await checkout.sessionUnlisted(session, "lab/inner")).toMatchObject({
+                    ignored: ["lab/inner/index.js"]
+                });
+                expect(await checkout.sessionUnlisted(session, "lab/outer")).toMatchObject({
+                    problem: "outside"
+                });
+            } finally {
+                fs.rmSync(at("lab"), { recursive: true });
+            }
+        },
+        SLOW
+    );
+});
+
 describe("files moved about", () => {
     it(
         "makes, copies, moves and deletes, and never over something there",

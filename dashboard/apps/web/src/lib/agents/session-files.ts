@@ -108,7 +108,8 @@ export async function containerOf(sessionId: string) {
 export const LIST_FILES_SCRIPT = [
     'cd "$1" || exit 1',
     "if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then",
-    '  git ls-files -co --exclude-standard > "$2"',
+    // Names as they are: git writes an accent as an escape unless told not to.
+    '  git -c core.quotePath=false ls-files -co --exclude-standard > "$2"',
     "else",
     "  find . \\( -name node_modules -o -name .git -o -name .venv -o -name __pycache__ \\) -prune -o -type f -print | sed 's|^\\./||' > \"$2\"",
     "fi"

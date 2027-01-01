@@ -47,6 +47,7 @@ describe("the files of a session", () => {
         const folder = workspace();
         execFileSync("git", ["init", "-q"], { cwd: folder });
         writeFileSync(join(folder, ".gitignore"), "node_modules\nnotes.md\n");
-        expect(listed(folder)).toEqual([".gitignore", "src/app.ts"]);
+        writeFileSync(join(folder, "src", "año.ts"), "d");
+        expect(listed(folder)).toEqual([".gitignore", "src/app.ts", "src/año.ts"]);
     });
 });

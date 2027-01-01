@@ -429,6 +429,45 @@ export function commitShowScript(workdir: string, commit: string): string {
     ].join("\n");
 }
 
+/** How many ignored files and linked folders are named, and how many entries
+ *  of one folder. */
+const UNLISTED_MOST = 1000;
+
+/**
+ * What the list of files leaves out. Without a folder, every ignored file or
+ * folder ("I") and every link to a folder ("L"), folders ending in "/" and not
+ * gone into. With one, what is directly in it. A folder that leads out of the
+ * checkout is refused.
+ */
+export function unlistedScript(workdir: string, folder: string): string {
+    const find = folder
+        ? [
+              `f=${q(folder)}`,
+              '[ -d "$f" ] || { say gone; exit 0; }',
+              'case "$(cd -- "$f" 2>/dev/null && pwd -P)/" in "$(pwd -P)"/*) ;; *) say outside; exit 0;; esac',
+              'cd -- "$f" || { say failed; exit 0; }',
+              'for p in .* *; do case $p in .|..|.git) continue;; esac; { [ -e "$p" ] || [ -L "$p" ]; } || continue; [ -d "$p" ] && p=$p/; printf "I%s\\n" "$p"; done > "$tmp"'
+          ]
+        : [
+              "{",
+              "$wait git -c safe.directory='*' -c core.quotePath=false ls-files -oi --exclude-standard --directory 2>/dev/null |",
+              `  head -n ${UNLISTED_MOST} | while IFS= read -r p; do case $p in */) ;; *) [ -d "$p" ] && p=$p/;; esac; printf 'I%s\\n' "$p"; done`,
+              "{ g ls-files -s | sed -n 's/^120000 [0-9a-f]* [0-9]\t//p'; g ls-files -o --exclude-standard; } 2>/dev/null |",
+              `  head -n ${UNLISTED_MOST} | while IFS= read -r p; do [ -L "$p" ] && [ -d "$p" ] && printf 'L%s/\\n' "$p"; done`,
+              '} > "$tmp"'
+          ];
+    return [
+        ...start(workdir),
+        "tmp=$(mktemp 2>/dev/null || echo /tmp/polaris-unlisted-$$)",
+        "trap 'rm -f \"$tmp\"' EXIT",
+        "command -v timeout >/dev/null 2>&1 && wait='timeout 20' || wait=",
+        ...find,
+        "say unlisted",
+        `head -n ${UNLISTED_MOST} "$tmp" | gzip -c | head -c ${STATUS_PACKED_BYTES} | base64 | tr -d '\\n'`,
+        "echo"
+    ].join("\n");
+}
+
 /** Who last wrote each line of a file, as it is on disk. */
 export function blameScript(workdir: string, path: string): string {
     return [

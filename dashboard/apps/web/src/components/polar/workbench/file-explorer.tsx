@@ -10,6 +10,7 @@ import { pickForSession, usePolarPane } from "./pane";
 import { readStored, writeStored } from "@/lib/polar/stored";
 import { Download, Eye, EyeOff, MessageSquarePlus } from "lucide-react";
 import * as ui from "@polaris/ui";
+import { useUnlisted } from "./use-unlisted";
 import { refreshGit, useGitFeed } from "./git-feed";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import * as tree from "@/lib/polar/workbench/file-tree";
@@ -36,6 +37,7 @@ import {
     ChevronRight,
     ChevronsDownUp,
     Columns2,
+    CornerUpRight,
     Copy,
     CopyPlus,
     FileCode2,
@@ -148,15 +150,26 @@ export function FileExplorer({
         writeStored(DOTS_KEY, dots ? "hidden" : "shown");
         setDots(!dots);
     };
+    const unlisted = useUnlisted(sessionId, live, stamp, open, (why) =>
+        setProblem(t(`bench.problem.${why}`))
+    );
     const paths = useMemo(
         () =>
             listed?.filter(
                 (path) =>
-                    marks.files.get(path)?.tone !== "deleted" && (dots || !tree.isDotPath(path))
+                    marks.files.get(path)?.tone !== "deleted" &&
+                    !unlisted.links.has(path) &&
+                    (dots || !tree.isDotPath(path))
             ) ?? null,
-        [listed, marks, dots]
+        [listed, marks, dots, unlisted]
     );
-    const root = useMemo(() => tree.treeOf(paths ?? [], made), [paths, made]);
+    const root = useMemo(() => {
+        const shown = (path: string) => dots || !tree.isDotPath(path);
+        return tree.treeOf(
+            [...(paths ?? []), ...unlisted.files.filter(shown)],
+            [...made, ...unlisted.folders.filter(shown)]
+        );
+    }, [paths, made, dots, unlisted]);
     const rows = useMemo(
         () =>
             query.trim()
@@ -210,6 +223,7 @@ export function FileExplorer({
             setProblem(t(`bench.problem.${why}`));
         }
         void read();
+        unlisted.reload();
         void refreshGit(sessionId);
         return answer.ok;
     };
@@ -484,6 +498,7 @@ export function FileExplorer({
                 )}
                 {header(t("code.pane.refresh"), <RefreshCw className="size-3.5" />, () => {
                     void read();
+                    unlisted.reload();
                     void refreshGit(sessionId);
                 })}
             </div>
@@ -632,6 +647,7 @@ export function FileExplorer({
                                             className={ui.cn(
                                                 "max-w-full truncate",
                                                 within && "shrink-0",
+                                                unlisted.isIgnored(row.path) && "text-muted-foreground",
                                                 tone && gitView.TONE_TEXT[tone]
                                             )}
                                         >
@@ -642,6 +658,13 @@ export function FileExplorer({
                                         <span className="min-w-0 truncate text-[0.6875rem] text-muted-foreground">
                                             {shownPath(within)}
                                         </span>
+                                    ) : null}
+                                    {unlisted.links.has(row.path) && !renaming ? (
+                                        <CornerUpRight
+                                            role="img"
+                                            aria-label={t("bench.files.linked")}
+                                            className="size-3 shrink-0 text-muted-foreground"
+                                        />
                                     ) : null}
                                     {mark && !renaming ? (
                                         <span

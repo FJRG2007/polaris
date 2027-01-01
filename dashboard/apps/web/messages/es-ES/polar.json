@@ -6168,6 +6168,7 @@
             "deleteTitle": "¿Borrar {name}?",
             "deleteFile": "Si nunca se confirmó, el archivo no se puede recuperar.",
             "deleteFolder": "Se borra todo su contenido. Lo que nunca se confirmó no se puede recuperar.",
+            "linked": "Enlace a otra carpeta",
             "hideDots": "Ocultar los .*",
             "showDots": "Mostrar los .*"
         },
@@ -6276,6 +6277,7 @@
         "problem": {
             "badBranch": "Ese nombre de rama no sirve.",
             "halfway": "Termina antes el merge o el rebase.",
+            "outside": "Esta carpeta está fuera del repositorio.",
             "unreferenced": "Estos commits no están en ninguna rama. Crea una antes.",
             "elsewhere": "Esa rama está abierta en otra carpeta.",
             "over": "Esta sesión está parada. Iníciala para trabajar con sus archivos.",

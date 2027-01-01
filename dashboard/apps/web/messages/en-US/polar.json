@@ -6168,6 +6168,7 @@
             "deleteTitle": "Delete {name}?",
             "deleteFile": "If the file was never committed, it cannot be brought back.",
             "deleteFolder": "Everything in it goes too. What was never committed cannot be brought back.",
+            "linked": "Link to another folder",
             "hideDots": "Hide dotfiles",
             "showDots": "Show dotfiles"
         },
@@ -6276,6 +6277,7 @@
         "problem": {
             "badBranch": "That branch name cannot be used.",
             "halfway": "Finish the merge or rebase first.",
+            "outside": "This folder is outside the repository.",
             "unreferenced": "These commits are on no branch. Create one first.",
             "elsewhere": "That branch is open in another folder.",
             "over": "This session has stopped. Start it again to work on its files.",

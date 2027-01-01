@@ -54,6 +54,7 @@ export const CHECKOUT_PROBLEMS = [
     "viewing",
     "pattern",
     "denied",
+    "outside",
     "failed"
 ] as const;
 export type CheckoutProblem = (typeof CHECKOUT_PROBLEMS)[number];
@@ -288,6 +289,37 @@ export async function gitPaths(
     return paths
         ? step(session, (workdir) => scripts.pathsScript(workdir, input.step, paths))
         : no("path");
+}
+
+export interface Unlisted {
+    /** Folders end in "/". */
+    readonly ignored: readonly string[];
+    readonly links: readonly string[];
+}
+
+/** What the list of files leaves out: ignored files and linked folders, or what
+ *  is directly in one of them. */
+export async function sessionUnlisted(
+    session: SessionView,
+    folder: string
+): Promise<CheckoutAnswer<Unlisted>> {
+    const path = folder ? checkedPaths([folder])?.[0] : "";
+    if (path === undefined) return no("path");
+    const ran = await run(session, (workdir) => scripts.unlistedScript(workdir, path), false);
+    if ("problem" in ran) return no(ran.problem);
+    if (ran.said.word !== "unlisted") return no(problemOf(ran.said.word));
+    let lines: string[];
+    try {
+        // The last line is whole only when it ended.
+        lines = unpacked(ran.said.after).toString("utf8").split("\n").slice(0, -1);
+    } catch {
+        return no("unreachable");
+    }
+    const named = (kind: string) =>
+        lines
+            .filter((line) => line.startsWith(kind) && line.length > 1)
+            .map((line) => (path ? `${path}/${line.slice(1)}` : line.slice(1)));
+    return { ok: true, ignored: named("I"), links: named("L") };
 }
 
 /** What a commit would take, for a message to be written from. */

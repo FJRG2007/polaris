@@ -104,6 +104,11 @@ const STEPS: Record<string, (request: Request) => Promise<Response>> = {
         checkout.searchSession,
         { read: true }
     ),
+    unlisted: step(
+        { folder: z.string().max(1024) },
+        (session, input) => checkout.sessionUnlisted(session, input.folder),
+        { read: true }
+    ),
     status: step({}, (session) => checkout.sessionGitStatus(session), { read: true }),
     paths: step({ step: z.enum(GIT_STEPS), paths }, checkout.gitPaths, { maxBody: PATHS_BODY }),
     message: step({ all: z.boolean(), amend: z.boolean() }, (session, input, userId) =>

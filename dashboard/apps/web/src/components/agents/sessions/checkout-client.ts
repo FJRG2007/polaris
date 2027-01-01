@@ -93,6 +93,15 @@ export const extraRepos = (sessionId: string, signal?: AbortSignal) =>
 export const openExtraPull = (key: string, input: { title: string; body: string }) =>
     ask<extras.ExtraPullAnswer>("pull", key, input);
 
+/** Ignored files and linked folders; of one folder, or of the whole checkout. */
+export const unlisted = (sessionId: string, folder: string, signal?: AbortSignal) =>
+    ask<Awaited<ReturnType<typeof checkout.sessionUnlisted>>>(
+        "unlisted",
+        sessionId,
+        { folder },
+        signal
+    );
+
 export const gitStatus = (sessionId: string, signal?: AbortSignal) =>
     ask<Awaited<ReturnType<typeof checkout.sessionGitStatus>>>("status", sessionId, {}, signal);
 
