@@ -98,6 +98,7 @@ export function PolarComposer({
     marks = [],
     servers,
     onMake,
+    onComputer,
     onSubmit,
     header,
     beforeInput,
@@ -135,6 +136,8 @@ export function PolarComposer({
     /** This conversation's connector switches, offered in the "+" menu. */
     servers?: ConversationServers;
     onMake?: (kind: "image" | "video") => void;
+    /** Aim the next message at the person's computer. */
+    onComputer?: () => void;
     onSubmit: () => void;
     /** Chips above the box: the page, a reply, an edit. */
     header?: ReactNode;
@@ -292,6 +295,7 @@ export function PolarComposer({
                             views={views}
                             servers={servers}
                             onMake={onMake}
+                            onComputer={onComputer}
                             registerOpenFiles={registerOpenFiles}
                         />
                         <DictationButton

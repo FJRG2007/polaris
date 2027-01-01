@@ -127,7 +127,8 @@ import * as subagentShared from "@/lib/polar/subagents/shared";
 import * as subagentSizing from "@/lib/polar/subagents/sizing";
 import * as polarShared from "@/lib/polar/shared";
 import * as polarSlash from "@/lib/polar/slash";
-import { activeMentions, mentionsSchema, type Mention } from "@/lib/polar/menu/mentions";
+import type { MenuAnswer } from "@/lib/polar/menu/rows";
+import { activeMentions, addMention, mentionsSchema, mentionToken, type Mention } from "@/lib/polar/menu/mentions";
 import * as enigmaSlash from "@/lib/polar/enigma-slash";
 import * as settingsPath from "@/lib/polar/settings-path";
 import { REPLY_PARAM } from "@/lib/notifications/view-subject";
@@ -283,6 +284,7 @@ import type { PolarMark } from "@/lib/polar/answer-feedback";
 import type { PolarRefine } from "@/lib/polar/prompt";
 import * as answerActions from "@/components/polar/polar-answer-actions";
 import { PolarCall } from "@/components/polar/polar-call";
+import { ComputerCard } from "@/components/polar/computer/computer-card";
 import { PolarBarHead, usePolarBar } from "@/components/polar/computer/polar-bar";
 import { readsImages } from "@/lib/polar/router/capabilities";
 import type { VoiceNotice } from "@/components/polar/polar-voice";
@@ -620,6 +622,7 @@ const CHAT_MENTION_GROUPS: readonly MenuGroupId[] = [
     "chats",
     "projects",
     "agents",
+    "computer",
     "resources",
     "people"
 ];
@@ -1155,6 +1158,20 @@ export function PolarChat({
         choice,
         setChoice: (next) => setChoice(next as ModelChoice)
     });
+    /** "Computer" in the tools menu: the same chip "@Computer" leaves. */
+    const pointAtComputer = async () => {
+        const answer = await fetch("/api/polar/menu?group=computer&q=")
+            .then((response) => (response.ok ? (response.json() as Promise<MenuAnswer>) : null))
+            .catch(() => null);
+        const row = answer?.rows[0];
+        if (!row?.ref) {
+            toast.show({ title: t("computer.apps.noComputer") });
+            return;
+        }
+        const added = addMention(mentions, row.ref, row.label);
+        setMentions(added.mentions);
+        setInput((current) => `${current}${current && !current.endsWith(" ") ? " " : ""}${mentionToken(added.mention)} `);
+    };
     const stopTurn = () => {
         setStopping(true);
         setStopped(chat.messages.at(-1)?.id ?? null);
@@ -2907,6 +2924,7 @@ export function PolarChat({
                 textareaRef={textarea}
                 marks={menu.marks}
                 servers={conversationServers}
+                onComputer={() => void pointAtComputer()}
                 onMake={(kind) => {
                     startMake(threadId, kind);
                     textarea.current?.focus();
@@ -3398,6 +3416,16 @@ export function PolarChat({
                                         canCompact={canCompact}
                                         onCompact={() => void compact(null, false)}
                                     />
+                                    {bar ? null : (
+                                        <ComputerCard
+                                            parts={barState.parts}
+                                            threadId={threadId}
+                                            busy={busy}
+                                            waiting={!!waitingApproval}
+                                            onStopAnswer={stopTurn}
+                                            onHandBack={(text) => void sendWithRoom({ text })}
+                                        />
+                                    )}
                                     {composer}
                                 </>
                             }

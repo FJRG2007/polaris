@@ -1955,6 +1955,11 @@
             "always": "Always allowed",
             "deny": "Never",
             "remove": "Remove"
+        },
+        "card": {
+            "open": "See it larger",
+            "title": "What Polar sees",
+            "menu": "Computer"
         }
     },
     "web": {
@@ -6138,7 +6143,8 @@
             "resources": "Server resources",
             "knowledge": "Knowledge",
             "people": "People",
-            "recent": "Recent"
+            "recent": "Recent",
+            "computer": "Computer"
         },
         "kinds": {
             "drive": "File",

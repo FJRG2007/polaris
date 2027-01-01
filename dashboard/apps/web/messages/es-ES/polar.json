@@ -1955,6 +1955,11 @@
             "always": "Permitida siempre",
             "deny": "Nunca",
             "remove": "Quitar"
+        },
+        "card": {
+            "open": "Ver en grande",
+            "title": "Lo que ve Polar",
+            "menu": "Equipo"
         }
     },
     "web": {
@@ -6138,7 +6143,8 @@
             "resources": "Recursos de MCP",
             "knowledge": "Conocimiento",
             "people": "Personas",
-            "recent": "Recientes"
+            "recent": "Recientes",
+            "computer": "Equipo"
         },
         "kinds": {
             "drive": "Archivo",

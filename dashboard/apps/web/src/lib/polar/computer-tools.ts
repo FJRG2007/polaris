@@ -17,6 +17,7 @@ import { z } from "zod";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { fenceUntrusted } from "@/lib/polar/web";
+import { rememberLook } from "@/lib/polar/computer-last-look";
 import type { ComputerSettings } from "@/lib/polar/computer-settings";
 import { tool, type ModelMessage, type ToolSet } from "ai";
 import { isOnline } from "@/lib/computers/computer-service";
@@ -88,6 +89,8 @@ export interface ComputerToolsOptions {
     /** Whether the answering model reads images. */
     readonly images: boolean;
     readonly run?: typeof runComputerStep;
+    /** Whose chat this is, to keep its last picture for the card. */
+    readonly owner?: string;
     readonly pointer?: ComputerSettings["pointer"];
     /** Give the window that was in front back when the task ends. */
     readonly restoreFocus?: boolean;
@@ -116,7 +119,10 @@ export function polarComputerTools(computers: readonly ControllableComputer[], o
             const partial = answer.typed ? ` Only the first ${answer.typed} characters were typed.` : "";
             return { ok: false, text: `${answer.app ? `${answer.app}: ` : ""}${REFUSED[answer.code]}${partial}` };
         }
-        if (answer.image) shots.set(callId, { data: answer.image.data });
+        if (answer.image) {
+            shots.set(callId, { data: answer.image.data });
+            if (options.owner) rememberLook(options.owner, options.taskId, answer.image.data);
+        }
         if (answer.scene) scene = answer.scene;
         return { ok: true, text: answer.text ? fenceUntrusted(`computer:${target.name}`, answer.text) : "Done." };
     };

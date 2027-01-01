@@ -803,6 +803,7 @@ export async function POST(request: Request): Promise<Response> {
     const computerPrefs = computers.length > 0 ? await computerSettingsOf(user.id).catch(() => null) : null;
     const computerUse = polarComputerTools(computers, {
         ...(computerPrefs ? { pointer: computerPrefs.pointer, restoreFocus: computerPrefs.restoreFocus } : {}),
+        owner: user.id,
         taskId: body.data.threadId ?? user.id,
         images:
             resolved.option.inputs.includes("image") ||
