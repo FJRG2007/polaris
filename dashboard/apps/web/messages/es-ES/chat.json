@@ -5,6 +5,7 @@
         "rejoin": "Volver"
     },
     "errors": {
+        "viewAsSealed": "El contenido cifrado no se puede leer ni enviar al ver otra cuenta.",
         "myInstantsBusy": "Demasiados sonidos de MyInstants seguidos. Espera un poco.",
         "myInstantsOffline": "Este servidor no puede llegar a MyInstants ahora.",
         "myInstantsUnavailable": "MyInstants no envió ese sonido. Prueba con otro.",
@@ -683,6 +684,7 @@
         "thisMeeting": "esta reunión"
     },
     "messageList": {
+        "sealedViewOnly": "Mensaje cifrado, no legible en esta vista",
         "download": "Descargar",
         "blockedMessage": "Mensaje bloqueado",
         "show": "Mostrar",
@@ -2616,6 +2618,7 @@
         "notAnImage": "Eso no es una imagen"
     },
     "listView": {
+        "viewOnly": "Mensaje cifrado",
         "label": "Vista",
         "auto": "Automática por ancho",
         "compact": "Compacta",
@@ -3472,6 +3475,7 @@
         "report": "Reportar"
     },
     "sealedHere": {
+        "viewOnly": "Este chat está cifrado de extremo a extremo. No se puede leer ni escribir al ver otra cuenta.",
         "insecure": "Los chats cifrados solo se abren en la dirección segura (https) de este servidor. Abre Polaris allí para leer y enviar mensajes aquí.",
         "insecureNamed": "Los chats cifrados solo se abren en la dirección segura de este servidor, {address}. Abre Polaris allí para leer y enviar mensajes aquí.",
         "openSecure": "Abrir dirección segura",

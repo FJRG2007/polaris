@@ -1384,6 +1384,7 @@
         "drop": "Quitar"
     },
     "encrypted": {
+        "viewOnly": "Los archivos cifrados siguen cerrados al ver otra cuenta.",
         "title": "Archivos cifrados",
         "description": "Los nombres y el contenido se cifran en este dispositivo antes de salir de él.",
         "newFolder": "Nueva carpeta",

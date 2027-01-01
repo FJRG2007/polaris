@@ -8,6 +8,7 @@
  * version (`sealedEditedAt`), so one edited since it was opened is opened again.
  */
 
+import { viewingAsSomebody } from "@/lib/chat/e2ee/view-only";
 import * as core from "@polaris/core";
 import { embedFor } from "@/lib/chat/embeds";
 import type { LinkPreviewView } from "@/lib/chat/link-preview";
@@ -416,6 +417,7 @@ export function useOpenedLast<T extends { readonly body: string; readonly sealed
     }, [active, channelId, id, editedAt, attempt]);
     return useMemo(() => {
         if (!last || !id) return last;
+        if (viewingAsSomebody()) return { ...last, sealedOpen: "viewOnly" as const };
         const content = sealedChat.openedContent(id, editedAt);
         if (content) return { ...last, body: plainExcerpt(content.body, PREVIEW_CHARS), sealedOpen: "opened" as const };
         // Null is tried and did not open; undefined is not tried yet, or waiting for its key.

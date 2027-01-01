@@ -66,7 +66,7 @@ export async function GET(
         if (result.error || !page) return NextResponse.json(result.error ? { error: result.error } : {}, NO_STORE);
         // The sealed content rides with the page: the device opens a new message
         // without asking for it again (`read-sealed`). A failure leaves it to ask.
-        const ids = page.messages.filter((message) => message.sealed).map((message) => message.id);
+        const ids = user.viewingAs ? [] : page.messages.filter((message) => message.sealed).map((message) => message.id);
         const sealed = ids.length
             ? await sealedMessages
                   .readSealed(me.id, channelId, ids)

@@ -15,6 +15,7 @@
  * migration is working through.
  */
 
+import { useViewOnly } from "@/components/use-view-only";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import * as driveKeys from "@/lib/drive/e2ee/key-client";
@@ -25,6 +26,13 @@ import { Button, Card, CardBody, Switch, cn, settingType } from "@polaris/ui";
 type Message = "noAccountKey" | "noRecoveryKit" | "purged" | "hasFiles" | "held" | "failed" | null;
 
 export function DriveEncryption() {
+    const viewOnly = useViewOnly();
+    const t = useTranslations("drive");
+    if (viewOnly) return <p className="text-sm text-muted-foreground">{t("encrypted.viewOnly")}</p>;
+    return <OwnDriveEncryption />;
+}
+
+function OwnDriveEncryption() {
     const t = useTranslations("drive");
     const [state, setState] = useState<driveKeys.DriveState | null>(null);
     const [busy, setBusy] = useState(false);

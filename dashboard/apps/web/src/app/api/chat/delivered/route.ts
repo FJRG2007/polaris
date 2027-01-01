@@ -45,6 +45,9 @@ export async function POST(request: Request): Promise<Response> {
     const sealed = plain.success ? null : sealedDeliveredSchema.safeParse(body);
     // i18n-ignore: status bodies no screen shows
     if (!plain.success && !sealed?.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+    // A view as somebody opens nothing sealed in their name, so it can say none was.
+    // i18n-ignore: a status body no screen shows
+    if (session.viewingAs && !plain.success) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     if (!(await rateLimit(`chat-delivered:${session.id}`, ACKS_PER_MINUTE, 60_000)).ok) {
         return NextResponse.json({ moved: 0 }, { status: 429 });
     }

@@ -52,8 +52,10 @@ describe("the encrypted Drive route", () => {
         expect((await call({ op: "turn-on" })).status).toBe(200);
     });
 
-    it("refuses an administrator viewing as the account every change", async () => {
+    it("refuses an administrator viewing as the account every read and change", async () => {
         fake.user = { id: "u1", sessionId: "session-a", viewingAs: {} };
+        expect((await call({ op: "state" })).status).toBe(403);
+        expect((await call({ op: "grants" })).status).toBe(403);
         expect((await call({ op: "turn-on" })).status).toBe(403);
         expect((await call({ op: "approve-grant", grantId: "0193b1d2-0000-7000-8000-000000000001", sealedKey: Buffer.alloc(1175).toString("base64url") })).status).toBe(403);
     });

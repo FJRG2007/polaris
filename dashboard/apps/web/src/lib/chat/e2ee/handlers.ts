@@ -293,12 +293,9 @@ const HANDOVER_REQUESTS: readonly [number, number] = [20, 10 * 60_000];
 
 /**
  * New devices of an account (`device-handover.ts`). Every op is about the
- * session's own account, from a session of its own: an administrator viewing
- * as somebody is refused, since a key handed to that view would be the
- * administrator's.
+ * session's own account, from a session of its own.
  */
-async function handleHandover(user: { id: string; sessionId: string; viewingAs?: unknown }, body: HandoverBody): Promise<Response> {
-    if (user.viewingAs) return json(REFUSED, 403);
+async function handleHandover(user: { id: string; sessionId: string }, body: HandoverBody): Promise<Response> {
     try {
         switch (body.op) {
             case "handover-request": {
@@ -359,6 +356,9 @@ export async function handleKeys(request: Request): Promise<Response> {
     // With every switch off, the route exists only for an account already on
     // OPAQUE (its password may live nowhere else); the rest get the 404 as before.
     if (!user) return handleGatedProof(request, switchedOn);
+    // An administrator viewing as somebody gets none of it (VULN-0067): every op either
+    // writes this account's keys or hands out its sealed envelopes.
+    if (user.viewingAs) return json(REFUSED, 403);
     const onOpaque = !switchedOn ? await opaque.adopted(user.id) : false;
     if (!switchedOn && !onOpaque) return json(NOT_FOUND, 404);
     const parsed = keysBody.safeParse(await readBody(request));

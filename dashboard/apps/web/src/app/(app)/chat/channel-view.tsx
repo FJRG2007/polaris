@@ -24,6 +24,7 @@
  * stages it there, the way Discord takes a drop over a whole channel.
  */
 
+import { useViewOnlySealed, ViewOnlySealedNotice } from "./view-only-sealed";
 import { FileDropOverlay, FileDropSinkProvider, useFileDropArea } from "@/components/file-drop";
 import dynamic from "next/dynamic";
 import { usePolarDrafts } from "./polar-draft";
@@ -2869,6 +2870,7 @@ export function ChannelView({
     // again once it is: mounted with the chat provider, this effect ran before the provider's and was
     // answered "not sealed" for good, with no missing-key line and no join (BUG-0232).
     const sealedActive = useSealedChatActive();
+    const viewOnlySealed = useViewOnlySealed(channelId);
     useEffect(() => {
         let live = true;
         let asked = 0;
@@ -3401,179 +3403,183 @@ export function ChannelView({
                                     </div>
                                 )}
                                 <SpaceModerationBanner />
-                                <Composer
-                                    channelId={channelId}
-                                    knownPeople={knownPeople}
-                                    emoji={composerEmoji}
-                                    outgoingInConversation
-                                    // The chat's own announcement, handed in: the box is also
-                                    // the one under a task, where there is nobody to tell.
-                                    onTyping={(kind) => signals.sendTyping(channelId, kind)}
-                                    // Kept for next time. A conversation is still here
-                                    // tomorrow, whether it is a channel, a group or one
-                                    // person - see `drafts`.
-                                    draftKey={channelDraftKey(channelId)}
-                                    roomMentions={channel.mayMentionRoom}
-                                    // `/polar`, `/task`, and `/online` and the rest where a game server is linked.
-                                    // Neither `/polar` nor `/task` nor `@polar` where apps are off.
-                                    appsOff={appsOff}
-                                    // A game server's commands only where they can be answered: a sealed message
-                                    // is never read by the relay (`game-links.ts`), so they are not offered there.
-                                    commands={[
-                                        ...(appsOff ? [] : appCommands),
-                                        ...(plainHere
-                                            ? channel.gameLinks.flatMap((link) => link.commands)
-                                            : [])
-                                    ].filter(
-                                        (command, at, all) =>
-                                            all.findIndex((one) => one.name === command.name) === at
-                                    )}
-                                    rules={rules}
-                                    disabled={!canPost}
-                                    attachable={may.attach}
-                                    raiseLimitHref={may.settings ? CHAT_SETTINGS_HREF : null}
-                                    placeholder={
-                                        canPost
-                                            ? t("channelView.messagePlaceholder", {
-                                                  name:
-                                                      channel.kind === "text"
-                                                          ? `#${channel.name}`
-                                                          : channel.name
-                                              })
-                                            : channel.archived
-                                              ? t("channelView.thisConversationIsArchived")
-                                              : t("channelView.onlyAdminsSend")
-                                    }
-                                    editing={editing}
-                                    replyingTo={replyingTo ?? carried?.message ?? null}
-                                    replyAt={replyAt}
-                                    replyingFrom={
-                                        carried?.from
-                                            ? { name: carried.from, channel: carried.channel }
-                                            : null
-                                    }
-                                    insert={inserting}
-                                    onCancelReply={() => {
-                                        setReplyingTo(null);
-                                        setCarried(null);
-                                    }}
-                                    onCancelEdit={() => setEditing(null)}
-                                    onSend={send}
-                                    translateOutgoing={channel.translation?.outgoing ?? null}
-                                    sealed={sealedHere}
-                                    canShareFromDrive
-                                    canViewOnce
-                                    onSchedule={scheduleMessage}
-                                    onPoll={createPoll}
-                                    // A place, a GIF, a sticker or a saved picture is stored by the
-                                    // server in the clear, which a sealed conversation refuses: none
-                                    // of them is offered there.
-                                    onLocation={!plainHere ? undefined : () => setLocating(true)}
-                                    onMedia={
-                                        !plainHere
-                                            ? undefined
-                                            : async (address) => {
-                                                  following.current = true;
-                                                  // The picture answers whatever the bar was pointing at, and
-                                                  // the bar comes down as it is sent - the same two halves a
-                                                  // typed reply gets. Without them a GIF chosen with a reply
-                                                  // open landed as an unrelated message and left the bar up,
-                                                  // so the next thing typed answered something the reader had
-                                                  // already replied to.
-                                                  const answering = takeReply();
-                                                  const result = await runAction(
-                                                      () =>
-                                                          actions.sendMediaAction(
-                                                              channelId,
-                                                              address,
-                                                              null,
-                                                              answering
-                                                          ),
-                                                      setError
-                                                  );
-                                                  if (!result?.error) {
-                                                      await load();
-                                                      refresh();
+                                {viewOnlySealed ? (
+                                    <ViewOnlySealedNotice />
+                                ) : (
+                                    <Composer
+                                        channelId={channelId}
+                                        knownPeople={knownPeople}
+                                        emoji={composerEmoji}
+                                        outgoingInConversation
+                                        // The chat's own announcement, handed in: the box is also
+                                        // the one under a task, where there is nobody to tell.
+                                        onTyping={(kind) => signals.sendTyping(channelId, kind)}
+                                        // Kept for next time. A conversation is still here
+                                        // tomorrow, whether it is a channel, a group or one
+                                        // person - see `drafts`.
+                                        draftKey={channelDraftKey(channelId)}
+                                        roomMentions={channel.mayMentionRoom}
+                                        // `/polar`, `/task`, and `/online` and the rest where a game server is linked.
+                                        // Neither `/polar` nor `/task` nor `@polar` where apps are off.
+                                        appsOff={appsOff}
+                                        // A game server's commands only where they can be answered: a sealed message
+                                        // is never read by the relay (`game-links.ts`), so they are not offered there.
+                                        commands={[
+                                            ...(appsOff ? [] : appCommands),
+                                            ...(plainHere
+                                                ? channel.gameLinks.flatMap((link) => link.commands)
+                                                : [])
+                                        ].filter(
+                                            (command, at, all) =>
+                                                all.findIndex((one) => one.name === command.name) === at
+                                        )}
+                                        rules={rules}
+                                        disabled={!canPost}
+                                        attachable={may.attach}
+                                        raiseLimitHref={may.settings ? CHAT_SETTINGS_HREF : null}
+                                        placeholder={
+                                            canPost
+                                                ? t("channelView.messagePlaceholder", {
+                                                      name:
+                                                          channel.kind === "text"
+                                                              ? `#${channel.name}`
+                                                              : channel.name
+                                                  })
+                                                : channel.archived
+                                                  ? t("channelView.thisConversationIsArchived")
+                                                  : t("channelView.onlyAdminsSend")
+                                        }
+                                        editing={editing}
+                                        replyingTo={replyingTo ?? carried?.message ?? null}
+                                        replyAt={replyAt}
+                                        replyingFrom={
+                                            carried?.from
+                                                ? { name: carried.from, channel: carried.channel }
+                                                : null
+                                        }
+                                        insert={inserting}
+                                        onCancelReply={() => {
+                                            setReplyingTo(null);
+                                            setCarried(null);
+                                        }}
+                                        onCancelEdit={() => setEditing(null)}
+                                        onSend={send}
+                                        translateOutgoing={channel.translation?.outgoing ?? null}
+                                        sealed={sealedHere}
+                                        canShareFromDrive
+                                        canViewOnce
+                                        onSchedule={scheduleMessage}
+                                        onPoll={createPoll}
+                                        // A place, a GIF, a sticker or a saved picture is stored by the
+                                        // server in the clear, which a sealed conversation refuses: none
+                                        // of them is offered there.
+                                        onLocation={!plainHere ? undefined : () => setLocating(true)}
+                                        onMedia={
+                                            !plainHere
+                                                ? undefined
+                                                : async (address) => {
+                                                      following.current = true;
+                                                      // The picture answers whatever the bar was pointing at, and
+                                                      // the bar comes down as it is sent - the same two halves a
+                                                      // typed reply gets. Without them a GIF chosen with a reply
+                                                      // open landed as an unrelated message and left the bar up,
+                                                      // so the next thing typed answered something the reader had
+                                                      // already replied to.
+                                                      const answering = takeReply();
+                                                      const result = await runAction(
+                                                          () =>
+                                                              actions.sendMediaAction(
+                                                                  channelId,
+                                                                  address,
+                                                                  null,
+                                                                  answering
+                                                              ),
+                                                          setError
+                                                      );
+                                                      if (!result?.error) {
+                                                          await load();
+                                                          refresh();
+                                                      }
                                                   }
-                                              }
-                                    }
-                                    onSaved={
-                                        !plainHere
-                                            ? undefined
-                                            : async (savedId) => {
-                                                  following.current = true;
-                                                  const answering = takeReply();
-                                                  const result = await runAction(
-                                                      () =>
-                                                          actions.sendSavedMediaAction(
-                                                              channelId,
-                                                              savedId,
-                                                              answering
-                                                          ),
-                                                      setError
-                                                  );
-                                                  if (!result?.error) {
-                                                      await load();
-                                                      refresh();
+                                        }
+                                        onSaved={
+                                            !plainHere
+                                                ? undefined
+                                                : async (savedId) => {
+                                                      following.current = true;
+                                                      const answering = takeReply();
+                                                      const result = await runAction(
+                                                          () =>
+                                                              actions.sendSavedMediaAction(
+                                                                  channelId,
+                                                                  savedId,
+                                                                  answering
+                                                              ),
+                                                          setError
+                                                      );
+                                                      if (!result?.error) {
+                                                          await load();
+                                                          refresh();
+                                                      }
                                                   }
-                                              }
-                                    }
-                                    onSaveEdit={async (messageId, body) => {
-                                        const target =
-                                            editing?.id === messageId
-                                                ? editing
-                                                : messages?.find((entry) => entry.id === messageId);
-                                        // Kept on this device when Polaris does not answer, and drawn
-                                        // as edited with the clock until it is sent; a sealed one is
-                                        // sealed again when it goes, its words sealed here meanwhile.
-                                        if (target?.sealed) {
-                                            // Shown at once (its opened copy, never the row's stored
-                                            // body); put back if refused.
-                                            setEditing(null);
-                                            const was = target.edited;
-                                            patchMessage(messageId, { edited: true });
-                                            const result = await outbox.changeMessage(
-                                                {
-                                                    op: "edit",
-                                                    channelId,
-                                                    messageId,
-                                                    body,
-                                                    sealed: true,
-                                                    ...(target.sealedEditedAt
-                                                        ? { editedAt: target.sealedEditedAt }
-                                                        : {})
-                                                },
-                                                () => setError(t("errors.sealedEditFailed"))
-                                            );
-                                            if (result && "queued" in result) return;
-                                            if (
-                                                result &&
-                                                "sealedEditedAt" in result &&
-                                                result.sealedEditedAt
-                                            ) {
-                                                patchMessage(messageId, {
-                                                    sealedEditedAt: result.sealedEditedAt
-                                                });
+                                        }
+                                        onSaveEdit={async (messageId, body) => {
+                                            const target =
+                                                editing?.id === messageId
+                                                    ? editing
+                                                    : messages?.find((entry) => entry.id === messageId);
+                                            // Kept on this device when Polaris does not answer, and drawn
+                                            // as edited with the clock until it is sent; a sealed one is
+                                            // sealed again when it goes, its words sealed here meanwhile.
+                                            if (target?.sealed) {
+                                                // Shown at once (its opened copy, never the row's stored
+                                                // body); put back if refused.
+                                                setEditing(null);
+                                                const was = target.edited;
+                                                patchMessage(messageId, { edited: true });
+                                                const result = await outbox.changeMessage(
+                                                    {
+                                                        op: "edit",
+                                                        channelId,
+                                                        messageId,
+                                                        body,
+                                                        sealed: true,
+                                                        ...(target.sealedEditedAt
+                                                            ? { editedAt: target.sealedEditedAt }
+                                                            : {})
+                                                    },
+                                                    () => setError(t("errors.sealedEditFailed"))
+                                                );
+                                                if (result && "queued" in result) return;
+                                                if (
+                                                    result &&
+                                                    "sealedEditedAt" in result &&
+                                                    result.sealedEditedAt
+                                                ) {
+                                                    patchMessage(messageId, {
+                                                        sealedEditedAt: result.sealedEditedAt
+                                                    });
+                                                    return;
+                                                }
+                                                patchMessage(messageId, { edited: was });
+                                                if (result && "error" in result)
+                                                    setError(
+                                                        result.error || t("errors.sealedEditFailed")
+                                                    );
                                                 return;
                                             }
-                                            patchMessage(messageId, { edited: was });
+                                            const result = await outbox.changeMessage(
+                                                { op: "edit", channelId, messageId, body },
+                                                setError
+                                            );
+                                            setEditing(null);
                                             if (result && "error" in result)
-                                                setError(
-                                                    result.error || t("errors.sealedEditFailed")
-                                                );
-                                            return;
-                                        }
-                                        const result = await outbox.changeMessage(
-                                            { op: "edit", channelId, messageId, body },
-                                            setError
-                                        );
-                                        setEditing(null);
-                                        if (result && "error" in result)
-                                            setError(result.error || actionFailureText());
-                                        else if (result && !("queued" in result))
-                                            patchMessage(messageId, { body, edited: true });
-                                    }}
-                                />
+                                                setError(result.error || actionFailureText());
+                                            else if (result && !("queued" in result))
+                                                patchMessage(messageId, { body, edited: true });
+                                        }}
+                                    />
+                                )}
                                 {locating ? (
                                     <LocationDialog
                                         open

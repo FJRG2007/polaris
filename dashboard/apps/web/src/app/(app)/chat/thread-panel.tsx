@@ -14,6 +14,7 @@
  * A file dropped anywhere over the thread, not only over its box, stages it there.
  */
 
+import { useViewOnlySealed, ViewOnlySealedNotice } from "./view-only-sealed";
 import { FileDropOverlay, FileDropSinkProvider, useFileDropArea } from "@/components/file-drop";
 import { usePolarDrafts } from "./polar-draft";
 import { useComposerEmoji, type SpaceEmojiScope } from "./space-emoji";
@@ -105,6 +106,7 @@ export function ThreadPanel({
     appsOff?: string;
 }) {
     const t = useTranslations("chat");
+    const viewOnlySealed = useViewOnlySealed(root.channelId);
     // Files dropped anywhere over the thread go to its box.
     const fileDrop = useFileDropArea();
     const { may, viewerName } = useChat();
@@ -323,120 +325,124 @@ export function ThreadPanel({
                         </p>
                     )}
 
-                    <Composer
-                        channelId={root.channelId}
-                        knownPeople={knownPeople}
-                        emoji={composerEmoji}
-                        outgoingInConversation
-                        onTyping={(kind) => signals.sendTyping(root.channelId, kind)}
-                        // Its own, under the message it answers: a half-written reply
-                        // to a thread belongs to that thread and not to the channel it
-                        // hangs off.
-                        draftKey={threadDraftKey(root.id)}
-                        roomMentions={roomMentions}
-                        rules={rules}
-                        insert={inserting}
-                        disabled={!canPost}
-                        attachable={may.attach}
-                        raiseLimitHref={may.settings ? CHAT_SETTINGS_HREF : null}
-                        placeholder={t("thread.replyInThisThread")}
-                        translateOutgoing={translation.outgoing}
-                        sealed={sealed}
-                        appsOff={appsOff}
-                        // A poll belongs in a thread as readily as anywhere else: a side
-                        // conversation is exactly where somebody asks the room to pick
-                        // between the two things being argued about.
-                        onPoll={async (draft: PollDraft) => {
-                            const result = await sendPoll(
-                                { channelId: root.channelId, ...draft, parentId: root.id },
-                                t("errors.pollNotSent")
-                            );
-                            if (result.error) return { error: result.error };
-                            await load();
-                            onChanged();
-                            return {};
-                        }}
-                        // Stored by the server in the clear, which a sealed conversation refuses.
-                        onMedia={
-                            sealed
-                                ? undefined
-                                : async (address) => {
-                                      await runAction(
-                                          () =>
-                                              actions.sendMediaAction(
-                                                  root.channelId,
-                                                  address,
-                                                  root.id
-                                              ),
-                                          setError
-                                      );
-                                      await load();
-                                      onChanged();
-                                  }
-                        }
-                        onSend={async (
-                            body,
-                            files,
-                            sounds,
-                            spoilers,
-                            kept,
-                            report,
-                            sent,
-                            viewOnce,
-                            track
-                        ) => {
-                            if (files.length > 0 || (kept?.length ?? 0) > 0) {
-                                // A reply with files takes the same route a message
-                                // does, each file on its own with a ring on it, and
-                                // the thread named on it. A refusal is kept in the
-                                // composer with a retry, rather than the files gone.
-                                const answered = await sendWithFiles({
-                                    channelId: root.channelId,
-                                    body,
-                                    files,
-                                    sounds,
-                                    spoilers,
-                                    fromDrive: kept,
-                                    viewOnce,
-                                    translation: sent,
-                                    report,
-                                    track,
-                                    fields: { parentId: root.id },
-                                    notUploaded: (failed, name) =>
-                                        notUploadedSaid(failed, {
-                                            noAnswer: t("channelView.fileNoAnswer", { name }),
-                                            dropped: t("channelView.fileDropped", { name }),
-                                            notSent: t("channelView.fileNotSent", { name })
-                                        }),
-                                    notSent: t("errors.notSent"),
-                                    cannotSeal: t("sealedHere.insecureNotSent")
-                                });
-                                if (answered !== "sent") return answered;
-                            } else {
-                                const result = await runAction(
-                                    () =>
-                                        outbox.sendNow({
-                                            channelId: root.channelId,
-                                            body,
-                                            parentId: root.id,
-                                            replyToId: null,
-                                            translation: sent
-                                        }),
-                                    setError
+                    {viewOnlySealed ? (
+                        <ViewOnlySealedNotice />
+                    ) : (
+                        <Composer
+                            channelId={root.channelId}
+                            knownPeople={knownPeople}
+                            emoji={composerEmoji}
+                            outgoingInConversation
+                            onTyping={(kind) => signals.sendTyping(root.channelId, kind)}
+                            // Its own, under the message it answers: a half-written reply
+                            // to a thread belongs to that thread and not to the channel it
+                            // hangs off.
+                            draftKey={threadDraftKey(root.id)}
+                            roomMentions={roomMentions}
+                            rules={rules}
+                            insert={inserting}
+                            disabled={!canPost}
+                            attachable={may.attach}
+                            raiseLimitHref={may.settings ? CHAT_SETTINGS_HREF : null}
+                            placeholder={t("thread.replyInThisThread")}
+                            translateOutgoing={translation.outgoing}
+                            sealed={sealed}
+                            appsOff={appsOff}
+                            // A poll belongs in a thread as readily as anywhere else: a side
+                            // conversation is exactly where somebody asks the room to pick
+                            // between the two things being argued about.
+                            onPoll={async (draft: PollDraft) => {
+                                const result = await sendPoll(
+                                    { channelId: root.channelId, ...draft, parentId: root.id },
+                                    t("errors.pollNotSent")
                                 );
-                                // Refused: said here, never passed over as sent, and the words go back
-                                // in the box (`Composer`). A sealed refusal answers an empty sentence,
-                                // which is still one. One that threw was said by `runAction`.
-                                if (!result) return { error: "" };
-                                if (!result.id) {
-                                    setError(refusalWords(result.error || t("errors.notSent"), t));
-                                    return { error: "" };
-                                }
+                                if (result.error) return { error: result.error };
+                                await load();
+                                onChanged();
+                                return {};
+                            }}
+                            // Stored by the server in the clear, which a sealed conversation refuses.
+                            onMedia={
+                                sealed
+                                    ? undefined
+                                    : async (address) => {
+                                          await runAction(
+                                              () =>
+                                                  actions.sendMediaAction(
+                                                      root.channelId,
+                                                      address,
+                                                      root.id
+                                                  ),
+                                              setError
+                                          );
+                                          await load();
+                                          onChanged();
+                                      }
                             }
-                            await load();
-                            onChanged();
-                        }}
-                    />
+                            onSend={async (
+                                body,
+                                files,
+                                sounds,
+                                spoilers,
+                                kept,
+                                report,
+                                sent,
+                                viewOnce,
+                                track
+                            ) => {
+                                if (files.length > 0 || (kept?.length ?? 0) > 0) {
+                                    // A reply with files takes the same route a message
+                                    // does, each file on its own with a ring on it, and
+                                    // the thread named on it. A refusal is kept in the
+                                    // composer with a retry, rather than the files gone.
+                                    const answered = await sendWithFiles({
+                                        channelId: root.channelId,
+                                        body,
+                                        files,
+                                        sounds,
+                                        spoilers,
+                                        fromDrive: kept,
+                                        viewOnce,
+                                        translation: sent,
+                                        report,
+                                        track,
+                                        fields: { parentId: root.id },
+                                        notUploaded: (failed, name) =>
+                                            notUploadedSaid(failed, {
+                                                noAnswer: t("channelView.fileNoAnswer", { name }),
+                                                dropped: t("channelView.fileDropped", { name }),
+                                                notSent: t("channelView.fileNotSent", { name })
+                                            }),
+                                        notSent: t("errors.notSent"),
+                                        cannotSeal: t("sealedHere.insecureNotSent")
+                                    });
+                                    if (answered !== "sent") return answered;
+                                } else {
+                                    const result = await runAction(
+                                        () =>
+                                            outbox.sendNow({
+                                                channelId: root.channelId,
+                                                body,
+                                                parentId: root.id,
+                                                replyToId: null,
+                                                translation: sent
+                                            }),
+                                        setError
+                                    );
+                                    // Refused: said here, never passed over as sent, and the words go back
+                                    // in the box (`Composer`). A sealed refusal answers an empty sentence,
+                                    // which is still one. One that threw was said by `runAction`.
+                                    if (!result) return { error: "" };
+                                    if (!result.id) {
+                                        setError(refusalWords(result.error || t("errors.notSent"), t));
+                                        return { error: "" };
+                                    }
+                                }
+                                await load();
+                                onChanged();
+                            }}
+                        />
+                    )}
                     <FileDropOverlay over={fileDrop.over} label={t("composer.dropToAttach")} />
                 </aside>
             </FileDropSinkProvider>

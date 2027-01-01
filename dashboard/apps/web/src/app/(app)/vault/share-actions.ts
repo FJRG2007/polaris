@@ -30,7 +30,7 @@ import { getTranslations } from "@/lib/i18n/request";
 import * as vaultOrgs from "@/lib/vault/orgs";
 import { collectionsFor } from "@/lib/vault/sync";
 import * as ciphers from "@/lib/vault/ciphers";
-import { requirePermission } from "@/lib/session";
+import { requireVaultOwner } from "@/lib/vault/owner-session";
 import { scopeOrgIdFor } from "@/lib/workspace-scope";
 import * as vaultAccount from "@/lib/vault/account";
 import { listMyOrgs, resolveOrgAccess, orgCan } from "@/lib/orgs/org-service";
@@ -77,7 +77,7 @@ export interface VaultView {
  * would hide the only way in.
  */
 export async function vaultListAction(): Promise<VaultView[]> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     const t = await getTranslations("vault");
     // The shelf that is open. A vault belongs to a person or to one company, so
     // the switcher in the header means the same here as it does everywhere else:
@@ -168,7 +168,7 @@ export async function vaultListAction(): Promise<VaultView[]> {
 
 /** Give a Polaris organization a vault, from keys a browser just minted. */
 export async function createOrganizationVaultAction(input: unknown): Promise<{ error?: string }> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     const parsed = core.vaultOrganizationSchema.safeParse(input);
     if (!parsed.success) {
         return {
@@ -207,7 +207,7 @@ export async function createOrganizationVaultAction(input: unknown): Promise<{ e
 export async function createPersonalVaultAction(
     input: unknown
 ): Promise<{ vaultId?: string; error?: string }> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     const parsed = core.personalVaultSchema.safeParse(input);
     if (!parsed.success) {
         return {
@@ -252,7 +252,7 @@ const idSchema = z.string().uuid();
 async function administered(
     vaultId: string
 ): Promise<{ ok: true; vaultId: string; userId: string } | { ok: false; error: string }> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     const refused = { ok: false, error: await vaultRefusal("errors.cannotAdminister") } as const;
     const vault = await vaultOrgs.vaultById(vaultId);
     if (!vault) return refused;
@@ -298,7 +298,7 @@ export async function renameVaultAction(
  * one administrator's.
  */
 export async function deleteVaultAction(vaultId: string): Promise<{ error?: string }> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     const vault = await vaultOrgs.vaultById(vaultId);
     if (!vault || vault.ownerUserId !== user.id) {
         return { error: await vaultRefusal("errors.notYoursToDelete") };
@@ -317,7 +317,7 @@ export async function deleteVaultAction(vaultId: string): Promise<{ error?: stri
  * items synced so far are still on that device.
  */
 export async function leaveVaultAction(vaultId: string): Promise<{ error?: string }> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     const vault = await vaultOrgs.vaultById(vaultId);
     if (!vault) return { error: await vaultRefusal("errors.vaultMissing") };
     if (vault.ownerUserId === user.id) {
@@ -535,7 +535,7 @@ export async function removeVaultMemberAction(
 export async function vaultCollectionsAction(
     vaultId: string
 ): Promise<{ collections?: Record<string, unknown>[]; error?: string }> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     // An administrator reads every collection. A member who holds the key reads
     // the ones they were put in - it is how they pick where to file - and not the
     // names of the rest, which is what the client API answers them too.
@@ -607,7 +607,7 @@ export async function moveItemAction(
     input: unknown,
     collectionIds: string[]
 ): Promise<{ error?: string }> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     const parsed = core.cipherSchema.safeParse(input);
     if (!parsed.success) {
         return {

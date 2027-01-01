@@ -11,7 +11,7 @@
  */
 
 import { z } from "zod";
-import { requirePermission } from "@/lib/session";
+import { requireVaultOwner } from "@/lib/vault/owner-session";
 import { recordAudit } from "@/lib/audit-service";
 import { getTranslations } from "@/lib/i18n/request";
 import { readUserCode, type PendingAuthorization } from "@/lib/vault/authorization-code";
@@ -39,7 +39,7 @@ const answerSchema = z.object({
 export async function describeAuthorizationAction(
     typed: unknown
 ): Promise<{ pending?: PendingAuthorization; error?: string }> {
-    await requirePermission("vault.use");
+    await requireVaultOwner();
     const t = await getTranslations("vault");
     const code = typeof typed === "string" ? readUserCode(typed) : null;
     if (!code) return { error: t("authorize.errors.notACode") };
@@ -54,7 +54,7 @@ export async function describeAuthorizationAction(
 export async function answerAuthorizationAction(
     input: unknown
 ): Promise<{ ok?: true; error?: string }> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     const t = await getTranslations("vault");
     const parsed = answerSchema.safeParse(input);
     if (!parsed.success) return { error: t("authorize.errors.cannotAnswer") };
