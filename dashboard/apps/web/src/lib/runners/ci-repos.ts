@@ -210,15 +210,16 @@ const recordDecide = (repoKey: string, decideLabel: string | null) =>
     prisma.runnerCiState.upsert({ where: { repoKey }, create: { repoKey, decideLabel }, update: { decideLabel } });
 
 /**
- * While a repository prefers its own servers and they are up, its deciding job
- * runs there too, so no GitHub machine is waited for. Only a value Polaris wrote
- * itself is ever changed or removed: one somebody set by hand stays.
+ * While GitHub's machines are not serving, a repository that may use its own has
+ * its deciding job there too: waiting for a GitHub machine to decide would leave
+ * every job waiting. Never at any other time, because a Polaris that stops cannot
+ * take the variable back, and the repository would wait for it instead of going
+ * to GitHub. Only a value Polaris wrote itself is ever changed or removed: one
+ * somebody set by hand stays.
  */
 async function syncDecide(repo: CiRepo, choice: CiChoice | null): Promise<void> {
-    // The variable is one for the repository, so a workflow that chose otherwise
-    // keeps every deciding job on GitHub's machines.
-    const prefers = choice !== null && [choice.mode, ...Object.values(choice.workflows)].every((mode) => mode === "primary");
-    const want = prefers && repo.up ? repo.label : null;
+    const stuck = actionsHealth(repo.key).level !== "ok";
+    const want = stuck && choice !== null && movesJobs(choice) && repo.up ? repo.label : null;
     const held = await prisma.runnerCiState.findUnique({ where: { repoKey: repo.key } });
     const ours = held?.decideLabel ?? null;
     if (!want && !ours) return;

@@ -68,6 +68,9 @@ function answer(url: string, init: RequestInit = {}): Response {
 
 const choose = (mode: string) =>
     world.variables.set("POLARIS_CI", JSON.stringify({ label: "polaris", mode, workflows: {} }));
+/** What the watcher stored about GitHub's machines. */
+const trouble = () =>
+    world.rows.set("acme/site", { repoKey: "acme/site", level: "degraded", since: null, against: 0, toward: "degraded" });
 const lease = () => JSON.parse(world.variables.get("POLARIS_CI")!) as { until: number };
 
 /** A fresh process: nothing remembered but what is stored. */
@@ -109,7 +112,28 @@ describe("renewing the lease", () => {
 });
 
 describe("where the deciding job runs", () => {
-    it("is the repository's own runner while it prefers it, and is given back when the runners go", async () => {
+    it("is GitHub's while GitHub serves, so a Polaris that stops never holds the jobs", async () => {
+        const { renewCiLeases } = await load();
+        choose("primary");
+        await renewCiLeases(NOW);
+        expect(world.variables.has("POLARIS_QUICK")).toBe(false);
+    });
+
+    it("moves to the repository's own runner when GitHub has trouble, and back once it is over", async () => {
+        trouble();
+        const { renewCiLeases } = await load();
+        choose("failover");
+        await renewCiLeases(NOW);
+        expect(world.variables.get("POLARIS_QUICK")).toBe("polaris");
+        const { HEALTHY } = await import("@polaris/core");
+        const { holdActionsHealth } = await import("@/lib/runners/actions-health");
+        await holdActionsHealth("acme/site", HEALTHY);
+        await renewCiLeases(NOW + 30_000);
+        expect(world.variables.has("POLARIS_QUICK")).toBe(false);
+    });
+
+    it("is given back when the runners go", async () => {
+        trouble();
         const { renewCiLeases } = await load();
         choose("primary");
         await renewCiLeases(NOW);
@@ -120,12 +144,10 @@ describe("where the deciding job runs", () => {
         expect(world.rows.get("acme/site")?.decideLabel).toBeNull();
     });
 
-    it("stays on GitHub's machines while a workflow chose otherwise", async () => {
+    it("stays on GitHub's machines in a repository that waits for them", async () => {
+        trouble();
         const { renewCiLeases } = await load();
-        world.variables.set(
-            "POLARIS_CI",
-            JSON.stringify({ label: "polaris", mode: "primary", workflows: { "release.yml": "github" } })
-        );
+        choose("github");
         await renewCiLeases(NOW);
         expect(world.variables.has("POLARIS_QUICK")).toBe(false);
     });
@@ -140,6 +162,7 @@ describe("where the deciding job runs", () => {
     });
 
     it("never overwrites or removes a value set by hand", async () => {
+        trouble();
         const { renewCiLeases } = await load();
         world.variables.set("POLARIS_QUICK", "polaris-mine");
         choose("primary");
