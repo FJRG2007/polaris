@@ -16,7 +16,8 @@ const FRESH_MS = 30_000;
 const EMPTY: PickerPrefs = { order: [], recent: [], favorites: [] };
 
 let state: PickerPrefs | null = null;
-let error = false;
+/** What the server last refused to save. */
+let error: "order" | "star" | null = null;
 let readAt = 0;
 let reading: Promise<void> | null = null;
 const listeners = new Set<() => void>();
@@ -86,7 +87,7 @@ function subscribe(listener: () => void): () => void {
  *  the server refuses. */
 function save(next: Partial<Pick<PickerPrefs, "order" | "favorites">>): void {
     const before = cached();
-    error = false;
+    error = null;
     store({ ...before, ...next });
     void fetch(ROUTE, {
         method: "PUT",
@@ -98,7 +99,7 @@ function save(next: Partial<Pick<PickerPrefs, "order" | "favorites">>): void {
         })
         .catch(() => {
             // Put back what the server still holds.
-            error = true;
+            error = next.favorites ? "star" : "order";
             store({
                 ...cached(),
                 ...(next.order ? { order: before.order } : {}),
@@ -109,7 +110,7 @@ function save(next: Partial<Pick<PickerPrefs, "order" | "favorites">>): void {
 
 export function usePickerPrefs(): {
     prefs: PickerPrefs;
-    failed: boolean;
+    failed: "order" | "star" | null;
     setOrder: (order: readonly string[]) => void;
     /** Stars a model, or takes its star off (`favoriteKey`). */
     toggleStar: (key: string) => void;
@@ -118,7 +119,7 @@ export function usePickerPrefs(): {
     const failed = useSyncExternalStore(
         subscribe,
         () => error,
-        () => false
+        () => null
     );
     useEffect(refresh, []);
     const setOrder = useCallback((order: readonly string[]) => save({ order: [...order] }), []);
@@ -132,7 +133,7 @@ export function usePickerPrefs(): {
 /** For tests: forget everything kept between renders. */
 export function resetPickerPrefs(): void {
     state = null;
-    error = false;
+    error = null;
     readAt = 0;
     reading = null;
 }

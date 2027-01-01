@@ -375,6 +375,7 @@
         "order": "Order providers",
         "orderDone": "Done",
         "orderFailed": "Couldn't save the order. Try again.",
+        "starFailed": "Couldn't save the favorite. Try again.",
         "moveUp": "Move {name} up",
         "moveDown": "Move {name} down",
         "zenFree": "Free, no account (OpenCode Zen)",

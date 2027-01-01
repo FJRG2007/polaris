@@ -13,7 +13,7 @@
  * one by one when the turn ends - stopping a turn keeps them.
  */
 
-import { useKeptDraft } from "@/components/polar/use-kept-draft";
+import { keepDraftOf, useKeptDraft } from "@/components/polar/use-kept-draft";
 import { computerStepOf, isComputerTool, usingComputer } from "@/lib/polar/computer-steps";
 import { keptFetch } from "@/lib/polar/phone/kept";
 import { readProblems, type SourceProblem } from "@/lib/polar/source-problems";
@@ -796,7 +796,13 @@ export function PolarChat({
     const denyingForMessage = useRef(false);
     const [editing, setEditing] = useState<string | null>(null);
     // An edit sent while an answer was being written, waiting for it to stop.
-    const pendingEdit = useRef<{ threadId: string; id: string; send: () => void } | null>(null);
+    const pendingEdit = useRef<{
+        threadId: string;
+        id: string;
+        /** What was typed, kept as that chat's draft if it is left first. */
+        words: string;
+        send: () => void;
+    } | null>(null);
     const [confirmRewind, rewindDialog] = useConfirm();
     const [files, setFiles] = useState<AttachmentData[]>([]);
     const [fileError, setFileError] = useState<string | null>(null);
@@ -1461,6 +1467,7 @@ export function PolarChat({
         if (!edit || busy) return;
         pendingEdit.current = null;
         if (edit.threadId === threadId) edit.send();
+        else keepDraftOf(edit.threadId, edit.words);
     }, [busy, threadId]);
 
     /** A temporary chat that was written to is deleted as soon as it is left.
@@ -2383,6 +2390,7 @@ export function PolarChat({
                 pendingEdit.current = {
                     threadId,
                     id,
+                    words: temporary ? "" : raw,
                     send: () => {
                         turnChoice.current = ownChoice;
                         chat.setMessages((now) => {

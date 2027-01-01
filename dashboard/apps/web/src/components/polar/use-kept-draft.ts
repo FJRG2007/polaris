@@ -10,6 +10,12 @@ const PREFIX = "polar.draft.";
 /** A pasted log is not worth filling the browser's storage with. */
 const MOST = 50_000;
 
+/** Keeps words for a chat that is not on screen, unless it already holds some. */
+export function keepDraftOf(threadId: string, words: string): void {
+    const key = `${PREFIX}chat:${threadId}`;
+    if (words && !readStored(key)) writeStored(key, words.slice(0, MOST));
+}
+
 export function useKeptDraft(
     /** Which box it is; null keeps nothing. */
     key: string | null,

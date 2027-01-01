@@ -784,7 +784,7 @@ export function ModelPickerMenu<R extends PickerRow>({
                                 order={prefs.order}
                                 onOrder={setOrder}
                             />
-                            {failed ? (
+                            {failed === "order" ? (
                                 <p role="alert" className="px-2 pb-1 text-xs text-danger-ink">
                                     {t("picker.orderFailed")}
                                 </p>
@@ -806,6 +806,11 @@ export function ModelPickerMenu<R extends PickerRow>({
                                             ?.click()
                                     }
                                 />
+                            ) : null}
+                            {failed === "star" ? (
+                                <p role="alert" className="shrink-0 px-3 py-1.5 text-xs text-danger-ink">
+                                    {t("picker.starFailed")}
+                                </p>
                             ) : null}
                             {only ? (
                                 <div className="flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-2 px-3 py-1.5 text-xs text-muted-foreground">

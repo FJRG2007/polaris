@@ -375,6 +375,7 @@
         "order": "Ordenar proveedores",
         "orderDone": "Listo",
         "orderFailed": "No se guardó el orden. Reinténtalo.",
+        "starFailed": "No se guardó el favorito. Reinténtalo.",
         "moveUp": "Subir {name}",
         "moveDown": "Bajar {name}",
         "zenFree": "Gratis, sin cuenta (OpenCode Zen)",
