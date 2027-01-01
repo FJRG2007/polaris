@@ -141,12 +141,14 @@ async function bedrock(secret: string): Promise<AccountVerdict> {
     }
 }
 
-/** One request to a key's provider, guarded: some addresses are not ours. */
+/** One request to a key's provider, guarded: some addresses are not ours. One an
+ *  administrator added (`local`) may be on the local network. */
 async function call(
     url: string,
-    init: { method: "GET" | "POST"; headers: Record<string, string>; body?: string }
+    init: { method: "GET" | "POST"; headers: Record<string, string>; body?: string },
+    local = false
 ): Promise<{ status: number; body: string; headers: Record<string, string> }> {
-    const response = await configuredRequest(url, { ...init, timeoutMs: TIMEOUT_MS }, { allowPrivate: false });
+    const response = await configuredRequest(url, { ...init, timeoutMs: TIMEOUT_MS }, { allowPrivate: local });
     const bytes = await readAtMost(response as unknown as Parameters<typeof readAtMost>[0], BODY_MOST);
     const type = response.headers?.get("x-amzn-errortype");
     return {
@@ -206,7 +208,7 @@ async function completion(provider: string, secret: string): Promise<AccountVerd
                 ? { model, max_output_tokens: 16, input: "hi", store: false }
                 : { model, max_tokens: 1, messages: [{ role: "user", content: "hi" }] }
         )
-    });
+    }, catalogProvider(provider)?.source === "custom");
     if (answer.status >= 200 && answer.status < 300) return { kind: "ready", paid: true };
     return verdictOfFailure(answer.status, answer.body, answer.headers);
 }

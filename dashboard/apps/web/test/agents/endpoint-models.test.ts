@@ -206,10 +206,22 @@ describe("refreshing the endpoints' models", () => {
     });
 
     it("never asks an endpoint whose name resolves inside the network", async () => {
-        snapshot.replaceCatalogProviders([row("lan", "inside.example")]);
+        snapshot.replaceCatalogProviders([
+            { ...row("lan", "inside.example"), source: "index" }
+        ]);
         expect(await models.refreshEndpointModels(["lan"])).toBe(0);
         expect(state.fetched).toEqual([]);
         expect(state.deleted).toEqual([]);
+    });
+
+    it("asks one inside the network when an administrator added it", async () => {
+        snapshot.replaceCatalogProviders([row("lan", "inside.example")]);
+        state.bodies.set("https://inside.example/v1/models", {
+            status: 200,
+            body: JSON.stringify({ data: [{ id: "house-model" }] })
+        });
+        expect(await models.refreshEndpointModels(["lan"])).toBe(1);
+        expect(state.created.map((entry) => entry.slug)).toEqual(["lan/house-model"]);
     });
 
     it("keeps what was stored when an endpoint refuses or answers nothing usable", async () => {

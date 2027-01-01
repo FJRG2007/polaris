@@ -1469,7 +1469,9 @@ export function languageModel(
             // Shaped for the provider's family on the way out (`quality/provider-request.ts`).
             const fetch = providerRequestFetch(
                 credential.provider,
-                catalogAddressed(credential.provider) ? endpointFetch() : undefined
+                catalogAddressed(credential.provider)
+                    ? endpointFetch(catalogProvider(credential.provider)?.source === "custom")
+                    : undefined
             );
             if (endpoint?.api === "anthropic") {
                 return createAnthropic({ apiKey, baseURL: endpoint.baseUrl, fetch })(model);
@@ -1511,10 +1513,15 @@ export function catalogAddressed(provider: string): boolean {
     return Boolean(row?.baseUrl) && row?.source !== "seed";
 }
 
-let guarded: typeof fetch | null = null;
-function endpointFetch(): typeof fetch {
-    guarded ??= configuredFetch(ENDPOINT_TIMEOUT_MS);
-    return guarded;
+const guarded = new Map<boolean, typeof fetch>();
+/** The fetch a stored endpoint is called with: one an administrator added
+ *  (`local`) may be on the local network, any other is public only. */
+function endpointFetch(local: boolean): typeof fetch {
+    const known = guarded.get(local);
+    if (known) return known;
+    const made = configuredFetch(ENDPOINT_TIMEOUT_MS, local);
+    guarded.set(local, made);
+    return made;
 }
 
 /** Providers that serve other providers' models under their own ids, so a
