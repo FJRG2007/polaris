@@ -41,6 +41,7 @@ import { buildStreetDetails } from "./street-details.js";
 import { createTrafficSystem, createHighwayTraffic } from "./traffic.js";
 import { buildRoadPaint } from "./road-paint.js";
 import { ThirdPersonControllerManager } from "./controllers.js";
+import { MELEE } from "../../../engine/shooter/combat/melee.js";
 import { TouchControls } from "../../../engine/shooter/input/touch-controls.js";
 import { GamepadControls } from "../../../engine/shooter/input/gamepad-controls.js";
 import { buttonLabel } from "../../../src/lib/controllers/profiles.ts";
@@ -500,6 +501,8 @@ async function initApp() {
         volume: () => audioSystem.volume,
         quality
     });
+    // Fists reach the passers-by too
+    shooter.onPunch = (from, forward, heavy) => trafficSystem.punch(from, forward, heavy);
     await stepDone("postFX");
 
     // 6. Wire UI Controls (Strictly using safe DOM APIs: textContent, classList, addEventListener)
@@ -1265,6 +1268,9 @@ async function initApp() {
         for (const root of dynamicRoots) root.updateMatrixWorld();
         remotePlayers.update(dt, cameraSystem.camera);
         shooter.update(dt);
+        const onFoot = controllerManager.activeMode === "person" && shooter.deadUntil <= shooter.time;
+        const blows = trafficSystem.brawlAt(onFoot ? shooter.brawlTarget : null);
+        if (blows) shooter.hurtPlayer(blows * MELEE.civilianDamage, shooter.player);
         const threat = shooter.threat();
         if (threat) for (const at of trafficSystem.alarm(threat)) shooter.scream(at);
     }

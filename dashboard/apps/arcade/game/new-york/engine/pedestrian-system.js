@@ -1,6 +1,7 @@
 import { blockAt } from './city-config.js';
 import { createPedestrianRoutes } from './pedestrian-routes.js';
 import { ramHit } from '../../../engine/shooter/vehicles/ramming.js';
+import { MELEE, hitsBack, knockPose, meleeTarget } from '../../../engine/shooter/combat/melee.js';
 import { PersonCrowd, PersonRig, PEDESTRIAN_DIVE_DURATION } from '../../../engine/shooter/characters/pedestrians.js';
 
 // Local pedestrian population: connected walks, curb queues, conversations and player avoidance.
@@ -88,6 +89,10 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
       fearX: 0,
       fearZ: 0,
       struck: null,
+      knockedAt: -1, // punched to the ground, getting up again
+      brawlUntil: 0, // hitting back until then
+      nextBlow: 0,
+      off: null, // metres still to walk back onto their track after a fight
       rig: new PersonRig({
         seed: i * 1.6180339 + 0.13,
         female,
@@ -527,6 +532,14 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     p.dodge += clamp(p.dodgeTarget - p.dodge, -dodgeStep, dodgeStep);
     p.x = p.ax + p.ux * t + p.uz * p.dodge;
     p.z = p.az + p.uz * t - p.ux * p.dodge;
+    if (p.off) {
+      const left = Math.exp(-1.2 * dt);
+      p.off.x *= left;
+      p.off.z *= left;
+      p.x += p.off.x;
+      p.z += p.off.z;
+      if (Math.hypot(p.off.x, p.off.z) < 0.05) p.off = null;
+    }
     if (p.node && ((t > KERB && t < p.len - KERB) || (p.waiting && walkOn(p.side)))) {
       p.coord = p.side >= 2 ? p.x : p.z;
       if (!p.node.walkers.length) walkedNodes.push(p.node);
@@ -643,6 +656,79 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     pedCrowd.add(p.rig, Math.sqrt(distSq));
   }
 
+  /** Sends `p` running from `from`; true when they have only now taken fright. */
+  function frighten(p, from) {
+    const fresh = clock >= p.panicUntil;
+    if (fresh) {
+      if (p.conversation) endConversation(p.conversation);
+      const dx = p.x - from.x, dz = p.z - from.z;
+      const away = 300 / (Math.hypot(dx, dz) || 1);
+      p.goalX = p.x + dx * away;
+      p.goalZ = p.z + dz * away;
+      p.goalTime = clock + 60;
+      p.nextRoute = null;
+    }
+    p.panicUntil = clock + PANIC_SECONDS;
+    p.fearX = from.x;
+    p.fearZ = from.z;
+    return fresh;
+  }
+
+  // Who the brawlers are after ({ x, z, blocked }), or null, and the blows they have landed since last asked
+  let mark = null;
+  let blows = 0;
+
+  function brawlAt(target) {
+    mark = target;
+    const landed = blows;
+    blows = 0;
+    return landed;
+  }
+
+  /** The player's fist, thrown from `from` along `forward`: returns where the one it struck stands, or null. */
+  function punch(from, forward, heavy) {
+    const p = meleeTarget(from, forward, peds.filter((q) => q.placed && !q.struck && q.knockedAt < 0));
+    if (!p) return null;
+    if (p.conversation) endConversation(p.conversation);
+    p.rig.hit(Math.atan2(forward.x, forward.z));
+    p.v = 0;
+    if (heavy) {
+      p.knockedAt = clock;
+      p.rig.fallBack = true;
+      p.diveHeading = Math.atan2(-forward.x, -forward.z);
+    }
+    if (hitsBack(hash(peds.indexOf(p), 9))) p.brawlUntil = clock + 12;
+    else frighten(p, from);
+    return { x: p.x, z: p.z };
+  }
+
+  /** Closing on the player and hitting, until they are gone, too far or it has gone on long enough. */
+  function brawl(p, dt) {
+    const dx = mark ? mark.x - p.x : 0, dz = mark ? mark.z - p.z : 0;
+    const distance = Math.hypot(dx, dz);
+    if (!mark || distance > 12) {
+      p.brawlUntil = 0;
+      return;
+    }
+    if (distance > 1.1) {
+      const x = p.x + (dx / distance) * 2.4 * dt, z = p.z + (dz / distance) * 2.4 * dt;
+      if (!mark.blocked(x, z)) {
+        p.off ??= { x: 0, z: 0 };
+        p.off.x += x - p.x;
+        p.off.z += z - p.z;
+        p.x = x;
+        p.z = z;
+      }
+    } else if (clock >= p.nextBlow) {
+      p.nextBlow = clock + 1.2;
+      blows++;
+    }
+    const since = clock - (p.nextBlow - 1.2);
+    p.rig.punch = since < MELEE.thrown ? since / MELEE.thrown : -1;
+    p.rig.update(dt, p.x, p.z, Math.atan2(dx, dz), pedGround, p, 0, true, -1);
+    pedCrowd.add(p.rig, Math.hypot(p.x - focusX, p.z - focusZ));
+  }
+
   /**
    * A weapon raised or fired at `{ x, z, fx, fz, aiming, shot }`: whoever hears it or is aimed at screams and runs.
    * Returns where the ones who just took fright stand, a few at most, for their voices.
@@ -656,18 +742,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
       const frightened = (threat.shot && distance < HEAR_SHOT)
         || (threat.aiming && distance < SEE_AIM && (distance < TOO_CLOSE || (dx * threat.fx + dz * threat.fz) / distance > AIMED_AT));
       if (!frightened) continue;
-      if (clock >= p.panicUntil) {
-        if (p.conversation) endConversation(p.conversation);
-        if (screams.length < 3) screams.push({ x: p.x, y: 1.6, z: p.z });
-        const away = 300 / (distance || 1);
-        p.goalX = p.x + dx * away;
-        p.goalZ = p.z + dz * away;
-        p.goalTime = clock + 60;
-        p.nextRoute = null;
-      }
-      p.panicUntil = clock + PANIC_SECONDS;
-      p.fearX = threat.x;
-      p.fearZ = threat.z;
+      if (frighten(p, threat) && screams.length < 3) screams.push({ x: p.x, y: 1.6, z: p.z });
     }
     return screams;
   }
@@ -740,13 +815,27 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
         lie(p, dt);
         continue;
       }
+      if (p.knockedAt >= 0) {
+        const pose = knockPose(clock - p.knockedAt);
+        if (pose !== null) {
+          p.rig.update(dt, p.x, p.z, p.diveHeading, pedGround, p, 0, true, pose);
+          pedCrowd.add(p.rig, Math.hypot(p.x - focusX, p.z - focusZ));
+          continue;
+        }
+        p.knockedAt = -1;
+      }
+      if (clock < p.brawlUntil) {
+        brawl(p, dt);
+        continue;
+      }
+      p.rig.punch = -1;
       walk(p, dt);
       renderPed(p, dt);
     }
     pedCrowd.end();
   }
 
-  return { peds, meshes: pedCrowd.meshes, update, alarm };
+  return { peds, meshes: pedCrowd.meshes, update, alarm, punch, brawlAt };
 }
 
 export { createPedestrianSystem };

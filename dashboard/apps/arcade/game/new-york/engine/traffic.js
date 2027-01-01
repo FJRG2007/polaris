@@ -2101,6 +2101,8 @@ async function createTrafficSystem(scene, sidewalks, obstacles, signalIntersecti
     buses,
     peds: pedestrianSystem.peds,
     alarm: pedestrianSystem.alarm,
+    punch: pedestrianSystem.punch,
+    brawlAt: pedestrianSystem.brawlAt,
     network
   };
 }

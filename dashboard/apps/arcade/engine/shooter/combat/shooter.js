@@ -10,7 +10,7 @@ import { screenPoint } from '../ui/screen-point.js';
 import { crouchProfile } from '../player/player-rules.js';
 import { addAmmo, createWeaponState, currentSpread, isReloading, pullTrigger, recoverRecoil, startReload } from './weapons.js';
 import {
-  AI, coolWanted, createCrewMember, createWanted, damageMember, findCover, pickTarget, pickTemperament, raiseWanted,
+  AI, TEMPERAMENTS, coolWanted, createCrewMember, createWanted, damageMember, findCover, pickTarget, pickTemperament, raiseWanted,
   stars, think
 } from './combat-ai.js';
 import { DIFFICULTIES, createMatch, eliminate, enter, isFriend, nextEntrant, playersAlive, teamsAlive } from '../modes/match.js';
@@ -21,6 +21,7 @@ import { LootField } from '../world/loot-field.js';
 import { WEAPON_POINTS, createWeaponModel } from './weapon-models.js';
 import { ShotEffects, surfaceNormal, surfaceStyle } from './shot-effects.js';
 import { CombatFeedback } from './combat-feedback.js';
+import { MELEE, knockPose, meleeTarget } from './melee.js';
 import { WeaponAudio } from '../audio/weapon-audio.js';
 import { ramHit } from '../vehicles/ramming.js';
 import { PersonCrowd, PersonRig } from '../characters/pedestrians.js';
@@ -127,6 +128,11 @@ class Shooter {
     this.nextCrewId = 1;
     // The open city waits before anybody comes
     this.nextSpawnAt = 20;
+    // Fists: the weapon put away, and the run of punches being thrown
+    this.unarmed = false;
+    this.punchedAt = -Infinity;
+    this.combo = 0;
+    this.onPunch = null; // (from, forward, heavy) => where a passer-by was struck, or null
     this.match = null;
     this.matchEndsAt = 0;
     this.onMatchEnd = null; // (result) => void, once a match is decided
@@ -136,6 +142,8 @@ class Shooter {
     this.heardShotAt = null;
     this.pickups = [];
     this.time = 0;
+    // What a passer-by hitting back goes for
+    this.brawlTarget = { x: 0, z: 0, blocked: (x, z) => this.blocked(x, z) };
     this.input = { fire: false, aim: false, padFire: false, padAim: false, touchFire: false, touchAim: false };
     this.pad = null; // () => the pad in use, the paired phone's included (main.js)
     this.padWas = { reload: false, weapon: false };
@@ -258,9 +266,10 @@ class Shooter {
     this.hud.stars.setAttribute('aria-label', t('shooter.wanted', { level }));
     this.renderStanding();
     this.combatHud.render(hudState({
-      vitals: this.vitals, order: this.order, inventory: this.inventory, current: this.current, time: this.time
+      vitals: this.vitals, order: this.order, inventory: this.inventory, current: this.unarmed ? null : this.current, time: this.time
     }));
     this.renderDamageNumbers();
+    this.hud.cross.style.display = this.unarmed ? 'none' : '';
     this.renderCrosshair(state);
     this.hud.look.style.display = document.body.dataset.input !== 'gamepad' && this.cameraSystem.needsLock?.() ? '' : 'none';
     if (this.time > this.messageUntil) this.hud.message.style.opacity = '0';
@@ -353,7 +362,7 @@ class Shooter {
     if (code === 'Mouse0') this.input.fire = down && this.enabled();
     else if (code === 'Mouse2') this.input.aim = nextState(bindings.modes.aim, this.input.aim, down);
     else if (!down || !this.enabled()) return;
-    else if (code === 'KeyR') startReload(this.inventory[this.current], this.time);
+    else if (code === 'KeyR') this.reload();
     else if (code === 'KeyG') this.cycle(1);
     else if (/^Digit[1-4]$/.test(code)) this.equip(this.order[Number(code.slice(5)) - 1]);
   }
@@ -368,7 +377,7 @@ class Shooter {
     // X reloads and the d-pad's sides change weapon, once a press
     const reload = value(2) > 0.5;
     const step = value(15) > 0.5 ? 1 : value(14) > 0.5 ? -1 : 0;
-    if (reload && !this.padWas.reload) startReload(this.inventory[this.current], this.time);
+    if (reload && !this.padWas.reload) this.reload();
     if (step && !this.padWas.weapon) this.cycle(step);
     this.padWas = { reload, weapon: Boolean(step) };
   }
@@ -379,21 +388,40 @@ class Shooter {
     if (action === 'fire') this.input.touchFire = down;
     else if (action === 'aim') this.input.touchAim = down;
     else if (down && this.enabled()) {
-      if (action === 'reload') startReload(this.inventory[this.current], this.time);
+      if (action === 'reload') this.reload();
       else if (action === 'weapon') this.cycle(1);
     }
   }
 
-  cycle(step) {
-    const owned = this.order.filter((id) => this.inventory[id]);
-    this.equip(owned[(owned.indexOf(this.current) + step + owned.length) % owned.length]);
+  reload() {
+    if (!this.unarmed) startReload(this.inventory[this.current], this.time);
   }
 
-  /** Takes a carried weapon in hand; a reload left half done is given up. */
+  /** The next of what is carried, bare fists among them. */
+  cycle(step) {
+    const slots = [...this.order.filter((id) => this.inventory[id]), null];
+    const held = slots.indexOf(this.unarmed ? null : this.current);
+    const next = slots[(held + step + slots.length) % slots.length];
+    if (next) this.equip(next);
+    else this.holster();
+  }
+
+  /** Takes a carried weapon in hand, or puts away the one already there; a reload left half done is given up. */
   equip(id) {
-    if (!this.inventory[id] || id === this.current) return;
+    if (!this.inventory[id]) return;
+    if (id === this.current && !this.unarmed) {
+      this.holster();
+      return;
+    }
     this.inventory[this.current].reloadingUntil = 0;
     this.current = id;
+    this.unarmed = false;
+    this.anim.shown = null;
+  }
+
+  holster() {
+    this.inventory[this.current].reloadingUntil = 0;
+    this.unarmed = true;
   }
 
   enabled() {
@@ -402,7 +430,7 @@ class Shooter {
   }
 
   isAiming() {
-    return this.input.aim || this.input.padAim || this.input.touchAim;
+    return !this.unarmed && (this.input.aim || this.input.padAim || this.input.touchAim);
   }
 
   /** What the people about have to be afraid of: the player's weapon raised or just fired, or null. */
@@ -610,6 +638,7 @@ class Shooter {
     this.deadUntil = 0;
     this.matchEndsAt = 0;
     this.current = this.order[0];
+    this.unarmed = false;
     this.inventory = { [this.current]: createWeaponState(this.weapons[this.current]) };
     this.anim.shown = null;
     this.ammoStash = {};
@@ -684,7 +713,8 @@ class Shooter {
       m.y = this.groundAt(m.x, m.z);
       m.group.position.set(m.x, m.y, m.z);
       m.group.rotation.y = m.heading;
-      const down = m.alive ? -1 : Math.min(this.time - m.downAt, DOWN_POSE_SECONDS);
+      const down = !m.alive ? Math.min(this.time - m.downAt, DOWN_POSE_SECONDS)
+        : m.knockedAt === undefined ? -1 : knockPose(this.time - m.knockedAt) ?? -1;
       const up = m.alive && m.state === 'engage' && m.sees ? 1 : 0;
       m.rig.aim += (up - m.rig.aim) * Math.min(1, dt * 7);
       const foe = m.foe ?? player;
@@ -748,7 +778,52 @@ class Shooter {
 
   // The player's shots
 
+  /** A punch thrown while the fire button is down, at whoever stands in reach: a gunman first, then a passer-by. */
+  punch(player) {
+    const down = this.input.fire || this.input.padFire || this.input.touchFire;
+    if (!down || this.deadUntil > this.time || this.controllerManager.activeMode !== 'person') return;
+    if (this.time - this.punchedAt < MELEE.cooldown) return;
+    this.combo = this.time - this.punchedAt < MELEE.combo ? (this.combo + 1) % MELEE.finisher : 0;
+    this.punchedAt = this.time;
+    const heavy = this.combo === MELEE.finisher - 1;
+    const view = this.viewForward();
+    const length = Math.hypot(view.x, view.z) || 1;
+    const forward = { x: view.x / length, z: view.z / length };
+    const foe = meleeTarget(player, forward, this.crew.filter((m) => m.alive && !(this.match && isFriend(m.team, 0))));
+    const struck = foe ?? this.onPunch?.({ x: player.x, z: player.z }, forward, heavy);
+    if (!struck) return;
+    const at = { x: struck.x, y: this.groundAt(struck.x, struck.z) + 1.4, z: struck.z };
+    this.sfx.at(surfaceStyle('body').sound, at, 1);
+    if (!foe) {
+      this.feedback.hit('hit', this.time);
+      return;
+    }
+    foe.rig.hit(Math.atan2(forward.x, forward.z));
+    const amount = heavy ? MELEE.heavyDamage : MELEE.damage;
+    addDamageNumber(this.damageNumbers, { target: foe, point: at, amount, head: false, critical: heavy }, this.time);
+    foe.lastSeen = { x: player.x, z: player.z };
+    const fell = damageMember(foe, amount);
+    this.feedback.hit(fell ? 'kill' : 'hit', this.time);
+    if (fell) {
+      this.takedown(foe);
+      return;
+    }
+    if (heavy) {
+      foe.knockedAt = this.time;
+      foe.rig.fallBack = true;
+    }
+    // Their temperament decides: the timid run, everybody else fights
+    foe.state = TEMPERAMENTS[foe.temperament]?.flees ? 'flee' : 'engage';
+    foe.stateTime = 0;
+    foe.target = foe.lastSeen;
+    if (!this.match) raiseWanted(this.wanted, 'hit');
+  }
+
   fire(camera, player) {
+    if (this.unarmed) {
+      this.punch(player);
+      return;
+    }
     const state = this.inventory[this.current];
     const moving = Math.abs(this.controllerManager.getActiveEntity().speed ?? 0) > 0.5;
     const shot = pullTrigger(state, this.time, {
@@ -929,6 +1004,11 @@ class Shooter {
       if (!m.alive) continue;
       this.ram(m);
       if (!m.alive) continue;
+      // Knocked down, they neither look nor move until they are up
+      if (m.knockedAt !== undefined) {
+        if (knockPose(this.time - m.knockedAt) !== null) continue;
+        delete m.knockedAt;
+      }
       // The player moves between two looks: a foe that is the player is where they are now
       if (m.foe?.isPlayer) m.foe = me;
       if (sense) {
@@ -1114,11 +1194,11 @@ class Shooter {
 
     // In the rig's right hand, which the body raises along the aim (posed this frame, controllers.js)
     const rig = this.controllerManager.entities?.person?.rig;
-    this.playerGun.visible = onFoot && !first && !this.controllerManager.personHidden && this.deadUntil <= this.time;
+    this.playerGun.visible = onFoot && !this.unarmed && !first && !this.controllerManager.personHidden && this.deadUntil <= this.time;
     // Drawing, recoil and reloading are in the body's pose (weaponPose), so the hands go with the weapon
     if (rig) rig.hold(this.playerGun);
 
-    this.viewRoot.visible = first && this.deadUntil <= this.time;
+    this.viewRoot.visible = first && !this.unarmed && this.deadUntil <= this.time;
     if (!this.viewRoot.visible) return;
     this.viewRoot.position.copy(camera.position);
     this.viewRoot.quaternion.copy(camera.quaternion);
@@ -1144,6 +1224,8 @@ class Shooter {
     const camera = this.cameraSystem.camera;
     const player = { x: entity.position.x, y: this.controllerManager.activeMode === 'helicopter' ? 0 : entity.position.y, z: entity.position.z };
     Object.assign(this.player, player);
+    this.brawlTarget.x = player.x;
+    this.brawlTarget.z = player.z;
     camera.updateMatrixWorld();
     this.sfx.listen(camera);
     if (on) this.sfx.warm();
@@ -1178,7 +1260,7 @@ class Shooter {
     const firing = this.input.fire || this.input.padFire || this.input.touchFire;
     this.controllerManager.aiming = on && (this.isAiming() || firing);
     this.controllerManager.zoomAim = on && this.isAiming() && this.controllerManager.activeMode === 'person';
-    if (on && (this.isAiming() || firing)) this.raisedUntil = this.time + 0.9;
+    if (on && !this.unarmed && (this.isAiming() || firing)) this.raisedUntil = this.time + 0.9;
     const state = this.inventory[this.current];
     const back = recoverRecoil(state, dt);
     if (on) {
@@ -1195,7 +1277,10 @@ class Shooter {
 
     // What the body does with its hands next frame (controllers.js)
     this.anim.raise += ((on && this.time < this.raisedUntil ? 1 : 0) - this.anim.raise) * Math.min(1, dt * 12);
-    this.controllerManager.weaponPose = {
+    const punching = (this.time - this.punchedAt) / MELEE.thrown;
+    this.controllerManager.weaponPose = this.unarmed ? {
+      aim: 0, punch: punching < 1 ? punching : -1, hand: this.combo % 2 === 0 ? 1 : 0
+    } : {
       aim: this.anim.raise,
       pitch: this.cameraSystem.personLook?.pitch ?? 0,
       long: this.weapons[this.current].model !== 'pistol',

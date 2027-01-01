@@ -796,6 +796,8 @@ class PlayerController {
         p.rig.reload = held?.reload ?? -1;
         p.rig.kick = held?.kick ?? 0;
         p.rig.draw = held?.draw ?? 0;
+        p.rig.punch = held?.punch ?? -1;
+        p.rig.punchHand = held?.hand ?? 1;
         const down = this.activeMode === 'person' ? this.personDown ?? -1 : -1;
         p.rig.fallBack = true;
         // At the car's door the rig is posed against the car instead (car-boarding.js)
