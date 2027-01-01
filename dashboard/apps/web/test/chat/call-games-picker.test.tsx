@@ -46,7 +46,7 @@ const cards = () => screen.getAllByRole("button").filter((each) => each.querySel
 
 describe("the call's game launcher", () => {
     it("offers every game", () => {
-        render(<CallGamesPicker games={GAMES} session={null} playing={false} busy={false} onPick={() => {}} />);
+        render(<CallGamesPicker games={GAMES} sessions={[]} playing={null} busy={false} onPick={() => {}} />);
         expect(cards()).toHaveLength(GAMES.length);
     });
 
@@ -54,7 +54,7 @@ describe("the call's game launcher", () => {
         expect(gameMatches(GAMES[2]!, "linea")).toBe(true);
         expect(gameMatches(GAMES[1]!, "four")).toBe(true);
         expect(gameMatches(GAMES[1]!, "chess")).toBe(false);
-        render(<CallGamesPicker games={GAMES} session={null} playing={false} busy={false} onPick={() => {}} />);
+        render(<CallGamesPicker games={GAMES} sessions={[]} playing={null} busy={false} onPick={() => {}} />);
         fireEvent.change(screen.getByRole("searchbox"), { target: { value: "jump" } });
         expect(cards().map((card) => card.textContent)).toEqual([expect.stringContaining("Checkers")]);
     });
@@ -64,25 +64,25 @@ describe("the call's game launcher", () => {
         noteRecentGame("four-in-a-row");
         noteRecentGame("checkers");
         expect(readRecentGames()).toEqual(["checkers", "four-in-a-row"]);
-        render(<CallGamesPicker games={GAMES} session={null} playing={false} busy={false} onPick={() => {}} />);
+        render(<CallGamesPicker games={GAMES} sessions={[]} playing={null} busy={false} onPick={() => {}} />);
         expect(screen.getByText("callGames.recent")).toBeTruthy();
         expect(screen.getByRole("button", { name: "Checkers" })).toBeTruthy();
     });
 
     it("starts the picked game and remembers it", () => {
         const onPick = vi.fn();
-        render(<CallGamesPicker games={GAMES} session={null} playing={false} busy={false} onPick={onPick} />);
+        render(<CallGamesPicker games={GAMES} sessions={[]} playing={null} busy={false} onPick={onPick} />);
         fireEvent.click(cards()[1]!);
         expect(onPick).toHaveBeenCalledWith("four-in-a-row");
         expect(readRecentGames()[0]).toBe("four-in-a-row");
     });
 
-    it("lets only the running game be joined", () => {
+    it("starts another game beside the one running", () => {
         const session = { game: "checkers", startedBy: "s1", players: ["s1"] } as never;
-        render(<CallGamesPicker games={GAMES} session={session} playing={false} busy={false} onPick={() => {}} />);
+        render(<CallGamesPicker games={GAMES} sessions={[session]} playing={null} busy={false} onPick={() => {}} />);
         const running = cards().find((card) => card.textContent?.includes("Checkers"))!;
         expect((running as HTMLButtonElement).disabled).toBe(false);
         const other = cards().find((card) => card.textContent?.includes("Four in a row"))!;
-        expect((other as HTMLButtonElement).disabled).toBe(true);
+        expect((other as HTMLButtonElement).disabled).toBe(false);
     });
 });

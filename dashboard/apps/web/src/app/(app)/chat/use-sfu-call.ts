@@ -157,7 +157,12 @@ import type {
     Track,
     TrackPublication
 } from "livekit-client";
-import { ACTIVITY_ATTRIBUTE, ACTIVITY_TOPIC, reportPoseFailure } from "@/lib/chat/call-activity";
+import {
+    ACTIVITY_ATTRIBUTE,
+    ACTIVITY_TOPIC,
+    readClaim,
+    reportPoseFailure
+} from "@/lib/chat/call-activity";
 import { ANNOTATE_TOPIC, ANNOTATORS } from "@/lib/chat/call-annotate";
 import { CONTROL_OFFER, CONTROL_TOPIC } from "@/lib/chat/call-control";
 import {
@@ -1724,6 +1729,23 @@ export function useSfuCall(
         if (roleRef.current === "companion") return;
         cues.playCue(name);
     }, []);
+    /** The game each seat was last heard to play, this browser's under `self`. */
+    const gamesSeen = useRef(new Map<string, string>());
+    const noteGame = useCallback((seat: string, attributes: Record<string, string> | undefined) => {
+        const game = readClaim(attributes)?.game;
+        if (game) gamesSeen.current.set(seat, game);
+        else gamesSeen.current.delete(seat);
+    }, []);
+    /** Notes what a seat plays now and sounds what changed. */
+    const hearGame = useCallback(
+        (seat: string, attributes: Record<string, string> | undefined) => {
+            const before = new Map(gamesSeen.current);
+            noteGame(seat, attributes);
+            const cue = cues.activityCue(before, gamesSeen.current, seat);
+            if (cue) sound(cue);
+        },
+        [noteGame, sound]
+    );
     // What the shared cue gate needs to know about this device - see
     // `call-cues`: deafened hears no chimes, a companion plays none.
     useEffect(() => {
@@ -2021,6 +2043,8 @@ export function useSfuCall(
             room.current = joined;
             // A new room: nobody is watching this browser's screen in it yet.
             viewersSeen.current = new Map();
+            gamesSeen.current = new Map();
+            noteGame("self", { [ACTIVITY_ATTRIBUTE]: activityRef.current });
             const noteShareDrop = () => {
                 const held = shareRepair.current;
                 if (!screen.current || held.dropped !== undefined) return;
@@ -2118,8 +2142,10 @@ export function useSfuCall(
                 })
                 .on(RoomEvent.TrackMuted, onMuteChanged)
                 .on(RoomEvent.TrackUnmuted, onMuteChanged)
-                .on(RoomEvent.ParticipantAttributesChanged, () => {
+                .on(RoomEvent.ParticipantAttributesChanged, (_, participant) => {
                     resortStates();
+                    if (participant && participant.identity !== joined.localParticipant.identity)
+                        hearGame(participant.identity, participant.attributes);
                     // Somebody put this browser's screen on their stage, or
                     // took it off - heard only by the one sharing, as Discord
                     // plays a viewer joining a stream.
@@ -2139,6 +2165,7 @@ export function useSfuCall(
                 })
                 .on(RoomEvent.DataReceived, onData)
                 .on(RoomEvent.ParticipantConnected, (participant) => {
+                    noteGame(participant.identity, participant.attributes);
                     resort();
                     resortStates();
                     // Somebody left out of the rules receives nothing, so the
@@ -2175,6 +2202,8 @@ export function useSfuCall(
                 .on(RoomEvent.ParticipantDisconnected, (participant) => {
                     // Their leaving is the leave sound's to say, not a viewer's.
                     viewersSeen.current.delete(participant.identity);
+                    // Said by the leave sound already
+                    gamesSeen.current.delete(participant.identity);
                     resort();
                     resortStates();
                     // Gone now, which the roster only says once the seat is
@@ -2289,6 +2318,9 @@ export function useSfuCall(
                 room.current = null;
                 return;
             }
+            // Games already running are not news to whoever has just arrived
+            for (const [seat, person] of joined.remoteParticipants ?? [])
+                noteGame(seat, person.attributes);
             // Whoever the call server already has was on the call before this
             // browser - see `call-arrivals`.
             if (presence.current) {
@@ -3028,8 +3060,9 @@ export function useSfuCall(
         (claim: string) => {
             activityRef.current = claim;
             say({ [ACTIVITY_ATTRIBUTE]: claim });
+            hearGame("self", { [ACTIVITY_ATTRIBUTE]: claim });
         },
-        [say]
+        [say, hearGame]
     );
 
     const sendActivity = useCallback((to: readonly string[], message: unknown) => {

@@ -1,6 +1,6 @@
 /**
  * A session's life as the server records it: opened with its card on the
- * first play, one game per call, players joining and leaving, and ended by
+ * first play, several games per call, players joining and leaving, and ended by
  * the last one out - waking the card's message at every step.
  */
 
@@ -65,9 +65,25 @@ vi.mock("@polaris/db", () => {
             }
         },
         arcadeSession: {
-            findMany: async ({ where }: { where: { meetingId: string; players?: unknown } }) =>
+            findMany: async ({
+                where
+            }: {
+                where: {
+                    meetingId: string;
+                    game?: { not: string };
+                    players?: { some: { userId: string } };
+                };
+            }) =>
                 db.sessions
                     .filter((row) => row.meetingId === where.meetingId && !row.endedAt)
+                    .filter((row) => !where.game || row.game !== where.game.not)
+                    .filter(
+                        (row) =>
+                            !where.players ||
+                            playersOf(row.id).some(
+                                (p) => p.userId === where.players!.some.userId && !p.leftAt
+                            )
+                    )
                     .map((row) => ({ ...row, players: playersOf(row.id) })),
             create: async ({
                 data
@@ -162,9 +178,18 @@ describe("a session's life", () => {
         expect(playersOf("session-1")).toHaveLength(2);
     });
 
-    it("closes a session of another game: one game per call", async () => {
+    it("runs another game beside the first, a session each", async () => {
         await sessions.recordPlay(MEETING, "fixture-user-a", "new-york");
         await sessions.recordPlay(MEETING, "fixture-user-b", "other-game");
+        expect(db.sessions.map((row) => [row.game, row.endedAt !== null])).toEqual([
+            ["new-york", false],
+            ["other-game", false]
+        ]);
+    });
+
+    it("leaves the game somebody switches from, ending it once empty", async () => {
+        await sessions.recordPlay(MEETING, "fixture-user-a", "new-york");
+        await sessions.recordPlay(MEETING, "fixture-user-a", "other-game");
         expect(db.sessions.map((row) => [row.game, row.endedAt !== null])).toEqual([
             ["new-york", true],
             ["other-game", false]

@@ -28,6 +28,7 @@ import { borrowSsh } from "@/lib/connection-pool";
 import { sshMachine, withImageUse } from "@/lib/deploy/image-store-lock";
 import type { SshLease } from "@polaris/ssh";
 import type { RunnerRelease } from "./runner-release";
+import { parseLoad1, parseMemAvailable } from "./host-load";
 import { getHostConnection, type HostConnection } from "@/lib/host-service";
 import {
     factsFromLog,
@@ -37,6 +38,7 @@ import {
     RUNNER_FENCE_IMAGE,
     runnerFenceScript,
     RUNNER_FENCE_WAIT,
+    RUNNER_LOW_PRIORITY,
     vmAliveScript,
     vmImageAlias,
     vmPrepareScript,
@@ -170,6 +172,8 @@ echo "cpus=$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/n
 MEM=$(awk '/^MemTotal:/ {print $2 * 1024}' /proc/meminfo 2>/dev/null || true)
 [ -n "$MEM" ] || MEM=$(sysctl -n hw.memsize 2>/dev/null || echo 0)
 echo "memory=$MEM"
+echo "load=$(cat /proc/loadavg 2>/dev/null || sysctl -n vm.loadavg 2>/dev/null)"
+grep '^MemAvailable:' /proc/meminfo 2>/dev/null || true
 echo "disk=$(df -Pk "$HOME" 2>/dev/null | awk 'NR == 2 {print $4 * 1024}')"
 ${VM_PROBE_SCRIPT}`);
 
@@ -187,7 +191,9 @@ ${VM_PROBE_SCRIPT}`);
             resources: {
                 cpus: count("cpus"),
                 memoryBytes: count("memory"),
-                diskFreeBytes: count("disk") || null
+                diskFreeBytes: count("disk") || null,
+                load1: parseLoad1(read("load")),
+                memoryAvailableBytes: parseMemAvailable(result.stdout)
             }
         };
     }
@@ -332,7 +338,12 @@ mv "$FILE".part "$FILE"`;
             "--sysctl net.ipv6.conf.all.disable_ipv6=1",
             ...RUNNER_FENCE_DNS.map((server) => `--dns ${server}`),
             ...input.callback.hosts.map((entry) => `--add-host ${quoteArg(entry)}`)
-        ].join(" ");
+        ];
+
+        const low = input.priority === "low" ? RUNNER_LOW_PRIORITY : null;
+        if (low) caps.push(`--cpu-shares ${low.cpuShares}`, `--oom-score-adj ${low.oomScoreAdj}`);
+        // Not every kernel takes a disk weight, and that must not cost the job.
+        const starts = low ? `start "--blkio-weight ${low.blkioWeight}" || start ""` : 'start ""';
 
         const script = `set -eu
 ${READ_PAYLOAD}
@@ -342,10 +353,13 @@ mkdir -p ${ROOT}/live
 # removed immediately afterwards - it holds every secret the job may read, on a
 # machine other people can usually log in to.
 (umask 077 && printf '%s' "$POLARIS_JOB_ENV" | base64 $B64 > "$ENVF")
-docker rm -f ${quoteArg(input.name)} >/dev/null 2>&1 || true
-docker run -d --name ${quoteArg(input.name)} --label ${quoteArg(RUNNER_LABEL)} ${caps} \\
-    -e ACTIONS_RUNNER_INPUT_JITCONFIG -e POLARIS_JOB_GUARD --env-file "$ENVF" \\
-    ${quoteArg(input.release.image)} sh -c ${quoteArg(boot)} >/dev/null 2>&1 || { rm -f "$ENVF"; echo "the container engine would not start the runner" >&2; exit 1; }
+start() {
+    docker rm -f ${quoteArg(input.name)} >/dev/null 2>&1 || true
+    docker run -d --name ${quoteArg(input.name)} --label ${quoteArg(RUNNER_LABEL)} ${caps.join(" ")} $1 \\
+        -e ACTIONS_RUNNER_INPUT_JITCONFIG -e POLARIS_JOB_GUARD --env-file "$ENVF" \\
+        ${quoteArg(input.release.image)} sh -c ${quoteArg(boot)} >/dev/null 2>&1
+}
+${starts} || { rm -f "$ENVF"; echo "the container engine would not start the runner" >&2; exit 1; }
 rm -f "$ENVF"
 docker run --rm --network ${quoteArg(`container:${input.name}`)} --cap-drop ALL --cap-add NET_ADMIN \\
     ${quoteArg(RUNNER_FENCE_IMAGE)} sh -c ${quoteArg(runnerFenceScript(input.callback.allow))} >/dev/null 2>&1 || { docker rm -f ${quoteArg(input.name)} >/dev/null 2>&1; echo "the network fence could not be put up, so the runner was not started" >&2; exit 1; }
@@ -358,7 +372,12 @@ printf '%s' ${quoteArg(input.name)}`;
     private startVm(input: RunnerStart): Promise<RunResult> {
         const { cpus, memoryMb, diskGb = 80 } = input.limits;
         return this.runRoot(
-            vmStartScript({ name: input.name, alias: vmImageAlias(input.release.sha256), limits: { cpus, memoryMb, diskGb } }),
+            vmStartScript({
+                name: input.name,
+                alias: vmImageAlias(input.release.sha256),
+                limits: { cpus, memoryMb, diskGb },
+                priority: input.priority
+            }),
             payload(input.jitConfig, input.guard, envFile(input.secrets))
         );
     }
@@ -392,7 +411,9 @@ chmod 700 "$DIR"/polaris-guard.sh
 cd "$DIR"
 # nohup, not a service: the runner takes one job and exits, so it has to outlive
 # this SSH channel without ever being something the machine restarts.
-nohup ./run.sh >"$DIR"/polaris.log 2>&1 </dev/null &
+PRIO=""
+${input.priority === "low" ? LOW_PRIORITY_PREFIX : ""}
+nohup $PRIO ./run.sh >"$DIR"/polaris.log 2>&1 </dev/null &
 printf '%s' "$!"`;
         return this.run(script, payload(input.jitConfig, input.guard, envFile(input.secrets)));
     }
@@ -510,6 +531,11 @@ rm -rf ${dirs}`);
         }
     }
 }
+
+/** A runner started straight on the machine has no container to weigh, so its
+ *  processes are niced; everything a job starts inherits it. */
+const LOW_PRIORITY_PREFIX = `PRIO="nice -n 19"
+if command -v ionice >/dev/null 2>&1; then PRIO="$PRIO ionice -c3"; fi`;
 
 /**
  * The preamble every start script begins with: read what came in on stdin.

@@ -27,6 +27,7 @@ import {
     Shrink,
     UserPlus
 } from "lucide-react";
+import { GameLogo } from "./call-stage-layout";
 import { CallGamesPicker } from "./call-games-picker";
 import { onActivityJoin, takeActivityJoin } from "./activity-join";
 import * as actions from "./call-activity-actions";
@@ -47,7 +48,10 @@ import {
 import * as callGame from "@/lib/chat/call-activity";
 
 export interface CallActivity {
+    /** The game the reader is in, else the first one running. */
     readonly session: callGame.ActivitySession | null;
+    /** Every game running in the call, earliest first. */
+    readonly sessions: readonly callGame.ActivitySession[];
     readonly mine: callGame.ActivityClaim | null;
     readonly playing: boolean;
     readonly answer: actions.CallGamesAnswer | null;
@@ -209,15 +213,16 @@ export function useCallActivity(
             });
     }, [claims, meetingId, api, askAgain, askLater, vouchRound]);
 
-    const session = useMemo(() => {
+    const sessions = useMemo(() => {
         const people = [...claims].map(([seat, claim]) => ({ seat, claim }));
         const trusted = new Set(vouched);
         if (mine && self) {
             people.push({ seat: self, claim: mine });
             trusted.add(self);
         }
-        return callGame.activitySession(people, trusted, clock);
+        return callGame.activitySessions(people, trusted, clock);
     }, [claims, vouched, mine, self, clock]);
+    const session = (mine ? sessions.find((each) => each.game === mine.game) : sessions[0]) ?? null;
     const playing = Boolean(session && mine && session.players.includes(self));
 
     // Renew the pass while playing. The server asks everything again, so a
@@ -275,7 +280,7 @@ export function useCallActivity(
     }, [meetingId, enabled, api]);
     // As the reader takes their seat, so the button shows only to whoever may
     // use it, and when somebody starts a game, so the line can offer it.
-    const running = session !== null;
+    const running = sessions.length;
     useEffect(() => {
         if (self) ask();
     }, [self, ask]);
@@ -315,12 +320,6 @@ export function useCallActivity(
         [meetingId, setActivity, api]
     );
 
-    // Started a game at the same moment as somebody else and lost: the call
-    // plays theirs, so this claim is taken back and the line offers theirs.
-    useEffect(() => {
-        if (mine && session && session.game !== mine.game) leave();
-    }, [mine, session, leave]);
-
     // Leaving the call, or closing it, ends taking part.
     useEffect(
         () => () => {
@@ -341,7 +340,8 @@ export function useCallActivity(
                 return;
             }
             const game = takeActivityJoin(meetingId);
-            if (game && !held.current) play(game);
+            // Asked for while playing another: that one is left for this one
+            if (game) play(game);
         };
         take();
         return onActivityJoin(take);
@@ -384,6 +384,7 @@ export function useCallActivity(
 
     return {
         session,
+        sessions,
         mine,
         playing,
         answer,
@@ -570,7 +571,7 @@ function usePoseSync({
 export function CallGamesButton({ activity }: { activity: CallActivity }) {
     const t = useTranslations("chat");
     const [open, setOpen] = useState(false);
-    const { answer, session, playing } = activity;
+    const { answer, sessions, playing } = activity;
     if (!answer || (!answer.ok && answer.reason === "missing")) return null;
     const refused = answer.ok ? null : refusal(t, answer.reason);
     return (
@@ -612,8 +613,8 @@ export function CallGamesButton({ activity }: { activity: CallActivity }) {
                         ) : (
                             <CallGamesPicker
                                 games={answer.games}
-                                session={session}
-                                playing={playing}
+                                sessions={sessions}
+                                playing={playing ? (activity.session?.game ?? null) : null}
                                 busy={activity.busy}
                                 onPick={(id) => {
                                     activity.play(id);
@@ -683,7 +684,13 @@ export function CallGameOffer({ activity }: { activity: CallActivity }) {
     const starter = activity.nameOf(session.startedBy) || t("callGames.someone");
     return (
         <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm">
-            <Joystick className="size-4 shrink-0 text-muted-foreground" />
+            <GameLogo
+                slot={
+                    answer?.ok
+                        ? answer.games.find((offered) => offered.id === session.game)?.cover
+                        : undefined
+                }
+            />
             <span
                 className="min-w-0 flex-[1_1_16rem] truncate"
                 title={t("callGames.started", { name: starter, game })}
@@ -822,7 +829,7 @@ export function CallGameView({
                 </Button>
             </div>
             <div className="relative min-h-0 flex-1 bg-black">
-                <div className="absolute inset-0">
+                <div key={session.game} className="absolute inset-0">
                     <AppSlotView slot={offer.slot} host={host} />
                 </div>
             </div>

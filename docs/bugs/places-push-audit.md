@@ -7,9 +7,7 @@ Common to all: a push channel is reopened with a backoff (5 s to 5 min,
 `device-push.ts`), WebSockets are pinged and MQTT has its keepalive; commands go
 through one lane per account (`write-batch.ts`); the run-context leak was in the
 shared coordinator and engine, so it affected every driver and is fixed for all.
-A polled driver misses a press that is undone before the next read. Whether a
-polled vendor's device also needs its reads and writes to take turns was not
-checked per protocol.
+A polled driver misses a press that is undone before the next read.
 
 | Driver | Learns state by | Vendor push (source) | Verdict |
 |---|---|---|---|
@@ -20,18 +18,32 @@ checked per protocol.
 | nuki-local | MQTT | same | OK, every change |
 | nuki-web | MQTT for locks linked locally, else polled | Nuki Web webhooks (not read) | Partial |
 | mqtt-discovery | MQTT state and availability topics, plus poll | same | Partial: other state topics wait for the poll |
-| hue-bridge | Poll | CLIP v2 event stream (aiohue) | Wrong, BUG-0512 |
-| shelly-local | Poll | Gen2 WebSocket (aioshelly) | Wrong, BUG-0513 |
-| matter | Poll | Subscriptions (matter.js) | Wrong, BUG-0514 |
-| philips-coap | Poll | CoAP observe (philips-airpurifier-coap) | Wrong, BUG-0515 |
-| philips-cloud (and its kitchen appliances) | Poll | MQTT (`philips-cloud-link.ts`) | Wrong, BUG-0516 |
-| lg-thinq | Poll | MQTT (pythinqconnect) | Wrong, BUG-0517 |
-| androidtv | Poll | Remote v2 (androidtvremote2) | Wrong, BUG-0518 |
-| roku | Poll | None confirmed | Unverified |
-| philips-dynalite | Poll | Gateway broadcast (python-dynalite-devices) | Wrong, BUG-0519 |
-| lg-speaker | Poll | Socket notifications (python-temescal) | Wrong, BUG-0520 |
+| hue-bridge | Bridge event stream | CLIP v2 event stream (aiohue) | Fixed, BUG-0512 |
+| shelly-local | Gen2 WebSocket; Gen1 polled | Gen2 WebSocket (aioshelly) | Fixed, BUG-0513 |
+| matter | The Matter server's subscription, over the bridge | python-matter-server events (matterjs-server; HA matter) | Fixed, BUG-0514 |
+| philips-coap | CoAP observe held on each unit | CoAP observe (philips-airctrl; HA ha-philips-airpurifier) | Fixed, BUG-0515 |
+| philips-cloud (and its kitchen appliances) | The apps' MQTT links, per device | MQTT (NikGro, Yooork integrations) | Fixed, BUG-0516 |
+| lg-thinq | ThinQ Connect events over MQTT | MQTT (pythinqconnect; HA lg_thinq) | Fixed, BUG-0517 |
+| androidtv | The TV's messages on the held remote connection | Remote v2 (androidtvremote2) | Fixed, BUG-0518 |
+| roku | Poll | None: ECP only answers (HA `roku` is `local_polling`, `rokuecp`) | Polling is the way, not a bug |
+| philips-dynalite | One held link to the gateway | Gateway broadcast (python-dynalite-devices) | Fixed, BUG-0519 |
+| lg-speaker | Messages on one held connection | Socket notifications (python-temescal) | Fixed, BUG-0520 |
 | switchbot-cloud | Poll | Webhook to a public address (SwitchBotAPI) | Open: needs a public address |
 | tapo-local, kasa-local | Poll | None known | Polling is the way |
 | gree-local | Poll | None known | Polling is the way |
 | midea-lan | Poll | None known | Polling is the way |
 | petkit-cloud | Poll | No public API | Polling is the way |
+
+## Do reads and writes have to take turns?
+
+Writes already queue per device (`write-batch.ts`); a read did not wait for them.
+Per protocol, after what its reference library does:
+
+| Driver | Answer |
+|---|---|
+| tapo-local, kasa-local | Yes: python-kasa holds `_query_lock` per device (`smartprotocol.py`, `iotprotocol.py`). Done (`inTurnFor`) |
+| midea-lan | Yes: midea-local holds `_query_lock` per device (`device.py`). Done (`inTurnFor`) |
+| gree-local | No: one datagram each way, nothing held between them |
+| roku, shelly Gen1 | No: stateless HTTP |
+| switchbot-cloud, petkit-cloud, nuki-web, tuya cloud-only | No: a cloud API, not the device |
+

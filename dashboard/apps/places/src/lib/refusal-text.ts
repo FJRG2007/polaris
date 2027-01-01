@@ -159,6 +159,10 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
     ["That connection is missing its token", "refusals.noToken"],
     ["That connection is missing its keys", "refusals.noKeys"],
     ["A Tuya device cannot be told to do that", "refusals.tuyaCannot"],
+    ["The Dynalite gateway stopped answering.", "refusals.dynetQuiet"],
+    ["The device did not answer.", "refusals.hueQuiet"],
+    ["LG ThinQ could not be reached.", "refusals.thinqNotReached"],
+    ["The Matter bridge is not passing changes on", "refusals.matterBridgeMute"],
     ["The relay did not answer.", "refusals.relayQuiet2"],
     [
         "The camera accepted the connection and sent no video. The commonest cause by far is the password: on a Tapo it is the one for your TP-Link account, not one set on the camera. After that, Third-Party Compatibility being off in the Tapo app under Me > Third-Party Services - and on a battery model, the camera going back to sleep.",

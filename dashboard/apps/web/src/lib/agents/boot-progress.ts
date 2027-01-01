@@ -70,6 +70,7 @@ const BOOT_STEPS: readonly {
         // followed immediately by `starting`, which settles it anyway.
         marks: [
             { text: "This happens once" },
+            { text: "another session is installing the agent" },
             // i18n-ignore said in the reader's words by lib/agents/words.ts
             { text: "is already installed here", label: "The agent is already here" }
         ]
