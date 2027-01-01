@@ -15,6 +15,8 @@ import * as race from "./race/rules";
 import * as mines from "./mines/rules";
 import * as word from "./word/rules";
 import * as reaction from "./reaction/rules";
+import * as bingo from "./bingo/rules";
+import * as dominoes from "./dominoes/rules";
 import * as memory from "./memory/rules";
 import * as draw from "./draw/game";
 import { DRAW_PLAYERS } from "./draw/options";
@@ -104,6 +106,9 @@ export interface Match {
     draw: draw.DrawState | null;
     /** The drawing game's words added by the host. */
     words: readonly string[];
+    bingo: bingo.BingoState | null;
+    /** Hands and all: only `dominoesView` of it ever leaves. */
+    dominoes: dominoes.DominoesState | null;
     /** What a puzzle is dealt from; a fresh one each round where left out. */
     seed?: string;
     /** Each seat's color in the round, by its place in the game's list. */
@@ -159,6 +164,17 @@ export const isAsking = (kind: PartyKind): boolean => kind === "quiz" || kind ==
 export const isPuzzleKind = (kind: PartyKind): kind is "memory" | "mines" | "word" | "reaction" =>
     kind === "memory" || kind === "mines" || kind === "word" || kind === "reaction";
 
+/** Bingo and dominoes: a table of several, dealt and played on their own terms. */
+export const isTableKind = (kind: PartyKind): kind is "bingo" | "dominoes" =>
+    kind === "bingo" || kind === "dominoes";
+
+/** The players a table needs before its host may start it short of full, or 0
+ *  for a game that only starts full. */
+export function fewestToStart(kind: PartyKind): number {
+    if (kind === "bingo") return 1;
+    return kind === "shed" || kind === "dominoes" || kind === "draw" ? 2 : 0;
+}
+
 export function shapeOf(kind: PartyKind, rules?: HouseRules): grid.GridShape {
     return grid.gridShape(kind === "four", rules);
 }
@@ -170,6 +186,8 @@ export function maxPlayers(
         return race.raceSeats(match.rules ?? race.raceDefaults(match.kind));
     if (match.kind === "draw") return DRAW_PLAYERS;
     if (match.kind === "shed") return Number(match.rules?.players ?? 4);
+    if (match.kind === "bingo") return bingo.MAX_BINGO_PLAYERS;
+    if (match.kind === "dominoes") return Number((match.rules ?? defaultRules(match.kind)).players);
     if (isPuzzleKind(match.kind))
         return Number((match.rules ?? defaultRules(match.kind)).players);
     if (!isAsking(match.kind)) return 2;
@@ -203,6 +221,8 @@ export function createMatch(
         locale: options.locale,
         draw: null,
         words: [],
+        bingo: null,
+        dominoes: null,
         seed: options.seed,
         level: options.level,
         colors: [],
@@ -335,6 +355,16 @@ function beginRound(
     random: () => number = Math.random
 ) {
     colorRound(match, rematch, random);
+    // Each player keeps as many cards as they held the round before
+    const held = rematch ? (match.bingo?.cards.map((cards) => cards.length) ?? []) : [];
+    match.bingo =
+        match.kind === "bingo"
+            ? bingo.startBingo(match.rules, match.players.length, held)
+            : null;
+    match.dominoes =
+        match.kind === "dominoes"
+            ? dominoes.startDominoes(match.rules, match.players.length)
+            : null;
     match.board = grid.emptyBoard(shapeOf(match.kind, match.rules));
     match.position = isBoardKind(match.kind) ? RULES[match.kind].start(match.starter, match.rules) : null;
     match.fleets = [null, null];
@@ -488,6 +518,10 @@ export function tick(
     if (match.reaction) {
         const state = reaction.expire(match.reaction, now);
         return state && puzzled(match, { reaction: state });
+    }
+    if (match.bingo) {
+        const state = bingo.expireBingo(match.bingo, match.rules, now);
+        return state && puzzled(match, { bingo: state });
     }
     const next = copy(match);
     if (next.draw) {
@@ -711,17 +745,25 @@ function puzzled(
         mines?: mines.MinesState | null;
         word?: word.WordState | null;
         reaction?: reaction.ReactionState | null;
+        bingo?: bingo.BingoState | null;
+        dominoes?: dominoes.DominoesState | null;
     }
 ): Match | null {
-    const played = state.memory ?? state.mines ?? state.word ?? state.reaction;
+    const played =
+        state.memory ?? state.mines ?? state.word ?? state.reaction ?? state.bingo ?? state.dominoes;
     if (!played) return null;
     const next = copy(match);
     if (state.memory) next.memory = state.memory;
     else if (state.mines) next.mines = state.mines;
     else if (state.word) next.word = state.word;
-    else {
-        next.reaction = state.reaction!;
+    else if (state.dominoes) next.dominoes = state.dominoes;
+    else if (state.reaction) {
+        next.reaction = state.reaction;
         next.deadline = reaction.dueAt(next.reaction);
+    } else {
+        next.bingo = state.bingo!;
+        // The match's own clock is what draws the next ball
+        next.deadline = next.bingo.due;
     }
     if (played.winners) {
         next.phase = "over";
@@ -749,9 +791,16 @@ function unseat(match: Match, playerId: string, now: number): Match | null {
             drawn(next, draw.reveal(state, now));
         return next;
     }
-    if (!isAsking(next.kind)) {
+    // A bingo goes on without whoever left, while somebody still holds cards
+    if (next.bingo && match.phase === "playing" && next.players.length) {
+        const gone = match.players.findIndex((player) => player.id === playerId);
+        next.bingo = bingo.dropSeat(next.bingo, gone);
+        next.colors = next.colors.filter((_, seat) => seat !== gone);
+    } else if (!isAsking(next.kind)) {
         next.phase = "lobby";
         next.draw = null;
+        next.bingo = null;
+        next.dominoes = null;
         next.race = null;
         next.shed = null;
         next.memory = null;
@@ -788,9 +837,10 @@ export function act(
                 beginRound(opened, now, false, random);
                 return opened;
             }
-            // A card table may be dealt before every chair is taken
-            if (match.kind === "shed") {
-                if (match.players.length < 2) return null;
+            // A table may be dealt before every chair is taken
+            const fewest = fewestToStart(match.kind);
+            if (fewest) {
+                if (match.players.length < fewest) return null;
                 const dealt = copy(match);
                 beginRound(dealt, now);
                 return dealt;
@@ -837,7 +887,7 @@ export function act(
                 ask(next, 0, now, random);
             } else if (
                 next.players.length === maxPlayers(next) ||
-                ((next.kind === "shed" || next.kind === "draw") && next.players.length >= 2)
+                (fewestToStart(next.kind) > 0 && next.players.length >= fewestToStart(next.kind))
             ) {
                 next.starter = next.starter === 0 ? 1 : 0;
                 beginRound(next, now, true, random);
@@ -918,6 +968,26 @@ export function act(
                 reaction: reaction.tap(match.reaction, index, round, ms, now)
             });
         }
+        case "bingo": {
+            if (match.phase !== "playing" || !match.bingo) return null;
+            // On one shared device the host presses for whoever owns the cards
+            const chair = match.turns && actor.host ? (action.seat ?? index) : index;
+            return puzzled(match, {
+                bingo: bingo.actBingo(
+                    match.bingo,
+                    chair < 0 ? null : chair,
+                    actor.host,
+                    action,
+                    match.rules,
+                    now
+                )
+            });
+        }
+        case "domino":
+            if (match.phase !== "playing" || !match.dominoes) return null;
+            return puzzled(match, {
+                dominoes: dominoes.actDominoes(match.dominoes, index, action, match.rules)
+            });
         case "place":
             return seat === null ? null : place(match, seat, action.ships, now);
         case "shoot":
@@ -930,6 +1000,7 @@ export function act(
             if (match.kind === "draw") return null;
             if (race.isRaceKind(match.kind) || match.kind === "shed" || isPuzzleKind(match.kind))
                 return null;
+            if (isTableKind(match.kind)) return null;
             if (match.phase !== "lobby" && match.phase !== "over") return null;
             const next = copy(match);
             next.clockMs = action.minutes * 60_000;
@@ -1048,6 +1119,8 @@ export interface MatchView {
     readonly word: word.WordView | null;
     readonly reaction: reaction.ReactionView | null;
     readonly draw: draw.DrawView | null;
+    readonly bingo: bingo.BingoView | null;
+    readonly dominoes: dominoes.DominoesView | null;
     /** How many may play. */
     readonly seats: number;
     readonly sides: readonly [SeaSide, SeaSide] | null;
@@ -1179,6 +1252,8 @@ export function viewFor(match: Match, actor: Actor, now: number): MatchView {
             match.kind === "draw"
                 ? draw.drawView(match.draw, actor, match.rules, match.words, now)
                 : null,
+        bingo: match.bingo && bingo.bingoView(match.bingo, match.rules),
+        dominoes: match.dominoes && dominoes.dominoesView(match.dominoes, chair, match.rules),
         seats: maxPlayers(match),
         sides: match.kind === "sea" ? [seaSide(match, 0, seat), seaSide(match, 1, seat)] : null,
         turn: match.turn,

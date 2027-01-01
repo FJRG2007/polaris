@@ -93,7 +93,10 @@ export const SEAT_COLORS = {
     mines: SEAT_PALETTE,
     word: SEAT_PALETTE,
     reaction: SEAT_PALETTE,
-    draw: SEAT_PALETTE
+    draw: SEAT_PALETTE,
+    // A hall of sixteen has no color a seat: each takes its name's
+    bingo: [],
+    dominoes: SEAT_PALETTE
 } as const;
 
 /** One color a ship of the fleet, in the order of `FLEET`. */
@@ -119,7 +122,9 @@ export const ACCENTS = {
     mines: "#0f766e",
     word: "#15803d",
     reaction: "#b45309",
-    draw: "#c2410c"
+    draw: "#c2410c",
+    bingo: "#be123c",
+    dominoes: "#3f6212"
 } as const;
 
 const AVATARS = [

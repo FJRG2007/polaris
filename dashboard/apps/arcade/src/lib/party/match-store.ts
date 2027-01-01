@@ -607,7 +607,12 @@ export function openMatch(options: {
         }
     }
     matches.set(entry.code, entry);
-    if (options.computer) seatComputers(entry, options.computer);
+    if (options.computer) {
+        seatComputers(entry, options.computer);
+        // Short of a full hall, so nothing has started it
+        if (options.kind === "bingo" && entry.match.phase === "lobby")
+            actInMatch(entry.code, entry.hostToken, { type: "start" });
+    }
     touch(entry);
     return { code: entry.code, token: entry.hostToken, screen: entry.screenToken };
 }
@@ -618,7 +623,9 @@ export function matchInfo(code: string): { kind: PartyKind; guests: boolean } | 
 }
 
 function seatComputers(entry: Entry, computer: { level: Level; name: string }) {
-    const seats = engine.maxPlayers(entry.match);
+    const { kind, rules } = entry.match;
+    // A bingo hall takes many; against the computer, the rules say how many
+    const seats = kind === "bingo" ? Number(rules.players) : engine.maxPlayers(entry.match);
     for (let number = 1; entry.match.players.length < seats; number += 1) {
         const name = seats > 2 ? `${computer.name} ${number}` : computer.name;
         const action = { type: "computer" as const, level: computer.level, name };
@@ -811,7 +818,8 @@ function seatComputer(
     if (entry.match.kind === "draw") return false;
     // A race and a card table have room for several; the other games take one
     const { kind } = entry.match;
-    if (entry.computers.size > 0 && !isRaceKind(kind) && kind !== "shed") return false;
+    const several = isRaceKind(kind) || kind === "shed" || engine.isTableKind(kind);
+    if (entry.computers.size > 0 && !several) return false;
     const id = token();
     const next = engine.joinMatch(entry.match, { id, name: action.name, computer: true });
     if (!next) return false;

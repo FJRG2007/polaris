@@ -63,7 +63,9 @@ export function hasStarted(match: Match): boolean {
         match.word?.boards.some((board) => board.length) ||
         match.reaction?.results[0]!.some((each) => each !== null) ||
         match.draw?.ops.length ||
-        (match.draw?.turn ?? 0) > 1
+        (match.draw?.turn ?? 0) > 1 ||
+        match.bingo?.count ||
+        match.dominoes?.ply
     );
 }
 
@@ -161,6 +163,8 @@ function resultsOf(round: Round, match: Match, seats: Seats, now: number): Match
         match.reaction?.winners;
     const winners = match.race?.winners ?? match.memory?.winners ?? match.mines?.winners;
     const drawn = match.draw?.winners;
+        match.bingo?.winners ??
+        match.dominoes?.winners;
     const hard = [...seats.computers.values()].includes("hard");
     const table = match.memory;
     const path = table?.level ? levelRules(table.level) : null;

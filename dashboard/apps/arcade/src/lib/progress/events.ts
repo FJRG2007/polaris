@@ -78,6 +78,9 @@ export function winnerOf(match: Match): number | "draw" | null {
     return match.winner;
 }
 
+/** A full house this early is worth remembering. */
+const SWIFT_BALLS = 55;
+
 /** Whether a line of cells on a board `width` wide runs across rows and columns. */
 const diagonal = (line: readonly number[], width: number) =>
     line.length > 1 &&
@@ -132,6 +135,20 @@ export function endEvents(
         if (reaction && hitsOf(reaction.results, at).some((ms) => ms < FLASH_MS))
             emit(player.id, "flash");
     }
+    const { bingo, dominoes } = match;
+    for (const at of bingo?.winners ?? []) {
+        const id = match.players[at]?.id;
+        const last = bingo!.prizes.at(-1)!;
+        if (!id) continue;
+        if (last.prize === "house" && last.at <= SWIFT_BALLS) emit(id, "swift-house");
+        if (bingo!.prizes.length > 1 && bingo!.prizes.every((won) => won.seat === at))
+            emit(id, "all-prizes");
+    }
+    if (dominoes?.result?.by === "locked")
+        for (const at of dominoes.winners ?? []) {
+            const id = match.players[at]?.id;
+            if (id) emit(id, "locked-win");
+        }
     const seat = winnerOf(match);
     if (typeof seat !== "number") return;
     const id = match.players[seat]?.id;

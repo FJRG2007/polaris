@@ -63,6 +63,11 @@ const OWN: Record<PartyKind, readonly Seed[]> = {
         egg("sharpEye", { event: "first-guess", atLeast: 3 }, "target"),
         egg("crystalClear", { event: "all-guessed" }, "gem")
     ],
+    bingo: [
+        egg("swift", { event: "swift-house", win: true }, "zap"),
+        egg("sweep", { event: "all-prizes", win: true }, "crown")
+    ],
+    dominoes: [egg("locksmith", { event: "locked-win", win: true }, "target")],
     quiz: [
         egg("flawless", { event: "perfect" }, "gem"),
         egg("fullHouse", { event: "crowd", win: true }, "crown")

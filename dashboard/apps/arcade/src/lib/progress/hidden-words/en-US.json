@@ -102,5 +102,17 @@
     "crystalClear": {
         "title": "Crystal clear",
         "body": "Draw something everybody guesses."
+    },
+    "swift": {
+        "title": "Early bird",
+        "body": "Win a full house within 55 balls."
+    },
+    "sweep": {
+        "title": "Clean sweep",
+        "body": "Take every prize of one game."
+    },
+    "locksmith": {
+        "title": "Locksmith",
+        "body": "Win a set on a locked round."
     }
 }

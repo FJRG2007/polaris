@@ -31,6 +31,7 @@ export const COLOR_NAMES: Partial<Record<PartyKind, readonly string[]>> = {
     mines: PUZZLE,
     word: PUZZLE,
     reaction: PUZZLE,
+    dominoes: PUZZLE,
     shed: [
         "coral",
         "yellow",

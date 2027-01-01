@@ -54,7 +54,18 @@ const PUZZLE_SOUNDS: Readonly<Record<string, Sfx>> = {
     solve: "box",
     armed: "move",
     tap: "place",
-    foul: "miss"
+    foul: "miss",
+    ball: "drop",
+    line: "box",
+    two: "box",
+    house: "check",
+    pattern: "check",
+    false: "miss",
+    lay: "place",
+    draw: "flip",
+    pass: "miss",
+    out: "box",
+    locked: "sink"
 };
 
 const taken = (view: MatchView) => view.board.filter((cell) => cell !== null).length;
@@ -83,6 +94,8 @@ function ending(view: MatchView, shared: boolean): Sfx {
         return shared || mine < 0 || view.draw.winners.includes(mine) ? "win" : "lose";
     }
     const winners = view.memory?.winners ?? view.mines?.winners;
+        view.bingo?.winners ??
+        view.dominoes?.winners;
     if (winners) {
         const mine = view.players.findIndex((player) => player.id === view.you.playerId);
         if (!winners.length) return "lose";
@@ -127,6 +140,9 @@ export function soundsFor(prev: MatchView, next: MatchView, shared = false): Sfx
     if (next.draw && prev.draw) sounds.push(...drawing(prev.draw, next.draw, next.you.playerId));
     const puzzle = next.memory?.last ?? next.mines?.last;
     if (puzzle && puzzle.seq !== (prev.memory?.last ?? prev.mines?.last)?.seq)
+        view.memory?.last ?? view.mines?.last ?? view.bingo?.last ?? view.dominoes?.last;
+    const puzzle = lastOf(next);
+    if (puzzle && puzzle.seq !== lastOf(prev)?.seq)
         sounds.push(PUZZLE_SOUNDS[puzzle.event]!);
     if (next.race && prev.race && next.race.ply > prev.race.ply)
         for (const event of next.race.events) {

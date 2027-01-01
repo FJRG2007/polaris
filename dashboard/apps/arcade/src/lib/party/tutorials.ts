@@ -6,6 +6,8 @@
 
 import * as sea from "./rules/sea";
 import * as engine from "./engine";
+import { startBingo } from "./bingo/rules";
+import { TILES, startDominoes } from "./dominoes/rules";
 import { mancala } from "./boards/mancala";
 import { encodeMove } from "./race/types";
 import { freshRace, HOME } from "./race/track";
@@ -354,6 +356,60 @@ const dig = (cell: number, what: "open" | "mark" | "chord"): Action => ({
     do: what
 });
 
+/** A bingo card whose top row is 7, 23, 41, 62 and 85. */
+const BINGO_CARD = [
+    [7, 0, 23, 0, 41, 0, 62, 0, 85],
+    [0, 14, 0, 36, 0, 55, 0, 71, 88],
+    [9, 0, 28, 0, 47, 0, 68, 79, 0]
+].flat();
+
+/** The learner alone with that card, those balls out and `marks` marked. */
+function hall(balls: readonly number[], marks: readonly number[]) {
+    return (text: TutorialText, now: number): engine.Match => {
+        const rules = defaultRules("bingo");
+        const match = engine.joinMatch(
+            engine.createMatch("bingo", { rules }),
+            { id: "0", name: text.you },
+            now
+        )!;
+        const state = {
+            ...startBingo(rules, 1),
+            order: balls,
+            count: balls.length,
+            step: "calling" as const,
+            cards: [[BINGO_CARD]],
+            marks: [marks]
+        };
+        return { ...match, phase: "playing", bingo: state };
+    };
+}
+
+const tileOf = (low: number, high: number) =>
+    TILES.findIndex(([a, b]) => a === low && b === high);
+
+/** Two at the table, the learner to move on a chain already started. */
+function chain(
+    laid: readonly (readonly [number, number])[],
+    hand: readonly (readonly [number, number])[]
+) {
+    return (text: TutorialText, now: number): engine.Match => {
+        const rules = { ...defaultRules("dominoes"), players: "2" };
+        const match = seated("dominoes", text, now, rules);
+        const rival = [tileOf(5, 6), tileOf(2, 4), tileOf(0, 5)];
+        const state = {
+            ...startDominoes(rules, 2),
+            chain: laid.map(([a, b]) => ({ tile: tileOf(Math.min(a, b), Math.max(a, b)), a, b })),
+            hands: [hand.map(([low, high]) => tileOf(low, high)), rival],
+            stock: [],
+            opener: null,
+            turn: 0
+        };
+        return { ...match, dominoes: state };
+    };
+}
+
+const domino = (tile: number) => `[data-tile="${tile}"]`;
+
 export const TUTORIALS: Readonly<Partial<Record<PartyKind, readonly TutorialStep[]>>> = {
     shed: CARD_TUTORIAL,
     three: [
@@ -501,6 +557,62 @@ export const TUTORIALS: Readonly<Partial<Record<PartyKind, readonly TutorialStep
             setup: spark(true),
             move: { type: "tap", round: 0, ms: 300 },
             targets: ['[data-target="pad"]']
+        }
+    ],
+    bingo: [
+        {
+            id: "mark",
+            setup: hall([7], []),
+            move: { type: "bingo", do: "mark", number: 7 },
+            targets: ['[data-target="n7"]']
+        },
+        {
+            id: "claim",
+            setup: hall([7, 23, 41, 62, 85], [7, 23, 41, 62, 85]),
+            move: { type: "bingo", do: "claim", card: 0 },
+            targets: ['[data-action="claim-0"]']
+        }
+    ],
+    dominoes: [
+        {
+            id: "play",
+            setup: chain(
+                [[4, 6]],
+                [
+                    [2, 6],
+                    [1, 1],
+                    [3, 5]
+                ]
+            ),
+            move: { type: "domino", do: "play", tile: tileOf(2, 6), end: "right" },
+            targets: [domino(tileOf(2, 6))]
+        },
+        {
+            id: "end",
+            setup: chain(
+                [
+                    [2, 6],
+                    [6, 5]
+                ],
+                [
+                    [2, 5],
+                    [1, 1]
+                ]
+            ),
+            move: { type: "domino", do: "play", tile: tileOf(2, 5), end: "left" },
+            targets: [domino(tileOf(2, 5)), '[data-end="left"]']
+        },
+        {
+            id: "pass",
+            setup: chain(
+                [[6, 6]],
+                [
+                    [1, 2],
+                    [3, 4]
+                ]
+            ),
+            move: { type: "domino", do: "pass" },
+            targets: ['[data-action="pass"]']
         }
     ],
     quiz: [

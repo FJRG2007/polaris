@@ -15,6 +15,7 @@ import { ShedCover } from "./party/shed/cover";
 import { MemoryCover, MinesCover, SparkCover, WordCover } from "./party-covers-puzzles";
 import { DrawCover } from "./party-covers-draw";
 import { MemoryCover, MinesCover } from "./party-covers-puzzles";
+import { BingoCover, DominoesCover } from "./party-covers-tables";
 
 type PartyId = NonNullable<GameDefinition["party"]>;
 
@@ -292,7 +293,9 @@ const COVERS: Readonly<Record<PartyId, () => ReactElement>> = {
     mines: MinesCover,
     word: WordCover,
     reaction: SparkCover,
-    draw: DrawCover
+    draw: DrawCover,
+    bingo: BingoCover,
+    dominoes: DominoesCover
 };
 
 /** A party game's cover; decorative, since the card names the game under it. */

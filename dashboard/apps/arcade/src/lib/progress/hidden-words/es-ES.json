@@ -102,5 +102,17 @@
     "crystalClear": {
         "title": "Clarísimo",
         "body": "Haz un dibujo que todos acierten."
+    },
+    "swift": {
+        "title": "Madrugador",
+        "body": "Gana un bingo en 55 bolas o menos."
+    },
+    "sweep": {
+        "title": "Pleno",
+        "body": "Llévate todos los premios de una partida."
+    },
+    "locksmith": {
+        "title": "Cerrajero",
+        "body": "Gana la partida con una tranca."
     }
 }
