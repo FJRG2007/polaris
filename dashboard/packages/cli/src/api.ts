@@ -71,6 +71,8 @@ export type Fetch = typeof fetch;
 
 export interface CallOptions {
     readonly body?: unknown;
+    /** A body that is not JSON, with the headers that describe it. */
+    readonly raw?: { readonly body: Uint8Array<ArrayBuffer>; readonly headers: Readonly<Record<string, string>> };
     readonly fetch?: Fetch;
     readonly timeoutMs?: number;
 }
@@ -178,8 +180,8 @@ export async function send(
         failover = connection.token ? failoverFor(connection, doFetch, timeoutMs) : null;
         const init: RequestInit = {
             method,
-            headers: headers(connection, options.body !== undefined),
-            body: options.body === undefined ? undefined : JSON.stringify(options.body),
+            headers: { ...headers(connection, options.body !== undefined), ...options.raw?.headers },
+            body: options.raw?.body ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
             // Not followed: a redirect would carry the token to wherever it
             // points. The address it names is reported instead, to sign in with.
             redirect: "manual"

@@ -69,6 +69,12 @@ fn main() {
         }
     }
 
+    // Build contexts and uploads staged by a daemon that was stopped midway. Nothing
+    // is staged yet in this one, and each has a name of its own, so none is reused.
+    for staging in ["_build", "_fs"] {
+        let _ = std::fs::remove_dir_all(config.deploy_root.join(staging));
+    }
+
     // Ensure the shared proxy network deployed apps attach to exists. Their compose
     // references it as an external network, so `compose up` fails ("network
     // polaris-proxy declared as external, but could not be found") if it is absent.

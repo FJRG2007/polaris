@@ -102,8 +102,8 @@ export interface IntegrationCatalogEntry {
     summary: string;
     /** A short paragraph shown on the configure screen. */
     description: string;
-    /** Vendor docs. */
-    docsUrl: string;
+    /** Vendor docs, or null for a card that stands for several vendors. */
+    docsUrl: string | null;
     /** Where the credential is actually created, in the order the steps happen.
      *  Empty for an integration whose dialog creates it (GitHub) or builds the
      *  link itself from what the operator picked (Cloudflare). */
@@ -772,6 +772,17 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
         apiKeyLabel: "Tunnel token",
         apiKeyHelp:
             "The token shown when you create a tunnel (Zero Trust -> Networks -> Tunnels -> Install connector)."
+    },
+    {
+        slug: "dns-accounts",
+        name: "DNS",
+        category: "Networking",
+        summary: "Create DNS records at DigitalOcean, Hetzner, Porkbun, Route 53 or Vercel.",
+        description:
+            // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
+            "Polaris writes the records of the domains in these accounts itself: addresses, certificates, mail and game servers.",
+        docsUrl: null,
+        requiresApiKey: true
     },
     {
         slug: "ngrok",

@@ -108,7 +108,8 @@ export function chosenProfileName(
  * The sign-in a command acts with.
  *
  * `POLARIS_TOKEN` (with `POLARIS_URL`) wins over every profile, the way a CI job
- * passes a key it was given; otherwise the chosen profile's token is read from
+ * passes a key it was given. `POLARIS_PROJECT` is a CI job with no key, which shows
+ * its own identity instead. Otherwise the chosen profile's token is read from
  * wherever `plr login` put it.
  */
 export async function requireSession(context: Context, flags: Flags): Promise<Session> {
@@ -125,6 +126,18 @@ export async function requireSession(context: Context, flags: Flags): Promise<Se
             profileName: null,
             profile: null
         };
+    }
+    if (env.POLARIS_PROJECT && !flags.profile) {
+        const typed = flags.url ?? env.POLARIS_URL;
+        if (!typed)
+            throw new CliError(
+                "POLARIS_PROJECT is set, so POLARIS_URL (or --url) has to say which Polaris it is on.",
+                2
+            );
+        const url = normalizeUrl(typed);
+        const { ciToken } = await import("./ci.js");
+        const token = await ciToken(url, env.POLARIS_PROJECT.trim(), env, context.fetch);
+        return { connection: { url, token }, profileName: null, profile: null };
     }
 
     const config = await loadConfig(context.configDir);

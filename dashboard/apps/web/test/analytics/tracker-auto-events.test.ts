@@ -203,10 +203,25 @@ describe("one-tag options and page view properties", () => {
         expect(beats.find((beat) => beat.type === "view")?.props).toEqual({ author: "Jane", plan: "pro" });
     });
 
+    it("says once per page which version of something was shown", () => {
+        load({ "data-auto": "false" });
+        const { polaris } = window as unknown as {
+            polaris: { experiment: (name: string, version: string) => void };
+        };
+        polaris.experiment("checkout", "green");
+        polaris.experiment("checkout", "green");
+        polaris.experiment("hero", "b");
+        polaris.experiment("hero", "");
+        expect(events().map((beat) => [beat.name, beat.props])).toEqual([
+            ["experiment", { experiment: "checkout", variant: "green" }],
+            ["experiment", { experiment: "hero", variant: "b" }]
+        ]);
+    });
+
     it("switches on what the site set in Polaris, unless the tag says otherwise", async () => {
         vi.stubGlobal(
             "fetch",
-            vi.fn(async (url: string, init?: { body?: string }) => {
+            vi.fn(async (_url: string, init?: { body?: string }) => {
                 if (!init?.body) return Response.json({ "data-outbound": true, "data-forms": true });
                 beats.push(JSON.parse(init.body) as Beat);
                 return new Response(null, { status: 204 });

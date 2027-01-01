@@ -18,7 +18,7 @@ import * as actions from "./actions";
 import * as polls from "./telemetry-polls";
 import { useEffect, useState } from "react";
 import { runAction } from "@/lib/run-action";
-import { useDebounced } from "./use-debounced";
+import { useDebounced } from "@/components/use-debounced";
 import { AssignDialog } from "./issue-dialogs";
 import { useCursorList } from "./use-cursor-list";
 import * as perf from "@/lib/telemetry/performance";

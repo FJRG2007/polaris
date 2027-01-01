@@ -56,6 +56,13 @@ export const SERVICE_SETTINGS_INDEX = {
             ]
         }
     },
+    repoFile: {
+        section: "source",
+        keywords: {
+            en: ["polaris.yaml", "config as code", "file", "yaml", "jobs", "cron"],
+            es: ["polaris.yaml", "configuracion como codigo", "fichero", "archivo", "tareas"]
+        }
+    },
     rootDirectory: {
         section: "source",
         keywords: {
@@ -207,6 +214,13 @@ export const SERVICE_SETTINGS_INDEX = {
             es: ["vulnerabilidad", "analisis", "bloquear despliegue", "seguridad"]
         }
     },
+    hardening: {
+        section: "security",
+        keywords: {
+            en: ["read-only", "root", "hardening", "container", "filesystem", "tmpfs"],
+            es: ["solo lectura", "root", "reforzar", "contenedor", "archivos"]
+        }
+    },
     replicas: {
         section: "scale",
         keywords: {
@@ -233,6 +247,13 @@ export const SERVICE_SETTINGS_INDEX = {
         keywords: {
             en: ["load balancing", "sticky", "balance"],
             es: ["balanceo de carga", "reparto", "balanceo"]
+        }
+    },
+    patience: {
+        section: "scale",
+        keywords: {
+            en: ["timeout", "time limit", "startup time", "slow", "504"],
+            es: ["tiempo limite", "tiempo de arranque", "espera", "lento"]
         }
     },
     gpu: {

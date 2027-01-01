@@ -28,7 +28,13 @@ export const COLOR_NAMES: Partial<Record<PartyKind, readonly string[]>> = {
     parchis: PARCHIS,
     goose: PAWNS,
     memory: PUZZLE,
+    brisca: ["coral", "blue", "green", "yellow"],
+    chinchon: ["coral", "blue", "green", "yellow", "violet", "pink"],
+    pool: ["yellow", "blue", "coral", "violet"],
     mines: PUZZLE,
+    word: PUZZLE,
+    reaction: PUZZLE,
+    dominoes: PUZZLE,
     shed: [
         "coral",
         "yellow",

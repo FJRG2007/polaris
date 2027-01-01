@@ -21,6 +21,13 @@ vi.mock("@/app/(app)/admin/sso/actions", () => ({
     deleteSamlProviderAction
 }));
 
+vi.mock("@/app/(app)/admin/sso/group-actions", () => ({
+    ssoGroupsAction: vi.fn(async () => null),
+    saveSsoGroupsAction: vi.fn(),
+    searchSsoOrgsAction: vi.fn(),
+    ssoOrgOptionsAction: vi.fn()
+}));
+
 const { SsoAdmin } = await import("@/app/(app)/admin/sso/sso-admin");
 
 const render = (ui: ReactElement) => draw(ui, { wrapper: MessagesWrapper });

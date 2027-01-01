@@ -12,7 +12,10 @@
  * to anybody at all.
  */
 
+import { once } from "node:events";
+import { connect } from "node:net";
 import { prisma } from "@polaris/db";
+import type { Duplex } from "node:stream";
 import { forwardOut } from "@polaris/ssh";
 import { borrowSsh } from "@/lib/connection-pool";
 import { localDialHost } from "@/lib/deploy/dial";
@@ -51,6 +54,50 @@ export async function endpointFor(applicationId: string): Promise<MailEndpoint> 
     return { kind: "remote", hostId: app.target.hostId, port };
 }
 
+/**
+ * A connection to one of the engine's mail ports, made where the engine is: from this
+ * machine, or from the machine it runs on over the SSH connection Polaris holds. So
+ * handing mail over needs neither the server's public name nor its certificate.
+ */
+export async function connectToPort(
+    endpoint: MailEndpoint,
+    port: number
+): Promise<{ stream: Duplex; release: () => void }> {
+    if (endpoint.kind === "local") {
+        const socket = connect({ host: endpoint.host, port });
+        await once(socket, "connect", { signal: AbortSignal.timeout(10_000) }).catch(() => {
+            socket.destroy();
+            throw new MailServerUnreachable("The mail server is not answering on this machine.");
+        });
+        return { stream: socket, release: () => socket.destroy() };
+    }
+    const lease = await leaseFor(endpoint.hostId);
+    const channel = await forwardOut(lease.client, "127.0.0.1", port).catch(() => {
+        lease.release();
+        throw new MailServerUnreachable("The mail server is not answering on its server.");
+    });
+    return {
+        stream: channel,
+        release: () => {
+            channel.destroy();
+            lease.release();
+        }
+    };
+}
+
+async function leaseFor(hostId: string) {
+    const connection = await getHostConnectionUnscoped(hostId);
+    return borrowSsh("exec", hostId, {
+        host: connection.address,
+        port: connection.port,
+        username: connection.username,
+        auth: connection.auth,
+        pinnedHostKey: connection.hostKey
+    }).catch(() => {
+        throw new MailServerUnreachable("Polaris could not reach the server the mail server runs on.");
+    });
+}
+
 export interface MailRequest {
     readonly method: "GET" | "POST";
     readonly path: string;
@@ -81,16 +128,7 @@ export async function send(endpoint: MailEndpoint, request: MailRequest): Promis
         return { status: response.status, headers, body: bytes.toString("utf8"), bytes };
     }
 
-    const connection = await getHostConnectionUnscoped(endpoint.hostId);
-    const lease = await borrowSsh("exec", endpoint.hostId, {
-        host: connection.address,
-        port: connection.port,
-        username: connection.username,
-        auth: connection.auth,
-        pinnedHostKey: connection.hostKey
-    }).catch(() => {
-        throw new MailServerUnreachable("Polaris could not reach the server the mail server runs on.");
-    });
+    const lease = await leaseFor(endpoint.hostId);
     try {
         const channel = await forwardOut(lease.client, "127.0.0.1", endpoint.port).catch(() => {
             throw new MailServerUnreachable("The mail server is not answering on its server.");
