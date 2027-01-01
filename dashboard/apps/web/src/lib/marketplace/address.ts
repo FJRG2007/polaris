@@ -15,6 +15,7 @@ import {
     MARKET_SIZES,
     type MarketSize
 } from "@/lib/marketplace/search";
+import { PLACE_ORDERS, type PlaceOrder } from "@/lib/marketplace/place-order";
 
 /** Where the person's own marketplace lives. */
 export const MARKETPLACE_PATH = "/polar/settings/marketplace";
@@ -30,6 +31,12 @@ function listed<T extends string>(raw: string | null, allowed: readonly T[]): T[
                 .filter((value): value is T => (allowed as readonly string[]).includes(value))
         )
     ];
+}
+
+/** The order by machine an address asks for, or null. Pure. */
+export function orderFromAddress(params: Pick<URLSearchParams, "get"> | null): PlaceOrder | null {
+    const raw = params?.get("order");
+    return PLACE_ORDERS.find((order) => order === raw) ?? null;
 }
 
 /** The filters an address names. Pure. */
@@ -51,9 +58,11 @@ export function filtersFromAddress(params: Pick<URLSearchParams, "get"> | null):
 
 /** The marketplace's address with these filters. Pure. */
 export function marketplaceHref(
-    filters: Partial<Pick<Filters, "q" | "runsOn" | "size" | "kind" | "openWeights" | "uncensored">>
+    filters: Partial<Pick<Filters, "q" | "runsOn" | "size" | "kind" | "openWeights" | "uncensored">>,
+    order: PlaceOrder | null = null
 ): string {
     const params = new URLSearchParams();
+    if (order) params.set("order", order);
     if (filters.q?.trim()) params.set("q", filters.q.trim());
     if (filters.runsOn?.length) params.set("runsOn", filters.runsOn.join(","));
     if (filters.size?.length) params.set("size", filters.size.join(","));

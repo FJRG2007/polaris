@@ -57,6 +57,8 @@ export type Filters = {
     host: (typeof MARKET_HOSTS)[number][];
     runsOn: (typeof MARKET_RUNS_ON)[number][];
     size: MarketSize[];
+    /** Only what runs well on the machine picked for estimates. */
+    runsWell: boolean;
     speed: (typeof MARKET_SPEEDS)[number][];
     license: string[];
     capability: MarketCapability[];
@@ -76,6 +78,7 @@ export const EMPTY_FILTERS: Filters = {
     host: [],
     runsOn: [],
     size: [],
+    runsWell: false,
     speed: [],
     license: [],
     capability: [],
@@ -100,8 +103,11 @@ export function placeOf(filters: Pick<Filters, "ready" | "runsOn">): MarketPlace
 
 /** The filters that show a part of the catalog. The provider picked goes: each
  *  part lists its own. */
-export function placeFilters(place: MarketPlace): Pick<Filters, "ready" | "runsOn" | "maker"> {
+export function placeFilters(
+    place: MarketPlace
+): Pick<Filters, "ready" | "runsOn" | "maker" | "runsWell"> {
     return {
+        runsWell: false,
         ready: place === "ready",
         runsOn: place === "install" ? ["computer", "server"] : [],
         maker: []
@@ -131,6 +137,7 @@ export function activeCount(filters: Filters): number {
         filters.host.length +
         strayRunsOn(filters).length +
         filters.size.length +
+        (filters.runsWell ? 1 : 0) +
         filters.speed.length +
         filters.license.length +
         filters.capability.length +
@@ -244,7 +251,6 @@ function Flag({
     );
 }
 
-/** The menus and flags, in the bar and in the phone sheet alike. */
 /** Rows a list shows before "Show all". */
 const LISTED = 8;
 
@@ -322,12 +328,21 @@ function CheckList({
     );
 }
 
+/** The machine "Runs well on" is about, and how many of the matches run well there. */
+export interface RunsWellOn {
+    machine: string;
+    count: number | null;
+}
+
+/** The menus and flags, in the bar and in the phone sheet alike. */
 function Controls({
     filters,
     facets,
     onChange,
-    stacked
+    stacked,
+    runsWell
 }: {
+    runsWell?: RunsWellOn | null;
     filters: Filters;
     facets: MarketFacets | null;
     onChange: (patch: Partial<Filters>) => void;
@@ -409,6 +424,16 @@ function Controls({
                     className={cls}
                 />
             )}
+            {runsWell ? (
+                <Flag
+                    label={`${t("filter.runsWell", { machine: runsWell.machine })}${
+                        runsWell.count === null ? "" : ` (${runsWell.count.toLocaleString()})`
+                    }`}
+                    on={filters.runsWell}
+                    onChange={(next) => onChange({ runsWell: next })}
+                    className={cls}
+                />
+            ) : null}
             {place === "all" ? (
                 <FilterMenu
                     multiple
@@ -502,6 +527,15 @@ function ActiveChips({
             label: `${t("filter.runsOn")}: ${t(`runsOn.${value}`)}`,
             remove: () => onChange({ runsOn: filters.runsOn.filter((one) => one !== value) })
         })),
+        ...(filters.runsWell
+            ? [
+                  {
+                      key: "runsWell",
+                      label: t("filter.runsWellChip"),
+                      remove: () => onChange({ runsWell: false })
+                  }
+              ]
+            : []),
         ...filters.size.map((value) => ({
             key: `size:${value}`,
             label: `${t("filter.size")}: ${t(`size.${value}`)}`,
@@ -599,8 +633,10 @@ export function FilterBar({
     filters,
     facets,
     onChange,
-    children
+    children,
+    runsWell
 }: {
+    runsWell?: RunsWellOn | null;
     filters: Filters;
     facets: MarketFacets | null;
     onChange: (patch: Partial<Filters>) => void;
@@ -645,6 +681,7 @@ export function FilterBar({
                                 facets={facets}
                                 onChange={onChange}
                                 stacked
+                                runsWell={runsWell}
                             />
                         </div>
                         <div className="flex shrink-0 gap-2 border-t border-border p-3">
@@ -671,8 +708,10 @@ export function FilterBar({
 export function FilterRail({
     filters,
     facets,
-    onChange
+    onChange,
+    runsWell
 }: {
+    runsWell?: RunsWellOn | null;
     filters: Filters;
     facets: MarketFacets | null;
     onChange: (patch: Partial<Filters>) => void;
@@ -686,7 +725,13 @@ export function FilterRail({
             className="sticky top-0 flex max-h-[calc(100dvh-var(--header-height,4rem)-var(--notice-height,0px))] w-56 shrink-0 flex-col gap-3 overflow-y-auto overscroll-contain pb-6 pe-2 pt-2 [&>*]:shrink-0"
             aria-label={t("filter.title")}
         >
-            <Controls filters={filters} facets={facets} onChange={onChange} stacked />
+            <Controls
+                filters={filters}
+                facets={facets}
+                onChange={onChange}
+                runsWell={runsWell}
+                stacked
+            />
         </aside>
     );
 }

@@ -176,8 +176,8 @@ describe("RowActionButtons", () => {
             />
         );
         const status = screen.getByRole("status");
-        expect(status.textContent).toBe("Unavailable");
+        expect(status.textContent).toBe("Too big");
         expect(status.getAttribute("title")).toBe("Too big for the picked place.");
-        expect(screen.queryByRole("button", { name: "Unavailable" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Too big" })).toBeNull();
     });
 });

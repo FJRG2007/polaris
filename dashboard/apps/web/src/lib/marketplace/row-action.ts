@@ -33,6 +33,8 @@ export type RowReason =
     | "checking"
     | "unsized"
     | "no-file"
+    | "unloadable"
+    | "gated"
     | "too-big"
     | "no-provider";
 
@@ -57,7 +59,13 @@ export interface RowInput {
     /** Facts asked and not answered yet. */
     pending: boolean;
     /** The estimate on the picked place; null when nothing sizes the model there. */
-    fit: { quant: string; build: boolean; verdict: Verdict } | null;
+    fit: {
+        quant: string;
+        build: boolean;
+        verdict: Verdict;
+        unloadable?: true;
+        gated?: true;
+    } | null;
     online?: OnlineChoice;
 }
 
@@ -68,6 +76,8 @@ function localAction(input: RowInput): LocalAction | RowReason {
     if (!input.canDownload || !input.target) return "no-place";
     if (input.target.reason) return "place-busy";
     if (!input.fit) return input.pending ? "checking" : "unsized";
+    if (input.fit.gated) return "gated";
+    if (input.fit.unloadable) return "unloadable";
     if (input.fit.build) return "no-file";
     if (input.fit.verdict === "no") return "too-big";
     return {
