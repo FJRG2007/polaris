@@ -490,6 +490,7 @@
             "runs": "Ejecuciones",
             "workflows": "Flujos",
             "insight": "Análisis",
+            "tests": "Tests",
             "settings": "Ajustes"
         },
         "run": {
@@ -581,5 +582,24 @@
         },
         "peak": "Máximo {count}",
         "dayTitle": "{day}: {success} correctas, {failure} fallidas, {other} otras"
+    },
+    "tests": {
+        "run": "Run",
+        "noRuns": "Aún no hay ejecuciones terminadas.",
+        "reading": "Leyendo informes de tests.",
+        "noFiles": "Sube el informe de tests como artefacto del workflow en formato JUnit XML, con «test» o «junit» en el nombre.",
+        "noneHere": "Esta ejecución no publicó ningún informe de tests.",
+        "tooLarge": "El informe de tests de esta ejecución es demasiado grande para leerlo.",
+        "counts": "{failed} fallidos, {passed} superados, {skipped} omitidos.",
+        "openRun": "Ver run",
+        "failures": "Fallos",
+        "noFailures": "Ningún test falló.",
+        "slowest": "Tests más lentos",
+        "historyOf": "Historial de {name}",
+        "outcomes": {
+            "passed": "Superado",
+            "failed": "Fallido",
+            "skipped": "Omitido"
+        }
     }
 }

@@ -490,6 +490,7 @@
             "runs": "All runs",
             "workflows": "Workflows",
             "insight": "Insight",
+            "tests": "Tests",
             "settings": "Settings"
         },
         "run": {
@@ -581,5 +582,24 @@
         },
         "peak": "Peak {count}",
         "dayTitle": "{day}: {success} succeeded, {failure} failed, {other} other"
+    },
+    "tests": {
+        "run": "Run",
+        "noRuns": "No finished runs yet.",
+        "reading": "Reading test reports.",
+        "noFiles": "Upload your test report as a workflow artifact in JUnit XML format, with \"test\" or \"junit\" in its name.",
+        "noneHere": "This run published no test report.",
+        "tooLarge": "This run's test report is too large to read.",
+        "counts": "{failed} failed, {passed} passed, {skipped} skipped.",
+        "openRun": "Open run",
+        "failures": "Failures",
+        "noFailures": "No test failed.",
+        "slowest": "Slowest tests",
+        "historyOf": "History of {name}",
+        "outcomes": {
+            "passed": "Passed",
+            "failed": "Failed",
+            "skipped": "Skipped"
+        }
     }
 }
