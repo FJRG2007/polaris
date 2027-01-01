@@ -5,7 +5,7 @@
  * read back as that provider's.
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { POLAR_ROUTING_DEFAULTS } from "@/lib/polar/routing";
 import { polarServesProvider } from "@/lib/polar/models";
 import { routeFor } from "@/lib/polar/compat/route-model";
@@ -13,6 +13,8 @@ import { modelProviders } from "@/lib/agents/agent-providers";
 import { polarSourcesFor } from "@/lib/polar/agents/code-sources";
 import { NATIVE_ENGINE, engineFor } from "@/lib/polar/native/engine-choice";
 import { nativeLaunchEnv, nativeModelId } from "@/lib/agents/native-launch";
+
+vi.mock("@/lib/polar/access", () => ({ polarAccessFor: async () => ({ use: true }) }));
 
 const providers = modelProviders()
     .map((entry) => entry.slug)
