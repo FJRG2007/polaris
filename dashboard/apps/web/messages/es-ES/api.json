@@ -295,7 +295,16 @@
             "yes": "Sí",
             "no": "No"
         },
+        "agents": {
+            "waiting": "{count, plural, one {# esperando} other {# esperando}}",
+            "nothing": "Ningún agente está esperando.",
+            "gone": "Esa petición ya no está abierta."
+        },
         "actions": {
+            "agents_status": "Agentes trabajando",
+            "agents_approve": "Permitir lo que pide un agente",
+            "agents_decline": "Rechazar lo que pide un agente",
+            "agents_open": "Hablar con Polar",
             "chat_send": "Enviar un mensaje",
             "chat_unread": "Mensajes sin leer",
             "chat_open": "Abrir Chat",

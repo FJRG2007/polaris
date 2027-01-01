@@ -180,7 +180,8 @@ async function viewOf(
             icon: core.icon,
             options: fields,
             live: core.read !== undefined,
-            ...(core.path ? { path: core.path } : {})
+            ...(core.path ? { path: core.path } : {}),
+            ...(core.confirm ? { confirm: true } : {})
         };
     }
     const app = action.app!;
