@@ -10,6 +10,7 @@
  */
 
 import { problemFile } from "./extra-repos";
+import { FORMAT_SCRIPT } from "./checkout-format";
 import { DEFAULT_WORKDIR } from "./session-work";
 import { shellPath, shellQuote } from "./session-hooks";
 
@@ -60,14 +61,16 @@ export function writeScript(input: {
     /** Written whatever is there now. */
     force: boolean;
     text: string;
+    /** Formatted first, where the repository has a formatter. */
+    format?: boolean;
 }): string {
     const data = Buffer.from(input.text, "utf8")
         .toString("base64")
         .replace(/.{1,4096}/g, "$&\n");
     return [
         ...start(input.workdir),
-        `f=${q(input.path)}; tmp="$f.polaris-$$"`,
-        "trap 'rm -f -- \"$tmp\"' EXIT",
+        `f=${q(input.path)}; tmp="$f.polaris-$$"; how=typed`,
+        "trap 'rm -f -- \"$tmp\" \"$tmp.neat\"' EXIT",
         '{ [ -L "$f" ] || linked "$f"; } && { say link; exit 0; }',
         '[ -d "$f" ] && { say folder; exit 0; }',
         'now=$(version "$f")',
@@ -76,8 +79,21 @@ export function writeScript(input: {
         '[ -f "$f" ] && cp -p -- "$f" "$tmp" 2>/dev/null',
         "base64 -d > \"$tmp\" 2>/dev/null <<'POLARIS_FILE' || { say failed; exit 0; }",
         `${data}POLARIS_FILE`,
+        ...(input.format
+            ? [
+                  FORMAT_SCRIPT,
+                  'if neat < "$tmp" > "$tmp.neat" 2>/dev/null && [ -s "$tmp.neat" ] && ! cmp -s "$tmp" "$tmp.neat"; then',
+                  // Into the file already there, which has the mode to keep.
+                  'cat < "$tmp.neat" > "$tmp" && how=formatted || { say failed; exit 0; }',
+                  "fi",
+                  // It took a moment, in which the agent may have written too.
+                  input.force
+                      ? ":"
+                      : `now=$(version "$f"); [ "$now" = ${q(input.version)} ] || { say "changed $now"; exit 0; }`
+              ]
+            : []),
         'mv -f -- "$tmp" "$f" 2>/dev/null || { say failed; exit 0; }',
-        'say "written $(version "$f")"'
+        'say "written $(version "$f") $how"'
     ].join("\n");
 }
 

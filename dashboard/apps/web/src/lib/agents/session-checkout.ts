@@ -62,7 +62,7 @@ export type CheckoutAnswer<T> =
     ({ readonly ok: true } & T) | { readonly ok: false; readonly problem: CheckoutProblem };
 
 export type WriteAnswer =
-    | CheckoutAnswer<{ version: string }>
+    | CheckoutAnswer<{ version: string; formatted: boolean }>
     /** Somebody else, most likely the agent, wrote it since it was opened. */
     | { readonly ok: false; readonly problem: "changed"; readonly version: string };
 
@@ -153,7 +153,7 @@ export async function fileVersion(session: SessionView, rawPath: string): Promis
 
 export async function writeSessionFile(
     session: SessionView,
-    input: { path: string; text: string; version: string; force: boolean }
+    input: { path: string; text: string; version: string; force: boolean; format?: boolean }
 ): Promise<WriteAnswer> {
     const [path] = checkedPaths([input.path]) ?? [];
     if (!path) return no("path");
@@ -161,7 +161,10 @@ export async function writeSessionFile(
     const ran = await run(session, (workdir) => scripts.writeScript({ ...input, workdir, path }));
     if ("problem" in ran) return no(ran.problem);
     const { word, rest } = ran.said;
-    if (word === "written") return { ok: true, version: rest };
+    if (word === "written") {
+        const [version = "", how] = rest.split(" ");
+        return { ok: true, version, formatted: how === "formatted" };
+    }
     if (word === "changed") return { ok: false, problem: "changed", version: rest };
     return no(problemOf(word));
 }

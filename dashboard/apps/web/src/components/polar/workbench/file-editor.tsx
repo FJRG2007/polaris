@@ -38,6 +38,7 @@ import {
     Save,
     TimerReset,
     Keyboard,
+    Paintbrush,
     WrapText,
     UserRoundSearch,
     Crosshair,
@@ -72,14 +73,14 @@ const BUTTON =
 export async function saveDraft(
     sessionId: string,
     path: string,
-    force = false
-): Promise<{ version: string } | { problem: checkout.StepProblem }> {
+    { force = false, format = false }: { force?: boolean; format?: boolean } = {}
+): Promise<{ version: string; formatted: boolean } | { problem: checkout.StepProblem }> {
     const key = drafts.fileKey(sessionId, path);
     const draft = drafts.draftOf(key);
-    if (!draft) return { version: "" };
+    if (!draft) return { version: "", formatted: false };
     // Waits out an update of Polaris rather than failing in the middle of one.
     const answer = await runAction(
-        () => checkout.writeFile(sessionId, { path, ...draft, force }),
+        () => checkout.writeFile(sessionId, { path, ...draft, force, format }),
         () => undefined
     );
     if (!answer) return { problem: "offline" };
@@ -90,7 +91,7 @@ export async function saveDraft(
         key,
         now && now.text !== draft.text ? { ...now, version: answer.version } : null
     );
-    return { version: answer.version };
+    return { version: answer.version, formatted: answer.formatted };
 }
 
 const WRAP_KEY = "polar-editor-wrap";
@@ -151,6 +152,7 @@ export function FileEditor({
     const [told, setTold] = useState<number | null>(null);
     const [chunk, setChunk] = useState<{ step: 1 | -1; turn: number } | null>(null);
     const step = (to: 1 | -1) => setChunk((now) => ({ step: to, turn: (now?.turn ?? 0) + 1 }));
+    const [formatting, setFormatting] = useStoredSwitch("polar.formatOnSave");
     const [vim, setVim] = useStoredSwitch("polar.vim");
     const [autoSave, setAutoSave] = useStoredSwitch("polar.autoSave");
     /** The agent's version, beside what was typed, when both changed. */
@@ -257,13 +259,17 @@ export function FileEditor({
         if (disk && next === disk.text && !conflict) drafts.setDraft(key, null);
         else if (version) drafts.setDraft(key, { text: next, version });
     };
-    const save = async (force = false) => {
+    const save = async (force = false, byHand = true) => {
         const saved = drafts.draftOf(key);
         if (!saved || saving) return;
         if (conflict && !force) return setProblem("changed");
         setSaving(true);
         setProblem(null);
-        const answer = await saveDraft(sessionId, path, force);
+        const answer = await saveDraft(sessionId, path, {
+            force,
+            // Not under somebody still typing.
+            format: formatting && byHand
+        });
         setSaving(false);
         if ("problem" in answer) {
             setProblem(answer.problem);
@@ -273,13 +279,14 @@ export function FileEditor({
         // A read that started before the save would put the old text back.
         reading.current += 1;
         setFile({ kind: "text", path, text: saved.text, version: answer.version });
+        if (answer.formatted) void read();
     };
 
     // Saved a moment after the typing stops. A conflict or a refused save waits
     // for the reader instead of being retried over.
     useEffect(() => {
         if (!autoSave || !dirty || !editable || conflict || saving || problem) return;
-        const timer = setTimeout(() => void save(), AUTO_SAVE_MS);
+        const timer = setTimeout(() => void save(false, false), AUTO_SAVE_MS);
         return () => clearTimeout(timer);
         // `save` is made each render; what it saves is the draft.
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -444,6 +451,16 @@ export function FileEditor({
                     onClick={() => setAutoSave(!autoSave)}
                 >
                     <TimerReset />
+                </button>
+                <button
+                    type="button"
+                    className={BUTTON}
+                    aria-pressed={formatting}
+                    aria-label={t("bench.editor.format")}
+                    title={t("bench.editor.formatHint")}
+                    onClick={() => setFormatting(!formatting)}
+                >
+                    <Paintbrush />
                 </button>
                 <button
                     type="button"

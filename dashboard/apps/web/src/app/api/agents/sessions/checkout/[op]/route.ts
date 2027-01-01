@@ -59,7 +59,7 @@ function step<S extends z.ZodRawShape>(
             const target = session && repo ? extras.extraView(session, repo) : session;
             // Another repository is reached with the starter's sign-in, so only
             // they change anything there.
-            if (!target || (repo && !options.read && session!.startedById !== user.id))
+            if (!target || (repo && !options.read && session!.ownerId !== user.id))
                 return { ok: false, problem: "missing" };
             return run(target, input as z.infer<z.ZodObject<S>>, user.id);
         },
@@ -74,7 +74,9 @@ const STEPS: Record<string, (request: Request) => Promise<Response>> = {
             // Characters, which are never more than the bytes counted later.
             text: z.string().max(MAX_WRITE_BYTES),
             version: z.string().min(1).max(100),
-            force: z.boolean()
+            force: z.boolean(),
+            /** Formatted on the way in, as the repository itself formats. */
+            format: z.boolean().optional()
         },
         checkout.writeSessionFile,
         { maxBody: FILE_BODY }

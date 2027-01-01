@@ -6101,6 +6101,8 @@
         "chatGone": "This chat was deleted.",
         "chatFailed": "This chat could not be read.",
         "editor": {
+            "format": "Format on save",
+            "formatHint": "Format on save, with this repository's own formatter",
             "vim": "Vim keys",
             "find": "Find",
             "replace": "Replace",

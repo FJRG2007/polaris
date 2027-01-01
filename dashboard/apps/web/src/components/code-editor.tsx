@@ -402,10 +402,15 @@ export default function CodeEditor(props: CodeEditorProps) {
         const made = editor.current;
         if (!made || value === said.current) return;
         said.current = value;
-        const at = Math.min(made.state.selection.main.head, value.length);
+        // Only what differs, so the cursor and the scroll stay where they are.
+        const old = made.state.doc.toString();
+        const shorter = Math.min(old.length, value.length);
+        let from = 0;
+        while (from < shorter && old[from] === value[from]) from += 1;
+        let same = 0;
+        while (same < shorter - from && old.at(-1 - same) === value.at(-1 - same)) same += 1;
         made.dispatch({
-            changes: { from: 0, to: made.state.doc.length, insert: value },
-            selection: EditorSelection.cursor(at)
+            changes: { from, to: old.length - same, insert: value.slice(from, value.length - same) }
         });
     }, [value]);
 

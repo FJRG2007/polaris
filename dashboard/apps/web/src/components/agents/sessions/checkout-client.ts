@@ -40,7 +40,7 @@ function ask<T>(op: string, key: string, input: object, signal?: AbortSignal) {
 
 export const writeFile = (
     sessionId: string,
-    input: { path: string; text: string; version: string; force: boolean }
+    input: { path: string; text: string; version: string; force: boolean; format?: boolean }
 ) => ask<checkout.WriteAnswer>("write", sessionId, input);
 
 /** Written as a file that must not exist yet. */

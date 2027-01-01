@@ -112,6 +112,38 @@ describe("a file saved from the editor", () => {
         SLOW
     );
 
+    it(
+        "is formatted by the repository's own formatter, and saved as typed without one",
+        async () => {
+            const save = async (text: string, format = true) => {
+                const file = { path: "web/src/c.ts", text, version: "-", force: true, format };
+                const answer = await checkout.writeSessionFile(session, file);
+                return [answer.ok && answer.formatted, read("web/src/c.ts")];
+            };
+            expect(await save("x   = 1\n")).toEqual([false, "x   = 1\n"]);
+            const bin = at("web/node_modules/.bin");
+            fs.mkdirSync(bin, { recursive: true });
+            // Squeezes spaces, and refuses what does not parse.
+            const tool = [
+                "#!/bin/sh",
+                '[ "$1" = --find-config-path ] && { [ -f .prettierrc ]; exit; }',
+                '[ "$2" = src/c.ts ] || exit 1',
+                'text=$(cat); case $text in *BAD*) echo "half"; exit 2;; esac',
+                'printf "%s\\n" "$text" | sed "s/  */ /g"'
+            ];
+            fs.writeFileSync(path.join(bin, "prettier"), tool.join("\n"), { mode: 0o755 });
+            // Installed, but this repository never set it up.
+            expect(await save("x   = 2\n")).toEqual([false, "x   = 2\n"]);
+            fs.writeFileSync(at("web/.prettierrc"), "{}");
+            expect(await save("x   = 3\n")).toEqual([true, "x = 3\n"]);
+            expect(await save("x   = 4\n", false)).toEqual([false, "x   = 4\n"]);
+            expect(await save("BAD   5\n")).toEqual([false, "BAD   5\n"]);
+            expect(fs.readdirSync(at("web/src"))).toEqual(["c.ts"]);
+            fs.rmSync(at("web"), { recursive: true });
+        },
+        SLOW
+    );
+
     it("never leaves the checkout, nor touches git's own folder", async () => {
         for (const name of [
             "../out",
