@@ -675,6 +675,21 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         expect(await heard(phone)).toEqual(["alice-laptop: after the tablet opened it"]);
     });
 
+    it("one device asked to join twice at once, by the screen and in the background, joins once", async () => {
+        const alice = await open(ALICE, "alice-laptop");
+        const phone = await open(BOB, "bob-phone-1");
+        await Promise.all([alice.register(), phone.register()]);
+        await alice.ensureGroup(CHANNEL);
+        await alice.addAccounts(CHANNEL, [BOB]);
+        const tablet = await open(BOB, "bob-tablet-1");
+        await tablet.register();
+        const before = BigInt(await epochNow());
+        expect(await Promise.all([tablet.joinOnOpen(CHANNEL), tablet.joinOnOpen(CHANNEL)])).toEqual([true, true]);
+        expect(BigInt(await epochNow())).toBe(before + 1n);
+        await say(alice, "to the tablet");
+        expect(await heard(tablet)).toEqual(["alice-laptop: to the tablet"]);
+    });
+
     it("a send right after another device joined never waits for that device's history key (BUG-0232)", async () => {
         const alice = await open(ALICE, "alice-laptop");
         const phone = await open(BOB, "bob-phone-1");

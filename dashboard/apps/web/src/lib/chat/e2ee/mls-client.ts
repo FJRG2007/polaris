@@ -604,7 +604,20 @@ export class MlsDevice {
      * on the epoch and `rejoin` retries the loser from the newer GroupInfo.
      * Answers whether this call joined.
      */
-    async joinOnOpen(channelId: string): Promise<boolean> {
+    joinOnOpen(channelId: string): Promise<boolean> {
+        // The screen and the background pass can both ask at once: one join answers
+        // both, or this device would enter the group twice and spend an epoch on it.
+        const asked = this.joiningOnOpen.get(channelId);
+        if (asked) return asked;
+        const joining = this.joinOnce(channelId).finally(() => this.joiningOnOpen.delete(channelId));
+        this.joiningOnOpen.set(channelId, joining);
+        return joining;
+    }
+
+    /** In-flight `joinOnOpen` calls, by conversation. */
+    private readonly joiningOnOpen = new Map<string, Promise<boolean>>();
+
+    private async joinOnce(channelId: string): Promise<boolean> {
         if (this.groupOf(channelId)) return false;
         const answer = await this.send({ op: "group", channelId });
         if (!(answer.group as { groupInfo?: string | null } | null)?.groupInfo) return false;
