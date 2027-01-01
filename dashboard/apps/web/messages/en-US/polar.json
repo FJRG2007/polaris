@@ -5792,6 +5792,11 @@
             "save": "Save"
         },
         "files": {
+            "upload": "Upload files",
+            "uploading": "Uploading {at} of {of}...",
+            "replaceTitle": "Replace {name}?",
+            "replaceBody": "The file that is there is overwritten.",
+            "replace": "Replace",
             "open": "Open",
             "newFile": "Create file",
             "newFolder": "Create folder",

@@ -36,6 +36,23 @@ export const makeFile = (sessionId: string, path: string) =>
 export const makeFolder = (sessionId: string, path: string): Promise<Done> =>
     ask("folder", sessionId, { path });
 
+/** One file off this device; the browser says how long it is. */
+export async function uploadFile(
+    sessionId: string,
+    path: string,
+    file: File,
+    replace: boolean
+): Promise<StepAnswer> {
+    const query = new URLSearchParams({ sessionId, path, replace: replace ? "1" : "0" });
+    const response = await fetch(`/api/agents/sessions/upload?${query}`, {
+        method: "PUT",
+        headers: { "content-type": "application/octet-stream" },
+        body: file
+    });
+    if (!response.ok) throw new Error(`upload answered ${response.status}`);
+    return (await response.json()) as StepAnswer;
+}
+
 export const movePath = (
     sessionId: string,
     input: { from: string; to: string; copy: boolean }

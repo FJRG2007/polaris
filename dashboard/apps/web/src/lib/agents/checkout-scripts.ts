@@ -90,6 +90,19 @@ export function makeFolderScript(workdir: string, path: string): string {
     ].join("\n");
 }
 
+/** Whether a file may be put at `path`: nothing on the way is a link, and
+ *  what is there is only replaced when asked. */
+export function uploadCheckScript(workdir: string, path: string, replace: boolean): string {
+    return [
+        ...start(workdir),
+        `f=${q(path)}`,
+        '{ [ -L "$f" ] || linked "$f"; } && { say link; exit 0; }',
+        '[ -d "$f" ] && { say folder; exit 0; }',
+        replace ? ":" : '[ -e "$f" ] && { say exists; exit 0; }',
+        "say done"
+    ].join("\n");
+}
+
 /** Moves or copies one file or folder, never over something already there. */
 export function moveScript(input: {
     workdir: string;

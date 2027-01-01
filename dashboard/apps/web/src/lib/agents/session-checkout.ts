@@ -10,6 +10,7 @@
 
 import * as core from "@polaris/core";
 import { machineOf, sessionPushSetting } from "./session-review";
+import { writeFile } from "./session-machine";
 import { touchSession } from "./session-live";
 import * as scripts from "./checkout-scripts";
 import { checkoutPath } from "./session-files";
@@ -147,6 +148,37 @@ export async function writeSessionFile(
 export async function makeSessionFolder(session: SessionView, rawPath: string) {
     const [path] = checkedPaths([rawPath]) ?? [];
     return path ? step(session, (workdir) => scripts.makeFolderScript(workdir, path)) : no("path");
+}
+
+/** The most one file sent from the browser may be. */
+export const UPLOAD_LIMIT = 100 * 1024 * 1024;
+
+/** Puts a file from the reader's device into the checkout, its bytes as they
+ *  are, replacing what is there only once they have all arrived. */
+export async function uploadToSession(
+    session: SessionView,
+    input: { path: string; replace: boolean },
+    body: ReadableStream<Uint8Array> | null,
+    size: number
+): Promise<CheckoutAnswer<object>> {
+    const [path] = checkedPaths([input.path]) ?? [];
+    if (!path) return no("path");
+    if (size > UPLOAD_LIMIT) return no("tooLarge");
+    const ran = await run(
+        session,
+        (workdir) => scripts.uploadCheckScript(workdir, path, input.replace),
+        false
+    );
+    if ("problem" in ran) return no(ran.problem);
+    if (ran.said.word !== "done") return no(problemOf(ran.said.word));
+    try {
+        await writeFile(session.id, path, body, size);
+    } catch (error) {
+        console.error(`polaris: could not upload into session ${session.id}:`, error);
+        return no("failed");
+    }
+    touchSession(session.id);
+    return { ok: true };
 }
 
 export async function moveSessionPath(

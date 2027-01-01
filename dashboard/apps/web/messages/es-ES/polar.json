@@ -5792,6 +5792,11 @@
             "save": "Guardar"
         },
         "files": {
+            "upload": "Subir archivos",
+            "uploading": "Subiendo {at} de {of}...",
+            "replaceTitle": "¿Reemplazar {name}?",
+            "replaceBody": "Se sobrescribe el archivo que hay.",
+            "replace": "Reemplazar",
             "open": "Abrir",
             "newFile": "Crear archivo",
             "newFolder": "Crear carpeta",

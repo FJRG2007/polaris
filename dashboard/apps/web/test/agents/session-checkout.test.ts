@@ -11,6 +11,12 @@ vi.mock("@/lib/agents/session-review", () => ({
     machineOf: async () => ({ workdir: place.workdir, hasMachine: true }),
     sessionPushSetting: async () => place.push
 }));
+vi.mock("@/lib/agents/session-machine", () => ({
+    writeFile: async (_id: string, file: string, body: ReadableStream | null) => {
+        const bytes = Buffer.from(await new Response(body).arrayBuffer());
+        fs.writeFileSync(path.join(place.workdir, file), bytes);
+    }
+}));
 vi.mock("@/lib/agents/session-live", () => ({ touchSession: vi.fn() }));
 vi.mock("@/lib/agents/session-files", async () => ({
     checkoutPath: (raw: string) => {
@@ -349,6 +355,29 @@ describe("the diff a commit message is written from", () => {
             expect(git("status", "--porcelain")).toBe(before);
             fs.rmSync(at("fresh.ts"));
             fs.rmSync(at(".env"));
+        },
+        SLOW
+    );
+});
+
+describe("a file uploaded from the reader's device", () => {
+    it(
+        "is written as it is, and replaces only when asked",
+        async () => {
+            const send = (text: string, replace: boolean, to = "up.bin") =>
+                checkout.uploadToSession(
+                    session,
+                    { path: to, replace },
+                    new Response(text).body,
+                    text.length
+                );
+            expect(await send("one", false)).toEqual({ ok: true });
+            expect(await send("two", false)).toEqual({ ok: false, problem: "exists" });
+            expect(read("up.bin")).toBe("one");
+            expect(await send("two", true)).toEqual({ ok: true });
+            expect(read("up.bin")).toBe("two");
+            expect(await send("x", true, ".git/config")).toEqual({ ok: false, problem: "path" });
+            fs.rmSync(at("up.bin"));
         },
         SLOW
     );
