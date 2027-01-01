@@ -265,6 +265,8 @@
         "review_board_lenses": "Set review board lenses",
         "review_board_decisions": "Read review board decisions",
         "review_board_stack": "Stack review boards",
+        "polar_apps_list": "List your AI apps",
+        "polar_app_save": "Create or change an AI app",
         "polar_gateway_infer": "Ask a model through Polar",
         "polar_gateway_models": "List Polar's models",
         "polar_gateway_health": "Read Polar provider health",
