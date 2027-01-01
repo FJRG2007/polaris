@@ -77,11 +77,25 @@ export function retryAfterMs(error: unknown, now = Date.now()): number | null {
         return Math.min(ms, RETRY_AFTER_MOST);
     }
     const value = headers["retry-after"]?.trim();
-    if (!value) return resetAtMs(headers["x-ratelimit-reset"], now) ?? spentResetMs(headers, now);
+    if (!value) {
+        return resetAtMs(headers["x-ratelimit-reset"], now) ?? spentResetMs(headers, now) ?? retryInfoMs(error);
+    }
     if (/^\d+(\.\d+)?$/.test(value)) return Math.min(Number(value) * SECOND, RETRY_AFTER_MOST);
     const at = Date.parse(value);
     if (Number.isNaN(at)) return null;
     return Math.min(Math.max(0, at - now), RETRY_AFTER_MOST);
+}
+
+/**
+ * The wait Google's APIs (Gemini, Vertex) name in the body rather than a
+ * header: `google.rpc.RetryInfo.retryDelay`, such as "31s"
+ * (https://cloud.google.com/apis/design/errors#error_details).
+ */
+function retryInfoMs(error: unknown): number | null {
+    const body = (callError(error) as { responseBody?: unknown } | null)?.responseBody;
+    if (typeof body !== "string") return null;
+    const named = /"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/.exec(body)?.[1];
+    return named ? Math.min(Math.ceil(Number(named) * SECOND), RETRY_AFTER_MOST) : null;
 }
 
 /**

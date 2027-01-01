@@ -13,6 +13,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { createApiKeySchema } from "@polaris/core";
 import * as modelKeys from "@/lib/agents/model-keys";
 import * as cloud from "@/lib/agents/cloud-credentials";
+import { writeOAuthSecret } from "@/lib/agents/provider-oauth";
 import { polarServesProvider } from "@/lib/polar/models";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GATEWAY_SLUG, modelProviders } from "@/lib/agents/agent-providers";
@@ -22,9 +23,9 @@ import { assignRole, createApiKey, createAuth, provisionUser, seedDefaultRoles, 
  *  scripted providers do not play. Printed with the table, never silent. */
 const LEFT_OUT: Readonly<Record<string, string>> = {
     [GATEWAY_SLUG]: "covered by gateway.e2e",
-    "github-copilot": "needs a device sign-in",
-    gitlab: "needs a sign-in",
-    "sap-ai-core": "orchestration wire not scripted"
+    // Its token request is not sent with `fetch`, so the scripted providers
+    // cannot stand in for it.
+    gitlab: "its sign-in cannot be scripted"
 };
 
 const PICTURE =
@@ -72,7 +73,17 @@ function cloudSecret(slug: string): string {
         }),
         "cloudflare-ai-gateway": () => ({ provider: slug, method: "pat", accountId: account, gatewayId: "e2e", token }),
         neon: () => ({ provider: slug, method: "pat", gatewayHost: "e2e.ai.us-east-2.aws.neon.tech", token }),
-        infomaniak: () => ({ provider: slug, method: "pat", productId: "1", token })
+        infomaniak: () => ({ provider: slug, method: "pat", productId: "1", token }),
+        "sap-ai-core": () => ({
+            provider: slug,
+            method: "service-key",
+            serviceKey: {
+                clientid: "e2e-client",
+                clientsecret: token,
+                url: "https://e2e.authentication.eu10.hana.ondemand.com",
+                serviceurls: { AI_API_URL: "https://api.ai.e2e.hana.ondemand.com" }
+            }
+        })
     };
     const made = fixtures[slug];
     if (!made) throw new Error(`no fixture credential for the cloud provider ${slug}: add one here`);
@@ -80,6 +91,8 @@ function cloudSecret(slug: string): string {
 }
 
 function secretFor(slug: string): string {
+    // A Copilot sign-in as its device flow stores it: a token with no end.
+    if (slug === "github-copilot") return writeOAuthSecret({ access: keyOf(slug), refresh: "", expires: 0 });
     if (cloud.isCloudProvider(slug)) return cloudSecret(slug);
     if (slug === "cloudflare-workers-ai") return `0123456789abcdef0123456789abcdef:${keyOf(slug)}`;
     return keyOf(slug);
@@ -96,7 +109,7 @@ const providers = modelProviders()
     .map((entry) => ({ slug: entry.slug, prefix: entry.modelPrefix }))
     .filter((entry) => polarServesProvider(entry.slug) && !(entry.slug in LEFT_OUT));
 
-const CHECKS = ["answer", "stream", "tool", "image", "json", "cut", "overload", "429", "401"] as const;
+const CHECKS = ["answer", "stream", "tool", "image", "json", "schema", "cut", "overload", "429", "401"] as const;
 type Check = (typeof CHECKS)[number];
 const results = new Map<string, Partial<Record<Check, string>>>();
 
@@ -145,7 +158,15 @@ afterAll(async () => {
 interface Reply {
     status: number;
     text: string;
+    retryAfter: number;
 }
+
+const SCHEMA = {
+    type: "object",
+    properties: { verdict_e2e: { type: "string" } },
+    required: ["verdict_e2e"],
+    additionalProperties: false
+};
 
 async function ask(model: string, content: unknown, over: object = {}, history: object[] = []): Promise<Reply> {
     const response = await fetch(`${s.BASE_URL}/api/v1/chat/completions`, {
@@ -154,7 +175,8 @@ async function ask(model: string, content: unknown, over: object = {}, history: 
         body: JSON.stringify({ model, messages: [{ role: "user", content }, ...history], ...over }),
         signal: AbortSignal.timeout(90_000)
     });
-    return { status: response.status, text: await response.text() };
+    const retryAfter = Number(response.headers.get("retry-after"));
+    return { status: response.status, text: await response.text(), retryAfter };
 }
 
 const TOOLS = [
@@ -208,6 +230,12 @@ const checks: Record<Check, (model: string, slug: string) => Promise<void>> = {
         const reply = await ask(model, "SCN-ANSWER", { response_format: { type: "json_object" } });
         expect(json(reply).choices[0]!.message.content).toContain(slug);
     },
+    async schema(model, slug) {
+        const reply = await ask(model, "SCN-SCHEMA", {
+            response_format: { type: "json_schema", json_schema: { name: "verdict", schema: SCHEMA, strict: true } }
+        });
+        expect(JSON.parse(json(reply).choices[0]!.message.content ?? "")).toEqual({ verdict_e2e: slug });
+    },
     async cut(model) {
         const reply = await ask(model, "SCN-CUT", { stream: true });
         // Half an answer is never reported as a whole one.
@@ -222,6 +250,9 @@ const checks: Record<Check, (model: string, slug: string) => Promise<void>> = {
         await connect(slug);
         const reply = await ask(model, "SCN-429");
         expect(reply.status, reply.text.slice(0, 600)).toBe(429);
+        // The two minutes the provider named, from wherever it put them.
+        expect(reply.retryAfter).toBeGreaterThan(100);
+        expect(reply.retryAfter).toBeLessThanOrEqual(121);
     },
     async "401"(model, slug) {
         await connect(slug);
@@ -277,7 +308,7 @@ describe("changing provider in the middle of a conversation", () => {
                     body: JSON.stringify({ model, messages: history, tools: TOOLS }),
                     signal: AbortSignal.timeout(90_000)
                 });
-                return json({ status: response.status, text: await response.text() }).choices[0]!.message;
+                return json({ status: response.status, text: await response.text(), retryAfter: 0 }).choices[0]!.message;
             };
             let message = await send();
             if (message.tool_calls?.length) {
