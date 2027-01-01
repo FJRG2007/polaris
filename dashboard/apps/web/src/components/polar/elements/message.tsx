@@ -86,6 +86,7 @@ export function MessageAction({ label, children, ...props }: MessageActionProps)
             aria-label={label}
             title={label}
             {...props}
+            className={cn("max-sm:size-11", props.className)}
         >
             {children}
         </Button>

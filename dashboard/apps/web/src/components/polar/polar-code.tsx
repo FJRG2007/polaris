@@ -1656,6 +1656,7 @@ function CodeStart({
                     marks={slash.marks}
                     header={slash.fields}
                     kit={voiceKit}
+                    dictation
                     notice={parts.notice}
                     onNotice={parts.setNotice}
                     inputId={inputId}
