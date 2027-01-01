@@ -13,6 +13,7 @@ import {
 } from './player-rules.js';
 import { bindings, canonical, nextState } from '../input/keybindings.js';
 import { polygonContact } from '../world/building-collision.js';
+import { MANTLE, findLedge, mantleAt } from './mantle.js';
 import { FAR_RING_MAX, mapClamp, overlapsBodies, overlapsFootprints, placeArrival } from '../world/arrival-placement.js';
 
 // Player models, animation and movement for walking, driving, cycling and flying.
@@ -634,8 +635,31 @@ class PlayerController {
 
   // What every body stands on, on foot or on wheels: the surface drawn under it (lawn, plaza, median), else the
   // raised city block, else the road. The same answer for the player, the crews and the landing helicopter.
-  getGroundHeight(x, z) {
-    return this.world.groundHeight(x, z);
+  // `mode` 'person' also stands them on whatever solid they have climbed onto.
+  getGroundHeight(x, z, mode) {
+    const ground = this.world.groundHeight(x, z);
+    const feet = mode === 'person' ? this.entities?.person?.position.y : undefined;
+    if (!(feet > ground + 0.3)) return ground;
+    let top = ground;
+    for (const c of this.solidsAt(x, z)) {
+      if (c.maxY > top && c.maxY <= feet + 0.3 && this.standsOver(c, x, z, 0.2)) top = c.maxY;
+    }
+    return top;
+  }
+
+  /** The buildings and standing vehicles around (x, z); a list of its own, good until the next call. */
+  solidsAt(x, z) {
+    this._solids ??= [];
+    this._solids.length = 0;
+    for (const c of this.nearColliders(x, z, 1.5)) this._solids.push(c);
+    for (const c of this.fleet?.colliders(x, z, 1.5) ?? []) this._solids.push(c);
+    return this._solids;
+  }
+
+  /** Whether the footprint of `c` is within `radius` of (x, z), whatever its height. */
+  standsOver(c, x, z, radius) {
+    const body = { car: false, radius, extX: radius, extZ: radius, bottom: 0, top: Infinity };
+    return buildingContact(c, x, (c.minY ?? 0), z, body, this._standing ??= { nx: 0, nz: 0, depth: 0 });
   }
 
   // Static colliders within `r` of (x, z), kept in their original order and indexed once into 48 m cells.
@@ -928,6 +952,12 @@ class PlayerController {
     const k = this.keys;
     const yaw = Number.isFinite(this.viewYaw) ? this.viewYaw : p.heading;
     const move = cameraRelativeMove(Number(k.forward || 0) - Number(k.backward || 0), Number(k.right || 0) - Number(k.left || 0), yaw);
+    const jumpPressed = Boolean(k.up) && !this._jumpDown;
+    this._jumpDown = Boolean(k.up);
+    if (p.mantle) {
+      this.climb(p, dt);
+      return;
+    }
     // Sprinting stands up; aiming or firing (shooter.js sets `aiming`) holds the pace to a run
     const sprinting = Boolean(k.turbo) && move.amount > 0.05;
     if (!k.turbo) this._sprintHeld = false;
@@ -973,6 +1003,19 @@ class PlayerController {
 
     const groundY = this.getGroundHeight(p.position.x, p.position.z, 'person');
     p.jump ??= createJumpState();
+    // Jumping at a ledge, or holding jump on the way past one, climbs it
+    if (jumpPressed || (k.up && !grounded)) {
+      const heading = move.amount > 0.05 ? Math.atan2(move.x, move.z) : p.heading;
+      const ledge = findLedge(p.position, { x: Math.sin(heading), z: Math.cos(heading) },
+        (x, z) => this.solidsAt(x, z), (c, x, z, radius) => this.standsOver(c, x, z, radius));
+      if (ledge) {
+        const { x, y, z } = p.position;
+        p.mantle = { from: { x, y, z }, to: ledge, t: 0 };
+        p.heading = heading;
+        p.crouching = p.sliding = false;
+        return;
+      }
+    }
     if (stepJump(p.jump, grounded, !!k.up, dt)) {
       // Jumping from a crouch stands up first, as in most third-person games
       if (p.crouching) p.crouching = false;
@@ -984,6 +1027,15 @@ class PlayerController {
       p.position.y = groundY;
       p.verticalVel = 0;
     }
+  }
+
+  climb(p, dt) {
+    const m = p.mantle;
+    m.t = Math.min(1, m.t + dt / MANTLE.seconds);
+    const at = mantleAt(m.from, m.to, m.t);
+    p.position.set(at.x, at.y, at.z);
+    p.vx = p.vz = p.speed = p.verticalVel = 0;
+    if (m.t >= 1) p.mantle = null;
   }
 
   updateCar(dt) {
