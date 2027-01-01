@@ -12,6 +12,9 @@ export interface Stop {
     readonly press?: string;
     /** That control is behind the session's fold in its tab's strip. */
     readonly folded?: true;
+    /** On a phone the screen is behind this tab of the bottom bar (a catalog
+     *  key under `polar`). */
+    readonly phoneTab?: string;
 }
 
 const SETTINGS = [
@@ -42,7 +45,7 @@ export const STOPS: readonly Stop[] = [
     { name: "voice", path: "/polar?new=1", press: "voice.call" },
     { name: "code-workbench", path: "/polar?session={session}" },
     { name: "code-session-details", path: "/polar?session={session}", press: "sessionLifecycle.details.open", folded: true },
-    { name: "agents-new", path: "/polar", press: "alwaysOn.new.title" },
+    { name: "agents-new", path: "/polar", press: "alwaysOn.new.title", phoneTab: "phone.tabs.agents" },
     { name: "sessions", path: "/polar/sessions" },
     { name: "board", path: "/polar/board" },
     { name: "schedules", path: "/polar/scheduled" },

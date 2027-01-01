@@ -352,6 +352,13 @@ async function visit(target: Page, stop: Stop, variant: (typeof VARIANTS)[number
     await target.goto(path);
     await settled(target);
     const label = `${stop.name} (${variant.name})`;
+    if (stop.phoneTab && variant.viewport.width < 500) {
+        await target
+            .getByRole("navigation", { name: word("phone.bar", variant.locale) })
+            .getByRole("button", { name: word(stop.phoneTab, variant.locale) })
+            .click({ timeout: 10_000 });
+        await settled(target);
+    }
     if (stop.press && (own || !needsOwn)) {
         const name = word(stop.press, variant.locale);
         if (stop.folded) await unfold(target, variant.locale);
