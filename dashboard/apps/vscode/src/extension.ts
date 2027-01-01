@@ -3,6 +3,7 @@
 import * as vscode from "vscode";
 import { registerUpdate } from "./update";
 import { registerWriting } from "./features/writing";
+import { registerStatus } from "./features/status";
 import { Chat } from "./chat/chat";
 import { registerVirtualDocuments } from "./changes/virtual";
 import { registerSessionChanges } from "./changes/session-changes";
@@ -32,6 +33,7 @@ export function activate(context: vscode.ExtensionContext): void {
         }
     };
     registerProposals(sidebar, () => chat.save());
+    registerStatus(context, accounts, sidebar);
     registerSessionChanges(accounts, sidebar);
     context.subscriptions.push(registerVirtualDocuments());
     registerContext(context, sidebar, chips, chat);
