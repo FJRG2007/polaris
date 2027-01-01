@@ -52,6 +52,15 @@ export function runnerFenceScript(allow: readonly string[] = []): string {
 }
 
 /**
+ * What GitHub's machines have and the runner image does not: without `zstd` a job
+ * never finds a cache one of those machines saved, and without a compiler a
+ * package with a native part does not build. Put in while the runner is starting,
+ * so no job waits for it, and a mirror that does not answer never costs the runner.
+ */
+export const RUNNER_TOOLS =
+    "sudo -n timeout 120 sh -c 'apt-get update -qq && apt-get install -y -qq --no-install-recommends zstd xz-utils make g++' >/dev/null 2>&1 || true";
+
+/**
  * What the runner's own start command waits on before it runs anything: the last
  * route the fence adds, read from the kernel's table (a black hole has no
  * interface, `*`). It gives up after a minute and the runner exits, so a fence

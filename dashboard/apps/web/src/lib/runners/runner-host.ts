@@ -40,6 +40,7 @@ import {
     runnerFenceScript,
     RUNNER_FENCE_WAIT,
     RUNNER_LOW_PRIORITY,
+    RUNNER_TOOLS,
     vmAliveScript,
     vmImageAlias,
     vmPrepareScript,
@@ -325,6 +326,7 @@ mv "$FILE".part "$FILE"`;
         const boot = [
             // Nothing of the job's can start until the fence is up.
             RUNNER_FENCE_WAIT,
+            RUNNER_TOOLS,
             `printf '%s' "$POLARIS_JOB_GUARD" | base64 -d > ${guardPath}`,
             `chmod 700 ${guardPath}`,
             "unset POLARIS_JOB_GUARD",

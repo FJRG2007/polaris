@@ -20,7 +20,7 @@ import { HostdClient } from "@polaris/hostd-client";
 import { HostdPorts } from "@/lib/deploy/ports-hostd";
 import type { RunnerRelease } from "./runner-release";
 import { parseLoad1, parseMemAvailable } from "./host-load";
-import { factsFromLog, JOB_FACTS_MARKER, RUNNER_FENCE_WAIT, RUNNER_LOW_PRIORITY, type JobFacts, type MachineResources, type RunnerIsolation } from "@polaris/core";
+import { factsFromLog, JOB_FACTS_MARKER, RUNNER_FENCE_WAIT, RUNNER_LOW_PRIORITY, RUNNER_TOOLS, type JobFacts, type MachineResources, type RunnerIsolation } from "@polaris/core";
 import {
     CONTAINER_RUNNER_ROOT,
     type RunnerHandle,
@@ -160,6 +160,7 @@ export class LocalRunnerHost implements RunnerMachine {
         const boot = [
             // Nothing of the job's can start until the fence is up.
             RUNNER_FENCE_WAIT,
+            RUNNER_TOOLS,
             `printf '%s' "$POLARIS_JOB_GUARD" | base64 -d > ${guardPath}`,
             `chmod 700 ${guardPath}`,
             "unset POLARIS_JOB_GUARD",
