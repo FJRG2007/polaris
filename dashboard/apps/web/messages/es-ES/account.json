@@ -3646,5 +3646,50 @@
             "invite": "Tu cuenta no tiene ahora una invitación abierta para esta red. Pregunta a quien la gestiona.",
             "rules": "Las reglas de red de tu cuenta no permiten iniciar sesión desde esta red."
         }
+    },
+    "watch": {
+        "title": "Conectar {device}",
+        "code": "Código {code}",
+        "system": "Sistema",
+        "version": "Versión",
+        "askedFrom": "Pedido desde",
+        "on": "En",
+        "unknown": "Sin datos",
+        "asksTo": "Verá",
+        "working": "Trabajando",
+        "page": {
+            "title": "Añadir un reloj",
+            "intro": "Abre Polaris en tu reloj y escribe el código que muestra. No se añade nada hasta que lo confirmes.",
+            "address": "Tu reloj pide esta dirección: {address}"
+        },
+        "seesAgents": "Tus agentes, sus respuestas y el uso de tus planes",
+        "answers": "Responder, permitir, parar y empezar tareas por ti",
+        "talks": "Hablar con Polar",
+        "consent": "Si aceptas, este reloj podrá hacer esto en tu nombre durante un año. No abre nada más de tu cuenta.",
+        "approve": "Añadirlo",
+        "deny": "Rechazarlo",
+        "signedIn": "Añadido.",
+        "signedInHint": "Tu reloj sigue solo. Puedes quitarlo en <link>Sesiones</link>.",
+        "turnedAway": "Rechazado.",
+        "turnedAwayHint": "No se ha entregado nada.",
+        "codeLabel": "El código que muestra tu reloj",
+        "looking": "Buscando",
+        "find": "Buscar",
+        "errors": {
+            "tooMany": "Demasiados códigos probados. Espera unos minutos.",
+            "notACode": "Ese código no es de un reloj.",
+            "nothingWaiting": "No hay nada pendiente con ese código. Pide otro en el reloj.",
+            "cannotAnswer": "No se puede responder a esa solicitud.",
+            "noScopes": "Tu cuenta no puede añadir un reloj.",
+            "newDevice": "Esta sesión es demasiado nueva para añadir un dispositivo. Prueba más tarde."
+        },
+        "list": {
+            "title": "Tus relojes",
+            "none": "Todavía no hay ningún reloj.",
+            "remove": "Quitar",
+            "removeName": "Quitar {name}",
+            "addPaired": "Añadir el reloj enlazado a este móvil",
+            "sent": "Enviado. Abre Polaris en tu reloj."
+        }
     }
 }

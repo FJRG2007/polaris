@@ -1505,7 +1505,8 @@
                 "streamdeck": "Stream Deck",
                 "companion": "Companion",
                 "tv": "Polaris TV",
-                "terminal": "Polaris Terminal"
+                "terminal": "Polaris Terminal",
+                "watch": "Watch"
             },
             "lockedHint": "This sign-in only works from the address it was last used at",
             "signedIn": "Signed in <time></time>",

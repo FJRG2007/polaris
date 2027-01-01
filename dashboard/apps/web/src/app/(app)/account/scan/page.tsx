@@ -51,6 +51,8 @@ export default async function ScanPage({
         const tvCode = readUserCode(raw);
         if (tvCode && (await describeCliSignIn(tvCode, new Date(), "tv")))
             redirect(tvApprovePath(tvCode));
+        if (tvCode && (await describeCliSignIn(tvCode, new Date(), "watch")))
+            redirect(`/account/watch?code=${encodeURIComponent(tvCode)}`);
         const guest = await rateLimit(`portal:device:read:${user.id}`, 20, 10 * 60_000);
         if (guest.ok && (await describeDeviceRequest(raw)))
             redirect(`/account/join-network?code=${encodeURIComponent(raw)}`);

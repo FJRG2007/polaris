@@ -13,7 +13,7 @@
 
 import type { LucideIcon } from "lucide-react";
 import type { ApiKeyKind } from "@polaris/auth";
-import { Grid3x3, SquareTerminal, Terminal, Tv } from "lucide-react";
+import { Grid3x3, SquareTerminal, Terminal, Tv, Watch } from "lucide-react";
 
 interface DeviceSessionKindEntry {
     /** The mark drawn beside the row. */
@@ -34,12 +34,13 @@ export const DEVICE_SESSION_KINDS = {
         namesMachine: true
     },
     tv: { icon: Tv, label: "sessionsTable.appSignIn.kinds.tv", namesMachine: false },
+    watch: { icon: Watch, label: "sessionsTable.appSignIn.kinds.watch", namesMachine: false },
     terminal: {
         icon: SquareTerminal,
         label: "sessionsTable.appSignIn.kinds.terminal",
         namesMachine: true
     }
-} as const satisfies Partial<Record<ApiKeyKind, DeviceSessionKindEntry>>;
+} as const satisfies Partial<Record<ApiKeyKind | "watch", DeviceSessionKindEntry>>;
 
 export type DeviceSessionKind = keyof typeof DEVICE_SESSION_KINDS;
 
@@ -73,3 +74,10 @@ export function deviceSessionLabel(session: {
         ? "sessionsTable.appSignIn.kinds.companion"
         : DEVICE_SESSION_KINDS[session.kind].label;
 }
+
+/**
+ * What a watch's sign-in is stored with. The auth package reads its kind as an
+ * ordinary key, so this is how the API keys screen knows not to list it.
+ */
+// i18n-ignore stored with the key; never shown
+export const WATCH_KEY_DESCRIPTION = "Connected from Polaris on a watch.";
