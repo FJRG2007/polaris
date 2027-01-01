@@ -35,6 +35,7 @@ const STICK_SLACK = 48;
 interface ConversationState {
     atBottom: boolean;
     scrollToBottom: () => void;
+    leave: () => void;
     contentRef: (node: HTMLDivElement | null) => void;
 }
 
@@ -93,10 +94,10 @@ export function Conversation({ className, children, ...props }: ConversationProp
         return () => observer.disconnect();
     }, [content, pin]);
 
-    const leave = () => {
+    const leave = useCallback(() => {
         stuck.current = false;
         setAtBottom(false);
-    };
+    }, []);
 
     // Only the person leaves the end. A scroll event the browser raises on
     // its own - the pin's, delivered a frame late after more lines landed, a
@@ -129,8 +130,8 @@ export function Conversation({ className, children, ...props }: ConversationProp
     };
 
     const value = useMemo(
-        () => ({ atBottom, scrollToBottom, contentRef: setContent }),
-        [atBottom, scrollToBottom]
+        () => ({ atBottom, scrollToBottom, leave, contentRef: setContent }),
+        [atBottom, scrollToBottom, leave]
     );
     return (
         <ConversationContext.Provider value={value}>
@@ -152,6 +153,12 @@ export function Conversation({ className, children, ...props }: ConversationProp
             </div>
         </ConversationContext.Provider>
     );
+}
+
+/** Stops following the newest line, for something that scrolls the thread to
+ *  an earlier place itself (find): without it the follow puts it back. */
+export function useConversationLeave(): () => void {
+    return useConversation().leave;
 }
 
 export type ConversationContentProps = HTMLAttributes<HTMLDivElement>;

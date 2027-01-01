@@ -199,7 +199,8 @@
             "findInFiles": "Buscar en archivos",
             "sourceControl": "Abrir control de código",
             "switchTab": "Cambiar entre pestañas recientes",
-            "goToTab": "Ir a una pestaña por su posición"
+            "goToTab": "Ir a una pestaña por su posición",
+            "find": "Buscar en la conversación"
         },
         "notes": {
             "switcher": "Ir a una nota",

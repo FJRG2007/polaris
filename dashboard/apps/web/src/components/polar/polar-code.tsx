@@ -200,6 +200,7 @@ import { githubRepoOf } from "@/lib/agents/repo-ref";
 import type { PendingPermission } from "@/lib/agents/session-permissions";
 import { CodeAskCard, CodeTodos } from "@/components/polar/polar-code-asks";
 import { CodeSubagents } from "@/components/polar/polar-code-subagents";
+import { ThreadFindBar } from "@/components/polar/thread-find-bar";
 import type { PolarCodeTask } from "@/lib/polar/code-task";
 import type {
     PolarCodeAccess,
@@ -226,6 +227,7 @@ import {
     PanelRight,
     Pencil,
     Reply,
+    Search,
     RotateCcw,
     RotateCw,
     ShieldCheck,
@@ -2342,7 +2344,16 @@ function CodeThread({
 
     // Stopping is steering the session, not starting one: whoever manages it may.
     const canStop = live && (thread?.canManage ?? false);
+    // Find in the conversation, over the words of every block of the thread.
+    const [finding, setFinding] = useState(false);
+    const findInput = useRef<HTMLInputElement | null>(null);
+    useEffect(() => setFinding(false), [sessionId]);
+    const openFind = () => {
+        setFinding(true);
+        findInput.current?.select();
+    };
     useCodeKeys(keysRoot, fullPage && (pane?.focused ?? true), {
+        "code.find": openFind,
         // One press, as Claude Code's "esc to interrupt"; idle, Escape is left alone.
         "code.interrupt": () => {
             // A stop already on its way is not asked for again.
@@ -2504,6 +2515,24 @@ function CodeThread({
     const hasSteps = useMemo(
         () => (thread?.entries ?? []).some((entry) => entry.type === "tool"),
         [thread]
+    );
+    const blockTexts = useMemo(
+        () =>
+            finding
+                ? blocks.map((block) =>
+                      block.kind === "message"
+                          ? block.entry.text
+                          : block.entries
+                                .flatMap((entry) => [
+                                    entry.text,
+                                    entry.detail,
+                                    entry.step?.input,
+                                    entry.step?.output
+                                ])
+                                .join("\n")
+                  )
+                : [],
+        [finding, blocks]
     );
     // The places a stopped session can be continued on, read once it stopped.
     const places = useCodeComputers(!live && !!thread?.canManage && canPrompt);
@@ -3007,6 +3036,17 @@ function CodeThread({
                 </span>
             ) : null}
             {hasSteps ? <StepsToggle view={stepView} /> : null}
+            {blocks.length > 0 ? (
+                <button
+                    type="button"
+                    onClick={openFind}
+                    aria-label={t("find.label")}
+                    title={t("find.label")}
+                    className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-card-hover hover:text-foreground [@media(pointer:coarse)]:size-11"
+                >
+                    <Search className="size-4" />
+                </button>
+            ) : null}
             {thread?.canManage && !pane ? (
                 <button
                     type="button"
@@ -3062,17 +3102,31 @@ function CodeThread({
                 ) : (
                     <>
                         {hasSteps && stepsPick === null && thread.canManage ? <StepsOffer /> : null}
-                        {blocks.map((block, index) =>
-                            block.kind === "message" ? (
+                        {finding ? (
+                            <ThreadFindBar
+                                texts={blockTexts}
+                                inputRef={findInput}
+                                onClose={() => setFinding(false)}
+                            />
+                        ) : null}
+                        {blocks.map((block, index) => (
+                            <div
+                                // A thread cached before entries had ids has none.
+                                key={
+                                    block.kind === "message"
+                                        ? block.entry.id || `${block.entry.at}-${index}`
+                                        : `${block.entries[0]?.at}-${index}`
+                                }
+                                className="contents"
+                                data-find={index}
+                            >
+                            {block.kind === "message" ? (
                                 <CodeMessage
-                                    // A thread cached before entries had ids has none.
-                                    key={block.entry.id || `${block.entry.at}-${index}`}
                                     entry={block.entry}
                                     actions={messageActions(block.entry)}
                                 />
                             ) : (
                                 <CodeActions
-                                    key={`${block.entries[0]?.at}-${index}`}
                                     entries={block.entries}
                                     detailed={stepView === "detailed"}
                                     // A message sent mid-turn leaves the running steps
@@ -3092,8 +3146,9 @@ function CodeThread({
                                     }
                                     subagents={thread.subagents ?? []}
                                 />
-                            )
-                        )}
+                            )}
+                            </div>
+                        ))}
                         {/* A thread cached before subagents were read has none. */}
                         <CodeSubagents
                             sessionId={sessionId}

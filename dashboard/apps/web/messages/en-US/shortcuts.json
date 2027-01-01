@@ -199,7 +199,8 @@
             "findInFiles": "Search in files",
             "sourceControl": "Open source control",
             "switchTab": "Switch between recent tabs",
-            "goToTab": "Go to a tab by its position"
+            "goToTab": "Go to a tab by its position",
+            "find": "Find in the conversation"
         },
         "notes": {
             "switcher": "Jump to a note",

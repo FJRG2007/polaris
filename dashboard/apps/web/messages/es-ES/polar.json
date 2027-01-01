@@ -7449,5 +7449,13 @@
             "tasks": "lista de tareas",
             "background": "comandos en segundo plano"
         }
+    },
+    "find": {
+        "label": "Buscar en la conversación",
+        "none": "Sin resultados",
+        "count": "{at} de {total}",
+        "previous": "Resultado anterior",
+        "next": "Resultado siguiente",
+        "close": "Cerrar búsqueda"
     }
 }

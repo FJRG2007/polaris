@@ -7449,5 +7449,13 @@
             "tasks": "task list",
             "background": "background commands"
         }
+    },
+    "find": {
+        "label": "Find in conversation",
+        "none": "No matches",
+        "count": "{at} of {total}",
+        "previous": "Previous match",
+        "next": "Next match",
+        "close": "Close find"
     }
 }
