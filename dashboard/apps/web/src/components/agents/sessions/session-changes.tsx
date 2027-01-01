@@ -326,16 +326,19 @@ export function SessionChanges({
         return () => clearInterval(timer);
     }, [active, compare, followed, over, session.id]);
 
-    useEffect(() => {
-        if (!active || !choosable) return;
-        const controller = new AbortController();
+    // Read when the picker is first reached for: most people never compare.
+    const asking = useRef(false);
+    const readRefs = () => {
+        if (asking.current) return;
+        asking.current = true;
         void polls
-            .sessionChanges({ sessionId: session.id, offset: 0, refs: true }, controller.signal)
+            .sessionChanges({ sessionId: session.id, offset: 0, refs: true })
             .then((result) => setRefs(result.refs ?? []))
-            // Without them the comparisons offered are the two that need none.
-            .catch(() => undefined);
-        return () => controller.abort();
-    }, [active, choosable, session.id]);
+            // Asked again the next time; the two fixed comparisons need none.
+            .catch(() => {
+                asking.current = false;
+            });
+    };
 
     // Each write the agent finishes: the list again, and with it the open
     // diff. The write already on screen when this opened is not one.
@@ -651,7 +654,11 @@ export function SessionChanges({
 
                 <div className="flex min-w-0 flex-wrap items-center gap-1">
                     {choosable ? (
-                        <div className="min-w-0 flex-[0_1_18rem]">
+                        <div
+                            className="min-w-0 flex-[0_1_18rem]"
+                            onPointerDownCapture={readRefs}
+                            onFocusCapture={readRefs}
+                        >
                             <SearchableSelect
                                 aria-label={t("session.changes.compareWith")}
                                 value={compare}

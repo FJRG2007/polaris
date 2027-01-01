@@ -428,9 +428,9 @@
             "compareMissing": "Esta copia no tiene esa rama para comparar.",
             "options": {
                 "allFiles": "Todos",
-                "wrap": "Ajustar líneas",
+                "wrap": "Ajustar",
                 "ignoreSpace": "Ocultar espacios",
-                "fullFile": "Archivo entero"
+                "fullFile": "Completo"
             },
             "onlySpace": "En este archivo solo cambiaron espacios.",
             "toggleDiff": "Mostrar u ocultar los cambios de {path}",
