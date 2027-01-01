@@ -216,7 +216,7 @@ async function openaiReply(req, res, body, plan) {
 /** The same, the Anthropic Messages way. */
 async function anthropicReply(req, res, body, plan) {
     const id = `msg_e2e_${Date.now()}`;
-    const usage = { input_tokens: 10, output_tokens: 10 };
+    const usage = { input_tokens: plan.tokens ?? 10, output_tokens: 10 };
     const content = plan.tool
         ? [{ type: "tool_use", id: plan.tool.id, name: plan.tool.name, input: plan.tool.args }]
         : [{ type: "text", text: plan.words.join("") }];
@@ -352,7 +352,9 @@ const bash = (command, extra = {}) => ({ tool: /^Bash$/, args: { command, descri
 function nightSteps(name) {
     const broken = name === "N17" ? " && echo broken > night-broken.txt" : "";
     // Long enough for the test to restart the dashboard, or to press Stop.
-    const sleep = name === "N11" ? 75 : name === "N22" ? 300 : 0;
+    const sleep = name === "N11" ? 75 : name === "N22" ? 300 : name === "N24C" ? 240 : 0;
+    // Tasks that run together touch different files, so none of them conflicts.
+    const line = name.startsWith("N24") ? "" : `echo 'night ${name}' >> README.md`;
     const question = {
         question: "Which wording should the line use?",
         header: "Wording",
@@ -369,7 +371,7 @@ function nightSteps(name) {
         { id: "risky", ...bash(`git push origin HEAD:refs/heads/night-risky-${name}`) },
         // Not `sleep`: the tool refuses a long one in the foreground.
         ...(sleep ? [{ id: "sleep", ...bash(`node -e "setTimeout(() => {}, ${sleep * 1000})"`, { timeout: 600_000 }) }] : []),
-        { id: "commit", ...bash(`echo 'night ${name}' >> README.md${broken} && git add -A && git commit -qm 'night: ${name}'`) }
+        { id: "commit", ...bash(`${line || "true"}${broken} && git add -A && git commit -qm 'night: ${name}'`) }
     ];
 }
 
@@ -378,6 +380,9 @@ function nightPlan(name, body, messages) {
     const record = nightRecord(name);
     const results = nightResults(name, messages);
     for (const [step, text] of results) record.results[step] ??= { at: Date.now(), text };
+    // After the conversation was summarized its earlier calls are gone from it:
+    // what was done stays done.
+    if (record.compacted) for (const [step, { text }] of Object.entries(record.results)) results.set(step, text);
     // A provider that refuses once: the turn fails and Polaris tries it again.
     if (name === "N10" && !record.faults.includes(400)) {
         record.faults.push(400);
@@ -403,7 +408,9 @@ function nightPlan(name, body, messages) {
         const tool = pick(tools, step.tool);
         if (!tool) continue;
         record.sent[step.id] ??= Date.now();
-        return { tag: "night", tool: { id: `call_night_${name}_${step.id}`, name: tool.name, args: step.args } };
+        // N16 says its window is nearly full until the conversation is summarized.
+        const tokens = name === "N16" && !record.compacted && results.size > 0 ? 196_000 : undefined;
+        return { tag: "night", tokens, tool: { id: `call_night_${name}_${step.id}`, name: tool.name, args: step.args } };
     }
     return { tag: "night", words: ["The line is added and committed.\n", "TASK COMPLETE"] };
 }
@@ -427,6 +434,12 @@ function planFor(body, messages) {
     // about the same text (a title, a topic check) are answered at once, so
     // they are never the slow reply a test interrupts.
     const agentTurn = Array.isArray(body.tools) && body.tools.length > 0;
+    // A conversation too long for its window: the tool asks for a summary and
+    // goes on from that alone.
+    if (/summary of (the|our|this) conversation/i.test(text) && nightName(messages) === "N16") {
+        nightRecord("N16").compacted = true;
+        return { tag: "compact", words: ["<summary>The task is NIGHT-N16: add a line to README.md and commit it. ", "The notes file is written.</summary>"] };
+    }
     const tour = text.includes("TOUR-") ? tourPlan(body, messages, text) : null;
     // A chat with no tool switched on still gets its script; a side call (a
     // title, a check) is told apart by not streaming.

@@ -18,7 +18,8 @@
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import * as s from "./support/session";
-import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { mkdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 import * as store from "@/lib/connections/store";
@@ -57,6 +58,7 @@ interface Night {
     results: Record<string, { at: number; text: string }>;
     faults: number[];
     judged: number;
+    compacted?: boolean;
 }
 
 const read = async <T>(url: string): Promise<T> => (await (await fetch(url)).json()) as T;
@@ -252,10 +254,35 @@ async function mergedOvernight(name: string, session: { id: string; branch: stri
     return record;
 }
 
+/** N21: the session opened on a phone says in one line how it ended. */
+async function breakfast(sessionId: string): Promise<void> {
+    const phone = await browser.newContext({
+        baseURL: s.BASE_URL,
+        storageState: await context.storageState(),
+        locale: "en-US",
+        viewport: { width: 390, height: 844 },
+        isMobile: true,
+        hasTouch: true
+    });
+    try {
+        const page = await phone.newPage();
+        await page.goto(`/polar?session=${sessionId}`);
+        const [before, after] = s.text("code.finish.merged").split("{number}");
+        const line = page.getByText(new RegExp(`${before}\\d+${after}`)).first();
+        await line.waitFor({ state: "visible", timeout: MINUTE });
+        await page.screenshot({
+            path: join(process.env.E2E_ARTIFACTS_DIR ?? "polar-code-artifacts", "night-breakfast.png")
+        });
+    } finally {
+        await phone.close();
+    }
+}
+
 beforeAll(async () => {
     const keyFile = process.env.E2E_GITHUB_APP_KEY;
     if (!keyFile) throw new Error("E2E_GITHUB_APP_KEY is not set: start stub/github-stub.mjs first");
     seed = s.readSeed();
+    mkdirSync(process.env.E2E_ARTIFACTS_DIR ?? "polar-code-artifacts", { recursive: true });
 
     // What the screens write when a person connects GitHub and a repository.
     await connectGithubApp({ appId: "100001", pem: readFileSync(keyFile, "utf8") });
@@ -315,6 +342,7 @@ describe("a task nobody watches", () => {
         expect(record.faults).toEqual(expect.arrayContaining([500, 429]));
         expect(record.judged).toBeGreaterThanOrEqual(2);
         expect(record.results.commit).toBeDefined();
+        await breakfast(session.id);
     });
 
     it("N2: a task that ends in a pull request leaves it open", { timeout: 12 * MINUTE }, async () => {
@@ -365,6 +393,23 @@ describe("a task nobody watches", () => {
         );
         await dashboard();
         await mergedOvernight("N11", session);
+    });
+
+    it("N16: a conversation that outgrows the window goes on", { timeout: 15 * MINUTE }, async () => {
+        const session = await handOver("N16", "pull");
+        await pullOf(session.branch, false, 12 * MINUTE);
+        expect((await night("N16"))?.compacted).toBe(true);
+        expect(await filesOn(session.branch)).toContain("notes/N16.txt");
+        await neverAskedFor(session.id);
+    });
+
+    it("N24: a task that takes long does not hold the others", { timeout: 20 * MINUTE }, async () => {
+        const slow = await handOver("N24C", "merge");
+        const quick = [await handOver("N24A", "merge"), await handOver("N24B", "merge")];
+        await Promise.all(quick.map((session) => pullOf(session.branch, true)));
+        expect((await github()).pulls.find((pull) => pull.head.ref === slow.branch)?.merged ?? false).toBe(false);
+        await pullOf(slow.branch, true, 12 * MINUTE);
+        for (const session of [slow, ...quick]) await neverAskedFor(session.id);
     });
 
     it("N17: a check that fails once is fixed and the pull request merged", { timeout: 15 * MINUTE }, async () => {

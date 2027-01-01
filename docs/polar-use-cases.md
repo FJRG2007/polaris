@@ -53,15 +53,15 @@ morning. This is the case everything else is judged by.
 | N13 | A turn hangs with no sign of life | After 90 minutes it is stopped and asked again | `session-finish.test` | built |
 | N14 | The work needs 300 turns or three days | It goes on | `finish.test` | built |
 | N15 | The agent goes round in circles | After 40 turns that change nothing it stops, opens what it has and says so | `finish.test` | built |
-| N16 | The conversation outgrows the model's window | It is compacted and goes on, still knowing the task | none | built |
+| N16 | The conversation outgrows the model's window | It is compacted and goes on, still knowing the task | `night.e2e` | built |
 | N17 | Its pull request fails a check or gets a review comment | It fixes it and pushes again | `night.e2e`: a check that fails once | built |
 | N18 | The base branch moved meanwhile | The branch is brought up to date; a conflict goes back to the agent | `session-finish.test` | built |
 | N19 | The repository demands an approval | It is not merged, and the person is told that is what is missing | `session-finish.test` | built |
 | N20 | Their permission to run agents is taken away at night | Nothing more is sent | `session-finish.test` | built |
-| N21 | Opens the phone at breakfast | One line says how it ended, with the pull request, what was done and what it cost | none | built |
+| N21 | Opens the phone at breakfast | One line says how it ended, with the pull request, what was done and what it cost | `night.e2e`: read on a phone | built |
 | N22 | Presses Stop, or takes the work back | It stops and never starts again by itself | `session-finish.test`, `night.e2e` | built |
 | N23 | Does all of this on Codex, OpenCode, Gemini or Polar's own agent | The same | `night.e2e`, one short night per engine | part: proven per engine only by unit tests |
-| N24 | Leaves five tasks at once | All go on; one that is waiting never blocks another | none | built |
+| N24 | Leaves five tasks at once | All go on; one that is waiting never blocks another | `night.e2e`: three at once, one of them slow | built |
 
 ## 2. Any provider, any moment
 
