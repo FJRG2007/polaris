@@ -152,7 +152,8 @@ export function CanvasEditor({
     issues,
     onChanged,
     onAdded,
-    onRunFrom
+    onRunFrom,
+    focus = null
 }: {
     graph: core.AutomationGraph;
     change: Change;
@@ -170,11 +171,15 @@ export function CanvasEditor({
     onAdded?: (type: string) => void;
     /** Start a test that really runs this node and what follows, with data standing in for what comes before. */
     onRunFrom?: (nodeId: string) => void;
+    /** A node to open on: selected, with its panel. */
+    focus?: string | null;
 }) {
     const t = useTranslations("automations");
     const toast = useToast();
-    const [selection, setSelection] = useState<CanvasSelection>(NO_SELECTION);
-    const [panel, setPanel] = useState<string | null>(null);
+    const [selection, setSelection] = useState<CanvasSelection>(() =>
+        focus ? { ...NO_SELECTION, nodes: new Set([focus]) } : NO_SELECTION
+    );
+    const [panel, setPanel] = useState<string | null>(focus);
     const [palette, setPalette] = useState(false);
     const [renaming, setRenaming] = useState<string | null>(null);
     const [insertOn, setInsertOn] = useState<string | null>(null);
@@ -598,9 +603,8 @@ export function CanvasEditor({
     ): boolean => {
         const mod = event.ctrlKey || event.metaKey;
         const key = event.key.toLowerCase();
-        if (mod && key === "z" && !readOnly) event.shiftKey ? redo() : undo();
-        else if (mod && key === "y" && !readOnly) redo();
-        else if (mod && key === "a") selectAll();
+        // Undo and redo are the editor's own keys, in every view (history-controls).
+        if (mod && key === "a") selectAll();
         else if (mod && key === "c") void copy(false);
         else if (mod && key === "x" && !readOnly) void copy(true);
         else if (mod && key === "v" && !readOnly) void paste(center());
@@ -937,7 +941,9 @@ export function Palette({
                             value: item.value,
                             // Under an app's own heading its name in front of a label is said twice.
                             label: catalog.plainAppLabel(
-                                item.appEvent
+                                item.home
+                                    ? t(`picker.home.${item.home}`)
+                                    : item.appEvent
                                     ? (appEventLabel(item.appEvent) ?? item.appEvent)
                                     : item.preset
                                       ? t(`picker.presets.${item.preset}`)
@@ -949,7 +955,9 @@ export function Palette({
                                 appName
                             ),
                             keywords: catalog.searchWords(item),
-                            description: item.appEvent
+                            description: item.home
+                                ? t(`picker.homeHints.${item.home}`)
+                                : item.appEvent
                                 ? t("picker.presetHint", { name: item.appEvent })
                                 : item.preset
                                   ? t("picker.presetHint", {

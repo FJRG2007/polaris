@@ -11,6 +11,7 @@
  * Pure: the router's replies in, the decision and the plan out.
  */
 
+import { starlinkGateways } from "../starlink/rules";
 import { lineOf, type RosRecord } from "./routeros";
 import { isRosPortName } from "./port-roles";
 import {
@@ -65,6 +66,7 @@ export interface RouterReplies {
     readonly routes: readonly RosRecord[];
     readonly addresses: readonly RosRecord[];
     readonly interfaces: readonly RosRecord[];
+    readonly arp?: readonly RosRecord[];
 }
 
 const yes = (value: string | undefined) => value === "true" || value === "yes";
@@ -116,6 +118,7 @@ export function uplinksOf(replies: RouterReplies): Uplink[] {
             active,
             backup:
                 behindCarrierNat(address) ||
+                starlinkGateways(new Map([[port, gateway]]), replies.arp ?? [], []).length > 0 ||
                 STARLINK.test(`${note} ${commentOf(port)} ${hint?.name ?? ""}`),
             rank: hint?.role === "primary" ? -1 : hint?.role === "failover" ? 1 : 0
         });

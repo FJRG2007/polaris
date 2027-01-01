@@ -172,13 +172,16 @@ describe("list view", () => {
     });
     it("refuses a graph the list cannot draw", () => {
         const g = graph.automationGraphSchema.parse({
-            nodes: [manual, notify("a"), notify("b")],
+            nodes: [manual, notify("a"), notify("b"), notify("c")],
             edges: [
                 { from: { node: "t1", port: "next" }, to: { node: "a" } },
-                { from: { node: "t1", port: "next" }, to: { node: "b" } }
+                { from: { node: "t1", port: "next" }, to: { node: "b" } },
+                { from: { node: "a", port: "next" }, to: { node: "c" } },
+                { from: { node: "b", port: "next" }, to: { node: "c" } }
             ]
         });
         expect(graph.listFromGraph(g)).toBeNull();
+        expect(graph.readList(g).blocker).toEqual({ node: "c", join: true });
     });
 });
 

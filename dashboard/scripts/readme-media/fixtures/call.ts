@@ -266,6 +266,7 @@ export function callState(ctx: SceneContext, shape: CallShape = standupShape(ctx
             mayModerate: true,
             participants
         },
+        departed: new Set(),
         participantId: seat(1),
         lock: "on",
         localStream: viewerCamera,

@@ -14,7 +14,7 @@ import { COLOR_NAMES, type ColorWish } from "../../../lib/party/colors";
 /** The hex of each of a game's colors, in the order of their names. */
 export function colorSwatches(kind: PartyKind): readonly string[] {
     if (kind === "chess") return [CHESS_COLORS.white.fill, CHESS_COLORS.black.fill];
-    if (kind === "parchis" || kind === "goose") return PAWN_COLORS;
+    if (kind === "parchis" || kind === "goose") return PAWN_COLORS.slice(0, COLOR_NAMES[kind]!.length);
     return kind === "quiz" || kind === "trivia" ? [] : SEAT_COLORS[kind];
 }
 

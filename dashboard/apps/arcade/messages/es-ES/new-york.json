@@ -318,6 +318,8 @@
     },
     "shooter": {
         "hint": "Clic derecho para apuntar, izquierdo para disparar, R recarga, rueda o 1-4 cambia de arma",
+        "health": "Salud",
+        "shield": "Escudo",
         "reloading": "Recargando",
         "lookHint": "Clic para mirar",
         "wasted": "Has caído",

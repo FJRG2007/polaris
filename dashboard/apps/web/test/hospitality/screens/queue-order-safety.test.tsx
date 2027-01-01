@@ -54,7 +54,7 @@ describe("hospitality offline queue on the screen", () => {
             await first;
             await second;
         });
-        expect(server.add).toHaveBeenCalledWith({ orderId: "o" });
+        expect(server.add).toHaveBeenCalledWith({ orderId: "o", offlineAt: expect.any(Number) });
     });
 
     it("adds its lines to the check another device opened at that table", async () => {
@@ -66,6 +66,6 @@ describe("hospitality offline queue on the screen", () => {
                 { id: "add:2", kind: "add", payload: { orderId: "mine", lines: [] } }
             ]);
         });
-        expect(server.add).toHaveBeenCalledWith({ orderId: "theirs", lines: [] });
+        expect(server.add).toHaveBeenCalledWith({ orderId: "theirs", lines: [], offlineAt: expect.any(Number) });
     });
 });

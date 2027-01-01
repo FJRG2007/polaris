@@ -5,6 +5,7 @@
  * header's sort always reaches the server's order.
  */
 
+import type { ReactNode } from "react";
 import { MessagesWrapper } from "../../setup/i18n";
 import type { MarketItem } from "@/lib/marketplace/picks";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -29,7 +30,8 @@ vi.mock("@/app/(app)/polar/settings/marketplace/actions", () => ({
 
 vi.mock("@/components/polar/model-market-filters", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/components/polar/model-market-filters")>();
-    return { ...actual, FilterBar: () => null };
+    // The sort and the layout buttons are drawn inside the bar.
+    return { ...actual, FilterBar: ({ children }: { children?: ReactNode }) => children };
 });
 
 vi.mock("@polaris/db", () => ({ prisma: {} }));
