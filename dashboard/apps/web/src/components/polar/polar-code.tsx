@@ -30,6 +30,7 @@ import Link from "next/link";
 import { runAction } from "@/lib/run-action";
 import { splitHunks, type Hunk } from "@/lib/polar/hunks";
 import { useRewindDialog } from "@/components/polar/rewind-dialog";
+import { linkRefs } from "@/lib/polar/ref-links";
 import { rewindCommand, rewindTurnId } from "@/lib/polar/code-rewind";
 import { sessionTurnsAction, stepSessionTurnAction } from "@/components/agents/sessions/actions";
 import { sessionViewSubject } from "@/lib/notifications/view-subject";
@@ -2628,6 +2629,7 @@ function CodeThread({
         thread?.starter !== false || !entry?.text.includes(MASK_MARK);
     const messageActions = (entry: PolarCodeEntry): CodeMessageActions => ({
         onCompose: setReply,
+        repo: thread?.view.repoFullName,
         ...(rewinds && whole(entry) && entry.role === "user" && !entry.text.trim().startsWith("/")
             ? { onRewind: () => void rewindTo(entry) }
             : {}),
@@ -3648,6 +3650,8 @@ export interface CodeMessageActions {
     /** Whether a voice can read an answer aloud, and who pays for it. */
     readonly speech: boolean;
     readonly payer: string | null;
+    /** The session's repository, for `#123` in an answer. */
+    readonly repo?: string | null;
     /** The person's mark on an agent answer, and how to change it; absent
      *  where it cannot be marked. */
     readonly mark?: PolarMark | null;
@@ -3701,7 +3705,7 @@ export function CodeMessage({
                 {from === "user" ? (
                     <p className="whitespace-pre-wrap">{words}</p>
                 ) : (
-                    <MessageResponse>{entry.text}</MessageResponse>
+                    <MessageResponse>{linkRefs(entry.text, actions.repo)}</MessageResponse>
                 )}
             </MessageContent>
             {toggle}
