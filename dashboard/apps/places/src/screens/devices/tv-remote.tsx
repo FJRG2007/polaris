@@ -223,8 +223,11 @@ export function TvRemote({
             // A dialog the remote is not part of is above it.
             const dialog = target?.closest("[role=dialog], [role=alertdialog]");
             if (dialog && !dialog.contains(root.current)) return;
-            // Somebody who tabbed to a button presses that button.
-            if ((event.key === "Enter" || event.key === " ") && target?.closest("button, a"))
+            // Somebody who tabbed to a button presses that button. One that only
+            // kept the focus from a click (the keyboard toggle, an app, the
+            // power button) does not: Enter there still means OK.
+            const tabbedTo = target?.closest("button, a");
+            if ((event.key === "Enter" || event.key === " ") && tabbedTo?.matches(":focus-visible"))
                 return;
             const key = SHORTCUTS[event.key.length === 1 ? event.key.toLowerCase() : event.key];
             if (!key) return;
