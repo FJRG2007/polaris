@@ -14,7 +14,7 @@
  */
 
 import Link from "next/link";
-import { X } from "lucide-react";
+import { Undo2, WandSparkles, X } from "lucide-react";
 import { cn } from "@polaris/ui";
 import type { Payer } from "@/lib/polar/shared";
 import type { VoiceAvailability } from "@/lib/polar/voice-call";
@@ -24,6 +24,7 @@ import {
     useCallback,
     useMemo,
     useRef,
+    useState,
     type ReactNode,
     type Ref,
     type TextareaHTMLAttributes
@@ -34,7 +35,11 @@ import {
     isAttachShortcut,
     type PlusMenuView
 } from "@/components/polar/composer-plus-menu";
-import { ImproveButton } from "@/components/polar/improve-button";
+import { ImproveControl, useImprove } from "@/components/polar/improve-button";
+import {
+    ComposerOverflowContext,
+    type OverflowItem
+} from "@/components/polar/composer-overflow";
 import { PermissionModeSwitch } from "@/components/polar/permission-mode-switch";
 import { AttachmentList, type AttachmentData } from "@/components/polar/elements/attachments";
 import { DictationButton, VoiceModeButton, type VoiceNotice } from "@/components/polar/polar-voice";
@@ -204,6 +209,15 @@ export function PolarComposer({
     const latest = useRef(value);
     latest.current = value;
     const files = "files" in attach ? attach.files : [];
+    // A phone's row holds four controls; the rest are offered inside "+".
+    const [overflow, setOverflow] = useState<readonly OverflowItem[]>([]);
+    const registerOverflow = useCallback((id: string, item: OverflowItem | null) => {
+        setOverflow((now) => {
+            const rest = now.filter((one) => one.id !== id);
+            return item ? [...rest, item] : rest;
+        });
+    }, []);
+    const improve = useImprove({ value, onChange: onValueChange, purpose: "prompt", disabled });
     // A ceiling on subagents typed in the message is marked, as Claude Code
     // marks a keyword it acts on; in backticks it is only quoted.
     const budget = useMemo(() => readPromptBudget(value), [value]);
@@ -351,8 +365,9 @@ export function PolarComposer({
                 />
                 {/* Whenever the panel is narrow, not only on a phone, the controls
                     wrap onto a second row instead of running past the edge. */}
+                <ComposerOverflowContext.Provider value={registerOverflow}>
                 <PromptInputFooter>
-                    <PromptInputTools>
+                    <PromptInputTools className="max-sm:flex-nowrap">
                         <ComposerPlusMenu
                             attach={attach}
                             attachId={attachId}
@@ -366,6 +381,16 @@ export function PolarComposer({
                             onMake={onMake}
                             onComputer={onComputer}
                             registerOpenFiles={registerOpenFiles}
+                            overflow={[
+                                {
+                                    id: "improve",
+                                    label: improve.label,
+                                    Icon: improve.undoable ? Undo2 : WandSparkles,
+                                    disabled: improve.busy || (!improve.undoable && improve.off),
+                                    onSelect: improve.undoable ? improve.undo : improve.run
+                                },
+                                ...overflow
+                            ]}
                         />
                         <DictationButton
                             always={dictation}
@@ -383,11 +408,13 @@ export function PolarComposer({
                                 own.current?.focus();
                             }}
                         />
-                        <ImproveButton
-                            value={value}
-                            onChange={onValueChange}
-                            purpose="prompt"
-                            disabled={disabled}
+                        {/* Shown on a phone only while it works or can be
+                            undone, so neither is hidden inside a closed menu. */}
+                        <ImproveControl
+                            improve={improve}
+                            className={
+                                improve.busy || improve.undoable ? undefined : "max-sm:hidden"
+                            }
                         />
                         {picker}
                         {permissionMode ? (
@@ -423,6 +450,7 @@ export function PolarComposer({
                         <PromptInputSubmit {...submit} />
                     )}
                 </PromptInputFooter>
+                </ComposerOverflowContext.Provider>
             </PromptInput>
         </BorderBeam>
     );
@@ -473,7 +501,7 @@ function VoiceNoticeLine({
             ) : null}
             <button
                 type="button"
-                className="ms-auto text-muted-foreground hover:text-foreground"
+                className="relative ms-auto text-muted-foreground hover:text-foreground [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-3.5"
                 aria-label={t("voice.dismiss")}
                 title={t("voice.dismiss")}
                 onClick={onDismiss}

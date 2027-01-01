@@ -30,7 +30,7 @@ export function AttachmentAction({ className, ...props }: ButtonHTMLAttributes<H
         <button
             type="button"
             className={cn(
-                "rounded p-0.5 transition-colors",
+                "relative rounded p-0.5 transition-colors [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-3",
                 className ?? "text-muted-foreground hover:text-foreground"
             )}
             {...props}

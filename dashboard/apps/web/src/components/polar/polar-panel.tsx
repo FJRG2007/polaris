@@ -3827,7 +3827,7 @@ function Chip({
                 aria-label={removeLabel}
                 title={removeLabel}
                 onClick={onRemove}
-                className="shrink-0"
+                className="relative [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-3.5 shrink-0"
             >
                 <X className="h-3 w-3" />
             </button>

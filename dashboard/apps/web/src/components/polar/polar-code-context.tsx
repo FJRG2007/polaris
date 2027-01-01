@@ -17,6 +17,7 @@ import Link from "next/link";
 import { settingsSection } from "@/lib/polar/settings-path";
 import type { PolarCodeChoices } from "@/lib/polar/code";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useOverflowItem } from "@/components/polar/composer-overflow";
 import { useEffect, useState, type ReactNode } from "react";
 import type { PolarCodeBranches, PolarCodeComputer } from "@/lib/polar/code";
 import { readPoll } from "@/lib/poll-fetch";
@@ -1029,6 +1030,14 @@ export function SessionSurfacePicker({
 }) {
     const t = useTranslations("polar");
     const Icon = value === "chat" ? MessageSquare : SquareTerminal;
+    const other = value === "chat" ? "terminal" : "chat";
+    const onPhone = useOverflowItem({
+        id: "surface",
+        label: `${t("code.surface.label")}: ${t(`code.surface.${other}.name`)}`,
+        Icon: other === "chat" ? MessageSquare : SquareTerminal,
+        disabled,
+        onSelect: () => onChange(other)
+    });
     return (
         <SheetMenu>
             <SheetMenuTrigger disabled={disabled}>
@@ -1036,7 +1045,7 @@ export function SessionSurfacePicker({
                     type="button"
                     title={t(`code.surface.${value}.hint`)}
                     aria-label={`${t("code.surface.label")}: ${t(`code.surface.${value}.name`)}`}
-                    className={cn(MODEL_TRIGGER, "disabled:opacity-60")}
+                    className={cn(MODEL_TRIGGER, "disabled:opacity-60", onPhone)}
                 >
                     <Icon className="size-3.5 shrink-0" aria-hidden />
                     <span className="truncate text-foreground">

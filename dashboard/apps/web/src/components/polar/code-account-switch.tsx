@@ -22,6 +22,7 @@ import {
 import { fromWire } from "@/lib/app-bundles/wire";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useOverflowItem } from "@/components/polar/composer-overflow";
 import type { SessionAccountChoice } from "@/components/agents/sessions/actions";
 
 interface Accounts {
@@ -89,6 +90,22 @@ export function CodeAccountSwitch({
     }, [sessionId, load]);
 
     const others = state ? state.accounts.filter((account) => account.id !== state.current) : [];
+    const offered = !!state && others.length > 0;
+    const openSwitch = () => {
+        setOpen(true);
+        load();
+    };
+    const onPhone = useOverflowItem(
+        offered
+            ? {
+                  id: "account",
+                  label: t("session.account.title"),
+                  Icon: UserRound,
+                  disabled,
+                  onSelect: openSwitch
+              }
+            : null
+    );
     if (!state || others.length === 0) return null;
     const current = state.accounts.find((account) => account.id === state.current) ?? null;
 
@@ -122,14 +139,11 @@ export function CodeAccountSwitch({
                 type="button"
                 size="sm"
                 variant="ghost"
-                className="h-7 min-w-0 max-w-48 gap-1.5 px-2 text-xs"
+                className={cn("h-7 min-w-0 max-w-48 gap-1.5 px-2 text-xs", onPhone)}
                 disabled={disabled}
                 aria-label={t("session.account.title")}
                 title={current?.name ?? t("session.account.button")}
-                onClick={() => {
-                    setOpen(true);
-                    load();
-                }}
+                onClick={openSwitch}
             >
                 <UserRound className="size-3.5 shrink-0" aria-hidden />
                 <span className="min-w-0 truncate">{current?.name ?? t("session.account.button")}</span>

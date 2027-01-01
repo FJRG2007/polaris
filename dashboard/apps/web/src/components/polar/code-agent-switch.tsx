@@ -18,10 +18,12 @@ import {
     DialogDescription,
     DialogFooter,
     DialogHeader,
-    DialogTitle
+    DialogTitle,
+    cn
 } from "@polaris/ui";
 import { fromWire } from "@/lib/app-bundles/wire";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useOverflowItem } from "@/components/polar/composer-overflow";
 import { CodeModelPicker } from "@/components/polar/code-model-picker";
 import type { CodePick, CodeSource } from "@/lib/polar/agents/code-sources";
 
@@ -113,21 +115,30 @@ export function CodeAgentSwitch({
             .finally(() => setSwitching(false));
     };
 
+    const openSwitch = () => {
+        setPick(null);
+        setOpen(true);
+        load();
+    };
+    const onPhone = useOverflowItem({
+        id: "agent",
+        label: t("session.switch.title"),
+        Icon: ArrowLeftRight,
+        disabled: disabled || switching,
+        onSelect: openSwitch
+    });
+
     return (
         <>
             <Button
                 type="button"
                 size="sm"
                 variant="ghost"
-                className="h-7 min-w-0 max-w-48 gap-1.5 px-2 text-xs"
+                className={cn("h-7 min-w-0 max-w-48 gap-1.5 px-2 text-xs", onPhone)}
                 disabled={disabled || switching}
                 aria-label={t("session.switch.title")}
                 title={t("session.switch.title")}
-                onClick={() => {
-                    setPick(null);
-                    setOpen(true);
-                    load();
-                }}
+                onClick={openSwitch}
             >
                 {switching ? (
                     <LoaderCircle className="size-3.5 shrink-0 animate-spin" aria-hidden />
