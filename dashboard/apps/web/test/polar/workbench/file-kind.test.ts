@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byteView, inlineType, previewView, sliceStream } from "@/lib/polar/workbench/file-kind";
+import { byteView, inlineType, previewView, sliceStream, sourceLines } from "@/lib/polar/workbench/file-kind";
 
 const chunks = (...parts: number[][]) =>
     new ReadableStream<Uint8Array>({
@@ -37,6 +37,20 @@ describe("how a checkout file opens", () => {
             expect(inlineType(path)).toBeNull();
         expect(inlineType("a.png")).toBe("image/png");
         expect(inlineType("a.pdf")).toBe("application/pdf");
+    });
+});
+
+describe("words picked on a rendered page", () => {
+    const source = "# Title\n\nSome **bold** words.\n\n- [a link](http://x) here";
+
+    it("names the lines they came from", () => {
+        expect(sourceLines(source, "Some bold words.")).toEqual({ from: 3, to: 3 });
+        expect(sourceLines(source, "Title\nSome bold")).toEqual({ from: 1, to: 3 });
+        expect(sourceLines(source, "a link here")).toEqual({ from: 5, to: 5 });
+    });
+
+    it("gives the whole file when they cannot be found", () => {
+        expect(sourceLines(source, "nowhere")).toEqual({ from: 1, to: 5 });
     });
 });
 

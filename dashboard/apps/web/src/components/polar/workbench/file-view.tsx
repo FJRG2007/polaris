@@ -11,6 +11,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useZoomPan } from "@polaris/ui/use-zoom-pan";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Copy, Download, FileCode2, RotateCw } from "lucide-react";
+import { SelectionQuote } from "@/components/polar/selection-quote";
 import { sanitizeDocHtml } from "@/app/(app)/drive/viewer/doc-html";
 import { ClientMessages } from "@/components/i18n/client-namespaces";
 import { renderMarkdown } from "@/app/(app)/drive/viewer/markdown-render";
@@ -200,17 +201,23 @@ function ImagePane({ src, name }: { src: string; name: string }) {
 export function FilePreview({
     view,
     name,
-    text
+    text,
+    onQuote
 }: {
     view: PreviewView;
     name: string;
     text: string;
+    /** Words picked on the rendered page, for a note to the session. */
+    onQuote?: (text: string) => void;
 }) {
     return (
         <div className="relative min-h-0 flex-1 overflow-auto overscroll-contain">
             {view === "markdown" ? (
                 <ClientMessages namespaces={["driveViewer"]} fallback={<Waiting />}>
-                    <Markdown text={text} />
+                    <div>
+                        <Markdown text={text} />
+                        {onQuote ? <SelectionQuote onQuote={onQuote} /> : null}
+                    </div>
                 </ClientMessages>
             ) : view === "svg" ? (
                 // Drawn by an image element, which runs no script in it.

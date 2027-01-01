@@ -20,7 +20,7 @@ import { PaneActions, pickForSession, usePolarPane } from "./pane";
 import { SymbolResults, TrailButtons, useSymbolJumps, type LookUp } from "./symbol-lookup";
 import { DownloadFile, FilePreview } from "./file-view";
 import type { BlamedLine } from "@/lib/polar/workbench/blame";
-import { previewView } from "@/lib/polar/workbench/file-kind";
+import { previewView, sourceLines } from "@/lib/polar/workbench/file-kind";
 import * as polls from "@/components/agents/sessions/sessions-polls";
 import * as checkout from "@/components/agents/sessions/checkout-client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -482,7 +482,16 @@ export function FileEditor({
                 />
             ) : null}
             {preview && previewing ? (
-                <FilePreview view={preview} name={name} text={shown} />
+                <FilePreview
+                    view={preview}
+                    name={name}
+                    text={shown}
+                    onQuote={(words) => {
+                        const lines = { path, ...sourceLines(shown, words), text: words };
+                        if (!pickForSession(sessionId, { lines }))
+                            pane?.open({ kind: "session", sessionId }, { beside: true });
+                    }}
+                />
             ) : (
                 <CodeEditor
                     key={`${key}:${crlf}`}

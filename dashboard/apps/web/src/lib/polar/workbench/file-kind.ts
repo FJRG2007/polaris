@@ -44,6 +44,29 @@ export function inlineType(path: string): string | null {
     return type && INLINE.test(type) ? type : null;
 }
 
+/** Markdown's own marks, which a rendered page does not show. */
+const bare = (text: string) =>
+    text
+        .replace(/\]\([^)]*\)/g, "")
+        .replace(/[*_`#>[\]|~]/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
+
+/** The source lines words selected on a rendered page came from; the whole file
+ *  when they cannot be told apart from its marks. */
+export function sourceLines(source: string, selected: string): { from: number; to: number } {
+    const lines = source.split("\n").map(bare);
+    const picked = selected.split("\n").map(bare).filter(Boolean);
+    const find = (text: string | undefined, after: number) =>
+        text
+            ? lines.findIndex((line, index) => index >= after && line.includes(text.slice(0, 40)))
+            : -1;
+    const first = find(picked[0], 0);
+    if (first < 0) return { from: 1, to: lines.length };
+    const last = picked.length > 1 ? find(picked.at(-1), first) : first;
+    return { from: first + 1, to: (last < 0 ? first : last) + 1 };
+}
+
 /** The bytes `from`..`to` (inclusive) of a stream, then `done`, once. */
 export function sliceStream(
     source: ReadableStream<Uint8Array>,
