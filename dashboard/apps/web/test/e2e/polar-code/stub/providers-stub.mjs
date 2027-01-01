@@ -100,6 +100,8 @@ function strict(wire, host, body) {
             if (body.reasoning_effort !== undefined && !["none", "high"].includes(body.reasoning_effort))
                 refuse("invalid reasoning_effort: only 'none' and 'high' are supported");
         }
+        if (host === "api.cerebras.ai" && /gpt-oss/.test(body.model) && body.tools?.length && body.response_format)
+            refuse('"tools" is incompatible with "response_format"');
         for (const message of messages) {
             if (groq && "name" in message) refuse("property 'name' is unsupported");
             if (thinks && message.role === "assistant" && typeof message.reasoning_content !== "string")

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { providerRequestFetch, retryKind } from "@/lib/polar/quality/provider-request";
+import { familiesOf, providerRequestFetch, retryKind, sanitizeChatBody } from "@/lib/polar/quality/provider-request";
 
 const none = new Set<never>();
 
@@ -36,5 +36,34 @@ describe("a field the server refuses", () => {
         expect(response.status).toBe(200);
         expect(seen).toHaveLength(2);
         expect("stream_options" in seen[1]!).toBe(false);
+    });
+});
+
+describe("Cerebras gpt-oss, which takes tools or a response format", () => {
+    const families = familiesOf("cerebras", "https://api.cerebras.ai/v1/chat/completions");
+    const body = {
+        model: "gpt-oss-120b",
+        messages: [{ role: "user", content: "hi" }],
+        tools: [{ type: "function", function: { name: "look" } }],
+        response_format: { type: "json_schema", json_schema: { name: "v", schema: { type: "object" } } }
+    };
+
+    it("keeps the tools and asks for the shape in words", () => {
+        const out = sanitizeChatBody(body, families) as typeof body;
+        expect(out.tools).toHaveLength(1);
+        expect(out.response_format).toBeUndefined();
+        expect(out.messages[0]).toMatchObject({ role: "system", content: expect.stringContaining('{"type":"object"}') });
+        expect(out.messages[1]).toEqual(body.messages[0]);
+    });
+
+    it("keeps the format when no tool may be called", () => {
+        const out = sanitizeChatBody({ ...body, tool_choice: "none" }, families);
+        expect(out.tools).toBeUndefined();
+        expect(out.response_format).toEqual(body.response_format);
+    });
+
+    it("leaves other models of theirs alone", () => {
+        const other = { ...body, model: "llama-4" };
+        expect(sanitizeChatBody(other, families)).toBe(other);
     });
 });

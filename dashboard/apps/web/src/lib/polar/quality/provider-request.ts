@@ -24,6 +24,8 @@
  * - A streamed answer's token counts come only when `stream_options` asks for
  *   them, which every client here does; a server that does not know the field
  *   is asked once more without it.
+ * - Cerebras's gpt-oss takes `tools` or `response_format`, not both: the
+ *   tools stay and the shape is asked for in words.
  * - A reasoning effort the model does not take (`xhigh`, or any at all), and a
  *   `temperature` or `top_p` a reasoning model fixes, are dropped (the effort
  *   is first lowered) on the 400 that names them.
@@ -44,7 +46,8 @@ export type Family =
     | "reasoning-back"
     | "fixed-sampling"
     | "no-penalties"
-    | "effort-high-only";
+    | "effort-high-only"
+    | "tools-or-format";
 
 /**
  * The providers whose requests differ, one row each, matched by the provider's
@@ -57,7 +60,9 @@ export const FAMILY_RULES: ReadonlyArray<{ match: RegExp; families: readonly Fam
     { match: /mistral/, families: ["strict-messages", "mistral"] },
     // Groq answers 400 to `messages[].name` (console.groq.com/docs/openai).
     { match: /groq/, families: ["strict-messages", "nameless-messages"] },
-    { match: /cerebras/, families: ["strict-messages"] },
+    // Its gpt-oss models refuse `tools` together with `response_format`
+    // (inference-docs.cerebras.ai/resources/openai).
+    { match: /cerebras/, families: ["strict-messages", "tools-or-format"] },
     // With tools, DeepSeek answers 400 to an assistant turn that comes back
     // without its `reasoning_content` (api-docs.deepseek.com/guides/thinking_mode);
     // Moonshot asks for the same (platform.kimi.ai, thinking models).
@@ -116,6 +121,35 @@ function only(record: Record<string, unknown>, keys: ReadonlySet<string>): Recor
     return out;
 }
 
+/**
+ * The same request with one of `tools` and `response_format`. A call that may
+ * use a tool keeps the tools and is asked for the shape in words; one that may
+ * not keeps the format.
+ */
+function toolsOrFormat(body: Body): Body {
+    if (!Array.isArray(body.tools) || body.tools.length === 0 || !isRecord(body.response_format)) return body;
+    const out = { ...body };
+    if (body.tool_choice === "none") {
+        delete out.tools;
+        delete out.tool_choice;
+        delete out.parallel_tool_calls;
+        return out;
+    }
+    delete out.response_format;
+    const format = body.response_format;
+    const schema = isRecord(format.json_schema) ? format.json_schema.schema : undefined;
+    const asked =
+        "When you answer without calling a tool, answer with one JSON value and nothing else" +
+        (schema ? `, matching this JSON schema: ${JSON.stringify(schema)}` : ".");
+    const messages = Array.isArray(body.messages) ? body.messages : [];
+    const first: unknown = messages[0];
+    out.messages =
+        isRecord(first) && first.role === "system" && typeof first.content === "string"
+            ? [{ ...first, content: `${first.content}\n\n${asked}` }, ...messages.slice(1)]
+            : [{ role: "system", content: asked }, ...messages];
+    return out;
+}
+
 /** A Chat Completions body as its provider family wants it. Pure: a new
  *  object when anything changed, the same one otherwise. */
 export function sanitizeChatBody(body: Body, families: ReadonlySet<Family>): Body {
@@ -168,6 +202,10 @@ export function sanitizeChatBody(body: Body, families: ReadonlySet<Family>): Bod
             edit().reasoning_effort = "high";
         }
         if (body.parallel_tool_calls !== undefined) delete edit().parallel_tool_calls;
+    }
+    if (families.has("tools-or-format") && /gpt-oss/i.test(String(body.model))) {
+        const next = toolsOrFormat(out);
+        if (next !== out) out = next;
     }
     if (isOpenAIReasoningModel(body.model) && body.max_tokens !== undefined && body.max_completion_tokens === undefined) {
         const next = edit();
