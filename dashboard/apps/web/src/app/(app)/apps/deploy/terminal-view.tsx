@@ -41,7 +41,10 @@ import {
     Eraser,
     Keyboard,
     Search,
-    TextSelect
+    Settings2,
+    TextSelect,
+    Zap,
+    Hash
 } from "lucide-react";
 import { SELECTION_QUOTE_MAX } from "@/lib/polar/shared";
 import { useTerminalLayout } from "@/lib/use-terminal-layout";
@@ -51,6 +54,9 @@ import { copyText, readClipboard } from "@/lib/context-menu/editing";
 import { usePolarOptional, type PolarServerBinding } from "@/components/polar/polar-state";
 import { FIND_HIGHLIGHT_LIMIT, TerminalFindBar, type TerminalSearch } from "./terminal-find-bar";
 import * as keys from "@/lib/terminal-keys";
+import * as prefsOf from "@/lib/terminal-prefs";
+import { useTerminalPrefs } from "@/lib/use-terminal-prefs";
+import { TerminalSettingsDialog } from "./terminal-settings-dialog";
 import { fileRefsIn, linksIn, localAddress } from "@/lib/terminal-links";
 import { usePhone } from "@/components/use-phone";
 import * as phoneTerm from "@/lib/polar/phone/terminal";
@@ -158,6 +164,10 @@ export interface TerminalLinks {
     readonly upload?: (files: readonly File[]) => Promise<string>;
     /** Opens a second shell beside this one. */
     readonly split?: () => void;
+    /** Offers the saved commands. */
+    readonly commands?: () => void;
+    /** The id of the session this terminal belongs to, to be copied. */
+    readonly id?: string;
 }
 
 /** In a tab of its own that cannot reach back into this one. */
@@ -252,6 +262,14 @@ export function TerminalView({
     const [prefs, setPrefs] = useState<phoneTerm.TerminalPrefs>(phoneTerm.NO_PREFS);
     // What the mount effect reads, without opening the terminal again.
     const prefsRef = useRef(prefs);
+    const { prefs: looks, change: changeLooks } = useTerminalPrefs();
+    const looksRef = useRef(looks);
+    looksRef.current = looks;
+    const [settings, setSettings] = useState(false);
+    /** What the program running here calls its window. */
+    const [title, setTitle] = useState("");
+    // A program refused the clipboard is told about once, not on every try.
+    const refusedRef = useRef(false);
     const phoneRef = useRef(phone);
     phoneRef.current = phone;
     /** Scrolled up: a button leads back to the newest line. */
@@ -287,6 +305,9 @@ export function TerminalView({
     const findingRef = useRef(false);
     findingRef.current = finding;
 
+    const shaped = (text: string): string =>
+        looksRef.current.trimCopy ? prefsOf.trimSelection(text) : text;
+
     const release = (): void => {
         heldRef.current = { ctrl: false, alt: false };
         setHeld(heldRef.current);
@@ -311,9 +332,13 @@ export function TerminalView({
             if (phoneRef.current) prefsRef.current = phoneTerm.readPrefs();
             const term = new XTerm({
                 fontSize: phoneRef.current ? prefsRef.current.font : fontRef.current,
-                cursorBlink: !readOnly,
+                cursorBlink: !readOnly && looksRef.current.blink,
+                cursorStyle: looksRef.current.cursor,
+                fontFamily: prefsOf.fontStack(looksRef.current.family),
+                lineHeight: looksRef.current.lineHeight,
+                macOptionIsMeta: looksRef.current.optionIsMeta,
                 disableStdin: readOnly,
-                scrollback: 5000,
+                scrollback: looksRef.current.scrollback,
                 // A program that asked for the mouse - tmux, in an agent's
                 // terminal - takes the drag as well, so text is selected with
                 // Shift held; on a Mac that key is Option, as in its terminals.
@@ -339,6 +364,37 @@ export function TerminalView({
             undo.push(() => setSearch(null));
             term.open(mount);
             drawOnGpu(term, WebglAddon);
+            // A program may put text on the clipboard only where the setting
+            // says so, and is never answered with what is on it.
+            const clipboard = term.parser?.registerOscHandler(52, (data) => {
+                const text = prefsOf.osc52Text(data);
+                if (text === null || readOnly) return true;
+                if (looksRef.current.programCopy) {
+                    void copyText(text).then((done) =>
+                        contextMenuNotice(
+                            done
+                                ? t("terminal.programCopied", { count: text.length })
+                                : t("terminal.menu.copyFailed")
+                        )
+                    );
+                } else if (!refusedRef.current) {
+                    refusedRef.current = true;
+                    contextMenuNotice(t("terminal.programCopyOff"));
+                }
+                return true;
+            });
+            if (clipboard) undo.push(() => clipboard.dispose());
+            const titled = term.onTitleChange?.((next) => setTitle(prefsOf.programTitle(next)));
+            undo.push(() => {
+                titled?.dispose();
+                setTitle("");
+            });
+            const selected = term.onSelectionChange?.(() => {
+                if (!looksRef.current.copyOnSelect) return;
+                const text = term.getSelection();
+                if (text) void copyText(shaped(text));
+            });
+            if (selected) undo.push(() => selected.dispose());
             const refit = (): void => {
                 try {
                     const mine = phoneRef.current ? prefsRef.current : null;
@@ -378,7 +434,7 @@ export function TerminalView({
                 const text = term.getSelection();
                 // Ctrl+C clears what it copied, so the next one is the interrupt.
                 if (!event.shiftKey) term.clearSelection();
-                void copyText(text);
+                void copyText(shaped(text));
                 return false;
             });
 
@@ -465,6 +521,19 @@ export function TerminalView({
     const focus = (): void => live.current?.term.focus();
 
     useEffect(() => live.current?.resize(), [font]);
+    // A changed setting is applied to the terminal on screen: it keeps its output.
+    useEffect(() => {
+        const current = live.current;
+        if (!current) return;
+        const { options } = current.term;
+        options.cursorBlink = !readOnly && looks.blink;
+        options.cursorStyle = looks.cursor;
+        options.fontFamily = prefsOf.fontStack(looks.family);
+        options.lineHeight = looks.lineHeight;
+        options.macOptionIsMeta = looks.optionIsMeta;
+        options.scrollback = looks.scrollback;
+        current.resize();
+    }, [looks, readOnly]);
 
     /** True when the files were taken, so the browser does nothing with them. */
     const takeFiles = (data: DataTransfer | null): boolean => {
@@ -485,7 +554,9 @@ export function TerminalView({
 
     const copySelection = async (text: string): Promise<void> => {
         if (!text) return;
-        contextMenuNotice(t((await copyText(text)) ? "terminal.menu.copied" : "terminal.menu.copyFailed"));
+        contextMenuNotice(
+            t((await copyText(shaped(text))) ? "terminal.menu.copied" : "terminal.menu.copyFailed")
+        );
     };
 
     // The menu's Paste has to read the clipboard itself (a key's paste does not):
@@ -538,8 +609,12 @@ export function TerminalView({
     return (
         <div className={`flex min-w-0 flex-col gap-2 ${fill ? "min-h-0 flex-1" : ""}`}>
             <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-                <span className="min-w-0 flex-1 truncate" title={label}>
+                <span
+                    className="min-w-0 flex-1 truncate"
+                    title={title ? `${label ?? ""} - ${title}` : label}
+                >
                     {label}
+                    {title ? <span className="opacity-70"> - {title}</span> : null}
                 </span>
                 {status ? (
                     <span className="min-w-0 max-w-[45%] truncate" title={status} aria-live="polite">
@@ -624,6 +699,15 @@ export function TerminalView({
                     // The terminal's own menu: Polaris's global one would see
                     // only xterm's hidden input, when the click landed on it.
                     event.preventDefault();
+                    // Shift keeps the menu within reach when the click pastes.
+                    if (looks.rightClickPaste && !readOnly && !event.shiftKey && !coarse) {
+                        const text = live.current?.term.getSelection() ?? "";
+                        if (text) {
+                            void copySelection(text);
+                            live.current?.term.clearSelection();
+                        } else void pasteFromMenu();
+                        return;
+                    }
                     setMenu({
                         x: event.clientX,
                         y: event.clientY,
@@ -716,6 +800,24 @@ export function TerminalView({
                                 {t("terminal.menu.split")}
                             </DropdownMenuItem>
                         ) : null}
+                        {linkTargets?.commands && !readOnly ? (
+                            <DropdownMenuItem onSelect={() => linksRef.current?.commands?.()}>
+                                <Zap />
+                                {t("terminal.menu.commands")}
+                            </DropdownMenuItem>
+                        ) : null}
+                        {linkTargets?.id ? (
+                            <DropdownMenuItem
+                                onSelect={() => void copySelection(linksRef.current?.id ?? "")}
+                            >
+                                <Hash />
+                                {t("terminal.menu.copyId")}
+                            </DropdownMenuItem>
+                        ) : null}
+                        <DropdownMenuItem onSelect={() => setSettings(true)}>
+                            <Settings2 />
+                            {t("terminal.menu.settings")}
+                        </DropdownMenuItem>
                         {polar?.allowed ? (
                             <>
                                 <DropdownMenuSeparator />
@@ -728,6 +830,12 @@ export function TerminalView({
                     </DropdownMenuContent>
                 ) : null}
             </DropdownMenu>
+            <TerminalSettingsDialog
+                open={settings}
+                onOpenChange={setSettings}
+                value={looks}
+                onChange={changeLooks}
+            />
             {!keysShown ? null : phone ? (
                 <PhoneTerminalBar
                     inset={inset}

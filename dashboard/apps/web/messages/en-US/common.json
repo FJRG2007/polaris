@@ -244,7 +244,10 @@
             "split": "Split terminal",
             "reset": "Reset",
             "larger": "Larger text",
-            "smaller": "Smaller text"
+            "smaller": "Smaller text",
+            "commands": "Saved commands",
+            "copyId": "Copy session ID",
+            "settings": "Terminal settings"
         },
         "polar": {
             "aboutSelection": "This is from my terminal on {place}. What does it mean, and what should I do?",
@@ -290,6 +293,34 @@
             "edit": "Edit {name}",
             "remove": "Remove {name}",
             "bottom": "Go to the latest line"
+        },
+        "programCopied": "A program copied {count, plural, one {# character} other {# characters}}",
+        "programCopyOff": "A program tried to copy. Allow it in Terminal settings.",
+        "settings": {
+            "title": "Terminal settings",
+            "hint": "Kept on this browser. Programs can never read your clipboard.",
+            "family": "Font",
+            "cursor": "Cursor shape",
+            "lineHeight": "Line height",
+            "scrollback": "Scrollback",
+            "lines": "{count} lines",
+            "blink": "Blinking cursor",
+            "copyOnSelect": "Copy what is selected",
+            "trimCopy": "Trim indentation when copying",
+            "rightClickPaste": "Right click copies or pastes",
+            "optionIsMeta": "Use Option as Alt on a Mac",
+            "programCopy": "Let programs copy to the clipboard",
+            "families": {
+                "system": "System",
+                "menlo": "Menlo",
+                "consolas": "Consolas",
+                "courier": "Courier"
+            },
+            "cursors": {
+                "block": "Block",
+                "bar": "Bar",
+                "underline": "Underline"
+            }
         }
     },
     "storage": {
