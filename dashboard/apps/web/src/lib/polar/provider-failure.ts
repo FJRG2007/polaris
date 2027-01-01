@@ -104,6 +104,8 @@ const CODES: Readonly<Record<string, FailureKind>> = {
     payment_required: "credit",
     payment_required_error: "credit",
     insufficient_funds: "credit",
+    // SaladCloud AI Gateway (docs.salad.com/ai-gateway/reference/errors).
+    credits_exhausted: "credit",
     insufficient_balance: "credit",
     budget_exceeded: "credit",
     exceeded_current_quota_error: "credit",
@@ -257,7 +259,12 @@ function reasonsOf(body: unknown): {
             }
         }
         // OpenRouter names the upstream provider whose own refusal it passes on.
-        if (typeof entry.provider_name === "string" || typeof entry.provider_code === "string") {
+        // Merge Gateway marks it `source: "provider"` beside the vendor's name.
+        if (
+            typeof entry.provider_name === "string" ||
+            typeof entry.provider_code === "string" ||
+            (entry.source === "provider" && typeof entry.provider === "string")
+        ) {
             forwarded = true;
         }
         // xAI puts its sentence in `error` itself.
