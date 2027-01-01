@@ -201,7 +201,10 @@ const nextConfig = {
         // `native/` folder, found next to `dist/`. Bundled into a server chunk
         // that folder is no longer beside them, so the package stays in
         // node_modules, where the image puts the binding (docker/Dockerfile).
-        "@polaris/core-rs"
+        "@polaris/core-rs",
+        ...(/\bext\b/.test(process.env.POLARIS_BUILD_PROBE ?? "")
+            ? ["imapflow", "ioredis", "livekit-server-sdk", "mailparser", "mysql2", "nodemailer", "yaml", "kysely", "node-forge", "libphonenumber-js", "axios", "js-beautify", "xlsx"]
+            : [])
     ],
     // Trace from the monorepo root so the standalone server lands at the path the
     // Docker image expects (apps/web/.next/standalone/apps/web/server.js).
@@ -603,7 +606,35 @@ const nextConfig = {
                             console.log(`[probe] ${compiler.name} modules ${[...modules].length} source MB ${(total / 1e6).toFixed(0)} entries ${c.entries.size}`);
                             for (const [k, v] of [...by].sort((x, y) => y[1].size - x[1].size).slice(0, 70)) console.log(`[probe]   ${(v.size / 1e6).toFixed(2)} MB ${v.count} ${k}`);
                         });
-                        c.hooks.afterChunks.tap("probe", (chunks) => at(`chunks ${[...chunks].length}`));
+                        c.hooks.afterChunks.tap("probe", (chunks) => {
+                            at(`chunks ${[...chunks].length} groups ${c.chunkGroups.length}`);
+                            const held = new Map();
+                            let links = 0;
+                            const names = new Map();
+                            const nameOf = (m) => {
+                                let n = names.get(m);
+                                if (n) return n;
+                                const id = m.nameForCondition?.() ?? m.identifier();
+                                n = /node_modules[\\/]((?:@[^\\/]+[\\/])?[^\\/]+)/.exec(id)?.[1] ?? id.replace(/.*dashboard[\\/]/, "").split(/[\\/]/).slice(0, 5).join("/");
+                                names.set(m, n);
+                                return n;
+                            };
+                            const sizes = [];
+                            for (const chunk of chunks) {
+                                let n = 0;
+                                for (const m of c.chunkGraph.getChunkModulesIterable(chunk)) {
+                                    n += 1;
+                                    const k = nameOf(m);
+                                    held.set(k, (held.get(k) ?? 0) + 1);
+                                }
+                                links += n;
+                                sizes.push([n, chunk.name ?? String(chunk.debugId)]);
+                            }
+                            sizes.sort((x, y) => y[0] - x[0]);
+                            console.log(`[probe] ${compiler.name} links ${links} median ${sizes[sizes.length >> 1][0]} top ${sizes.slice(0, 12).map(([n, k]) => `${n} ${k}`).join(" | ")}`);
+                            for (const at of [0.05, 0.1, 0.2, 0.3, 0.4]) console.log(`[probe]   at ${at}: ${sizes[Math.floor(sizes.length * at)].join(" ")}`);
+                            for (const [k, v] of [...held].sort((x, y) => y[1] - x[1]).slice(0, 90)) console.log(`[probe]   links ${v} ${k}`);
+                        });
                         c.hooks.afterOptimizeTree.tap("probe", (chunks) => at(`optimized, chunks ${[...chunks].length}`));
                         c.hooks.afterCodeGeneration.tap("probe", () => at(`code generated, results ${c.codeGenerationResults?.map?.size}`));
                         c.hooks.processAssets.tap({ name: "probe", stage: -2000 }, (assets) => at(`assets ${Object.keys(assets).length}`));
