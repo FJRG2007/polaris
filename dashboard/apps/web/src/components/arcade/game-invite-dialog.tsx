@@ -15,7 +15,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { Hash, Loader2, Users, Volume2, X } from "lucide-react";
+import { Hash, Loader2, Volume2 } from "lucide-react";
 import {
     Button,
     Dialog,
@@ -27,12 +27,14 @@ import {
     Input,
     cn
 } from "@polaris/ui";
-import { AccountInput } from "@/components/account-input";
+import { Avatar, AvatarStack } from "@/components/avatar";
+import { PeoplePicker } from "@/components/people-picker";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
     gameInviteTargets,
     inviteToGame,
     inviteToSession,
+    searchGameInvitees,
     type InviteRefusal,
     type InviteTarget
 } from "@/app/(app)/chat/activity-card-actions";
@@ -58,7 +60,6 @@ export function GameInviteDialog({
     const [search, setSearch] = useState("");
     const [channelId, setChannelId] = useState<string | null>(null);
     const [people, setPeople] = useState<readonly { id: string; name: string }[]>([]);
-    const [typed, setTyped] = useState("");
     const [busy, setBusy] = useState(false);
     const [failed, setFailed] = useState<InviteRefusal | null>(null);
     const [sent, setSent] = useState<{ invited: number; skipped: number } | null>(null);
@@ -123,58 +124,16 @@ export function GameInviteDialog({
                 </DialogHeader>
 
                 <div className="flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain">
-                    <div className="flex flex-col gap-1.5">
-                        <span className="text-sm font-medium">{t("gameInvite.people")}</span>
-                        <AccountInput
-                            value={typed}
-                            onValueChange={setTyped}
-                            aria-label={t("gameInvite.people")}
-                            placeholder={t("gameInvite.peopleHint")}
-                            disabled={people.length >= PEOPLE_MAX}
-                            onPick={(account) => {
-                                setTyped("");
-                                setChannelId(null);
-                                setPeople((was) =>
-                                    was.some((person) => person.id === account.id) ||
-                                    was.length >= PEOPLE_MAX
-                                        ? was
-                                        : [...was, { id: account.id, name: account.name }]
-                                );
-                            }}
-                        />
-                        {people.length > 0 && (
-                            <ul className="flex flex-wrap gap-1">
-                                {people.map((person) => (
-                                    <li key={person.id}>
-                                        <span className="flex max-w-52 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs">
-                                            <span className="min-w-0 truncate" title={person.name}>
-                                                {person.name}
-                                            </span>
-                                            <button
-                                                type="button"
-                                                aria-label={t("gameInvite.remove", {
-                                                    name: person.name
-                                                })}
-                                                title={t("gameInvite.remove", {
-                                                    name: person.name
-                                                })}
-                                                onClick={() =>
-                                                    setPeople((was) =>
-                                                        was.filter(
-                                                            (other) => other.id !== person.id
-                                                        )
-                                                    )
-                                                }
-                                                className="shrink-0 rounded-full hover:text-foreground"
-                                            >
-                                                <X className="size-3" />
-                                            </button>
-                                        </span>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                    </div>
+                    <PeoplePicker
+                        picked={people}
+                        onChange={(next) => {
+                            setChannelId(null);
+                            setPeople(next.slice(0, PEOPLE_MAX));
+                        }}
+                        max={PEOPLE_MAX}
+                        search={searchGameInvitees}
+                        label={t("gameInvite.people")}
+                    />
 
                     {!sessionId && (
                         <div className="flex min-h-0 flex-col gap-1.5">
@@ -207,12 +166,6 @@ export function GameInviteDialog({
                                     aria-label={t("gameInvite.conversation")}
                                 >
                                     {shown.map((target) => {
-                                        const Icon =
-                                            target.kind === "voice"
-                                                ? Volume2
-                                                : target.kind === "text"
-                                                  ? Hash
-                                                  : Users;
                                         const picked = channelId === target.id;
                                         return (
                                             <li
@@ -227,11 +180,11 @@ export function GameInviteDialog({
                                                         setChannelId(picked ? null : target.id);
                                                     }}
                                                     className={cn(
-                                                        "flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-start text-sm hover:bg-muted",
+                                                        "flex w-full min-w-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-start text-sm hover:bg-muted",
                                                         picked && "bg-primary/10 text-primary"
                                                     )}
                                                 >
-                                                    <Icon className="size-4 shrink-0 text-muted-foreground" />
+                                                    <Face target={target} />
                                                     <span
                                                         className="min-w-0 flex-1 truncate"
                                                         title={target.name}
@@ -269,5 +222,19 @@ export function GameInviteDialog({
                 </DialogFooter>
             </DialogContent>
         </Dialog>
+    );
+}
+
+/** A row's face: the person, the people of a group, or the mark of a channel -
+ *  the way the forward dialog draws the same conversations. */
+function Face({ target }: { target: InviteTarget }) {
+    if (target.people.length > 1) return <AvatarStack people={target.people} size={28} />;
+    const person = target.people[0];
+    if (person) return <Avatar person={person} size={28} />;
+    const Mark = target.kind === "voice" ? Volume2 : Hash;
+    return (
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted">
+            <Mark className="size-4 text-muted-foreground" aria-hidden />
+        </span>
     );
 }

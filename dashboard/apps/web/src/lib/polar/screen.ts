@@ -92,6 +92,7 @@ export const SCREEN_RECORDS: readonly ScreenRecord[] = [
     { route: "/apps/installed/[id]/[[...tab]]", kind: "installed app", id: "id" },
     { route: "/game-servers/[id]/[[...tab]]", kind: "game server", id: "id" },
     { route: "/game-servers/[[...path]]", kind: null },
+    { route: "/games/lobby/[sessionId]", kind: "game lobby", id: "sessionId" },
     { route: "/mail-server/[id]", kind: "mail server domain", id: "id" },
     { route: "/apps/marketplace/[appId]", kind: "marketplace app", id: "appId" },
     { route: "/apps/servers/ups/[upsId]", kind: "ups", id: "upsId" },
