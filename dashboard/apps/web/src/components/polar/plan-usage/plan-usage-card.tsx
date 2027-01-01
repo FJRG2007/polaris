@@ -71,6 +71,19 @@ export function PlanUsageCards({
     const t = useTranslations("polar");
     const { accounts, failed, refreshing, refresh, reload } = usePlanUsage();
     if (onlyWithAccounts && !accounts?.length) return null;
+    // Nothing linked is one line, not a section with a tall empty box.
+    if (accounts?.length === 0)
+        return (
+            <section className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
+                <p className="min-w-0 text-sm">
+                    <span className="font-medium text-foreground">{t("planUsage.title")}</span>
+                    <span className="ms-2 text-muted-foreground">{t("planUsage.empty")}</span>
+                </p>
+                <Button asChild size="sm" variant="outline">
+                    <Link href={settingsSection("providers")}>{t("planUsage.connect")}</Link>
+                </Button>
+            </section>
+        );
     return (
         <section className="flex min-w-0 flex-col gap-3">
             <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
@@ -115,19 +128,6 @@ export function PlanUsageCards({
                         <Skeleton className="h-28 rounded-md" />
                     </div>
                 )
-            ) : accounts.length === 0 ? (
-                <div className="flex flex-col items-center gap-3 rounded-md border border-border px-4 py-8 text-center">
-                    <p className={cn(settingType.body, "text-muted-foreground")}>
-                        {t("planUsage.empty")}
-                    </p>
-                    {linkToUsage ? null : (
-                        <Button asChild size="sm" variant="outline">
-                            <Link href={settingsSection("providers")}>
-                                {t("planUsage.connect")}
-                            </Link>
-                        </Button>
-                    )}
-                </div>
             ) : (
                 <div className="grid min-w-0 items-start gap-3 sm:grid-cols-2">
                     {accounts.map((account) => (

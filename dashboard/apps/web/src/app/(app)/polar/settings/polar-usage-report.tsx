@@ -11,13 +11,13 @@
  */
 
 import { useDisplayFormat } from "@/components/display-format";
-import { RotateCw } from "lucide-react";
+import { Info, RotateCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { IntegrationLogo } from "@/components/logos";
 import { modelLabel } from "@/components/polar/routing-editor";
 import { UsageBreakdown } from "./polar-usage-breakdown";
 import { formatTokens, formatUsd } from "@/lib/polar/usage-format";
-import { Badge, Button, SegmentedControl, Skeleton, cn, settingType } from "@polaris/ui";
+import { Badge, Button, SegmentedControl, Skeleton, cn, settingType, Popover, PopoverContent, PopoverTrigger } from "@polaris/ui";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import type { ModelSelectorProvider } from "@/components/polar/elements/model-selector";
@@ -138,8 +138,8 @@ export function UsageReportData({
     if (load.state === "loading") {
         return (
             <div className="flex flex-col gap-4" aria-busy="true">
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-                    {Array.from({ length: 5 }, (_, index) => (
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    {Array.from({ length: 4 }, (_, index) => (
                         <div
                             key={index}
                             className="flex flex-col gap-2 rounded-md border border-border p-3"
@@ -203,12 +203,40 @@ function Report({
             : t("usageReport.change", {
                   change: `${current >= before ? "+" : ""}${Math.round(((current - before) / before) * 100).toLocaleString(numberLocale)}%`
               });
-    const tiles = [
+    const { insights } = report;
+    const before = previous ? previous.inputTokens + previous.outputTokens : undefined;
+    // The figures that matter; how each is counted sits on its own tile.
+    const tiles: Figure[] = [
+        {
+            label: t("usageReport.cost"),
+            value: formatUsd(totals.costUsd, numberLocale),
+            note: change(totals.costUsd, previous?.costUsd),
+            about:
+                totals.unpriced > 0
+                    ? t("usageReport.unpriced", { count: totals.unpriced })
+                    : undefined
+        },
+        {
+            label: t("usageReport.tokens"),
+            value: tokens(totals.inputTokens + totals.outputTokens),
+            note: change(totals.inputTokens + totals.outputTokens, before)
+        },
         {
             label: t("usageReport.answers"),
             value: totals.answers.toLocaleString(numberLocale),
             note: change(totals.answers, previous?.answers)
         },
+        ...(insights
+            ? [
+                  {
+                      label: t("gatewayKeys.analytics.successRate"),
+                      value: percent(insights.successRate, locale),
+                      about: t("gatewayKeys.analytics.successNote")
+                  }
+              ]
+            : [])
+    ];
+    const rest: Figure[] = [
         {
             label: t("usageReport.input"),
             value: tokens(totals.inputTokens),
@@ -224,21 +252,39 @@ function Report({
             value: tokens(totals.cachedTokens),
             note: change(totals.cachedTokens, previous?.cachedTokens)
         },
-        {
-            label: t("usageReport.cost"),
-            value: formatUsd(totals.costUsd, numberLocale),
-            note: change(totals.costUsd, previous?.costUsd)
-        }
+        ...(insights
+            ? [
+                  {
+                      label: t("gatewayKeys.analytics.failures"),
+                      value: insights.failures.toLocaleString(locale)
+                  },
+                  {
+                      label: t("gatewayKeys.analytics.cacheHits"),
+                      value: insights.cacheHits.toLocaleString(locale)
+                  },
+                  {
+                      label: t("gatewayKeys.analytics.avgAnswer"),
+                      value: duration(insights.avgAnswerMs, locale, t)
+                  }
+              ]
+            : [])
     ];
     return (
         <div className="flex min-w-0 flex-col gap-4">
-            <Tiles tiles={tiles} className="sm:grid-cols-5" />
-            {totals.unpriced > 0 ? (
-                <p className={settingType.hint}>
-                    {t("usageReport.unpriced", { count: totals.unpriced })}
-                </p>
-            ) : null}
-            {report.insights ? <InsightTiles report={report} /> : null}
+            <div className="flex min-w-0 flex-col gap-2">
+                <Tiles tiles={tiles} className="sm:grid-cols-4" />
+                <details className="min-w-0">
+                    <summary
+                        className={cn(
+                            settingType.hint,
+                            "w-fit cursor-pointer select-none py-1 [@media(pointer:coarse)]:py-3"
+                        )}
+                    >
+                        {t("usageReport.more")}
+                    </summary>
+                    <Tiles tiles={rest} className="pt-2 sm:grid-cols-3" />
+                </details>
+            </div>
             <TokensChart report={report} />
             {report.insights ? <RequestsChart report={report} /> : null}
             {report.insights ? <ProvidersTable report={report} providers={providers} /> : null}
@@ -250,20 +296,25 @@ function Report({
     );
 }
 
+interface Figure {
+    label: string;
+    value: string;
+    note?: string;
+    /** How the figure is counted, behind the mark beside its label. */
+    about?: string;
+}
+
 /** A row of figures, each a label over its value. */
-function Tiles({
-    tiles,
-    className
-}: {
-    tiles: ReadonlyArray<{ label: string; value: string; note?: string }>;
-    className: string;
-}) {
+function Tiles({ tiles, className }: { tiles: ReadonlyArray<Figure>; className: string }) {
     return (
         <dl className={cn("grid grid-cols-2 gap-3", className)}>
             {tiles.map((tile) => (
                 <div key={tile.label} className="min-w-0 rounded-md border border-border p-3">
-                    <dt className={cn(settingType.hint, "truncate")} title={tile.label}>
-                        {tile.label}
+                    <dt className={cn(settingType.hint, "flex min-w-0 items-center gap-1")}>
+                        <span className="min-w-0 truncate" title={tile.label}>
+                            {tile.label}
+                        </span>
+                        {tile.about ? <About text={tile.about} /> : null}
                     </dt>
                     <dd
                         className="truncate text-base font-semibold tabular-nums"
@@ -279,6 +330,26 @@ function Tiles({
                 </div>
             ))}
         </dl>
+    );
+}
+
+/** A note on how a figure is counted, opened by a press so a finger can too. */
+function About({ text }: { text: string }) {
+    return (
+        <Popover>
+            <PopoverTrigger asChild>
+                <button
+                    type="button"
+                    aria-label={text}
+                    className="-my-1 grid size-6 shrink-0 place-items-center rounded-md hover:text-foreground [@media(pointer:coarse)]:-my-3 [@media(pointer:coarse)]:size-11"
+                >
+                    <Info className="size-3.5" aria-hidden />
+                </button>
+            </PopoverTrigger>
+            <PopoverContent className="w-64 max-w-[calc(100vw-2rem)] p-3 text-xs">
+                {text}
+            </PopoverContent>
+        </Popover>
     );
 }
 
@@ -512,41 +583,6 @@ function LatencyTable({
 function percent(share: number | null, locale: string): string {
     if (share === null) return "-";
     return share.toLocaleString(locale, { style: "percent", maximumFractionDigits: 1 });
-}
-
-/**
- * The gateway's figures for the period: how often a call was answered on the
- * provider first asked, how many fell back, how many the response cache
- * answered, and how long an answer took on average.
- */
-function InsightTiles({ report }: { report: PolarUsageReport }) {
-    const t = useTranslations("polar");
-    const locale = useLocale();
-    const insights = report.insights!;
-    const tiles = [
-        {
-            label: t("gatewayKeys.analytics.successRate"),
-            value: percent(insights.successRate, locale)
-        },
-        {
-            label: t("gatewayKeys.analytics.failures"),
-            value: insights.failures.toLocaleString(locale)
-        },
-        {
-            label: t("gatewayKeys.analytics.cacheHits"),
-            value: insights.cacheHits.toLocaleString(locale)
-        },
-        {
-            label: t("gatewayKeys.analytics.avgAnswer"),
-            value: duration(insights.avgAnswerMs, locale, t)
-        }
-    ];
-    return (
-        <div className="flex flex-col gap-1">
-            <Tiles tiles={tiles} className="sm:grid-cols-4" />
-            <p className={settingType.hint}>{t("gatewayKeys.analytics.successNote")}</p>
-        </div>
-    );
 }
 
 /** Answers per bucket, one series in the primary tone, each bar naming its
