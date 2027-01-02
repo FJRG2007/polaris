@@ -1,6 +1,10 @@
 # References: cloned upstream repos kept locally for study, never committed
 /references/
 
+# One-off editing scripts left at the root. Nothing here runs from there.
+/*.py
+/.*.py
+
 # Rust
 target/
 **/*.rs.bk

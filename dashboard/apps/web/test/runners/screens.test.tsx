@@ -88,6 +88,22 @@ const show = (screenToShow: React.ReactElement) => render(screenToShow, { wrappe
 
 afterEach(cleanup);
 
+describe("opening a run", () => {
+    it("has its title at once when a list showed it, with thin lines only where the jobs go", async () => {
+        const first = show(<RunList repo="acme/web" />);
+        await screen.findByText("Fix the build");
+        first.unmount();
+
+        const { container } = show(<RunView repo="acme/web" runId={7} />);
+        // Before anything is answered.
+        expect(screen.getByText("Fix the build")).toBeTruthy();
+        const blocks = [...container.querySelectorAll(".animate-pulse")];
+        expect(blocks.length).toBeGreaterThan(0);
+        expect(blocks.every((block) => /\bh-3\b|\bsize-4\b/.test(block.className))).toBe(true);
+        expect((await screen.findAllByText("build")).length).toBeGreaterThan(0);
+    });
+});
+
 describe("the repository screens", () => {
     it("lists runs with their commit, pull request and a way into each", async () => {
         show(<RunList repo="acme/site" />);

@@ -19,6 +19,11 @@
  * answered, so a copy cannot keep pace and is caught by the rotor when it
  * presents a generation the owner has moved past. One that presents none is
  * only unbound (BUG-0387).
+ *
+ * A browser can lose the newest generation without anybody else holding it: the
+ * computer was switched off before it reached the disk. The guard refuses it, and
+ * here, only here, it may still answer with the device key and be handed the
+ * newest one. Without the key's answer it gets nothing, as a copy would (BUG-0572).
  */
 
 import { RECOGNITION_PARTS } from "@/lib/device-sessions/device-recognition";
@@ -27,7 +32,9 @@ import { prisma } from "@polaris/db";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { sameOrigin } from "@/lib/same-origin";
-import { revokeStolenSession } from "@/lib/session-guard";
+import { recordAudit } from "@/lib/audit-service";
+import { rateLimit } from "@/lib/rate-limit-service";
+import { guardSession, revokeStolenSession } from "@/lib/session-guard";
 import { backgroundUser, resolveSession } from "@/lib/session";
 import { clientUserAgentPlatform } from "@/lib/request-context";
 import { attestationValid } from "@/lib/session-risk/extension";
@@ -57,13 +64,34 @@ export const dynamic = "force-dynamic";
 const NO_STORE = { "cache-control": "no-store" };
 const PROOF_USE = "proof";
 
-/** The session behind the request, guarded, as itself (never a view-as identity). */
+/** How often one session may be put back by its key. Two browsers sharing one
+ *  copied profile would put each other out in turns; this is where that ends. */
+const RESTORES_PER_DAY = 10;
+const DAY_MS = 24 * 60 * 60_000;
+
+/**
+ * The session behind the request, guarded, as itself (never a view-as identity).
+ * `behind` is a session refused for nothing but an outdated rotating token, whose
+ * browser may answer with the device key; it is given nothing before it does.
+ */
 async function caller() {
-    if (!(await backgroundUser())) return null;
+    const served = (await backgroundUser()) !== null;
     const session = await resolveSession();
-    return session
-        ? { userId: session.id, sessionId: session.sessionId, createdAt: session.sessionCreatedAt }
-        : null;
+    if (!session) return null;
+    const who = {
+        userId: session.id,
+        sessionId: session.sessionId,
+        createdAt: session.sessionCreatedAt,
+        behind: !served
+    };
+    if (served) return who;
+    const verdict = await guardSession({
+        userId: who.userId,
+        sessionId: who.sessionId,
+        sessionCreatedAt: who.createdAt,
+        touch: false
+    });
+    return !verdict.ok && verdict.stale && verdict.provable ? who : null;
 }
 
 async function accountKeyIds(userId: string): Promise<string[]> {
@@ -86,6 +114,16 @@ export async function GET(): Promise<Response> {
         sessionId: who.sessionId,
         platform: (await clientUserAgentPlatform()) ?? null
     });
+    if (who.behind)
+        return NextResponse.json(
+            {
+                challenge: issueChallenge(who.sessionId, PROOF_USE),
+                keyId: risk?.keyId ?? null,
+                knownKeyIds: [],
+                status: null
+            },
+            { headers: NO_STORE }
+        );
     const headers = new Headers(NO_STORE);
     // DBSC is HTTPS-only, like the browsers that offer it; any other browser
     // ignores the header, and the session is bound only once one registers.
@@ -194,6 +232,25 @@ export async function POST(request: Request): Promise<Response> {
     });
     if (!risk)
         return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: NO_STORE });
+
+    if (who.behind) {
+        const answered =
+            risk.keyId !== null &&
+            body.proof?.keyId === risk.keyId &&
+            deviceProofValid(who.userId, risk.keyId, body.challenge, body.proof.signature);
+        if (
+            !answered ||
+            !(await rateLimit(`session-restore:${who.sessionId}`, RESTORES_PER_DAY, DAY_MS)).ok
+        )
+            return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: NO_STORE });
+        await recordAudit({
+            actorId: who.userId,
+            action: "account.session.restored",
+            targetType: "session",
+            targetId: who.sessionId,
+            metadata: { via: "device-key", reasons: ["stale-rotor"] }
+        });
+    }
 
     const stolen = async (breach: SessionRiskBreach, detail: Record<string, string | null>) => {
         await revokeStolenSession(who.userId, who.sessionId, { breach, detail });

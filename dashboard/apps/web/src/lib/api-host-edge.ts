@@ -24,6 +24,11 @@ import { dashboardOrigin, publicHostname, type DashboardWaf } from "./domain-edg
 
 /** Where the chosen hostname is stored. */
 export const API_DOMAIN_KEY = "domain.api";
+/** The name Polaris chose itself, to tell it from one an administrator typed. */
+export const API_DOMAIN_DEFAULT_KEY = "domain.api.default";
+/** Stored in place of a hostname once an administrator removes it. Not a public name,
+ *  so everything that reads the hostname sees none. */
+export const API_DOMAIN_REMOVED = "removed";
 
 const FILE = "polaris-api.yml";
 const ROUTER = "polaris-api";

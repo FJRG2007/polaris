@@ -83,9 +83,14 @@ class Feed {
     port = 0;
     files = new Map<string, Buffer>();
     releases: object[] = [];
+    /** The address has used up the calls the API answers it in an hour. */
+    spent = false;
+    /** The version the repository names, released or not. */
+    main = "";
 
     publish(version: string, options: { digest?: string; script: string; scriptName: string }): void {
         const tag = `extension-v${version}`;
+        this.main = version;
         const manifest = JSON.stringify({
             manifest_version: 3,
             version,
@@ -115,6 +120,14 @@ class Feed {
     async start(): Promise<void> {
         this.server = createServer((request, response) => {
             const path = (request.url ?? "").split("?")[0]!;
+            if (this.spent && path.startsWith("/repos/")) {
+                response.statusCode = 403;
+                return void response.end("{}");
+            }
+            if (path === "/raw/test/polaris/main/dashboard/apps/extension/package.json") {
+                response.setHeader("content-type", "text/plain; charset=utf-8");
+                return void response.end(JSON.stringify({ name: "fixture", version: this.main }, null, 2));
+            }
             const listed = [{ tag_name: "v9.9.9", draft: false, prerelease: false, assets: [] }, ...this.releases];
             if (path === "/repos/test/polaris/releases") {
                 response.setHeader("content-type", "application/json");
@@ -126,7 +139,7 @@ class Feed {
                 response.setHeader("content-type", "application/json");
                 return void response.end(JSON.stringify(release, null, 2));
             }
-            const file = this.files.get(path.replace(/^\/dl\//, ""));
+            const file = this.files.get(path.replace(/^\/(dl|site\/test\/polaris\/releases\/download)\//, ""));
             if (file) return void response.end(file);
             response.statusCode = 404;
             response.end("{}");
@@ -271,9 +284,28 @@ describe.skipIf(!POWERSHELL)("the Windows updater", () => {
         expect(readNote(dir).check).toMatchObject({ outcome: "failed", reason: "unreachable" });
     }, 90_000);
 
+    it("still updates when GitHub refuses to list releases to this address", async () => {
+        feed.publish("0.1.310", { script: "install.ps1", scriptName: "install.ps1" });
+        feed.spent = true;
+        await run();
+        expect(installed(dir)).toBe("0.1.310");
+        expect(readNote(dir).check).toMatchObject({ outcome: "installed", reason: null });
+        feed.main = "0.1.311";
+        await run();
+        expect(installed(dir)).toBe("0.1.310");
+        expect(readNote(dir).check).toMatchObject({ outcome: "failed", reason: "unreachable" });
+    }, 90_000);
+
+    it("lists releases again once the hour is over", async () => {
+        feed.spent = false;
+        feed.publish("0.1.320", { script: "install.ps1", scriptName: "install.ps1" });
+        await run();
+        expect(installed(dir)).toBe("0.1.320");
+    }, 90_000);
+
     it("moves a task an older release registered onto the hourly schedule", async () => {
         writeFileSync(tasks, "");
-        feed.publish("0.1.302", { script: "install.ps1", scriptName: "install.ps1" });
+        feed.publish("0.1.330", { script: "install.ps1", scriptName: "install.ps1" });
         await run({ POLARIS_TEST_OLD_TASK: "1" });
         const log = readFileSync(tasks, "utf8");
         expect(log).toContain("every PT1H");
@@ -345,6 +377,18 @@ describe.skipIf(!SH)("the macOS and Linux updater", () => {
 
     it("records GitHub out of reach", async () => {
         await run("http://127.0.0.1:9");
+        expect(readNote(dir).check).toMatchObject({ outcome: "failed", reason: "unreachable" });
+    }, 90_000);
+
+    it("still updates when GitHub refuses to list releases to this address", async () => {
+        feed.publish("0.1.310", { script: "install.sh", scriptName: "install.sh" });
+        feed.spent = true;
+        await run();
+        expect(installed(dir)).toBe("0.1.310");
+        expect(readNote(dir).check).toMatchObject({ outcome: "installed", reason: null });
+        feed.main = "0.1.311";
+        await run();
+        expect(installed(dir)).toBe("0.1.310");
         expect(readNote(dir).check).toMatchObject({ outcome: "failed", reason: "unreachable" });
     }, 90_000);
 

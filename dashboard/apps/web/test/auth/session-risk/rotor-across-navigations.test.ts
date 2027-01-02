@@ -13,6 +13,7 @@
  * forward.
  */
 
+import { createHmac } from "node:crypto";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PROOF_OVERDUE_MS, ROTOR_GRACE_MS, ROTOR_MIN_GAP_MS } from "@polaris/core";
@@ -110,6 +111,10 @@ vi.mock("@polaris/auth", () => ({
     TRUST_DEVICE_COOKIE_NAMES: [],
     currentTrustedDevice: () => null
 }));
+const restores = { left: 10 };
+vi.mock("@/lib/rate-limit-service", () => ({
+    rateLimit: async () => ({ ok: restores.left-- > 0, retryAfterMs: 0 })
+}));
 const audit: string[] = [];
 vi.mock("@/lib/audit-service", () => ({
     recordAudit: async (entry: { action: string }) => {
@@ -122,13 +127,16 @@ vi.mock("@/lib/device-sessions/device-key", () => ({
     requestDeviceMarks: async () => ({ browserMark: null, machineMark: null })
 }));
 const revoked: string[] = [];
+/** What the guard answers when it turns the browser away; null while it serves. */
+let turnedAway: Record<string, unknown> | null = null;
 vi.mock("@/lib/session-guard", () => ({
+    guardSession: async () => turnedAway ?? { ok: true },
     revokeStolenSession: async (_user: string, _session: string, verdict: { breach: string }) => {
         revoked.push(verdict.breach);
     }
 }));
 vi.mock("@/lib/session", () => ({
-    backgroundUser: async () => ({ id: "user-a" }),
+    backgroundUser: async () => (turnedAway ? null : { id: "user-a" }),
     resolveSession: async () => ({
         id: "user-a",
         sessionId: "session-a",
@@ -268,6 +276,8 @@ beforeEach(() => {
     asked.length = 0;
     audit.length = 0;
     revoked.length = 0;
+    turnedAway = null;
+    restores.left = 10;
 });
 
 afterEach(() => {
@@ -422,5 +432,93 @@ describe("one session across navigations", () => {
         onApi(previous);
         expect(await guard()).toBe("stale");
         expect(revoked).toEqual([]);
+    });
+});
+
+describe("a computer switched off before the newest token reached the disk", () => {
+    const KEY = "A".repeat(43);
+    const behind = { ok: false, redirect: "/oauth/login", stale: true, provable: true };
+
+    /** The browser's answer, signed by `key` or by nothing. */
+    async function answer(key: string | null): Promise<Response> {
+        onApi();
+        const challenge = keys.issueChallenge("session-a", "proof");
+        const signature = createHmac("sha512", keys.deviceSecret("user-a", key ?? KEY))
+            .update(keys.proofMessage(challenge))
+            .digest("base64url");
+        return route.POST(
+            new Request(`${ORIGIN}/api/session/risk`, {
+                method: "POST",
+                headers: { origin: ORIGIN, "content-type": "application/json" },
+                body: JSON.stringify({
+                    challenge,
+                    proof: key ? { keyId: KEY, signature } : null,
+                    keyMissing: key === null,
+                    capable: true,
+                    privateMode: null,
+                    fingerprint: {},
+                    extension: null
+                })
+            })
+        );
+    }
+
+    /** Four hours later, with the generation before the newest. */
+    async function comeBackBehind(): Promise<void> {
+        Object.assign(rows.get("session-a")!, {
+            keyId: KEY,
+            rotorIssued: 7,
+            rotorSeen: 7,
+            rotorSeenAt: new Date(clock)
+        });
+        browser.set(ROTOR, rotorValue("session-a", 6));
+        advance(4 * 60 * 60_000);
+        onScreen("/home");
+        expect(await guard()).toBe("stale");
+        turnedAway = behind;
+    }
+
+    it("goes on signed in once its own key answers", async () => {
+        await comeBackBehind();
+        expect((await answer(KEY)).status).toBe(200);
+        expect(browser.get(ROTOR)).toBe(rotorValue("session-a", 8));
+        turnedAway = null;
+        onScreen("/home");
+        expect(await guard()).toBeNull();
+        expect(rows.get("session-a")?.rotorSeen).toBe(8);
+        expect(audit).toContain("account.session.restored");
+        expect(revoked).toEqual([]);
+    });
+
+    it.each([
+        ["no key", null],
+        ["another key", "B".repeat(43)]
+    ])("gives a copy of the cookies with %s nothing", async (_name, key) => {
+        await comeBackBehind();
+        expect((await answer(key)).status).toBe(401);
+        expect(browser.get(ROTOR)).toBe(rotorValue("session-a", 6));
+        expect(rows.get("session-a")).toMatchObject({ keyId: KEY, rotorIssued: 7, rotorSeen: 7 });
+        expect(audit).not.toContain("account.session.restored");
+    });
+
+    it("tells it which key to answer with, and nothing about the session", async () => {
+        await comeBackBehind();
+        onApi();
+        const opened = await route.GET();
+        expect(await opened.json()).toMatchObject({ keyId: KEY, knownKeyIds: [], status: null });
+        expect(opened.headers.get("secure-session-registration")).toBeNull();
+    });
+
+    it("stops putting back two browsers that keep putting each other out", async () => {
+        await comeBackBehind();
+        restores.left = 0;
+        expect((await answer(KEY)).status).toBe(401);
+    });
+
+    it("answers a session refused for anything else with nothing", async () => {
+        await comeBackBehind();
+        turnedAway = { ok: false, redirect: "/oauth/lock" };
+        expect((await answer(KEY)).status).toBe(401);
+        expect((await route.GET()).status).toBe(401);
     });
 });
