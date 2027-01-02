@@ -302,6 +302,13 @@ export const SERVICE_SETTINGS_INDEX = {
             es: ["argumentos de build", "arg", "etapa objetivo", "multietapa", "dockerfile"]
         }
     },
+    buildLimits: {
+        section: "build",
+        keywords: {
+            en: ["build limits", "build cpu", "build memory", "cores", "ram"],
+            es: ["limites de build", "procesador", "memoria", "nucleos", "ram"]
+        }
+    },
     buildMachine: {
         section: "build",
         keywords: {

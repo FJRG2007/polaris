@@ -37,8 +37,8 @@ function app(id: string, connectionId = "share-1"): AppRow {
 }
 
 let rows: AppRow[] = [];
-const findMany = vi.fn(async (args: { where: { id?: { not: string } } }) =>
-    rows.filter((row) => row.id !== args.where.id?.not)
+const findMany = vi.fn(async (args: { where: { id?: { notIn: string[] } } }) =>
+    rows.filter((row) => !args.where.id?.notIn.includes(row.id))
 );
 const restarted: string[] = [];
 let created = true;
@@ -105,7 +105,7 @@ describe("a share mounted again", () => {
 
     it("leaves out the service a deploy is bringing up on the fresh mount", async () => {
         rows = [app("a"), app("b")];
-        await restartAppsOnShare("share-1", null, "a");
+        await restartAppsOnShare("share-1", null, ["a"]);
         expect(restarted).toHaveLength(1);
     });
 

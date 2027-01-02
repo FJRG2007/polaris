@@ -171,7 +171,7 @@
         "noNetwork": "Aún no hay registros de flujo de red.",
         "live": "En vivo",
         "stillBuilding": "Aún no hay nada en marcha - este despliegue se sigue compilando.",
-        "neverStarted": "Este despliegue nunca arrancó. Falló durante la compilación.",
+        "neverStarted": "Esta versión no llegó a publicarse, así que no tiene registros propios.",
         "watchBuild": "Ver la compilación",
         "seeWhatWentWrong": "Ver qué falló",
         "stoppedEarly": "Este despliegue se detuvo antes de terminar y nunca llegó a ejecutarse. Lo que servía antes siguió sirviendo.",
@@ -1210,6 +1210,12 @@
             "first": "Se reinicia antes que cualquier otro servicio del servidor.",
             "never": "Se reinician otros servicios en lugar de este."
         }
+    },
+    "buildLimits": {
+        "title": "Topes del build",
+        "description": "Lo máximo que un build puede tomar del servidor. Los servicios en marcha van siempre antes, con o sin límite.",
+        "cpusRange": "Entre 0,05 y 256 núcleos.",
+        "memoryRange": "Un número entero de MB, desde 16."
     },
     "buildOptions": {
         "title": "Argumentos de build",

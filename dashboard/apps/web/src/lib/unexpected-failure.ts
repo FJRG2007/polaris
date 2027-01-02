@@ -13,6 +13,10 @@
 
 export const UNEXPECTED_FAILURE = "unexpected";
 
+/** Stored on a failed archive pass when a nearly full disk ended the recovery history,
+ *  which started again from then. Rendered by the screen, like the code above. */
+export const HISTORY_RESTARTED = "history-restarted";
+
 /** What rows stored before the code existed carry instead. */
 const LEGACY_SENTENCE =
     "It stopped on something Polaris did not expect. The details are in the server log.";

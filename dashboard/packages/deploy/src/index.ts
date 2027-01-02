@@ -86,6 +86,7 @@ export type {
     RuntimePorts,
     WorldTrimOptions,
     OutputSink,
+    BuildLimits,
     BuildRequest,
     ExecResult,
     ExecSpec,

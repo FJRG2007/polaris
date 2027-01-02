@@ -315,6 +315,7 @@
     "databases.statement.run": "Ran a database statement",
     "deploy.app.autoscale": "Changed an app's autoscaling",
     "deploy.app.blockVulnerableDeploys": "Changed blocking of vulnerable deploys",
+    "deploy.app.buildLimits": "Changed an app's build limits",
     "deploy.app.buildOn": "Changed where an app is built",
     "deploy.app.buildOptions": "Changed an app's build options",
     "deploy.app.canary": "Started a canary release",

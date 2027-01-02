@@ -45,6 +45,8 @@ export interface HostdCapabilityReport {
      *  values. Absent on a daemon that predates it, which ignores both. */
     readonly buildOptions?: boolean;
     readonly buildNoCache?: boolean;
+    /** Whether the daemon holds a build to CPU and memory limits. */
+    readonly buildLimits?: boolean;
     /** Whether the daemon writes a service's files and mounts them. Absent on a
      *  daemon that predates it, which refuses a service that has any. */
     readonly serviceFiles?: boolean;
@@ -83,6 +85,7 @@ export interface Capabilities {
     readonly buildOptions: boolean;
     /** The daemon can build without its cache. */
     readonly buildNoCache: boolean;
+    readonly buildLimits: boolean;
     readonly serviceFiles: boolean;
     readonly hardening: boolean;
     readonly hostNetwork: boolean;
@@ -107,6 +110,7 @@ export const LIMITED_CAPABILITIES: Capabilities = {
     gpuDevices: false,
     buildOptions: false,
     buildNoCache: false,
+    buildLimits: false,
     serviceFiles: false,
     hardening: false,
     hostNetwork: false,
@@ -148,6 +152,7 @@ export function deriveCapabilities(
         gpuDevices: reported.gpuDevices ?? false,
         buildOptions: reported.buildOptions ?? false,
         buildNoCache: reported.buildNoCache ?? false,
+        buildLimits: reported.buildLimits ?? false,
         serviceFiles: reported.serviceFiles ?? false,
         hardening: reported.hardening ?? false,
         hostNetwork: reported.hostNetwork ?? false,

@@ -10,11 +10,10 @@
  * the background; the switch moves on the spot and goes back if refused.
  */
 
-import { Bot } from "lucide-react";
 import * as actions from "./actions";
 import { useSealedChatActive } from "./sealed-active";
 import { useEffect, useId, useState } from "react";
-import { Switch, cn, useToast } from "@polaris/ui";
+import { AppLogo, Switch, cn, useToast } from "@polaris/ui";
 import * as sealedChat from "@/lib/chat/e2ee/sealed-chat";
 import { POLAR_SERVICE_ID } from "@/lib/chat/service-ids";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -80,7 +79,7 @@ export function PolarMemberRow({ channelId, rowClass }: { channelId: string; row
     return (
         <div className="flex flex-col">
             <label className={cn(rowClass, membership.mayChange ? "cursor-pointer" : "cursor-not-allowed text-foreground-subtle")}>
-                <Bot />
+                <AppLogo appId="polar" size={16} />
                 <span className="min-w-0 flex-1 truncate" title={label}>
                     {label}
                 </span>

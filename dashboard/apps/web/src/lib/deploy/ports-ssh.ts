@@ -9,6 +9,7 @@
 import type { Client } from "ssh2";
 import { PassThrough } from "node:stream";
 import { parseDuKilobytes } from "./ports-hostd";
+import { roomLines, shimLines } from "./build-room";
 import { execCommand, openShell, openSshClient, type SshAuth } from "@polaris/ssh";
 import { DF_ROOT, freeBytesFromDf, isSharedHost, pruneCommandFor } from "@/lib/deploy/server-space";
 import {
@@ -200,13 +201,17 @@ export class SshPorts implements RuntimePorts {
                 ? [
                       "set -e",
                       'command -v nixpacks >/dev/null 2>&1 || { echo "nixpacks is not installed on this server" >&2; exit 127; }',
-                      "d=$(mktemp -d)",
-                      "trap 'rm -rf \"$d\"' EXIT",
+                      "d=$(mktemp -d); b=$(mktemp -d)",
+                      "trap 'rm -rf \"$d\" \"$b\"' EXIT",
                       'tar -x -C "$d"',
+                      ...roomLines(request.limits),
+                      ...shimLines('"$b"'),
                       `nixpacks build "$d"/${quoteArg(root || ".")} --name ${quoteArg(request.tag)}${request.noCache ? " --no-cache" : ""}`
                   ].join("\n")
                 : [
-                      "docker build",
+                      ...roomLines(request.limits).map((line) => `${line}\n`),
+                      // Unquoted on purpose: several words, or none.
+                      'docker build ${room:+--cgroup-parent "$room"} $old',
                       `-t ${quoteArg(request.tag)}`,
                       `-f ${quoteArg(dockerfile)}`,
                       ...(request.target ? [`--target ${quoteArg(request.target)}`] : []),

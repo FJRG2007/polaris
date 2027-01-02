@@ -9,6 +9,7 @@
  */
 
 import { join } from "node:path";
+import { Readable } from "node:stream";
 import { request } from "node:http";
 import { prisma } from "@polaris/db";
 import { readFileSync } from "node:fs";
@@ -18,12 +19,15 @@ import * as hosts from "@/lib/host-service";
 import { getPorts } from "@/lib/deploy/runtime";
 import * as deploys from "@/lib/deploy-service";
 import { createHostSchema } from "@polaris/core";
+import { singleFileTar } from "@polaris/deploy";
 import { setEnvVar } from "@/lib/env-var-service";
 import * as databases from "@/lib/database-service";
 import * as servers from "@/lib/service-servers/service";
 import * as moves from "@/lib/server-moves/service";
 import { currentReleaseRef } from "@/lib/deploy/releases";
 import { applyOutgoingHosts } from "@/lib/deploy/outgoing";
+import { runDesiredStatePass } from "@/lib/deploy/desired-state";
+import { restartForIsolation } from "@/lib/deploy/network-isolation";
 import { sweepPagePreviews } from "@/lib/deploy/page-previews";
 import { importPlatform } from "@/lib/deploy/platform-import/create";
 import { readPlatform } from "@/lib/deploy/platform-import/sources";
@@ -276,6 +280,54 @@ describe("a service in use", () => {
         expect(await deploys.deployAndWait(app.id, ownerId, ownerId)).toBeNull();
         await sleep(15_000);
         expect((await stop("a new deploy")).cut).toEqual([]);
+    });
+
+    it("restarts beside the others, refusing nobody, and a stopped one stays stopped", async () => {
+        const apps = [];
+        for (const name of ["fleet-a", "fleet-b", "fleet-c", "fleet-d"]) apps.push(await site(name, false));
+        const shut = apps.pop()!;
+        await deploys.setApplicationRunning(shut.id, ownerId, false);
+        const ids = apps.map((app) => app.id);
+        const stops = apps.map((app) => visit(addressOf("one"), app.host));
+        const from = new Date();
+        await restartForIsolation(
+            [
+                {
+                    environmentId,
+                    projectId: "",
+                    change: "restart",
+                    from: "environment",
+                    databaseIds: [],
+                    applicationIds: ids
+                }
+            ],
+            ownerId,
+            ownerId
+        );
+        const runs = () =>
+            prisma.deployment.findMany({
+                where: { deployableId: { in: ids }, createdAt: { gte: from } },
+                select: { status: true, startedAt: true, finishedAt: true, error: true }
+            });
+        for (let look = 0; look < 300 && (await runs()).some((run) => !run.finishedAt); look++)
+            await sleep(500);
+        await sleep(15_000);
+        for (const [index, stop] of stops.entries())
+            expect((await stop(`${index + 1} of 3 restarted together`)).cut).toEqual([]);
+
+        const done = await runs();
+        expect(done.map((run) => run.status)).toEqual(["running", "running", "running"]);
+        // Every one started before the first was done.
+        const firstEnd = Math.min(...done.map((run) => run.finishedAt!.getTime()));
+        expect(done.filter((run) => run.startedAt!.getTime() < firstEnd).length).toBeGreaterThan(1);
+
+        // The pass that keeps stopped services down leaves it alone when nobody asked,
+        // and leaves it up once somebody deploys it.
+        await runDesiredStatePass();
+        expect((await get(addressOf("one"), shut.host, "/")).status).not.toBe(200);
+        expect(await deploys.deployAndWait(shut.id, ownerId, ownerId)).toBeNull();
+        await runDesiredStatePass();
+        await answers(addressOf("one"), shut.host);
     });
 
     it("has a picture of its front page taken, and leaves no browser behind", async () => {
@@ -564,5 +616,55 @@ describe("an environment that limits where its services connect to", () => {
         expect(open).toBe(true);
         expect(await reaches(shut, "https://registry.npmjs.org/-/ping")).toBe(false);
         expect(await said(target.one, shut, since)).toBe(before);
+    });
+});
+
+describe("a build", () => {
+    /** One step that holds 300 MB at once. */
+    const HEAVY = [
+        "FROM node:22-alpine",
+        "RUN node -e \"const b = Buffer.alloc(300 * 1048576, 1); console.log('held', b.length)\""
+    ].join("\n");
+    const group = (file: string) =>
+        execFileSync("sudo", [
+            ...["incus", "exec", "one", "--", "cat", `/sys/fs/cgroup/polaris-build.slice/${file}`]
+        ])
+            .toString()
+            .trim();
+
+    it("stays within its limits, and behind the services when it has none", async () => {
+        const row = await prisma.deployTarget.findUniqueOrThrow({ where: { id: target.one } });
+        const ports = await getPorts(row, ownerId);
+        let said = "";
+        const build = (memoryMb?: number) =>
+            ports.build(
+                {
+                    tag: "polaris/heavy:1",
+                    contextTar: Readable.from([singleFileTar("Dockerfile", HEAVY)]),
+                    noCache: true,
+                    ...(memoryMb ? { limits: { group: "heavy", cpus: 0.5, memoryMb } } : {})
+                },
+                (chunk) => void (said += chunk.toString())
+            );
+        try {
+            await expect(build(128)).rejects.toThrow("the build exited with code");
+            expect(said).not.toContain("without limits");
+            expect(group("heavy/cpu.max")).toBe("50000 100000");
+            expect(Number(/^oom_kill (\d+)$/m.exec(group("heavy/memory.events"))?.[1])).toBeGreaterThan(0);
+
+            said = "";
+            await build(1024);
+            expect(said).toContain("held 314572800");
+
+            await build();
+            expect(group("cpu.weight")).toBe("20");
+            expect(group("any/memory.max")).toBe("max");
+            expect(Number(/^usage_usec (\d+)$/m.exec(group("any/cpu.stat"))?.[1])).toBeGreaterThan(0);
+        } catch (error) {
+            console.log(said.slice(-3000));
+            throw error;
+        } finally {
+            await ports.dispose();
+        }
     });
 });

@@ -21,6 +21,7 @@
  */
 
 import { prisma } from "@polaris/db";
+import { HISTORY_RESTARTED } from "@/lib/unexpected-failure";
 import { assertEnvironmentRoom } from "@/lib/orgs/quota-service";
 import { shortHash, slugify } from "@polaris/deploy";
 import { deployDatabase, deployDatabaseAndWait } from "@/lib/database-service";
@@ -38,9 +39,11 @@ import {
     pitrBaseBackupCommand,
     pitrBaseFor,
     pitrCleanupCommands,
+    pitrHasSegmentCommand,
     pitrLabel,
     pitrNewestHistoryCommand,
     pitrPrepareCommand,
+    PITR_GAP_FILE,
     PITR_KEEP_DAYS,
     PITR_MOUNT
 } from "@polaris/core";
@@ -104,7 +107,7 @@ export async function setPitr(
                 ports.runIn(context.container, [
                     "sh",
                     "-c",
-                    'rm -rf "$1/wal" "$1/base"',
+                    'rm -rf "$1/wal" "$1/base" "$1/gap"',
                     "polaris",
                     PITR_MOUNT
                 ])
@@ -220,6 +223,21 @@ export async function sweepArchives(): Promise<{
     for (const row of rows) {
         try {
             const context = await instanceContext(row.id, row.environment.project.ownerId);
+            if (await historyBroke(context)) {
+                await restartArchive(row.id, row.environment.project.ownerId);
+                backups += 1;
+                await prisma.databaseOperation.create({
+                    data: {
+                        databaseId: row.id,
+                        kind: "archive",
+                        status: "failed",
+                        step: "Recovery history",
+                        error: HISTORY_RESTARTED,
+                        finishedAt: new Date()
+                    }
+                });
+                continue;
+            }
             const newest = await prisma.databaseBaseBackup.findFirst({
                 where: { databaseId: row.id },
                 orderBy: { finishedAt: "desc" },
@@ -253,6 +271,15 @@ export async function sweepArchives(): Promise<{
     return { instances: rows.length, backups, failed };
 }
 
+/** Whether the server let a segment go to keep its disk from filling. */
+async function historyBroke(context: InstanceContext): Promise<boolean> {
+    let broke = false;
+    await withPorts(context, async (ports) => {
+        broke = (await ports.runIn(context.container, ["test", "-f", PITR_GAP_FILE])).code === 0;
+    });
+    return broke;
+}
+
 async function pruneArchive(context: InstanceContext, keepDays: number): Promise<void> {
     const bases = await prisma.databaseBaseBackup.findMany({
         where: { databaseId: context.id },
@@ -279,17 +306,17 @@ async function pruneArchive(context: InstanceContext, keepDays: number): Promise
 }
 
 /**
- * Start again after a major upgrade: segments and base backups written by the
- * previous version cannot be replayed by the new one, so they go, and a first
- * base backup of the upgraded instance opens a new window.
+ * Start again, where what is archived can no longer be replayed to now: after a major
+ * upgrade, whose new version reads none of it, or a gap left by a disk with no room. It
+ * goes, and a first base backup opens a new window.
  */
 export async function restartArchive(databaseId: string, ownerId: string): Promise<void> {
     const context = await instanceContext(databaseId, ownerId);
     await withPorts(context, async (ports) => {
         await waitReady(ports, context);
         await runStep(ports, context.container, {
-            argv: ["sh", "-c", 'rm -rf "$1/wal" "$1/base"', "polaris", PITR_MOUNT],
-            describe: "Removing the previous version's archive"
+            argv: ["sh", "-c", 'rm -rf "$1/wal" "$1/base" "$1/gap"', "polaris", PITR_MOUNT],
+            describe: "Removing the archive that can no longer be replayed"
         });
         await runStep(ports, context.container, pitrPrepareCommand());
     });
@@ -446,11 +473,7 @@ async function sealArchive(context: InstanceContext): Promise<void> {
             throw new DatabaseOperationError("PostgreSQL did not name the segment it closed.");
         const deadline = Date.now() + 5 * 60_000;
         while (Date.now() < deadline) {
-            const found = await ports.runIn(context.container, [
-                "test",
-                "-f",
-                `${PITR_MOUNT}/wal/${segment}`
-            ]);
+            const found = await ports.runIn(context.container, pitrHasSegmentCommand(segment));
             if (found.code === 0) return;
             await new Promise((resolve) => setTimeout(resolve, 2000));
         }

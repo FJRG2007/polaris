@@ -121,6 +121,7 @@ export function DeployFailureNote({
             <div className="ms-auto flex shrink-0 flex-wrap items-center gap-2">
             {!calm && (
                 <AskPolarButton
+                    send
                     label={t("failure.askPolar")}
                     question={t("failure.polarQuestion")}
                     quote={() => [reasonText(reason, t), logTail(log, 3000)].filter(Boolean).join("\n\n")}

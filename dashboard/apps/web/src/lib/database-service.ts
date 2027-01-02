@@ -927,7 +927,7 @@ export async function deployDatabase(
     startedInThisProcess(deployment.id);
     await auditDatabaseDeploy(userId, db.id, deployment.id);
 
-    enqueueOnTarget(db.targetId, async () => {
+    const start = async (): Promise<void> => {
         await executeDeployment(
             deployment.id,
             db.target,
@@ -963,6 +963,11 @@ export async function deployDatabase(
                     console.error(`database: post-provision steps for ${db.slug} failed:`, error);
                 });
         }
+    };
+    enqueueOnTarget(db.targetId, start, {
+        id: db.id,
+        environmentId: db.environmentId,
+        database: true
     });
     // Reference kept for symmetry with app deploys (log path is by deployment id).
     void deployLogPath(deployment.id);

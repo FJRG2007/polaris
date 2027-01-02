@@ -16,6 +16,15 @@ import type { MountTarget } from "./runtime/driver.js";
 
 export type OutputSink = (chunk: Buffer) => void;
 
+/** The most a service's builds may take from the machine they run on. */
+export interface BuildLimits {
+    /** Names the service's own group of builds: lowercase letters, digits and dashes. */
+    readonly group: string;
+    /** Cores, in hundredths. */
+    readonly cpus?: number;
+    readonly memoryMb?: number;
+}
+
 export interface BuildRequest {
     /** Image tag to produce. */
     readonly tag: string;
@@ -32,6 +41,7 @@ export interface BuildRequest {
     readonly target?: string;
     /** Build every step again and fetch the base images anew. */
     readonly noCache?: boolean;
+    readonly limits?: BuildLimits;
     /** Build strategy: "docker" uses the Dockerfile, "nixpacks" auto-detects the
      *  framework and builds without one. Defaults to "docker". */
     readonly builder?: "docker" | "nixpacks";

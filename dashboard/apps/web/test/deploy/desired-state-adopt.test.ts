@@ -16,12 +16,15 @@ const APP = "33333333-3333-4333-8333-333333333333";
 
 let adopts = false;
 let running: string[] = [];
+/** Whether a deploy of it is under way, asked at the start and before a stop. */
+let deploying: boolean[] = [];
 let stopped: string[] = [];
 let lines: Array<{ action: string; userId: string | null }> = [];
 let audits: Array<{ action: string; actorId: string | null; metadata?: unknown }> = [];
 
 vi.mock("@polaris/db", () => ({
     prisma: {
+        deployment: { findMany: async () => (deploying.shift() ? [{ deployableId: APP }] : []) },
         application: {
             findMany: async () => [
                 {
@@ -77,6 +80,7 @@ const { runDesiredStatePass } = await import("@/lib/deploy/desired-state");
 beforeEach(() => {
     adopts = false;
     running = ["marketplace-survival-ad8d"];
+    deploying = [];
     stopped = [];
     lines = [];
     audits = [];
@@ -117,6 +121,23 @@ describe("a container running under a stopped service", () => {
         const pass = await runDesiredStatePass();
         expect(pass).toMatchObject({ stopped: 0, adopted: 0 });
         expect(lines).toEqual([]);
+        expect(audits).toEqual([]);
+    });
+});
+
+describe("a stopped service somebody is starting", () => {
+    // The container was halted a second and a half after it came up, and the deploy
+    // reported that the new version had died.
+    it("is left alone while its deploy is under way", async () => {
+        deploying = [true];
+        expect(await runDesiredStatePass()).toMatchObject({ stopped: 0 });
+        expect(stopped).toEqual([]);
+    });
+
+    it("is left alone when the deploy began after the pass did", async () => {
+        deploying = [false, true];
+        expect(await runDesiredStatePass()).toMatchObject({ stopped: 0 });
+        expect(stopped).toEqual([]);
         expect(audits).toEqual([]);
     });
 });

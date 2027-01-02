@@ -2,6 +2,7 @@
     "database": {
         "unreadable": "Could not read this database",
         "unexpected": "It stopped on an error Polaris did not expect. Try again.",
+        "historyRestarted": "The server's disk was almost full, so the history stopped to keep the database running. It starts again from that moment; earlier ones can no longer be recovered.",
         "tabs": {
             "version": "Version",
             "settings": "Settings",
