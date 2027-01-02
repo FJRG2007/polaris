@@ -87,7 +87,7 @@ export const TERMINAL_CLOSE = Object.freeze({
     protocol: 4003,
     flood: 4004,
     slow: 4005,
-    /** The key is good but may never hold this socket; redialling cannot help. */
+    /** The key is good but may never hold this socket; redialing cannot help. */
     refused: 4006
 });
 

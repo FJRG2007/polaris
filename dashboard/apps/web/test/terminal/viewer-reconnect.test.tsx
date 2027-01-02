@@ -130,7 +130,7 @@ describe("the terminal viewer", { timeout: 60_000 }, () => {
             await act(async () => socket.panes());
             await act(async () => socket.onclose?.());
         }
-        // The third wait is 4 s: 2.5 s later nobody has dialled again.
+        // The third wait is 4 s: 2.5 s later nobody has dialed again.
         await later();
         expect(FakeSocket.all).toHaveLength(3);
         await sockets(4);
