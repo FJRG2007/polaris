@@ -1,9 +1,8 @@
 import { Suspense } from "react";
-import { Skeleton } from "@polaris/ui";
+import { Keep } from "./kept";
+import { CiKept } from "./ci-card";
 import { CiSection } from "./ci-section";
-import { RepoPolicyCard } from "./repos/repos-view";
-import { SecretsView } from "./secrets/secrets-view";
-import { getTranslations } from "@/lib/i18n/request";
+import { RepoSettingsView, type SettingsFacts } from "./repo-settings-view";
 import { listCiRepos } from "@/lib/runners/ci-repos";
 import type { RunnerRepoPolicy } from "@polaris/core";
 import { listRunnerSecrets } from "@/lib/runners/runner-secrets";
@@ -22,8 +21,7 @@ const samePolicy = (a: RunnerRepoPolicy, b: RunnerRepoPolicy) =>
  * difference is seen rather than overwritten.
  */
 export async function RepoSettings({ ownerId, repoKey }: { ownerId: string; repoKey: string }) {
-    const [t, pools, ci] = await Promise.all([
-        getTranslations("runners"),
+    const [pools, ci] = await Promise.all([
         listRunnerRepos(ownerId),
         listCiRepos(ownerId)
     ]);
@@ -55,44 +53,39 @@ export async function RepoSettings({ ownerId, repoKey }: { ownerId: string; repo
     );
     const ciRepo = ci.find((entry) => entry.key === repoKey);
 
+    const view: SettingsFacts = {
+        cards: uniform
+            ? [
+                  {
+                      id: JSON.stringify(first.repo.policy),
+                      poolIds: serving.map((entry) => entry.poolId),
+                      repo: shared,
+                      heading: serving.map(poolName).join(", ")
+                  }
+              ]
+            : serving.map((entry) => ({
+                  id: `${entry.poolId}:${JSON.stringify(entry.repo.policy)}`,
+                  poolIds: [entry.poolId],
+                  repo: entry.repo,
+                  heading: poolName(entry)
+              })),
+        shared: serving.length > 1 ? { count: serving.length, uniform } : null,
+        secretPools
+    };
+
     return (
-        <div className="flex flex-col gap-6">
-            {ciRepo ? (
-                <Suspense fallback={<Skeleton className="h-24 w-full" />}>
-                    <CiSection repo={ciRepo} />
-                </Suspense>
-            ) : null}
-            <section className="flex flex-col gap-3">
-                {serving.length > 1 ? (
-                    <p className={uniform ? "text-xs text-muted-foreground" : "text-xs text-warning"}>
-                        {uniform
-                            ? t("view.settings.shared", { count: serving.length })
-                            : t("view.settings.differs")}
-                    </p>
-                ) : null}
-                {uniform ? (
-                    <RepoPolicyCard
-                        key={JSON.stringify(first.repo.policy)}
-                        poolIds={serving.map((entry) => entry.poolId)}
-                        repo={shared}
-                        heading={serving.map(poolName).join(", ")}
-                    />
-                ) : (
-                    serving.map((entry) => (
-                        <RepoPolicyCard
-                            key={`${entry.poolId}:${JSON.stringify(entry.repo.policy)}`}
-                            poolIds={[entry.poolId]}
-                            repo={entry.repo}
-                            heading={poolName(entry)}
-                        />
-                    ))
-                )}
-            </section>
-            <section className="flex flex-col gap-2">
-                <h2 className="text-sm font-medium">{t("secrets.title")}</h2>
-                <p className="text-xs text-muted-foreground">{t("secrets.description")}</p>
-                <SecretsView pools={secretPools} />
-            </section>
-        </div>
+        <>
+            <Keep name={`settings.${repoKey}`} value={view} />
+            <RepoSettingsView
+                facts={view}
+                ci={
+                    ciRepo ? (
+                        <Suspense fallback={<CiKept repoKey={repoKey} />}>
+                            <CiSection repo={ciRepo} />
+                        </Suspense>
+                    ) : null
+                }
+            />
+        </>
     );
 }

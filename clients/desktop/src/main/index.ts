@@ -39,7 +39,7 @@ import { installContextMenu } from "./context-menu";
 import { mailtoIn, mailtoPath } from "@/shared/mailto";
 import { GameWatcher, gameKindRules, type GameKindRules } from "./game-detect";
 import { MusicWatcher } from "./media-detect";
-import { installedGames, lastListedApps } from "./launcher-apps";
+import { installedApps, installedGames, lastListedApps } from "./launcher-apps";
 import { gameKinds, gameKindsRevision, onGameKindsChange } from "./game-kinds";
 import { showNotice } from "./notices";
 import { forgetHandoffTickets, keepHandoffTickets as persistHandoffTickets, loadHandoffTickets } from "./handoff-ticket-store";
@@ -105,6 +105,7 @@ import { watchPageHealth } from "./page-health";
 import { diagnosticsReport } from "./diagnostics";
 import { antivirusHelpUrl, antivirusNotice } from "./antivirus-help";
 import { onSpawnDenied } from "./spawn-guard";
+import { keepSignInOnDisk } from "./sign-in-on-disk";
 import { installDeviceHeaders } from "./device-headers";
 import { startNativeHost } from "./native-host/service";
 import { DEFAULT_HOLD_MS, UNTRUSTED_WORDS } from "../../../../dashboard/packages/core/src/instance-fallback";
@@ -143,7 +144,7 @@ let loadError: string | null = null;
 const games = new GameWatcher((game) => {
     setVoiceWidgetGame(game && { key: game.key, name: game.name });
     if (main && !main.isDestroyed()) main.webContents.send(CHANNELS.gameActivity, game);
-}, undefined, () => installedGames());
+}, undefined, () => installedGames(), undefined, () => void installedApps());
 /**
  * The song the Spotify app on this computer is playing, told to the main window
  * the same way as the game: the page reports it, so a linked account and this
@@ -1391,6 +1392,9 @@ function start(): void {
             callback(verdict);
         });
         trustKnownAddresses(session.defaultSession);
+        const writeSignIn = keepSignInOnDisk(session.defaultSession.cookies);
+        app.on("before-quit", writeSignIn);
+        powerMonitor.on("suspend", writeSignIn);
         session.defaultSession.setPermissionRequestHandler((_contents, permission, callback, details) => {
             callback(allowPermission(permission, details.requestingUrl, server()));
         });

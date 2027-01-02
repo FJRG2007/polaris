@@ -26,15 +26,12 @@ beforeAll(() => {
 afterEach(cleanup);
 
 describe("a job's log", () => {
-    it("shows live rows, folds a group and marks an error in words", async () => {
+    it("shows live rows and folds a group", async () => {
         render(<JobLog repo="acme/site" jobId={1} running />, { wrapper: MessagesWrapper });
         expect(await screen.findByText("inside the group")).toBeTruthy();
-        expect(screen.getByText("Error")).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "Run tests" }));
         expect(screen.queryByText("inside the group")).toBeNull();
-        expect(screen.queryByText("10:00:00.000")).toBeNull();
-        fireEvent.click(screen.getByRole("button", { name: "Timestamps" }));
-        expect(screen.getAllByText("10:00:00.000").length).toBeGreaterThan(0);
+        expect(screen.getByText("it broke")).toBeTruthy();
     });
 
     it("keeps the text on screen until GitHub's log replaces it", async () => {

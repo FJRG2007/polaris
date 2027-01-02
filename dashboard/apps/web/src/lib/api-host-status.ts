@@ -59,17 +59,38 @@ export async function apiHostStatus(): Promise<ApiHostStatus> {
 }
 
 /** How long one reading of the name is reused, and how long a screen waits for
- *  the first one. */
+ *  the first one. A name that does not work yet is looked at again sooner: its
+ *  certificate usually arrives within a minute. */
 const WORKING_KEPT_MS = 5 * 60_000;
+const NOT_WORKING_KEPT_MS = 20_000;
 const WORKING_WAIT_MS = 1_500;
 
 let held: { host: string; works: boolean; at: number } | null = null;
 let asking: Promise<boolean> | null = null;
 
+/** The error codes of a certificate a caller would refuse, which is what the edge
+ *  serves until the real one has been issued. */
+const BAD_CERTIFICATE = /CERT|SELF_SIGNED|UNABLE_TO_/;
+
+/**
+ * Whether a caller gets through to the API at this name. Only an answer that proves
+ * otherwise counts against it: some routers do not let a server reach its own public
+ * address, and a timeout there says nothing about everybody else.
+ */
+export function apiHostAnswers(health: { notRouted?: true; errorCode?: string }): boolean {
+    return !health.notRouted && !BAD_CERTIFICATE.test(health.errorCode ?? "");
+}
+
+async function reachable(host: string): Promise<boolean> {
+    if ((await apiHostStatus()).state !== "done") return false;
+    const { checkDomain } = await import("./domain-health-probe");
+    return apiHostAnswers(await checkDomain({ hostname: host, pathPrefix: null, https: true }));
+}
+
 function ask(host: string): Promise<boolean> {
-    asking ??= apiHostStatus()
-        .then((status) => {
-            held = { host, works: status.state === "done", at: Date.now() };
+    asking ??= reachable(host)
+        .then((works) => {
+            held = { host, works, at: Date.now() };
             return held.works;
         })
         .catch(() => false)
@@ -80,7 +101,7 @@ function ask(host: string): Promise<boolean> {
 }
 
 /**
- * The API hostname as a base URL, when one is set and resolves to this server:
+ * The API hostname as a base URL, when one is set and answers with its certificate:
  * the address to put in somebody's hands. Null otherwise, and the dashboard's
  * address is the one to show. A reading is reused and refreshed behind the
  * screen, so only the first one ever waits on the resolvers.
@@ -91,7 +112,7 @@ export async function workingApiUrl(): Promise<string | null> {
     let works: boolean;
     if (held?.host === host) {
         works = held.works;
-        if (Date.now() - held.at > WORKING_KEPT_MS) void ask(host);
+        if (Date.now() - held.at > (works ? WORKING_KEPT_MS : NOT_WORKING_KEPT_MS)) void ask(host);
     } else {
         let timer: ReturnType<typeof setTimeout> | undefined;
         works = await Promise.race([

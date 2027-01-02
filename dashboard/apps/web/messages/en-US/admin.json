@@ -661,7 +661,7 @@
             "title": "Developer API address",
             "description": "A hostname of its own for the public API, like api.example.com. Only API calls answer there.",
             "field": "API hostname",
-            "hint": "Leave empty to serve the API only on the dashboard's address. That address keeps working either way.",
+            "hint": "Polaris puts api. in front of your domain by itself. Remove it to keep the API only on the dashboard's address.",
             "remove": "Remove",
             "invalid": "Use a public name like api.example.com, with no path.",
             "taken": "The dashboard already answers on that name. Pick another one.",

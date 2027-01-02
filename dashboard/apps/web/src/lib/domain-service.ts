@@ -18,7 +18,7 @@ import { getPolarisPublicUrl } from "./polaris-tunnel-service";
 import { decryptSecret, encryptSecret } from "@polaris/storage";
 import { activeCloudHostname } from "./polaris-cloud/state";
 import { polarisZoneHost, zoneReachable } from "./domain-zones";
-import { API_DOMAIN_KEY, apiHostname, syncApiHostRoute } from "./api-host-edge";
+import { API_DOMAIN_KEY, API_DOMAIN_REMOVED, apiHostname, syncApiHostRoute } from "./api-host-edge";
 import { dashboardHosts, publicHostname, syncDashboardRoute } from "./domain-edge";
 import { magicDomain, DEFAULT_SUBDOMAIN_BASE } from "@polaris/deploy";
 
@@ -299,7 +299,8 @@ export async function setApiDomain(
 ): Promise<{ ok: true; host: string | null } | { ok: false; reason: "invalid" | "taken" }> {
     const typed = input.trim();
     if (!typed) {
-        await setSetting(API_DOMAIN_KEY, null);
+        // Remembered rather than forgotten, or the default would bring it back.
+        await setSetting(API_DOMAIN_KEY, API_DOMAIN_REMOVED);
         await syncApiHostRoute();
         return { ok: true, host: null };
     }

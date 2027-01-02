@@ -23,6 +23,7 @@ import {
     writeCiChoice,
     type CiRepo
 } from "@/lib/runners/ci-repos";
+import { ciReads, setupReads } from "@/lib/runners/screen-cache";
 
 const keySchema = z.string().max(140).regex(/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/);
 
@@ -69,6 +70,8 @@ export async function setCiModeAction(input: unknown): Promise<{ error?: string 
     };
     if (!(await writeCiChoice(repo, leased(next, repo, Date.now())))) return { error: t("ci.needsVariables") };
     forgetLease(repo.key);
+    ciReads.forget(repo.key);
+    setupReads.forget(user.id);
     await recordAudit({
         actorId: user.id,
         action: "runner.ci.mode",

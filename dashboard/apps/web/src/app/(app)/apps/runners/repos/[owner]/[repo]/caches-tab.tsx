@@ -2,6 +2,7 @@
 
 /** A repository's Actions caches: how much they hold, and removing them. */
 
+import { RowsWaiting } from "@/app/(app)/apps/runners/waiting";
 import { Trash2 } from "lucide-react";
 import { readPoll } from "@/lib/poll-fetch";
 import { formatBytes } from "@polaris/core";
@@ -14,7 +15,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ProblemNote, useLive } from "@/app/(app)/apps/runners/live";
 import type { Cache, CacheList, CacheSort } from "@/lib/runners/run-extras";
 import { deleteCachesAction } from "@/app/(app)/apps/runners/manage-actions";
-import { Button, Checkbox, ConfirmDeleteDialog, Select, Skeleton, useRowSelection } from "@polaris/ui";
+import { Button, Checkbox, ConfirmDeleteDialog, Select, useRowSelection } from "@polaris/ui";
 
 const SORTS = [
     ["last_accessed_at", "view.caches.used"],
@@ -109,7 +110,7 @@ export function CachesTab({ repo }: { repo: string }) {
                 />
             ) : null}
             {!live.data ? (
-                live.problem ? null : <Skeleton className="h-40 w-full" />
+                live.problem ? null : <RowsWaiting />
             ) : caches.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{t("view.caches.none")}</p>
             ) : (

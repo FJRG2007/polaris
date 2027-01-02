@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Keep } from "../kept";
 import { RunList } from "../run-list";
 import { PageHeader } from "@polaris/ui";
 import { requirePermission } from "@/lib/session";
@@ -18,6 +19,7 @@ export default async function RunnerActivityPage() {
                 {t("page.title")}
             </Link>
             <PageHeader title={t("view.list.allRuns")} />
+            <Keep name="activity" value={repos} />
             <RunList repos={repos} />
         </>
     );

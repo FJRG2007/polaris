@@ -179,7 +179,6 @@ async function GatewaySection({ user }: { user: SessionUser }) {
             models={models}
             options={options}
             apiHost={apiHost}
-            admin={admin}
             readOnly={Boolean(user.viewingAs)}
         />
     );

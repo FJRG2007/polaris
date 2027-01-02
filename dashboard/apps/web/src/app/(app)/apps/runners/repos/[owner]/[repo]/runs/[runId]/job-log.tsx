@@ -6,11 +6,13 @@
  * log takes its place, and what was on screen stays until it has arrived.
  */
 
-import { LogLines } from "./log-lines";
+import { RowsWaiting } from "@/app/(app)/apps/runners/waiting";
+import { LogViewer } from "@/components/log-viewer";
+import { startDownload } from "@/lib/drive/downloads";
 import { readPoll } from "@/lib/poll-fetch";
 import { useEffect, useState } from "react";
 import { keepTail } from "@/lib/runners/log-view";
-import { Button, Skeleton, pollWhileVisible } from "@polaris/ui";
+import { Button, pollWhileVisible } from "@polaris/ui";
 import type { JobLog as FinalLog, Read } from "@/lib/runners/actions-api";
 import type { LiveLog } from "@/app/(app)/apps/runners/reads";
 import { ProblemNote, useLive } from "@/app/(app)/apps/runners/live";
@@ -109,7 +111,7 @@ export function JobLog({ repo, jobId, running }: { repo: string; jobId: number; 
                 </Button>
             </div>
         ) : (
-            <Skeleton className="h-64 w-full" />
+            <RowsWaiting rows={2} />
         );
     }
     const note = done
@@ -122,13 +124,21 @@ export function JobLog({ repo, jobId, running }: { repo: string; jobId: number; 
             ? t("view.log.truncated")
             : null;
 
+    const download = `/api/runners/job-log/download?${new URLSearchParams(target)}`;
     return (
-        <LogLines
-            text={text}
-            live={running}
-            note={note}
-            fileName={`job-${jobId}.log`}
-            downloadHref={done ? `/api/runners/job-log/download?${new URLSearchParams(target)}` : null}
-        />
+        <div className="flex min-w-0 flex-col gap-2">
+            {note ? <p className="text-xs text-muted-foreground">{note}</p> : null}
+            <LogViewer
+                log={text}
+                name={`job-${jobId}`}
+                storageKey="runner-job"
+                markers
+                searchable
+                autoScroll={running}
+                className="h-[32rem] max-h-[70vh]"
+                // GitHub's whole log, once there is one; before that, what is on screen.
+                onExport={done ? () => startDownload(download, `job-${jobId}.log`) : undefined}
+            />
+        </div>
     );
 }

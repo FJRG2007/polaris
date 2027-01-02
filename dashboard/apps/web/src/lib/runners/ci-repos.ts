@@ -11,7 +11,7 @@ import { prisma } from "@polaris/db";
 import { PICK_FILES } from "./pick-files";
 import { parseLabels } from "./runner-labels";
 import { actionsHealth, restoreActionsHealth } from "./actions-health";
-import { runnerApiToken } from "@/lib/github-runners";
+import { forgetRunnerApiToken, runnerApiToken } from "@/lib/github-runners";
 import { createPullRequest } from "@/lib/github-service";
 import { adoptWorkflow, planWorkflow, upgradePickJob, type WorkflowPlan } from "./adopt-workflow";
 import {
@@ -89,7 +89,7 @@ export async function github(
     init: RequestInit = {}
 ): Promise<Response> {
     const token = await runnerApiToken(repo.owner, repo.repo);
-    return fetch(`${API}/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}${path}`, {
+    const res = await fetch(`${API}/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}${path}`, {
         ...init,
         headers: {
             Authorization: `Bearer ${token}`,
@@ -100,6 +100,9 @@ export async function github(
         cache: "no-store",
         signal: init.signal ?? AbortSignal.timeout(10_000)
     });
+    // `?.`: tests answer this module's calls with bare objects.
+    if (res?.status === 401) forgetRunnerApiToken(repo.owner);
+    return res;
 }
 
 /** The screen refreshes itself every few seconds; GitHub is asked far less often. */

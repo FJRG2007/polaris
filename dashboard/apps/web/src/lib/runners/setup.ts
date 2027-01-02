@@ -58,17 +58,17 @@ export async function readSetup(ownerId: string): Promise<SetupStep[] | null> {
     });
     if (seen) return null;
     const [github, repos] = await Promise.all([getGithubStatus(), listServedRepos(ownerId)]);
-    let workflow = false;
-    for (const repo of (await listCiRepos(ownerId)).slice(0, ASKED)) {
-        const [{ choice }, files] = await Promise.all([readCiChoice(repo), listWorkflows(repo)]);
-        workflow = Boolean(choice && movesJobs(choice) && files?.some((file) => file.plan.adopted));
-        if (workflow) break;
-    }
+    const moved = await Promise.all(
+        (await listCiRepos(ownerId)).slice(0, ASKED).map(async (repo) => {
+            const [{ choice }, files] = await Promise.all([readCiChoice(repo), listWorkflows(repo)]);
+            return Boolean(choice && movesJobs(choice) && files?.some((file) => file.plan.adopted));
+        })
+    );
     return setupSteps({
         github: github.connected,
         repository: repos.find((repo) => repo.repo)?.key ?? null,
         machine: repos.some((repo) => repo.pools.some((pool) => pool.up)),
-        workflow,
+        workflow: moved.includes(true),
         job: false
     });
 }

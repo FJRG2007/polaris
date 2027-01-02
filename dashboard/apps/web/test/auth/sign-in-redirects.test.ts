@@ -41,6 +41,7 @@ const SENDERS: Record<string, string> = {
     "app/oauth/lock/page.tsx": "only without a session",
     "app/oauth/login/login-form.tsx": "where a failed outside sign-in returns",
     "app/oauth/login/page.tsx": "once, to read the cookies afresh",
+    "app/oauth/login/session-restore.tsx": "once, when the device key did not answer",
     "app/oauth/pending/page.tsx": "without a session, or denied, which the guard ends",
     "app/oauth/recover/recover-form.tsx": "a link a person presses",
     "app/oauth/reset/route.ts": "clears every session cookie first",
@@ -95,6 +96,7 @@ vi.mock("@/lib/phone-country", () => ({ requestPhoneCountry: async () => null })
 vi.mock("@/lib/ip-location", () => ({ locate: vi.fn() }));
 vi.mock("@/lib/ended-sessions", () => ({ endedAccounts: async () => [], presentedDigests: () => ({}) }));
 vi.mock("@/app/oauth/login/login-form", () => ({ LoginForm: () => null }));
+vi.mock("@/app/oauth/login/session-restore", () => ({ SessionRestore: () => null }));
 vi.mock("@/components/i18n/messages", () => ({ Messages: () => null }));
 vi.mock("@/components/session-risk/risk-status", () => ({ RiskStatus: () => null }));
 

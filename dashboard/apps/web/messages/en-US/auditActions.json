@@ -128,6 +128,7 @@
     "account.session.phone-proven": "Confirmed a session with the phone",
     "account.session.pinned": "Pinned a session",
     "account.session.reconfirm": "Was asked to confirm the session again",
+    "account.session.restored": "Stayed signed in: this device proved it was still the same one",
     "account.session.revoked": "Signed out a session",
     "account.session.revoked-device": "Signed out a device",
     "account.session.revoked-others": "Signed out every other session",

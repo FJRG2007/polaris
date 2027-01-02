@@ -661,7 +661,7 @@
             "title": "Dirección de la API",
             "description": "Un nombre propio para la API pública, como api.example.com. Solo responde la API.",
             "field": "Dominio API",
-            "hint": "Vacío: la API solo responde en la dirección del panel, que sigue funcionando igual.",
+            "hint": "Polaris pone api. delante de tu dominio. Si lo quitas, la API queda en la dirección del panel.",
             "remove": "Quitar",
             "invalid": "Usa un nombre público como api.example.com, sin ruta.",
             "taken": "El panel ya responde en ese nombre. Elige otro.",
