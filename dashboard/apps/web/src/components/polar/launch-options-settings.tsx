@@ -114,7 +114,7 @@ export function LaunchOptionsSettings({
                     aria-label={t("settings.launch.tool")}
                     options={tools.map((id) => ({
                         value: id,
-                        label: core.agentCliById(id)?.name ?? id
+                        label: core.agentCliById(id)?.label ?? id
                     }))}
                     className="w-full sm:w-60"
                 />

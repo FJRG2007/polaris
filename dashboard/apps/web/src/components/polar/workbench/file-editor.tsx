@@ -148,8 +148,8 @@ export function FileEditor({
     const jumps = lookup.useSymbolJumps(sessionId, path);
     const [asked, setAsked] = useState<lookup.LookUp | null>(null);
     const [finding, setFinding] = useState(false);
-    const [lookUp, setLookUp] = useState<{ want: LookUp["want"]; turn: number } | null>(null);
-    const ask = (want: LookUp["want"]) => setLookUp((now) => ({ want, turn: (now?.turn ?? 0) + 1 }));
+    const [lookUp, setLookUp] = useState<{ want: lookup.LookUp["want"]; turn: number } | null>(null);
+    const ask = (want: lookup.LookUp["want"]) => setLookUp((now) => ({ want, turn: (now?.turn ?? 0) + 1 }));
     const cursor = useRef(1);
     const copyWithContext = () => {
         if (!selection) return;

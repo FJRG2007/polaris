@@ -144,6 +144,20 @@ describe("startFrame", () => {
 });
 
 describe("handleRunnerMessage", () => {
+    it("takes a computer's answer when no session runs on it", async () => {
+        db.sessions = [];
+        const reply = await handleRunnerMessage(
+            { runnerId: RUNNER, userId: USER },
+            core.runnerMessageSchema.parse({
+                v: 1,
+                type: "computer.answer",
+                requestId: SESSION,
+                answer: { ok: true, text: "1 app" }
+            })
+        );
+        expect(reply).toBeNull();
+    });
+
     const hook = { v: 1, type: "hook", sessionId: SESSION, payload: { hook_event_name: "Stop" } } as const;
 
     it("acts on a frame for a session placed on this runner", async () => {

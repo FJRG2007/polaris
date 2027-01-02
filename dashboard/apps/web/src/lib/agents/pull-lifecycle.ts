@@ -280,7 +280,7 @@ export function readableLog(raw: string): string {
         .replace(/^\uFEFF/, "")
         .split(/\r?\n/)
         .map((line) => stripAnsi(line).replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z ?/, ""));
-    const last = lines.findLastIndex((line) => line.startsWith("##[error]"));
+    const last = lines.map((line) => line.startsWith("##[error]")).lastIndexOf(true);
     return lines
         .slice(0, last >= 0 ? last + 1 : undefined)
         .filter((line) => !/^##\[(?:end)?group\]\s*$|^##\[endgroup\]/.test(line))

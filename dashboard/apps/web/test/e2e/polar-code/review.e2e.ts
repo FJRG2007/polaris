@@ -183,7 +183,7 @@ let repoId = "";
 let seed: s.Seed;
 
 const label = (namespace: string, key: string): string => {
-    const file = new URL(`../../../../messages/en-US/${namespace}.json`, import.meta.url);
+    const file = new URL(`../../../messages/en-US/${namespace}.json`, import.meta.url);
     let node: unknown = JSON.parse(readFileSync(fileURLToPath(file), "utf8"));
     for (const part of key.split(".")) node = (node as Record<string, unknown> | undefined)?.[part];
     if (typeof node !== "string") throw new Error(`${namespace}.${key} is not in the messages`);

@@ -256,17 +256,44 @@ async function anthropicReply(req, res, body, plan) {
 function responsesMessages(input) {
     if (!Array.isArray(input)) return [];
     return input.flatMap((item) => {
-        if (item?.type === "function_call_output") return [{ role: "tool", tool_call_id: item.call_id, content: String(item.output ?? "") }];
+        if (item?.type === "function_call_output" || item?.type === "custom_tool_call_output")
+            return [{ role: "tool", tool_call_id: item.call_id, content: textOf(item.output) }];
         if (item?.type === "message" || typeof item?.role === "string") return [{ role: item.role, content: item.content }];
         return [];
     });
+}
+
+/** The shell as Codex's newer models have it: a script run by `exec`. */
+const SCRIPTED_SHELL = "Bash";
+
+/**
+ * The tools of a Responses request. Codex's newer models send none in `tools`:
+ * they come as an `additional_tools` item, in namespaces, and the shell is
+ * reached from the JavaScript its `exec` tool runs.
+ */
+function responsesTools(body) {
+    const listed = (body.input ?? []).filter((item) => item?.type === "additional_tools").flatMap((item) => item.tools ?? []);
+    const tools = [...(body.tools ?? []), ...listed].flatMap((tool) => (tool?.type === "namespace" ? (tool.tools ?? []) : [tool]));
+    if (!tools.some((tool) => tool.type === "custom" && tool.name === "exec")) return tools;
+    return [...tools, { type: "function", name: SCRIPTED_SHELL, parameters: { properties: { command: { type: "string" }, description: { type: "string" } } } }];
+}
+
+/** A tool call as the item Codex reads it from. */
+function responsesCall(body, tool) {
+    const at = { id: `call_item_${Date.now()}`, status: "completed", call_id: tool.id };
+    const own = responsesTools({ ...body, tools: undefined }).some((one) => one.name === SCRIPTED_SHELL);
+    if (own && tool.name === SCRIPTED_SHELL) {
+        const args = JSON.stringify({ cmd: tool.args.command, yield_time_ms: 30_000 });
+        return { ...at, type: "custom_tool_call", name: "exec", input: `text(await tools.exec_command(${args}));` };
+    }
+    return { ...at, type: "function_call", name: tool.name, arguments: JSON.stringify(tool.args) };
 }
 
 /** Stream the reply the Responses way, which is what Codex speaks. */
 async function responsesReply(req, res, body, plan) {
     const id = `resp_e2e_${Date.now()}`;
     const itemId = `msg_e2e_${Date.now()}`;
-    const text = plan.words.join("");
+    const text = (plan.words ?? []).join("");
     const usage = { input_tokens: 10, input_tokens_details: { cached_tokens: 0 }, output_tokens: 10, output_tokens_details: { reasoning_tokens: 0 }, total_tokens: 20 };
     const base = { id, object: "response", created_at: Math.floor(Date.now() / 1000), model: body.model ?? MODEL };
     const done = { id: itemId, type: "message", status: "completed", role: "assistant", content: [{ type: "output_text", text, annotations: [] }] };
@@ -277,11 +304,20 @@ async function responsesReply(req, res, body, plan) {
     }
     res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
     sse(res, { type: "response.created", response: { ...base, status: "in_progress", output: [] } }, "response.created");
+    if (plan.tool) {
+        const item = responsesCall(body, plan.tool);
+        sse(res, { type: "response.output_item.added", output_index: 0, item: { ...item, status: "in_progress" } }, "response.output_item.added");
+        sse(res, { type: "response.output_item.done", output_index: 0, item }, "response.output_item.done");
+        sse(res, { type: "response.completed", response: { ...base, status: "completed", output: [item], usage } }, "response.completed");
+        res.end();
+        return;
+    }
     sse(res, { type: "response.output_item.added", output_index: 0, item: { id: itemId, type: "message", status: "in_progress", role: "assistant", content: [] } }, "response.output_item.added");
     sse(res, { type: "response.content_part.added", item_id: itemId, output_index: 0, content_index: 0, part: { type: "output_text", text: "", annotations: [] } }, "response.content_part.added");
     for (const word of plan.words) {
         if (res.destroyed) return;
         sse(res, { type: "response.output_text.delta", item_id: itemId, output_index: 0, content_index: 0, delta: word }, "response.output_text.delta");
+        if (plan.live) plan.live.words += 1;
         if (plan.delayMs) await new Promise((resolve) => setTimeout(resolve, plan.delayMs));
     }
     sse(res, { type: "response.output_text.done", item_id: itemId, output_index: 0, content_index: 0, text }, "response.output_text.done");
@@ -627,7 +663,10 @@ const server = createServer(async (req, res) => {
         const body = raw ? JSON.parse(raw) : {};
         // A Responses request carries `input`; the record and the rules below
         // read it as the chat messages every other request has.
-        if (path.endsWith("/responses") && !Array.isArray(body.messages)) body.messages = responsesMessages(body.input);
+        if (path.endsWith("/responses") && !Array.isArray(body.messages)) {
+            body.messages = responsesMessages(body.input);
+            body.tools = responsesTools(body);
+        }
         // Fixture keys, so the record may name them: the rotation test reads which asked.
         const key = String(req.headers.authorization ?? req.headers["x-api-key"] ?? "").replace(/^Bearer /, "");
         record(path, body, key);
@@ -675,7 +714,7 @@ const server = createServer(async (req, res) => {
             if (!res.writableEnded) aborts.push({ at: Date.now(), path, tag: plan.tag });
         });
         if (path.endsWith("/chat/completions")) await openaiReply(req, res, body, plan);
-        else if (path.endsWith("/responses")) await responsesReply(req, res, body, plan.tool ? { ...plan, words: [answerFor(lastUserText(messages))] } : plan);
+        else if (path.endsWith("/responses")) await responsesReply(req, res, body, plan);
         else if (path.endsWith("/messages") || path.endsWith("/messages/count_tokens")) {
             if (path.endsWith("count_tokens")) {
                 res.writeHead(200, { "content-type": "application/json" });

@@ -818,7 +818,7 @@ export function PolarWorkbench({
                             key={focusedTab.id}
                             tab={focusedTab}
                             group={layout.focused}
-                            rect={{ left: 0, top: 0, width: 1, height: 1 }}
+                            rect={{ group: layout.focused, left: 0, top: 0, width: 1, height: 1 }}
                             focused
                             slot={slots[layout.focused] ?? null}
                             bare={false}
@@ -915,7 +915,7 @@ export function PolarWorkbench({
                 actions={
                     palette
                         ? paletteActions({
-                              t,
+                              t: t as (key: string) => string,
                               layout,
                               change,
                               wide,
@@ -928,7 +928,7 @@ export function PolarWorkbench({
                               floatTerminal: toggleFloat,
                               openWaiting,
                               ended: core.isSessionOver(
-                                  byRow.get(session ?? "")?.state ?? "running"
+                                  byRow.get(session ?? "")?.state ?? "working"
                               ),
                               restart: (id) => void restartSession(id)
                           })

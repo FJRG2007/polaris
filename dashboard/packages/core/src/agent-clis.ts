@@ -824,10 +824,13 @@ export const AGENT_CLIS: readonly AgentCli[] = [
         autonomyArgs: ["--yolo"],
         autonomyEnv: {},
         // The theme is what its first screen asks on a blank home (`ui.theme`,
-        // left alone once somebody picked one). Folder trust is off by
-        // default, so nothing to answer there.
+        // left alone once somebody picked one). Then whether it trusts the
+        // folder (`security.folderTrust`, on by default in newer versions): the
+        // first prompt was typed at that question and lost, and an untrusted
+        // folder turns `--yolo` and the hooks off. It is the folder Polaris made.
         firstRun: [
             { file: ".gemini/settings.json", json: { ui: { theme: "Default" } } },
+            { file: ".gemini/trustedFolders.json", assert: { [FIRST_RUN_WORKDIR]: "TRUST_FOLDER" } },
             { file: ".gemini/settings.json", assert: geminiHooks() }
         ],
         model: {

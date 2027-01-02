@@ -47,6 +47,10 @@ export async function handleRunnerMessage(
         case "chat.event":
             deliverChatEvent(identity.runnerId, message);
             return null;
+        // Using the computer belongs to a chat, not to a session on it.
+        case "computer.answer":
+            deliverComputerAnswer(identity.runnerId, message.requestId, message.answer);
+            return null;
         case "toolchain.progress":
             if (message.step === "failed") console.error(`[runner] ${identity.runnerId}: preparing ${message.tool} failed: ${message.code ?? "unknown"}`);
             // Only a session's own progress is kept, and only for a session on
@@ -111,9 +115,6 @@ export async function handleRunnerMessage(
             return null;
         case "transcript.answer":
             deliverTranscriptAnswer(identity.runnerId, message.requestId, message.answer);
-            return null;
-        case "computer.answer":
-            deliverComputerAnswer(identity.runnerId, message.requestId, message.answer);
             return null;
         case "snapshot.answer":
             deliverSnapshotAnswer(identity.runnerId, message.requestId, message.answer);

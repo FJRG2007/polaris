@@ -59,6 +59,9 @@ export const POST = sessionApiRoute("agents.manage", true, async (context) => {
         async (owner) => owner === session.id && !core.isSessionOver(session.state),
         Object.keys(said).length > 0 ? said : null
     );
-    if (!outcome.ok) throw new SessionApiRefusal(...REFUSALS[outcome.reason]);
+    if (!outcome.ok) {
+        const [status, message] = REFUSALS[outcome.reason];
+        throw new SessionApiRefusal(status, message);
+    }
     return answer({ status: outcome.status });
 });

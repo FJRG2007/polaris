@@ -9,7 +9,7 @@ import { verbOfStep, type CodeToolStep } from "@/lib/polar/code-steps";
 export type TurnBlock =
     | { readonly kind: "message"; readonly entry: { readonly role: string } }
     | {
-          readonly kind: "actions";
+          readonly kind: "work";
           readonly entries: readonly { readonly step?: CodeToolStep }[];
       };
 

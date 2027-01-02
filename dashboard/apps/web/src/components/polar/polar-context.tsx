@@ -323,7 +323,7 @@ export function ContextDialog({
                     <DialogTitle>{t("contextUsage.title")}</DialogTitle>
                     <DialogDescription>{words(used, window)}</DialogDescription>
                 </DialogHeader>
-                <ContextMeter fill={fill} />
+                {fill ? <ContextMeter fill={fill} /> : null}
                 <ChatSpend threadId={threadId} />
                 {children}
                 <div className="flex flex-wrap justify-end gap-2">

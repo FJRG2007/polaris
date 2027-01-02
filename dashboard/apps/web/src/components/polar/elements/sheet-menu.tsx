@@ -125,7 +125,7 @@ export function SheetMenuContent({
     title: string;
     align?: "start" | "center" | "end";
     className?: string;
-    onEscapeKeyDown?: (event: KeyboardEvent) => void;
+    onEscapeKeyDown?: (event: globalThis.KeyboardEvent) => void;
     children: ReactNode;
 }) {
     const sheet = useContext(SheetContext);

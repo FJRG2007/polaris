@@ -15,6 +15,11 @@
  *   function taking one `input` string and hands the string back as a
  *   `custom_tool_call` (`tool_adaptation.py`). Hosted tools (`web_search`,
  *   `file_search`, ...) run on OpenAI's side and are left out.
+ * - Tools wherever Codex puts them: in `tools`, grouped in a `namespace`, or in
+ *   the conversation itself as an `additional_tools` item (its newer models) or
+ *   a `tool_search_output`. A namespace other than `functions` is part of the
+ *   name here and goes back as the call's own `namespace` (openai/codex
+ *   `core/src/tools/router.rs`, `tools/src/tool_spec.rs`).
  * - `tool_choice`, `reasoning.effort`, `max_output_tokens`, `temperature`,
  *   `top_p`.
  *
@@ -43,6 +48,7 @@ const functionCall = z
         type: z.literal("function_call"),
         call_id: z.string().min(1),
         name: z.string().min(1),
+        namespace: z.string().nullish(),
         arguments: z.string().default("")
     })
     .passthrough();
@@ -58,6 +64,7 @@ const customCall = z
         type: z.literal("custom_tool_call"),
         call_id: z.string().min(1),
         name: z.string().min(1),
+        namespace: z.string().nullish(),
         input: z.string().default("")
     })
     .passthrough();
@@ -116,24 +123,73 @@ export type ResponsesRequest = z.infer<typeof responsesRequestSchema>;
  *  `tool_adaptation.py`). */
 export const CUSTOM_INPUT = "input";
 
-/** The names of the custom tools, whose calls go back as `custom_tool_call`. */
-export function customToolNames(tools: ResponsesRequest["tools"]): Set<string> {
-    return new Set((tools ?? []).filter((entry) => entry.type === "custom" && entry.name).map((entry) => entry.name!));
+/** The namespace a call without one belongs to. */
+const DEFAULT_NAMESPACE = "functions";
+
+/** One name for a tool of a namespace, as the other providers only take names. */
+function joined(name: string, namespace: string | null | undefined): string {
+    return namespace && namespace !== DEFAULT_NAMESPACE ? `${namespace}__${name}` : name;
 }
 
-export function responsesToolsOf(tools: ResponsesRequest["tools"]): ToolSet | undefined {
+/** A tool on offer under the one name it is called by here. */
+export interface OfferedTool {
+    readonly name: string;
+    /** What the client knows it as. */
+    readonly own: { readonly name: string; readonly namespace?: string };
+    readonly definition: z.infer<typeof toolDefinition>;
+}
+
+/** Every tool a request offers, wherever it puts them; a later one of the same
+ *  name replaces the earlier. */
+export function offeredTools(request: Pick<ResponsesRequest, "tools" | "input">): OfferedTool[] {
+    const found = new Map<string, OfferedTool>();
+    const take = (list: unknown, namespace?: string) => {
+        for (const raw of Array.isArray(list) ? list : []) {
+            const read = toolDefinition.safeParse(raw);
+            if (!read.success || !read.data.name) continue;
+            const { type, name, tools } = read.data;
+            if (type === "namespace" && namespace === undefined) take(tools, name);
+            else if (type === "function" || type === "custom") {
+                const flat = joined(name, namespace);
+                const own = flat === name ? { name } : { name, namespace };
+                found.set(flat, { name: flat, own, definition: read.data });
+            }
+        }
+    };
+    take(request.tools);
+    if (typeof request.input !== "string")
+        for (const entry of request.input)
+            if (entry.type === "additional_tools" || entry.type === "tool_search_output")
+                take((entry as { tools?: unknown }).tools);
+    return [...found.values()];
+}
+
+/** The names of the custom tools, whose calls go back as `custom_tool_call`. */
+export function customToolNames(tools: readonly OfferedTool[]): Set<string> {
+    return new Set(tools.filter((entry) => entry.definition.type === "custom").map((entry) => entry.name));
+}
+
+/** Codex marks the arguments only OpenAI encrypts (`encrypted: true`); no other
+ *  provider's schema has the word. */
+function withoutEncrypted(schema: unknown): unknown {
+    if (Array.isArray(schema)) return schema.map(withoutEncrypted);
+    if (!schema || typeof schema !== "object") return schema;
+    return Object.fromEntries(
+        Object.entries(schema)
+            .filter(([key, value]) => !(key === "encrypted" && typeof value === "boolean"))
+            .map(([key, value]) => [key, withoutEncrypted(value)])
+    );
+}
+
+export function responsesToolsOf(tools: readonly OfferedTool[]): ToolSet | undefined {
     const set: ToolSet = {};
-    for (const definition of tools ?? []) {
-        if (!definition.name) continue;
+    for (const { name, definition } of tools) {
         const description = typeof definition.description === "string" ? definition.description : undefined;
         if (definition.type === "function") {
-            const parameters = (definition.parameters as Record<string, unknown> | undefined) ?? {
-                type: "object",
-                properties: {}
-            };
-            set[definition.name] = tool({ description, inputSchema: jsonSchema(parameters as never) });
+            const parameters = withoutEncrypted(definition.parameters) ?? { type: "object", properties: {} };
+            set[name] = tool({ description, inputSchema: jsonSchema(parameters as never) });
         } else if (definition.type === "custom") {
-            set[definition.name] = tool({
+            set[name] = tool({
                 description,
                 inputSchema: jsonSchema({
                     type: "object",
@@ -149,8 +205,10 @@ export function responsesToolsOf(tools: ResponsesRequest["tools"]): ToolSet | un
 export function responsesToolChoiceOf(choice: ResponsesRequest["tool_choice"]): SdkToolChoice | undefined {
     if (!choice) return undefined;
     if (typeof choice === "string") return choice;
-    const named = choice as { type: string; name?: unknown };
-    return typeof named.name === "string" ? { type: "tool", toolName: named.name } : undefined;
+    const named = choice as { type: string; name?: unknown; namespace?: string };
+    return typeof named.name === "string"
+        ? { type: "tool", toolName: joined(named.name, named.namespace) }
+        : undefined;
 }
 
 export function responsesReasoning(request: Pick<ResponsesRequest, "reasoning">): SdkReasoning | undefined {
@@ -237,12 +295,19 @@ export function responsesToModelMessages(request: Pick<ResponsesRequest, "input"
         switch (entry.type) {
             case "function_call":
             case "custom_tool_call": {
-                const call = value as { call_id: string; name: string; arguments?: string; input?: string };
-                names.set(call.call_id, call.name);
+                const call = value as {
+                    call_id: string;
+                    name: string;
+                    namespace?: string | null;
+                    arguments?: string;
+                    input?: string;
+                };
+                const name = joined(call.name, call.namespace);
+                names.set(call.call_id, name);
                 assistant({
                     type: "tool-call",
                     toolCallId: call.call_id,
-                    toolName: call.name,
+                    toolName: name,
                     input:
                         entry.type === "custom_tool_call"
                             ? { [CUSTOM_INPUT]: call.input ?? "" }

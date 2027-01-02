@@ -30,7 +30,8 @@
  */
 
 import { z } from "zod";
-import { tool, type FlexibleSchema, type ToolSet } from "ai";
+import { tool, type ToolSet } from "ai";
+import { toolSchema as schema } from "@/lib/polar/tool-schema";
 import { siteBlocked } from "@/lib/polar/company/rules";
 import { fenceUntrusted, readPageApproval } from "@/lib/polar/web";
 import { grantedSites, runInBrowser, type RelayOutcome } from "@/lib/polar/browser-relay";
@@ -117,9 +118,6 @@ export function commandOf(
     return browserCommand.safeParse({ ...fields, ...hint, ...passed, kind: action });
 }
 
-function schema<T extends z.ZodType>(input: T): FlexibleSchema<z.infer<T>> {
-    return input as unknown as FlexibleSchema<z.infer<T>>;
-}
 
 /** A refusal as the model reads it. Pure. */
 export function refusalSentence(refusal: BrowserRefusal, detail?: string): string {

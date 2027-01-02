@@ -10,6 +10,7 @@ import { withResponsesFormat } from "@/lib/polar/compat/json-format";
 import { compatError, errorResponse, isCompatError, type CompatErrorType } from "@/lib/polar/compat/errors";
 import {
     customToolNames,
+    offeredTools,
     responsesReasoning,
     responsesRequestSchema,
     responsesToModelMessages,
@@ -46,13 +47,14 @@ export async function createResponse(request: Request): Promise<Response> {
         );
     }
 
+    const offered = offeredTools(body);
     const call: CompatCall = {
         caller,
         model: body.model,
         models: body.models,
         reasoning: responsesReasoning(body),
         messages: withResponsesFormat(body.text, responsesToModelMessages(body)),
-        tools: responsesToolsOf(body.tools),
+        tools: responsesToolsOf(offered),
         toolChoice: responsesToolChoiceOf(body.tool_choice),
         maxOutputTokens: body.max_output_tokens ?? undefined,
         temperature: body.temperature ?? undefined,
@@ -68,7 +70,8 @@ export async function createResponse(request: Request): Promise<Response> {
     const writer = new ResponsesStreamWriter({
         model: body.model,
         inputTokens: Math.max(1, textTokens(JSON.stringify(body.input) + (body.instructions ?? ""))),
-        customTools: customToolNames(body.tools),
+        customTools: customToolNames(offered),
+        ownNames: new Map(offered.map((entry) => [entry.name, entry.own])),
         echo: {
             tools: body.tools ?? [],
             tool_choice: body.tool_choice ?? "auto",

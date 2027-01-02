@@ -47,7 +47,7 @@ export function movedAt(options: readonly Choice[], key: string, from: number): 
     const move = plan[key];
     if (!move) return from;
     const [start, step] = move;
-    for (let at = start; at >= 0 && at <= last; at += step) if (!options[at].disabled) return at;
+    for (let at = start; at >= 0 && at <= last; at += step) if (!options[at]?.disabled) return at;
     return from;
 }
 
@@ -56,12 +56,12 @@ export function movedAt(options: readonly Choice[], key: string, from: number): 
 export function typedAt(options: readonly Choice[], typed: string, from: number): number {
     const text = typed.toLocaleLowerCase();
     const repeated = [...text].every((letter) => letter === text[0]);
-    const wanted = repeated ? text[0] : text;
+    const wanted = repeated ? text.slice(0, 1) : text;
     const first = repeated ? from + 1 : from;
     for (let step = 0; step < options.length; step++) {
         const at = (first + step) % options.length;
         const one = options[at];
-        if (!one.disabled && one.label.toLocaleLowerCase().startsWith(wanted)) return at;
+        if (one && !one.disabled && one.label.toLocaleLowerCase().startsWith(wanted)) return at;
     }
     return from;
 }

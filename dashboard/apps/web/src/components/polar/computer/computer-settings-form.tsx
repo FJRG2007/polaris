@@ -96,7 +96,7 @@ export function ComputerSettingsForm({ state }: { state: ReturnType<typeof useCo
             </fieldset>
             {(["remember", "restoreFocus"] as const).map((key) => (
                 <label key={key} className="flex min-w-0 items-center gap-2 text-sm text-foreground">
-                    <Checkbox checked={settings[key]} disabled={!loaded} onCheckedChange={(on) => change({ [key]: on === true })} />
+                    <Checkbox checked={settings[key]} disabled={!loaded} onChange={(event) => change({ [key]: event.target.checked })} />
                     <span className="min-w-0">{t(`computer.settings.${key}`)}</span>
                 </label>
             ))}

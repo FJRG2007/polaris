@@ -3,7 +3,7 @@
 import * as ui from "@polaris/ui";
 import { Fragment } from "react";
 import * as prefs from "@/lib/terminal-prefs";
-import { TERMINAL_THEMES, type TerminalThemeName } from "@/lib/terminal-themes";
+import { TERMINAL_THEMES } from "@/lib/terminal-themes";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
 const SWITCHES = [
@@ -28,10 +28,10 @@ export function TerminalSettingsDialog({
 }) {
     const t = useTranslations("common");
     const row = "flex min-w-0 flex-wrap items-center justify-between gap-2";
-    const choice = (
+    const choice = <T extends string | number>(
         name: "themeDark" | "themeLight" | "family" | "cursor" | "scrollback" | "lineHeight",
-        values: readonly (string | number)[],
-        label: (one: string | number) => string
+        values: readonly T[],
+        label: (one: T) => string
     ) => (
         <div className={row}>
             <span className="min-w-0">{t(`terminal.settings.${name}`)}</span>
@@ -59,7 +59,7 @@ export function TerminalSettingsDialog({
                     {(["themeDark", "themeLight"] as const).map((name) => (
                         <Fragment key={name}>
                             {choice(name, TERMINAL_THEMES, (one) =>
-                                t(`terminal.settings.themes.${one as TerminalThemeName}`)
+                                t(`terminal.settings.themes.${one}`)
                             )}
                         </Fragment>
                     ))}

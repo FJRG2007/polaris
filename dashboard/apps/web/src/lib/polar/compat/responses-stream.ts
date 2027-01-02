@@ -55,6 +55,8 @@ export interface ResponsesStreamOptions {
     inputTokens: number;
     /** Tools whose calls go back as `custom_tool_call`. */
     customTools: ReadonlySet<string>;
+    /** What the client calls a tool it put in a namespace, by its name here. */
+    ownNames?: ReadonlyMap<string, { readonly name: string; readonly namespace?: string }>;
     /** Request fields the response echoes (free-claude-code `_payload`). */
     echo: {
         tools: unknown[];
@@ -137,9 +139,10 @@ export class ResponsesStreamWriter {
     }
 
     private toolItem(open: Extract<Open, { kind: "tool" }>, status: string) {
+        const named = this.options.ownNames?.get(open.name) ?? { name: open.name };
         return open.custom
-            ? { id: open.itemId, type: "custom_tool_call", status, call_id: open.id, name: open.name, input: customInput(open.args) }
-            : { id: open.itemId, type: "function_call", status, call_id: open.id, name: open.name, arguments: open.args };
+            ? { id: open.itemId, type: "custom_tool_call", status, call_id: open.id, ...named, input: customInput(open.args) }
+            : { id: open.itemId, type: "function_call", status, call_id: open.id, ...named, arguments: open.args };
     }
 
     private close(): SseEvent[] {

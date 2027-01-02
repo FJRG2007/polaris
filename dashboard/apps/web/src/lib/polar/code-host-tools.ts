@@ -24,7 +24,8 @@ import { fenceUntrusted } from "@/lib/polar/web";
 import { githubTokenForUser } from "@/lib/github-access";
 import { browserPresent } from "@/lib/polar/browser-relay";
 import { githubAppGap, type GithubAppGap } from "@/lib/github-app-reach";
-import { tool, type FlexibleSchema, type ToolSet } from "ai";
+import { tool, type ToolSet } from "ai";
+import { toolSchema as schema } from "@/lib/polar/tool-schema";
 import { CONNECTIONS_HUB } from "@/lib/connections/hub-href";
 import {
     REPO_TOOLS,
@@ -1135,9 +1136,6 @@ const commitsInput = z.object({
     limit: z.number().int().min(1).max(30).default(10)
 });
 
-function schema<T extends z.ZodType>(input: T): FlexibleSchema<z.infer<T>> {
-    return input as unknown as FlexibleSchema<z.infer<T>>;
-}
 
 /** Runs one tool, turning a refusal into the answer the model reads. */
 async function guarded(

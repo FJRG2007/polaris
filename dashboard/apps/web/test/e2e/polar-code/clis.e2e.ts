@@ -163,6 +163,10 @@ describe("the CLIs that install without an account", () => {
     it("Gemini CLI does not stop to ask how to sign in", async () => {
         open("gemini", "gemini", { GEMINI_API_KEY: KEY });
         await settle();
-        expect(screen("gemini")).not.toMatch(/Existing API key detected|How would you like to authenticate/i);
+        const first = screen("gemini");
+        expect(first).not.toMatch(/Existing API key detected|How would you like to authenticate|trust (the files in )?this folder/i);
+        // What it does with a message typed at it is what a session lives on.
+        sh('tmux -L gemini send-keys -t 0 -l "E2E-GEMINI-TYPED"');
+        await waitFor("gemini", (text) => text.includes("E2E-GEMINI-TYPED"), 20_000);
     });
 });

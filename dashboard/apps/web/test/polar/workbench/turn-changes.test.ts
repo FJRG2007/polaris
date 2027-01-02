@@ -4,7 +4,7 @@ import { turnChanges, type TurnBlock } from "@/lib/polar/turn-changes";
 
 const said = (role: string): TurnBlock => ({ kind: "message", entry: { role } });
 const did = (...steps: [string, string][]): TurnBlock => ({
-    kind: "actions",
+    kind: "work",
     entries: steps.map(([name, input]) => ({
         step: { name, kind: "edit", input, output: "", state: "done", ms: null } as CodeToolStep
     }))

@@ -6689,6 +6689,7 @@
             "thread": "Chat",
             "session": "Code",
             "project": "Proyecto",
+            "computer": "Ordenador",
             "agent": "Agente",
             "person": "Persona",
             "resource": "Recurso",
@@ -8110,6 +8111,7 @@
         "stateFilter": "Filtrar por estado",
         "state": {
             "waiting": "Te necesita",
+            "ready": "Lista",
             "working": "Trabajando",
             "failed": "Con error",
             "finished": "Terminadas"
