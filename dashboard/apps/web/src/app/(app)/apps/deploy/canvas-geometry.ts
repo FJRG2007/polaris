@@ -36,6 +36,10 @@ export function clampZoom(zoom: number): number {
     return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom));
 }
 
+/** The smallest zoom a project opens at. Further out a card's name cannot be
+ *  read on a phone, and whoever wants the whole board has the button for it. */
+export const OPENING_ZOOM_MIN = 0.6;
+
 /** The line between two cards, and the point halfway along it. */
 export interface EdgePath {
     d: string;
@@ -106,21 +110,52 @@ export function boundsOf(rects: readonly Rect[]): Rect | null {
  * one and a half times their size. Never below the minimum either - past it a
  * card's name is unreadable, so a project that spreads further than that opens
  * at the minimum centered on its middle and is scrolled from there.
+ *
+ * `margin` is the empty space the board keeps around its own corner, in pixels of
+ * the frame: without any, services near that corner cannot be centered, because
+ * a frame does not scroll to before its start.
  */
 export function fitView(
     bounds: Rect,
     frame: { width: number; height: number },
-    pad = 32
+    { pad = 32, margin = 0, least = ZOOM_MIN } = {}
 ): { zoom: number; scrollLeft: number; scrollTop: number } {
     const fit = Math.min(
         (frame.width - pad * 2) / Math.max(1, bounds.w),
         (frame.height - pad * 2) / Math.max(1, bounds.h)
     );
-    const zoom = clampZoom(Math.min(1, fit));
+    const zoom = clampZoom(Math.max(least, Math.min(1, fit)));
     return {
         zoom,
-        scrollLeft: Math.max(0, (bounds.x + bounds.w / 2) * zoom - frame.width / 2),
-        scrollTop: Math.max(0, (bounds.y + bounds.h / 2) * zoom - frame.height / 2)
+        scrollLeft: Math.max(0, margin + (bounds.x + bounds.w / 2) * zoom - frame.width / 2),
+        scrollTop: Math.max(0, margin + (bounds.y + bounds.h / 2) * zoom - frame.height / 2)
+    };
+}
+
+/** The space left around the services when they are fitted: clear of the zoom
+ *  controls in the corner, and a share of the width on a phone. */
+export function roomAround(frame: { width: number }): number {
+    return Math.min(72, Math.round(frame.width * 0.08));
+}
+
+/**
+ * How a project opens: every service centered in the frame, zoomed out as far as
+ * their names stay readable. Where they spread further than that, the side they
+ * start on is put against the edge, so a phone opens on a whole card rather than
+ * on the gap between two halves.
+ */
+export function openingView(
+    bounds: Rect,
+    frame: { width: number; height: number },
+    margin = 0,
+    pad = roomAround(frame)
+): { zoom: number; scrollLeft: number; scrollTop: number } {
+    const view = fitView(bounds, frame, { pad, margin, least: OPENING_ZOOM_MIN });
+    const from = (start: number) => Math.max(0, margin + start * view.zoom - pad);
+    return {
+        zoom: view.zoom,
+        scrollLeft: bounds.w * view.zoom > frame.width ? from(bounds.x) : view.scrollLeft,
+        scrollTop: bounds.h * view.zoom > frame.height ? from(bounds.y) : view.scrollTop
     };
 }
 
@@ -134,13 +169,14 @@ export function scrollForZoom(
     scroll: { left: number; top: number },
     anchor: Point,
     from: number,
-    to: number
+    to: number,
+    margin = 0
 ): { left: number; top: number } {
-    const boardX = (scroll.left + anchor.x) / from;
-    const boardY = (scroll.top + anchor.y) / from;
+    const boardX = (scroll.left + anchor.x - margin) / from;
+    const boardY = (scroll.top + anchor.y - margin) / from;
     return {
-        left: Math.max(0, boardX * to - anchor.x),
-        top: Math.max(0, boardY * to - anchor.y)
+        left: Math.max(0, margin + boardX * to - anchor.x),
+        top: Math.max(0, margin + boardY * to - anchor.y)
     };
 }
 

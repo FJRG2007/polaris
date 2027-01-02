@@ -289,6 +289,38 @@ export function ensurePrivateNetworksScript(names: readonly string[], swarm: boo
     return statements;
 }
 
+/** The label of a project's own default network that Polaris gave a range to. */
+const OWN_DEFAULT_LABEL = "polaris.network=default";
+
+/**
+ * The shell statements that give a project's default network a range when the
+ * engine has none left to hand out - some thirty for every network on the
+ * server, after which another project could not start. The daemon does the same
+ * on Polaris's own machine (`networks.rs`, `default_subnet`).
+ *
+ * They leave `$polaris_net` empty, and compose to do as it always did, unless the
+ * engine has run out or the network already has a range from here; then it names
+ * a second compose file holding that range, written at `file`.
+ */
+export function defaultNetworkScript(project: string, file: string): string[] {
+    if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(project)) throw new Error("not a project name");
+    const name = `${project}_default`;
+    const probe = `polaris-range-probe-${nameHash(name).toString(16).padStart(8, "0")}`;
+    const ranges = Array.from({ length: SUBNET_ATTEMPTS }, (_, attempt) =>
+        privateSubnet(name, attempt)
+    );
+    const routed = `ip -4 route show root "$s" 2>/dev/null; ip -4 route show match "$s" 2>/dev/null | grep -v '^default'`;
+    const remove = `docker network rm ${probe} >/dev/null 2>&1 || true`;
+    const look = `docker network inspect --format '{{index .Labels "polaris.network"}} {{range .IPAM.Config}}{{.Subnet}} {{end}}' ${name} 2>/dev/null`;
+    const pick = `for s in ${ranges.join(" ")}; do [ -z "$( { ${routed}; } )" ] || continue; if docker network create --subnet "$s" ${probe} >/dev/null 2>&1; then ${remove}; polaris_range=$s; break; fi; done`;
+    const body = `networks:\\n  default:\\n    labels:\\n      - "${OWN_DEFAULT_LABEL}"\\n    ipam:\\n      config:\\n        - subnet: "%s"\\n`;
+    return [
+        "polaris_net=; polaris_range=",
+        `if polaris_has=$(${look}); then case "$polaris_has" in "default "*) set -- $polaris_has; polaris_range=\${2:-};; esac; elif polaris_said=$(docker network create ${probe} 2>&1); then ${remove}; else case "$polaris_said" in *"fully subnetted"*) ${pick};; esac; fi`,
+        `if [ -n "$polaris_range" ]; then polaris_net="${file}"; printf '${body}' "$polaris_range" > "$polaris_net"; fi`
+    ];
+}
+
 /**
  * The shell statements that close a link between two projects on another server
  * at once - the same as the daemon's `cut`: every container on the link's network

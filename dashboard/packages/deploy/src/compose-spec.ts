@@ -954,6 +954,16 @@ export function defaultDbPort(image: string): number {
     return 0;
 }
 
+/** Whether compose will make the project a default network: a service that names
+ *  no network joins it, and so does one that asks for it. Pure. */
+export function usesDefaultNetwork(spec: ComposeSpec): boolean {
+    return spec.services.some(
+        (service) =>
+            !service.networkMode &&
+            (service.networks.length === 0 || service.networks.includes("default"))
+    );
+}
+
 /**
  * Render a ComposeSpec to a compose file (used by the remote SSH path, where the
  * daemon is not present). Every string is double-quoted so a value can never

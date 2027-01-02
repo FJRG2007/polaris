@@ -149,30 +149,40 @@ async function runningImage(applicationId: string): Promise<string | null> {
  * the image reference it runs now, whether this service's or one the server's
  * own listing queued - the same match the deploy check reads. A service that
  * runs nothing shows its own newest scan.
+ *
+ * While that scan is not finished, or when it failed, `earlier` is the last one
+ * that did finish and the findings are its own: a scan that could not run says
+ * nothing about the image, and must not take away what is already known.
  */
 export async function serviceImageFindings(applicationId: string): Promise<{
     image: string | null;
     scan: ImageScanView | null;
+    earlier: ImageScanView | null;
     findings: ImageFindingRow[];
 }> {
     const app = await prisma.application.findUnique({
         where: { id: applicationId },
         select: { targetId: true }
     });
-    if (!app) return { image: null, scan: null, findings: [] };
+    if (!app) return { image: null, scan: null, earlier: null, findings: [] };
     const image = await runningImage(applicationId);
-    const row = await prisma.securityScan.findFirst({
-        where: {
-            targetId: app.targetId,
-            kind: "image",
-            input: { contains: JSON.stringify(image ?? applicationId) }
-        },
-        orderBy: { createdAt: "desc" },
-        select: SCAN_SELECT
-    });
+    const where = {
+        targetId: app.targetId,
+        kind: "image",
+        input: { contains: JSON.stringify(image ?? applicationId) }
+    };
+    const newest = (state?: ScanState) =>
+        prisma.securityScan.findFirst({
+            where: state ? { ...where, state } : where,
+            orderBy: { createdAt: "desc" },
+            select: SCAN_SELECT
+        });
+    const row = await newest();
     const scan = row ? scanView(row) : null;
-    const findings = scan?.state === "done" ? await findingsOf(scan.id) : [];
-    return { image, scan, findings };
+    const before = scan && scan.state !== "done" ? await newest("done") : null;
+    const earlier = before ? scanView(before) : null;
+    const read = scan?.state === "done" ? scan : earlier;
+    return { image, scan, earlier, findings: read ? await findingsOf(read.id) : [] };
 }
 
 /** Why a scan could not be queued, as a key of the screen's catalog. */

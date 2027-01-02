@@ -24,7 +24,12 @@ export async function serviceImageFindingsAction(
     applicationId: unknown
 ): Promise<
     | { error: "failed" }
-    | { image: string | null; scan: ImageScanView | null; findings: ImageFindingRow[] }
+    | {
+          image: string | null;
+          scan: ImageScanView | null;
+          earlier: ImageScanView | null;
+          findings: ImageFindingRow[];
+      }
 > {
     const user = await requirePermission("deploy.read");
     const id = idSchema.safeParse(applicationId);

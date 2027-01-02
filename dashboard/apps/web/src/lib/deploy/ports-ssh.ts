@@ -29,6 +29,8 @@ import {
     renderComposeYaml,
     serviceFilesDir,
     writeFilesScript,
+    usesDefaultNetwork,
+    defaultNetworkScript,
     RELEASE_PS_FORMAT,
     type BuildRequest,
     type ComposeSpec,
@@ -126,7 +128,11 @@ export class SshPorts implements RuntimePorts {
             // made here the first time a service names it (the daemon does the same
             // on Polaris's own machine).
             ...ensurePrivateNetworksScript(spec.networks, false),
-            `docker compose -p ${quoteArg(spec.project)} -f ${quoteArg(file)} up -d --remove-orphans`,
+            // A server with no address range left still starts another project.
+            ...(usesDefaultNetwork(spec)
+                ? defaultNetworkScript(spec.project, `${dir}/network.yml`)
+                : ["polaris_net="]),
+            `docker compose -p ${quoteArg(spec.project)} -f ${quoteArg(file)} \${polaris_net:+-f "$polaris_net"} up -d --remove-orphans`,
             // The files of a service that no longer has any: nothing mounts them now.
             ...(spec.services.some((service) => (service.files ?? []).length > 0)
                 ? []

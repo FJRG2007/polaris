@@ -5,6 +5,7 @@
     "scanAgain": "Scan again",
     "queued": "Scan queued. It starts within a minute.",
     "scannedAt": "Scanned {when}",
+    "earlier": "Showing the last scan that finished.",
     "notYet": "Not scanned yet.",
     "notRunningHint": "Nothing is running yet. A scan reads the image of the live release.",
     "waiting": "Waiting for the scanner.",
@@ -35,7 +36,7 @@
         "unknown": "Unknown"
     },
     "errors": {
-        "failed": "Something went wrong. Try again.",
+        "failed": "The scan could not run. Try again.",
         "notFound": "That image is no longer here.",
         "notRunning": "This service has no running release to scan.",
         "noApp": "That service is no longer on this server.",
@@ -47,7 +48,8 @@
         "scannerFailed": "The vulnerability scanner stopped with an error. Try again.",
         "reportUnreadable": "The scanner's report could not be read. Update Polaris from Settings, then scan again.",
         "daemonOutdated": "This needs a newer Polaris. Update from Settings, then try again.",
-        "noDaemon": "This Polaris runs without its host service, so it cannot scan images here."
+        "noDaemon": "This Polaris runs without its host service, so it cannot scan images here.",
+        "busy": "The scanner was busy with something else. Try again."
     },
     "export": {
         "button": "Export",
