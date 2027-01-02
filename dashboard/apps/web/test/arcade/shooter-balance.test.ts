@@ -37,3 +37,15 @@ describe("shots to take somebody down", () => {
         expect(MELEE.damage).toBeLessThanOrEqual(15);
     });
 });
+
+// [weapon, close, mid, long] body shots to take a passer-by down, a shotgun's as whole blasts
+const BY_RANGE = [["pistol", 5, 5, 9], ["smg", 7, 7, 13], ["rifle", 4, 4, 5], ["shotgun", 2, 4, 6]] as const;
+
+describe("a weapon over distance", () => {
+    it.each(BY_RANGE)("the %s weakens past its own range", (id, close, mid, long) => {
+        const weapon = NEW_YORK_THEME.weapons[id];
+        const needed = (metres: number) => Math.ceil(HEALTH.passerby / Math.round(damageAt(weapon, metres, "body") * weapon.pellets));
+        const at = id === "shotgun" ? [3, 17, 25] : id === "rifle" ? [3, 60, 180] : [3, 25, 70];
+        expect(at.map(needed)).toEqual([close, mid, long]);
+    });
+});
