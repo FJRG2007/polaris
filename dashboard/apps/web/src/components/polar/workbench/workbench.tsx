@@ -818,6 +818,7 @@ export function PolarWorkbench({
                             key={focusedTab.id}
                             tab={focusedTab}
                             group={layout.focused}
+                            borrowed={null}
                             rect={{ group: layout.focused, left: 0, top: 0, width: 1, height: 1 }}
                             focused
                             slot={slots[layout.focused] ?? null}
