@@ -124,6 +124,7 @@ export function mayKeepItself(
         | "keepReleases"
         | "sourceType"
         | "edgeConfig"
+        | "domains"
         | "_count"
     >
 ): boolean {
@@ -134,6 +135,9 @@ export function mayKeepItself(
         app.desiredState === "running" &&
         app.asleepSince === null &&
         singleCopyReason(app) === null &&
+        // Its copies are led to by the edge. Calls from other services stay with the
+        // first one, so for a service nobody else reaches they would do nothing.
+        app.domains.length > 0 &&
         // Shared out over several servers, by names only Polaris knows.
         app._count.alsoOn === 0 &&
         (path === null || PLAIN_PATH.test(path))
@@ -358,9 +362,6 @@ async function syncServer(hostId: string): Promise<boolean> {
             // A port the edge can be led to now, or no longer.
             await note(release, { ...handed, ports: there.ports });
             moved = true;
-        } else if (!handed && ready && app.domains.length === 0) {
-            // Nobody reaches it through the edge, so no route has to change first.
-            await note(release, { live: true, ports: [] });
         } else if (handed && !handed.live) {
             // Its routes could not be handed over last time.
             moved = true;

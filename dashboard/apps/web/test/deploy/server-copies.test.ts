@@ -245,6 +245,16 @@ describe("handing a service over", () => {
         expect(noted()).toBeNull();
     });
 
+    it("leaves one without an address to Polaris, and takes it back when it loses them", async () => {
+        await handOver();
+        expect(noted()?.live).toBe(true);
+        app.domains = [];
+        await copies.syncServerCopies();
+        expect(noted()).toBeNull();
+        await handOver();
+        expect(noted()).toBeNull();
+    });
+
     it("leads to a port added later once the edge can follow", async () => {
         await handOver();
         app.domains.push({ hostname: "api.example.com", targetPort: 4000 });

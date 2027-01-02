@@ -445,23 +445,9 @@ fn copy_of(inspect: &serde_json::Value, image: &str, name: &str) -> Option<Made>
     let id = inspect["Id"].as_str()?;
     let original = inspect["Name"].as_str()?.trim_start_matches('/');
     let networks = inspect["NetworkSettings"]["Networks"].as_object()?;
-    let endpoint = |network: &serde_json::Value| {
-        let mut aliases: Vec<String> = network["Aliases"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|alias| alias.as_str())
-            // Older engines list the container's own id among them.
-            .filter(|alias| !(alias.len() == 12 && id.starts_with(alias)))
-            .map(ToString::to_string)
-            .collect();
-        for own in [original, name] {
-            if !aliases.iter().any(|alias| alias == own) {
-                aliases.push(own.to_string());
-            }
-        }
-        serde_json::json!({ "Aliases": aliases, "DriverOpts": network["DriverOpts"] })
-    };
+    // Under its own name alone. The service's names lead to whoever has them from the
+    // moment it starts, so a copy answering to one would be called before it can answer.
+    let endpoint = |network: &serde_json::Value| serde_json::json!({ "Aliases": [name], "DriverOpts": network["DriverOpts"] });
     let mut host = inspect["HostConfig"].clone();
     let first = host["NetworkMode"].as_str()?.to_string();
     let on = networks.get(&first)?;
@@ -1330,10 +1316,14 @@ mod tests {
         assert_eq!(labels[COPY_OF], "shop-web-1a2b3c4d");
         assert_eq!(
             body["NetworkingConfig"]["EndpointsConfig"]["polaris-proxy"]["Aliases"],
-            serde_json::json!(["shop-web-1a2b3c4d", "web", "shop-web-1a2b3c4d-r2"])
+            serde_json::json!(["shop-web-1a2b3c4d-r2"])
         );
         assert_eq!(made.joins.len(), 1);
         assert_eq!(made.joins[0].0, "shop-private");
+        assert_eq!(
+            made.joins[0].1["Aliases"],
+            serde_json::json!(["shop-web-1a2b3c4d-r2"])
+        );
 
         let mut shared = inspect.clone();
         shared["HostConfig"]["NetworkMode"] = "container:abc".into();

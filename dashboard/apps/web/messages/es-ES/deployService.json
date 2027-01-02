@@ -538,7 +538,7 @@
         "startSecondsHint": "Lo que puede tardar una versión nueva en estar lista. Si lo supera, el despliegue falla y la versión actual sigue atendiendo. Se aplica desde el próximo despliegue.",
         "answerSeconds": "Segundos de respuesta",
         "answerSecondsHint": "Lo que espera un visitante a que empiece la respuesta. Si se supera, ve que el servicio no respondió. No corta descargas ni conexiones en directo ya empezadas.",
-        "keptByServer": "Lo hace el propio servidor, solo por CPU, y sigue aunque Polaris no esté."
+        "keptByServer": "Lo hace el propio servidor, solo por CPU, y sigue aunque Polaris no esté. Las llamadas de tus otros servicios van a la primera copia."
     },
     "cdn": {
         "emptiedPath": "Se vació {path}.",

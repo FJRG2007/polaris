@@ -784,6 +784,12 @@ async function releaseOf(applicationId: string) {
     return { row, release, name: (await currentReleaseRef(row)).name };
 }
 
+/** Whether a container is the release's first copy or one after it, and not what stands
+ *  beside each to answer its private name on port 80. */
+const copiesIn = (container: string, name: string) =>
+    container === name ||
+    (container.startsWith(`${name}-r`) && /^\d+$/.test(container.slice(name.length + 2)));
+
 describe("a busy service with Polaris away", () => {
     /** Busy most of the time, and says which copy it is. */
     const BUSY = `${SITE.replace("answer.end('ok')", "answer.setHeader('x-copy', require('os').hostname()); answer.end('ok')")} setInterval(() => { const end = Date.now() + 60; while (Date.now() < end); }, 100);`;
@@ -823,7 +829,7 @@ describe("a busy service with Polaris away", () => {
         const running = async () =>
             ((await onServer(server.one, `docker ps --format '{{.Names}}'`)) ?? "")
                 .split(/\s+/)
-                .filter((one) => one.startsWith(name));
+                .filter((one) => copiesIn(one, name));
         const until = async (count: number, seconds: number) => {
             for (let look = 0; look < seconds / 5; look++) {
                 if ((await running()).length === count) return;
@@ -862,7 +868,7 @@ describe("a busy service with Polaris away", () => {
         const next = async (count: number) => {
             const { name: now } = await releaseOf(app.id);
             const all = (await onServer(server.one, "docker ps --format '{{.Names}}'")) ?? "";
-            return all.split(/\s+/).filter((one) => one.startsWith(now)).length === count;
+            return all.split(/\s+/).filter((one) => copiesIn(one, now)).length === count;
         };
         for (const count of [3, 1]) {
             await scaled(null, count);
@@ -872,9 +878,10 @@ describe("a busy service with Polaris away", () => {
         await sleep(5000);
         const { cut } = await stop("scaled by its server");
         expect(cut).toEqual([]);
+        const { name: now } = await releaseOf(app.id);
         await deploys.setApplicationRunning(app.id, ownerId, false);
         const left = await onServer(server.one, "docker ps --format '{{.Names}}'");
-        expect(left).not.toMatch(/busy/);
+        expect((left ?? "").split(/\s+/).filter((one) => copiesIn(one, now))).toEqual([]);
     });
 });
 

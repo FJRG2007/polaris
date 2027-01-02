@@ -538,7 +538,7 @@
         "startSecondsHint": "How long a new version may take to be ready. Past it, the deploy fails and the current version keeps serving. Applies from the next deploy.",
         "answerSeconds": "Seconds to answer",
         "answerSecondsHint": "How long a visitor waits for an answer to begin. Past it they see that the service did not answer. Downloads and live connections already under way are not cut.",
-        "keptByServer": "This service's server does it by itself, CPU only, and goes on while Polaris is away."
+        "keptByServer": "This service's server does it by itself, CPU only, and goes on while Polaris is away. Calls from your other services go to the first copy."
     },
     "cdn": {
         "emptiedPath": "Emptied {path}.",
