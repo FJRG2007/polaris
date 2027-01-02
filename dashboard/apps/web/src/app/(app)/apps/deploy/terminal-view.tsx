@@ -266,10 +266,10 @@ export function TerminalView({
                 if (followed) {
                     if (term.cols !== followed.cols || term.rows !== followed.rows)
                         term.resize(followed.cols, followed.rows);
-                    const drawn = mount.querySelector(".xterm-screen")?.getBoundingClientRect();
+                    const drawn = mount.querySelector<HTMLElement>(".xterm-screen");
                     if (!drawn) return;
                     const fontSize = followedFontSize(
-                        { width: drawn.width, height: drawn.height, fontSize: term.options.fontSize ?? FONT_PX },
+                        { width: drawn.offsetWidth, height: drawn.offsetHeight, fontSize: term.options.fontSize ?? FONT_PX },
                         { width: mount.clientWidth, height: mount.clientHeight }
                     );
                     if (fontSize !== term.options.fontSize) term.options.fontSize = fontSize;
