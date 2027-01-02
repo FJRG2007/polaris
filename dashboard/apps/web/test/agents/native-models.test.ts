@@ -135,7 +135,12 @@ kimchi-dev  deepseek-v4.1-flash  1.0M     512K     yes       yes
                 result: {
                     data: [
                         { id: "gpt-5.4", displayName: "GPT-5.4" },
-                        { id: "gpt-5.5", displayName: "GPT-5.5", isDefault: true },
+                        {
+                            id: "gpt-5.5",
+                            displayName: "GPT-5.5",
+                            isDefault: true,
+                            serviceTiers: [{ id: "priority", name: "Fast", description: "" }]
+                        },
                         { id: "internal", hidden: true }
                     ],
                     nextCursor: null
@@ -143,7 +148,7 @@ kimchi-dev  deepseek-v4.1-flash  1.0M     512K     yes       yes
             })
         ].join("\n");
         expect(nm.parseNativeModels("codex", frame({ list }), NONCE)).toEqual([
-            { id: "gpt-5.5", name: "GPT-5.5", provider: "" },
+            { id: "gpt-5.5", name: "GPT-5.5", provider: "", fast: true },
             { id: "gpt-5.4", name: "GPT-5.4", provider: "" }
         ]);
     });

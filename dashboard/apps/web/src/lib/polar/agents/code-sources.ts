@@ -303,6 +303,8 @@ export interface CodeSourceModel {
     readonly name: string;
     /** What the picker says beside the name; absent when nothing is known. */
     readonly facts?: ModelFacts;
+    /** Set when the tool reported a faster tier for it. */
+    readonly fast?: boolean;
 }
 
 export interface CodeSource {
@@ -391,7 +393,7 @@ export const accountModelsKey = (engine: string, accountId: string) => `${engine
 /** What a tool itself reported it runs, by engine (`native-models.ts`). */
 export type NativeModelLists = ReadonlyMap<
     string,
-    readonly { id: string; name: string; provider: string }[]
+    readonly { id: string; name: string; provider: string; fast?: boolean }[]
 >;
 
 /** A model as the catalog and Chat's providers list it. */
@@ -418,7 +420,19 @@ function modelsOf(
     accountId: string | null = null
 ): CodeSourceModel[] {
     const provider = engine ? core.agentCliById(engine)?.model?.provider : undefined;
-    const fallback: CodeSourceModel = { provider: provider ?? "", model: null, name: "" };
+    const own =
+        (engine && accountId ? native.get(accountModelsKey(engine, accountId)) : undefined) ??
+        (engine ? native.get(engine) : undefined) ??
+        [];
+    const fast = (model: string | undefined) =>
+        own.some((entry) => entry.id === model && entry.fast) ? { fast: true } : {};
+    // The tool lists its default first, which is the model none picked means.
+    const fallback: CodeSourceModel = {
+        provider: provider ?? "",
+        model: null,
+        name: "",
+        ...fast(own[0]?.id)
+    };
     if (!engine || !provider) return [fallback];
     const policy = policies.get(engine);
     const known = (model: string) =>
@@ -431,20 +445,18 @@ function modelsOf(
             provider,
             model: entry.model,
             name: named(entry.model),
-            ...facts(entry.model)
+            ...facts(entry.model),
+            ...fast(entry.model)
         }));
     if (policy?.modelPolicy === "required" && listed.length > 0) return listed;
-    const reported = (
-        (accountId ? native.get(accountModelsKey(engine, accountId)) : undefined) ??
-        native.get(engine) ??
-        []
-    )
+    const reported = own
         .filter((entry) => !listed.some((other) => other.model === entry.id))
         .map((entry) => ({
             provider,
             model: entry.id,
             name: entry.name && entry.name !== entry.id ? entry.name : named(entry.id),
-            ...facts(entry.id)
+            ...facts(entry.id),
+            ...fast(entry.id)
         }));
     const offered = new Set([...listed, ...reported].map((entry) => entry.model));
     return [

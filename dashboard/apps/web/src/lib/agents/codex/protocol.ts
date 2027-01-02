@@ -13,6 +13,7 @@
  */
 
 import { z } from "zod";
+import { CODEX_FAST_TIER } from "../native-models";
 import type * as core from "@polaris/core";
 import type { PermissionStatus } from "../session-permissions";
 
@@ -235,7 +236,7 @@ export const itemEventSchema = z.object({
 /** What `serviceTier` is called on the wire: Codex's `fast` setting is the
  *  `priority` tier, and `default` is the standard one, said out loud
  *  (`ServiceTier::request_value`, codex-rs/protocol/src/config_types.rs). */
-export const FAST_TIER = "priority";
+export const FAST_TIER = CODEX_FAST_TIER;
 export const STANDARD_TIER = "default";
 
 const modelListSchema = z.object({

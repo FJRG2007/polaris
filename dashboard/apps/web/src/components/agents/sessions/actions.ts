@@ -1165,6 +1165,7 @@ export async function setSessionModelAction(input: unknown): Promise<{ error?: s
         const keepsFast = offersFastMode({
             cli: session.cli,
             place: session.place,
+            surface: session.surface,
             provider: session.modelChoice?.provider ?? provider,
             model
         });
@@ -1246,6 +1247,7 @@ export async function setSessionFastAction(input: unknown): Promise<{ error?: st
     const offered = offersFastMode({
         cli: session.cli,
         place: session.place,
+        surface: session.surface,
         provider: session.modelChoice?.provider,
         model: session.modelChoice?.model
     });

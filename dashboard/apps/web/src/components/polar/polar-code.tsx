@@ -2591,6 +2591,12 @@ function CodeThread({
         offersFastMode({
             cli: view.cli,
             place: view.place,
+            surface: view.surface,
+            listed: Boolean(
+                liveSource?.models.find(
+                    (entry) => entry.model === (view.modelChoice?.model ?? null)
+                )?.fast
+            ),
             provider: view.modelChoice?.provider,
             model: view.modelChoice?.model
         })
