@@ -18,7 +18,7 @@
 import type { ChatLists } from "@/lib/chat/chat-lists";
 import { readSnapshot, writeSnapshot } from "@/lib/snapshot-cache";
 import { chatStore } from "@/lib/chat/offline/chat-cache";
-import { configureSealedChat, prepareSealedDevice } from "@/lib/chat/e2ee/sealed-chat";
+import { configureSealedChat, prepareSealedDevice, setConversationKept } from "@/lib/chat/e2ee/sealed-chat";
 import { useOutboxFlusher } from "./outbox";
 import * as core from "@polaris/core";
 import { anySignal, timeoutSignal } from "@polaris/core/abort-signals";
@@ -292,6 +292,10 @@ export function ChatProvider({
         if (sealed) prepareSealedDevice();
         return () => configureSealedChat(null);
     }, [sealed, sealedHeld, viewerId]);
+    // A conversation behind the chat lock keeps no opened message on this device.
+    useEffect(() => {
+        for (const channel of channels) setConversationKept(channel.id, !channel.locked);
+    }, [channels, sealed]);
     useOutboxFlusher(viewerId);
     /** The server has answered, so a late read of the device's copy is moot. */
     const answered = useRef(false);

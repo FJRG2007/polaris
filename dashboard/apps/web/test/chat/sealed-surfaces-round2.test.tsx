@@ -26,6 +26,8 @@ vi.mock("@/lib/chat/e2ee/sealed-chat", () => ({
     onSealedChatActive: () => () => undefined,
     sealsSendsIn: async () => true,
     settleWaiting: () => undefined,
+    forgetOpenedRows: () => undefined,
+    keepOpenedRows: () => undefined,
     onKeysArrived: (listener: (channelId: string) => void) => {
         sealed.keyListeners.add(listener);
         return () => void sealed.keyListeners.delete(listener);

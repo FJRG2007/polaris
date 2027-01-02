@@ -37,6 +37,7 @@ the account to reach it, and so does every account the op names.
 | `claim-key-packages` | take one package per device of the named accounts (one-use first, then last resort) |
 | `roster` | of up to 1,000 accounts holding a leaf in the caller's copy of the group, the ones that no longer reach the conversation (`departed`), and up to 100 people in it with a key package who hold none (`joinable`); people on the conversation's list are answered from it, anybody else named through `channelAccess`, at most 100 per call |
 | `group` / `create-group` | read the conversation's group; create it (the first device wins, the rest get `groupExists`) |
+| `sealed-conversations` | the ids of every conversation the account reaches that has a group, latest spoken in first |
 | `commit` | accepted only for the epoch the group is at, as one compare-and-set; the loser gets `staleEpoch` |
 | `application` | an MLS application message for the whole group |
 | `events` | the log after a sequence number: group-wide rows and this device's own Welcomes |
@@ -291,6 +292,29 @@ device or its WebAssembly, and every send and read is the plain one. On:
   (create-group, the migration cut, a rollback), one notice is written in it
   (`announceSealing`, `sealing-notice.ts`), drawn in the reader's language
   (`NoticeText`).
+
+### Opened messages (`sealed-opened-store.ts`)
+
+A message this device opened is kept so its conversation draws it at once the
+next time, after a restart too, without loading the MLS device or asking the
+server. One IndexedDB database per device (`polaris-mls-opened/<device>`), each
+entry sealed under a non-extractable AES-256-GCM key kept beside it, bounded to
+the newest 200 messages of a conversation and 5,000 in all, and deleted at
+sign-out with the rest of the device. Never kept: a conversation behind the chat
+lock (and what it had is deleted when it is locked), and a view-once message.
+A deleted message's copy goes when the screen sees the deletion, and a
+disappearing one is never answered past its time.
+
+A row still opening draws nothing for its first 300 ms, then a bar; the
+"Waiting for this message" words are only for a row that waits for a key.
+
+### Ready before the first open (`sealed-warmup.ts`)
+
+A device that holds the account key (found on a page load, or the moment a
+hand-over or a sign-in keeps it) registers itself, joins every sealed
+conversation it is not in (`sealed-conversations`, latest first, one at a time,
+paced past the first 50) and fetches the latest history keys, so neither the
+first open nor the first call waits for it.
 
 ### Other places a message is shown
 

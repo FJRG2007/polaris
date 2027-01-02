@@ -32,6 +32,8 @@ vi.mock("@/lib/chat/e2ee/sealed-chat", () => ({
     sealedViewerId: () => null,
     handSealed: () => undefined,
     settleWaiting: () => undefined,
+    forgetOpenedRows: () => undefined,
+    keepOpenedRows: () => undefined,
     onSealedChatActive: () => () => undefined,
     sealsSendsIn: async () => sealed.active,
     // Keys arriving later reopen what waited; no frame arrives in these tests.

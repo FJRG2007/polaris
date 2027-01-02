@@ -25,10 +25,13 @@ import {
     openedContent,
     sealedChatActive,
     sealedKeyMissingHere,
-    sealedStuckHere
+    sealedStuckHere,
+    onSealedWaiting,
+    sealedWaitingHere
 } from "@/lib/chat/e2ee/sealed-chat";
 import { sealedCryptoAvailable } from "@/lib/chat/e2ee/secure-origin";
 import { sealedRowShell } from "./sealed-receipts";
+import { useAfter } from "./use-after";
 import { prefetchMedia } from "./media-download";
 import { rewritable } from "./rewritable";
 import { fittedSize, placeholderUrl } from "@/lib/chat/media-shape";
@@ -276,7 +279,8 @@ import {
     DropdownMenuTrigger,
     keepFocusOnClose,
     useToast,
-    matchShortcut
+    matchShortcut,
+    Skeleton
 } from "@polaris/ui";
 import {
     Check,
@@ -1182,6 +1186,29 @@ const Message = memo(function Message({
     );
     const [moderationShown, setModerationShown] = useState(false);
 
+    // A sealed row with nothing opened yet is never an empty bubble (BUG-0103, BUG-0126): still opening or
+    // waiting for its key it reads as WhatsApp's "Waiting for this message"; tried and not opened, it says so.
+    // On a device without the account's chat key it says that instead (BUG-0232): no wait would ever open it there.
+    const sealedShell = sealedRowShell(
+        message,
+        openedContent(message.id, message.sealedEditedAt),
+        sealedChatActive(),
+        keyMissingHere,
+        stuckHere,
+        !sealedCryptoAvailable()
+    );
+    // A row that opens in a moment never flashes a placeholder; one that did not open is said at once.
+    const waitingForKey = useSyncExternalStore(
+        onSealedWaiting,
+        () => sealedWaitingHere(message.id, message.sealedEditedAt),
+        () => false
+    );
+    const sealedSettled =
+        sealedShell === "insecure" ||
+        message.sealedUnopened === true ||
+        openedContent(message.id, message.sealedEditedAt) === null;
+    const sealedSlow = useAfter(sealedShell !== null && !sealedSettled);
+
     // Something Polaris said rather than somebody: joined, left, was added, a
     // call ended. Drawn in the same row as a message - the hover, the bar, the
     // menu, reactions and replies - the way Discord draws these, but as one
@@ -1283,17 +1310,6 @@ const Message = memo(function Message({
             <WaitingClock className="size-3" />
         </span>
     );
-    // A sealed row with nothing opened yet is never an empty bubble (BUG-0103, BUG-0126): still opening or
-    // waiting for its key it reads as WhatsApp's "Waiting for this message"; tried and not opened, it says so.
-    // On a device without the account's chat key it says that instead (BUG-0232): no wait would ever open it there.
-    const sealedShell = sealedRowShell(
-        message,
-        openedContent(message.id, message.sealedEditedAt),
-        sealedChatActive(),
-        keyMissingHere,
-        stuckHere,
-        !sealedCryptoAvailable()
-    );
     const sealedWords = {
         waiting: "messageList.sealedWaiting",
         unopened: "messageList.sealedUnopened",
@@ -1301,7 +1317,17 @@ const Message = memo(function Message({
         stuck: "messageList.sealedStuck",
         insecure: "sealedHere.insecureRow"
     } as const;
-    const bodyText = sealedShell ? (
+    const bodyText = sealedShell && !sealedSettled && !sealedSlow ? (
+        // The line it will take, held empty.
+        <p aria-busy="true" className={cn("text-sm", captionBelow && "mt-1")}>
+            &nbsp;
+        </p>
+    ) : sealedShell === "waiting" && !waitingForKey ? (
+        // Still opening, not waiting on anybody: a bar, never the waiting words.
+        <p aria-busy="true" className={cn("flex h-5 items-center", captionBelow && "mt-1")}>
+            <Skeleton className="h-3 w-40 max-w-full" />
+        </p>
+    ) : sealedShell ? (
         <p
             className={cn(
                 "flex items-center gap-1.5 text-sm italic text-muted-foreground",

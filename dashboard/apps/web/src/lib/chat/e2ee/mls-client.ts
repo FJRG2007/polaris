@@ -408,6 +408,9 @@ type Seal = { clientKey: string; epoch: string; senderLeaf: number; ciphertext: 
 /** The roster a send sealed without catching up names, for the server to check (`send-sealed`'s `current`). */
 type CurrentRoster = { accounts: string[]; devices: string[]; ciphersuite: 0x004f };
 
+/** How many of a group's latest epochs have their history keys fetched ahead. */
+const WARM_EPOCHS = 50n;
+
 export class MlsDevice {
     readonly address: string;
     private readonly ciphersuite: number;
@@ -605,7 +608,20 @@ export class MlsDevice {
      * the screen then opens again what it read before the group was here. A
      * Welcome join answered as "nothing joined" left those rows waiting for good.
      */
-    async joinOnOpen(channelId: string): Promise<boolean> {
+    joinOnOpen(channelId: string): Promise<boolean> {
+        // The screen and the background pass can both ask at once: one join answers
+        // both, or this device would enter the group twice and spend an epoch on it.
+        const asked = this.joiningOnOpen.get(channelId);
+        if (asked) return asked;
+        const joining = this.joinOnce(channelId).finally(() => this.joiningOnOpen.delete(channelId));
+        this.joiningOnOpen.set(channelId, joining);
+        return joining;
+    }
+
+    /** In-flight `joinOnOpen` calls, by conversation. */
+    private readonly joiningOnOpen = new Map<string, Promise<boolean>>();
+
+    private async joinOnce(channelId: string): Promise<boolean> {
         if (this.groupOf(channelId)) return false;
         const answer = await this.send({ op: "group", channelId });
         if (!(answer.group as { groupInfo?: string | null } | null)?.groupInfo) return false;
@@ -1698,6 +1714,29 @@ export class MlsDevice {
         return asked;
     }
 
+    /**
+     * The latest history keys of a conversation sealed to this account, fetched
+     * in one request and kept, so its messages open without asking when read.
+     */
+    async fetchHistoryKeys(channelId: string): Promise<void> {
+        const account = this.options.account;
+        const groupId = this.groupOf(channelId);
+        if (!account || !groupId) return;
+        const epoch = this.member.epoch(groupId);
+        const from = epoch > WARM_EPOCHS ? epoch - WARM_EPOCHS : 0n;
+        const answer = await this.send({ op: "history-keys", channelId, from: from.toString() });
+        for (const found of answer.historyKeys as { epoch: string; envelope: string }[]) {
+            const at = BigInt(found.epoch);
+            if (this.historyKeys.has(`${channelId}/${at}`) || (await this.options.historyKeys?.get(channelId, at).catch(() => null))) continue;
+            await this.openEnvelope(channelId, at, found.envelope, account, false).catch((caught: unknown) => console.warn("polaris: a history key could not be fetched ahead:", caught));
+        }
+    }
+
+    /** Every conversation of this account that has a group, the latest spoken in first. */
+    async sealedConversations(): Promise<string[]> {
+        return accountIds((await this.send({ op: "sealed-conversations" })).channelIds);
+    }
+
     /** In-flight `historyKey` lookups, by `${channel}/${epoch}/${mode}`. */
     private readonly askingKeys = new Map<string, Promise<Uint8Array | null>>();
 
@@ -1740,8 +1779,14 @@ export class MlsDevice {
         const answer = await this.send({ op: "history-keys", channelId, from: epoch.toString() });
         const found = (answer.historyKeys as { epoch: string; envelope: string }[]).find((k) => k.epoch === epoch.toString());
         if (!found) return this.keyFromLog(channelId, epoch, unlocked);
+        return this.openEnvelope(channelId, epoch, found.envelope, account, unlocked);
+    }
+
+    /** The key in one history envelope sealed to this account, kept when this device can check it. */
+    private async openEnvelope(channelId: string, epoch: bigint, sealedTo: string, account: NonNullable<MlsDeviceOptions["account"]>, unlocked: boolean): Promise<Uint8Array> {
+        const slot = `${channelId}/${epoch}`;
         const binding = { recipient: this.options.userId, conversationId: channelId, epoch };
-        const envelope = fromText(found.envelope);
+        const envelope = fromText(sealedTo);
         let opened: content.OpenedHistoryKey | null = null;
         // Sealed before a rotation of the account key (VULN-0058): the generation it was sealed to opens it.
         for (const privateKey of [account.hpkePrivateKey, ...(account.previousPrivateKeys ?? [])]) {

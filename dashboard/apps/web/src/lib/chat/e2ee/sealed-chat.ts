@@ -35,6 +35,7 @@ import { mediaShapeSchema } from "@/lib/chat/media-shape";
 import type { MlsDevice, SealedStored, SealedWire } from "./mls-client";
 import type { IndexedSealed, SealedSearchIndex } from "./sealed-search-index";
 import type { SegmentReader } from "./search-segments-client";
+import type { KeptOpened, SealedOpenedStore } from "./sealed-opened-store";
 import { bodyMatches } from "./sealed-search-index";
 import { noteOpened } from "./sealed-delivered";
 import { insecureOriginError, isInsecureOrigin, sealedCryptoAvailable } from "./secure-origin";
@@ -206,6 +207,7 @@ export function configureSealedChat(viewerId: string | null, options?: { readonl
     viewer = viewerId;
     for (const listener of activeListeners) listener();
     opening = null;
+    warming = null;
     setKeyHere(null);
     keyCheckedAt = 0;
     stopKeyWatch?.();
@@ -216,6 +218,9 @@ export function configureSealedChat(viewerId: string | null, options?: { readonl
     sharing = null;
     builtAt.clear();
     opened.clear();
+    void keeping?.then((store) => store?.close()).catch(() => undefined);
+    keeping = null;
+    keptVersions.clear();
     joinedOnOpen.clear();
     waitingRows.clear();
     waitingChanged();
@@ -453,6 +458,60 @@ export function joinSealedOnOpen(channelId: string): Promise<void> {
     return joining;
 }
 
+/** How long the background joining waits between conversations past the first, to leave the screens their share of the rate limit. */
+export const WARM_PACE_MS = 10_000;
+/** How many conversations are joined back to back before that pace. */
+export const WARM_AT_ONCE = 50;
+/** How long after a refused or failed pass the next one starts. */
+const WARM_RETRY_MS = 5 * 60 * 1000;
+let warming: Promise<void> | null = null;
+
+/**
+ * Join every sealed conversation's group this device is not in yet and fetch
+ * its history keys, the latest first and one at a time, so the first open and
+ * the first call find them ready. Does nothing until the account key is here.
+ * One pass at a time; a conversation that fails is left for its next open.
+ */
+export function warmSealedConversations(): Promise<void> {
+    if (viewer === null) return Promise.resolve();
+    const userId = viewer;
+    warming ??= (async () => {
+        const mls = await device();
+        if (!mls.holdsAccountKey) {
+            keyCheckedAt = 0;
+            await lookForLateKey(mls);
+            if (!mls.holdsAccountKey) return;
+            // Said to the server too: its device list marks this one as holding the key.
+            await mls.register?.();
+        }
+        let joinedSoFar = 0;
+        for (const channelId of await mls.sealedConversations()) {
+            if (viewer !== userId) return;
+            if (mls.hasGroup(channelId)) continue;
+            if (joinedSoFar >= WARM_AT_ONCE) await new Promise((resolve) => setTimeout(resolve, WARM_PACE_MS));
+            try {
+                if (!(await mls.joinOnOpen(channelId))) continue;
+                joinedSoFar += 1;
+                keysArrived(channelId);
+                await mls.fetchHistoryKeys(channelId);
+                await mls.warm(channelId);
+            } catch (caught) {
+                // Out of the rate limit: the rest waits for the next pass.
+                if ((caught as { status?: number })?.status === 429) throw caught;
+                console.warn("polaris: an encrypted conversation could not be prepared on this device:", caught);
+            }
+        }
+    })()
+        .catch((caught: unknown) => {
+            console.warn("polaris: encrypted conversations could not be prepared on this device:", caught);
+            setTimeout(() => void (viewer === userId && warmSealedConversations()), WARM_RETRY_MS);
+        })
+        .finally(() => {
+            warming = null;
+        });
+    return warming;
+}
+
 function device(): Promise<MlsDevice> {
     const userId = viewer;
     if (!userId) return Promise.reject(new Error("sealed chat is off"));
@@ -492,10 +551,10 @@ function setKeyHere(next: boolean | null): void {
  * every `KEY_RECHECK_MS`; once found the device takes it, and every row that
  * waited on the account's envelopes is opened again.
  */
-function lookForLateKey(mls: MlsDevice, now = Date.now()): void {
-    if (mls.holdsAccountKey || now - keyCheckedAt < KEY_RECHECK_MS) return;
+function lookForLateKey(mls: MlsDevice, now = Date.now()): Promise<void> {
+    if (mls.holdsAccountKey || now - keyCheckedAt < KEY_RECHECK_MS) return Promise.resolve();
     keyCheckedAt = now;
-    void import("./account-key-client")
+    return import("./account-key-client")
         .then((keys) => keys.deviceAccountHpke())
         .then((account) => {
             if (!account || mls.holdsAccountKey) return;
@@ -642,7 +701,103 @@ function buildSoon(channelId: string, epochs: Iterable<bigint>): void {
 /** Drop messages the server says are gone from this device's search index. */
 export async function forgetSealedText(ids: readonly string[]): Promise<void> {
     if (!sealedChatActive() || !ids.length) return;
+    forgetOpenedRows(ids);
     await (await searchIndex()).forget(ids);
+}
+
+/** This device's copy of what it opened (`sealed-opened-store.ts`); null where the page cannot keep one. */
+let keeping: Promise<SealedOpenedStore | null> | null = null;
+/** Versions known to be in that copy, so a redraw writes nothing again. */
+const keptVersions = new Set<string>();
+/** Conversations behind the chat lock: nothing of theirs is kept on the device or read back from it. */
+const unkept = new Set<string>();
+
+function openedStore(): Promise<SealedOpenedStore | null> | null {
+    const userId = viewer;
+    if (!userId || typeof indexedDB === "undefined" || !sealedCryptoAvailable()) return null;
+    keeping ??= Promise.all([import("./mls-browser"), import("./sealed-opened-store")])
+        .then(async ([browser, store]) => {
+            // A browser with no device yet has kept nothing, and a signed-out one must not get a database back.
+            const known = browser.existingBrowserDeviceId(userId);
+            if (known) return store.SealedOpenedStore.open(known);
+            keeping = null;
+            return null;
+        })
+        .catch((caught: unknown) => {
+            keeping = null;
+            console.warn("polaris: this device's copy of opened messages is unavailable:", caught);
+            return null;
+        });
+    return keeping;
+}
+
+/** Take out of `missing` every version this device kept, and answer what they hold. */
+async function restoreKept(channelId: string, missing: Map<string, SealedRef>): Promise<Map<string, OpenedVersion>> {
+    const out = new Map<string, OpenedVersion>();
+    if (unkept.has(channelId)) return out;
+    const store = await openedStore();
+    if (!store) return out;
+    const wanted = [...missing.values()].map((ref) => (typeof ref === "string" ? { id: ref } : ref));
+    const found = await store.read(channelId, wanted).catch((caught: unknown) => {
+        console.warn("polaris: this device's copy of opened messages could not be read:", caught);
+        return new Map<string, Uint8Array>();
+    });
+    for (const { id, editedAt } of wanted) {
+        const bytes = found.get(id);
+        const content = bytes ? decodeSealedContent(bytes) : null;
+        if (!content || unkept.has(channelId)) continue;
+        const version = versionKey(id, editedAt);
+        keptVersions.add(version);
+        noteNotWaiting(version);
+        keep(version, content);
+        missing.delete(id);
+        out.set(id, { content, ...(editedAt ? { editedAt } : {}) });
+    }
+    return out;
+}
+
+/** One opened row of a conversation, as the screen holds it. */
+export interface OpenedRow {
+    readonly id: string;
+    readonly channelId: string;
+    readonly editedAt?: string;
+    readonly expiresAt?: string;
+}
+
+/** Keep these opened rows on this device, so they draw at once next time. Best effort. */
+export function keepOpenedRows(rows: readonly OpenedRow[]): void {
+    const byChannel = new Map<string, KeptOpened[]>();
+    for (const row of rows) {
+        const version = versionKey(row.id, row.editedAt);
+        const content = opened.get(version);
+        if (!content || unkept.has(row.channelId) || keptVersions.has(version)) continue;
+        keptVersions.add(version);
+        const entry = { id: row.id, ...(row.editedAt ? { editedAt: row.editedAt } : {}), ...(row.expiresAt ? { expiresAt: row.expiresAt } : {}), content: encodeSealedContent(content) };
+        byChannel.set(row.channelId, [...(byChannel.get(row.channelId) ?? []), entry]);
+    }
+    if (!byChannel.size) return;
+    void openedStore()?.then(async (store) => {
+        for (const [channelId, entries] of byChannel) {
+            // Locked while this was on its way.
+            if (!store || unkept.has(channelId)) continue;
+            await store.keep(channelId, entries).catch((caught: unknown) => console.warn("polaris: an opened message could not be kept on this device:", caught));
+        }
+    });
+}
+
+/** Rows that were deleted: their copy goes too. */
+export function forgetOpenedRows(ids: readonly string[]): void {
+    if (!ids.length) return;
+    void openedStore()?.then((store) => store?.forget(ids)).catch(() => undefined);
+}
+
+/** A conversation behind the chat lock keeps nothing here, and what it had is deleted; once the lock is off it is kept again. */
+export function setConversationKept(channelId: string, kept: boolean): void {
+    if (kept) return void unkept.delete(channelId);
+    if (unkept.has(channelId)) return;
+    unkept.add(channelId);
+    keptVersions.clear();
+    void openedStore()?.then((store) => store?.forgetConversation(channelId)).catch(() => undefined);
 }
 
 function keep(id: string, content: SealedContent | null): void {
@@ -714,6 +869,11 @@ export function onSealedStuck(listener: () => void): () => void {
 export function sealedWaitingIn(channelId: string): boolean {
     for (const row of waitingRows.values()) if (row.channelId === channelId) return true;
     return false;
+}
+
+/** Whether this version of a sealed row is waiting for a key, rather than only still opening. */
+export function sealedWaitingHere(id: string, editedAt?: string): boolean {
+    return waitingRows.has(versionKey(id, editedAt));
 }
 
 const waitingListeners = new Set<() => void>();
@@ -1110,6 +1270,11 @@ async function openVersioned(channelId: string, refs: readonly SealedRef[]): Pro
         if (known !== undefined) out.set(refId(ref), { content: known, ...(editedAt ? { editedAt } : {}) });
         else missing.set(refId(ref), ref);
     }
+    if (!missing.size) return out;
+    // Opened here before: drawn from this device's own copy, with no device to load and nothing asked.
+    const restored = await restoreKept(channelId, missing);
+    for (const [id, found] of restored) out.set(id, found);
+    if (restored.size) for (const listener of openedListeners) listener(channelId);
     if (!missing.size) return out;
     // Read without joining the group: the history keys sealed to this account open it.
     const mls = await device();

@@ -18,6 +18,7 @@ import { AccountWatcher } from "@/components/account-watcher";
 import { OfflineWrites } from "@/components/offline-writes";
 import { DesktopStaleBanner } from "@/components/desktop-stale-banner";
 import { DeviceKeyHandover } from "@/components/device-key-handover";
+import { SealedWarmup } from "@/components/sealed-warmup";
 import { ComputerAutoPair } from "@/components/polar/computers/computer-auto-pair";
 import { ComputersDialogHost } from "@/components/polar/computers/computers-dialog";
 import { Messages } from "@/components/i18n/messages";
@@ -73,6 +74,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
                     <DeviceKeyHandover userId={user.id} />
                 </Messages>
             )}
+            {/* A device with the account key joins its sealed conversations ahead of their first open or call. */}
+            {user.viewingAs ? null : <SealedWarmup userId={user.id} />}
             {/* Inside the desktop app, this computer joins Polar Code by itself. Never while viewing as somebody. */}
             {user.viewingAs ? null : <ComputerAutoPair />}
             {/* Your computers, opened from Polar Code's place picker. */}

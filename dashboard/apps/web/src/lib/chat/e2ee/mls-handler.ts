@@ -20,6 +20,8 @@
  * its member list - and who is in it with a device but holds no leaf.
  */
 
+import { prisma } from "@polaris/db";
+
 import { chatE2eeState, sealedChatServed, sealingAllowed } from "./flag";
 import { NextResponse } from "next/server";
 import { announceSealing } from "./sealing-notice";
@@ -249,6 +251,16 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
             segments: listed.segments.map((s) => ({ ...s, epoch: s.epoch.toString(), createdAt: s.createdAt.toISOString() })),
             next: listed.next?.toISOString() ?? null
         });
+    }
+    // Every sealed conversation this account reaches, the latest spoken in first: what a new device joins ahead of being asked.
+    if (body.op === "sealed-conversations") {
+        // Loaded here: only this op needs the chat service.
+        const { listChannels } = await import("@/lib/chat/chat-service");
+        const reached = await listChannels({ id: userId });
+        const groups = await prisma.mlsGroup.findMany({ where: { channelId: { in: reached.map((channel) => channel.id) } }, select: { channelId: true } });
+        const sealedHere = new Set(groups.map((group) => group.channelId));
+        const latest = reached.filter((channel) => sealedHere.has(channel.id)).sort((a, b) => (b.lastMessageAt ?? "").localeCompare(a.lastMessageAt ?? ""));
+        return json({ channelIds: latest.map((channel) => channel.id) });
     }
     // Every other op is about one conversation the account has to reach.
     if (!(await channelAccess({ id: userId }, body.channelId))) return json(REFUSED, 403);
