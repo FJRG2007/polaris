@@ -312,10 +312,8 @@ describe("the phones card's two picks", () => {
         ...ipa,
         files: [...ipa.files, ...release("0.1.5", "polaris-ios-source.json").files]
     };
-    const card = (download: typeof listed | null, webApp = false) => (
+    const card = (download: typeof listed | null) => (
         <MobileMethods
-            webApp={webApp}
-            serverUrl="https://polaris.example.com/"
             repo={REPO}
             android={<p>android files</p>}
             ios={<IosFilesOffer download={download} sourceUrl="https://polaris.example.com/api/polaris/ios-source" />}
@@ -353,17 +351,16 @@ describe("the phones card's two picks", () => {
         );
     });
 
-    it("orders the iPhone ways by effort and recommends SideStore, source action included", async () => {
+    it("orders the iPhone ways by effort and recommends SideStore, source action included", () => {
         onIPhone();
-        render(card(listed, true), { wrapper: MessagesWrapper });
+        render(card(listed), { wrapper: MessagesWrapper });
         pick("iOS");
         const group = screen.getByRole("radiogroup", { name: "How to install it" });
         const ways = within(group).getAllByRole("radio");
         const name = (way: Element) =>
             document.getElementById(way.getAttribute("aria-labelledby") ?? "")?.textContent;
-        expect(ways.map(name)).toEqual(["Web app", "Paid account", "SideStore", "AltStore"]);
+        expect(ways.map(name)).toEqual(["Paid account", "SideStore", "AltStore"]);
         expect(ways.map((way) => way.textContent?.includes("Recommended"))).toEqual([
-            false,
             false,
             true,
             false
@@ -372,16 +369,6 @@ describe("the phones card's two picks", () => {
         expect(screen.getByRole("link", { name: "SideStore setup guide" }).getAttribute("href")).toBe(
             "https://docs.sidestore.io/docs/installation/prerequisites"
         );
-        pick(/^Web app/);
-        // The public address, not the name this browser reached the page by.
-        expect(await screen.findByText("https://polaris.example.com")).toBeTruthy();
-        expect(screen.queryByRole("link", { name: /IPA|Add to/ })).toBeNull();
-    });
-
-    it("offers no web app where the page is not a Polaris", () => {
-        render(card(listed), { wrapper: MessagesWrapper });
-        pick("iOS");
-        expect(screen.queryByRole("radio", { name: /^Web app/ })).toBeNull();
     });
 
     it("says the iPhone app is not published, with no link, while there is no release", () => {
