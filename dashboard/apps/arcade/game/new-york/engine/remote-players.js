@@ -5,6 +5,7 @@
 // of jumping.
 import * as THREE from 'three/webgpu';
 import { onPlayers } from '../../../engine/shooter/embed.js';
+import { Avatar } from '../../../engine/shooter/cosmetics/avatar.js';
 import { screenPoint } from '../../../engine/shooter/ui/screen-point.js';
 import { colorFor, cssColor } from './player-markers.js';
 import { createWeaponModel } from '../../../engine/shooter/combat/weapon-models.js';
@@ -120,7 +121,7 @@ export function buildModel(mode, paint) {
   return { root, owned, rotors, lamps };
 }
 
-export function createRemotePlayers(scene, groundAt, hidden = () => false, held = () => null) {
+export function createRemotePlayers(scene, groundAt, hidden = () => false, held = () => null, wear = () => null, detail = 2) {
   const labels = document.createElement('div');
   labels.className = 'remote-labels';
   document.body.appendChild(labels);
@@ -136,7 +137,25 @@ export function createRemotePlayers(scene, groundAt, hidden = () => false, held 
       crowd.begin();
     }
     marker.rig ??= new PersonRig({ seed: [...String(id)].reduce((sum, c) => sum + c.charCodeAt(0), 0) * 0.618 });
+    marker.avatar ??= new Avatar(scene, { detail });
+    marker.avatar.dress(marker.rig, wear(id)?.look);
     return marker.rig;
+  }
+
+  // Under a glider or in free fall, as their game says; how steeply they dive is read off how fast they come down
+  function drop(marker, id, mode, dt, camera) {
+    const rig = person(marker, id);
+    const { x, y, z } = marker.root.position;
+    const down = Math.max(0, ((marker.lastY ?? y) - y) / Math.max(dt, 1e-3));
+    marker.sink = (marker.sink ?? 0) + (down - (marker.sink ?? 0)) * Math.min(1, dt * 4);
+    marker.lastY = y;
+    if (marker.gun) scene.remove(marker.gun);
+    marker.avatar.air(dt, {
+      x, y, z, heading: marker.root.rotation.y, mode, dive: Math.min(1, Math.max(0, (marker.sink - 34) / 14)),
+      ground: groundAt?.(x, z) ?? 0
+    });
+    crowd.add(rig, camera.position ? camera.position.distanceTo(marker.root.position) : 0);
+    marker.avatar.sync(true);
   }
 
   function walk(marker, id, dt, camera) {
@@ -165,6 +184,8 @@ export function createRemotePlayers(scene, groundAt, hidden = () => false, held 
       marker.gun.updateMatrixWorld(true);
     }
     crowd.add(marker.rig, camera.position ? camera.position.distanceTo(marker.root.position) : 0);
+    marker.avatar.ground(dt);
+    marker.avatar.sync(true);
   }
 
   // Sat on the bike, the pedals turning with the ground covered
@@ -177,6 +198,7 @@ export function createRemotePlayers(scene, groundAt, hidden = () => false, held 
     rig.ride(marker.root, marker.crank ?? 0, sharedParts().bike);
     rig.placed = false; // stepping off, the feet are put down afresh
     crowd.add(rig, camera.position ? camera.position.distanceTo(at) : 0);
+    marker.avatar.sync(true);
   }
 
   function dress(marker, mode) {
@@ -203,6 +225,7 @@ export function createRemotePlayers(scene, groundAt, hidden = () => false, held 
     if (!marker) return;
     scene.remove(marker.root);
     if (marker.gun) scene.remove(marker.gun);
+    marker.avatar?.dispose();
     marker.model?.owned?.dispose();
     marker.label.remove();
     markers.delete(id);
@@ -305,20 +328,25 @@ export function createRemotePlayers(scene, groundAt, hidden = () => false, held 
         marker.root.updateMatrixWorld(); // the scene does not update world matrices on its own (main.js)
         // Somebody who went down is not standing there until they are back
         const down = hidden(id);
-        marker.root.visible = !down;
-        if (down) {
+        // Still aboard the bus they are one of its passengers, drawn with it
+        const phase = wear(id)?.drop ?? null;
+        marker.root.visible = !down && phase !== 'bus';
+        if (down || phase === 'bus') {
           marker.label.hidden = true;
+          marker.avatar?.hide();
           if (marker.gun) scene.remove(marker.gun);
           continue;
         }
         // Somebody riding along is drawn in their seat, not standing at it (engine/shooter/vehicles/seated.js)
         const riding = marker.mode === 'person' && (held(id)?.seat ?? null) !== null;
         if (riding && marker.gun) scene.remove(marker.gun);
-        if (marker.mode === 'person' && !riding) walk(marker, id, dt, camera);
+        if (marker.mode === 'person' && (phase === 'fall' || phase === 'glide')) drop(marker, id, phase, dt, camera);
+        else if (marker.mode === 'person' && !riding) walk(marker, id, dt, camera);
         else if (!riding) {
           if (marker.gun) scene.remove(marker.gun);
           if (marker.mode === 'cyclist') ride(marker, id, dt, camera);
-        }
+          else marker.avatar?.hide();
+        } else marker.avatar?.hide();
         projected.copy(marker.root.position);
         projected.y += LABEL_HEIGHT[marker.mode] ?? LABEL_HEIGHT.car;
         const at = screenPoint(projected, camera, width, height, projected);

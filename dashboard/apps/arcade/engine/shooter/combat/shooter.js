@@ -1917,11 +1917,11 @@ class Shooter {
 
     // In the rig's right hand, which the body raises along the aim (posed this frame, controllers.js)
     const rig = this.controllerManager.entities?.person?.rig;
-    this.playerGun.visible = onFoot && !this.unarmed && !first && !this.controllerManager.personHidden && this.deadUntil <= this.time;
+    this.playerGun.visible = onFoot && !this.director?.dropping && !this.unarmed && !first && !this.controllerManager.personHidden && this.deadUntil <= this.time;
     // Drawing, recoil and reloading are in the body's pose (weaponPose), so the hands go with the weapon
     if (rig) rig.hold(this.playerGun);
 
-    this.viewRoot.visible = first && !this.unarmed && this.deadUntil <= this.time;
+    this.viewRoot.visible = first && !this.director?.dropping && !this.unarmed && this.deadUntil <= this.time;
     if (!this.viewRoot.visible) return;
     this.viewRoot.position.copy(camera.position);
     this.viewRoot.quaternion.copy(camera.quaternion);

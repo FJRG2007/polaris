@@ -36,6 +36,8 @@ import { hostUi } from "@polaris/app-host/client";
 import { gameMessages } from "../../messages";
 import { isDrivingKey, mayTakeFocus } from "./frame-focus";
 import { useControllerSettings } from "../lib/controllers/client";
+import { useLook } from "../lib/cosmetics/client";
+import { lookSchema } from "../lib/cosmetics/schema";
 import { Button } from "@polaris/ui";
 import { gameFrameSrc } from "../games/registry";
 import { useEffect, useRef, useState } from "react";
@@ -56,6 +58,8 @@ const fromGame = z.discriminatedUnion("type", [
         done: z.number().min(0).max(1)
     }),
     z.object({ type: z.literal("polaris-game:ready") }),
+    // The reader equipped an outfit or a glider in the game's locker
+    z.object({ type: z.literal("polaris-game:look"), look: lookSchema }),
     // The reader used one of the call's controls from the game's menu
     z.object({
         type: z.literal("polaris-game:call-action"),
@@ -146,6 +150,9 @@ export function GameFrame({
     const stall = useRef<number | undefined>(undefined);
     const name = t(`games.${game.id}.name` as never);
     const { settings: controllers } = useControllerSettings();
+    const { settings: look, save: saveLook } = useLook();
+    const equip = useRef(saveLook);
+    equip.current = saveLook;
     const host = useRef(call);
     host.current = call;
     const exit = useRef(onExit);
@@ -166,7 +173,8 @@ export function GameFrame({
                 exit: canExit,
                 rooms: roomsOffer,
                 screen,
-                controllers
+                controllers,
+                look
             },
             // The sandboxed page's origin is opaque, so no origin names it: the
             // message goes to that one window, whatever it is showing.
@@ -208,6 +216,7 @@ export function GameFrame({
                 setLoad(STARTING);
                 setup.current();
             }
+            else if (data.type === "polaris-game:look") void equip.current(data.look);
             else if (data.type === "polaris-game:exit") exit.current?.();
             else if (data.type === "polaris-game:rooms") {
                 if (roomsNow.current === "on") openRooms.current?.();
@@ -236,7 +245,7 @@ export function GameFrame({
     // A change of language while the game is open reaches it too
     useEffect(() => {
         setup.current();
-    }, [locale, canExit, roomsOffer, controllers]);
+    }, [locale, canExit, roomsOffer, controllers, look]);
 
     // In a call, once the city is up: join, then draw the others wherever the
     // call says they are.

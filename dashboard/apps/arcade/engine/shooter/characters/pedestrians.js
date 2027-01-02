@@ -64,7 +64,8 @@ const BONE = {
 };
 const BONE_COUNT = 15;
 // vec4s per person in the pose buffer: (quaternion) and (translation, scale) per bone, then (seed, female, girth, hair)
-const STRIDE = BONE_COUNT * 2 + 1;
+const INFO = BONE_COUNT * 2; // then what an outfit dresses them in: coat (w: 1 while worn), legs, shirt
+const STRIDE = INFO + 4;
 
 // Bind pose (metres, a 1.75 m person standing at the origin facing +Z, +X on their left): legs straight down, arms
 // hanging 8 degrees out from the body
@@ -812,15 +813,17 @@ const personLane = (info, salt) => fract(sin(info.x.add(salt).mul(12.9898)).mul(
  */
 function skinPerson(pose, inflate = 0) {
   const base = int(instanceIndex).mul(STRIDE);
-  const info = pose.element(base.add(STRIDE - 1)); // seed, female, girth, hair
+  const info = pose.element(base.add(INFO)); // seed, female, girth, hair
+  const worn = pose.element(base.add(INFO + 1)).w;
   return Fn(() => {
     const skin = attribute('skin', 'vec4');
     const extra = attribute('extra', 'vec3');
     const isCap = step(abs(skin.w.sub(PART.CAP)), 0.25);
     const isPack = step(abs(skin.w.sub(PART.PACK)), 0.25);
-    const hasCap = step(personLane(info, 53.0), CAP_SHARE);
-    const hasPack = step(personLane(info, 67.0), PACK_SHARE);
-    const worn = float(1.0).sub(isCap.mul(float(1.0).sub(hasCap))).sub(isPack.mul(float(1.0).sub(hasPack)));
+    // An outfit brings its own hat and bag (cosmetics/wardrobe.js)
+    const hasCap = step(personLane(info, 53.0), CAP_SHARE).mul(float(1.0).sub(worn));
+    const hasPack = step(personLane(info, 67.0), PACK_SHARE).mul(float(1.0).sub(worn));
+    const shown = float(1.0).sub(isCap.mul(float(1.0).sub(hasCap))).sub(isPack.mul(float(1.0).sub(hasPack)));
     // hair volume on the shell (part 6, flattened under a cap), hair length on the long hair (part 7)
     const hairAmount = mix(
       clamp(info.w.mul(2.0), 0.0, 1.0).mul(float(1.0).sub(hasCap)),
@@ -833,7 +836,7 @@ function skinPerson(pose, inflate = 0) {
       .add(attribute('femaleDelta', 'vec3').mul(info.y))
       .add(attribute('hairDelta', 'vec3').mul(hairAmount))
       .add(n.mul(inflate));
-    const p = mix(vec3(0.0, 1.2, 0.0), morphed, worn);
+    const p = mix(vec3(0.0, 1.2, 0.0), morphed, shown);
     const w = skin.z;
     const ia = base.add(int(skin.x).mul(2));
     const ib = base.add(int(skin.y).mul(2));
@@ -868,7 +871,11 @@ function dressLight(mat, albedo) {
 function createPersonMaterial(pose, detail = 1) {
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
   const base = int(instanceIndex).mul(STRIDE);
-  const info = pose.element(base.add(STRIDE - 1)); // seed, female, girth, hair
+  const info = pose.element(base.add(INFO)); // seed, female, girth, hair
+  const wearCoat = pose.element(base.add(INFO + 1));
+  const wearLegs = pose.element(base.add(INFO + 2));
+  const wearShirt = pose.element(base.add(INFO + 3));
+  const dressed = (own, outfit) => mix(own, outfit.xyz, wearCoat.w);
 
   mat.positionNode = skinPerson(pose);
 
@@ -888,18 +895,18 @@ function createPersonMaterial(pose, detail = 1) {
 
   const female = info.y;
   const lane = (salt) => personLane(info, salt);
-  const accentCol = vertexStage(pickColorFromPalette(ACCENT_COLORS, lane(97.0))).toVar();
+  const accentCol = vertexStage(dressed(pickColorFromPalette(ACCENT_COLORS, lane(97.0)), wearShirt)).toVar();
   const style = vertexStage(lane(13.0)).toVar();
   // A position in the head's own unscaled space, where its features are painted
   const headSpace = (q) => q.sub(vec3(...HEAD_PIVOT)).div(HEAD_SCALE).add(vec3(...HEAD_PIVOT));
   const skinCol = vertexStage(pickColorFromPalette(SKIN_COLORS, lane(17.0))).toVar();
   const hairCol = vertexStage(pickColorFromPalette(HAIR_COLORS, lane(3.0))).toVar();
   const coatCol = vertexStage(
-    mix(pickColorFromPalette(COAT_COLORS, lane(29.0)), pickColorFromPalette(COAT_COLORS_F, lane(29.0)), female)
+    dressed(mix(pickColorFromPalette(COAT_COLORS, lane(29.0)), pickColorFromPalette(COAT_COLORS_F, lane(29.0)), female), wearCoat)
   ).toVar();
-  const shirtCol = vertexStage(pickColorFromPalette(SHIRT_COLORS, lane(71.0))).toVar();
+  const shirtCol = vertexStage(dressed(pickColorFromPalette(SHIRT_COLORS, lane(71.0)), wearShirt)).toVar();
   const legsCol = vertexStage(
-    mix(pickColorFromPalette(LEG_COLORS, lane(47.0)), pickColorFromPalette(LEG_COLORS_F, lane(47.0)), female)
+    dressed(mix(pickColorFromPalette(LEG_COLORS, lane(47.0)), pickColorFromPalette(LEG_COLORS_F, lane(47.0)), female), wearLegs)
   ).toVar();
   const bald = vertexStage(step(lane(41.0), 0.08).mul(float(1.0).sub(female))).toVar();
   const tailored = vertexStage(step(0.42, lane(89.0))).toVar();
@@ -1322,6 +1329,7 @@ const _rootPos = new THREE.Vector3();
 const _natural = new THREE.Vector3();
 const _gunQ = new THREE.Quaternion();
 const _euler = new THREE.Euler();
+const _color = new THREE.Color();
 const _anchor = new THREE.Vector3();
 const _gripT = new THREE.Vector3();
 const _support = new THREE.Vector3();
@@ -1437,7 +1445,77 @@ class PersonRig {
     this.gunPitch = 0;
     this.feet = [makeFoot(1), makeFoot(-1)];
     this.pose = new Float32Array(STRIDE * 4);
-    this.pose.set([seed, this.female, girth, hair], (STRIDE - 1) * 4);
+    this.pose.set([seed, this.female, girth, hair], INFO * 4);
+  }
+
+  /** Dresses them in an outfit's colours ({ coat, legs, shirt } as hex), or back in their own with null. */
+  setOutfit(colors) {
+    const parts = colors ? [colors.coat, colors.legs, colors.shirt] : [0, 0, 0];
+    parts.forEach((hex, i) => {
+      _color.set(hex);
+      this.pose.set([_color.r, _color.g, _color.b, colors ? 1 : 0], (INFO + 1 + i) * 4);
+    });
+  }
+
+  /** Feet on the ground again after a drop: the knees take it. */
+  touchDown() {
+    this.sinceLanding = 0;
+    this.squash = 1;
+  }
+
+  /**
+   * In the air under a drop: feet nominally at (x, y, z), facing `heading`. `mode` 'fall' spreads the limbs, and
+   * with `dive` (0..1) folds them back head first; 'glide' hangs upright with the hands on `hands`, two points
+   * [x, y, z] from the feet in the body's own frame (left first). `bank` leans into a turn.
+   */
+  fly(x, y, z, heading, { mode, dive = 0, bank = 0, hands = null, time = 0 }) {
+    const s = this.s;
+    const gliding = mode === 'glide';
+    this.x = x;
+    this.z = z;
+    this.yaw = heading;
+    this.placed = false;
+    this.airborne = false;
+    qY(_qRoot, heading).multiply(qZ(_q, bank));
+    const pitch = gliding ? 0.12 : lerp(1.35, 2.6, dive);
+    const flutter = gliding ? 0 : Math.sin(time * 11 + this.seed) * 0.035;
+    _qPelvis.copy(_qRoot).multiply(qX(_q, pitch));
+    _pelvis.set(x, y + PELVIS_Y * s, z);
+    this.pelvisY = _pelvis.y;
+    this.writeBone(BONE.PELVIS, _qPelvis, _pelvis);
+    _qChest.copy(_qRoot).multiply(qX(_q, gliding ? 0.06 : pitch - 0.18 * (1 - dive)));
+    this.writeBone(BONE.CHEST, _qChest, this.jointFrom(BONE.PELVIS, BONE.CHEST, _qPelvis, _pelvis, _chest));
+    _qa.copy(_qRoot).multiply(qX(_q, gliding ? 0.05 : pitch - lerp(1.15, 0.8, dive)));
+    this.writeBone(BONE.HEAD, _qa, this.jointFrom(BONE.CHEST, BONE.HEAD, _qChest, _chest, _v));
+    for (let i = 0; i < 2; i++) {
+      const side = SIDES[i];
+      this.jointFrom(BONE.CHEST, LIMB.upperArm[i], _qChest, _chest, _shoulder);
+      const hold = gliding && hands?.[i];
+      if (hold) {
+        _target.set(hold[0], hold[1], hold[2]).multiplyScalar(s).applyQuaternion(_qRoot);
+        _target.x += x;
+        _target.y += y;
+        _target.z += z;
+      } else {
+        _target.set(side * lerp(0.46, 0.1, dive), lerp(0.22 + flutter, -0.52, dive), lerp(-0.1, -0.06, dive))
+          .multiplyScalar(s).applyQuaternion(_qChest).add(_shoulder);
+      }
+      _pole.set(side, gliding ? -0.4 : 0, -0.7).applyQuaternion(_qChest);
+      _front.set(0, 0, 1).applyQuaternion(_qChest);
+      this.limb(LIMB.upperArm[i], LIMB.forearm[i], _shoulder, _target, UPPER_ARM * s, (FOREARM + 0.07) * s, _pole, _front, side * ARM_BIND_ABDUCTION);
+
+      this.jointFrom(BONE.PELVIS, LIMB.thigh[i], _qPelvis, _pelvis, _hip);
+      const swing = gliding ? Math.sin(time * 1.8 + side) * 0.07 : side * flutter;
+      _target.set(
+        side * (gliding ? 0.03 : lerp(0.2, 0.01, dive)),
+        gliding ? -0.79 : lerp(-0.68, -0.83, dive),
+        gliding ? 0.14 + swing : lerp(-0.38, -0.04, dive) + swing
+      ).multiplyScalar(s).applyQuaternion(_qPelvis).add(_hip);
+      _pole.set(side * 0.15, 0, 1).applyQuaternion(_qPelvis);
+      _front.set(0, 0, 1).applyQuaternion(_qPelvis);
+      const ankle = this.limb(LIMB.thigh[i], LIMB.shin[i], _hip, _target, THIGH * s, SHIN * s, _pole, _front);
+      this.writeFoot(i, ankle, _qa.copy(_qPelvis).multiply(qX(_q, gliding ? 0.3 : 0.6)), 0);
+    }
   }
 
   /** A flinch away from something coming along `fromYaw` (the way the blow travels). */

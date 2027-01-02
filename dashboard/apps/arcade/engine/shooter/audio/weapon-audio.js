@@ -300,6 +300,38 @@ class WeaponAudio {
     return true;
   }
 
+  /**
+   * The air rushing past somebody dropping, 0..1. It fades by itself unless asked again at once, so a paused game or a
+   * landing leaves no noise behind.
+   */
+  wind(level) {
+    if (!this.ready()) return;
+    const context = this.context;
+    if (!this.rush) {
+      const noise = context.createBuffer(1, SYNTH_RATE, SYNTH_RATE);
+      const data = noise.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      const source = context.createBufferSource();
+      source.buffer = noise;
+      source.loop = true;
+      const filter = context.createBiquadFilter();
+      filter.type = 'lowpass';
+      const gain = context.createGain();
+      gain.gain.value = 0;
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.ui);
+      source.start();
+      this.rush = { filter, gain };
+    }
+    const now = context.currentTime;
+    const { filter, gain } = this.rush;
+    filter.frequency.value = 300 + 1300 * level;
+    gain.gain.cancelScheduledValues(now);
+    gain.gain.setTargetAtTime(0.22 * level, now, 0.15);
+    gain.gain.setTargetAtTime(0, now + 0.3, 0.12);
+  }
+
   /** Yours alone, not placed anywhere: markers, the reload, being hit. */
   feedback(name, delay = 0) {
     if (this.ready()) this.play(this.cue(name), this.ui, delay);

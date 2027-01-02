@@ -47,6 +47,8 @@ export const EVENTS = Object.freeze({
   down: { check: shape({ by: maybe(str), bot: maybe(int), w: maybe(str), a: maybe(list(str, 8)), npc: maybe(str), out: maybe(bool) }) },
   feed: { host: true, check: shape({ k: maybe(str), v: str, w: maybe(str), a: maybe(list(str, 8)), out: bool }) },
   up: { check: shape({}) },
+  // The outfit and glider somebody wears, by id, and where they are in a drop
+  wear: { check: shape({ o: str, g: str, d: maybe(oneOf('bus', 'fall', 'glide')) }) },
   held: { check: shape({ w: maybe(str), reload: bool, s: maybe(bool), seat: maybe(int) }) },
   ready: { check: shape({ on: bool }) },
   glass: { check: shape({ k: maybe(int), id: maybe(str), g: int }) },

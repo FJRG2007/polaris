@@ -3,7 +3,7 @@
 
 export const DROP = Object.freeze({
   height: 180, half: 280, seconds: 18, earliest: 2,
-  fall: 32, glide: 7, openAt: 65, steerFall: 18, steerGlide: 13
+  fall: 32, dive: 18, glide: 7, openAt: 65, steerFall: 18, steerGlide: 13
 });
 
 /** Where the bus is `t` seconds in, crossing `center` towards +x. */
@@ -15,7 +15,8 @@ export function busAt(center, t) {
 export const createDiver = (center) => ({ phase: 'bus', x: center.x - DROP.half, y: DROP.height, z: center.z });
 
 /**
- * One step for somebody dropping. `input`: { jump (pressed this step), x, z (steering, unit length at most) };
+ * One step for somebody dropping. `input`: { jump (pressed this step), x, z (steering, unit length at most),
+ * dive (0..1, head down: falls faster) };
  * `ground(x, z, y)` is what is under them. Returns the diver.
  */
 export function stepDiver(diver, dt, t, center, input, ground) {
@@ -32,7 +33,8 @@ export function stepDiver(diver, dt, t, center, input, ground) {
   const steer = gliding ? DROP.steerGlide : DROP.steerFall;
   diver.x += (input.x ?? 0) * steer * dt;
   diver.z += (input.z ?? 0) * steer * dt;
-  diver.y -= (gliding ? DROP.glide : DROP.fall) * dt;
+  diver.dive = gliding ? 0 : Math.min(1, Math.max(0, input.dive ?? 0));
+  diver.y -= (gliding ? DROP.glide : DROP.fall + diver.dive * DROP.dive) * dt;
   const under = ground(diver.x, diver.z, diver.y);
   if (diver.y <= under) Object.assign(diver, { y: under, phase: 'landed' });
   return diver;

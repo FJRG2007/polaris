@@ -5,6 +5,7 @@
 // this runs.
 
 import { readEvent } from './protocol.js';
+import { readLook } from '../../../src/lib/cosmetics/catalog.ts';
 import { VehicleTable } from './vehicle-table.js';
 import { HITBOX, RAM_SPEED, sweptNear } from '../vehicles/ramming.js';
 import { HELI_BOT } from '../combat/shooter-police.js';
@@ -41,6 +42,7 @@ export class SharedWorld {
    * @param {() => object[]} deps.layout  the map's standing vehicles, each with an id, the same in every browser
    * @param {() => void} deps.restore     the map's vehicles as they were for playing alone
    * @param {() => void} deps.closeLobby  the match screen, when the host has started one
+   * @param {() => object} [deps.look]    the outfit and glider this player wears, said to the others
    */
   constructor(deps) {
     this.readied = new Set();
@@ -67,6 +69,8 @@ export class SharedWorld {
     this.seated = null; // { id, mode, seat } this player's seat in a vehicle
     this.arms = new Map(); // what each of the others holds: { w, reloadAt, firedAt }
     this.told = null; // what the others were last told this player holds
+    this.looks = new Map(); // what each of the others wears: { look, drop }
+    this.worn = null; // what the others were last told this player wears
     this.wrecks = []; // cars of the traffic that blew up lately: { k, x, z, heading, until }
     this.pinned = new Set(); // cars of the traffic a follower holds where the host has them
     this.toldNpcs = false;
@@ -98,9 +102,12 @@ export class SharedWorld {
     const left = [...this.peers.keys()].filter((id) => !players.some((p) => p.id === id));
     const last = new Map(this.peers);
     this.peers = new Map(players.map((p) => [p.id, p]));
-    for (const id of left) this.readied.delete(id);
-    // Somebody new has not heard what this player holds
-    if (players.some((p) => !last.has(p.id))) this.told = null;
+    for (const id of left) {
+      this.readied.delete(id);
+      this.looks.delete(id);
+    }
+    // Somebody new has not heard what this player holds or wears
+    if (players.some((p) => !last.has(p.id))) this.told = this.worn = null;
     if (!this.me) {
       if (this.active) this.leave();
       return;
@@ -428,6 +435,32 @@ export class SharedWorld {
     this.told = key;
     this.toldAt = shooter.time;
     this.send({ t: 'held', w, reload, s, seat });
+  }
+
+  /** Says what this player wears and where they are in a drop, on every change of it. */
+  tellLook() {
+    const look = this.look?.();
+    if (!look) return;
+    const director = this.director;
+    const drop = director?.dropping ? director.royale.diver.phase : null;
+    const key = `${look.outfit}:${look.glider}:${drop}`;
+    // Said again now and then: whoever just came may not have heard
+    if (key === this.worn && this.shooter.time - this.wornAt < 5) return;
+    this.worn = key;
+    this.wornAt = this.shooter.time;
+    this.send({ t: 'wear', o: look.outfit, g: look.glider, d: drop });
+  }
+
+  /** What another player wears ({ look, drop }), or null while not known. */
+  wear(id) {
+    return this.looks.get(id) ?? null;
+  }
+
+  /** How many of the others are still on the bus. */
+  riders() {
+    let riding = 0;
+    for (const [id, worn] of this.looks) if (worn.drop === 'bus' && this.peers.has(id)) riding++;
+    return riding;
   }
 
   /** What another player has in their hands, for drawing them; null while not known. */
@@ -800,7 +833,7 @@ export class SharedWorld {
     switch (event.t) {
       case 'hello':
         // Somebody who just arrived has not heard what this player holds
-        this.told = null;
+        this.told = this.worn = null;
         if (!this.host) break;
         this.welcome(from);
         this.snapshot();
@@ -867,6 +900,9 @@ export class SharedWorld {
       }
       case 'up':
         this.dead.delete(from);
+        break;
+      case 'wear':
+        this.looks.set(from, { look: readLook({ outfit: event.o, glider: event.g }), drop: event.d ?? null });
         break;
       case 'held': {
         const before = this.arms.get(from);
@@ -959,6 +995,7 @@ export class SharedWorld {
     const { x, z } = shooter.player ?? {};
     if (x !== undefined) this.trail = [...this.trail.filter((p) => shooter.time - p.at < TRAIL), { x, z, at: shooter.time }];
     this.tellArms();
+    this.tellLook();
     this.settleSeat();
     this.trackSeat();
     this.carry();

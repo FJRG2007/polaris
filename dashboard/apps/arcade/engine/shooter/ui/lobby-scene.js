@@ -4,6 +4,8 @@
 
 import { t } from '../i18n.js';
 import * as THREE from 'three/webgpu';
+import { Avatar } from '../cosmetics/avatar.js';
+import { buildGlider, release } from '../cosmetics/gliders.js';
 import { PersonCrowd, PersonRig } from '../characters/pedestrians.js';
 
 const MOST = 6;
@@ -32,6 +34,8 @@ export class LobbyScene {
     this.detail = DETAIL[quality] ?? DETAIL.medium;
     this.time = 0;
     this.rigs = [];
+    this.avatars = [];
+    this.preview = null; // this player's glider, small beside them
     this.tags = document.createElement('div');
     this.tags.className = 'lobby-tags';
     host.append(this.tags);
@@ -86,7 +90,7 @@ export class LobbyScene {
   }
 
   /**
-   * One frame. `members` is [{ id, name, ready, host }], this player first.
+   * One frame. `members` is [{ id, name, ready, host, look }], this player first.
    */
   update(dt, members, width, height) {
     this.time += dt;
@@ -108,6 +112,9 @@ export class LobbyScene {
       const { x, z } = standAt(i);
       this.rigs[i].update(dt, x, z, 0, () => 0, member, 0);
       this.crowd.add(this.rigs[i], 0);
+      this.avatars[i] ??= new Avatar(this.scene);
+      this.avatars[i].dress(this.rigs[i], member.look);
+      this.avatars[i].sync(true);
       const tag = this.tags.children[i] ?? this.tags.appendChild(document.createElement('div'));
       const label = member.ready ? t('lobby.isReady', member) : member.host ? t('lobby.isHost', member) : member.name;
       if (tag.textContent !== label) tag.textContent = label;
@@ -115,7 +122,27 @@ export class LobbyScene {
       _at.set(x, 2.15, z).project(this.camera);
       tag.style.transform = `translate(${((_at.x + 1) / 2) * width}px, ${((1 - _at.y) / 2) * height}px) translate(-50%, -100%)`;
     });
+    for (const spare of this.avatars.slice(shown.length)) spare.hide();
     this.crowd.end();
+    this.showGlider(shown[0]?.look?.glider);
+  }
+
+  showGlider(id) {
+    if (this.preview && this.preview.id !== id) {
+      release(this.preview.group);
+      this.preview = null;
+    }
+    if (!id) return;
+    if (!this.preview) {
+      this.preview = { id, ...buildGlider(id) };
+      this.preview.group.scale.setScalar(0.38);
+      this.scene.add(this.preview.group);
+    }
+    const { group } = this.preview;
+    group.position.set(-1.35, 0.25 + Math.sin(this.time * 1.4) * 0.05, 0.8);
+    group.rotation.y = this.time * 0.5;
+    this.preview.update(this.time);
+    group.updateMatrixWorld(true);
   }
 
   render(renderer) {

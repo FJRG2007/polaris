@@ -3,6 +3,7 @@
 // <dialog> like the game menu, so the keyboard, the mouse and a gamepad (move/activate/goBack/close) all work it.
 
 import { storageKey } from '../config.js';
+import { drawLocker } from './locker.js';
 import { onLocaleChange, t } from '../i18n.js';
 import { ARENA_GAMES, ARENA_MAP_IDS, DIFFICULTIES, MATCH_MODES, parseArenaMode, readSettings } from '../modes/match.js';
 
@@ -26,10 +27,13 @@ function randomMap() {
 export class MatchLobby {
   /**
    * @param {{ onStart: (settings: object) => void, onOpenChange: (open: boolean) => void,
-   *   onReady?: (on: boolean) => void, stage?: (dialog: HTMLElement) => { dispose: () => void } }} options `stage`
-   *   builds the scene behind the screen (lobby-scene.js), kept while it is open
+   *   onReady?: (on: boolean) => void, stage?: (dialog: HTMLElement) => { dispose: () => void },
+   *   look?: { get: () => object, set: (look: object) => void } }} options `stage` builds the scene behind the screen
+   *   (lobby-scene.js), kept while it is open; `look` offers the locker
    */
-  constructor({ onStart, onOpenChange, onReady = () => {}, stage = null }) {
+  constructor({ onStart, onOpenChange, onReady = () => {}, stage = null, look = null }) {
+    this.look = look;
+    this.locker = false; // the locker is on screen in place of the match choices
     this.onStart = onStart;
     this.onOpenChange = onOpenChange;
     this.onReady = onReady;
@@ -59,8 +63,13 @@ export class MatchLobby {
     this.dialog.addEventListener('click', (e) => {
       const button = e.target instanceof Element ? e.target.closest('button') : null;
       if (!button) return;
-      const { lobbyKind, lobbyMode, lobbyGame } = button.dataset;
-      if (lobbyKind) this.pick(this.modeOf(lobbyKind), `[data-lobby-kind="${lobbyKind}"]`);
+      const { lobbyKind, lobbyMode, lobbyGame, lockerSlot, lockerId } = button.dataset;
+      if (lockerSlot) {
+        this.look.set({ ...this.look.get(), [lockerSlot]: lockerId });
+        this.draw();
+        this.focus(`[data-locker-id="${lockerId}"]`);
+      } else if (button.dataset.lobbyLocker) this.showLocker(button.dataset.lobbyLocker === 'open');
+      else if (lobbyKind) this.pick(this.modeOf(lobbyKind), `[data-lobby-kind="${lobbyKind}"]`);
       else if (lobbyMode) this.pick(lobbyMode, `[data-lobby-mode="${lobbyMode}"]`);
       else if (lobbyGame) this.pick(`${lobbyGame}@${this.last.map}`, `[data-lobby-game="${lobbyGame}"]`);
       else if (button.dataset.lobbyMap) this.cycleMap();
@@ -89,6 +98,7 @@ export class MatchLobby {
     this.draw();
     if (this.isOpen) return;
     this.isOpen = true;
+    this.locker = false;
     this.openedAt = performance.now();
     this.readied = false;
     this.scene = this.stage?.(this.dialog) ?? null;
@@ -97,6 +107,12 @@ export class MatchLobby {
     this.dialog.showModal();
     this.focus('[data-lobby-ready], [data-lobby-start]');
     this.onOpenChange(true);
+  }
+
+  showLocker(on) {
+    this.locker = on && Boolean(this.look);
+    this.draw();
+    this.focus(this.locker ? '[data-locker-id][aria-pressed="true"]' : '[data-lobby-locker]');
   }
 
   /** Leaves the screen and lets go of the scene behind it; also how a host's start takes it down. */
@@ -144,7 +160,12 @@ export class MatchLobby {
   draw() {
     this.panel.replaceChildren();
     this.panel.classList.add('lobby');
-    this.add('h2', 'menu-head', t('lobby.title')).id = 'lobby-title';
+    this.add('h2', 'menu-head', t(this.locker ? 'locker.title' : 'lobby.title')).id = 'lobby-title';
+    if (this.locker) {
+      drawLocker(this.add('div', 'locker', ''), this.look.get());
+      this.add('button', 'menu-item lobby-start', t('locker.done'), { lobbyLocker: 'close' });
+      return;
+    }
     if (this.result) this.drawResult(this.result);
     const follows = !this.session.lead;
     if (follows) this.add('p', 'menu-note', t(this.session.choice ? 'lobby.hostPick' : 'lobby.waiting')).setAttribute('role', 'status');
@@ -179,6 +200,7 @@ export class MatchLobby {
         .setAttribute('aria-pressed', String(this.readied));
       this.add('button', 'menu-item menu-option', t('lobby.playNow'), { lobbyStart: 'go' });
     } else this.add('button', 'menu-item lobby-start', t('lobby.start'), { lobbyStart: 'go' });
+    if (this.look) this.add('button', 'menu-item menu-option', t('locker.title'), { lobbyLocker: 'open' });
   }
 
   drawResult(result) {
@@ -240,8 +262,10 @@ export class MatchLobby {
 
   adjust() {}
 
-  /** Gamepad B: nothing is behind this screen. */
-  goBack() {}
+  /** Gamepad B: out of the locker; nothing is behind this screen. */
+  goBack() {
+    if (this.locker) this.showLocker(false);
+  }
 
   /** Gamepad Start: play with what is chosen. */
   close() {

@@ -311,6 +311,7 @@
       <div class="menu-view" data-view="main">
         <button class="menu-item" type="button" data-menu-action="resume"><span class="menu-name" data-t="menu.resume"></span><kbd>Esc</kbd></button>
         <button class="menu-item" type="button" data-menu-action="lobby"><span class="menu-name" data-t="menu.lobby"></span></button>
+        <button class="menu-item" type="button" data-menu-open="locker"><span class="menu-name" data-t="menu.locker"></span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
         <button class="menu-item" type="button" data-menu-action="toolbar"><span class="menu-name" data-t="menu.toolbar"></span></button>
         <button class="menu-item" type="button" data-menu-action="hud"><span class="menu-name" data-t="menu.hud"></span></button>
         <button class="menu-item" type="button" data-menu-open="graphics"><span class="menu-name" data-t="menu.graphics"></span><span class="menu-value" data-menu-value="graphics"></span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
@@ -321,6 +322,9 @@
         <button class="menu-item" type="button" data-call-action="leave-game" hidden><svg class="icon" aria-hidden="true"><use href="#i-exit"/></svg><span class="menu-name" data-t="menu.callBack"></span></button>
         <button class="menu-item menu-exit" type="button" data-call-action="leave-call" hidden><svg class="icon" aria-hidden="true"><use href="#i-hang-up"/></svg><span class="menu-name" data-t="menu.callLeave"></span></button>
         <button class="menu-item menu-exit" type="button" data-menu-action="exit" hidden><svg class="icon" aria-hidden="true"><use href="#i-exit"/></svg><span class="menu-name" data-t="menu.exit"></span></button>
+      </div>
+      <div class="menu-view" data-view="locker" hidden>
+        <div id="menu-locker" class="locker"></div>
       </div>
       <div class="menu-view" data-view="graphics" hidden>
         <button class="menu-item menu-option" data-quality="auto" type="button"><span class="menu-option-text"><span class="menu-name" data-t="quality.auto"></span><span class="menu-sub quality-auto-sub"></span></span><svg class="icon menu-check" aria-hidden="true"><use href="#i-check"/></svg></button>

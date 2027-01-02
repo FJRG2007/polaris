@@ -14,9 +14,11 @@
 //      polaris-game:event { event }                           (a change to the world shared with the others, net/protocol.js)
 //      polaris-game:call-action { action: 'mic' | 'leave-game' | 'leave-call' }   (a call control in the menu)
 //      polaris-game:rooms                                      (the reader chose Play with others on the start screen)
+//      polaris-game:look { look: { outfit, glider } }          (equipped in the locker; the page saves it)
 // In:  polaris-game:setup { locale, messages, exit, rooms? }    (the reader's words; whether Exit game is offered;
 //                                                              rooms: 'on' | 'denied' | 'off', Play with others; screen: 'tv' on a TV;
-//                                                              controllers: the player's button remapping)
+//                                                              controllers: the player's button remapping;
+//                                                              look: the outfit and glider the account wears)
 //      polaris-game:join { self: { id, name } }
 //      polaris-game:players { players: [{ id, name, x, y, z, heading, mode, lamps? }] }   (everyone else, replaces the last list)
 //      polaris-game:event { from, host, event }               (another player's change; host: they lead the session)
@@ -24,6 +26,8 @@
 //      polaris-game:call { controls, micOn }                  (whether the menu offers the call's controls)
 
 import { applyCatalog, keepFallback, readCatalog } from './i18n.js';
+import { storageKey } from './config.js';
+import { readLook } from '../../src/lib/cosmetics/catalog.ts';
 import { DEFAULT_SETTINGS, sanitizeSettings } from '../../src/lib/controllers/input.ts';
 
 const embedded = window.parent !== window;
@@ -142,6 +146,37 @@ export function onTv() {
   return tv;
 }
 
+// The account's copy arrives with the setup; without a host (or before it) the one kept on this device
+let look = null;
+const lookListeners = new Set();
+
+/** The outfit and glider this player wears. */
+export function playerLook() {
+  if (!look) {
+    let stored = null;
+    try { stored = JSON.parse(localStorage.getItem(storageKey('look'))); } catch { /* Storage is optional. */ }
+    look = readLook(stored);
+  }
+  return look;
+}
+
+/** Called whenever the worn outfit or glider changes. */
+export function onLook(listener) {
+  lookListeners.add(listener);
+}
+
+function setLook(next) {
+  look = readLook(next);
+  try { localStorage.setItem(storageKey('look'), JSON.stringify(look)); } catch { /* Storage is optional. */ }
+  for (const listener of lookListeners) listener(look);
+}
+
+/** Puts on what was picked in the locker, and asks the host to save it to the account. */
+export function equipLook(next) {
+  setLook(next);
+  tellHost({ type: 'polaris-game:look', look });
+}
+
 /** The player's controller remapping, as the host sends it. */
 export function controllerSettings() {
   return controllers;
@@ -226,6 +261,7 @@ window.addEventListener('message', (event) => {
     canExit = data.exit === true;
     tv = tv || data.screen === 'tv';
     controllers = sanitizeSettings(data.controllers);
+    if (data.look) setLook(data.look);
     for (const listener of exitListeners) listener(canExit);
     rooms = ROOM_STATES.has(data.rooms) ? data.rooms : 'off';
     for (const listener of roomListeners) listener(rooms);

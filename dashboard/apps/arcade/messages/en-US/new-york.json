@@ -301,7 +301,8 @@
             "inventory": "Inventory",
             "shield": "Use shield"
         },
-        "lobby": "Change mode"
+        "lobby": "Change mode",
+        "locker": "Locker"
     },
     "start": {
         "title": "How do you want to play?",
@@ -408,7 +409,7 @@
         "round": "Round {round}",
         "drop": {
             "bus": "Jump to drop",
-            "fall": "Jump again to open the parachute",
+            "fall": "Jump again to open your glider",
             "glide": "Steer to land"
         },
         "zoneNext": "Circle closes in {time}",
@@ -447,7 +448,12 @@
             "full": "No room for more cells",
             "hint": "{key} uses a shield cell"
         },
-        "window": "No shot from this window"
+        "window": "No shot from this window",
+        "altitude": "{metres} m",
+        "dropAction": {
+            "bus": "Jump",
+            "fall": "Open glider"
+        }
     },
     "lobby": {
         "hostPick": "The host picks the mode",
@@ -516,5 +522,28 @@
         "you": "You",
         "isReady": "{name} - ready",
         "isHost": "{name} - host"
+    },
+    "locker": {
+        "title": "Locker",
+        "done": "Done",
+        "outfit": "Outfit",
+        "glider": "Glider",
+        "outfits": {
+            "street": "Street",
+            "courier": "Courier",
+            "aviator": "Aviator",
+            "ranger": "Ranger",
+            "racer": "Racer",
+            "stealth": "Shadow",
+            "frost": "Frost"
+        },
+        "gliders": {
+            "umbrella": "Umbrella",
+            "parachute": "Parachute",
+            "wing": "Wing",
+            "balloon": "Balloons",
+            "kite": "Kite",
+            "rotor": "Rotor pack"
+        }
     }
 }

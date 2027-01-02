@@ -58,8 +58,9 @@ import { setBuildBudget, yieldToHost } from "./build-slice.js";
 import { WorldAudioSystem } from "../../../engine/shooter/audio/audio-system.js";
 import { CityAudioSources } from "./audio-sources.js";
 import { createRemotePlayers } from "./remote-players.js";
+import { Avatar } from "../../../engine/shooter/cosmetics/avatar.js";
 import { SharedWorld } from "../../../engine/shooter/net/shared-world.js";
-import { onPlayers, onWorldEvent, sessionSelf, shareEvent, matchSession, onMatchSession, onRoomsChange, openRooms, shareMatch, reportFailure, reportProgress, reportReady, roomsState, shareState, onTv } from "../../../engine/shooter/embed.js";
+import { onPlayers, onWorldEvent, sessionSelf, shareEvent, matchSession, onMatchSession, onRoomsChange, openRooms, shareMatch, reportFailure, reportProgress, reportReady, roomsState, shareState, onTv, playerLook, equipLook, onLook } from "../../../engine/shooter/embed.js";
 import { formatNumber, onLocaleChange, t } from "../../../engine/shooter/i18n.js";
 import { hudReadout } from "../../../engine/shooter/player/player-rules.js";
 import { handleInteractKey, interact, interaction } from "../../../engine/shooter/vehicles/interaction.js";
@@ -387,8 +388,27 @@ async function initApp() {
         scene,
         (x, z) => controllerManager.getGroundHeight(x, z),
         (id) => Boolean(sharedWorld?.active && sharedWorld.dead.has(id)),
-        (id) => (sharedWorld?.active ? sharedWorld.held(id) : null)
+        (id) => (sharedWorld?.active ? sharedWorld.held(id) : null),
+        (id) => (sharedWorld?.active ? sharedWorld.wear(id) : null),
+        quality === "low" ? 1 : 2
     );
+    // What this player wears: their own rig in the city, in a drop and after a change in the locker
+    const selfAvatar = new Avatar(scene, { detail: quality === "low" ? 1 : 2 });
+    const wardrobe = { get: playerLook, set: equipLook };
+    function dressSelf() {
+        const rig = controllerManager.entities.person?.rig;
+        if (rig) selfAvatar.dress(rig, playerLook());
+    }
+    // Shown at once, behind a menu too
+    onLook(() => {
+        const person = controllerManager.entities.person;
+        dressSelf();
+        if (!person?.crowd?.lods.some((l) => l.count > 0)) return;
+        person.crowd.begin();
+        person.crowd.add(person.rig, 0);
+        person.crowd.end();
+        selfAvatar.sync(true);
+    });
     const touchControls = new TouchControls(controllerManager);
     const soundButton = document.getElementById("btn-sound");
     const audioSystem = new WorldAudioSystem(
@@ -571,6 +591,8 @@ async function initApp() {
         cameraSystem,
         colliders: allColliders,
         dropCenter: NEW_YORK_WORLD.spawns.person,
+        avatar: selfAvatar,
+        detail: quality === "low" ? 1 : 2,
         hide: ({ city, traffic }) => {
             for (const group of cityGroups) group.visible = !city;
             for (const group of trafficGroups) group.visible = !traffic;
@@ -1036,6 +1058,7 @@ async function initApp() {
     let playing = false; // the city is on screen: no menu over the loading screen
     gameMenu = new GameMenu({
         audio: audioSystem,
+        wardrobe,
         mode: () => controllerManager.activeMode,
         controls: controlSections,
         quality: () =>
@@ -1160,6 +1183,7 @@ async function initApp() {
     lobby = new MatchLobby({
         stage: (dialog) => new LobbyScene(dialog, quality),
         onReady: (on) => sharedWorld?.ready(on),
+        look: wardrobe,
         onStart: (settings) => {
             matchChosen = true;
             // With others, the match is the one the host runs
@@ -1177,6 +1201,7 @@ async function initApp() {
         controller: controllerManager,
         director,
         self: sessionSelf,
+        look: playerLook,
         lead: () => matchSession().lead,
         send: shareEvent,
         layout: () => sharedLayout.map((s) => ({ ...s })),
@@ -1186,6 +1211,8 @@ async function initApp() {
             if (lobby.dismiss()) setPaused(false);
         }
     });
+    director.riders = () => (sharedWorld.active ? sharedWorld.riders() : 0);
+    mapSystem.flight = () => director.flight();
     onPlayers((players) => sharedWorld.onPlayers(players));
     onWorldEvent((from, host, event) => sharedWorld.onEvent(from, host, event));
     shooter.onMatchEnd = (result) => {
@@ -1420,6 +1447,13 @@ async function initApp() {
         if (inCity) looseProps?.update(dt, vehiclesNear(controllerManager.getActiveEntity()), (x, z) => shooter.blocked(x, z));
         shooter.update(dt);
         director.update(dt);
+        // Under a drop the director draws this player; otherwise the accessories follow whatever the rig was posed as
+        if (!director.dropping) {
+            const person = controllerManager.entities.person;
+            dressSelf();
+            selfAvatar.ground(dt);
+            selfAvatar.sync(Boolean(person?.crowd?.lods.some((l) => l.count > 0)));
+        } else dressSelf();
         if (director.quiet) return;
         const onFoot = controllerManager.activeMode === "person" && shooter.deadUntil <= shooter.time;
         const blows = trafficSystem.brawlAt(onFoot ? shooter.brawlTarget : null);
@@ -1464,7 +1498,8 @@ async function initApp() {
         // On the match screen its own scene is drawn instead of the city (engine/shooter/ui/lobby-scene.js)
         if (warmedUp && lobby?.isOpen && lobby.scene) {
             const party = sharedWorld?.party(t("lobby.you")) ?? [{ id: "me", name: t("lobby.you") }];
-            lobby.scene.update(dt, party, window.innerWidth, window.innerHeight);
+            const dressed = party.map((member, i) => ({ ...member, look: i === 0 ? playerLook() : sharedWorld?.wear(member.id)?.look }));
+            lobby.scene.update(dt, dressed, window.innerWidth, window.innerHeight);
             lobby.scene.render(renderer);
         } else renderPipeline.render();
         // A pipeline that never turns up (a driver that fails it without an error) must not hold the loading screen: no

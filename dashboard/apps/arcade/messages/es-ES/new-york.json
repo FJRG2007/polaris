@@ -301,7 +301,8 @@
             "inventory": "Inventario",
             "shield": "Usar escudo"
         },
-        "lobby": "Cambiar modo"
+        "lobby": "Cambiar modo",
+        "locker": "Taquilla"
     },
     "start": {
         "title": "¿Cómo quieres jugar?",
@@ -407,9 +408,9 @@
         },
         "round": "Ronda {round}",
         "drop": {
-            "bus": "Salta ya",
-            "fall": "Salta otra vez para abrir el paracaídas",
-            "glide": "Apunta y aterriza"
+            "bus": "Salta para caer",
+            "fall": "Salta otra vez para abrir el planeador",
+            "glide": "Dirige y aterriza"
         },
         "zoneNext": "El círculo se cierra en {time}",
         "zoneClosing": "Círculo cerrándose {time}",
@@ -447,7 +448,12 @@
             "full": "No caben más células",
             "hint": "{key} usa una célula"
         },
-        "window": "Sin tiro por esta ventana"
+        "window": "Sin tiro por esta ventana",
+        "altitude": "{metres} m",
+        "dropAction": {
+            "bus": "Saltar",
+            "fall": "Abrir vela"
+        }
     },
     "lobby": {
         "hostPick": "El anfitrión elige el modo",
@@ -516,5 +522,28 @@
         "you": "Tú",
         "isReady": "{name} - listo",
         "isHost": "{name}: anfitrión"
+    },
+    "locker": {
+        "title": "Taquilla",
+        "done": "Listo",
+        "outfit": "Atuendo",
+        "glider": "Planeador",
+        "outfits": {
+            "street": "Calle",
+            "courier": "Reparto",
+            "aviator": "Piloto",
+            "ranger": "Monte",
+            "racer": "Carreras",
+            "stealth": "Sombra",
+            "frost": "Escarcha"
+        },
+        "gliders": {
+            "umbrella": "Paraguas",
+            "parachute": "Paracaídas",
+            "wing": "Ala",
+            "balloon": "Globos",
+            "kite": "Cometa",
+            "rotor": "Rotor"
+        }
     }
 }

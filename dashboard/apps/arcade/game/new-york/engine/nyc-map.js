@@ -444,6 +444,30 @@ function drawRoute(ctx, x0, y0, x1, y1, width) {
 }
 
 // Waypoint: a taxi-yellow target
+// A drop's flight: a dashed line with its end pointed and the bus on it
+function drawFlight(ctx, { from, to, bus }, toX, toY, width) {
+  ctx.save();
+  ctx.strokeStyle = '#ffd24a';
+  ctx.fillStyle = '#ffd24a';
+  ctx.lineWidth = width;
+  ctx.setLineDash([width * 3, width * 2]);
+  ctx.beginPath();
+  ctx.moveTo(toX(from.x), toY(from.z));
+  ctx.lineTo(toX(to.x), toY(to.z));
+  ctx.stroke();
+  ctx.setLineDash([]);
+  const angle = Math.atan2(toY(to.z) - toY(from.z), toX(to.x) - toX(from.x));
+  ctx.translate(toX(bus.x), toY(bus.z));
+  ctx.rotate(angle);
+  ctx.beginPath();
+  ctx.moveTo(width * 3, 0);
+  ctx.lineTo(-width * 2, width * 2);
+  ctx.lineTo(-width * 2, -width * 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawWaypoint(ctx, x, y, r) {
   ctx.fillStyle = MAP.halo;
   ctx.beginPath();
@@ -1087,6 +1111,10 @@ class NYCMapSystem {
       drawWaypoint(ctx, wx, wy, 4.5);
     }
 
+    // The way the bus of a drop flies, while aboard it
+    const flight = this.flight?.();
+    if (flight) drawFlight(ctx, flight, toX, toY, 2.5);
+
     // Landmark blips
     for (const lm of NYC_LANDMARKS) {
       const lx = toX(lm.x);
@@ -1192,6 +1220,9 @@ class NYCMapSystem {
       drawRoute(ctx, toX(ent.position.x), toY(ent.position.z), wx, wy, 4);
       drawWaypoint(ctx, wx, wy, 7);
     }
+
+    const flight = this.flight?.();
+    if (flight) drawFlight(ctx, flight, toX, toY, 4);
 
     // Vehicles to be had around the player
     for (const vehicle of this.controllerManager.fleet?.markers(ent.position.x, ent.position.z, 260) ?? []) {

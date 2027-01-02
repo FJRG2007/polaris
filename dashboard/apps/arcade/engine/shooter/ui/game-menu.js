@@ -5,10 +5,11 @@
 // the simulation and the sound) and the keyboard drives only the menu. It is a modal <dialog>, so focus stays inside
 // it and it sits above every popover.
 import { t, formatNumber, onLocaleChange } from '../i18n.js';
+import { drawLocker } from './locker.js';
 import { callAction, callControls, exitAvailable, exitGame, onCallControls, onExitAvailability } from '../embed.js';
 
 import { DEFAULT_BINDINGS, bindings, canonical, keyLabel } from '../input/keybindings.js';
-const VIEWS = ['main', 'graphics', 'controls', 'sound'];
+const VIEWS = ['main', 'graphics', 'controls', 'sound', 'locker'];
 const FOCUSABLE = 'button:not([hidden]):not(:disabled), input:not(:disabled)';
 
 class GameMenu {
@@ -21,8 +22,10 @@ class GameMenu {
    * @param {(open: boolean) => void} options.onOpenChange
    * @param {() => boolean} options.blocked  something else owns Esc right now (the map, a popover)
    * @param {() => void} [options.freeMouse]  gives the pointer back to reach the on-screen controls while playing
+   * @param {{ get: () => object, set: (look: object) => void }} [options.wardrobe]  the locker, where there is one
    */
-  constructor({ audio, mode, controls, quality, onOpenChange, blocked, look = null, freeMouse = () => {} }) {
+  constructor({ audio, mode, controls, quality, onOpenChange, blocked, look = null, freeMouse = () => {}, wardrobe = null }) {
+    this.wardrobe = wardrobe;
     this.freeMouse = freeMouse;
     this.audio = audio;
     this.mode = mode;
@@ -53,7 +56,11 @@ class GameMenu {
       if (e.target === this.dialog) return this.close();
       const target = e.target instanceof Element ? e.target.closest('button') : null;
       if (!target) return;
-      if (target.dataset.menuOpen) this.show(target.dataset.menuOpen);
+      if (target.dataset.lockerSlot) {
+        this.wardrobe.set({ ...this.wardrobe.get(), [target.dataset.lockerSlot]: target.dataset.lockerId });
+        this.refresh();
+      }
+      else if (target.dataset.menuOpen) this.show(target.dataset.menuOpen);
       else if (target.hasAttribute('data-menu-back')) this.show('main');
       else if (target.dataset.menuAction === 'pair') this.pads?.pair();
       else if (target.dataset.menuAction === 'resume') this.close();
@@ -323,6 +330,7 @@ class GameMenu {
       this.lookValue.textContent = text;
     }
     this.invert?.setAttribute('aria-checked', String(Boolean(this.lookSetting?.inverted?.())));
+    if (this.view === 'locker' && this.wardrobe) drawLocker(document.getElementById('menu-locker'), this.wardrobe.get());
     if (this.view === 'controls') {
       this.drawBindings();
       this.drawControls();
