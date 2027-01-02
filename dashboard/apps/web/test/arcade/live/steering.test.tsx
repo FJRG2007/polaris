@@ -138,6 +138,20 @@ describe("the drawing", () => {
         expect(halfway).toBeLessThan(700);
     });
 
+    it("catches up at once when frames start again after a pause", () => {
+        const scene = newScene();
+        takeFrame(scene, frame(0, 0, true), 0);
+        for (let tick = 1; tick <= 10; tick++) takeFrame(scene, frame(tick, tick * 10), tick * TICK_MS);
+        // The game was paused for five seconds, then goes on from the next tick
+        const back = 10 * TICK_MS + 5000;
+        for (let tick = 11; tick <= 14; tick++) takeFrame(scene, frame(tick, tick * 10), back + (tick - 11) * TICK_MS);
+        const shown = drawn(scene, back + 3 * TICK_MS + 10);
+        // Drawn near the newest frame, moving, not stuck on the last one or far behind it
+        expect(shown).toBeGreaterThan(110);
+        expect(shown).toBeLessThanOrEqual(150);
+        expect(drawn(scene, back + 3 * TICK_MS + 30)).toBeGreaterThan(shown);
+    });
+
     it("keeps one speed when frames arrive two at a time", () => {
         const scene = newScene();
         takeFrame(scene, frame(0, 0, true), 0);
