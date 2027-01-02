@@ -32,7 +32,6 @@ export function PolarGateway({
     models,
     options,
     apiHost,
-    admin,
     readOnly
 }: {
     /** The model ids the setups may name, at most a thousand. */
@@ -41,7 +40,6 @@ export function PolarGateway({
     options: GatewaySettings | null;
     /** The API's own hostname as a base URL, when it has a working one. */
     apiHost: string | null;
-    admin: boolean;
     readOnly: boolean;
 }) {
     const t = useTranslations("polar");
@@ -57,14 +55,6 @@ export function PolarGateway({
             <div className="min-w-0">
                 <h2 className="text-sm font-medium text-foreground">{t("gatewayApi.title")}</h2>
                 <p className={settingType.hint}>{t("gatewayApi.intro")}</p>
-                {admin && !apiHost ? (
-                    <p className={settingType.hint}>
-                        {t("gatewayApi.connect.noHost")}{" "}
-                        <Link href="/admin/domains" className="text-foreground underline underline-offset-2">
-                            {t("gatewayApi.connect.domains")}
-                        </Link>
-                    </p>
-                ) : null}
             </div>
 
             <Connect
