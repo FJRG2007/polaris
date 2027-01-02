@@ -92,7 +92,7 @@ function addBike(root, parts, paint) {
 // What one player is in, at the origin and facing +z like the player's own models
 // in `controllers.js`. Returns the group, the material it alone owns (to dispose
 // of) and the rotors to spin.
-function buildModel(mode, paint) {
+export function buildModel(mode, paint) {
   const root = new THREE.Group();
   const rotors = [];
   let owned = null;

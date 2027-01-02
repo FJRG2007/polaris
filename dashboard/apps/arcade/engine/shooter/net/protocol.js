@@ -58,7 +58,9 @@ export const EVENTS = Object.freeze({
   state: {
     host: true,
     check: shape({
-      n: int, bots: list(bot, 32), heat: maybe(num),
+      n: int, bots: list(bot, 32),
+      cops: maybe(list(numbers(6), 14)),
+      wanted: maybe(list((v) => Array.isArray(v) && v.length === 3 && str(v[0]) && int(v[1]) && int(v[2]), 32)),
       entrants: maybe(list((v) => Array.isArray(v) && v.length === 2 && str(v[0]) && int(v[1]), 32)),
       score: maybe(list(num, 32)), flags: maybe(list(shape({ x: num, z: num, holder: maybe(int) }), 2)),
       hill: maybe(num), left: maybe(num), round: maybe(int), over: maybe(bool), winner: maybe(int),

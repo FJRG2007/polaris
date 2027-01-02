@@ -10,8 +10,7 @@ import { screenPoint } from '../ui/screen-point.js';
 import { crouchProfile } from '../player/player-rules.js';
 import { currentSpread, isReloading, pullTrigger, recoverRecoil, startReload } from './weapons.js';
 import {
-  AI, TEMPERAMENTS, coolWanted, createCrewMember, createWanted, damageMember, findCover, pickTarget, pickTemperament, raiseWanted,
-  stars, think
+  AI, TEMPERAMENTS, createCrewMember, createWanted, damageMember, findCover, pickTarget, pickTemperament, stars, think
 } from './combat-ai.js';
 import { DIFFICULTIES, createMatch, eliminate, enter, isFriend, nextEntrant, playersAlive, teamsAlive } from '../modes/match.js';
 import { findSpawnPoint } from './spawning.js';
@@ -31,6 +30,7 @@ import { createDamageFx } from '../vehicles/damage-fx.js';
 import { createKillFeed, feedText } from '../ui/kill-feed.js';
 import { createLootCard, lootLines } from '../ui/loot-card.js';
 import * as bag from './inventory.js';
+import { HELI_BOT, policeMethods } from './shooter-police.js';
 import { HEALTH } from './balance.js';
 import { CIVILIAN_HEALTH } from './civilians.js';
 import { occupantPlan } from '../vehicles/occupants.js';
@@ -141,6 +141,7 @@ class Shooter {
     this.wanted = createWanted();
     this.crew = [];
     this.nextCrewId = 1;
+    this.initPolice();
     // The open city waits before anybody comes
     this.nextSpawnAt = 20;
     // Fists: the weapon put away, and the run of punches being thrown
@@ -284,6 +285,8 @@ class Shooter {
     const state = this.inventory[this.current];
     const level = stars(this.wanted);
     this.hud.stars.style.display = this.match ? 'none' : '';
+    // Blinking while they search for somebody they have lost sight of
+    this.hud.stars.style.opacity = level && this.wanted.sinceSeen > 2 && this.time % 0.8 > 0.4 ? '0.25' : '1';
     this.hud.stars.textContent = '★'.repeat(level) + '☆'.repeat(5 - level);
     this.hud.stars.setAttribute('aria-label', t('shooter.wanted', { level }));
     this.renderStanding();
@@ -438,12 +441,6 @@ class Shooter {
     member.gun.visible = member.marker.visible = false;
   }
 
-  /** The wanted level, which in a session is the host's and everybody's. */
-  heat(kind) {
-    if (this.match) return;
-    if (this.net?.follower) this.net.heat(kind);
-    else raiseWanted(this.wanted, kind);
-  }
 
   // The kill feed
 
@@ -982,7 +979,8 @@ class Shooter {
       return;
     }
     this.nextSpawnAt = this.time + this.mode.spawnInterval;
-    if (this.crew.filter((m) => m.alive).length < this.mode.budget(this)) this.spawnCrew(player, { team: Math.random() < 0.5 ? 1 : 2 });
+    // The police are sent for, not part of who roams the city
+    if (this.crew.filter((m) => m.alive && !m.police).length < this.mode.budget(this)) this.spawnCrew(player, { team: Math.random() < 0.5 ? 1 : 2 });
   }
 
   /** Somebody is out of the match; says how it ended the first time it is decided. */
@@ -1263,7 +1261,7 @@ class Shooter {
     this.mark(foe, this.feedId, 'melee');
     if (this.net?.follower) {
       this.net.botHit(foe, amount, 'melee');
-      if (!this.match) this.heat('hit');
+      this.heat('hit');
       this.feedback.hit('hit', this.time);
       return;
     }
@@ -1281,7 +1279,7 @@ class Shooter {
     foe.state = TEMPERAMENTS[foe.temperament]?.flees ? 'flee' : 'engage';
     foe.stateTime = 0;
     foe.target = foe.lastSeen;
-    if (!this.match) raiseWanted(this.wanted, 'hit');
+    this.heat('hit');
   }
 
   fire(camera, player) {
@@ -1323,7 +1321,8 @@ class Shooter {
     }
     const targets = this.hitTargets();
     for (const person of this.civilians?.targets(player, Math.min(weapon.range, 90)) ?? []) targets.push(person);
-    const vehicles = this.vehiclesAround();
+    targets.push(...this.heliTargets());
+    const vehicles = [...this.vehiclesAround(), ...this.unitTargets()];
     let marked = null;
     _side.crossVectors(_forward, camera.up).normalize();
     this.emitShot(weapon, _muzzle, _facing, _side, player.y, { own: true, first });
@@ -1349,6 +1348,10 @@ class Shooter {
         addDamageNumber(this.damageNumbers, {
           target: member, point: _end, amount, head: hit.part === 'head', critical: isCritical(weapon, hit.distance, hit.part)
         }, this.time);
+        if (hit.target.heli) {
+          this.hitHeli(hit.target.heli, amount);
+          continue;
+        }
         if (hit.target.remote) {
           this.net.hit(member.id, amount, weapon.id, member.mode !== 'person');
           continue;
@@ -1367,13 +1370,13 @@ class Shooter {
         // A follower's bots are the host's: it is told, and says who fell
         if (this.net?.follower) {
           this.net.botHit(member, amount, weapon.id);
-          if (!this.match) this.heat('hit');
+          this.heat('hit');
           continue;
         }
         if (damageMember(member, amount)) {
           marked = 'kill';
           this.takedown(member);
-        } else if (!this.match) raiseWanted(this.wanted, 'hit');
+        } else this.heat('hit');
       }
     }
     if (marked) {
@@ -1383,11 +1386,15 @@ class Shooter {
     this.anim.kick = Math.min(2.5, this.anim.kick + (weapon.kick ?? 1));
     this.anim.punch = Math.min(0.09, this.anim.punch + weapon.recoil * 0.6);
     this.heardShotAt = { x: player.x, z: player.z };
-    if (this.crew.some((m) => m.alive && Math.hypot(m.x - player.x, m.z - player.z) < AI.hearing)) this.heat('shot');
+    // Asked about a few times a second at most: who heard a burst does not change within it
+    if (this.time - (this.heardAt ?? -Infinity) > 0.35) {
+      this.heardAt = this.time;
+      this.heat('shot');
+    }
   }
 
   takedown(member, byPlayer = true, killer = byPlayer ? 0 : null) {
-    if (byPlayer && !this.match) raiseWanted(this.wanted, 'takedown');
+    if (byPlayer) this.heat('takedown');
     this.knockedOut(member.entrant, killer);
     this.reportKill(member);
     member.downAt = this.time;
@@ -1576,9 +1583,10 @@ class Shooter {
       x: p.x, y: p.y, z: p.z, eye: EYE, team: p.team, alive: true, remote: p.id, entrant: p.entrant
     })) : [];
     const bodies = [me, ...others, ...this.crew];
+    // The police are only after the wanted, gunmen included in nobody's war of theirs
+    const wantedBodies = bodies.filter((b) => this.isHunted(b));
     const canSee = (m, c) => grid.sees({ x: m.x, y: m.y + EYE, z: m.z }, { x: c.x, y: c.y + (c.eye ?? EYE), z: c.z });
     const skill = DIFFICULTIES[this.match?.difficulty ?? 'normal'];
-    let engaged = false;
     for (const m of this.crew) {
       if (!m.alive) continue;
       this.ram(m);
@@ -1592,7 +1600,7 @@ class Shooter {
       if (m.foe?.isPlayer) m.foe = me;
       else if (m.foe?.remote) m.foe = others.find((o) => o.remote === m.foe.remote) ?? null;
       if (sense) {
-        const foe = pickTarget(m, bodies, canSee, m.foe);
+        const foe = pickTarget(m, m.police && !this.match ? wantedBodies : bodies, canSee, m.foe);
         // Nobody fires the instant they see somebody
         if (foe && !m.sees) m.nextShotAt = Math.max(m.nextShotAt, this.time + skill.reaction);
         m.foe = foe;
@@ -1600,11 +1608,19 @@ class Shooter {
         const mate = Boolean(this.match) && isFriend(m.team, 0);
         const heard = !mate && this.heardShotAt && Math.hypot(this.heardShotAt.x - m.x, this.heardShotAt.z - m.z) < AI.hearing;
         think(m, { seesPlayer: m.sees, player: foe, heardShotAt: heard ? this.heardShotAt : null }, SENSE_INTERVAL);
+        // An officer who has lost sight of their suspect goes to where the police last had them
+        if (m.police && !foe && m.suspect) {
+          const last = m.suspect === (this.net?.me ?? 'me') ? this.lastSeenAt : this.suspects.get(m.suspect)?.lastSeen;
+          if (last && Math.hypot(last.x - m.x, last.z - m.z) > 4) {
+            m.state = 'investigate';
+            m.stateTime = 0;
+            m.target = last;
+          }
+        }
       }
       const foe = m.foe?.alive ? m.foe : null;
       const dx = foe ? foe.x - m.x : 0, dz = foe ? foe.z - m.z : 0;
       const distance = Math.hypot(dx, dz);
-      if (m.state === 'engage' && (foe?.isPlayer || foe?.remote)) engaged = true;
       // Moving: towards the target, keeping 12-25 m in a fight, away from it in cover
       let goal = m.target;
       let speed = m.state === 'patrol' ? 1.4 : 3.6;
@@ -1672,7 +1688,6 @@ class Shooter {
         this.crew.splice(i, 1);
       }
     }
-    coolWanted(this.wanted, dt, engaged);
     this.heardShotAt = null;
   }
 
@@ -1764,6 +1779,8 @@ class Shooter {
     this.hurt = Math.min(1, this.hurt + amount / 30);
     if (!dead) return;
     this.reportDown(source, cause);
+    // Going down clears the slate
+    this.pardon();
     if (this.match?.arena) {
       this.deadUntil = Infinity;
       this.say(t(this.match.arena.rules.respawn ? 'shooter.wasted' : 'shooter.eliminated'), 3);
@@ -1792,7 +1809,8 @@ class Shooter {
   respawn() {
     this.vitals = createVitals(this.theme.vitals);
     this.damageNumbers.length = 0;
-    this.wanted = createWanted();
+    this.pardon();
+    this.police.reset();
     this.feedback.reset();
     for (const m of this.crew) this.root.remove(m.group, m.gun);
     this.crew = [];
@@ -1955,6 +1973,7 @@ class Shooter {
     this.ramPlayers();
     this.rodeFrom = this.controllerManager.activeMode === 'person' ? null : { x: player.x, z: player.z };
     this.keepApart(player);
+    this.updatePolice(dt);
     this.updateVehicles(dt, player);
     this.poseCrew(dt, player);
 
@@ -1966,4 +1985,6 @@ class Shooter {
   }
 }
 
-export { Shooter };
+Object.assign(Shooter.prototype, policeMethods);
+
+export { HELI_BOT, Shooter };

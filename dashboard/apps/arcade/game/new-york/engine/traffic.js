@@ -2092,6 +2092,19 @@ async function createTrafficSystem(scene, sidewalks, obstacles, signalIntersecti
       const color = new THREE.Color(best.paint[0], best.paint[1], best.paint[2]).getHex();
       return { ref: best, x: best.x, z: best.z, heading: best.yaw, speed: best.speed, look: { body: best.bodyType, color } };
     },
+    // The patrol car nearest to (x, z), taken out of the traffic to answer a call from where it is
+    takePatrol(x, z, reach = 320) {
+      let best = null, bestDistance = reach;
+      for (const v of cars) {
+        if (!v.edge || !v.isPolice || v.halted) continue;
+        const distance = Math.hypot(v.x - x, v.z - z);
+        if (distance < bestDistance) [best, bestDistance] = [v, distance];
+      }
+      if (!best) return null;
+      const from = { x: best.x, z: best.z, heading: best.yaw };
+      this.take(best);
+      return from;
+    },
     // The cars and buses a round can strike
     around(x, z, reach) {
       const out = [];

@@ -7,6 +7,7 @@
 import { readEvent } from './protocol.js';
 import { VehicleTable } from './vehicle-table.js';
 import { HITBOX, RAM_SPEED, sweptNear } from '../vehicles/ramming.js';
+import { HELI_BOT } from '../combat/shooter-police.js';
 import { createHitGate, perspective, plausibleHit, score } from './rules.js';
 
 // Seconds between two of the host's words about a match's bots and score
@@ -108,6 +109,7 @@ export class SharedWorld {
     if (!this.host) return;
     for (const id of left) {
       this.dead.delete(id);
+      this.shooter.pardon?.(id);
       for (const vehicle of this.table.drop(id, last.get(id))) {
         this.showVehicle(vehicle);
         this.tellVehicle(vehicle);
@@ -577,7 +579,7 @@ export class SharedWorld {
 
   /** A standing vehicle shot by this player; the spot already carries the damage. */
   hurtSpot(spot, amount) {
-    if (!spot?.id) return;
+    if (!spot?.id || spot.cop) return;
     if (!this.host) {
       this.send({ t: 'vreq', ...this.spotRequest('hurt', spot), amount });
       return;
@@ -599,7 +601,8 @@ export class SharedWorld {
     if (own && ref === this.controller.entities[own.mode]) {
       this.ask(this.request('wreck', own.id, own.mode));
       this.seated = null;
-    } else if (this.host && ref?.id) this.applyVehicle(this.me, this.spotRequest('wreck', ref));
+    } else if (ref?.cop) ref.health = 0;
+    else if (this.host && ref?.id) this.applyVehicle(this.me, this.spotRequest('wreck', ref));
     else if (this.host && ref) this.wrecked(ref);
   }
 
@@ -695,7 +698,8 @@ export class SharedWorld {
         m.id, view.id(m.entrant ?? 0), Math.round(m.x * 10), Math.round(m.z * 10), Math.round(m.heading * 100),
         (m.alive ? FLAG.alive : 0) | (m.crouching ? FLAG.crouch : 0) | (m.state === 'engage' ? FLAG.engage : 0), m.weapon
       ]),
-      heat: shooter.wanted.heat,
+      cops: shooter.describeUnits?.() ?? [],
+      wanted: shooter.describeWanted?.() ?? [],
       entrants: match ? this.byId(match.entrants).map((e) => [e.state, e.kills ?? 0]) : [],
       over: Boolean(match?.result)
     };
@@ -726,7 +730,9 @@ export class SharedWorld {
     const match = shooter.match;
     // The open city's gunmen and wanted level (n 0), or those of the match both are in
     if (state.n !== (match ? this.start?.n : 0)) return;
-    if (state.heat != null) shooter.wanted.heat = state.heat;
+    const mine = state.wanted?.find(([id]) => id === this.me);
+    if (mine) Object.assign(shooter.wanted, { heat: mine[1] / 100, sinceSeen: mine[2] });
+    shooter.mirrorUnits?.(state.cops ?? []);
     shooter.puppets(state.bots.map(([id, entrant, x, z, heading, flags, weapon]) => ({
       id, entrant: view.id(entrant), x: x / 10, z: z / 10, heading: heading / 100, weapon,
       alive: Boolean(flags & FLAG.alive), crouching: Boolean(flags & FLAG.crouch), engaged: Boolean(flags & FLAG.engage)
@@ -840,7 +846,10 @@ export class SharedWorld {
       }
       case 'react': {
         const peer = this.peers.get(from);
-        if (this.host && Math.hypot(event.x - peer.x, event.z - peer.z) < 250) this.carReacts(event);
+        if (!this.host || Math.hypot(event.x - peer.x, event.z - peer.z) >= 250) break;
+        shooter.offender = from;
+        this.carReacts(event);
+        shooter.offender = null;
         break;
       }
       case 'eject': {
@@ -853,7 +862,7 @@ export class SharedWorld {
         if (!this.host || !(event.dmg > 0 && event.dmg <= 500) || Math.hypot(event.x - peer.x, event.z - peer.z) > NPC_REACH) break;
         const person = shooter.civilians?.adopt?.(event.i, event.x, event.z);
         if (!person) break;
-        shooter.heat(shooter.civilians.hurt(person, event.dmg, peer) ? 'takedown' : 'hit');
+        shooter.heat(shooter.civilians.hurt(person, event.dmg, peer) ? 'takedown' : 'hit', from);
         break;
       }
       case 'feed':
@@ -863,15 +872,20 @@ export class SharedWorld {
         this.mirrorNpcs(event);
         break;
       case 'heat':
-        if (this.host) shooter.heat(event.kind);
+        if (this.host) shooter.heat(event.kind, from);
         break;
       case 'bothit': {
+        if (this.host && event.b >= HELI_BOT && event.dmg > 0 && event.dmg <= 500) {
+          const unit = shooter.police.units.find((u) => u.id === event.b - HELI_BOT);
+          if (unit) shooter.hitHeli(unit, event.dmg, from);
+          break;
+        }
         const member = this.host && shooter.crew.find((m) => m.id === event.b && m.alive);
         const entrant = shooter.match?.entrants.find((e) => e.human === from);
         if (!member || (shooter.match && (!entrant || entrant.team === member.team)) || !(event.dmg > 0 && event.dmg <= 500)) break;
         shooter.mark?.(member, from, event.w ?? null);
         shooter.damageCrew(member, event.dmg, false, entrant?.id ?? null);
-        if (!shooter.match && !member.alive) shooter.heat('takedown');
+        if (!member.alive) shooter.heat('takedown', from);
         break;
       }
       case 'state':
