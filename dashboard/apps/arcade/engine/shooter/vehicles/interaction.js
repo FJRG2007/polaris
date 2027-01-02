@@ -16,7 +16,7 @@ export function interaction(controller) {
   if (found) return { type: 'loot', found };
   const target = controller.fleet?.find(controller.entities.person.position);
   if (!target) return null;
-  return { type: 'enter', verb: target.traffic ? 'take' : VERB[target.kind], target };
+  return { type: 'enter', verb: target.ride ? 'board' : target.traffic ? 'take' : VERB[target.kind], target };
 }
 
 /**
@@ -35,6 +35,10 @@ export function interact(controller) {
     return action;
   }
   const { target } = action;
+  if (target.ride) {
+    controller.fleet.shared.boardRide(target);
+    return action;
+  }
   if (target.traffic) controller.driverFlees(target.traffic);
   controller.fleet.take(target);
   controller.setMode(target.mode, { follow: true, board: true });

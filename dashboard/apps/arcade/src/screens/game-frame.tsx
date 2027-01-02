@@ -67,6 +67,8 @@ const fromGame = z.discriminatedUnion("type", [
     }),
     // Checked by the call before it goes anywhere.
     z.object({ type: z.literal("polaris-game:state") }).passthrough(),
+    // A change to the world shared with the others, checked by the call too
+    z.object({ type: z.literal("polaris-game:event"), event: z.record(z.unknown()) }),
     // The match the reader picked, for the others where they lead
     z.object({
         type: z.literal("polaris-game:match"),
@@ -196,6 +198,7 @@ export function GameFrame({
             else if (data.type === "polaris-game:progress" || data.type === "polaris-game:hello")
                 watch();
             if (data.type === "polaris-game:state") host.current?.onState(data);
+            else if (data.type === "polaris-game:event") host.current?.sendWorld?.(data.event);
             else if (data.type === "polaris-game:match")
                 host.current?.setMatch?.({ mode: data.mode, difficulty: data.difficulty });
             else if (data.type === "polaris-game:hello") {
@@ -263,9 +266,13 @@ export function GameFrame({
         const stopMatch = session.onMatch?.((match) =>
             post({ type: "polaris-game:match", ...match })
         );
+        const stopWorld = session.onWorld?.((change) =>
+            post({ type: "polaris-game:event", ...change })
+        );
         return () => {
             stop();
             stopMatch?.();
+            stopWorld?.();
             post({ type: "polaris-game:leave" });
         };
     }, [ready, seat, attempt]);

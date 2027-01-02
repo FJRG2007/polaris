@@ -172,6 +172,7 @@ class PlayerController {
     this.fleet = new VehicleFleet(this);
     this.fleeing = new FleeingDrivers(this);
     this._boardings = new Map();
+    this.riding = null; // { id, seat } while a passenger in somebody else's vehicle
 
     this.bindKeyboard();
   }
@@ -261,7 +262,8 @@ class PlayerController {
 
   /** The driver of a car about to be taken gets out and runs. */
   driverFlees(car) {
-    this.fleeing.start(car, this.entities.person.position);
+    // A map with a crowd gives the driver to it (`ejectDriver`); otherwise they only run off
+    if (!this.ejectDriver?.(car, this.entities.person.position)) this.fleeing.start(car, this.entities.person.position);
   }
 
   setCollisionListener(listener) {
@@ -928,7 +930,10 @@ class PlayerController {
       p.position.set(at.x, at.y, at.z);
     }
 
-    if (this.activeMode === 'car') {
+    // A passenger's vehicle goes where its driver takes it (net/shared-world.js)
+    if (this.riding) {
+      // Nothing to drive
+    } else if (this.activeMode === 'car') {
       this.updateCar(dt, elapsed);
     } else if (this.activeMode === 'cyclist') {
       this.updateCyclist(dt, elapsed);
@@ -982,6 +987,8 @@ class PlayerController {
     // Sprinting stands up; aiming or firing (shooter.js sets `aiming`) holds the pace to a run
     const sprinting = Boolean(k.turbo) && move.amount > 0.05;
     if (!k.turbo) this._sprintHeld = false;
+    // Taken since the last frame with the sprint down, however the two presses arrived: the sprint does not undo it
+    if (p.crouching && !p.wasCrouching && k.turbo) this._sprintHeld = true;
     p.crouching = staysCrouched(p.crouching, sprinting, this._sprintHeld);
     const top = p.crouching ? PERSON_MOVE.crouch : k.turbo && !this.aiming ? PERSON_MOVE.sprint : PERSON_MOVE.run;
     p.crouch = (p.crouch || 0) + (Number(Boolean(p.crouching)) - (p.crouch || 0)) * (1 - Math.exp(-PERSON_MOVE.crouchRate * dt));
@@ -993,7 +1000,8 @@ class PlayerController {
     // Crouching out of a sprint slides; standing up or leaving the ground ends it
     const fresh = p.crouching && !p.wasCrouching;
     p.wasCrouching = p.crouching;
-    if (!p.crouching || !grounded) p.sliding = false;
+    // A kerb or a step down does not end a slide, a jump or a drop does
+    if (!p.crouching || p.verticalVel > 0 || p.position.y > groundBefore + 0.35) p.sliding = false;
     let v = null;
     if (fresh && grounded) {
       v = startSlide(p.vx || 0, p.vz || 0);

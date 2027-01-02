@@ -58,7 +58,8 @@ import { setBuildBudget, yieldToHost } from "./build-slice.js";
 import { WorldAudioSystem } from "../../../engine/shooter/audio/audio-system.js";
 import { CityAudioSources } from "./audio-sources.js";
 import { createRemotePlayers } from "./remote-players.js";
-import { matchSession, onMatchSession, onRoomsChange, openRooms, shareMatch, reportFailure, reportProgress, reportReady, roomsState, shareState, onTv } from "../../../engine/shooter/embed.js";
+import { SharedWorld } from "../../../engine/shooter/net/shared-world.js";
+import { onPlayers, onWorldEvent, sessionSelf, shareEvent, matchSession, onMatchSession, onRoomsChange, openRooms, shareMatch, reportFailure, reportProgress, reportReady, roomsState, shareState, onTv } from "../../../engine/shooter/embed.js";
 import { formatNumber, onLocaleChange, t } from "../../../engine/shooter/i18n.js";
 import { hudReadout } from "../../../engine/shooter/player/player-rules.js";
 import { handleInteractKey, interact, interaction } from "../../../engine/shooter/vehicles/interaction.js";
@@ -263,6 +264,9 @@ async function initApp() {
     // 4. Initialize Third-Person Controllers (Person, Car, Cyclist, Helicopter) & Multi-Camera System
     const controllerManager = new ThirdPersonControllerManager(scene, allColliders);
     let helipad = null;
+    // The standing vehicles as they were placed: for a session, each with the same id in every browser, and for alone
+    let sharedLayout = [];
+    let soloSpots = [];
     // Parked cars, bikes at their racks and the helicopter on its pad; a new player starts on foot beside the taxi
     function placeVehicles() {
         const furniture = streetDetails.footprints.filter((f) => !f.pedestrianOnly);
@@ -271,12 +275,16 @@ async function initApp() {
             if (overlapsFootprints(furniture, x, z, radius)) return false;
             return !overlapsFootprints(controllerManager.nearColliders(x, z, radius), x, z, radius);
         };
-        const spots = parkingSpots(trafficSystem.network.edges, clear);
+        const spots = parkingSpots(trafficSystem.network.edges, clear).map((s, i) => ({ ...s, id: `spot:${i}` }));
+        sharedLayout = spots.slice();
         const spawn = NEW_YORK_WORLD.spawns.person;
         const nearest = (mode) => {
             const distance = (s) => Math.hypot(s.x - spawn.x, s.z - spawn.z);
             const best = spots.filter((s) => s.mode === mode).sort((a, b) => distance(a) - distance(b))[0];
-            if (best) spots.splice(spots.indexOf(best), 1);
+            if (best) {
+                spots.splice(spots.indexOf(best), 1);
+                sharedLayout[sharedLayout.findIndex((s) => s.id === best.id)] = { ...best, id: `${mode}:home` };
+            }
             return best;
         };
         for (const mode of ["car", "cyclist"]) {
@@ -294,7 +302,9 @@ async function initApp() {
         const person = controllerManager.entities.person;
         person.position.set(beside.x, controllerManager.getGroundHeight(beside.x, beside.z), beside.z);
         person.heading = controllerManager.entities.car.heading;
-        controllerManager.fleet.setSpots(spots);
+        sharedLayout.push({ id: "helicopter:home", mode: "helicopter", x: helipad.x, z: helipad.z, heading: 0 });
+        soloSpots = spots;
+        controllerManager.fleet.setSpots(spots.map((s) => ({ ...s })));
         controllerManager.fleet.traffic = trafficSystem.takeable;
         trafficSystem.setRoadblocks(() => controllerManager.fleet.roadblocks());
     }
@@ -367,7 +377,14 @@ async function initApp() {
     }
 
     const cameraSystem = new CameraSystem(renderer.domElement, controllerManager, NEW_YORK_VIEWS);
-    const remotePlayers = createRemotePlayers(scene, (x, z) => controllerManager.getGroundHeight(x, z));
+    // The world shared with others in a session (net/shared-world.js), made once the match screen is there
+    let sharedWorld = null;
+    const remotePlayers = createRemotePlayers(
+        scene,
+        (x, z) => controllerManager.getGroundHeight(x, z),
+        (id) => Boolean(sharedWorld?.active && sharedWorld.dead.has(id)),
+        (id) => (sharedWorld?.active ? sharedWorld.held(id) : null)
+    );
     const touchControls = new TouchControls(controllerManager);
     const soundButton = document.getElementById("btn-sound");
     const audioSystem = new WorldAudioSystem(
@@ -526,6 +543,11 @@ async function initApp() {
     looseProps = createLooseProps(scene, streetDetails.looseProps, (x, z) => controllerManager.getGroundHeight(x, z));
     // Passers-by can be shot and punched, and nobody walks through anybody (separation.js)
     shooter.civilians = trafficSystem.civilians;
+    shooter.civilians.blocked = (x, z) => shooter.blocked(x, z);
+    shooter.civilians.onRam = () => shooter.heat("takedown");
+    controllerManager.ejectDriver = (car, from) => shooter.ejectDriver(car, from);
+    // Drivers who are shot at or rammed stop or floor it (vehicles/occupants.js)
+    shooter.traffic = trafficSystem.takeable;
     shooter.others = () => remotePlayers.list().filter((p) => p.mode === "person");
     await stepDone("postFX");
 
@@ -673,6 +695,7 @@ async function initApp() {
                     [["1", "2", "3", "4"], t("controls.weapons")],
                     [[boundName("E")], t("controls.enter")],
                     [[boundName("E"), boundName("F")], t("controls.exit")],
+                    [["T"], t("shooter.vehicle.seat")],
                     [["V"], t("controls.camera")],
                     [["Shift", "V"], t("controls.cameraBack")],
                     [["M"], t("controls.map")],
@@ -1114,6 +1137,8 @@ async function initApp() {
     lobby = new MatchLobby({
         onStart: (settings) => {
             matchChosen = true;
+            // With others, the match is the one the host runs
+            if (sharedWorld?.follower) return;
             director.start(settings);
             shareMatch(settings);
         },
@@ -1122,6 +1147,25 @@ async function initApp() {
     lobby.follow(matchSession());
     onMatchSession((session) => lobby.follow(session));
     gameMenu.lobby = lobby;
+    sharedWorld = new SharedWorld({
+        shooter,
+        controller: controllerManager,
+        director,
+        self: sessionSelf,
+        lead: () => matchSession().lead,
+        send: shareEvent,
+        layout: () => sharedLayout.map((s) => ({ ...s })),
+        restore: () => controllerManager.fleet.setSpots(soloSpots.map((s) => ({ ...s }))),
+        closeLobby: () => {
+            matchChosen = true;
+            if (!lobby.isOpen) return;
+            lobby.isOpen = false;
+            lobby.dialog.close();
+            setPaused(false);
+        }
+    });
+    onPlayers((players) => sharedWorld.onPlayers(players));
+    onWorldEvent((from, host, event) => sharedWorld.onEvent(from, host, event));
     shooter.onMatchEnd = (result) => {
         gameMenu.close();
         lobby.open(result);
@@ -1159,6 +1203,10 @@ async function initApp() {
         if (isTypingInField(e) || paused) return;
         const code = canonical(e.code);
         switch (code) {
+            case "KeyT":
+                if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && sharedWorld?.active)
+                    sharedWorld.switchSeat();
+                break;
             case "Digit6":
                 selectCamera("action", true);
                 break;
@@ -1303,6 +1351,7 @@ async function initApp() {
                 cameraSystem.initialized ? cameraSystem.currentPos : null
             );
         }
+        sharedWorld?.update();
         if (controllerManager.activeMode !== shownMode) showMode();
         vehiclePrompt.update(dt, director.dropping ? null : interaction(controllerManager));
         cameraSystem.update(dt, elapsed);
@@ -1376,9 +1425,15 @@ async function initApp() {
         // Update 3rd-person controllers, camera, signals, traffic & vehicle collisions, building LODs, and dynamic shadow focus.
         // Behind the menu the city holds still: only the gamepad (which drives the menu) is read, and the frame is drawn.
         gamepadControls.update(dt);
-        if (!paused) simulate(dt, now);
+        // A world shared with others goes on behind the menu: the host's is everybody's
+        if (!paused || sharedWorld?.active) simulate(dt, now);
+        // The camera holds still behind a menu, the mouse must still be given back
+        cameraSystem.watchPointer();
         // Behind the menu too: somebody who opens it right after joining is standing there, not gone
-        shareState(now, controllerManager.getActiveEntity(), controllerManager.activeMode, controllerManager.aiming);
+        // A passenger is drawn by the others sitting or hanging out where their seat is
+        const seat = sharedWorld?.active ? sharedWorld.seat() : null;
+        if (seat) shareState(now, { position: seat, heading: controllerManager.viewYaw ?? 0, speed: 0 }, "person", controllerManager.aiming);
+        else shareState(now, controllerManager.getActiveEntity(), controllerManager.activeMode, controllerManager.aiming);
 
         // Render frame via TSL RenderPipeline (SSR + Bloom)
         viewPosition.copy(cameraSystem.camera.position);

@@ -324,7 +324,28 @@
         "tvRemote": "Mando TV"
     },
     "shooter": {
+        "card": {
+            "damage": "Daño {value}",
+            "range": "Alcance {value} m",
+            "walk": "Pásale por encima"
+        },
+        "feed": {
+            "you": "Tú",
+            "police": "Policía",
+            "gunman": "Pistolero",
+            "down": "{killer} abatió a {victim}",
+            "out": "{killer} eliminó a {victim}",
+            "fell": "{victim} cayó",
+            "zone": "El círculo pilló a {victim}",
+            "assist": "ayuda: {names}",
+            "melee": "Puños",
+            "vehicle": "Vehículo",
+            "blast": "Bombazo"
+        },
+        "board": "Bajas / muertes",
         "vehicle": {
+            "board": "Subir",
+            "seat": "Cambiar sitio",
             "drive": "Conducir",
             "ride": "Montar",
             "fly": "Volar",
@@ -435,10 +456,11 @@
             "elim": "Una vida por ronda. Gana el primer equipo con 3 rondas."
         },
         "maps": {
-            "auto": "Rotación",
-            "yard": "Patio",
+            "auto": "Al azar",
+            "yard": "Centro",
             "docks": "Muelles",
-            "court": "Plaza"
+            "court": "Estación",
+            "roofs": "Azoteas"
         },
         "map": "Mapa: {map}",
         "result": {

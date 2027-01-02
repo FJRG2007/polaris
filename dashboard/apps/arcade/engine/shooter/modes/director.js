@@ -6,12 +6,13 @@ import { t } from '../i18n.js';
 import * as THREE from 'three/webgpu';
 import { parseArenaMode } from './match.js';
 import { arenaMap } from '../world/arenas.js';
+import { buildArenaScenery } from '../world/arena-scenery.js';
 import { createWeaponState } from '../combat/weapons.js';
 import { boxSolid, roundSolid } from '../world/solids.js';
-import { arenaKill, arenaTick, createArena, ladderWeapon } from './arena.js';
+import { arenaKill, arenaTick, createArena, finish, ladderWeapon } from './arena.js';
+import { seatHumans } from '../net/rules.js';
 import { DROP, ZONE_DAMAGE, busAt, createDiver, stepDiver, zoneAt } from './royale.js';
 
-const COLORS = { floor: 0x4a4e55, boundary: 0x6b5a4a, wall: 0x8d8f94, container: 0x2f6f8f, crate: 0x9a7440, barrier: 0xc9c5bb, pillar: 0x7d6a5a };
 const TEAM_COLORS = [0x38d9ff, 0xff4438];
 const _look = new THREE.Vector3();
 const _dummy = new THREE.Object3D();
@@ -50,11 +51,13 @@ export class MatchDirector {
     return Boolean(this.royale && this.royale.diver.phase !== 'landed');
   }
 
-  /** Starts the match of `settings`, leaving whatever was being played. */
-  start(settings) {
+  /** Starts the match of `settings`, leaving whatever was being played. `shared`: the session's, as the host began it. */
+  start(settings, shared = this.shooter.net?.begin(settings)) {
     this.leave();
+    this.shared = shared ?? null;
+    if (shared && this.shooter.net.follower) settings = { mode: shared.mode, difficulty: shared.difficulty };
     const arena = parseArenaMode(settings.mode);
-    if (settings.mode === 'free') this.shooter.startMatch(settings);
+    if (settings.mode === 'free') this.shooter.startMatch(settings, shared?.seed);
     else if (arena) this.startArena(arena, settings);
     else this.startRoyale(settings);
     this.shooter.say(this.title(settings.mode), 3);
@@ -66,11 +69,63 @@ export class MatchDirector {
     return mode === 'free' ? t('lobby.kinds.free') : `${t('lobby.kinds.royale')} · ${t(`lobby.modes.${mode}`)}`;
   }
 
+  /** Puts the session's players into a match: its first places are theirs. */
+  seatPlayers(entrants) {
+    const { shared, shooter } = this;
+    const net = shooter.net;
+    if (!shared || !net) return;
+    const me = Math.max(0, shared.humans.indexOf(net.me));
+    net.seatedAs(seatHumans(entrants, shared.humans, me));
+    shooter.match.shared = true;
+  }
+
+  /** The host's word on the match, as a follower takes it. */
+  follow(state, view) {
+    const { shooter, arena } = this;
+    const match = shooter.match;
+    const me = match.entrants[0];
+    if (arena) {
+      const kills = this.kills ?? 0;
+      this.kills = me.kills;
+      if (arena.game === 'gun' && me.kills !== kills) this.arm(0);
+      arena.score = arena.score.map((_, team) => state.score?.[view.team(team)] ?? 0);
+      arena.flags.forEach((flag, team) => {
+        const told = state.flags?.[view.team(team)];
+        if (told) Object.assign(flag, { x: told.x, z: told.z, holder: told.holder == null ? null : view.id(told.holder) });
+      });
+      if (arena.hill) arena.hill.owner = state.hill == null ? null : view.team(state.hill);
+      arena.left = state.left ?? arena.left;
+      if (state.round && state.round !== arena.round) {
+        arena.round = state.round;
+        shooter.respawn();
+        shooter.deadUntil = 0;
+        this.spawnPlayer();
+        shooter.say(t('shooter.round', { round: arena.round }), 2);
+      } else if (this.down && me.state === 'active') {
+        shooter.revive();
+        this.spawnPlayer();
+        if (arena.game === 'gun') this.arm(0);
+      }
+      this.down = me.state !== 'active';
+      this.drawObjectives();
+      if (state.over && !arena.result) {
+        finish(arena);
+        shooter.decide(arena.result);
+      }
+      return;
+    }
+    if (!state.over || state.winner == null) return;
+    const won = view.team(state.winner) === 0;
+    shooter.decide({ won, place: won ? 1 : state.places?.[view.id(0)] ?? 2 });
+  }
+
   /** The city as it was before an arena or a royale. */
   leave() {
     const saved = this.saved;
     const { shooter, controller } = this;
     this.arena = this.map = this.royale = null;
+    this.down = false;
+    this.kills = 0;
     shooter.holdReinforce = false;
     shooter.weaponLock = false;
     shooter.match = null;
@@ -94,6 +149,7 @@ export class MatchDirector {
     this.scene.remove(this.root);
     this.root.traverse((o) => {
       o.geometry?.dispose();
+      o.material?.map?.dispose();
       o.material?.dispose?.();
     });
     this.root = null;
@@ -144,16 +200,20 @@ export class MatchDirector {
     const solids = map.obstacles.map((o) => (o.kind === 'pillar'
       ? roundSolid({ x: o.x, z: o.z, rx: o.w / 2, maxY: o.h })
       : boxSolid({ x: o.x, z: o.z, w: o.w, d: o.d, maxY: o.h })));
-    this.swapColliders(solids, { ...this.saved.world, groundHeight: () => 0, shoreAt: null });
+    // The arena is far outside the city: its own walls are the bounds, or nobody could be put inside them
+    const { x, z } = map.hill;
+    const bounds = { minX: x - map.half.x, maxX: x + map.half.x, minZ: z - map.half.z, maxZ: z + map.half.z, sidewalkHeight: 0 };
+    this.swapColliders(solids, { ...this.saved.world, bounds, groundMinZ: 0, airMinZ: 0, groundHeight: () => 0, shoreAt: null });
     controller.fleet?.setSpots(map.cars);
 
-    shooter.startMatch({ mode: 'free' });
+    shooter.startMatch({ mode: 'free' }, this.shared?.seed);
     this.arena = createArena(game, map);
     shooter.match = {
       mode: settings.mode, difficulty: settings.difficulty, rules: { cap: this.arena.entrants.length },
       entrants: this.arena.entrants, arena: this.arena, result: null, reported: false,
       center: { x: map.hill.x, z: map.hill.z }, startedAt: shooter.time
     };
+    this.seatPlayers(this.arena.entrants);
     shooter.weaponLock = game === 'gun';
     if (game === 'gun') this.arm(0);
     shooter.nextSpawnAt = shooter.time + 0.5;
@@ -162,18 +222,7 @@ export class MatchDirector {
   }
 
   buildArena(map) {
-    const root = this.root = new THREE.Group();
-    root.name = 'MatchArena';
-    const add = (geometry, color, x, y, z) => {
-      const mesh = new THREE.Mesh(geometry, paint(color));
-      mesh.position.set(x, y, z);
-      root.add(mesh);
-    };
-    add(new THREE.BoxGeometry(map.half.x * 2 + 4, 0.2, map.half.z * 2 + 4), COLORS.floor, map.hill.x, -0.1, map.hill.z);
-    for (const o of map.obstacles) {
-      const shape = o.kind === 'pillar' ? new THREE.CylinderGeometry(o.w / 2, o.w / 2, o.h, 12) : new THREE.BoxGeometry(o.w, o.h, o.d);
-      add(shape, COLORS[o.kind], o.x, o.h / 2, o.z);
-    }
+    const root = this.root = buildArenaScenery(map);
     this.flagMeshes = [];
     this.hillMesh = null;
     this.scene.add(root);
@@ -209,7 +258,9 @@ export class MatchDirector {
 
   /** Where somebody of `team` comes in: the spawn of their side (any side without teams) furthest from the player. */
   spawnAt(team) {
-    const spawns = this.arena.rules.teams ? this.map.spawns[team] : this.map.spawns.flat();
+    // The sides of the map are the host's
+    const side = this.shooter.net?.canonTeam(team) ?? team;
+    const spawns = this.arena.rules.teams ? this.map.spawns[side] : this.map.spawns.flat();
     const from = this.shooter.player;
     const distance = (p) => Math.hypot(p.x - from.x, p.z - from.z);
     const picks = Array.from({ length: 3 }, () => spawns[Math.floor(Math.random() * spawns.length)]);
@@ -296,18 +347,21 @@ export class MatchDirector {
     const shooter = this.shooter;
     this.save();
     this.hide({ city: false, traffic: true });
-    shooter.startMatch(settings);
+    shooter.startMatch(settings, this.shared?.seed);
+    this.seatPlayers(shooter.match.entrants);
     const center = this.dropCenter;
     // Everybody drops at once, so nobody waits for a place
     shooter.match.rules = { ...shooter.match.rules, cap: shooter.match.entrants.length };
     shooter.match.center = { ...center };
     shooter.holdReinforce = true;
-    const bots = shooter.match.entrants.filter((e) => !e.isPlayer).map((e) => ({
+    // A follower's bots are the host's, and come with its word
+    const own = shooter.net?.follower ? [] : shooter.match.entrants.filter((e) => !e.isPlayer);
+    const bots = own.map((e) => ({
       entrant: e, diver: createDiver(center), jumpAt: DROP.earliest + Math.random() * (DROP.seconds - DROP.earliest),
       to: { x: center.x + (Math.random() - 0.5) * 360, z: center.z + (Math.random() - 0.5) * 360 }
     }));
     this.royale = { t: 0, tick: 0, diver: createDiver(center), bots, zone: zoneAt(0), jumpHeld: true, landing: null };
-    this.buildDrop(bots.length + 1);
+    this.buildDrop(shooter.match.entrants.length);
     this.hidePerson();
     this.movePerson(this.royale.diver, Math.PI / 2);
   }
@@ -426,6 +480,11 @@ export class MatchDirector {
     for (let i = royale.bots.length - 1; i >= 0; i--) {
       const bot = royale.bots[i];
       const { diver } = bot;
+      // A player who joined late took this one's place
+      if (bot.entrant.human) {
+        royale.bots.splice(i, 1);
+        continue;
+      }
       const dx = bot.to.x - diver.x, dz = bot.to.z - diver.z;
       const far = Math.hypot(dx, dz);
       const jump = diver.phase === 'bus' && royale.t >= bot.jumpAt;
@@ -455,7 +514,8 @@ export class MatchDirector {
     if (royale.tick < 1) return;
     royale.tick = 0;
     const outside = (p) => Math.hypot(p.x - center.x, p.z - center.z) > royale.zone.r;
-    if (!this.dropping && outside(shooter.player)) shooter.hurtPlayer(ZONE_DAMAGE);
+    if (!this.dropping && outside(shooter.player)) shooter.hurtPlayer(ZONE_DAMAGE, undefined, 'zone');
+    if (shooter.net?.follower) return;
     for (const m of [...shooter.crew]) if (m.alive && outside(m)) shooter.damageCrew(m, ZONE_DAMAGE);
   }
 
@@ -469,9 +529,11 @@ export class MatchDirector {
       return;
     }
     const arena = this.arena;
-    if (!arena || arena.result) return;
+    if (!arena || arena.result || shooter.net?.follower) return;
     const where = (id) => {
       if (id === 0) return shooter.deadUntil ? null : shooter.player;
+      const human = arena.entrants[id]?.human;
+      if (human) return shooter.net?.foes().find((p) => p.id === human) ?? null;
       return shooter.crew.find((m) => m.alive && m.entrant === id) ?? null;
     };
     const wasOut = arena.entrants[0].state !== 'active';

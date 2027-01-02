@@ -22,9 +22,9 @@ export const DEFAULT_SETTINGS = Object.freeze({ mode: 'solo', difficulty: 'norma
 
 // An arena match is '<game>@<map>', short enough for the call's 16-character mode field
 export const ARENA_GAMES = Object.freeze(['ctf', 'gun', 'tdm', 'ffa', 'koth', 'elim']);
-export const ARENA_MAP_IDS = Object.freeze(['yard', 'docks', 'court']);
+export const ARENA_MAP_IDS = Object.freeze(['yard', 'docks', 'court', 'roofs']);
 
-/** `{ game, map }` of an arena mode (`map: 'auto'` rotates), or null for any other mode. */
+/** `{ game, map }` of an arena mode (`map: 'auto'` picks one at random), or null for any other mode. */
 export function parseArenaMode(mode) {
   const [game, map, extra] = String(mode ?? '').split('@');
   if (extra !== undefined || !ARENA_GAMES.includes(game) || (map !== 'auto' && !ARENA_MAP_IDS.includes(map))) return null;
@@ -88,6 +88,15 @@ export function eliminate(match, id) {
   entrant.state = 'out';
   if (match.result) return match.result;
   const teams = teamsAlive(match);
+  // With other players in it, a match goes on until one team is left, and each team keeps the place it went out at
+  if (match.shared) {
+    match.places ??= {};
+    if (!match.entrants.some((e) => e.team === entrant.team && inPlay(e))) match.places[entrant.team] = teams + 1;
+    if (teams > 1) return null;
+    match.winner = match.entrants.find(inPlay)?.team ?? 0;
+    match.result = { won: match.winner === 0, place: match.winner === 0 ? 1 : match.places[0] ?? 2 };
+    return match.result;
+  }
   const ours = match.entrants.some((e) => e.team === 0 && inPlay(e));
   if (!ours) match.result = { won: false, place: teams + 1 };
   else if (teams === 1) match.result = { won: true, place: 1 };

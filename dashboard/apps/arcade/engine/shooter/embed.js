@@ -11,6 +11,7 @@
 //                                                              lamps: { brake 0..1, reverse, signal -1|0|1 }, only while one is lit
 //                                                              aim: true, only while a weapon is raised on foot
 //      polaris-game:exit                                       (the reader chose Exit game in the menu)
+//      polaris-game:event { event }                           (a change to the world shared with the others, net/protocol.js)
 //      polaris-game:call-action { action: 'mic' | 'leave-game' | 'leave-call' }   (a call control in the menu)
 //      polaris-game:rooms                                      (the reader chose Play with others on the start screen)
 // In:  polaris-game:setup { locale, messages, exit, rooms? }    (the reader's words; whether Exit game is offered;
@@ -18,6 +19,7 @@
 //                                                              controllers: the player's button remapping)
 //      polaris-game:join { self: { id, name } }
 //      polaris-game:players { players: [{ id, name, x, y, z, heading, mode, lamps? }] }   (everyone else, replaces the last list)
+//      polaris-game:event { from, host, event }               (another player's change; host: they lead the session)
 //      polaris-game:leave
 //      polaris-game:call { controls, micOn }                  (whether the menu offers the call's controls)
 
@@ -96,6 +98,18 @@ export function onMatchSession(listener) {
 /** The pick of the player who leads, for everybody else in the game. */
 export function shareMatch({ mode, difficulty }) {
   if (joined && match.lead) tellHost({ type: 'polaris-game:match', mode, difficulty });
+}
+
+const worldListeners = new Set();
+
+/** Called with every change another player of the session sends: (their id, whether they lead, the event). */
+export function onWorldEvent(listener) {
+  worldListeners.add(listener);
+}
+
+/** One change to the shared world, for everybody else in the session. */
+export function shareEvent(event) {
+  if (joined) tellHost({ type: 'polaris-game:event', event });
 }
 
 function setMatch(next) {
@@ -225,6 +239,8 @@ window.addEventListener('message', (event) => {
     joined = null;
     for (const listener of listeners) listener([]);
     setMatch({ lead: true, choice: null });
+  } else if (data.type === 'polaris-game:event' && joined) {
+    if (text(data.from, 128)) for (const listener of worldListeners) listener(data.from, data.host === true, data.event);
   } else if (data.type === 'polaris-game:match' && joined) {
     const choice = text(data.mode, 16) && text(data.difficulty, 16) ? { mode: data.mode, difficulty: data.difficulty } : null;
     setMatch({ lead: data.lead === true, choice });

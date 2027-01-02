@@ -214,7 +214,8 @@ describe("Skyline Roam", () => {
         for (const locale of ["en-US", "es-ES"]) {
             const catalog = JSON.parse(readFileSync(join(APP, "messages", locale, "new-york.json"), "utf8"));
             expect(catalog.teleport).toBeUndefined();
-            expect(Object.keys(catalog.shooter.vehicle)).toHaveLength(7);
+            // Seats are switched inside one vehicle; there is still no key to swap vehicles.
+            expect(Object.keys(catalog.shooter.vehicle).sort()).toEqual(["airborne", "board", "drive", "fast", "fly", "leave", "ride", "seat", "take"]);
             expect(JSON.stringify(catalog.loading)).not.toMatch(/1 (to|a) 4/);
         }
     });

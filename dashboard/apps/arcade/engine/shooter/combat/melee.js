@@ -7,8 +7,8 @@ export const MELEE = Object.freeze({
   thrown: 0.3,       // seconds the arm takes out and back
   combo: 1.2,        // seconds within which the next punch adds to the run
   finisher: 3,       // the punch of a run that puts somebody on the ground
-  damage: 20,
-  heavyDamage: 35
+  damage: 12,
+  heavyDamage: 22
 });
 
 const FALL = 0.9; // seconds to go down, and to get up again

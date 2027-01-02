@@ -1160,7 +1160,9 @@ async function createTrafficSystem(scene, sidewalks, obstacles, signalIntersecti
     v.acc = clamp(acc, -9, v.driver.a);
     // dodging the player: braking (as hard as it can, unless that would stop it before it has swerved out of the way),
     // or flooring it (unless it must brake for something ahead)
-    if (clock < v.panicUntil) {
+    // Stopped for good: whoever drove it got out
+    if (v.halted) v.acc = -v.driver.bMax;
+    else if (clock < v.panicUntil) {
       if (v.panicAcc < 0) v.acc = Math.min(v.acc, v.evade ? -v.driver.b : -v.driver.bMax);
       else if (v.acc > -v.driver.b && v.speed < 1.5 * v.v0) v.acc = Math.max(v.acc, 1.5 * v.driver.a);
     }
@@ -1591,6 +1593,10 @@ async function createTrafficSystem(scene, sidewalks, obstacles, signalIntersecti
     v.impactTime = 0;
     v.dl = v.dlv = 0;
     v.evade = v.alarm = v.panicUntil = v.panicAcc = 0;
+      v.halted = false;
+      v.reacted = v.condition = undefined;
+      v.pin = null;
+      v.heldUntil = 0;
     v.vx = v.vz = v.yawOffset = v.yawVel = v.pitch = v.pitchVel = v.roll = v.rollVel = 0;
     locate(v);
     v.prevX = v.x;
@@ -1971,7 +1977,7 @@ async function createTrafficSystem(scene, sidewalks, obstacles, signalIntersecti
       const v = vehicles[vehicleCursor];
       vehicleCursor = (vehicleCursor + 1) % vehicles.length;
       const d = v.edge ? Math.hypot(v.x - focusX, v.z - focusZ) : Infinity;
-      if (d <= (jump ? NEAR_RADIUS : VEHICLE_RADIUS)) continue;
+      if (d <= (jump ? NEAR_RADIUS : VEHICLE_RADIUS) || (v.edge && v.heldUntil > clock)) continue;
       budget--;
       spawnVehicle(v, jump ? 0 : 100, NEAR_RADIUS, !jump);
     }
@@ -1990,6 +1996,14 @@ async function createTrafficSystem(scene, sidewalks, obstacles, signalIntersecti
 
       v.prevX = v.x;
       v.prevZ = v.z;
+      // Held where a session's host has it
+      if (v.pin) {
+        v.x = v.pin.x;
+        v.z = v.pin.z;
+        v.yaw = v.pin.heading;
+        v.speed = v.acc = v.yawOffset = 0;
+        continue;
+      }
       relateToPlayer(v);
       react(v, dt);
       drive(v, dt);
@@ -2087,11 +2101,45 @@ async function createTrafficSystem(scene, sidewalks, obstacles, signalIntersecti
       }
       return out;
     },
+    // Its driver gets out: it stays where it stops
+    halt(v) {
+      v.halted = true;
+      v.heldUntil = clock + 60;
+    },
+    // Its driver floors it
+    flee(v) {
+      v.pin = null;
+      v.halted = false;
+      v.panicUntil = clock + 8;
+      v.panicAcc = 1;
+    },
     // Off the road; the pool puts it back somewhere out of sight
     take(v) {
       v.edge = null;
       v.condition = undefined;
-    }
+      v.halted = false;
+      v.reacted = undefined;
+      v.pin = null;
+      v.heldUntil = 0;
+    },
+    // The same car in every browser of a session goes by its place in the pool
+    indexOf: (v) => cars.indexOf(v),
+    at: (k) => cars[k] ?? null,
+    // Puts car `k` where another browser of the session has it, stopped
+    pin(k, x, z, heading) {
+      const v = cars[k];
+      if (!v?.edge) return null;
+      v.pin = { x, z, heading };
+      Object.assign(v, { x, z, yaw: heading, speed: 0 });
+      this.halt(v);
+      return v;
+    },
+    unpin(v) {
+      v.pin = null;
+      v.halted = false;
+      v.heldUntil = 0;
+    },
+    stopped: () => cars.filter((v) => v.edge && v.halted)
   };
 
   return {

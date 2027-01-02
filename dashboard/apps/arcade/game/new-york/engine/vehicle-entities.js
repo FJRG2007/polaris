@@ -311,6 +311,21 @@ function createParkedCar() {
   return { mesh: root, set: (look) => dressCar(car, look ?? TAXI_LOOK, 'parked') };
 }
 
+/** A helicopter left standing, its rotors still: what a session draws where nobody flies one. */
+function createParkedHelicopter() {
+  const root = new THREE.Group();
+  root.name = 'ParkedHelicopter';
+  const material = createLoftedHelicopterMaterial();
+  const body = new THREE.Mesh(buildHelicopterBodyGeometry(), material);
+  body.castShadow = true;
+  const main = new THREE.Mesh(buildHelicopterMainRotorGeometry(), material);
+  main.position.set(0, 2.66, -0.35);
+  const tail = new THREE.Mesh(buildHelicopterTailRotorGeometry(), material);
+  tail.position.set(0.18, 2.02, -5.62);
+  root.add(body, main, tail);
+  return { mesh: root };
+}
+
 /** A bicycle left at a rack: the player's frame without the lamp, and the hoop it stands against. */
 function createParkedBike(controller) {
   const root = new THREE.Group();
@@ -567,6 +582,6 @@ function createHelicopterEntity(controller) {
 
 export {
   SPAWN_Z, BICYCLE_HANDLING, CAR_HANDLING, TAXI_LOOK, createCarEntity, createCyclistEntity, createHelicopterEntity,
-  createParkedBike, createParkedCar,
+  createParkedBike, createParkedCar, createParkedHelicopter,
   carHull
 };

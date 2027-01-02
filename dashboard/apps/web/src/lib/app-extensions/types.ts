@@ -197,6 +197,14 @@ export interface CallActivityHost {
     readonly onMatch?: (listener: (match: MatchPick) => void) => () => void;
     /** The reader's pick, passed on while they are the one who leads. */
     readonly setMatch?: (choice: { readonly mode: string; readonly difficulty: string }) => void;
+    /** Called with every change another player made to the world they share:
+     *  who, whether they lead, and what the game said; returns how to stop.
+     *  Absent on a host older than this. */
+    readonly onWorld?: (
+        listener: (change: { from: string; host: boolean; event: unknown }) => void
+    ) => () => void;
+    /** A change the reader's game made, passed on to the other players. */
+    readonly sendWorld?: (event: unknown) => void;
     /** For a party game: the reader's seat in the call's match of it, asked
      *  again whenever the game is drawn. */
     readonly partySeat?: () => Promise<CallPartySeat | null>;

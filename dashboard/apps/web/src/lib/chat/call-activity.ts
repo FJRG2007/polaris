@@ -14,8 +14,10 @@
  *   times a second at most, as unreliable data messages to the other players
  *   only. A late one is worth nothing, so it is never retransmitted.
  *
- * Nothing else is synced: no world state, no traffic, no score - each browser
- * runs its own city and draws the others in it.
+ * - **What changes in the world they share is an event too**: a chest opened,
+ *   a seat taken, a hit. The game says what it means and checks it; the call
+ *   only bounds its size and pace and says whether it came from the player who
+ *   leads. Nothing else is synced: each browser runs its own city and traffic.
  *
  * Every message here comes from somebody else's browser or from a frame, so all
  * of it is parsed with the same strictness as a request body. Pure, so it can
@@ -197,6 +199,13 @@ export const activityMessageSchema = z.discriminatedUnion("kind", [
             mode: z.string().min(1).max(16),
             difficulty: z.string().min(1).max(16)
         })
+        .strict(),
+    z
+        .object({
+            kind: z.literal("world"),
+            game: gameId,
+            event: z.object({ t: z.string().min(1).max(16) }).passthrough()
+        })
         .strict()
 ]);
 
@@ -206,6 +215,50 @@ export type ActivityMessage = z.infer<typeof activityMessageSchema>;
 export function readActivityMessage(payload: unknown): ActivityMessage | null {
     const parsed = activityMessageSchema.safeParse(payload);
     return parsed.success ? parsed.data : null;
+}
+
+/** The longest change to a shared world passed on, as JSON: well under what
+ *  one data message carries. */
+export const MAX_EVENT_LENGTH = 12_000;
+
+/** A change to the shared world as the game's frame hands it over, or null for
+ *  anything that is not one or is too long to send. */
+export function readFrameEvent(
+    game: string,
+    event: unknown
+): Extract<ActivityMessage, { kind: "world" }> | null {
+    const message = readActivityMessage({ kind: "world", game, event });
+    if (message?.kind !== "world") return null;
+    return JSON.stringify(message.event).length <= MAX_EVENT_LENGTH ? message : null;
+}
+
+/** Changes that are worth nothing a moment later: sent once, never again. */
+export function lossyEvent(event: { readonly t: string }): boolean {
+    return event.t === "state" || event.t === "shot";
+}
+
+/** Changes a second one player may send, and how many may arrive at once: a
+ *  whole world handed to somebody who just joined is a burst. */
+const EVENTS_PER_SECOND = 100;
+const EVENT_BURST = 500;
+
+export interface EventBucket {
+    left: number;
+    at: number;
+}
+
+/** Whether one more change from a player is passed on, by their bucket. */
+export function takeEvent(buckets: Map<string, EventBucket>, seat: string, now: number): boolean {
+    const bucket = buckets.get(seat) ?? { left: EVENT_BURST, at: now };
+    bucket.left = Math.min(
+        EVENT_BURST,
+        bucket.left + (Math.max(0, now - bucket.at) / 1000) * EVENTS_PER_SECOND
+    );
+    bucket.at = now;
+    buckets.set(seat, bucket);
+    if (bucket.left < 1) return false;
+    bucket.left -= 1;
+    return true;
 }
 
 const LAMPS_OFF: Lamps = { brake: 0, reverse: false, signal: 0 };

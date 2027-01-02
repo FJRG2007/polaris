@@ -3065,12 +3065,12 @@ export function useSfuCall(
         [say, hearGame]
     );
 
-    const sendActivity = useCallback((to: readonly string[], message: unknown) => {
+    const sendActivity = useCallback((to: readonly string[], message: unknown, reliable = false) => {
         const local = room.current?.localParticipant;
         if (!local || to.length === 0) return;
         void local
             .publishData(new TextEncoder().encode(JSON.stringify(message)), {
-                reliable: false,
+                reliable,
                 topic: ACTIVITY_TOPIC,
                 destinationIdentities: [...to]
             })

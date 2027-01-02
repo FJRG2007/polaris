@@ -13,14 +13,14 @@ function saved() {
 // One press must not both open this screen and answer it: a held key repeats, and a TV remote's OK arrives twice
 const ARM_MS = 400;
 
-/** The next map of the rotation, remembered so a reload goes on from there. */
-function rotate() {
-  let turn = 0;
-  try {
-    turn = Number(localStorage.getItem(storageKey('match-turn'))) || 0;
-    localStorage.setItem(storageKey('match-turn'), String(turn + 1));
-  } catch { /* Storage is optional. */ }
-  return ARENA_MAP_IDS[turn % ARENA_MAP_IDS.length];
+/** A map at random, never the one just played (remembered, so a reload does not repeat it either). */
+function randomMap() {
+  let last = null;
+  try { last = localStorage.getItem(storageKey('match-map')); } catch { /* Storage is optional. */ }
+  const rest = ARENA_MAP_IDS.filter((id) => id !== last);
+  const map = rest[Math.floor(Math.random() * rest.length)];
+  try { localStorage.setItem(storageKey('match-map'), map); } catch { /* Storage is optional. */ }
+  return map;
 }
 
 export class MatchLobby {
@@ -185,9 +185,9 @@ export class MatchLobby {
     try { localStorage.setItem(storageKey('match'), JSON.stringify(this.settings)); } catch { /* Storage is optional. */ }
     this.isOpen = false;
     this.dialog.close();
-    // A rotating map is settled here, so everybody in a call is told the same one
+    // A random map is settled here, so everybody in a call is told the same one
     const arena = parseArenaMode(this.settings.mode);
-    const played = arena?.map === 'auto' && this.session.lead ? { ...this.settings, mode: `${arena.game}@${rotate()}` } : this.settings;
+    const played = arena?.map === 'auto' && this.session.lead ? { ...this.settings, mode: `${arena.game}@${randomMap()}` } : this.settings;
     this.onStart(played);
     this.onOpenChange(false);
   }
