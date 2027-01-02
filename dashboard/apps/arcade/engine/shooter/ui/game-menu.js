@@ -66,6 +66,11 @@ class GameMenu {
         this.close();
         this.freeMouse();
       }
+      else if (target.dataset.menuAction === 'hud') {
+        this.close();
+        this.freeMouse();
+        this.hudLayout?.edit();
+      }
       else if (target.dataset.menuAction === 'exit') exitGame();
       else if (target.dataset.callAction) {
         callAction(target.dataset.callAction);
