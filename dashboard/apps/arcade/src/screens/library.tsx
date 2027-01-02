@@ -82,8 +82,6 @@ function DailyStreak() {
 function RankingsButton() {
     const t = useArcadeT();
     const [open, setOpen] = useState(false);
-    const [id, setId] = useState("five-keys");
-    const game = PARTY_GAMES.find((each) => each.id === id)!;
     return (
         <>
             <Button variant="outline" className="w-full" onClick={() => setOpen(true)}>
@@ -95,21 +93,31 @@ function RankingsButton() {
                     <DialogHeader>
                         <DialogTitle>{t("rankings.title")}</DialogTitle>
                     </DialogHeader>
-                    <div className="flex min-w-0 flex-col gap-3">
-                        <Select
-                            value={id}
-                            onValueChange={setId}
-                            aria-label={t("rankings.game")}
-                            options={PARTY_GAMES.map((each) => ({
-                                value: each.id,
-                                label: t(`games.${each.id}.name` as never)
-                            }))}
-                        />
-                        <Rankings key={id} game={game.party!} gameId={id} />
-                    </div>
+                    <GameRankings />
                 </DialogContent>
             </Dialog>
         </>
+    );
+}
+
+/** Starts from the word of the day each time the dialog opens it. */
+function GameRankings() {
+    const t = useArcadeT();
+    const [id, setId] = useState("five-keys");
+    const game = PARTY_GAMES.find((each) => each.id === id)!;
+    return (
+        <div className="flex min-w-0 flex-col gap-3">
+            <Select
+                value={id}
+                onValueChange={setId}
+                aria-label={t("rankings.game")}
+                options={PARTY_GAMES.map((each) => ({
+                    value: each.id,
+                    label: t(`games.${each.id}.name` as never)
+                }))}
+            />
+            <Rankings key={id} game={game.party!} gameId={id} />
+        </div>
     );
 }
 
