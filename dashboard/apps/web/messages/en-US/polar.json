@@ -6329,7 +6329,9 @@
             "start": "Type to search every file.",
             "none": "Nothing matches."
         },
+        "goTo": "Go to...",
         "palette": {
+            "browse": "Open {address} in the browser",
             "title": "Go to",
             "search": "Go to a session or chat",
             "withFiles": "Go to a file, session or chat",

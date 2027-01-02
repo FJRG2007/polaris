@@ -4,8 +4,9 @@
  *  screen, every session and every chat. */
 
 import * as ui from "@polaris/ui";
-import { FileCode2, Search } from "lucide-react";
+import { FileCode2, Globe, Search } from "lucide-react";
 import { rankMatch } from "@/lib/polar/menu/rank";
+import { isPlainAddress } from "@/lib/polar/browser-address";
 import type { TabTarget } from "@/lib/polar/workbench/layout";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import * as polls from "@/components/agents/sessions/sessions-polls";
@@ -51,7 +52,8 @@ export function WorkbenchPalette({
     sessionId,
     entries,
     actions,
-    onChoose
+    onChoose,
+    onBrowse
 }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -61,6 +63,8 @@ export function WorkbenchPalette({
     entries: readonly PaletteTarget[];
     actions: readonly PaletteAction[];
     onChoose: (entry: PaletteTarget, beside: boolean) => void;
+    /** Opens an address in the browser of the task on screen. */
+    onBrowse: (url: string) => void;
 }) {
     const t = useTranslations("polar");
     const [query, setQuery] = useState("");
@@ -69,6 +73,8 @@ export function WorkbenchPalette({
         null
     );
     const list = useRef<HTMLUListElement>(null);
+    const browse = useRef(onBrowse);
+    browse.current = onBrowse;
     const term = useDeferredValue(query.trim());
 
     useEffect(() => {
@@ -119,11 +125,19 @@ export function WorkbenchPalette({
                     score: score + Math.min(path.length, 400) / 1000
                 });
             }
-        return scored
+        const found = scored
             .sort((a, b) => a.score - b.score)
             .slice(0, SHOWN)
             .map(({ entry }) => entry);
-    }, [open, entries, actions, files, sessionId, term]);
+        if (!sessionId || !isPlainAddress(term)) return found;
+        const browsed: PaletteAction = {
+            action: "browse",
+            title: t("bench.palette.browse", { address: term }),
+            icon: <Globe />,
+            run: () => browse.current(term)
+        };
+        return [browsed, ...found];
+    }, [open, entries, actions, files, sessionId, term, t]);
 
     const choose = (index: number, beside: boolean) => {
         const entry = hits[index];

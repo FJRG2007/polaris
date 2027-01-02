@@ -19,15 +19,31 @@ export function engineOf(stored: string | null): SearchEngine {
     return SEARCH_ENGINES.find((engine) => engine === stored) ?? "duckduckgo";
 }
 
+function isAddress(text: string): boolean {
+    return (
+        !/\s/.test(text) &&
+        (/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ||
+            /^localhost([:/?#]|$)/i.test(text) ||
+            /^[^/?#]+(\.[^./?#]+|:\d+)([/?#]|$)/.test(text))
+    );
+}
+
+/** An address typed where file names are too: only one with a web scheme, a
+ *  port or `www.`, so `page.tsx` is never taken for a site. */
+export function isPlainAddress(text: string): boolean {
+    return (
+        !/\s/.test(text) &&
+        (/^https?:\/\/./i.test(text) ||
+            /^localhost([:/?#]|$)/i.test(text) ||
+            /^www\../i.test(text) ||
+            /^[\w.-]+:\d+([/?#]|$)/.test(text))
+    );
+}
+
 /** A scheme, a dotted host, `localhost` or a port makes it an address; with no
  *  engine everything stays one, as it did. */
 export function addressToOpen(typed: string, engine: SearchEngine): string {
     const text = typed.trim();
     if (!text || engine === "off") return text;
-    const address =
-        !/\s/.test(text) &&
-        (/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ||
-            /^localhost([:/?#]|$)/i.test(text) ||
-            /^[^/?#]+(\.[^./?#]+|:\d+)([/?#]|$)/.test(text));
-    return address ? text : `${QUERY[engine]}${encodeURIComponent(text)}`;
+    return isAddress(text) ? text : `${QUERY[engine]}${encodeURIComponent(text)}`;
 }

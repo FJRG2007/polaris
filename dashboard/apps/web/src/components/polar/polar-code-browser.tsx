@@ -20,6 +20,7 @@ import * as bars from "@/components/polar/browser-page-bars";
 import * as annotate from "@/components/polar/browser-annotate";
 import { BrowserSelect } from "@/components/polar/browser-select";
 import * as addresses from "@/lib/polar/browser-address";
+import { useAsked } from "@/lib/polar/workbench/ui-requests";
 import { BrowserLogPanel } from "@/components/polar/browser-log";
 import { useChooseFiles } from "@/components/file-picker/use-choose-files";
 import { filesForSession, pickForSession } from "@/components/polar/workbench/pane";
@@ -184,6 +185,12 @@ export function BrowserPane({
     };
     const buttonOf = (button: number) =>
         button === 1 ? "middle" : button === 2 ? "right" : "left";
+    // What was typed in "Go to" waits for the browser to start.
+    useAsked(
+        `browse:${sessionId}`,
+        active && state?.status === "ready" && !state.agentDriving,
+        (url) => void send({ kind: "navigate", action: "open", url })
+    );
     const lastMove = useRef(0);
     const driving = state?.agentDriving ?? false;
     const usable = state?.status === "ready" && !driving;

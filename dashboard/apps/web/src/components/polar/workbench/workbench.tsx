@@ -27,6 +27,7 @@ import { TabContent } from "./tab-content";
 import { StatusBar, StepButtons, useSteps, WorkbenchRail } from "./chrome";
 import { AgentLogo } from "@/components/logos";
 import { useWide } from "@/components/polar/use-wide";
+import { ask } from "@/lib/polar/workbench/ui-requests";
 import * as bench from "@/lib/polar/workbench/layout";
 import { useTabDrag, type TabDrop } from "./use-tab-drag";
 import type { StoredLayout } from "@/lib/polar/workbench/layout-keeper";
@@ -905,6 +906,11 @@ export function PolarWorkbench({
                 open={palette}
                 onOpenChange={setPalette}
                 sessionId={codeOpen ? session : null}
+                onBrowse={(url) => {
+                    if (!session) return;
+                    openView("browser");
+                    ask(`browse:${session}`, url);
+                }}
                 entries={paletteEntries}
                 actions={
                     palette
@@ -1028,6 +1034,7 @@ export function PolarWorkbench({
                                     dragged={dragged}
                                     onSlot={onSlot}
                                     codeOpen={codeOpen}
+                                    onGoTo={() => setPalette(true)}
                                     session={
                                         codeOpen
                                             ? sessionOf(

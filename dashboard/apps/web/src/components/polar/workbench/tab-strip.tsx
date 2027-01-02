@@ -53,6 +53,7 @@ import {
     Plus,
     RotateCcw,
     Rows2,
+    Search,
     SquareSplitHorizontal,
     X
 } from "lucide-react";
@@ -123,6 +124,7 @@ function useOverflow(row: RefObject<HTMLDivElement | null>, count: number) {
 }
 
 export function TabStrip({
+    onGoTo,
     layout,
     group,
     faceOf,
@@ -137,6 +139,8 @@ export function TabStrip({
     lead,
     trail
 }: {
+    /** Finding anything by name, or an address to browse. */
+    onGoTo: () => void;
     layout: bench.WorkbenchLayout;
     group: bench.TabGroup;
     faceOf: (tab: bench.Tab) => TabFace;
@@ -397,6 +401,7 @@ export function TabStrip({
                     );
                 })}
                 <NewTabButton
+                    onGoTo={onGoTo}
                     group={group.id}
                     change={change}
                     codeOpen={codeOpen}
@@ -484,11 +489,13 @@ function RenameTab({ title, onDone }: { title: string; onDone: (name: string | n
 }
 
 function NewTabButton({
+    onGoTo,
     group,
     change,
     codeOpen,
     session
 }: {
+    onGoTo: () => void;
     group: string;
     change: ChangeLayout;
     codeOpen: boolean;
@@ -529,6 +536,10 @@ function NewTabButton({
                 <ui.DropdownMenuItem onSelect={() => add("code")}>
                     <Code2 />
                     {t("bench.newTask")}
+                </ui.DropdownMenuItem>
+                <ui.DropdownMenuItem onSelect={onGoTo}>
+                    <Search />
+                    {t("bench.goTo")}
                 </ui.DropdownMenuItem>
                 {session ? (
                     <>

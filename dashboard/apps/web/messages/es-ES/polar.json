@@ -6329,7 +6329,9 @@
             "start": "Escribe para buscar en todo.",
             "none": "Sin resultados."
         },
+        "goTo": "Ir a...",
         "palette": {
+            "browse": "Abrir {address} en el navegador",
             "title": "Ir a",
             "search": "Ir a una sesión o chat",
             "withFiles": "Ir a un archivo, sesión o chat",

@@ -2,26 +2,32 @@
  * Something the palette asks of a control that may not be on screen yet: open
  * the pull request form, or the saved commands. The ask is held until the
  * control takes it, once, and not past a moment, so a control that never
- * appears does not open later out of nowhere.
+ * appears does not open later out of nowhere. An ask can say what with: the
+ * address the browser is wanted on.
  */
 
 import { useEffect, useRef } from "react";
 
 const HELD_MS = 10_000;
-const asked = new Map<string, number>();
+const asked = new Map<string, { at: number; what: string }>();
 const listeners = new Set<() => void>();
 
-export function ask(key: string): void {
-    asked.set(key, Date.now());
+export function ask(key: string, what = ""): void {
+    asked.set(key, { at: Date.now(), what });
     for (const listener of [...listeners]) listener();
 }
 
 /** Takes the ask for `key`, if there is a fresh one. */
 export function take(key: string, now = Date.now()): boolean {
-    const at = asked.get(key);
-    if (at === undefined) return false;
+    return takeWhat(key, now) !== null;
+}
+
+/** The same, for what it was asked with. */
+function takeWhat(key: string, now = Date.now()): string | null {
+    const held = asked.get(key);
+    if (!held) return null;
     asked.delete(key);
-    return now - at < HELD_MS;
+    return now - held.at < HELD_MS ? held.what : null;
 }
 
 function useListener(look: () => void, key: string, ready: boolean): void {
@@ -38,10 +44,11 @@ function useListener(look: () => void, key: string, ready: boolean): void {
 
 /** Runs `open` when `key` is asked for, now or before this mounted. While not
  *  `ready` the ask waits. */
-export function useAsked(key: string, ready: boolean, open: () => void): void {
+export function useAsked(key: string, ready: boolean, open: (what: string) => void): void {
     useListener(
         () => {
-            if (take(key)) open();
+            const what = takeWhat(key);
+            if (what !== null) open(what);
         },
         key,
         ready

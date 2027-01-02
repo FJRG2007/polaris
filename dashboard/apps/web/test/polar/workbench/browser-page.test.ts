@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addressToOpen, engineOf } from "@/lib/polar/browser-address";
+import { addressToOpen, engineOf, isPlainAddress } from "@/lib/polar/browser-address";
 import * as protocol from "@/lib/agents/session-browser-protocol";
 
 describe("the address bar", () => {
@@ -25,4 +25,15 @@ describe("the page's controls", () => {
         expect(protocol.inputToCdp({ kind: "tab", action: "close" })).toBeNull();
         expect(protocol.inputToCdp({ kind: "tab", action: "new" })).toHaveLength(1);
     });
+});
+
+describe("an address typed where file names are too", () => {
+    it.each(["https://example.com/a?b=1", "http://x", "localhost:3000/login", "www.example.com", "10.0.0.5:8080"])(
+        "goes to %s",
+        (text) => expect(isPlainAddress(text)).toBe(true)
+    );
+    it.each(["page.tsx", "src/app/page.tsx", "README.md", "login", "https://", "www.a b", "ftp://x", ""])(
+        "looks for %s by name",
+        (text) => expect(isPlainAddress(text)).toBe(false)
+    );
 });
