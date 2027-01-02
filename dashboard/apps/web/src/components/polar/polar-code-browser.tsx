@@ -491,7 +491,9 @@ export function BrowserPane({
                 <bars.BrowserDialogBar
                     key={`${state.dialog.type}:${state.dialog.message}`}
                     dialog={state.dialog}
-                    onAnswer={(accept, text) => void send({ kind: "dialog", accept, text })}
+                    onAnswer={(accept, text, user) =>
+                        void send({ kind: "dialog", accept, text, user })
+                    }
                 />
             ) : null}
             {state.chooser ? (

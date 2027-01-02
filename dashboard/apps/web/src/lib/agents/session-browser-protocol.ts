@@ -264,7 +264,10 @@ export const browserInputSchema = z.discriminatedUnion("kind", [
     z.object({
         kind: z.literal("dialog"),
         accept: z.boolean(),
-        text: z.string().max(2000).default("")
+        /** The answer, or the password of a site that asks for one. */
+        text: z.string().max(2000).default(""),
+        /** The user name, for a site that asks for one. */
+        user: z.string().max(500).optional()
     }),
     z.object({ kind: z.literal("choose"), index: z.number().int().min(-1).max(100_000) }),
     z.object({ kind: z.literal("find"), text: z.string().min(1).max(200), back: z.boolean().default(false) }),
@@ -408,7 +411,16 @@ export function inputToCdp(input: BrowserInput): CdpCommand[] | null {
             if (input.action !== "new" && !input.id) return null;
             return [{ method: "Polaris.tab", params: { action: input.action, id: input.id ?? "" } }];
         case "dialog":
-            return [{ method: "Polaris.dialog", params: { accept: input.accept, text: input.text } }];
+            return [
+                {
+                    method: "Polaris.dialog",
+                    params: {
+                        accept: input.accept,
+                        text: input.text,
+                        ...(input.user ? { user: input.user } : {})
+                    }
+                }
+            ];
         case "choose":
             return [{ method: "Polaris.choose", params: { index: input.index } }];
         case "find":
@@ -466,10 +478,12 @@ export const browserStateSchema = z.object({
         )
         .max(TABS_MAX)
         .optional(),
-    /** A page's alert, confirm or prompt waiting for an answer. */
+    /** A page's alert, confirm or prompt waiting for an answer; or a site that
+     *  wants a name and password, or whose certificate is not trusted, its host
+     *  as the message. */
     dialog: z
         .object({
-            type: z.enum(["alert", "confirm", "prompt", "beforeunload"]),
+            type: z.enum(["alert", "confirm", "prompt", "beforeunload", "signin", "certificate"]),
             message: z.string().max(2000),
             prompt: z.string().max(2000).default("")
         })

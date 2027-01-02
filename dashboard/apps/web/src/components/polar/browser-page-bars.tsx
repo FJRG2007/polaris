@@ -77,17 +77,28 @@ export function BrowserTabs({
     );
 }
 
-/** A page's alert, confirm or prompt, answered here instead of by the page. */
+/** What each question from the page says, and on its two buttons. */
+const ANSWERS = {
+    beforeunload: ["leaveQuestion", "stay", "leave"],
+    signin: ["signInQuestion", "dismissDialog", "signIn"],
+    certificate: ["certificateQuestion", "certificateBack", "certificateGo"]
+} as const;
+
+/** A page's alert, confirm or prompt, a site's sign-in or a certificate not
+ *  trusted, answered here instead of by the page. */
 export function BrowserDialogBar({
     dialog,
     onAnswer
 }: {
     dialog: NonNullable<BrowserState["dialog"]>;
-    onAnswer: (accept: boolean, text: string) => void;
+    /** `text` is the answer, or the password beside `user`. */
+    onAnswer: (accept: boolean, text: string, user?: string) => void;
 }) {
     const t = useTranslations("polar");
     const [text, setText] = useState(dialog.prompt);
-    const leaving = dialog.type === "beforeunload";
+    const [user, setUser] = useState("");
+    const signingIn = dialog.type === "signin";
+    const asks = ANSWERS[dialog.type as keyof typeof ANSWERS];
     return (
         <form
             role="alertdialog"
@@ -95,12 +106,37 @@ export function BrowserDialogBar({
             className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border bg-card p-2 text-sm"
             onSubmit={(event) => {
                 event.preventDefault();
-                onAnswer(true, text);
+                if (signingIn && !user) return;
+                onAnswer(true, text, signingIn ? user : undefined);
             }}
         >
             <p className="max-h-24 min-w-0 flex-1 basis-48 overflow-y-auto overscroll-contain break-words">
-                {leaving ? t("code.browser.leaveQuestion") : dialog.message}
+                {asks ? t(`code.browser.${asks[0]}`, { site: dialog.message }) : dialog.message}
             </p>
+            {signingIn ? (
+                <>
+                    <ui.Input
+                        autoFocus
+                        autoComplete="off"
+                        className="min-w-0 flex-1 basis-40"
+                        aria-label={t("code.browser.signInUser")}
+                        placeholder={t("code.browser.signInUser")}
+                        maxLength={500}
+                        value={user}
+                        onChange={(event) => setUser(event.target.value)}
+                    />
+                    <ui.Input
+                        type="password"
+                        autoComplete="off"
+                        className="min-w-0 flex-1 basis-40"
+                        aria-label={t("code.browser.signInPassword")}
+                        placeholder={t("code.browser.signInPassword")}
+                        maxLength={2000}
+                        value={text}
+                        onChange={(event) => setText(event.target.value)}
+                    />
+                </>
+            ) : null}
             {dialog.type === "prompt" ? (
                 <ui.Input
                     className="min-w-0 flex-1 basis-40"
@@ -112,11 +148,16 @@ export function BrowserDialogBar({
             ) : null}
             {dialog.type === "alert" ? null : (
                 <ui.Button type="button" size="sm" variant="outline" onClick={() => onAnswer(false, "")}>
-                    {t(leaving ? "code.browser.stay" : "code.browser.dismissDialog")}
+                    {t(`code.browser.${asks ? asks[1] : "dismissDialog"}`)}
                 </ui.Button>
             )}
-            <ui.Button type="submit" size="sm">
-                {t(leaving ? "code.browser.leave" : "code.browser.acceptDialog")}
+            <ui.Button
+                type="submit"
+                size="sm"
+                variant={dialog.type === "certificate" ? "outline" : undefined}
+                aria-disabled={signingIn && !user ? true : undefined}
+            >
+                {t(`code.browser.${asks ? asks[2] : "acceptDialog"}`)}
             </ui.Button>
         </form>
     );

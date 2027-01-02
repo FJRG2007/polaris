@@ -196,11 +196,76 @@ function keep(list, entry) {
     list.push(entry);
     if (list.length > LOG_MAX) list.splice(0, list.length - LOG_MAX);
 }
-function closeDialog(accept, text) {
+// A site that wants a name and password before it shows anything, or whose
+// certificate this browser does not trust. Neither holds the page: it is
+// already showing the refusal, and is opened again with what the person says.
+const refusalOf = (dialog) => Boolean(dialog) && (dialog.type === "signin" || dialog.type === "certificate");
+function siteOf(url) {
+    try { return new URL(url); } catch { return null; }
+}
+function noteRefusal(link, type, url) {
+    const site = siteOf(url);
+    link.refused = site && (site.protocol === "https:" || site.protocol === "http:") ? { type, site } : null;
+}
+function showRefusal(link) {
+    const refused = link.refused;
+    link.refused = null;
+    if (!refused) {
+        if (dialogPage === link && refusalOf(state.dialog)) { dialogPage = null; publishState({ dialog: null }); }
+        return;
+    }
+    link.asked = refused;
+    dialogPage = link;
+    publishState({ dialog: { type: refused.type, message: refused.site.host.slice(0, 2000), prompt: "" } });
+}
+// The name and password go to that one origin, and are forgotten once the page
+// is in: Chromium keeps them for the rest of its own session.
+async function signIn(link, site, username, password) {
+    link.login = { origin: site.origin, username, password, tried: false };
+    await link.call("Fetch.enable", { handleAuthRequests: true, patterns: [{ urlPattern: site.origin + "/*" }] });
+    await link.call("Page.navigate", { url: site.href });
+}
+function forgetLogin(link) {
+    if (!link.login) return;
+    link.login = null;
+    link.call("Fetch.disable").catch(() => {});
+}
+function onAuth(link, params) {
+    const login = link.login;
+    const asks = params.authChallenge || {};
+    const gives = login && !login.tried && asks.source !== "Proxy" && asks.origin === login.origin;
+    if (gives) login.tried = true;
+    link.call("Fetch.continueWithAuth", { requestId: params.requestId, authChallengeResponse: gives
+        ? { response: "ProvideCredentials", username: login.username, password: login.password }
+        : { response: "CancelAuth" } }).catch(() => {});
+}
+// Only the host the person went ahead to; any other bad certificate is refused.
+async function trust(link, site) {
+    (link.trusted ||= new Set()).add(site.host);
+    await link.call("Security.enable");
+    await link.call("Security.setOverrideCertificateErrors", { override: true });
+    await link.call("Page.navigate", { url: site.href });
+}
+function onCertificate(link, params) {
+    const site = siteOf(params.requestURL);
+    const action = site && link.trusted && link.trusted.has(site.host) ? "continue" : "cancel";
+    link.call("Security.handleCertificateError", { eventId: params.eventId, action }).catch(() => {});
+    // Refused here, the page stays where it was: the question is put at once.
+    if (action === "continue" || ![...requests.values()].some((entry) => entry.top === params.requestURL)) return;
+    noteRefusal(link, "certificate", params.requestURL);
+    showRefusal(link);
+}
+function closeDialog(accept, text, user) {
     clearTimeout(dialogTimer);
     const page = state.dialog && dialogPage;
+    const refused = refusalOf(state.dialog) ? state.dialog.type : "";
     dialogPage = null;
     publishState({ dialog: null });
+    if (refused) {
+        if (!accept || !page || !page.asked) return null;
+        const site = page.asked.site;
+        return refused === "signin" ? signIn(page, site, user || "", text || "") : trust(page, site);
+    }
     return page ? page.call("Page.handleJavaScriptDialog", { accept, promptText: text || "" }).catch(() => {}) : null;
 }
 // A dialog stops the page until it is answered: somebody watching has twenty
@@ -218,7 +283,7 @@ function onDialog(link, params) {
     }
     dialogTimer = setTimeout(() => closeDialog(type === "alert" || type === "beforeunload"), viewers.size ? 20000 : 500);
 }
-async function wire(link) {
+async function wire(link, id) {
     await link.call("Page.enable");
     await link.call("Runtime.enable");
     await link.call("Emulation.setDeviceMetricsOverride", { width: VIEWPORT.width, height: VIEWPORT.height, deviceScaleFactor: 1, mobile: false });
@@ -234,8 +299,12 @@ async function wire(link) {
         if (!params.frame || params.frame.parentId) return;
         link.url = String(params.frame.url || "").slice(0, 4096);
         publishState(link === browser ? { url: link.url, chooser: null, select: null } : {});
+        showRefusal(link);
     });
-    link.on("Page.loadEventFired", () => { refreshTitle(link).catch(() => {}); });
+    link.on("Page.loadEventFired", () => { forgetLogin(link); refreshTitle(link).catch(() => {}); });
+    link.on("Fetch.requestPaused", (params) => { link.call("Fetch.continueRequest", { requestId: params.requestId }).catch(() => {}); });
+    link.on("Fetch.authRequired", (params) => onAuth(link, params));
+    link.on("Security.certificateError", (params) => onCertificate(link, params));
     link.on("Page.javascriptDialogOpening", (params) => onDialog(link, params));
     link.on("Page.javascriptDialogClosed", () => { clearTimeout(dialogTimer); publishState({ dialog: null }); });
     link.on("Page.fileChooserOpened", (params) => {
@@ -254,6 +323,8 @@ async function wire(link) {
     });
     link.on("Network.requestWillBeSent", (params) => {
         const entry = { method: String(params.request.method).slice(0, 20), url: String(params.request.url).slice(0, 600), status: 0, failed: "", at: Date.now() };
+        // Never listed: it is only for telling the page itself from what it loads.
+        Object.defineProperty(entry, "top", { value: params.type === "Document" && params.frameId === id ? String(params.request.url) : "" });
         requests.set(params.requestId, entry);
         if (requests.size > LOG_MAX) requests.delete(requests.keys().next().value);
         keep(logs.network, entry);
@@ -261,10 +332,16 @@ async function wire(link) {
     link.on("Network.responseReceived", (params) => {
         const entry = requests.get(params.requestId);
         if (entry) entry.status = Number(params.response && params.response.status) || 0;
+        if (params.type !== "Document" || params.frameId !== id) return;
+        const headers = (params.response && params.response.headers) || {};
+        const wants = Object.keys(headers).find((name) => name.toLowerCase() === "www-authenticate");
+        if (params.response.status === 401 && wants && /basic|digest|ntlm/i.test(String(headers[wants]))) noteRefusal(link, "signin", params.response.url);
+        else link.refused = null;
     });
     link.on("Network.loadingFailed", (params) => {
         const entry = requests.get(params.requestId);
         if (entry) entry.failed = String(params.errorText || "failed").slice(0, 200);
+        if (entry && entry.top && /^net::ERR_CERT_/.test(entry.failed)) noteRefusal(link, "certificate", entry.top);
     });
     await link.call("Network.enable").catch(() => {});
     await link.call("Page.setInterceptFileChooserDialog", { enabled: true }).catch(() => {});
@@ -277,7 +354,7 @@ function attach(id) {
         attaching.set(id, (async () => {
             const link = await cdp("ws://127.0.0.1:" + engine.port + "/devtools/page/" + id, () => dropPage(id));
             Object.assign(link, { id, url: "", title: "" });
-            await wire(link);
+            await wire(link, id);
             // Already on its way when this was listening: asked once.
             const info = ((await engine.control.call("Target.getTargetInfo", { targetId: id }).catch(() => ({}))).targetInfo) || {};
             link.url ||= String(info.url || "").slice(0, 4096);
@@ -776,7 +853,7 @@ async function relay(commands) {
         }
         else if (command.method === "Polaris.history") await history(params.delta < 0 ? -1 : 1);
         else if (command.method === "Polaris.tab") await tab(params.action, params.id);
-        else if (command.method === "Polaris.dialog") await closeDialog(Boolean(params.accept), String(params.text || ""));
+        else if (command.method === "Polaris.dialog") await closeDialog(Boolean(params.accept), String(params.text || ""), String(params.user || ""));
         else if (command.method === "Polaris.find") result = await evaluate(findInPage(params.text, params.back));
         else if (command.method === "Polaris.pick") result = await evaluate(describePoint(params.x, params.y));
         else if (command.method === "Polaris.userAgent") {
