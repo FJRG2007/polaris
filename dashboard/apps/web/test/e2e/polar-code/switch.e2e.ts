@@ -129,6 +129,32 @@ async function switchTo(pick: typeof CLAUDE | typeof NATIVE, cli: string): Promi
     return note;
 }
 
+/** The agent's own request that carried `marker`. */
+async function requestWith(marker: string): Promise<s.StubRequest> {
+    return s.eventually(`the request with ${marker}`, TURN_MS, async () => {
+        const turns = s.agentTurns(await s.stubRequests());
+        return turns.find((request) => s.userTexts([request]).some((text) => text.includes(marker))) ?? null;
+    });
+}
+
+/** Hold the session in Chat, asked again while it is still on its last turn. */
+async function toChat(): Promise<void> {
+    await s.eventually("the session moving to Chat", TURN_MS, async () =>
+        (await post("/api/polar/code/surface", { sessionId, surface: "chat" })).error ? null : true
+    );
+}
+
+/** Change the running session's model as the thread's picker does, and check
+ *  the next message is answered by it. */
+async function changeModel(model: string, marker: string): Promise<s.StubRequest> {
+    const answer = await post("/api/polar/code/model", { sessionId, model });
+    expect(answer.error, `changing to ${model}`).toBeUndefined();
+    await say(marker);
+    const request = await requestWith(marker);
+    expect((request.body as { model?: string }).model, `who answered ${marker}`).toBe(model);
+    return request;
+}
+
 describe("changing engine in one Code session", () => {
     it("starts on Claude Code and writes a file", async () => {
         sessionId = await s.startSession("E2E-SWITCH-START hello");
@@ -159,6 +185,27 @@ describe("changing engine in one Code session", () => {
         await say("E2E-SAID-NATIVE");
         await switchTo(CLAUDE, "claude");
         await say("E2E-SAID-BACK");
+    });
+
+    it("changes model between two messages in Chat, twice, with the session's tools there", async () => {
+        await toChat();
+        const first = await changeModel("claude-sonnet-5-6", "E2E-MODEL-ONE");
+        // Chat starts Claude Code through an adapter, which gave it none of them.
+        expect(JSON.stringify(first.body), "the Polaris tools in Chat").toContain("mcp__polaris__");
+        await changeModel("claude-opus-5-5", "E2E-MODEL-TWO");
+        const row = await prisma.agentSession.findUnique({
+            where: { id: sessionId },
+            select: { surface: true }
+        });
+        expect(row?.surface, "the session stayed in Chat").toBe("chat");
+    });
+
+    it("changes Codex's model between two messages in Chat", async () => {
+        await switchTo(CODEX, "codex");
+        await toChat();
+        await changeModel("e2e-codex-one", "E2E-CODEX-ONE");
+        await changeModel("e2e-codex-two", "E2E-CODEX-TWO");
+        await switchTo(CLAUDE, "claude");
     });
 
     it("changes while a turn is running, which is hung up", async () => {
