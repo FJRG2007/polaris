@@ -97,6 +97,19 @@ its own is stopped, for what changed since the last copy and its own start.
   its own copy from disk, so a ban still ends on time and a revoked session still
   locks out its holder while Polaris is unreachable.
 
+### What each server decides by itself
+
+The `polaris-guard` container on every server keeps going with the last thing it was
+told. It runs the services' scheduled jobs (`crates/polaris-hostd/src/timetable.rs`) and
+adds and takes away their copies within the range each one is set to, by processor use
+(`copies.rs`). For the second it writes `polaris-copies.yml` beside the routes this pushes:
+one entry per service and port, holding the copies that answer. A pushed route then names
+that entry instead of the copies, so neither side can undo what the other knows. Polaris
+collects what happened the next time it can reach the server.
+
+Scaling on requests, and services spread over several servers, are still decided by
+Polaris.
+
 ## Framing protection (clickjacking)
 
 A route whose WAF rule has framing protection on carries the allowed origins (`f` in

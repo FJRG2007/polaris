@@ -39,6 +39,10 @@ function autoscaleReason(action: string, up: boolean, t: ServiceT): string {
 }
 
 function describeAutoscale(line: ActivityLine, who: string, t: ServiceT): string {
+    // Written by a service's own server (`lib/deploy/server-copies.ts`).
+    const count = Number(line.toValue) || 1;
+    if (line.action === `${AUTOSCALED_ACTION_PREFIX}failed`) return t("history.autoscaleFailed", { count });
+    if (line.action === `${AUTOSCALED_ACTION_PREFIX}full`) return t("history.autoscaleFull", { count });
     const from = Number(line.fromValue);
     const to = Number(line.toValue);
     if (!line.fromValue || !line.toValue || !Number.isInteger(from) || !Number.isInteger(to)) {

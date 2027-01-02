@@ -148,7 +148,9 @@
         "ciUnreadable": "Did not deploy {sha}: GitHub would not show its checks to Polaris. Your administrators can allow it.",
         "ciTimeout": "Stopped waiting for the checks on {sha} after two hours. It was not deployed.",
         "sourceDisconnected": "{who} disconnected {name}",
-        "sourceChanged": "{who} connected {name}"
+        "sourceChanged": "{who} connected {name}",
+        "autoscaleFailed": "A new copy did not start, so it stays at {count, plural, one {# copy} other {# copies}}",
+        "autoscaleFull": "The server had no memory left for another copy, so it stays at {count, plural, one {# copy} other {# copies}}"
     },
     "notes": {
         "placeholder": "Leave a note about this service"
@@ -535,7 +537,8 @@
         "startSeconds": "Seconds to start",
         "startSecondsHint": "How long a new version may take to be ready. Past it, the deploy fails and the current version keeps serving. Applies from the next deploy.",
         "answerSeconds": "Seconds to answer",
-        "answerSecondsHint": "How long a visitor waits for an answer to begin. Past it they see that the service did not answer. Downloads and live connections already under way are not cut."
+        "answerSecondsHint": "How long a visitor waits for an answer to begin. Past it they see that the service did not answer. Downloads and live connections already under way are not cut.",
+        "keptByServer": "This service's server does it by itself, CPU only, and goes on while Polaris is away."
     },
     "cdn": {
         "emptiedPath": "Emptied {path}.",

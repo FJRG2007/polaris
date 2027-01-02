@@ -162,6 +162,15 @@ describe("a change the autoscaler made", () => {
         );
     });
 
+    it("says why a server could not add one", () => {
+        expect(scaled("autoscaled-failed", "2", "2")).toBe(
+            "A new copy did not start, so it stays at 2 copies"
+        );
+        expect(scaled("autoscaled-full", "1", "1")).toBe(
+            "The server had no memory left for another copy, so it stays at 1 copy"
+        );
+    });
+
     it("still says what happened for a signal this release does not know", () => {
         expect(scaled("autoscaled-memory", "1", "2")).toBe("Polaris scaled it from 1 to 2 copies");
         expect(scaled("autoscaled-cpu", null, "2")).toBe("Polaris scaled it by itself");

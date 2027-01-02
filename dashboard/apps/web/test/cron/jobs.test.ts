@@ -334,6 +334,8 @@ describe("the work Polaris runs on a schedule", () => {
             "runtime-logs",
             // Two passes would each restart the services a changed value reaches.
             "secret-sources",
+            // Two passes would each take the same release one step further.
+            "server-copies",
             // Two passes would each start a service moving off the same server.
             "server-emptying",
             // Two passes would write the same file on a server at once.

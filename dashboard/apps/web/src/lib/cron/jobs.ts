@@ -59,6 +59,7 @@ import { sweepViewOnce } from "@/lib/chat/view-once";
 import { sweepEndedFriendRequestNotices } from "@/lib/friends-service";
 import { probeAllDomains } from "@/lib/domain-health-probe";
 import { tickServiceCrons } from "@/lib/deploy/service-cron";
+import { syncServerCopies } from "@/lib/deploy/server-copies";
 import { syncServerTimetables } from "@/lib/deploy/server-timetable";
 import { tickSessionSchedules } from "@/lib/agents/session-schedules";
 import { tickDeployAutomations } from "@/lib/deploy/automations";
@@ -935,6 +936,14 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         everyMs: MINUTE,
         leaseMs: 5 * MINUTE,
         run: () => runAutoscale()
+    },
+    {
+        key: "server-copies",
+        // Every minute: a service gets its server to scale it three looks after it is
+        // set to. Leased, so two passes never take the same release further at once.
+        everyMs: MINUTE,
+        leaseMs: 10 * MINUTE,
+        run: () => syncServerCopies()
     },
     {
         key: "service-sleep",

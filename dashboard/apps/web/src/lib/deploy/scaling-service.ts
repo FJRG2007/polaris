@@ -36,6 +36,8 @@ export interface ServiceScalingView {
     /** Why its requests cannot be counted, so it scales on CPU alone, when they
      *  cannot. */
     readonly trafficBlocked: string | null;
+    /** Whether its own server scales it, Polaris reachable or not. */
+    readonly keptByServer: boolean;
     /** The last change the autoscaler made, as its history line; null when it
      *  never has. */
     readonly lastAutoscale: ActivityLine | null;
@@ -129,10 +131,12 @@ export async function getServiceScaling(
     ownerId: string
 ): Promise<ServiceScalingView> {
     const app = await loadApp(applicationId, ownerId);
+    const { keepsItself } = await import("./server-copies");
     return {
         replicas: app.replicas,
         autoscale: parseAutoscale(app.autoscale),
         trafficBlocked: trafficRefusal(app),
+        keptByServer: await keepsItself(applicationId),
         lastAutoscale: await lastAutoscale(applicationId),
         balancing: parseAppEdgeConfig(app.edgeConfig).balancing,
         limits: { cpus: app.cpuLimit, memoryMb: app.memoryLimitMb },
@@ -210,9 +214,27 @@ export async function setServiceScaling(
     await syncAppRoutes().catch(() => undefined);
     const limitsChanged =
         input.limits.cpus !== app.cpuLimit || input.limits.memoryMb !== app.memoryLimitMb;
+    const server = await import("./server-copies");
+    let running = app.replicas;
+    if (await server.keepsItself(applicationId)) {
+        if (input.autoscale && !limitsChanged) {
+            // The server brings the number into its new range itself.
+            server.refreshServerCopies(applicationId);
+            return { redeployed: false };
+        }
+        if (!input.autoscale) {
+            if (!(await server.takeBackCopies(applicationId)))
+                throw new Error(
+                    "Saved, but this service's server could not be reached, so it goes on with the copies it has. Save again once it answers."
+                );
+            // How many its server had, and then how many were asked for.
+            running = (await loadApp(applicationId, ownerId)).replicas;
+            await prisma.application.update({ where: { id: applicationId }, data: { replicas } });
+        }
+    } else if (input.autoscale) server.refreshServerCopies(applicationId);
     // A stopped service takes them when somebody starts it.
     if (
-        (replicas === app.replicas && !limitsChanged) ||
+        (replicas === running && !limitsChanged) ||
         !app.currentDeploymentId ||
         app.desiredState === "stopped"
     )

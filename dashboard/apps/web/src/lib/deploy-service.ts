@@ -48,7 +48,7 @@ import { edgeLoginKeys } from "@/lib/edge-signing-key";
 import { hostPortForApp } from "@/lib/deploy/host-port";
 import { closingInFlight, mustCloseDirectPort } from "@/lib/deploy/direct-port";
 import { appBaseUrl, getPublicIp } from "./domain-service";
-import { balancedOver, copiesOf } from "./deploy/replicas";
+import { balancedOver, copiesEntryName, copiesOf } from "./deploy/replicas";
 import { resolveWaf, resolveWafBatch } from "./waf-service";
 import { loadSiteRoutes } from "./firewall/site-routes";
 import { passthroughWaf } from "./vpn/edge";
@@ -1718,7 +1718,13 @@ async function writeAppRoutes(force: boolean): Promise<Published> {
                             .filter((id) => id !== null)
                     }
                 },
-                select: { id: true, isolated: true, cutover: true, replicas: true }
+                select: {
+                    id: true,
+                    isolated: true,
+                    cutover: true,
+                    replicas: true,
+                    serverCopies: true
+                }
             })
         ).map((deployment) => [deployment.id, deployment])
     );
@@ -2182,7 +2188,12 @@ async function pushRemoteRoutes(
     edgeOf: ReadonlyMap<string, EdgeRouteFields>,
     serving: ReadonlyMap<
         string,
-        { readonly id: string; readonly cutover: boolean; readonly replicas: number | null }
+        {
+            readonly id: string;
+            readonly cutover: boolean;
+            readonly replicas: number | null;
+            readonly serverCopies: string | null;
+        }
     >,
     fronts: readonly Front[]
 ): Promise<Set<string>> {
@@ -2243,6 +2254,13 @@ async function pushRemoteRoutes(
                             // ones, once the new ones are serving (see `edgeDialName`).
                             dialHost: front ?? name,
                             dialPort: domain.targetPort,
+                            servedBy: front
+                                ? undefined
+                                : copiesEntryName(
+                                      name,
+                                      domain.targetPort,
+                                      serving.get(domain.application.currentDeploymentId ?? "")
+                                  ),
                             ...balancedOver(
                                 front
                                     ? undefined
@@ -2934,14 +2952,30 @@ export async function restartApplication(applicationId: string, ownerId: string)
     // create a new deployment (which would mislabel a manual restart as a fresh
     // git build and leave the card stuck "deploying").
     await refuseWhileCopying(applicationId);
-    const { container, target } = await appRuntime(applicationId, ownerId);
+    const { app, container, target } = await appRuntime(applicationId, ownerId);
+    const copies = await runningCopies(app, container);
     const ports = await getPorts(target, ownerId);
     try {
-        await ports.container(container, "restart");
+        // One after another, so the others answer meanwhile.
+        for (const copy of copies) await ports.container(copy, "restart");
         deployServicesChanged([applicationId]);
     } finally {
         await ports.dispose();
     }
+}
+
+/** Every container a service's serving release runs in, its first one first. */
+async function runningCopies(
+    app: { currentDeploymentId: string | null; replicas: number; target: { runtime: string } },
+    container: string
+): Promise<string[]> {
+    const serving = app.currentDeploymentId
+        ? await prisma.deployment.findUnique({
+              where: { id: app.currentDeploymentId },
+              select: { replicas: true }
+          })
+        : null;
+    return copiesOf(app, container, serving ?? undefined) ?? [container];
 }
 
 /**
@@ -2988,9 +3022,15 @@ export async function setApplicationRunning(
         where: { id: applicationId },
         data: { desiredState: "stopped", asleepSince: null }
     });
+    // A server that keeps its copies by itself would start them again.
+    const { takeBackCopies } = await import("./deploy/server-copies");
+    if (!(await takeBackCopies(applicationId)))
+        console.warn(`polaris: the server of ${applicationId} still keeps its copies`);
+    const copies = await runningCopies(app, container);
     const ports = await getPorts(target, ownerId);
     try {
-        await ports.container(container, "stop");
+        // The first one last: while it runs, the copies are a service's and not leftovers.
+        for (const copy of [...copies].reverse()) await ports.container(copy, "stop");
     } finally {
         await ports.dispose();
     }

@@ -7112,6 +7112,10 @@ model Deployment {
     // before this was recorded, which reads as the service's own count.
     replicas       Int?
     // Relative path (under the deploy dir) of the streamed build/deploy log file.
+    // JSON {live, ports}: its server keeps the number of copies by itself and the
+    // edge reads them from there, on these ports (`lib/deploy/server-copies.ts`).
+    // Null while Polaris does. Never carried to another release.
+    serverCopies   String?
     logPath        String?
     // The GitHub Deployment this release was announced as, so its state can be
     // updated as the build moves - which is what puts Polaris in the commit's

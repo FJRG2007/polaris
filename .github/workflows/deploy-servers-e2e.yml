@@ -30,6 +30,7 @@ on:
       - "crates/polaris-hostd/**"
       - "dashboard/apps/web/src/lib/overload-guard/**"
       - "dashboard/apps/web/src/lib/deploy/server-timetable.ts"
+      - "dashboard/apps/web/src/lib/deploy/server-copies.ts"
       - "dashboard/apps/web/test/e2e/deploy-servers/**"
       - ".github/workflows/deploy-servers-e2e.yml"
   pull_request:
@@ -51,6 +52,7 @@ on:
       - "crates/polaris-hostd/**"
       - "dashboard/apps/web/src/lib/overload-guard/**"
       - "dashboard/apps/web/src/lib/deploy/server-timetable.ts"
+      - "dashboard/apps/web/src/lib/deploy/server-copies.ts"
       - "dashboard/apps/web/test/e2e/deploy-servers/**"
       - ".github/workflows/deploy-servers-e2e.yml"
   workflow_dispatch:

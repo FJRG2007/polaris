@@ -148,7 +148,9 @@
         "ciUnreadable": "No se desplegó {sha}: GitHub no mostró sus checks a Polaris. Tus administradores pueden permitirlo.",
         "ciTimeout": "Se dejó de esperar a los checks de {sha} tras dos horas. No se desplegó.",
         "sourceDisconnected": "{who} desconectó {name}",
-        "sourceChanged": "{who} conectó {name}"
+        "sourceChanged": "{who} conectó {name}",
+        "autoscaleFailed": "Una copia nueva no arrancó, así que sigue con {count, plural, one {# copia} other {# copias}}",
+        "autoscaleFull": "Al servidor no le quedaba memoria para otra copia, así que sigue con {count, plural, one {# copia} other {# copias}}"
     },
     "notes": {
         "placeholder": "Deja una nota sobre este servicio"
@@ -535,7 +537,8 @@
         "startSeconds": "Segundos de arranque",
         "startSecondsHint": "Lo que puede tardar una versión nueva en estar lista. Si lo supera, el despliegue falla y la versión actual sigue atendiendo. Se aplica desde el próximo despliegue.",
         "answerSeconds": "Segundos de respuesta",
-        "answerSecondsHint": "Lo que espera un visitante a que empiece la respuesta. Si se supera, ve que el servicio no respondió. No corta descargas ni conexiones en directo ya empezadas."
+        "answerSecondsHint": "Lo que espera un visitante a que empiece la respuesta. Si se supera, ve que el servicio no respondió. No corta descargas ni conexiones en directo ya empezadas.",
+        "keptByServer": "Lo hace el propio servidor, solo por CPU, y sigue aunque Polaris no esté."
     },
     "cdn": {
         "emptiedPath": "Se vació {path}.",

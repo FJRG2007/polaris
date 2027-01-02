@@ -21,6 +21,8 @@ import * as deploys from "@/lib/deploy-service";
 import * as core from "@polaris/core";
 import * as crons from "@/lib/deploy/service-cron";
 import { onServer } from "@/lib/deploy/server-space";
+import * as scaling from "@/lib/deploy/scaling-service";
+import { syncServerCopies } from "@/lib/deploy/server-copies";
 import { syncServerTimetables } from "@/lib/deploy/server-timetable";
 import { ENSURE_GUARD, GUARD_IMAGE } from "@/lib/overload-guard/server-guard";
 import * as pitr from "@/lib/database-ops/pitr";
@@ -102,6 +104,18 @@ function get(address: string, host: string, path: string): Promise<{ status: num
     });
 }
 
+/** Which copy of a service answers, on a connection of its own. */
+function copyAnswering(address: string, host: string): Promise<string | null> {
+    return new Promise((resolve, reject) => {
+        const ask = request({ host: address, port: 80, headers: { host }, agent: false }, (answer) => {
+            answer.resume();
+            resolve(String(answer.headers["x-copy"] ?? "") || null);
+        });
+        ask.on("error", reject);
+        ask.end();
+    });
+}
+
 /** Somebody asking ten times a second until told to stop. */
 function visit(address: string, host: string) {
     const asked: Promise<void>[] = [];
@@ -164,13 +178,17 @@ async function follow(id: string, until: readonly string[]): Promise<string> {
     throw new Error(`the move stayed ${seen}`);
 }
 
-async function site(name: string, files: boolean): Promise<{ id: string; host: string }> {
+async function site(
+    name: string,
+    files: boolean,
+    program = SITE
+): Promise<{ id: string; host: string }> {
     const app = await deploys.createApplication(ownerId, {
         environmentId,
         targetId: target.one,
         name,
         sourceType: "image",
-        sourceConfig: { imageRef: "node:22-alpine", command: ["node", "-e", SITE] },
+        sourceConfig: { imageRef: "node:22-alpine", command: ["node", "-e", program] },
         publishPort: false
     });
     if (files)
@@ -743,16 +761,108 @@ describe("a build", () => {
     });
 });
 
+const incus = (...args: string[]) => execFileSync("sudo", ["incus", ...args], { stdio: "inherit" });
+
+/** Run the guard this branch builds on the first server. */
+async function guardOne(): Promise<void> {
+    const image = process.env.E2E_GUARD_IMAGE;
+    if (!image) throw new Error("E2E_GUARD_IMAGE must be set");
+    incus("file", "push", image, "one/root/guard.tar");
+    incus("exec", "one", "--", "docker", "load", "-i", "/root/guard.tar");
+    const install = ENSURE_GUARD.replaceAll(GUARD_IMAGE, "polaris-hostd:e2e");
+    expect(await onServer(server.one, install)).toMatch(/POLARIS_GUARD=(started|running)/);
+}
+
+async function releaseOf(applicationId: string) {
+    const row = await prisma.application.findUniqueOrThrow({
+        where: { id: applicationId },
+        include: { environment: { include: { project: true } } }
+    });
+    const release = await prisma.deployment.findUniqueOrThrow({
+        where: { id: row.currentDeploymentId! }
+    });
+    return { row, release, name: (await currentReleaseRef(row)).name };
+}
+
+describe("a busy service with Polaris away", () => {
+    /** Busy most of the time, and says which copy it is. */
+    const BUSY = `${SITE.replace("answer.end('ok')", "answer.setHeader('x-copy', require('os').hostname()); answer.end('ok')")} setInterval(() => { const end = Date.now() + 60; while (Date.now() < end); }, 100);`;
+
+    it("is given copies by its server and loses them again, refusing nobody", async () => {
+        await guardOne();
+        const app = await site("busy", false, BUSY);
+        const range = (min: number, max: number) => ({ min, max, cpuPercent: 5, requestsPerCopy: null });
+        const settings = {
+            replicas: 1,
+            balancing: core.edgeBalancingSchema.parse({}),
+            limits: { cpus: null, memoryMb: null },
+            sleepAfterMinutes: null
+        };
+        const scaled = (autoscale: ReturnType<typeof range> | null) =>
+            scaling.setServiceScaling(app.id, ownerId, ownerId, { ...settings, autoscale });
+        await scaled(range(1, 3));
+        for (let look = 0; look < 20; look++) {
+            await syncServerCopies();
+            const { release } = await releaseOf(app.id);
+            if (release.serverCopies && JSON.parse(release.serverCopies).live) break;
+            await sleep(5000);
+        }
+        const { release, name } = await releaseOf(app.id);
+        expect(release.serverCopies).toContain('"live":true');
+        await answers(addressOf("one"), app.host);
+
+        const running = async () =>
+            ((await onServer(server.one, `docker ps --format '{{.Names}}'`)) ?? "")
+                .split(/\s+/)
+                .filter((one) => one.startsWith(name));
+        const until = async (count: number, seconds: number) => {
+            for (let look = 0; look < seconds / 5; look++) {
+                if ((await running()).length === count) return;
+                await sleep(5000);
+            }
+            console.log(await onServer(server.one, "docker logs --tail 50 polaris-guard 2>&1"));
+            throw new Error(`${count} copies expected, not ${(await running()).join(" ")}`);
+        };
+
+        // From here nothing of Polaris touches that server, until the range changes.
+        const stop = visit(addressOf("one"), app.host);
+        await until(3, 240);
+        // Every one of them is led to.
+        const seen = new Set<string>();
+        for (let ask = 0; ask < 200 && seen.size < 3; ask++) {
+            seen.add((await copyAnswering(addressOf("one"), app.host)) ?? "");
+            await sleep(100);
+        }
+        expect(seen.size).toBe(3);
+
+        await syncServerCopies();
+        expect((await releaseOf(app.id)).row.replicas).toBe(3);
+        const told = await prisma.activity.findMany({
+            where: { subjectId: app.id, action: "autoscaled-cpu" }
+        });
+        expect(told.at(-1)?.toValue).toBe("3");
+
+        await scaled(range(1, 2));
+        await until(2, 120);
+        // A new version starts with as many, and the old one leaves nothing behind.
+        expect(await deploys.deployAndWait(app.id, ownerId, ownerId)).toBeNull();
+        await sleep(20_000);
+        expect(await running()).toEqual([]);
+        const { cut } = await stop("scaled by its server");
+        expect(cut).toEqual([]);
+
+        // Back to a number of its own.
+        await scaled(null);
+        await answers(addressOf("one"), app.host);
+        await deploys.setApplicationRunning(app.id, ownerId, false);
+        const left = await onServer(server.one, "docker ps --format '{{.Names}}'");
+        expect(left).not.toMatch(/busy/);
+    });
+});
+
 describe("scheduled jobs with Polaris away", () => {
     it("go on by themselves, through a restart of their server, each once", async () => {
-        const image = process.env.E2E_GUARD_IMAGE;
-        if (!image) throw new Error("E2E_GUARD_IMAGE must be set");
-        const incus = (...args: string[]) =>
-            execFileSync("sudo", ["incus", ...args], { stdio: "inherit" });
-        incus("file", "push", image, "one/root/guard.tar");
-        incus("exec", "one", "--", "docker", "load", "-i", "/root/guard.tar");
-        const install = ENSURE_GUARD.replaceAll(GUARD_IMAGE, "polaris-hostd:e2e");
-        expect(await onServer(server.one, install)).toContain("POLARIS_GUARD=started");
+        await guardOne();
 
         const app = await site("nightly", true);
         const command = "date +%s >> /data/ran; echo ran";

@@ -14,6 +14,7 @@
 mod addresses;
 mod build_room;
 mod config;
+mod copies;
 mod deploy;
 mod deploy_dirs;
 mod dish;
@@ -35,6 +36,7 @@ mod timetable;
 mod ups;
 
 use std::io::Read;
+use std::path::Path;
 use std::sync::Arc;
 
 use crate::config::Config;
@@ -107,10 +109,16 @@ fn main() {
     }
 }
 
+/// Where a server's edge watches for its configuration, as the guard sees it.
+const EDGE_DIR: &str = "/dynamic";
+
 /// `guard` watches the machine until stopped; `guard-status` prints what it last
 /// saw and did; `guard-policy` replaces its policy with the one on stdin. It also runs
 /// the services' scheduled commands: `timetable` replaces what is due with what is on
 /// stdin, `timetable-read` prints the runs kept, and `timetable-done` lets go of some.
+/// And it keeps the number of copies of each service: `copies` replaces which ones and
+/// within what range, `copies-read` prints how many there are and what changed, and
+/// `copies-done` lets go of the changes up to one.
 fn run_command(command: &str, config: &Config) -> i32 {
     match command {
         "guard" => {
@@ -118,6 +126,8 @@ fn run_command(command: &str, config: &Config) -> i32 {
             {
                 let (dir, engine) = (config.guard_dir.clone(), config.docker_socket.clone());
                 std::thread::spawn(move || timetable::run(&dir, &engine));
+                let (dir, engine) = (config.guard_dir.clone(), config.docker_socket.clone());
+                std::thread::spawn(move || copies::run(&dir, &engine, Path::new(EDGE_DIR)));
             }
             guard::run(&config.guard_dir, &config.docker_socket);
             1
@@ -144,6 +154,16 @@ fn run_command(command: &str, config: &Config) -> i32 {
         "timetable-done" => take_input(1024 * 1024, |raw| {
             Ok(timetable::collected(&config.guard_dir, raw)?)
         }),
+        "copies" => take_input(16 * 1024 * 1024, |raw| {
+            let table = copies::parse(raw)?;
+            copies::write(&config.guard_dir, &table).map_err(|e| e.to_string())
+        }),
+        "copies-read" => {
+            let edge = Path::new(EDGE_DIR);
+            println!("{}", copies::collect(&config.guard_dir, edge));
+            0
+        }
+        "copies-done" => take_input(1024, |raw| Ok(copies::collected(&config.guard_dir, raw)?)),
         _ => {
             eprintln!("polaris-hostd: unknown command");
             2

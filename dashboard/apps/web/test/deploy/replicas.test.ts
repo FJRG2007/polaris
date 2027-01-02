@@ -11,12 +11,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@polaris/db", () => ({ prisma: {} }));
 vi.mock("@/lib/deploy-service", () => ({ restartFromKeptImage: vi.fn(), syncAppRoutes: vi.fn() }));
+const server = vi.hoisted(() => ({
+    keepsItself: vi.fn(async () => false),
+    takeBackCopies: vi.fn(async () => true),
+    refreshServerCopies: vi.fn()
+}));
+vi.mock("@/lib/deploy/server-copies", () => server);
 
 const { prisma } = await import("@polaris/db");
 const { parseAppEdgeConfig } = await import("@polaris/core");
 const { expandReplicas, replicaNames } = await import("@polaris/deploy");
 const { restartFromKeptImage, syncAppRoutes } = await import("@/lib/deploy-service");
-const { balancedOver, copiesOf } = await import("@/lib/deploy/replicas");
+const { balancedOver, copiesEntryName, copiesOf } = await import("@/lib/deploy/replicas");
 const { scaleService, setServiceScaling, singleCopyReason } = await import(
     "@/lib/deploy/scaling-service"
 );
@@ -71,6 +77,24 @@ describe("routing a service with several copies", () => {
         expect(lb).toContain('path: "/healthz"');
         // Balanced by the edge rather than through the guard's one-origin proxy.
         expect(lb).not.toContain("8081");
+    });
+
+    it("names the server's own list where it keeps the copies, and writes none", () => {
+        const config = renderDynamicConfig([
+            { ...route, dialHosts: ["web", "web-r2"], servedBy: "copies-web-3000" }
+        ]);
+        expect(service(config, "polaris-app-d1")).toBe("");
+        expect(block(config, "polaris-app-d1")).toContain("service: copies-web-3000");
+        expect(config).not.toContain("service: polaris-app-d1\n");
+        expect(config).not.toContain("web-r2");
+    });
+
+    it("leads to that list only on the ports the server has written", () => {
+        const serving = { serverCopies: JSON.stringify({ live: false, ports: [3000] }) };
+        expect(copiesEntryName("web", 3000, serving)).toBe("copies-web-3000");
+        expect(copiesEntryName("web", 4000, serving)).toBeUndefined();
+        expect(copiesEntryName("web", 3000, { serverCopies: null })).toBeUndefined();
+        expect(copiesEntryName("web", 3000, { serverCopies: "{" })).toBeUndefined();
     });
 
     it("keeps a single copy on the one upstream it always had", () => {

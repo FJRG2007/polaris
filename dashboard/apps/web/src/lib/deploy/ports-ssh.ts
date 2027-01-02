@@ -147,11 +147,12 @@ export class SshPorts implements RuntimePorts {
 
     public async composeDown(project: string, onOutput?: OutputSink): Promise<void> {
         const file = `${REMOTE_DEPLOY_ROOT}/${project}/compose.yml`;
+        // Copies its server added are in no file of ours, so they are orphans to compose.
         // Its files go with it, unless a container of it is somehow still there.
         const files = quoteArg(serviceFilesDir(REMOTE_MOUNT_ROOT, project));
         const left = `docker ps -aq --filter ${quoteArg(`label=com.docker.compose.project=${project}`)}`;
         await this.run(
-            `docker compose -p ${quoteArg(project)} -f ${quoteArg(file)} down || exit $?; if [ -d ${files} ] && left=$(${left}) && [ -z "$left" ]; then rm -rf ${files}; fi`,
+            `docker compose -p ${quoteArg(project)} -f ${quoteArg(file)} down --remove-orphans || exit $?; if [ -d ${files} ] && left=$(${left}) && [ -z "$left" ]; then rm -rf ${files}; fi`,
             onOutput
         );
     }
