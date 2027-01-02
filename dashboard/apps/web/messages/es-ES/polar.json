@@ -6110,10 +6110,10 @@
         "chatGone": "Este chat se eliminó.",
         "chatFailed": "No se pudo leer este chat.",
         "editor": {
-            "format": "Formatear al guardar",
+            "format": "Formato al guardar",
             "formatHint": "Formatear al guardar, con el formateador de este repositorio",
-            "map": "Mapa del archivo",
-            "vim": "Teclas de Vim",
+            "map": "Mapa",
+            "vim": "Teclas Vim",
             "find": "Buscar",
             "replace": "Cambiar",
             "next": "Sig.",

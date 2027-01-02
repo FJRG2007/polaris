@@ -559,11 +559,11 @@
             "changesRequested": "@{author} pidió cambios:"
         },
         "merge": {
-            "later": "Fusionar al estar lista",
+            "later": "Fusionar cuando pase",
             "laterTitle": "Fusionar la pull request #{number} al estar lista",
             "laterDescription": "GitHub la fusiona solo cuando estén los checks y las revisiones obligatorias.",
             "saving": "Guardando...",
-            "waiting": "Se fusiona al estar lista",
+            "waiting": "Fusión en espera",
             "open": "Fusionar",
             "title": "Fusionar la pull request #{number}",
             "description": "Todos los checks pasaron. La rama se fusiona con su base en GitHub.",
@@ -754,8 +754,8 @@
                 "title": "Editar la pull request"
             },
             "log": {
-                "show": "Ver registro",
-                "hide": "Ocultar registro",
+                "show": "Ver log",
+                "hide": "Ocultar log",
                 "notAllowed": "Tu conexión no tiene permiso para leer este registro.",
                 "nothing": "GitHub no tiene registro de este check.",
                 "failed": "No se pudo leer el registro. Inténtalo de nuevo en un momento."
