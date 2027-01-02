@@ -158,33 +158,13 @@ const CUES = {
     }
     return finish(out, rate, 0.8);
   },
-  // Somebody frightened: a voice that jumps up, wavers and falls away, with breath in it
-  scream: (rate) => {
-    const out = new Float32Array(Math.floor(rate * 0.7));
-    const breath = bandpass(noise(out.length, seeded(97), rate, 0.3, 0.05), rate, 2600, 1.2);
-    let phase = 0;
-    for (let i = 0; i < out.length; i++) {
-      const u = i / out.length;
-      const pitch = 760 + 420 * Math.sin(Math.PI * Math.min(1, u * 1.4)) + 35 * Math.sin((2 * Math.PI * 11 * i) / rate);
-      phase += (2 * Math.PI * pitch) / rate;
-      const voice = Math.sin(phase) + 0.5 * Math.sin(2 * phase) + 0.3 * Math.sin(3 * phase);
-      out[i] = (voice + breath[i]) * Math.sin(Math.PI * u) ** 0.6;
-    }
-    return finish(out, rate, 0.7);
-  },
-  // Cloth and soles scraping along the street, dying away
-  slide: (rate) => finish(bandpass(noise(Math.floor(rate * 0.75), seeded(89), rate, 0.28, 0.04), rate, 1100, 0.6), rate, 0.55),
-  // A window giving way: a burst of grit and the shards ringing after it
-  shatter: (rate) => {
-    const out = new Float32Array(Math.floor(rate * 0.5));
-    mix(out, bandpass(noise(out.length, seeded(101), rate, 0.07), rate, 5200, 0.9), 1.6);
-    for (const [at, from] of [[0.02, 3900], [0.07, 5100], [0.13, 4400], [0.22, 5800]]) {
-      const shard = new Float32Array(out.length - Math.floor(rate * at));
-      thump(shard, rate, from, from * 0.96, 0.03, 0.5);
-      mix(out, shard, 1, Math.floor(rate * at));
-    }
-    return finish(out, rate, 0.75);
-  },
+  // Frightened voices, by formants: a buzzing source shaped by the mouth. Two men and two women, and short gasps
+  scream0: (rate) => voice(rate, { seconds: 0.75, pitch: 290, peak: 470, formants: [730, 1100, 2450], seed: 97 }),
+  scream1: (rate) => voice(rate, { seconds: 0.6, pitch: 340, peak: 520, formants: [660, 1200, 2550], seed: 103 }),
+  scream2: (rate) => voice(rate, { seconds: 0.8, pitch: 560, peak: 900, formants: [850, 1400, 2800], seed: 107 }),
+  scream3: (rate) => voice(rate, { seconds: 0.65, pitch: 640, peak: 980, formants: [780, 1550, 3000], seed: 109 }),
+  gasp0: (rate) => voice(rate, { seconds: 0.22, pitch: 210, peak: 300, formants: [600, 1050, 2400], seed: 113, breath: 0.9 }),
+  gasp1: (rate) => voice(rate, { seconds: 0.2, pitch: 390, peak: 540, formants: [700, 1350, 2800], seed: 127, breath: 0.9 }),
   // A car going up: the crack of it, then a deep thump and the air rushing after
   explosion: (rate) => {
     const out = new Float32Array(Math.floor(rate * 1.4));
@@ -205,6 +185,26 @@ const CUES = {
 };
 
 /** A one-off sound by name. */
+/** A shout: the pitch jumps to `peak`, wavers and falls; three resonances make it an open "ah", with breath in it. */
+function voice(rate, { seconds, pitch, peak, formants, seed, breath = 0.25 }) {
+  const source = new Float32Array(Math.floor(rate * seconds));
+  const air = noise(source.length, seeded(seed), rate, seconds, 0.03);
+  const waver = seeded(seed + 1);
+  let phase = 0, jitter = 0;
+  for (let i = 0; i < source.length; i++) {
+    const u = i / source.length;
+    jitter = jitter * 0.995 + (waver() - 0.5) * 0.004;
+    const rise = Math.sin(Math.PI * Math.min(1, u * 1.5));
+    const hz = (pitch + (peak - pitch) * rise) * (1 + jitter + 0.025 * Math.sin((2 * Math.PI * 7 * i) / rate));
+    phase = (phase + hz / rate) % 1;
+    // A falling sawtooth is close to what the throat gives
+    source[i] = (1 - 2 * phase + air[i] * breath) * Math.sin(Math.PI * u) ** 0.7;
+  }
+  const out = new Float32Array(source.length);
+  formants.forEach((hz, k) => mix(out, bandpass(source.slice(), rate, hz, 7), [1, 0.7, 0.35][k]));
+  return finish(out, rate, 0.75);
+}
+
 function cueSample(name, rate) {
   return CUES[name](rate);
 }

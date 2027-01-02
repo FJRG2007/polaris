@@ -59,6 +59,14 @@ function closestApproach(from, to, point, out) {
   return out;
 }
 
+// How each kind of short sound carries: `near` metres until it is half as loud, and no further than `reach`
+const SHAPES = {
+  small: { near: 12, reach: 80 },
+  shatter: { near: 10, reach: 90 },
+  scream: { near: 9, reach: 70 },
+  gasp: { near: 4, reach: 25 }
+};
+
 class WeaponAudio {
   /**
    * @param {object} options
@@ -136,8 +144,6 @@ class WeaponAudio {
     };
     this.reports = Array.from({ length: REPORT_VOICES }, voice);
     this.smalls = Array.from({ length: SMALL_VOICES }, voice);
-    this.reportIndex = 0;
-    this.smallIndex = 0;
   }
 
   /** Computes one gun sample every few frames, so the first shot does not wait for all of them. */
@@ -194,9 +200,20 @@ class WeaponAudio {
     }
   }
 
-  /** A spatial voice taken in turn (the oldest sound gives way), set where `at` is. */
-  voice(pool, index, at) {
-    const v = pool[index % pool.length];
+  /**
+   * A spatial voice set where `at` is: one that has fallen silent, else the one farthest from the ears gives way.
+   * Null when everything playing is nearer than this new sound.
+   */
+  voice(pool, at) {
+    const now = this.context.currentTime ?? 0;
+    const distance = this.distance(at);
+    let v = pool.find((entry) => (entry.until ?? 0) <= now);
+    if (!v) {
+      v = pool.reduce((far, entry) => (entry.distance > far.distance ? entry : far));
+      if (v.distance < distance) return null;
+    }
+    v.distance = distance;
+    v.until = now;
     for (let i = 0; i < 2; i++) {
       v.sources[i]?.stop();
       v.sources[i] = null;
@@ -224,23 +241,32 @@ class WeaponAudio {
     const distance = this.distance(at);
     if (distance > HEARING_RANGE) return;
     const mix = distanceMix(distance, occluded(this.ears, at, this.colliders()), this.mix);
-    const v = this.voice(this.reports, this.reportIndex++, at);
+    const v = this.voice(this.reports, at);
+    if (!v) return;
     v.filter.frequency.value = mix.cutoff;
     v.near.gain.value = mix.near;
     v.far.gain.value = mix.far;
+    v.until = (this.context.currentTime ?? 0) + mix.delay + 1.2;
     v.sources[0] = this.play(this.gun(kind, 'near', variant), v.near, mix.delay, rate);
     if (mix.far > 0.02) v.sources[1] = this.play(this.gun(kind, 'far', variant), v.far, mix.delay, rate);
   }
 
-  /** A short spatial sound: a round landing, or passing. */
+  /** A short spatial sound: a round landing or passing, a window, a voice. */
   at(name, point, gain = 1, delay = 0) {
     if (!this.ready()) return;
     const distance = this.distance(point);
-    if (distance > 80) return;
-    const v = this.voice(this.smalls, this.smallIndex++, point);
-    v.filter.frequency.value = 500 + 17000 * Math.exp(-distance / 80);
-    v.near.gain.value = gain / (1 + distance / 12);
-    v.sources[0] = this.play(this.cue(name), v.near, delay, 0.92 + Math.random() * 0.16);
+    const { near, reach } = SHAPES[name.replace(/\d+$/, '')] ?? SHAPES.small;
+    if (distance > reach) return;
+    const v = this.voice(this.smalls, point);
+    if (!v) return;
+    // Behind a wall it comes through dull: one ray, asked once as the sound starts
+    const muffled = occluded(this.ears, point, this.colliders());
+    v.filter.frequency.value = (500 + 17000 * Math.exp(-distance / reach)) * (muffled ? 0.12 : 1);
+    v.near.gain.value = (gain * (muffled ? 0.6 : 1)) / (1 + distance / near);
+    v.far.gain.value = 0;
+    const buffer = this.cue(name);
+    v.sources[0] = this.play(buffer, v.near, delay, 0.92 + Math.random() * 0.16);
+    v.until = (this.context.currentTime ?? 0) + delay + (buffer.duration ?? 1);
   }
 
   /** An explosion: close it is a crack and a thump; from far off it arrives late, dull, with its tail rolling. */
@@ -253,7 +279,9 @@ class WeaponAudio {
       ['explosion', 1.6 / (1 + distance / 30), 0, 500 + 17000 * Math.exp(-distance / 90)],
       ['rumble', 0.9 / (1 + distance / 90), 0.12, 420]
     ]) {
-      const v = this.voice(this.reports, this.reportIndex++, point);
+      const v = this.voice(this.reports, point);
+      if (!v) continue;
+      v.until = (this.context.currentTime ?? 0) + delay + later + 2.4;
       v.filter.frequency.value = cutoff;
       v.near.gain.value = gain;
       v.far.gain.value = 0;

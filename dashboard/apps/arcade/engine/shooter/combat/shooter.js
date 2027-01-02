@@ -696,8 +696,12 @@ class Shooter {
     return { x: this.player.x, z: this.player.z, fx: forward.x / length, fz: forward.z / length, aiming, shot };
   }
 
+  /** Somebody taking fright: their own voice screams, and one right after another only gasps. */
   scream(at) {
-    this.sfx.at('scream', at, 1);
+    const voiceType = (at.female ? 2 : 0) + (Math.abs(Math.floor((at.seed ?? 0) * 7)) % 2);
+    const crowded = this.time - (this.screamedAt ?? -Infinity) < 0.7;
+    if (!crowded) this.screamedAt = this.time;
+    this.sfx.at(crowded ? `gasp${at.female ? 1 : 0}` : `scream${voiceType}`, at, 0.55);
   }
 
   /** The player's car or bike running into a gunman: thrown, hurt by how fast it came, and down if that was enough. */
