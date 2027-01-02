@@ -5,6 +5,7 @@
  * exact lines that change, and a pull request rather than a push.
  */
 
+import { RowsWaiting } from "./waiting";
 import { useState } from "react";
 import { lineDiff } from "@/lib/runners/line-diff";
 import type { NamespaceKey } from "@/lib/i18n/types";
@@ -21,7 +22,6 @@ import {
     DialogHeader,
     DialogTitle,
     DialogTrigger,
-    Skeleton,
     cn,
     useResetOnOpen
 } from "@polaris/ui";
@@ -84,8 +84,7 @@ export function AdoptDialog({ repo }: { repo: string }) {
                 <div className="flex min-w-0 flex-col gap-3">
                     {workflows === null ? (
                         <>
-                            <Skeleton className="h-5 w-48" />
-                            <Skeleton className="h-24 w-full" />
+                            <RowsWaiting rows={2} />
                         </>
                     ) : offered.length === 0 && !error ? (
                         <p className="text-sm text-muted-foreground">{t("ci.noWorkflows")}</p>

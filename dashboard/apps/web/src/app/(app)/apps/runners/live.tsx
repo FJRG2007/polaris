@@ -17,6 +17,9 @@ import { Ban, Check, CircleDashed, CircleSlash, Clock, Loader2, X } from "lucide
 const MAX_KEPT = 60;
 const kept = new Map<string, unknown>();
 
+/** What the reads hold now, the newest first. */
+export const keptReads = (): unknown[] => [...kept.values()].reverse();
+
 export interface Live<T> {
     data: T | null;
     problem: Problem | null;

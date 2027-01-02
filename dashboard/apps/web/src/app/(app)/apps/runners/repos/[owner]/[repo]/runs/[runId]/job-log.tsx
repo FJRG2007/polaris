@@ -6,11 +6,12 @@
  * log takes its place, and what was on screen stays until it has arrived.
  */
 
+import { RowsWaiting } from "@/app/(app)/apps/runners/waiting";
 import { LogLines } from "./log-lines";
 import { readPoll } from "@/lib/poll-fetch";
 import { useEffect, useState } from "react";
 import { keepTail } from "@/lib/runners/log-view";
-import { Button, Skeleton, pollWhileVisible } from "@polaris/ui";
+import { Button, pollWhileVisible } from "@polaris/ui";
 import type { JobLog as FinalLog, Read } from "@/lib/runners/actions-api";
 import type { LiveLog } from "@/app/(app)/apps/runners/reads";
 import { ProblemNote, useLive } from "@/app/(app)/apps/runners/live";
@@ -109,7 +110,7 @@ export function JobLog({ repo, jobId, running }: { repo: string; jobId: number; 
                 </Button>
             </div>
         ) : (
-            <Skeleton className="h-64 w-full" />
+            <RowsWaiting rows={2} />
         );
     }
     const note = done

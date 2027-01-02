@@ -12,7 +12,9 @@ import { Artifacts } from "./run-extras";
 import { readPoll } from "@/lib/poll-fetch";
 import { useState, useTransition } from "react";
 import type { NamespaceKey } from "@/lib/i18n/types";
-import type { Read } from "@/lib/runners/actions-api";
+import { knownRun } from "@/app/(app)/apps/runners/run-list";
+import { RowsWaiting } from "@/app/(app)/apps/runners/waiting";
+import type { Problem, Read, RunView as Run } from "@/lib/runners/actions-api";
 import type { RunDetail } from "@/app/(app)/apps/runners/reads";
 import { runAction } from "@/app/(app)/apps/runners/run-actions";
 import { GraphBoard } from "@/app/(app)/apps/runners/graph-board";
@@ -20,7 +22,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import type { RunAction } from "@/lib/runners/run-actions-list";
 import { NODE, type PlacedNode } from "@/lib/runners/graph-layout";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { Button, ConfirmDeleteDialog, Select, Skeleton, cn } from "@polaris/ui";
+import { Button, ConfirmDeleteDialog, Select, cn } from "@polaris/ui";
 import { elapsed, ProblemNote, RefLinks, StateBadge, StateIcon, stateOf, useLive } from "@/app/(app)/apps/runners/live";
 
 /** The ones that stop or remove something are asked about first. */
@@ -41,7 +43,7 @@ export function RunView({ repo, runId }: { repo: string; runId: number }) {
     const [list, setList] = useState(false);
 
     if (!live.data) {
-        return live.problem ? <ProblemNote problem={live.problem} /> : <Skeleton className="h-64 w-full" />;
+        return <RunWaiting repo={repo} runId={runId} problem={live.problem} />;
     }
     const { run, jobs, graph, locked, latestAttempt, waitingFor } = live.data;
     const replaced = run.attempt < latestAttempt;
@@ -102,35 +104,7 @@ export function RunView({ repo, runId }: { repo: string; runId: number }) {
                 {repo}
             </Link>
             <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="flex min-w-0 flex-col gap-1">
-                    <h1 className="flex min-w-0 items-center gap-2 text-lg font-medium">
-                        <StateBadge state={stateOf(run.status, run.conclusion)} />
-                        <span className="truncate" title={run.subject}>
-                            {run.subject || run.workflow}
-                        </span>
-                    </h1>
-                    <p className="text-xs text-muted-foreground">
-                        {`${run.workflow} #${run.number} - ${run.event} - ${elapsed(run.startedAt, run.finishedAt)}`}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                        <RefLinks repo={repo} sha={run.sha} branch={run.branch} pullRequest={run.pullRequest} actor={run.actor} />
-                    </p>
-                    <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-                        {run.path ? <FileLink repo={repo} path={run.path} sha={run.sha} /> : null}
-                        {(run.calls ?? []).map((call) => {
-                            const [owner, name, ...rest] = (call.path.split("@")[0] as string).split("/");
-                            return (
-                                <FileLink
-                                    key={call.path}
-                                    repo={`${owner}/${name}`}
-                                    path={rest.join("/")}
-                                    sha={call.sha}
-                                    label={t("view.run.calls", { file: rest[rest.length - 1] ?? "" })}
-                                />
-                            );
-                        })}
-                    </p>
-                </div>
+                <RunHead repo={repo} run={run} />
                 {latestAttempt > 1 ? (
                     <Select
                         aria-label={t("view.run.attempt")}
@@ -210,6 +184,65 @@ export function RunView({ repo, runId }: { repo: string; runId: number }) {
                 </>
             )}
             <Artifacts repo={repo} runId={runId} finished={run.status === "completed"} locked={locked} />
+        </div>
+    );
+}
+
+/** What is known of the run before its jobs are read: all of it when it was opened
+ *  from a list, its repository otherwise. */
+export function RunWaiting({
+    repo,
+    runId,
+    problem = null
+}: {
+    repo: string;
+    runId: number;
+    problem?: Problem | null;
+}) {
+    const run = knownRun(repo, runId);
+    return (
+        <div className="flex flex-col gap-4">
+            <Link href={`/apps/runners/repos/${repo}`} className="self-start text-xs underline">
+                {repo}
+            </Link>
+            {run ? <RunHead repo={repo} run={run} /> : null}
+            {problem ? <ProblemNote problem={problem} /> : <RowsWaiting />}
+        </div>
+    );
+}
+
+/** What ran, where from and for how long. */
+function RunHead({ repo, run }: { repo: string; run: Run }) {
+    const t = useTranslations("runners");
+    return (
+        <div className="flex min-w-0 flex-col gap-1">
+            <h1 className="flex min-w-0 items-center gap-2 text-lg font-medium">
+                <StateBadge state={stateOf(run.status, run.conclusion)} />
+                <span className="truncate" title={run.subject}>
+                    {run.subject || run.workflow}
+                </span>
+            </h1>
+            <p className="text-xs text-muted-foreground">
+                {`${run.workflow} #${run.number} - ${run.event} - ${elapsed(run.startedAt, run.finishedAt)}`}
+            </p>
+            <p className="text-xs text-muted-foreground">
+                <RefLinks repo={repo} sha={run.sha} branch={run.branch} pullRequest={run.pullRequest} actor={run.actor} />
+            </p>
+            <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+                {run.path ? <FileLink repo={repo} path={run.path} sha={run.sha} /> : null}
+                {(run.calls ?? []).map((call) => {
+                    const [owner, name, ...rest] = (call.path.split("@")[0] as string).split("/");
+                    return (
+                        <FileLink
+                            key={call.path}
+                            repo={`${owner}/${name}`}
+                            path={rest.join("/")}
+                            sha={call.sha}
+                            label={t("view.run.calls", { file: rest[rest.length - 1] ?? "" })}
+                        />
+                    );
+                })}
+            </p>
         </div>
     );
 }
