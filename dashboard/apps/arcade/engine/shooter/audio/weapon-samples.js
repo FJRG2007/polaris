@@ -14,6 +14,9 @@ const RECIPES = {
     far: 0.45, mech: [[0.03, 4200], [0.05, 3100]] },
   rifle: { length: 0.6, crack: 0.018, body: 0.11, tone: 0.75, q: 0.7, thumpFrom: 140, thumpTo: 48, thump: 0.12, tail: 0.22,
     far: 1.1, mech: [[0.05, 2400], [0.085, 1900]] },
+  // A single heavy crack that rolls on
+  sniper: { length: 1.1, crack: 0.03, body: 0.2, tone: 0.55, q: 0.55, thumpFrom: 120, thumpTo: 30, thump: 0.26, tail: 0.42,
+    far: 1.9, mech: [[0.45, 1700], [0.75, 2300]] },
   shotgun: { length: 0.85, crack: 0.024, body: 0.19, tone: 0.4, q: 0.5, thumpFrom: 100, thumpTo: 34, thump: 0.22, tail: 0.3,
     far: 1.4, mech: [[0.36, 1300], [0.52, 1700]] }
 };

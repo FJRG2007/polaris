@@ -1,7 +1,7 @@
 import { t } from '../i18n.js';
 import * as THREE from 'three/webgpu';
-import { lineOfSight, resolveShot } from './hit-resolution.js';
-import { damageAt, isCritical } from './ballistics.js';
+import { lineOfSight, resolveDropping, resolveShot } from './hit-resolution.js';
+import { botAccuracy, damageAt, isCritical } from './ballistics.js';
 import { applyDamage, createVitals, regenerate } from './vitals.js';
 import { addDamageNumber, createDamageNumbers, liveDamageNumbers } from './damage-numbers.js';
 import { CombatHud } from '../ui/combat-hud.js';
@@ -724,7 +724,7 @@ class Shooter {
 
   /** A weapon going off at `muzzle`: flash, spent case and report. */
   emitShot(weapon, muzzle, facing, side, floor, { own = false, first = false } = {}) {
-    const big = weapon.model === 'shotgun' || weapon.model === 'rifle';
+    const big = weapon.model === 'shotgun' || weapon.model === 'rifle' || weapon.model === 'sniper';
     // In first person the flash and the case are as small and near as the weapon they leave
     const scale = first ? VIEW_SCALE : 1;
     this.effects.muzzle(muzzle, facing, (big ? 0.55 : 0.36) * scale);
@@ -748,7 +748,7 @@ class Shooter {
     _head.x = this.player.x;
     _head.y = this.player.y + this.stance().eye;
     _head.z = this.player.z;
-    this.sfx.passing(muzzle, end, _head, weapon.model === 'rifle');
+    this.sfx.passing(muzzle, end, _head, weapon.model === 'rifle' || weapon.model === 'sniper');
   }
 
   /**
@@ -1329,7 +1329,9 @@ class Shooter {
     this.emitShot(weapon, _muzzle, _facing, _side, player.y, { own: true, first });
     for (const pellet of shot.pellets) {
       _dir.copy(_forward).addScaledVector(_right, pellet.yaw).addScaledVector(_up, pellet.pitch).normalize();
-      const hit = resolveShot(_start, _dir, weapon.range, this.near, targets, vehicles);
+      const hit = weapon.drop
+        ? resolveDropping(_start, _dir, weapon.range, this.near, targets, vehicles, weapon.drop)
+        : resolveShot(_start, _dir, weapon.range, this.near, targets, vehicles);
       _end.set(hit.point.x, hit.point.y, hit.point.z);
       const mark = hit.kind === 'target' ? undefined : this.worldImpact(hit, _start, _dir, _end, player.y);
       if (hit.vehicle?.ref) this.roundHits(hit.vehicle.ref, weapon, hit.distance);
@@ -1638,9 +1640,12 @@ class Shooter {
       // Down behind their cover, and the careful ones down to shoot as well
       m.crouching = (m.state === 'cover' && Boolean(m.cover) && Math.hypot(m.cover.x - m.x, m.cover.z - m.z) <= 0.5)
         || (m.state === 'engage' && !goal && m.temperament === 'careful');
+      // How fast they are going this frame, which spoils aim from both ends
+      m.pace = 0;
       if (goal) {
         const gx = goal.x - m.x, gz = goal.z - m.z;
         const gl = Math.hypot(gx, gz);
+        if (gl > 0.5) m.pace = speed;
         if (gl > 0.5) {
           const nx = m.x + (gx / gl) * speed * dt, nz = m.z + (gz / gl) * speed * dt;
           // Along the wall when it cannot go straight
@@ -1718,7 +1723,8 @@ class Shooter {
     const weapon = this.weapons[m.weapon];
     const skill = DIFFICULTIES[this.match?.difficulty ?? 'normal'];
     m.nextShotAt = this.time + (1 / weapon.rate) * (2.2 + Math.random() * 1.5) * skill.pace;
-    let chance = Math.min(0.5, Math.max(0.08, 0.55 - distance / 110)) * skill.aim;
+    const targetSpeed = foe.isPlayer ? this.controllerManager.getActiveEntity().speed ?? 0 : foe.pace ?? 0;
+    let chance = botAccuracy({ distance, targetSpeed, moving: (m.pace ?? 0) > 0.5 }) * skill.aim;
     if (foe.isPlayer) chance *= (inCar ? 0.55 : 1) * stance.hitChance;
     const hit = Math.random() < chance;
     const stopped = this.crewShot(m, weapon, hit, foe);

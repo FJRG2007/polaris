@@ -10,7 +10,7 @@ export const RARITIES = Object.freeze({
 });
 
 /** What each weapon model is loaded with. */
-export const AMMO_OF_MODEL = Object.freeze({ pistol: 'light', smg: 'light', rifle: 'medium', shotgun: 'shells' });
+export const AMMO_OF_MODEL = Object.freeze({ pistol: 'light', smg: 'light', rifle: 'medium', shotgun: 'shells', sniper: 'heavy' });
 
 export const ammoOf = (weapon) => weapon.ammo ?? AMMO_OF_MODEL[weapon.model];
 
@@ -24,13 +24,14 @@ export const CHEST_TABLES = Object.freeze({
 export const AMMO_BOXES = Object.freeze({
   light: Object.freeze({ rounds: 45, color: 0xd8c84a }),
   medium: Object.freeze({ rounds: 30, color: 0x5d7a3a }),
-  shells: Object.freeze({ rounds: 10, color: 0xc0412f })
+  shells: Object.freeze({ rounds: 10, color: 0xc0412f }),
+  heavy: Object.freeze({ rounds: 8, color: 0x3a5a8a })
 });
 
 export const CELL = 55; // metres of city per chance of a find
 
 // The share of cells holding each thing; the rest hold nothing
-const CELL_CONTENT = Object.freeze([['common', 0.3], ['rare', 0.08], ['light', 0.1], ['medium', 0.07], ['shells', 0.05]]);
+const CELL_CONTENT = Object.freeze([['common', 0.3], ['rare', 0.08], ['light', 0.1], ['medium', 0.07], ['shells', 0.05], ['heavy', 0.02]]);
 
 export function weighted(weights, random = Math.random) {
   const entries = Object.entries(weights);

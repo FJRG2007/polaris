@@ -85,6 +85,29 @@ function resolveShot(origin, dir, maxDistance, colliders, targets, vehicles = []
   return { kind: 'none', distance: maxDistance, point: point(maxDistance) };
 }
 
+// Metres a falling round is followed in one straight piece
+const DROP_STEP = 25;
+
+/**
+ * A round that falls: straight for `drop.from` metres, then in straight pieces under gravity as it flies at
+ * `drop.speed`. The same answer as resolveShot, `distance` being what it travelled.
+ */
+function resolveDropping(origin, dir, maxDistance, colliders, targets, vehicles, drop) {
+  const heightAt = (d) => origin.y + dir.y * d - (d > drop.from ? 4.9 * ((d - drop.from) / drop.speed) ** 2 : 0);
+  let done = Math.min(drop.from, maxDistance);
+  let hit = resolveShot(origin, dir, done, colliders, targets, vehicles);
+  while (hit.kind === 'none' && done < maxDistance) {
+    const next = Math.min(maxDistance, done + DROP_STEP);
+    const from = { x: origin.x + dir.x * done, y: heightAt(done), z: origin.z + dir.z * done };
+    const x = dir.x * (next - done), y = heightAt(next) - from.y, z = dir.z * (next - done);
+    const length = Math.hypot(x, y, z);
+    const part = resolveShot(from, { x: x / length, y: y / length, z: z / length }, length, colliders, targets, vehicles);
+    hit = { ...part, distance: done + part.distance };
+    done = next;
+  }
+  return hit;
+}
+
 /** True when nothing in the city stands between two points. */
 function lineOfSight(a, b, colliders) {
   const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
@@ -93,4 +116,4 @@ function lineOfSight(a, b, colliders) {
   return !castWorld(a, { x: dx / length, y: dy / length, z: dz / length }, length, colliders);
 }
 
-export { castWorld, lineOfSight, rayBox, raySphere, resolveShot };
+export { castWorld, lineOfSight, rayBox, raySphere, resolveDropping, resolveShot };

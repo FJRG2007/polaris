@@ -28,4 +28,13 @@ function isCritical(weapon, distance, part) {
   return part === 'head' && distance <= (weapon.falloff ?? defaultFalloff(weapon.range)).start;
 }
 
-export { DEFAULT_MULTIPLIERS, damageAt, defaultFalloff, falloffAt, isCritical, partMultiplier };
+/**
+ * The chance a bot's round finds who it is aimed at: worse the further away, against somebody on the move and while
+ * the bot is moving itself.
+ */
+function botAccuracy({ distance, targetSpeed = 0, moving = false }) {
+  const still = Math.min(0.5, Math.max(0.08, 0.55 - distance / 110));
+  return (still / (1 + Math.abs(targetSpeed) / 9)) * (moving ? 0.7 : 1);
+}
+
+export { botAccuracy, DEFAULT_MULTIPLIERS, damageAt, defaultFalloff, falloffAt, isCritical, partMultiplier };
