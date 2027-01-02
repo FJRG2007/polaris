@@ -438,10 +438,11 @@
             "elim": "One life a round. First team to 3 rounds."
         },
         "maps": {
-            "auto": "Rotate",
-            "yard": "Yard",
+            "auto": "Random",
+            "yard": "Downtown",
             "docks": "Docks",
-            "court": "Court"
+            "court": "Station",
+            "roofs": "Rooftops"
         },
         "map": "Map: {map}",
         "result": {

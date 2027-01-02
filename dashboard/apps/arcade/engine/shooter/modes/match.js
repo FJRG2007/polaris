@@ -22,9 +22,9 @@ export const DEFAULT_SETTINGS = Object.freeze({ mode: 'solo', difficulty: 'norma
 
 // An arena match is '<game>@<map>', short enough for the call's 16-character mode field
 export const ARENA_GAMES = Object.freeze(['ctf', 'gun', 'tdm', 'ffa', 'koth', 'elim']);
-export const ARENA_MAP_IDS = Object.freeze(['yard', 'docks', 'court']);
+export const ARENA_MAP_IDS = Object.freeze(['yard', 'docks', 'court', 'roofs']);
 
-/** `{ game, map }` of an arena mode (`map: 'auto'` rotates), or null for any other mode. */
+/** `{ game, map }` of an arena mode (`map: 'auto'` picks one at random), or null for any other mode. */
 export function parseArenaMode(mode) {
   const [game, map, extra] = String(mode ?? '').split('@');
   if (extra !== undefined || !ARENA_GAMES.includes(game) || (map !== 'auto' && !ARENA_MAP_IDS.includes(map))) return null;

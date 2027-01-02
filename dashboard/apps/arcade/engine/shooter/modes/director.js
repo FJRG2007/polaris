@@ -6,13 +6,13 @@ import { t } from '../i18n.js';
 import * as THREE from 'three/webgpu';
 import { parseArenaMode } from './match.js';
 import { arenaMap } from '../world/arenas.js';
+import { buildArenaScenery } from '../world/arena-scenery.js';
 import { createWeaponState } from '../combat/weapons.js';
 import { boxSolid, roundSolid } from '../world/solids.js';
 import { arenaKill, arenaTick, createArena, finish, ladderWeapon } from './arena.js';
 import { seatHumans } from '../net/rules.js';
 import { DROP, ZONE_DAMAGE, busAt, createDiver, stepDiver, zoneAt } from './royale.js';
 
-const COLORS = { floor: 0x4a4e55, boundary: 0x6b5a4a, wall: 0x8d8f94, container: 0x2f6f8f, crate: 0x9a7440, barrier: 0xc9c5bb, pillar: 0x7d6a5a };
 const TEAM_COLORS = [0x38d9ff, 0xff4438];
 const _look = new THREE.Vector3();
 const _dummy = new THREE.Object3D();
@@ -149,6 +149,7 @@ export class MatchDirector {
     this.scene.remove(this.root);
     this.root.traverse((o) => {
       o.geometry?.dispose();
+      o.material?.map?.dispose();
       o.material?.dispose?.();
     });
     this.root = null;
@@ -199,7 +200,10 @@ export class MatchDirector {
     const solids = map.obstacles.map((o) => (o.kind === 'pillar'
       ? roundSolid({ x: o.x, z: o.z, rx: o.w / 2, maxY: o.h })
       : boxSolid({ x: o.x, z: o.z, w: o.w, d: o.d, maxY: o.h })));
-    this.swapColliders(solids, { ...this.saved.world, groundHeight: () => 0, shoreAt: null });
+    // The arena is far outside the city: its own walls are the bounds, or nobody could be put inside them
+    const { x, z } = map.hill;
+    const bounds = { minX: x - map.half.x, maxX: x + map.half.x, minZ: z - map.half.z, maxZ: z + map.half.z, sidewalkHeight: 0 };
+    this.swapColliders(solids, { ...this.saved.world, bounds, groundMinZ: 0, airMinZ: 0, groundHeight: () => 0, shoreAt: null });
     controller.fleet?.setSpots(map.cars);
 
     shooter.startMatch({ mode: 'free' }, this.shared?.seed);
@@ -218,18 +222,7 @@ export class MatchDirector {
   }
 
   buildArena(map) {
-    const root = this.root = new THREE.Group();
-    root.name = 'MatchArena';
-    const add = (geometry, color, x, y, z) => {
-      const mesh = new THREE.Mesh(geometry, paint(color));
-      mesh.position.set(x, y, z);
-      root.add(mesh);
-    };
-    add(new THREE.BoxGeometry(map.half.x * 2 + 4, 0.2, map.half.z * 2 + 4), COLORS.floor, map.hill.x, -0.1, map.hill.z);
-    for (const o of map.obstacles) {
-      const shape = o.kind === 'pillar' ? new THREE.CylinderGeometry(o.w / 2, o.w / 2, o.h, 12) : new THREE.BoxGeometry(o.w, o.h, o.d);
-      add(shape, COLORS[o.kind], o.x, o.h / 2, o.z);
-    }
+    const root = this.root = buildArenaScenery(map);
     this.flagMeshes = [];
     this.hillMesh = null;
     this.scene.add(root);

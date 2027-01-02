@@ -124,7 +124,7 @@ describe("the battle royale", () => {
 });
 
 describe("the arena maps and solid runs", () => {
-    it("are three walled layouts with both sides' spawns inside", () => {
+    it("are walled layouts with both sides' spawns inside", () => {
         for (const id of ["yard", "docks", "court"]) {
             const { half, spawns, obstacles, flags } = arenaMap(id);
             expect(obstacles.filter((o: { kind: string }) => o.kind === "boundary")).toHaveLength(4);

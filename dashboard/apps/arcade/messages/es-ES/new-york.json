@@ -438,10 +438,11 @@
             "elim": "Una vida por ronda. Gana el primer equipo con 3 rondas."
         },
         "maps": {
-            "auto": "Rotación",
-            "yard": "Patio",
+            "auto": "Al azar",
+            "yard": "Centro",
             "docks": "Muelles",
-            "court": "Plaza"
+            "court": "Estación",
+            "roofs": "Azoteas"
         },
         "map": "Mapa: {map}",
         "result": {
