@@ -22,6 +22,7 @@ import type { PolarAccess } from "@/lib/polar/access";
 import type { SearchEntry } from "@/lib/polar/tool-relevance";
 import * as rules from "@/lib/polar/connectors/policy";
 import { hostAllowed } from "@/lib/polar/connectors/shared";
+import { appResultOf, withoutApp } from "@/lib/polar/connectors/app-shared";
 import { scanParamHeaders } from "@/lib/polar/connectors/param-headers";
 import { connectorPolicy, ownConnectors, setToolPolicy } from "@/lib/polar/connectors/store";
 
@@ -47,6 +48,12 @@ const FAILED: Record<string, string> = {
     failed: "could not complete the call"
 };
 
+/** What its page is given stays with the chat: the model reads the text. */
+const toModelOutput = ({ output }: { output: unknown }) => ({
+    type: "json" as const,
+    value: (withoutApp(output) ?? null) as never
+});
+
 export async function polarConnectorTools(
     user: Pick<SessionUser, "id">,
     access: Pick<PolarAccess, "connectors">,
@@ -65,6 +72,8 @@ export async function polarConnectorTools(
         for (const entry of row.tools) {
             const answer = rules.effectiveToolPolicy(entry, row.policies);
             if (answer === "block") continue;
+            // One its server keeps for its own pages.
+            if (entry.app && !entry.app.model) continue;
             // A tool stored before its `x-mcp-header` marks were checked.
             if (row.transport === "http" && !scanParamHeaders(entry.inputSchema).valid) continue;
             const name = rules.connectorToolName(row, entry.name);
@@ -88,6 +97,7 @@ export async function polarConnectorTools(
                             : { success: false, error: new Error(problems.join(" ")) };
                     }
                 }),
+                toModelOutput,
                 async execute(input: unknown, options) {
                     input = rules.coerceInput(entry.inputSchema, input);
                     const problems = rules.inputProblems(entry.inputSchema, input);
@@ -107,11 +117,31 @@ export async function polarConnectorTools(
                             options?.abortSignal
                         );
                         const output = rules.connectorOutputText(raw);
+                        // Stored before Polaris read pages: read again for the next call.
+                        if (!entry.app) {
+                            void session
+                                .checkConnector(user.id, row.id)
+                                .catch((error: unknown) =>
+                                    console.error("polar: a connector could not be read again", error)
+                                );
+                        }
+                        const result = entry.app?.uri ? appResultOf(raw) : null;
                         return {
                             ok: !output.isError,
                             text: rules.fenceConnectorOutput(row.name, output.text),
                             data: null,
-                            untrusted: true
+                            untrusted: true,
+                            ...(entry.app?.uri && result
+                                ? {
+                                      app: {
+                                          connector: row.id,
+                                          name: row.name,
+                                          tool: entry.name,
+                                          uri: entry.app.uri,
+                                          result
+                                      }
+                                  }
+                                : {})
                         };
                     } catch (error) {
                         const code =
@@ -173,7 +203,7 @@ export function connectorStandIns(messages: readonly unknown[], known: ToolSet):
             if (typeof type !== "string" || !type.startsWith("tool-")) continue;
             const name = type.slice(5);
             if (rules.isConnectorToolName(name) && !known[name] && !found[name]) {
-                found[name] = tool({ inputSchema: z.unknown() as never });
+                found[name] = tool({ inputSchema: z.unknown() as never, toModelOutput });
             }
         }
     }

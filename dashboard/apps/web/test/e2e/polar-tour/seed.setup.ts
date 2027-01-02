@@ -13,6 +13,7 @@ import { writeFileSync } from "node:fs";
 import { createApiKeySchema } from "@polaris/core";
 import * as modelKeys from "@/lib/agents/model-keys";
 import * as knowledge from "@/lib/polar/knowledge/service";
+import { readPolarPolicy, savePolarPolicy } from "@/lib/polar/access";
 import { assignRole, createApiKey, createAuth, provisionUser, seedDefaultRoles, setUserAdmin } from "@polaris/auth";
 
 const PEOPLE = [
@@ -67,6 +68,12 @@ it("seeds the Polar tour", { timeout: 120_000 }, async () => {
         ids[person.username] = id;
     }
 
+    // The tour's own connector answers on this machine (`POST /mcp` of the stub).
+    const policy = await readPolarPolicy();
+    await savePolarPolicy({
+        ...policy,
+        connectors: { ...policy.connectors, privateNetwork: true }
+    });
     await modelKeys.setInstanceKeysShared(true);
     // Claude Code in a session and the second model of the chat: the dashboard
     // and the session image point Anthropic's address at the scripted model.

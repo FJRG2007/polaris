@@ -237,6 +237,40 @@ describe("what Polar does", () => {
         await shoot(page, "chat-visual");
     });
 
+    it("C9: shows a connector's own view, which works and asks before it changes anything", async () => {
+        const made = await page.request.post(`${code.BASE_URL}/api/polar/connectors`, {
+            headers: { origin: code.BASE_URL },
+            data: { name: "Tour board", url: `${code.STUB_URL}/mcp` }
+        });
+        expect(made.status()).toBe(201);
+        // A new chat: what its first step drew is drawn as any other's.
+        await page.goto("/polar?new=1");
+        await composer().waitFor({ timeout: WAIT });
+        await chooseModel("e2e-model");
+        await say("TOUR-BOARD show me the board");
+        await reads("Board shown.");
+        const label = word("connectorApp.label").replace("{name}", "Tour board");
+        const view = page.frameLocator(`iframe[title="${label}"]`);
+        await view.getByText("Board of Tour").waitFor({ timeout: WAIT });
+        await view.getByText("Second card").waitFor({ timeout: WAIT });
+        await shoot(page, "chat-connector-view");
+        await view.getByRole("button", { name: "Add a card" }).click();
+        const run = page.getByRole("button", { name: word("approval.run"), exact: true }).last();
+        await run.waitFor({ timeout: WAIT });
+        expect(await view.getByText("Third card").count()).toBe(0);
+        await shoot(page, "chat-connector-view-asks");
+        await run.click();
+        await view.getByText("Third card").waitFor({ timeout: WAIT });
+        // What the view shows now goes to the model with the next message.
+        await say("TOUR-AFTER how many cards are there?");
+        await reads("Tour reply for TOUR-AFTER.");
+        const sent = await (await fetch(`${code.STUB_URL}/_e2e/requests`)).text();
+        expect(sent).toContain("BOARD-NOTE three cards");
+        // And it is still there after a reload.
+        await page.reload();
+        await view.getByText("Board of Tour").waitFor({ timeout: WAIT });
+    });
+
     it("shows a refused request as a failure the person can act on", async () => {
         await say("TOUR-ERROR please fail");
         await page.getByRole("button", { name: word("actions.tryAgain") }).last().waitFor({ timeout: WAIT });

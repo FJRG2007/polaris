@@ -187,6 +187,8 @@ import {
     turnSignals
 } from "@/lib/polar/automatic";
 import { withCallFrame } from "@/lib/polar/call-frame";
+import { withAppNotes } from "@/lib/polar/connectors/app-notes";
+import { appNotesSchema } from "@/lib/polar/connectors/app-shared";
 import { compressForChat } from "@/lib/polar/quality/summarizer";
 import {
     answerUsage,
@@ -295,6 +297,8 @@ const bodySchema = z.object({
     columnPrompt: z.string().trim().max(4000).nullable().default(null),
     /** Whether the person left their connectors on for this turn. */
     connectors: z.boolean().default(true),
+    /** What the connector views open in the chat show now, for the model. */
+    views: appNotesSchema,
     /** A skill being tried before it is added: honored in a temporary chat only. */
     trialSkill: trialSkillSchema.nullable().default(null),
     /** A Code task answered by Polar itself: the repository it is about. */
@@ -1165,14 +1169,24 @@ export async function POST(request: Request): Promise<Response> {
                         withMentionNotes(withoutEarlierReasoning(withoutFailures(sendable)))
                     ),
                     // Polaris's tools say how their results read to a model.
-                    { tools: { ...toolset.tools, ...subagentTasks.taskToolStandIn() } }
+                    {
+                        tools: {
+                            ...toolset.tools,
+                            ...connectorSet.tools,
+                            ...connectorStandIns(body.data.messages, connectorSet.tools),
+                            ...subagentTasks.taskToolStandIn()
+                        }
+                    }
                 )
             )
         ),
         resolved,
         request.signal
     );
-    const modelMessages = withCallFrame(compressed, body.data.frame);
+    const modelMessages = withCallFrame(
+        withAppNotes(compressed, body.data.connectors && !lockedDown ? body.data.views : []),
+        body.data.frame
+    );
     // "Always for this site" answered on a card in this turn: stored for the
     // person now, from the call's own address, and honored from this step on.
     for (const grant of domainGrantsIn(modelMessages as never)) {

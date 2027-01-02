@@ -22,6 +22,7 @@ import * as context from "@/lib/polar/connectors/context";
 import * as store from "@/lib/polar/connectors/store";
 import { hostAllowed } from "@/lib/polar/connectors/shared";
 import { connectorFetch } from "@/lib/polar/connectors/fetch";
+import { APP_EXTENSION, APP_MIME } from "@/lib/polar/connectors/app-shared";
 import { paramHeadersFor, withParamHeaders } from "@/lib/polar/connectors/param-headers";
 import type { PolarConnectorPolicy } from "@/lib/polar/access";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -204,7 +205,11 @@ async function openAndRun<T>(
                       : fetchFor(policy, "http"),
                   requestInit
               });
-    const client = new Client({ name: "Polaris", version: "1.0.0" }, { capabilities: {} });
+    // Said so a server offers the tools that answer with a page (`app-shared.ts`).
+    const client = new Client(
+        { name: "Polaris", version: "1.0.0" },
+        { capabilities: { extensions: { [APP_EXTENSION]: { mimeTypes: [APP_MIME] } } } }
+    );
     try {
         await client.connect(transport, { timeout: 20_000 });
         return await run(client);

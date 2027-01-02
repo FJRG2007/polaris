@@ -8389,5 +8389,11 @@
             "commentLine": "Comentar la línea {line}"
         },
         "target": "Equipo o proyecto"
+    },
+    "connectorApp": {
+        "label": "Vista de {name}",
+        "expand": "Ampliar",
+        "shrink": "Salir de ampliada",
+        "failed": "La vista no se cargó."
     }
 }

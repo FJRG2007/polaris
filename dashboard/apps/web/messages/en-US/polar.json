@@ -8389,5 +8389,11 @@
             "commentLine": "Comment on line {line}"
         },
         "target": "Team or project"
+    },
+    "connectorApp": {
+        "label": "View from {name}",
+        "expand": "Full screen",
+        "shrink": "Exit full screen",
+        "failed": "This view did not load."
     }
 }

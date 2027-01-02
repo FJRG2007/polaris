@@ -35,6 +35,7 @@ import {
     type UIMessage
 } from "ai";
 import {
+    Fragment,
     useCallback,
     useContext,
     useEffect,
@@ -291,6 +292,9 @@ import {
     drawnLists,
     weatherVisualOf
 } from "@/lib/polar/tool-results";
+import { appCallOf } from "@/lib/polar/connectors/app-shared";
+import { appNotesOf } from "@/components/polar/visuals/app-notes";
+import { ConnectorApp } from "@/components/polar/visuals/connector-app";
 import { PolarVisualView, VisualDrawing } from "@/components/polar/visuals/visual-view";
 import { NO_VOICE, type VoiceAvailability } from "@/lib/polar/voice-call";
 import { PolarShareDialog } from "@/components/polar/polar-sharing";
@@ -1069,6 +1073,7 @@ export function PolarChat({
                             off: live.current.toolsOff,
                             serversOff: live.current.serversOff,
                             connectors: live.current.connectorsOn,
+                            views: appNotesOf(messages),
                             make: takeMake(live.current.threadId),
                             trialSkill: live.current.temporary
                                 ? (live.current.trialSkill?.trial ?? null)
@@ -4115,6 +4120,17 @@ function MessageView({
     const resultView = (part: UIMessage["parts"][number], index: number) => {
         const tool = part as unknown as ToolPart;
         if (tool.state !== "output-available") return null;
+        const page = appCallOf(tool.output);
+        if (page)
+            return (
+                <ConnectorApp
+                    key={`page-${tool.toolCallId}`}
+                    call={page}
+                    callId={tool.toolCallId}
+                    input={tool.input}
+                    onAsk={busy ? undefined : onAsk}
+                />
+            );
         if (isWeatherResult(part)) {
             const visual = weatherDrawn ? null : weatherVisualOf(tool.output);
             return visual ? <PolarVisualView key={index} visual={visual} onAsk={onAsk} /> : null;
@@ -4415,79 +4431,82 @@ function MessageView({
                 }
                 if (index === workIndex) {
                     return (
-                        <Work
-                            key={`work-${index}`}
-                            messageId={message.id}
-                            streaming={streaming && !answering}
-                            follow={thinkingLive ? { open: false } : undefined}
-                            current={current}
-                            orb={
-                                streaming && !answering
-                                    ? (orbForActivity({
-                                          status: "streaming",
-                                          parts: message.parts
-                                      }) ?? undefined)
-                                    : undefined
-                            }
-                            tools={toolParts.length}
-                            failed={failed}
-                            summary={
-                                toolParts.length === 0 && typeof meta.workedMs !== "number"
-                                    ? (thoughtLine(worked.at(-1)?.text ?? "") ?? undefined)
-                                    : undefined
-                            }
-                            seconds={
-                                typeof meta.workedMs === "number"
-                                    ? Math.max(1, Math.round(meta.workedMs / 1000))
-                                    : null
-                            }
-                        >
-                            {codeSteps
-                                .groupRuns(worked, ({ part: entry }) => {
-                                    const found = toolOf(entry);
-                                    return found && found.tool.state === "output-available"
-                                        ? chatStepGroup(
-                                              found.name,
-                                              found.tool.input,
-                                              found.tool.output
-                                          )
-                                        : null;
-                                })
-                                .map((run) => {
-                                    if (run.kind === "group") {
-                                        const members = run.entries.flatMap(({ part: entry }) => {
-                                            const step = actionOfPart(
-                                                entry,
-                                                message.parts.indexOf(entry)
+                        <Fragment key={`work-${index}`}>
+                            <Work
+                                messageId={message.id}
+                                streaming={streaming && !answering}
+                                follow={thinkingLive ? { open: false } : undefined}
+                                current={current}
+                                orb={
+                                    streaming && !answering
+                                        ? (orbForActivity({
+                                              status: "streaming",
+                                              parts: message.parts
+                                          }) ?? undefined)
+                                        : undefined
+                                }
+                                tools={toolParts.length}
+                                failed={failed}
+                                summary={
+                                    toolParts.length === 0 && typeof meta.workedMs !== "number"
+                                        ? (thoughtLine(worked.at(-1)?.text ?? "") ?? undefined)
+                                        : undefined
+                                }
+                                seconds={
+                                    typeof meta.workedMs === "number"
+                                        ? Math.max(1, Math.round(meta.workedMs / 1000))
+                                        : null
+                                }
+                            >
+                                {codeSteps
+                                    .groupRuns(worked, ({ part: entry }) => {
+                                        const found = toolOf(entry);
+                                        return found && found.tool.state === "output-available"
+                                            ? chatStepGroup(
+                                                  found.name,
+                                                  found.tool.input,
+                                                  found.tool.output
+                                              )
+                                            : null;
+                                    })
+                                    .map((run) => {
+                                        if (run.kind === "group") {
+                                            const members = run.entries.flatMap(({ part: entry }) => {
+                                                const step = actionOfPart(
+                                                    entry,
+                                                    message.parts.indexOf(entry)
+                                                );
+                                                return step ? [step] : [];
+                                            });
+                                            if (members.length === 0) return null;
+                                            return (
+                                                <ActionGroupView
+                                                    key={message.parts.indexOf(run.entries[0]!.part)}
+                                                    group={{
+                                                        id: members[0]!.id,
+                                                        family: members[0]!.family,
+                                                        steps: members
+                                                    }}
+                                                    defaultOpen={false}
+                                                />
                                             );
-                                            return step ? [step] : [];
-                                        });
-                                        if (members.length === 0) return null;
-                                        return (
-                                            <ActionGroupView
-                                                key={message.parts.indexOf(run.entries[0]!.part)}
-                                                group={{
-                                                    id: members[0]!.id,
-                                                    family: members[0]!.family,
-                                                    steps: members
-                                                }}
-                                                defaultOpen={false}
+                                        }
+                                        const { part: entry, text, parts } = run.entry;
+                                        return text !== null ? (
+                                            <Reasoning
+                                                key={message.parts.indexOf(entry)}
+                                                isStreaming={thinkingLive && parts.includes(lastWork!)}
+                                                text={text}
+                                                alone={worked.length === 1}
                                             />
+                                        ) : (
+                                            renderTool(entry, message.parts.indexOf(entry))
                                         );
-                                    }
-                                    const { part: entry, text, parts } = run.entry;
-                                    return text !== null ? (
-                                        <Reasoning
-                                            key={message.parts.indexOf(entry)}
-                                            isStreaming={thinkingLive && parts.includes(lastWork!)}
-                                            text={text}
-                                            alone={worked.length === 1}
-                                        />
-                                    ) : (
-                                        renderTool(entry, message.parts.indexOf(entry))
-                                    );
-                                })}
-                        </Work>
+                                    })}
+                            </Work>
+                            {/* What this first step drew, as for any later one. */}
+                            {resultView(part, index)}
+                        </Fragment>
                     );
                 }
                 if (part.type === goals.GOAL_PART) {
@@ -4613,74 +4632,76 @@ function MessageView({
                     // site) is no question: the step reads as any other.
                     if (tool.approval && !tool.approval.isAutomatic) {
                         return (
-                            <Confirmation
-                                key={index}
-                                state={tool.state}
-                                approval={tool.approval}
-                                action={stepTitle(name, tool.input)}
-                                affects={
-                                    name === "polar_remember" || name === "polar_update_memory"
-                                        ? affectedBy({
-                                              // A note's one line says what is saved; a save
-                                              // from before notes had only its sentence.
-                                              name: memoryApprovalLine(tool.input)
-                                          })
-                                        : affectedBy(tool.input)
-                                }
-                                destructive={
-                                    described?.destructive ??
-                                    (name !== "polar_remember" &&
-                                        name !== "polar_update_memory" &&
-                                        !isWebTool(name) &&
-                                        !isBrowserTool(name) &&
-                                        !isComputerTool(name))
-                                }
-                                input={tool.input}
-                                tool={
-                                    described?.writes && described.grantable !== false
-                                        ? name
-                                        : undefined
-                                }
-                                onApprove={() => tool.approval && onApprove(tool.approval.id, true)}
-                                onReject={() => tool.approval && onApprove(tool.approval.id, false)}
-                                site={approvalSiteOf(name, tool.input) || undefined}
-                                siteRead={name === READ_TOOL}
-                                failure={failureOf(tool)}
-                                command={commandCardOf(
-                                    name,
-                                    tool.input,
-                                    polarState?.server ?? null
-                                )}
-                                onAlwaysServer={() =>
-                                    tool.approval &&
-                                    onApprove(
-                                        tool.approval.id,
-                                        true,
-                                        serverCommand.ALWAYS_SERVER_REASON
-                                    )
-                                }
-                                onAlwaysSite={
-                                    trustAllowed
-                                        ? () =>
-                                              tool.approval &&
-                                              onApprove(tool.approval.id, true, ALWAYS_SITE_REASON)
-                                        : undefined
-                                }
-                                onAlwaysSubdomains={
-                                    // Only where "*.site" is a pattern Polar can store
-                                    // (not an address, not a single label).
-                                    trustAllowed &&
-                                    normalizeDomainPattern(`*.${approvalSiteOf(name, tool.input)}`)
-                                        ? () =>
-                                              tool.approval &&
-                                              onApprove(
-                                                  tool.approval.id,
-                                                  true,
-                                                  ALWAYS_SUBDOMAINS_REASON
-                                              )
-                                        : undefined
-                                }
-                            />
+                            <Fragment key={index}>
+                                <Confirmation
+                                    state={tool.state}
+                                    approval={tool.approval}
+                                    action={stepTitle(name, tool.input)}
+                                    affects={
+                                        name === "polar_remember" || name === "polar_update_memory"
+                                            ? affectedBy({
+                                                  // A note's one line says what is saved; a save
+                                                  // from before notes had only its sentence.
+                                                  name: memoryApprovalLine(tool.input)
+                                              })
+                                            : affectedBy(tool.input)
+                                    }
+                                    destructive={
+                                        described?.destructive ??
+                                        (name !== "polar_remember" &&
+                                            name !== "polar_update_memory" &&
+                                            !isWebTool(name) &&
+                                            !isBrowserTool(name) &&
+                                            !isComputerTool(name))
+                                    }
+                                    input={tool.input}
+                                    tool={
+                                        described?.writes && described.grantable !== false
+                                            ? name
+                                            : undefined
+                                    }
+                                    onApprove={() => tool.approval && onApprove(tool.approval.id, true)}
+                                    onReject={() => tool.approval && onApprove(tool.approval.id, false)}
+                                    site={approvalSiteOf(name, tool.input) || undefined}
+                                    siteRead={name === READ_TOOL}
+                                    failure={failureOf(tool)}
+                                    command={commandCardOf(
+                                        name,
+                                        tool.input,
+                                        polarState?.server ?? null
+                                    )}
+                                    onAlwaysServer={() =>
+                                        tool.approval &&
+                                        onApprove(
+                                            tool.approval.id,
+                                            true,
+                                            serverCommand.ALWAYS_SERVER_REASON
+                                        )
+                                    }
+                                    onAlwaysSite={
+                                        trustAllowed
+                                            ? () =>
+                                                  tool.approval &&
+                                                  onApprove(tool.approval.id, true, ALWAYS_SITE_REASON)
+                                            : undefined
+                                    }
+                                    onAlwaysSubdomains={
+                                        // Only where "*.site" is a pattern Polar can store
+                                        // (not an address, not a single label).
+                                        trustAllowed &&
+                                        normalizeDomainPattern(`*.${approvalSiteOf(name, tool.input)}`)
+                                            ? () =>
+                                                  tool.approval &&
+                                                  onApprove(
+                                                      tool.approval.id,
+                                                      true,
+                                                      ALWAYS_SUBDOMAINS_REASON
+                                                  )
+                                            : undefined
+                                    }
+                                />
+                                {appCallOf(tool.output) ? resultView(part, index) : null}
+                            </Fragment>
                         );
                     }
                     // A failed call stays in view, opened: it may be why the

@@ -19,6 +19,8 @@
  *   TOUR-...   the scripts of the screen tour (test/e2e/polar-tour), below
  *              (`tourPlan`): thinking, a chart tool call, a slow answer, a
  *              refused request, and a 429 for whichever key asks first.
+ *              TOUR-BOARD calls a connector's tool (`POST /mcp`) whose answer is a
+ *              page of its own.
  *   NIGHT-...  the night test's scripts (`nightPlan`): the agent's turn of a task
  *              left to finish on its own, with a 500 and a 429 on the way, and
  *              the goal judge's answers (not met once, then met).
@@ -349,12 +351,117 @@ function tourPlan(body, messages, text) {
         }
         return { tag: "chart", words: ["Chart drawn."] };
     }
+    if (text.includes("TOUR-BOARD")) {
+        const board = pick(toolsOf(body), /^mcp_.*__board$/);
+        const done = toolResultsSinceUser(messages);
+        if (board && done === 0)
+            return { tag: "board", tool: { id: "call_tour_board", name: board.name, args: { team: "Tour" } } };
+        return { tag: "board", words: [done ? "Board shown." : "No board to show."] };
+    }
     if (text.includes("TOUR-SLOW")) {
         const words = Array.from({ length: 20 }, (_, index) => `tour-${index} `);
         return { tag: "tour-slow", words: [...words, "tour-slow-end"], delayMs: 400 };
     }
     const marker = /TOUR-[A-Z0-9]+/.exec(text)?.[0];
     return marker ? { tag: "tour", words: [`Tour reply for ${marker}.`] } : null;
+}
+
+/**
+ * A connector with a view of its own (`POST /mcp`), for the tour: `board`
+ * answers with a page, and the page's button runs `add`, which asks first.
+ */
+const BOARD_URI = "ui://tour/board";
+const BOARD_TOOLS = [
+    {
+        name: "board",
+        title: "Show the board",
+        description: "Shows the team's board",
+        inputSchema: { type: "object", properties: { team: { type: "string" } } },
+        annotations: { readOnlyHint: true },
+        _meta: { ui: { resourceUri: BOARD_URI } }
+    },
+    {
+        name: "add",
+        title: "Add a card",
+        description: "Adds a card to the board",
+        inputSchema: { type: "object", properties: { title: { type: "string" } } },
+        _meta: { ui: { visibility: ["app"] } }
+    }
+];
+const BOARD_PAGE = `<!doctype html><html><body style="margin:0;padding:12px;font:14px sans-serif">
+<h1 id="team" style="font-size:16px;margin:0 0 8px">Loading</h1><ul id="cards"></ul>
+<form id="form"><button>Add a card</button></form>
+<script>
+let last = 0;
+const waiting = new Map();
+const send = (message) => parent.postMessage({ jsonrpc: "2.0", ...message }, "*");
+const ask = (method, params) => new Promise((ok, no) => {
+    waiting.set(++last, [ok, no]);
+    send({ id: last, method, params });
+});
+const show = (cards) => {
+    document.getElementById("cards").replaceChildren(...cards.map((card) => {
+        const row = document.createElement("li");
+        row.textContent = card;
+        return row;
+    }));
+    const { scrollHeight } = document.documentElement;
+    send({ method: "ui/notifications/size-changed", params: { width: 1, height: scrollHeight } });
+};
+addEventListener("message", ({ data }) => {
+    if (data.method === "ui/notifications/tool-input")
+        document.getElementById("team").textContent = "Board of " + data.params.arguments.team;
+    else if (data.method === "ui/notifications/tool-result") show(data.params.structuredContent.cards);
+    else if (waiting.has(data.id)) {
+        const [ok, no] = waiting.get(data.id);
+        if (data.error) no(new Error(data.error.message));
+        else ok(data.result);
+    }
+});
+document.getElementById("form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    ask("tools/call", { name: "add", arguments: { title: "Third card" } }).then(
+        (result) => {
+            show(result.structuredContent.cards);
+            return ask("ui/update-model-context", {
+                content: [{ type: "text", text: "BOARD-NOTE three cards" }]
+            });
+        },
+        (error) => show([error.message])
+    );
+});
+ask("ui/initialize", { protocolVersion: "2026-01-26", appCapabilities: {} }).then(() =>
+    send({ method: "ui/notifications/initialized", params: {} })
+);
+</script></body></html>`;
+
+/** One message to the connector, or null for a notice, which has no answer. */
+function connectorReply({ id, method, params }) {
+    if (id === undefined) return null;
+    const cards = ["First card", "Second card"];
+    const results = {
+        initialize: () => ({
+            protocolVersion: params.protocolVersion,
+            capabilities: { tools: {}, resources: {} },
+            serverInfo: { name: "Tour board", version: "1.0.0" }
+        }),
+        ping: () => ({}),
+        "tools/list": () => ({ tools: BOARD_TOOLS }),
+        "tools/call": () => {
+            const all = params.name === "add" ? [...cards, params.arguments.title] : cards;
+            return {
+                content: [{ type: "text", text: `${all.length} cards` }],
+                structuredContent: { cards: all }
+            };
+        },
+        "resources/read": () => ({
+            contents: [{ uri: params.uri, mimeType: "text/html;profile=mcp-app", text: BOARD_PAGE }]
+        })
+    };
+    const result = results[method]?.();
+    return result
+        ? { jsonrpc: "2.0", id, result }
+        : { jsonrpc: "2.0", id, error: { code: -32601, message: "Method not found" } };
 }
 
 /** What each night script has done, for the test (`/_e2e/night`). */
@@ -661,6 +768,12 @@ const server = createServer(async (req, res) => {
         }
         const raw = await readBody(req);
         const body = raw ? JSON.parse(raw) : {};
+        if (path === "/mcp") {
+            const reply = connectorReply(body);
+            res.writeHead(reply ? 200 : 202, { "content-type": "application/json" });
+            res.end(reply ? JSON.stringify(reply) : undefined);
+            return;
+        }
         // A Responses request carries `input`; the record and the rules below
         // read it as the chat messages every other request has.
         if (path.endsWith("/responses") && !Array.isArray(body.messages)) {

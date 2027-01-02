@@ -88,6 +88,7 @@ morning. This is the case everything else is judged by.
 | C6 | Talks by voice, interrupts it | It stops talking within a second and a half and listens | `voice.e2e` | built |
 | C7 | Asks about the weather, a comparison, some figures | A small clear drawing, not a wall of text | `polar-tour.e2e` (chart) | built |
 | C8 | Has five hundred chats | The list opens at once and search finds an old one | `polar-tour.e2e` | built |
+| C9 | Uses a connector that has its own view | The view is drawn in the chat and works; it asks before it changes anything, and reaches nothing of Polaris | `polar-tour.e2e`, `app-route.test`, `app-shared.test` | built |
 
 ## 4. Code
 
