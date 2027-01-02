@@ -11,6 +11,9 @@ import { resolveShot } from "../../../arcade/engine/shooter/combat/hit-resolutio
 import { readEvent } from "../../../arcade/engine/shooter/net/protocol.js";
 import { SharedWorld } from "../../../arcade/engine/shooter/net/shared-world.js";
 
+// The city data is fetched from the page; a crowd with no streets needs none of it.
+vi.mock("../../../arcade/game/new-york/engine/city-config.js", () => ({ blockAt: () => null }));
+
 const me = { x: 0, y: 0, z: 0 };
 
 function crowd(car: object = { active: false }) {
