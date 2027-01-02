@@ -1,0 +1,35 @@
+name: types probe
+
+on:
+  push:
+    branches: [ci/build-memory]
+
+permissions:
+  contents: read
+
+jobs:
+  types:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - run: npm ci --prefer-offline
+      - run: npm run db:generate
+      - uses: ./.github/actions/workspace-packages
+      - working-directory: dashboard/apps/web
+        run: npx next typegen
+      - name: Check with the native compiler
+        working-directory: dashboard/apps/web
+        run: |
+          mkdir -p "$RUNNER_TEMP/ts7" && (cd "$RUNNER_TEMP/ts7" && npm init -y >/dev/null && npm i --ignore-scripts typescript@7.1.2)
+          node "$RUNNER_TEMP/ts7/node_modules/typescript/bin/tsc" --noEmit --incremental false -p tsconfig.typecheck.json --extendedDiagnostics
