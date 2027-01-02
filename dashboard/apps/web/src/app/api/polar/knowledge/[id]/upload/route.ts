@@ -6,7 +6,8 @@
 import { z } from "zod";
 import { sameOrigin } from "@/lib/same-origin";
 import { polarCaller } from "@/lib/polar/access";
-import { after, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
+import { afterResponse } from "@/lib/after-response";
 import { readCappedBody } from "@/lib/request-body";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { readable } from "@/lib/polar/knowledge/extract";
@@ -41,7 +42,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         console.error("polar knowledge: could not keep a file", error);
         return refused("failed", 503);
     }
-    after(async () => {
+    afterResponse(async () => {
         const { runKnowledgePass } = await import("@/lib/polar/knowledge/ingest");
         await runKnowledgePass();
     });

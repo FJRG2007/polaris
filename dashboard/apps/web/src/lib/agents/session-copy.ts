@@ -10,7 +10,7 @@
  */
 
 import * as core from "@polaris/core";
-import { after } from "next/server";
+import { afterResponse } from "@/lib/after-response";
 import * as saved from "./machine/saved";
 import * as carried from "./session-carry";
 import { runInSession } from "./session-runtime";
@@ -48,7 +48,7 @@ export async function copySessionMachine(
         core.isSessionOver(session.state) && session.work?.state !== "kept"
             ? null
             : await carried.packWork(session.id, runInSession);
-    after(async () => {
+    afterResponse(async () => {
         const say = (text: string) =>
             sessions.addSessionMessage(session.id, "system", text).catch(() => undefined);
         if (!(await prepared.run())) return say("The machine could not be saved to be copied.");

@@ -25,6 +25,7 @@ import { spawn } from "node:child_process";
 import * as store from "@/lib/connections/store";
 import { createTask } from "@/lib/tasks/task-service";
 import * as modelKeys from "@/lib/agents/model-keys";
+import { signinSlug } from "@/lib/agents/agent-signins";
 import * as repos from "@/lib/agents/reachable-repos";
 import { createSpace } from "@/lib/tasks/space-service";
 import * as limits from "@/lib/agents/agent-usage-limits";
@@ -140,6 +141,7 @@ async function googleKey(): Promise<void> {
 let browser: Browser;
 let context: BrowserContext;
 let seed: s.Seed;
+let planId = "";
 let repoId = "";
 let spaceId = "";
 let listId = "";
@@ -158,8 +160,12 @@ async function startedAfter(since: Date): Promise<{ id: string; cli: string; bra
     return session;
 }
 
-/** What a person who works with Claude in Code has kept as their last pick. */
-const claudePick = () =>
+/** What somebody who works on their Claude plan has kept as their last pick: a
+ *  plan runs on its maker's tool. */
+const planPick = () => JSON.stringify({ source: accountSourceKey(planId), provider: "anthropic", model: null });
+
+/** And somebody who pays with an Anthropic key, which runs on Polaris's own agent. */
+const keyPick = () =>
     JSON.stringify({ source: accountSourceKey(seed.modelKeyId), provider: "anthropic", model: null });
 
 /** Writes a task and gives it to an agent from its page, then closes the page. */
@@ -174,7 +180,7 @@ async function handOver(name: string, finish: "branch" | "pull" | "merge") {
         })
     );
     const page = await context.newPage();
-    await page.addInitScript((pick) => localStorage.setItem("polar.code.pick", pick), claudePick());
+    await page.addInitScript((pick) => localStorage.setItem("polar.code.pick", pick), planPick());
     await page.goto(`/tasks/t/${task.id}`);
     await page.getByRole("button", { name: label("tasksDetail", "agent.giveThis") }).click();
     const dialog = page.getByRole("dialog").last();
@@ -199,7 +205,7 @@ async function compose(name: string, finish: "pull" | "merge", mode: core.Sessio
         {
             "polar.mode": "code",
             "polar.code.repo": repoId,
-            "polar.code.pick": claudePick(),
+            "polar.code.pick": keyPick(),
             "polar.code.permissionMode": mode
         }
     );
@@ -314,6 +320,13 @@ beforeAll(async () => {
     if (!("id" in repo)) throw new Error(`the repository was refused: ${JSON.stringify(repo)}`);
     repoId = repo.id;
     await setAgentRepoEnabled(seed.userId, repoId, true);
+    const plan = await modelKeys.createModelKey(seed.userId, {
+        provider: signinSlug("CLAUDE_CODE_OAUTH_TOKEN"),
+        name: "Night Claude plan",
+        secret: "sk-ant-oat01-e2e-night-plan-not-a-secret",
+        config: {}
+    });
+    planId = plan.id;
     const space = await createSpace(seed.userId, core.spaceSchema.parse({ name: "Night" }));
     spaceId = space.id;
     listId = space.listId;

@@ -5,7 +5,7 @@
  * Server-only.
  */
 
-import { after } from "next/server";
+import { afterResponse } from "@/lib/after-response";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import * as queue from "@/lib/agents/session-queue";
@@ -168,7 +168,7 @@ export async function wristStop(userId: string, sessionId: string) {
     const view = await reached(userId, sessionId);
     if (core.isSessionOver(view.state)) return { stopped: true };
     if (!(await queue.cancelQueued(view.id))) await runtime.stopSession(view.id);
-    after(() => queue.sweepSessionQueue().catch(() => 0));
+    afterResponse(() => queue.sweepSessionQueue().catch(() => 0));
     return { stopped: true };
 }
 

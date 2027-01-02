@@ -43,6 +43,8 @@ export async function notebookState(
         // No file: nothing ran, or the machine is another one since.
         return { ok: true, may: true, run: null };
     }
+    // A machine answers a file that is not there with nothing at all, too.
+    if (body?.length === 0) return { ok: true, may: true, run: null };
     const state = notebook.readRun(body?.toString("utf8") ?? "");
     if (!state) return { ok: false, problem: "unreachable" };
     const after = state.kernel === input.since?.kernel ? input.since.turn : 0;

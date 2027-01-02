@@ -6,7 +6,7 @@
  */
 
 import { z } from "zod";
-import { after } from "next/server";
+import { afterResponse } from "@/lib/after-response";
 import * as service from "@/lib/monitors/service";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { getTranslations } from "@/lib/i18n/request";
@@ -74,7 +74,7 @@ export async function saveMonitorAction(input: unknown): Promise<Answer<{ id: st
         // The first result, without anybody waiting for it. The claim in the
         // runner keeps the scheduled pass from running it twice.
         if (data.enabled) {
-            after(() =>
+            afterResponse(() =>
                 runCheckNow(saved.id).catch((caught: Error) =>
                     console.warn(`[monitors] first run of ${saved.id}:`, caught.message)
                 )

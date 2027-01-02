@@ -1895,6 +1895,20 @@ export function polarisAppliesAutonomy(
 }
 
 /**
+ * The tools whose approvals Enigma settles ("bypass" in its settings). It says
+ * nothing about any other, so there Polaris's own rule stands: a Gemini session
+ * with Enigma in it was started without `--yolo` and waited all night on its
+ * first command.
+ */
+const ENIGMA_SETTLES: readonly string[] = ["claude", "codex", "opencode", "kimi"];
+
+/** Whether Enigma, where a session has it, decides what this tool may run
+ *  without asking. */
+export function enigmaSettlesAutonomy(cliId: string): boolean {
+    return ENIGMA_SETTLES.includes(cliId);
+}
+
+/**
  * The tools Enigma will start for you, rather than only configure.
  *
  * `enigma claude` is not a synonym for `claude`. It is the thing that makes the

@@ -308,7 +308,7 @@ describe("what Polar does", () => {
                 JSON.stringify(request.body).includes("TOUR-SWITCH")
         );
         expect(asked.length).toBeGreaterThan(0);
-        expect(JSON.stringify(asked.at(-1)!.body)).toContain("TOUR-THINK");
+        expect(JSON.stringify(asked.at(-1)!.body)).toContain("TOUR-429");
         await chooseModel("e2e-model");
     });
 
@@ -318,7 +318,7 @@ describe("what Polar does", () => {
         await page.reload();
         await reads("TOUR-SLOW count slowly");
         await reads("tour-slow-end", 90_000);
-        await reads("The tour answer is ready.");
+        await reads("Tour reply for TOUR-SWITCH.");
     });
 
     it("C2: finishes an answer whose tab was closed", async () => {

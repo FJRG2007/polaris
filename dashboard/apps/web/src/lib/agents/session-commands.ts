@@ -973,6 +973,11 @@ export function resumeCommand(vendorSessionId: string, session = TMUX_SESSION): 
     return `tmux send-keys -t ${shellQuote(session)} -l ${shellQuote(line)}`;
 }
 
+/** The line that starts the agent in that shell on a new conversation. */
+export function startAgainCommand(session = TMUX_SESSION): string {
+    return `tmux send-keys -t ${shellQuote(session)} -l ${shellQuote('sh "$POLARIS_STATE_DIR/launch.sh"')}`;
+}
+
 /**
  * The program that writes the answers, on its own.
  *

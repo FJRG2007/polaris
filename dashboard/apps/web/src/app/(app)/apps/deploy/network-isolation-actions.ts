@@ -8,7 +8,7 @@
 
 import { z } from "zod";
 import { reply } from "./reply";
-import { after } from "next/server";
+import { afterResponse } from "@/lib/after-response";
 import { revalidatePath } from "next/cache";
 import { requirePermission } from "@/lib/session";
 import { recordDeployAudit } from "@/lib/deploy-audit";
@@ -51,7 +51,7 @@ export async function applyNetworkIsolationAction(input: {
     }
     // Restarting takes as long as the databases take to come back, so it runs
     // once this answer has gone out; each restart shows in its service's history.
-    after(() =>
+    afterResponse(() =>
         isolation
             .restartForIsolation(plans, user.id, user.id)
             .catch((error) => console.error("polaris: isolation restarts stopped:", error))

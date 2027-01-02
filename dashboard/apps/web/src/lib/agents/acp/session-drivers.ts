@@ -101,14 +101,14 @@ const SETTINGS = {
  */
 async function chatMode(
     sessionId: string,
-    row: { place: string; unattended: boolean | null; permissionMode: string | null }
+    row: { cli: string; place: string; unattended: boolean | null; permissionMode: string | null }
 ): Promise<core.SessionPermissionMode | null> {
     const picked = core.sessionPermissionMode(row.permissionMode);
     if (picked) return picked;
     const place = row.place as core.AgentSessionPlace;
     if (!core.agentRunsUnattended(place, row.unattended)) return null;
     const { enabled } = await resolveSessionEnigma(sessionId);
-    return core.polarisAppliesAutonomy(place, row.unattended, enabled) ? "full" : null;
+    return core.polarisAppliesAutonomy(place, row.unattended, enabled && core.enigmaSettlesAutonomy(row.cli)) ? "full" : null;
 }
 
 /** A question for the person, as the session's card: answered at once, in

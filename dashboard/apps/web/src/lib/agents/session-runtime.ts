@@ -363,7 +363,11 @@ function agentCommandFor(
     const chosen = picked ? [...picked, "--allow-dangerously-skip-permissions"] : null;
     const args =
         chosen ??
-        (core.polarisAppliesAutonomy(session.place, session.unattended, enigmaActive)
+        (core.polarisAppliesAutonomy(
+            session.place,
+            session.unattended,
+            enigmaActive && core.enigmaSettlesAutonomy(cli.id)
+        )
             ? cli.autonomyArgs
             : []);
     // Through Enigma where Enigma starts this tool, because that launcher is
@@ -720,7 +724,11 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
         // flag. Held to the same rule so the two halves cannot disagree.
         autonomyEnv:
             core.permissionModeArgs(agent.cli.id, session.permissionMode) === null &&
-            core.polarisAppliesAutonomy(session.place, session.unattended, enigma.enabled)
+            core.polarisAppliesAutonomy(
+                session.place,
+                session.unattended,
+                enigma.enabled && core.enigmaSettlesAutonomy(agent.cli.id)
+            )
                 ? { ...agent.cli.autonomyEnv }
                 : {},
         runAs: session.place === "host" ? "" : commands.CONTAINER_USER,
@@ -1882,7 +1890,7 @@ export async function applyCarriedWork(sessionId: string): Promise<void> {
  *  with nothing said. */
 const PROBE_TIMEOUT_MS = 30 * 1000;
 const ATTACHMENTS_TIMEOUT_MS = 5 * 60 * 1000;
-const PROMPT_TIMEOUT_MS = 3 * 60 * 1000;
+const PROMPT_TIMEOUT_MS = 8 * 60 * 1000;
 
 /** `work`, or a rejection naming `step` once `ms` has passed. The work itself is
  *  not canceled: there is no way to take a command back from the machine. */
@@ -2920,8 +2928,13 @@ async function handConversationBack(sessionId: string, stateDir: string): Promis
         select: { vendorSessionId: true }
     });
     const id = row?.vendorSessionId;
-    if (!id || !core.isVendorSessionId(id)) return;
     try {
+        // A Chat that never got as far as a conversation leaves a bare shell:
+        // the agent starts afresh in it, or the turn waiting would be typed there.
+        if (!id || !core.isVendorSessionId(id)) {
+            if (await agentHasExited(sessionId)) await startAgentAgain(sessionId);
+            return;
+        }
         const handed = await runInSession(
             sessionId,
             acpPipe.conversationHandBackCommand(stateDir, id)
@@ -2977,6 +2990,15 @@ export async function resumeAgent(sessionId: string, vendorSessionId: string): P
         "The session's terminal did not take the resume"
     );
     await steer(sessionId, commands.submitCommand(), "The resume was typed but not submitted");
+}
+
+/** Start the agent in the shell its window fell back to, on a new conversation. */
+async function startAgentAgain(sessionId: string): Promise<void> {
+    const refused = "The session's terminal did not start the agent";
+    await refreshCredentials(sessionId);
+    await steer(sessionId, commands.clearReadyCommand(), refused);
+    await steer(sessionId, commands.startAgainCommand(), refused);
+    await steer(sessionId, commands.submitCommand(), refused);
 }
 
 /** What became of the agent when its session moved to another account. */

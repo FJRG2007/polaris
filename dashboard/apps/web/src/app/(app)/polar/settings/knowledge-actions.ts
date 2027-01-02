@@ -7,7 +7,7 @@
  */
 
 import { z } from "zod";
-import { after } from "next/server";
+import { afterResponse } from "@/lib/after-response";
 import { prisma } from "@polaris/db";
 import { requireUser } from "@/lib/session";
 import { polarAccessFor } from "@/lib/polar/access";
@@ -35,7 +35,7 @@ const invalid = { ok: false, error: "invalid" } as const;
 
 /** Read what was just added without waiting for the schedule. */
 function readSoon(): void {
-    after(async () => {
+    afterResponse(async () => {
         const { runKnowledgePass } = await import("@/lib/polar/knowledge/ingest");
         await runKnowledgePass();
     });

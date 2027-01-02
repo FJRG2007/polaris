@@ -24,7 +24,7 @@ import { computerFor } from "@/lib/computers/computer-service";
 import { sendToRunner } from "@/lib/computers/computer-commands";
 import * as computerProgress from "@/lib/computers/computer-progress";
 import { onRunnerLive } from "@/lib/computers/computer-bus";
-import { after } from "next/server";
+import { afterResponse } from "@/lib/after-response";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import * as acpProviders from "@/lib/agents/acp/providers";
@@ -480,7 +480,7 @@ async function startParsed(
         // gets a terminal to type into. A queued session is handed it by the queue.
         const carried =
             files.files.length > 0 ? { session, userId: user.id, files: files.files } : null;
-        after(() => runtime.deliverFirstPrompt(session.id, prompt, carried));
+        afterResponse(() => runtime.deliverFirstPrompt(session.id, prompt, carried));
     } else if (admission.queuedAt !== null && files.files.length > 0) {
         // The queue starts it later with the prompt alone: the files have no
         // machine to go to yet, and saying so beats a prompt about files that
@@ -520,7 +520,7 @@ async function carryWork(
             return;
         }
         await carried.stageWork(sessionId, work.pack);
-        if (!queued) after(() => runtime.applyCarriedWork(sessionId));
+        if (!queued) afterResponse(() => runtime.applyCarriedWork(sessionId));
     } catch (error) {
         console.error(
             `[agent-session] ${sessionId}: unpushed work not carried:`,
@@ -644,7 +644,7 @@ async function carryConversation(
             kind: carry.kind === "fork" ? "switch" : carry.kind,
             targetCli: session.cli
         });
-        after(() => runtime.deliverHandoff(session, note, file, bare));
+        afterResponse(() => runtime.deliverHandoff(session, note, file, bare));
     } catch (error) {
         console.error(
             `[agent-session] ${session.id}: conversation not carried:`,
@@ -690,7 +690,7 @@ export async function reopenSessionAs(
             files.map((file) => file.path)
         );
         const carried = files.length > 0 ? { session: admission.session, userId, files } : null;
-        after(() => runtime.deliverFirstPrompt(session.id, prompt, carried));
+        afterResponse(() => runtime.deliverFirstPrompt(session.id, prompt, carried));
     }
     return {};
 }
@@ -816,7 +816,7 @@ async function handToNextAgent(
                 "system",
                 handoff.switchedNotice(handoffs.agentLabel(from.cli), handoffs.agentLabel(to.cli))
             );
-        after(() => runtime.deliverHandoff(to, note, file, bare));
+        afterResponse(() => runtime.deliverHandoff(to, note, file, bare));
     } catch (error) {
         console.error(
             `[agent-session] ${to.id}: conversation not carried:`,
@@ -1280,7 +1280,7 @@ export async function stopSessionAction(sessionId: string): Promise<{ error?: st
     if (!(await queue.cancelQueued(sessionId))) await runtime.stopSession(sessionId);
     // Whatever this freed goes to whoever is waiting, now rather than on the
     // next pass of the timer.
-    after(() => queue.sweepSessionQueue().catch(() => 0));
+    afterResponse(() => queue.sweepSessionQueue().catch(() => 0));
     return {};
 }
 
@@ -1649,7 +1649,7 @@ export async function openSessionPullRequestAction(
             return { error: t(`session.work.reasons.${result.pushReason ?? "other"}`) };
         return { error: t(`session.ship.refusals.${result.reason}`) };
     }
-    if (result.kind === "opened") after(() => noteIssueOfPull(session, result.pull));
+    if (result.kind === "opened") afterResponse(() => noteIssueOfPull(session, result.pull));
     return {
         pull: {
             number: result.pull.number,

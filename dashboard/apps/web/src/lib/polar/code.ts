@@ -30,7 +30,7 @@ import { repoAgentFiles, type RepoAgentFile } from "@/lib/polar/agents/repo-agen
 import { z } from "zod";
 import { placeAttachments } from "@/lib/agents/session-runtime";
 import { ATTACHMENTS_DIR, attachmentFileName, sessionAttachmentsFor } from "@/lib/agents/session-attachments";
-import { after } from "next/server";
+import { afterResponse } from "@/lib/after-response";
 import { getTranslations } from "@/lib/i18n/request";
 import { GOAL_CONDITION_MAX, readGoal, type PolarGoal } from "@/lib/polar/goals";
 import { finishModeSchema, type FinishMode } from "@/lib/polar/finish";
@@ -1136,7 +1136,7 @@ export async function polarCodeWarm(user: SessionUser, raw?: unknown): Promise<{
     if ((await accessOf(user)) !== "manage") return { warm: false };
     const { task } = warmSchema.parse(raw);
     const warm = await keepSpare(user.id);
-    if (warm && task) after(() => prepareSpare(user.id, task));
+    if (warm && task) afterResponse(() => prepareSpare(user.id, task));
     return { warm };
 }
 
@@ -1255,7 +1255,7 @@ export async function polarCodeGoal(
         await changeFinish(session.id, parsed.data.finish);
         // An idle session goes on from here; judging it takes a model, so the
         // press is answered first.
-        after(() => nudgeFinish(session.id));
+        afterResponse(() => nudgeFinish(session.id));
         return {};
     }
     const goal = await setSessionGoal(session.id, parsed.data.condition);
@@ -1578,7 +1578,7 @@ export async function polarCodeEdit(
                 (stopped) => (stopped.error ? false : hide()),
                 () => hide()
             );
-            after(() => stopping);
+            afterResponse(() => stopping);
             const settled = await Promise.race([
                 stopping,
                 new Promise<null>((resolve) => setTimeout(() => resolve(null), STOP_ANSWER_MS))
@@ -1656,7 +1656,7 @@ export async function polarCodeQueue(
         if (stopped.error) return stopped;
         // A stop that reports no turn end (an agent that just sits at its
         // prompt afterwards) still gets it: claiming a row twice cannot send it twice.
-        after(async () => {
+        afterResponse(async () => {
             await new Promise((resolve) => setTimeout(resolve, QUEUE_NOW_GRACE_MS));
             const now = await getSession(edit.sessionId, user.id).catch(() => null);
             if (now && core.isSessionListening(now.state))

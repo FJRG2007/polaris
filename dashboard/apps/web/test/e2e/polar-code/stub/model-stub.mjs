@@ -353,8 +353,12 @@ function tourPlan(body, messages, text) {
     }
     if (text.includes("TOUR-BOARD")) {
         const board = pick(toolsOf(body), /^mcp_.*__board$/);
-        const done = toolResultsSinceUser(messages);
-        if (board && done === 0)
+        const done = JSON.stringify(messages).includes("call_tour_board");
+        // A connector's tools are loaded when they are asked for.
+        const find = pick(toolsOf(body), /^find_tools$/);
+        if (!board && find && toolResultsSinceUser(messages) === 0)
+            return { tag: "board", tool: { id: "call_tour_find", name: find.name, args: { query: "show the team's board" } } };
+        if (board && !done)
             return { tag: "board", tool: { id: "call_tour_board", name: board.name, args: { team: "Tour" } } };
         return { tag: "board", words: [done ? "Board shown." : "No board to show."] };
     }

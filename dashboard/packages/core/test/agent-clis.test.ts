@@ -10,6 +10,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+    enigmaSettlesAutonomy,
     AGENT_CLIS,
     CUSTOM_AGENT_CLI,
     agentCliById,
@@ -155,5 +156,13 @@ describe("every catalog entry", () => {
             "muse", "omp", "opencode", "openhands", "pi", "prime-agent", "qwen", "stakpak", "vibe"
         ];
         for (const id of orchestrator) expect(agentCliById(id), id).not.toBeNull();
+    });
+});
+
+describe("who settles what an agent may run without asking", () => {
+    it("is Enigma only for the tools it has settings for", () => {
+        for (const id of ["claude", "codex", "opencode", "kimi"]) expect(enigmaSettlesAutonomy(id), id).toBe(true);
+        for (const id of ["gemini", "copilot", "cursor", "polaris-native"])
+            expect(enigmaSettlesAutonomy(id), id).toBe(false);
     });
 });

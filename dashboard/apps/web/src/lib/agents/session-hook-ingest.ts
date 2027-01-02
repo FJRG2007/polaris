@@ -31,7 +31,7 @@ import {
 } from "@/lib/agents/session-service";
 import { isSessionOver } from "@polaris/core";
 import { prisma, type Prisma } from "@polaris/db";
-import { after } from "next/server";
+import { afterResponse } from "@/lib/after-response";
 import * as history from "@/lib/agents/session-history";
 import { deliverNextQueued } from "@/lib/agents/session-prompt-queue";
 import { isSignInRefusal, noteRefusedSignIn } from "@/lib/agents/signin-refusal";
@@ -132,29 +132,29 @@ export async function ingestHookPayload(
         seq
     );
     // The owner's plugins hear it after it is recorded, never in its way.
-    after(() =>
+    afterResponse(() =>
         dispatchSessionHook(id, kind, { tool: event.subject, detail: event.detail }).catch(
             () => undefined
         )
     );
     // A prompt typed straight into the terminal gets its undo point here.
     if (kind === "prompt")
-        after(() => snapshotTypedPrompt(id, event.detail).catch(() => undefined));
+        afterResponse(() => snapshotTypedPrompt(id, event.detail).catch(() => undefined));
     // What the turn left in the deliverables folder gets its version.
     if (kind === "turn.end")
-        after(async () => {
+        afterResponse(async () => {
             const { captureSessionArtifacts } = await import("./session-artifacts");
             await captureSessionArtifacts(id, true);
         });
-    if (kind === "turn.failed" && isSignInRefusal(event.detail)) after(() => noteRefusedSignIn(id));
-    else if (kind === "turn.failed") after(() => handleTurnFailure(id, payload, seq));
+    if (kind === "turn.failed" && isSignInRefusal(event.detail)) afterResponse(() => noteRefusedSignIn(id));
+    else if (kind === "turn.failed") afterResponse(() => handleTurnFailure(id, payload, seq));
     else if (kind === "turn.end")
-        after(async () => {
+        afterResponse(async () => {
             await noteTurnFinished(id);
             if (!(await deliverNextQueued(id))) await settleTurn(id);
         });
-    if (state && isSessionOver(state)) after(() => history.syncFinalSessionHistory(id));
-    else if (HISTORY_KINDS.has(kind)) after(() => history.syncSessionHistorySoon(id));
+    if (state && isSessionOver(state)) afterResponse(() => history.syncFinalSessionHistory(id));
+    else if (HISTORY_KINDS.has(kind)) afterResponse(() => history.syncSessionHistorySoon(id));
 }
 
 /**

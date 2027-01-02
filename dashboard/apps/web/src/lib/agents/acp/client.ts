@@ -22,6 +22,9 @@ import type { ElicitationReply } from "./elicitation";
  *  take before the agent is treated as not answering. A prompt has none: a
  *  turn takes as long as it takes, and `cancel` is how it is stopped. */
 export const SETUP_TIMEOUT_MS = 60_000;
+/** How long it may take to answer at all: a tool's first start on a machine
+ *  sets itself up before it reads anything. */
+export const START_TIMEOUT_MS = 180_000;
 
 export interface AcpHandlers {
     /** One update, after the one before it was handled. */
@@ -149,14 +152,14 @@ export function connectAcp(stream: acp.Stream, handlers: AcpHandlers): AcpClient
     /** A setup request, given up on (and the connection with it) after the
      *  timeout: cancellation is cooperative, so an agent that never answers
      *  would otherwise hold the request open forever. */
-    async function setup<T>(work: Promise<T>, what: string): Promise<T> {
+    async function setup<T>(work: Promise<T>, what: string, waitMs = SETUP_TIMEOUT_MS): Promise<T> {
         let timer: ReturnType<typeof setTimeout> | undefined;
         const timeout = new Promise<never>((_, reject) => {
             timer = setTimeout(() => {
                 const error = new Error(`The agent did not answer ${what} in time.`);
                 connection.close(error);
                 reject(error);
-            }, SETUP_TIMEOUT_MS);
+            }, waitMs);
         });
         try {
             return await Promise.race([work, timeout]);
@@ -172,7 +175,8 @@ export function connectAcp(stream: acp.Stream, handlers: AcpHandlers): AcpClient
                     protocolVersion: acp.PROTOCOL_VERSION,
                     clientCapabilities: CLIENT_CAPABILITIES
                 }),
-                "its start"
+                "its start",
+                START_TIMEOUT_MS
             );
             if (response.protocolVersion !== acp.PROTOCOL_VERSION) {
                 const error = new Error(

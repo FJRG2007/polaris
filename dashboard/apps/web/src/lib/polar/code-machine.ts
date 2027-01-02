@@ -18,7 +18,7 @@ import * as saved from "@/lib/agents/machine/saved";
 import * as share from "@/lib/agents/machine/share";
 import * as caches from "@/lib/agents/machine/caches";
 import * as processes from "@/lib/agents/machine/processes";
-import { after } from "next/server";
+import { afterResponse } from "@/lib/after-response";
 import { pausedSessionIds } from "@/lib/agents/machine/db";
 import { z } from "zod";
 import { prisma } from "@polaris/db";
@@ -248,7 +248,7 @@ async function copy(user: SessionUser, sessionId: string, count: number): Promis
     if (!session?.repoId) return "noRepo";
     const prepared = await saved.prepareSave(user.id, sessionId, "copy", true);
     if ("refusal" in prepared) return prepared.refusal;
-    after(async () => {
+    afterResponse(async () => {
         const t = await getTranslations("polar");
         const say = (text: string) =>
             addSessionMessage(sessionId, "system", text).catch(() => undefined);
@@ -280,7 +280,7 @@ async function run(
     if (input.action === "save") {
         const prepared = await saved.prepareSave(user.id, input.sessionId, input.name);
         if ("refusal" in prepared) return prepared.refusal;
-        after(() => prepared.run());
+        afterResponse(() => prepared.run());
         return null;
     }
     if (input.action === "pause") return pauseMachine(input.sessionId, "person");

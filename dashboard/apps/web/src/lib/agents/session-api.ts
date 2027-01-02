@@ -9,7 +9,7 @@
  * Server-only.
  */
 
-import { after } from "next/server";
+import { afterResponse } from "@/lib/after-response";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { environmentForStart } from "@/lib/agents/environments/store";
@@ -272,7 +272,7 @@ export async function startAgentSession(
     // After the answer, not before it: the container is still cloning and
     // installing. The delivery waits for the agent's terminal and records what
     // happened on the session either way. A queued one gets it when it starts.
-    if (admission.queuedAt === null) after(() => runtime.deliverFirstPrompt(session.id, request.prompt));
+    if (admission.queuedAt === null) afterResponse(() => runtime.deliverFirstPrompt(session.id, request.prompt));
     return { session, queuedAt: admission.queuedAt };
 }
 
