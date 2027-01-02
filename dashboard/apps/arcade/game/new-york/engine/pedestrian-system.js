@@ -1,5 +1,10 @@
+import * as THREE from 'three/webgpu';
 import { blockAt } from './city-config.js';
 import { createPedestrianRoutes } from './pedestrian-routes.js';
+import { ramHit } from '../../../engine/shooter/vehicles/ramming.js';
+import { MELEE, knockPose, meleeTarget } from '../../../engine/shooter/combat/melee.js';
+import { CIVILIAN_HEALTH, NATURES, bodySpheres, hurtCivilian, natureFor } from '../../../engine/shooter/combat/civilians.js';
+import { createWeaponModel } from '../../../engine/shooter/combat/weapon-models.js';
 import { PersonCrowd, PersonRig, PEDESTRIAN_DIVE_DURATION } from '../../../engine/shooter/characters/pedestrians.js';
 
 // Local pedestrian population: connected walks, curb queues, conversations and player avoidance.
@@ -9,6 +14,14 @@ const PED_RADIUS = 320;
 const NEAR_RADIUS = 350;
 const PED_SPAWN_DISTANCE = 150;
 const PED_AVOID_INTERVAL = 0.12;
+const PANIC_SECONDS = 8;
+const HEAR_SHOT = 40; // metres
+const SEE_AIM = 25;
+// How close to the line of aim counts as being aimed at (cosine), and how near a raised weapon frightens anyway
+const AIMED_AT = 0.94;
+const TOO_CLOSE = 5;
+const STRUCK_SECONDS = 10; // on the ground before they are gone
+const FALL_SECONDS = 0.9;
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 
 function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCross, walkOn, visible, nearView }) {
@@ -75,6 +88,17 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
       diveStart: -Infinity,
       diveHeading: 0,
       diveT: 0,
+      panicUntil: 0,
+      fearX: 0,
+      fearZ: 0,
+      struck: null,
+      knockedAt: -1, // punched to the ground, getting up again
+      brawlUntil: 0, // hitting back until then
+      nextBlow: 0,
+      off: null, // metres still to walk back onto their track after a fight or a shove
+      health: CIVILIAN_HEALTH,
+      nature: natureFor(hash(i, 9)),
+      spheres: null, // what a round is tried against
       rig: new PersonRig({
         seed: i * 1.6180339 + 0.13,
         female,
@@ -189,6 +213,8 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
       p.socialTime = clock + 5 + Math.random() * 15;
       p._curbNode = null;
       p.rig.placed = false; // stands afresh where it now is
+      p.struck = null;
+      p.panicUntil = 0;
       p.placed = true;
       if (crosswalk) atCurb(p);
       return true;
@@ -384,6 +410,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
   function walk(p, dt) {
     const avoiding = clock < p.avoidUntil;
     const diving = clock - p.diveStart < PEDESTRIAN_DIVE_DURATION;
+    const panic = clock < p.panicUntil;
     const dodging = p.dodge !== 0 || p.dodgeTarget !== 0;
     const brake = avoiding ? PED_ESCAPE_BRAKE : PED_BRAKE;
     if (p.pause > 0) p.pause = Math.max(0, p.pause - dt);
@@ -404,7 +431,14 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
       p.pause = 1.5 + Math.random() * 3;
       p.restTime = clock + 35 + Math.random() * 55;
     }
-    let vMax = avoiding ? p.avoidSpeed : p.pause > 0 || p.conversation ? 0 : p.speed;
+    if (panic) {
+      p.pause = 0;
+      // Back the way they came when it leads to the danger, away from the ends of the walk
+      if (!diving && !p.node && p.t > 1 && p.t < p.len - 1 && (p.ux * (p.x - p.fearX) + p.uz * (p.z - p.fearZ)) * p.dir < 0) {
+        turnPed(p, -p.dir);
+      }
+    }
+    let vMax = avoiding ? p.avoidSpeed : panic ? PED_ESCAPE_SPEED : p.pause > 0 || p.conversation ? 0 : p.speed;
     if (dodging || diving) p.v = vMax = 0;
     if (!p.nextRoute) vMax = Math.min(vMax, Math.sqrt(2 * brake * ahead));
     let room = Infinity;
@@ -456,7 +490,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
         if (!walk) p.walkAt = -1;
         else if (p.walkAt < 0) p.walkAt = clock + p.walkDelay;
         // React to WALK independently of the queue or vehicles still clearing the crossing.
-        canCross = walk && (avoiding || clock >= p.walkAt) && mayCross(p);
+        canCross = panic || (walk && (avoiding || clock >= p.walkAt) && mayCross(p));
       }
       room = s <= KERB + 1e-6 && !canCross ? Math.max(0, KERB - s) : Infinity;
       for (const q of p.node.curb) {
@@ -467,7 +501,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     }
     if (avoiding) room = Math.min(room, Math.max(0, (p.avoidT - p.t) * p.dir));
     vMax = Math.min(vMax, Math.sqrt(2 * brake * room));
-    p.v += clamp(vMax - p.v, -(avoiding ? brake : 2 * brake) * dt, (avoiding ? PED_ESCAPE_ACCEL : PED_ACCEL) * dt);
+    p.v += clamp(vMax - p.v, -(avoiding ? brake : 2 * brake) * dt, (avoiding || panic ? PED_ESCAPE_ACCEL : PED_ACCEL) * dt);
     const movement = diving ? Math.min(Math.abs(p.diveT - p.t), PED_DODGE_SPEED * dt) : Math.min(p.v * dt, room);
     if (p.v * dt > room) p.v = 0;
     let t = p.t + p.dir * movement;
@@ -504,6 +538,14 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     p.dodge += clamp(p.dodgeTarget - p.dodge, -dodgeStep, dodgeStep);
     p.x = p.ax + p.ux * t + p.uz * p.dodge;
     p.z = p.az + p.uz * t - p.ux * p.dodge;
+    if (p.off) {
+      const left = Math.exp(-1.2 * dt);
+      p.off.x *= left;
+      p.off.z *= left;
+      p.x += p.off.x;
+      p.z += p.off.z;
+      if (Math.hypot(p.off.x, p.off.z) < 0.05) p.off = null;
+    }
     if (p.node && ((t > KERB && t < p.len - KERB) || (p.waiting && walkOn(p.side)))) {
       p.coord = p.side >= 2 ? p.x : p.z;
       if (!p.node.walkers.length) walkedNodes.push(p.node);
@@ -620,6 +662,219 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     pedCrowd.add(p.rig, Math.sqrt(distSq));
   }
 
+  /** Sends `p` running from `from`; true when they have only now taken fright. */
+  function frighten(p, from) {
+    const fresh = clock >= p.panicUntil;
+    if (fresh) {
+      if (p.conversation) endConversation(p.conversation);
+      const dx = p.x - from.x, dz = p.z - from.z;
+      const away = 300 / (Math.hypot(dx, dz) || 1);
+      p.goalX = p.x + dx * away;
+      p.goalZ = p.z + dz * away;
+      p.goalTime = clock + 60;
+      p.nextRoute = null;
+    }
+    p.panicUntil = clock + PANIC_SECONDS;
+    p.fearX = from.x;
+    p.fearZ = from.z;
+    return fresh;
+  }
+
+  // Who the brawlers are after ({ x, y, z, blocked }), or null, and what they have done since last asked
+  let mark = null;
+  let dealt = 0;
+  let shots = [];
+
+  function brawlAt(target) {
+    mark = target;
+    const done = { damage: dealt, shots };
+    dealt = 0;
+    shots = [];
+    return done;
+  }
+
+  /** Hit or threatened: those who fight go for the player, everybody else runs from `from`. */
+  function react(p, from) {
+    if (p.nature === 'flee') return frighten(p, from);
+    p.brawlUntil = clock + 14;
+    return false;
+  }
+
+  function fell(p, from) {
+    if (p.conversation) endConversation(p.conversation);
+    const dx = p.x - from.x, dz = p.z - from.z;
+    const length = Math.hypot(dx, dz) || 1;
+    p.struck = { at: clock, vx: (dx / length) * 0.8, vz: (dz / length) * 0.8 };
+    p.rig.fallBack = true;
+    p.diveHeading = Math.atan2(-dx, -dz);
+    p.brawlUntil = 0;
+    p.knockedAt = -1;
+    p.v = 0;
+  }
+
+  /** `amount` of damage from somebody at `from`; true when it took the last of their health. */
+  function hurt(p, amount, from) {
+    if (p.struck) return false;
+    p.rig.hit(Math.atan2(p.x - from.x, p.z - from.z));
+    p.v = 0;
+    if (hurtCivilian(p, amount)) {
+      fell(p, from);
+      return true;
+    }
+    react(p, from);
+    return false;
+  }
+
+  const standing = [];
+  /** What a round fired from `at` can strike: everybody standing within `reach` metres. */
+  function targets(at, reach) {
+    standing.length = 0;
+    for (const p of peds) {
+      if (!p.placed || p.struck || p.knockedAt >= 0 || Math.abs(p.x - at.x) > reach || Math.abs(p.z - at.z) > reach) continue;
+      p.spheres = bodySpheres(p, p.x, pedGround(p, p.x, p.z), p.z, p.spheres);
+      standing.push(p.spheres);
+    }
+    return standing;
+  }
+
+  /** The player's fist, thrown from `from` along `forward`: returns who it struck and whether that killed them. */
+  function punch(from, forward, amount, heavy) {
+    const p = meleeTarget(from, forward, peds.filter((q) => q.placed && !q.struck && q.knockedAt < 0));
+    if (!p) return null;
+    if (p.conversation) endConversation(p.conversation);
+    const dead = hurt(p, amount, from);
+    if (heavy && !dead) {
+      p.knockedAt = clock;
+      p.rig.fallBack = true;
+      p.diveHeading = Math.atan2(-forward.x, -forward.z);
+    }
+    return { x: p.x, z: p.z, person: p, dead };
+  }
+
+  // The people near (x, z) as capsules for the shared pass (separation.js), and moved as it says
+  const near = [];
+  function bodies(x, z, reach) {
+    near.length = 0;
+    for (const p of peds) {
+      if (!p.placed || p.struck || p.knockedAt >= 0 || Math.abs(p.x - x) > reach || Math.abs(p.z - z) > reach) continue;
+      near.push(p);
+    }
+    return near;
+  }
+
+  function shove(p, dx, dz) {
+    p.x += dx;
+    p.z += dz;
+    p.off ??= { x: 0, z: 0 };
+    p.off.x += dx;
+    p.off.z += dz;
+  }
+
+  // Knives and pistols in the hands of the ones fighting, made as they are first drawn
+  const armory = new THREE.Group();
+  const drawn = { knife: [], pistol: [] };
+  const used = { knife: 0, pistol: 0 };
+  function arm(p) {
+    const pool = drawn[p.nature];
+    if (!pool) return;
+    let model = pool[used[p.nature]++];
+    if (!model) {
+      if (pool.length >= 8) return;
+      model = p.nature === 'pistol' ? createWeaponModel('pistol')
+        : new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.04, 0.3).translate(0, 0, 0.12), new THREE.MeshStandardNodeMaterial({ color: 0xc9d2d8, metalness: 0.8, roughness: 0.25 }));
+      pool.push(model);
+      armory.add(model);
+    }
+    model.visible = true;
+    p.rig.hold(model);
+  }
+
+  /** Closing on the player (or keeping a pistol's distance) and attacking, until they are gone or it has gone on long enough. */
+  function brawl(p, dt) {
+    const nature = NATURES[p.nature];
+    const dx = mark ? mark.x - p.x : 0, dz = mark ? mark.z - p.z : 0;
+    const distance = Math.hypot(dx, dz);
+    if (!mark || !(distance <= nature.give)) {
+      p.brawlUntil = 0;
+      return;
+    }
+    if (distance > nature.range) {
+      const x = p.x + (dx / distance) * 2.6 * dt, z = p.z + (dz / distance) * 2.6 * dt;
+      if (!mark.blocked(x, z)) shove(p, x - p.x, z - p.z);
+    } else if (clock >= p.nextBlow) {
+      p.nextBlow = clock + nature.every;
+      const lands = Math.random() < nature.chance;
+      if (lands) dealt += nature.damage;
+      if (p.nature === 'pistol') {
+        const y = pedGround(p, p.x, p.z) + 1.4, wide = lands ? 0 : 1.2;
+        shots.push({ from: { x: p.x, y, z: p.z }, to: { x: mark.x + wide, y: mark.y + 1.2, z: mark.z + wide } });
+      }
+    }
+    const since = clock - (p.nextBlow - nature.every);
+    p.rig.punch = p.nature !== 'pistol' && since < MELEE.thrown ? since / MELEE.thrown : -1;
+    p.rig.weapon = p.nature === 'pistol' ? 'pistol' : null;
+    p.rig.aim = p.nature === 'pistol' ? 1 : 0;
+    p.rig.update(dt, p.x, p.z, Math.atan2(dx, dz), pedGround, p, 0, true, -1);
+    arm(p);
+    pedCrowd.add(p.rig, Math.hypot(p.x - focusX, p.z - focusZ));
+  }
+
+  /**
+   * A weapon raised or fired at `{ x, z, fx, fz, aiming, shot }`: whoever hears it or is aimed at screams and runs.
+   * Returns where the ones who just took fright stand, a few at most, for their voices.
+   */
+  function alarm(threat) {
+    const screams = [];
+    for (const p of peds) {
+      if (!p.placed || p.struck) continue;
+      const dx = p.x - threat.x, dz = p.z - threat.z;
+      const distance = Math.hypot(dx, dz);
+      const frightened = (threat.shot && distance < HEAR_SHOT)
+        || (threat.aiming && distance < SEE_AIM && (distance < TOO_CLOSE || (dx * threat.fx + dz * threat.fz) / distance > AIMED_AT));
+      if (!frightened) continue;
+      // A gun in their face, some go for whoever holds it
+      if (p.nature !== 'flee' && threat.aiming && distance < (p.nature === 'pistol' ? 12 : TOO_CLOSE)) {
+        p.brawlUntil = clock + 14;
+        continue;
+      }
+      if (frighten(p, threat) && screams.length < 3) screams.push({ x: p.x, y: 1.6, z: p.z });
+    }
+    return screams;
+  }
+
+  /** The player's vehicle running into somebody: they are thrown and lie where they land. */
+  function strike(p, activeMode) {
+    if (!player.active || (activeMode !== 'car' && activeMode !== 'cyclist')) return;
+    const vehicle = { x: player.x, z: player.z, heading: Math.atan2(player.fx, player.fz), speed: player.vx * player.fx + player.vz * player.fz };
+    const hit = ramHit(vehicle, p, { halfWidth: player.halfW, halfLength: player.halfL });
+    if (!hit) return;
+    if (p.conversation) endConversation(p.conversation);
+    p.struck = { at: clock, vx: hit.vx, vz: hit.vz };
+    p.health = 0;
+    p.rig.fallBack = true;
+    p.diveHeading = Math.atan2(-hit.vx, -hit.vz);
+    p.v = 0;
+  }
+
+  /** Sliding to rest, then gone: the pool places them again somewhere else. */
+  function lie(p, dt) {
+    const s = p.struck;
+    if (clock - s.at > STRUCK_SECONDS) {
+      p.placed = false;
+      p.struck = null;
+      p.health = CIVILIAN_HEALTH;
+      p.brawlUntil = 0;
+      return;
+    }
+    p.x += s.vx * dt;
+    p.z += s.vz * dt;
+    const slow = Math.exp(-3 * dt);
+    s.vx *= slow;
+    s.vz *= slow;
+    p.rig.update(dt, p.x, p.z, p.diveHeading, pedGround, p, 0, true, Math.min(clock - s.at, FALL_SECONDS));
+    pedCrowd.add(p.rig, Math.hypot(p.x - focusX, p.z - focusZ));
+  }
+
   function update(dt, elapsed, x, z, jump, view, activeMode) {
     clock = elapsed;
     focusX = x;
@@ -645,21 +900,44 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     }
     for (let i = 0; i < NUM_PEDS; i++) {
       const p = peds[i];
-      if (p.placed) avoidPlayer(p);
+      if (p.placed && !p.struck) avoidPlayer(p);
     }
     meet(dt);
     gatherCurbs();
+    used.knife = used.pistol = 0;
+    for (const model of armory.children) model.visible = false;
     pedCrowd.begin();
     for (let i = 0; i < NUM_PEDS; i++) {
       const p = peds[i];
       if (!p.placed) continue;
+      if (!p.struck) strike(p, activeMode);
+      if (p.struck) {
+        lie(p, dt);
+        continue;
+      }
+      if (p.knockedAt >= 0) {
+        const pose = knockPose(clock - p.knockedAt);
+        if (pose !== null) {
+          p.rig.update(dt, p.x, p.z, p.diveHeading, pedGround, p, 0, true, pose);
+          pedCrowd.add(p.rig, Math.hypot(p.x - focusX, p.z - focusZ));
+          continue;
+        }
+        p.knockedAt = -1;
+      }
+      if (clock < p.brawlUntil) {
+        brawl(p, dt);
+        continue;
+      }
+      p.rig.punch = -1;
+      p.rig.weapon = null;
+      p.rig.aim = 0;
       walk(p, dt);
       renderPed(p, dt);
     }
     pedCrowd.end();
   }
 
-  return { peds, meshes: pedCrowd.meshes, update };
+  return { peds, meshes: [...pedCrowd.meshes, armory], update, alarm, brawlAt, targets, hurt, punch, bodies, shove };
 }
 
 export { createPedestrianSystem };

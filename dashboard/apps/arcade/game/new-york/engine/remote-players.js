@@ -236,6 +236,7 @@ export function createRemotePlayers(scene, groundAt) {
         x: marker.root.position.x,
         z: marker.root.position.z,
         heading: marker.root.rotation.y,
+        mode: marker.mode,
         color: cssColor(marker.paint)
       }));
     },

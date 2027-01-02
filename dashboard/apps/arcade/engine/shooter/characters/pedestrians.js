@@ -33,6 +33,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PERSON_MOVE } from '../player/player-rules.js';
 import { WEAPON_POINTS } from '../combat/weapon-models.js';
+import { punchReach } from '../combat/melee.js';
 import { AIR_POSES, HOLDS, LAND_SECONDS, jumpPhase, landingSquash, reloadHand } from './animation.js';
 
 // Skinned characters for pedestrian-system.js and the player controllers, drawn stylized: a larger head with painted
@@ -1409,6 +1410,8 @@ class PersonRig {
     this.reload = -1; // share of a reload done, or -1
     this.kick = 0; // recoil, 1 a round
     this.draw = 0; // 1 just switched to the weapon .. 0 out
+    this.punch = -1; // share of a punch thrown, or -1
+    this.punchHand = 1; // index into SIDES: 1 the right
     this.gunRoll = 0;
     this.gunPos = new THREE.Vector3(); // the weapon's origin, placed so that its grip is in the palm
     this.moveAngle = 0; // where it goes relative to where it faces (rad, + to its left)
@@ -2070,7 +2073,8 @@ class PersonRig {
       const elbow = lerp(0.2 + 0.55 * Math.max(0, flex) + 0.1 * g + run * 1.25, 0.55, air);
       this.jointFrom(LIMB.upperArm[i], LIMB.forearm[i], _qUpper, _shoulder, _v);
       this.writeBone(LIMB.forearm[i], _q2.copy(_qUpper).multiply(qX(_q, -elbow)), _v);
-      this.holdWeapon(i, _v, _q2);
+      if (this.punch >= 0 && !this.weapon) this.throwPunch(i);
+      else this.holdWeapon(i, _v, _q2);
     }
 
     // Legs: IK to the ankles, then the feet & toes
@@ -2125,6 +2129,31 @@ class PersonRig {
     }
     _target.lerpVectors(_natural, _support, this.longGun || this.reload >= 0 ? 1 : this.aim);
     this.limb(LIMB.upperArm[i], LIMB.forearm[i], _shoulder, _target, UPPER_ARM * s, hand, _pole, _front, side * ARM_BIND_ABDUCTION);
+  }
+
+  // Guard up, and the punching arm out along the heading and in towards the middle
+  throwPunch(i) {
+    const s = this.s;
+    const side = SIDES[i];
+    const out = i === this.punchHand ? punchReach(this.punch) : 0;
+    this.jointFrom(BONE.CHEST, LIMB.upperArm[i], _qChest, _chest, _shoulder);
+    _pole.set(side * 0.75, -0.75, -0.3).applyQuaternion(_qChest);
+    _front.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+    const ahead = (0.24 + 0.32 * out) * s;
+    const across = side * 0.14 * out * s;
+    _target.set(
+      _shoulder.x + Math.sin(this.yaw) * ahead - Math.cos(this.yaw) * across,
+      _shoulder.y + (-0.06 + 0.08 * out) * s,
+      _shoulder.z + Math.cos(this.yaw) * ahead + Math.sin(this.yaw) * across
+    );
+    const hand = this.limb(LIMB.upperArm[i], LIMB.forearm[i], _shoulder, _target, UPPER_ARM * s, (FOREARM + 0.07) * s, _pole, _front, side * ARM_BIND_ABDUCTION);
+    // A knife goes with the right hand
+    if (i === 1) {
+      this.gripPos.copy(hand);
+      this.gunPos.copy(hand);
+      this.gunYaw = this.yaw;
+      this.gunPitch = 0;
+    }
   }
 
   // Where the right palm goes with a weapon, and how the weapon lies (gunYaw, gunPitch, gunRoll)

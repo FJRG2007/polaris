@@ -80,6 +80,29 @@ export function onCallControls(listener) {
   callListeners.add(listener);
 }
 
+let match = { lead: true, choice: null };
+const matchListeners = new Set();
+
+/** The match a game with others is playing: whether this player picks it, and what the host picked. */
+export function matchSession() {
+  return match;
+}
+
+/** Called whenever the host of the session, or its pick, changes. */
+export function onMatchSession(listener) {
+  matchListeners.add(listener);
+}
+
+/** The pick of the player who leads, for everybody else in the game. */
+export function shareMatch({ mode, difficulty }) {
+  if (joined && match.lead) tellHost({ type: 'polaris-game:match', mode, difficulty });
+}
+
+function setMatch(next) {
+  match = next;
+  for (const listener of matchListeners) listener(match);
+}
+
 /** One of the call's controls, pressed in the menu. */
 export function callAction(action) {
   if (call && CALL_ACTIONS.has(action)) tellHost({ type: 'polaris-game:call-action', action });
@@ -201,6 +224,10 @@ window.addEventListener('message', (event) => {
   } else if (data.type === 'polaris-game:leave') {
     joined = null;
     for (const listener of listeners) listener([]);
+    setMatch({ lead: true, choice: null });
+  } else if (data.type === 'polaris-game:match' && joined) {
+    const choice = text(data.mode, 16) && text(data.difficulty, 16) ? { mode: data.mode, difficulty: data.difficulty } : null;
+    setMatch({ lead: data.lead === true, choice });
   } else if (data.type === 'polaris-game:players' && joined && Array.isArray(data.players)) {
     const players = data.players.slice(0, MAX_PLAYERS).map(readPlayer).filter((p) => p && p.id !== joined.id);
     for (const listener of listeners) listener(players);

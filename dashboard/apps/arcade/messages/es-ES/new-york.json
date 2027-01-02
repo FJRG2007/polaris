@@ -244,7 +244,13 @@
         "exit": "Subir o bajar",
         "padUse": "Subir o bajar"
     },
+    "hudEditor": {
+        "help": "Arrastra cualquier parte del HUD para moverla",
+        "reset": "Reponer",
+        "done": "Listo"
+    },
     "menu": {
+        "hud": "Mover HUD",
         "toolbar": "Usar la barra",
         "title": "En pausa",
         "resume": "Seguir",
@@ -291,7 +297,7 @@
             "menu": "Menú",
             "weapon": "Arma {number}"
         },
-        "lobby": "Otra partida"
+        "lobby": "Cambiar modo"
     },
     "start": {
         "title": "¿Cómo quieres jugar?",
@@ -318,7 +324,16 @@
         "tvRemote": "Mando TV"
     },
     "shooter": {
-        "hint": "Clic derecho para apuntar, izquierdo para disparar, R recarga, rueda o 1-4 cambia de arma",
+        "vehicle": {
+            "drive": "Conducir",
+            "ride": "Montar",
+            "fly": "Volar",
+            "take": "Quitar el coche",
+            "leave": "Bajar",
+            "fast": "Frena para bajar",
+            "airborne": "Aterriza para bajar"
+        },
+        "hint": "Clic derecho para apuntar, izquierdo para disparar, R recarga, rueda o 1-4 cambia de arma (otra vez para usar los puños)",
         "health": "Salud",
         "shield": "Escudo",
         "reloading": "Recargando",
@@ -333,15 +348,6 @@
             "shotgun": "Escopeta"
         },
         "outOfAmmo": "Sin munición",
-        "vehicle": {
-            "drive": "Conducir",
-            "ride": "Montar",
-            "fly": "Volar",
-            "take": "Quitar el coche",
-            "leave": "Bajar",
-            "fast": "Frena para bajar",
-            "airborne": "Aterriza para bajar"
-        },
         "standing": "{players} vivos · {teams} equipos",
         "team": "Equipo {alive}/{total}",
         "victory": "Victoria",
@@ -368,9 +374,25 @@
             "light": "Abrir balas ligeras",
             "medium": "Abrir balas medianas",
             "shells": "Abrir cartuchos"
-        }
+        },
+        "score": {
+            "teams": "Tú {you} - {them} Ellos (a {target})",
+            "solo": "Tú {you} · Mejor {them} (a {target})"
+        },
+        "round": "Ronda {round}",
+        "drop": {
+            "bus": "Salta ya",
+            "fall": "Salta otra vez para abrir el paracaídas",
+            "glide": "Apunta y aterriza"
+        },
+        "zoneNext": "El círculo se cierra en {time}",
+        "zoneClosing": "Círculo cerrándose {time}",
+        "zoneLast": "Último círculo",
+        "vehicleHealth": "Vehículo"
     },
     "lobby": {
+        "hostPick": "El anfitrión elige el modo",
+        "waiting": "Esperando a que el anfitrión elija el modo",
         "title": "Elige la partida",
         "modes": {
             "solo": "Solo",
@@ -388,6 +410,45 @@
         },
         "start": "Jugar",
         "won": "Victoria. Tu equipo ha sido el último en pie.",
-        "lost": "Eliminado. Has quedado el #{place}."
+        "lost": "Eliminado. Has quedado el #{place}.",
+        "kinds": {
+            "free": "Mundo abierto",
+            "royale": "Batalla campal",
+            "arena": "Arena"
+        },
+        "games": {
+            "ctf": "Captura la bandera",
+            "gun": "Escalada",
+            "tdm": "Combate por equipos",
+            "ffa": "Sin equipos",
+            "koth": "Rey de la colina",
+            "elim": "Eliminación"
+        },
+        "goals": {
+            "free": "Toda la ciudad, con su tráfico, peatones y nivel de búsqueda.",
+            "royale": "Salta del autobús volador, no salgas del círculo y sé el último en pie.",
+            "ctf": "Lleva su bandera a tu base. Gana quien llegue a 3.",
+            "gun": "Cada derribo cambia tu arma. Gana quien llegue a 8.",
+            "tdm": "Gana el primer equipo con 20 derribos.",
+            "ffa": "Cada uno por su cuenta. Gana quien llegue a 15.",
+            "koth": "Ocupa solo el centro para puntuar. Gana quien llegue a 60.",
+            "elim": "Una vida por ronda. Gana el primer equipo con 3 rondas."
+        },
+        "maps": {
+            "auto": "Rotación",
+            "yard": "Patio",
+            "docks": "Muelles",
+            "court": "Plaza"
+        },
+        "map": "Mapa: {map}",
+        "result": {
+            "won": "Victoria.",
+            "lost": "Derrota.",
+            "draw": "Empate."
+        },
+        "score": {
+            "teams": "Tu equipo {you} - {them} el otro.",
+            "solo": "Has sumado {you}; el mejor rival, {them}. Puesto #{place}."
+        }
     }
 }
