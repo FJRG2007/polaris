@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
-import { useKeptDraft } from "@/components/polar/use-kept-draft";
+import { newDraftKey, useKeptDraft } from "@/components/polar/use-kept-draft";
 
 const box = (key: string | null) =>
     renderHook(
@@ -35,6 +35,15 @@ describe("what is typed and not sent", () => {
             drawn.rerender({ name: "chat:1" });
         });
         expect(window.localStorage.getItem("polar.draft.chat-new")).toBeNull();
+    });
+
+    it("is each new tab's own, and those of closed tabs do not pile up", () => {
+        act(() => box(newDraftKey("chat", "a")).result.current.set("first"));
+        expect(box(newDraftKey("chat", "b")).result.current.value).toBe("");
+        expect(box(newDraftKey("chat", "a")).result.current.value).toBe("first");
+        for (let tab = 0; tab < 60; tab++) act(() => box(newDraftKey("code", `t${tab}`)).result.current.set("words"));
+        expect(window.localStorage.length).toBeLessThanOrEqual(31);
+        expect(box(newDraftKey("code", "t59")).result.current.value).toBe("words");
     });
 
     it("keeps nothing without a key", () => {

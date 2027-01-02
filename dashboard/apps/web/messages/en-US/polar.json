@@ -4334,7 +4334,7 @@
         "profiles": {
             "title": "Routing profiles",
             "intro": "Each profile is a list of models and a way to order them. Automatic and the auto model id use the default one; auto:name picks another.",
-            "defaultName": "Default",
+            "defaultName": "General",
             "defaultBadge": "Default",
             "add": "New profile",
             "addTitle": "New routing profile",

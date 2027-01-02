@@ -22,7 +22,7 @@
  */
 
 import { CodeExtraRepos } from "./code-extra-repos";
-import { useKeptDraft } from "@/components/polar/use-kept-draft";
+import { newDraftKey, useKeptDraft } from "@/components/polar/use-kept-draft";
 import { keptFetch, onPhone } from "@/lib/polar/phone/kept";
 import { newClientKey } from "@/lib/offline/outbox";
 import { keepPrompt } from "@/lib/polar/phone/offline-sends";
@@ -1474,13 +1474,14 @@ function CodeStart({
         : null;
     const fetchedName = useRepoName(repoId, choices?.repos ?? []);
     const repoName = choices?.repos.find((repo) => repo.id === repoId)?.name ?? fetchedName;
+    const keptAs = draft ? null : pane ? newDraftKey("code", pane.tab.id) : "code-new";
     // Shared words carry Chat's references; a box of its own keeps its own.
     const [keptMentions, setKeptMentions] = useDraftMentions(
-        draft ? null : "code-new",
+        keptAs,
         prompt,
         setPrompt
     );
-    useKeptDraft(draft ? null : "code-new", prompt, setPrompt);
+    useKeptDraft(keptAs, prompt, setPrompt);
     const slash = useCodeSlash({
         menu: {
             slashGroups: START_SLASH_GROUPS,

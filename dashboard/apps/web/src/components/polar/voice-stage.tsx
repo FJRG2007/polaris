@@ -146,6 +146,16 @@ export function VoiceStage(props: VoiceStageProps) {
     // Keyboard users land in the call, on the microphone.
     useEffect(() => first.current?.focus(), [minimized]);
 
+    // What the full screen covers is out of reach too, not only out of sight.
+    useEffect(() => {
+        if (!full || !host) return;
+        const covered = [...host.children].filter(
+            (child) => !child.querySelector(":scope [data-voice-call]") && !child.matches("[data-voice-call], [inert]")
+        );
+        for (const child of covered) child.setAttribute("inert", "");
+        return () => covered.forEach((child) => child.removeAttribute("inert"));
+    }, [full, host]);
+
     const muteLabel = props.muted ? t("voice.unmute") : t("voice.mute");
     const end = (
         <Button

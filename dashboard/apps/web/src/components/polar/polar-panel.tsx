@@ -13,7 +13,7 @@
  * one by one when the turn ends - stopping a turn keeps them.
  */
 
-import { keepDraftOf, useKeptDraft } from "@/components/polar/use-kept-draft";
+import { keepDraftOf, newDraftKey, useKeptDraft } from "@/components/polar/use-kept-draft";
 import { computerStepOf, isComputerTool, usingComputer } from "@/lib/polar/computer-steps";
 import { keptFetch } from "@/lib/polar/phone/kept";
 import { readProblems, type SourceProblem } from "@/lib/polar/source-problems";
@@ -1709,7 +1709,7 @@ export function PolarChat({
             : tabThread
               ? `chat:${tabThread}`
               : chat.messages.length === 0
-                ? "chat-new"
+                ? newDraftKey("chat", pane.tab.id)
                 : `chat:${threadId}`,
         input,
         setInput
