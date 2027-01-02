@@ -4,7 +4,8 @@
  */
 
 import type { ViewStrings } from "../view/strings";
-import { button, el, segments, send, vscode } from "./dom";
+import { segments } from "../view/segments";
+import { button, el, send, vscode } from "./dom";
 import type { ChatMessage, OpenSession, ToView, ViewState } from "../view/protocol";
 
 const s = JSON.parse(document.body.dataset.strings ?? "{}") as ViewStrings;

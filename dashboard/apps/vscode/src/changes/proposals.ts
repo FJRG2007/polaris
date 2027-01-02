@@ -7,7 +7,7 @@
 import * as vscode from "vscode";
 import { showDiff } from "./virtual";
 import { createHash } from "node:crypto";
-import { segments } from "../webview/dom";
+import { segments } from "../view/segments";
 import { workspaceUri } from "../context/files";
 import type { Sidebar } from "../view/provider";
 import type { ChatMessage, ProposedFile } from "../view/protocol";

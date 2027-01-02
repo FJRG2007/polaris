@@ -1,5 +1,5 @@
 import { follow, groupOf } from "../../src/code/sessions";
-import { segments } from "../../src/webview/dom";
+import { segments } from "../../src/view/segments";
 import { PolarisClient } from "../../src/api/client";
 import { listModels, streamChat } from "../../src/api/gateway";
 import { Chat, KEPT_MESSAGES, wireHistory } from "../../src/chat/chat";

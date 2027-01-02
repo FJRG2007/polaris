@@ -141,7 +141,8 @@ export function FileEditor({
         writeStored(WRAP_KEY, next ? "on" : "off");
         setWrapped(next);
     };
-    const [previewing, setPreviewing] = useState(false);
+    // A notebook's source is JSON nobody reads: it opens as its cells.
+    const [previewing, setPreviewing] = useState(previewView(path) === "notebook");
     /** Written as a page rather than as Markdown source. */
     const [rich, setRich] = useState(false);
     const preview = previewView(path);

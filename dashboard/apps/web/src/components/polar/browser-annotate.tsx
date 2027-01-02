@@ -7,6 +7,7 @@
  */
 
 import * as ui from "@polaris/ui";
+import { copyText } from "@polaris/ui/clipboard";
 import { Copy, MousePointer2, Trash2, Undo2 } from "lucide-react";
 import type { PickedElement } from "@/lib/agents/preview-picker";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -110,7 +111,7 @@ export function AnnotationTray({
                             size="icon-sm"
                             variant="ghost"
                             aria-label={t("code.browser.copyHtml")}
-                            onClick={() => void navigator.clipboard?.writeText(pick.element.html).catch(() => undefined)}
+                            onClick={() => void copyText(pick.element.html)}
                         >
                             <Copy className="size-3.5 shrink-0" />
                         </ui.Button>

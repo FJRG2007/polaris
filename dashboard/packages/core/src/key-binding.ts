@@ -136,7 +136,10 @@ export function normalizeBinding(raw: string): string | null {
     }
     const key = canonicalKey(keyToken.trim() || keyToken);
     if (!key) return null;
-    if (held.has("Shift") && [...key].length === 1 && !isLetter(key)) held.delete("Shift");
+    // Shift is part of a letter or a named key; a symbol was typed with it. A
+    // digit keeps it beside Alt, where the physical key is what is read.
+    const digit = held.has("Alt") && /^[0-9]$/.test(key);
+    if (held.has("Shift") && [...key].length === 1 && !isLetter(key) && !digit) held.delete("Shift");
     return [...MODIFIERS.filter((modifier) => held.has(modifier)), key].join("+");
 }
 
@@ -169,10 +172,12 @@ export function bindingOfEvent(event: {
     const parts: string[] = [];
     if (event.ctrlKey || event.metaKey) parts.push("Mod");
     if (event.altKey) parts.push("Alt");
-    // Shift is part of a letter, a named key or a digit; a symbol was typed with it.
+    // The same rule as `normalizeBinding`: a French keyboard types digits with Shift.
     if (
         event.shiftKey &&
-        ([...canonical].length > 1 || isLetter(canonical) || /^[0-9]$/.test(canonical))
+        ([...canonical].length > 1 ||
+            isLetter(canonical) ||
+            (event.altKey && /^[0-9]$/.test(canonical)))
     )
         parts.push("Shift");
     return [...parts, canonical].join("+");
