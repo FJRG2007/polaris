@@ -340,7 +340,7 @@
             "assist": "ayuda: {names}",
             "melee": "Puños",
             "vehicle": "Vehículo",
-            "blast": "Estallido"
+            "blast": "Bombazo"
         },
         "board": "Bajas / muertes",
         "vehicle": {

@@ -21,7 +21,7 @@ describe.each(ARENA_MAP_IDS)("the %s arena", (id) => {
         for (const spawn of map.spawns.flat()) {
             expect(Math.abs(spawn.x - map.hill.x)).toBeLessThan(map.half.x - 1);
             expect(Math.abs(spawn.z - map.hill.z)).toBeLessThan(map.half.z - 1);
-            // Somebody comes in up to a metre off their spot, and is 0.5 wide
+            // Somebody comes in up to a meter off their spot, and is 0.5 wide
             expect(solids.filter((o) => inside(spawn, o, 1.5))).toEqual([]);
         }
     });
