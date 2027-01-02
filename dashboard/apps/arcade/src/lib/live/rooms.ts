@@ -5,14 +5,15 @@
  */
 
 import * as games from "./game";
+import * as presence from "../party/presence";
 import { randomBytes, randomInt } from "node:crypto";
 import type { HouseRules } from "../party/rules/options";
 import { TICK_MS, type LiveInput, type LiveKind } from "./types";
 
 /** A seat whose screen has been gone this long leaves the game. */
-export const SEAT_GONE_MS = 60_000;
-/** A room nobody watches is dropped after this. */
-export const EMPTY_MS = 60_000;
+export const SEAT_GONE_MS = presence.CASUAL_HOLD_MS;
+/** A room nobody watches is dropped after this, so one player may come back. */
+export const EMPTY_MS = presence.CASUAL_HOLD_MS;
 /** A room nobody touches is dropped after this, watched or not. */
 const IDLE_MS = 2 * 60 * 60_000;
 export const PER_OWNER = 2;
@@ -33,6 +34,12 @@ export interface Listener {
     readonly end: () => void;
 }
 
+/** A player whose screen dropped, and how long their seat is still theirs. */
+export interface Away {
+    readonly name: string;
+    readonly leftMs: number;
+}
+
 interface Watcher extends Listener {
     frame: () => games.Frame;
 }
@@ -41,8 +48,13 @@ interface Held {
     seat: games.Seat | null;
     readonly userId: string;
     seq: number;
-    /** The last moment a stream of this seat was open. */
+    readonly name: string;
+    /** The last moment its screen was there. */
     seenAt: number;
+    /** When it last answered a ping, for the screens that do. */
+    pingedAt: number | null;
+    /** Whether the computer is playing it until its player returns. */
+    stoodIn: boolean;
     recent: number[];
 }
 
@@ -61,6 +73,7 @@ interface Room {
     emptySince: number | null;
     sweptAt: number;
     touchedAt: number;
+    away: readonly Away[];
 }
 
 const KEY = Symbol.for("polaris.arcade.live-rooms");
@@ -100,12 +113,33 @@ function tick(room: Room): void {
     if (now - room.sweptAt >= 1_000) {
         room.sweptAt = now;
         const watched = new Set([...room.watchers].map((each) => each.token));
-        for (const [token, seat] of room.seats)
-            if (watched.has(token)) seat.seenAt = now;
-            else if (now - seat.seenAt >= SEAT_GONE_MS) {
+        const silent = (seat: Held) =>
+            seat.pingedAt !== null && now - seat.pingedAt >= presence.SILENT_MS;
+        const there = new Set(
+            [...room.seats].flatMap(([token, seat]) =>
+                watched.has(token) && !silent(seat) ? [token] : []
+            )
+        );
+        const away: Away[] = [];
+        for (const [token, seat] of room.seats) {
+            if (there.has(token)) {
+                seat.seenAt = now;
+                standIn(room, seat, false);
+                continue;
+            }
+            // Still streaming but silent: gone since its last answer
+            if (watched.has(token)) seat.seenAt = seat.pingedAt!;
+            const gone = now - seat.seenAt;
+            if (gone >= SEAT_GONE_MS) {
                 if (seat.seat) room.game.leave(seat.seat);
                 room.seats.delete(token);
+            } else if (gone >= presence.AWAY_GRACE_MS) {
+                // Only while somebody else plays: a lone player's game is not played for them
+                standIn(room, seat, there.size > 0);
+                away.push({ name: seat.name, leftMs: SEAT_GONE_MS - gone });
             }
+        }
+        room.away = away;
     }
     if (now - room.touchedAt >= IDLE_MS) return closeRoom(room.code);
     room.owed = Math.min(room.owed + now - room.last, TICK_MS * CATCH_UP);
@@ -118,7 +152,20 @@ function tick(room: Room): void {
         moved = true;
     }
     if (!moved) return;
-    for (const watcher of room.watchers) if (watcher.ready()) watcher.send(watcher.frame());
+    for (const watcher of room.watchers)
+        if (watcher.ready()) watcher.send(frameFor(room, watcher));
+}
+
+/** A screen's frame, with who dropped where anybody has. */
+function frameFor(room: Room, watcher: Watcher): games.Frame & { away?: readonly Away[] } {
+    const frame = watcher.frame();
+    return room.away.length ? { ...frame, away: room.away } : frame;
+}
+
+function standIn(room: Room, seat: Held, on: boolean) {
+    if (!seat.seat || seat.stoodIn === on) return;
+    seat.stoodIn = on;
+    room.game.standIn(seat.seat, on, seat.name);
 }
 
 const weight = () => [...rooms.values()].reduce((sum, room) => sum + room.game.weight, 0);
@@ -151,7 +198,8 @@ export function createRoom(input: {
         owed: 0,
         emptySince: null,
         sweptAt: 0,
-        touchedAt: Date.now()
+        touchedAt: Date.now(),
+        away: []
     };
     room.timer.unref?.();
     rooms.set(room.code, room);
@@ -175,7 +223,16 @@ export function joinRoom(
     const seat = room.game.join(name, hunter);
     if (!seat) return "full";
     const token = newToken();
-    room.seats.set(token, { seat, userId, seq: -1, recent: [], seenAt: Date.now() });
+    room.seats.set(token, {
+        seat,
+        userId,
+        name,
+        seq: -1,
+        recent: [],
+        seenAt: Date.now(),
+        pingedAt: null,
+        stoodIn: false
+    });
     room.touchedAt = Date.now();
     return { token, kind: room.kind, owner };
 }
@@ -218,9 +275,12 @@ export function watchRoom(code: string, listener: Listener): (() => void) | null
         same[0]!.end();
     }
     if (room.watchers.size >= STREAMS_PER_ROOM) return null;
+    // A new stream starts unheard: the last screen's silence is not its own
+    const own = room.seats.get(listener.token);
+    if (own) own.pingedAt = null;
     const watcher: Watcher = { ...listener, frame: room.game.viewer(seat) };
     room.watchers.add(watcher);
-    watcher.send(watcher.frame());
+    watcher.send(frameFor(room, watcher));
     return () => void room.watchers.delete(watcher);
 }
 
@@ -230,7 +290,7 @@ export function inputRoom(
     code: string,
     token: string,
     seq: number,
-    input: LiveInput & { again?: boolean }
+    input: LiveInput & { again?: boolean; ping?: boolean }
 ): InputResult {
     const room = rooms.get(code);
     const seat = room?.seats.get(token);
@@ -239,6 +299,11 @@ export function inputRoom(
     seat.recent = seat.recent.filter((at) => now - at < 1_000);
     if (seat.recent.length >= INPUTS_PER_SECOND) return "limited";
     seat.recent.push(now);
+    // A ping says the screen is there, and steers nothing
+    if (input.ping) {
+        seat.pingedAt = now;
+        return "ok";
+    }
     // One that arrives after a newer one is stale, not an error
     if (seq <= seat.seq) return "ok";
     seat.seq = seq;

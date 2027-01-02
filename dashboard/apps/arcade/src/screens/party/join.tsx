@@ -22,6 +22,13 @@ function signIn(back: string): void {
     window.location.replace(`/oauth/login?redirect=${encodeURIComponent(back)}`);
 }
 
+/** What the server says about a match before anyone takes a seat. */
+interface Welcome {
+    readonly signIn: boolean;
+    readonly name?: string | null;
+    readonly token?: string;
+}
+
 export function JoinScreen({ code: given }: { code: string }) {
     const t = useArcadeT();
     const root = useRef<HTMLElement>(null);
@@ -38,18 +45,21 @@ export function JoinScreen({ code: given }: { code: string }) {
     const nickname = nicknameSchema.safeParse(name);
     const ready = code.success && nickname.success && !busy;
 
-    // A reloaded page takes its seat back; a match that needs an account goes
+    // A reload, a closed tab or a restarted phone takes its seat back; a match that needs an account goes
     // straight to signing in, before anything is typed
     useEffect(() => {
         const parsed = codeSchema.safeParse(given);
         if (!parsed.success) return;
-        const token = sessionStorage.getItem(seatKey(parsed.data));
+        const token = localStorage.getItem(seatKey(parsed.data));
         if (token) return setSeat({ code: parsed.data, token });
         let live = true;
-        void call<{ signIn: boolean; name?: string | null }>(`party/${parsed.data}/join`, "GET").then(
+        void call<Welcome>(`party/${parsed.data}/join`, "GET").then(
             (answer) => {
                 if (!live || !answer.ok) return;
                 if (answer.data.signIn) return signIn(`/play/${parsed.data}`);
+                // Their account already holds a seat, taken on this or another device
+                if (answer.data.token)
+                    return setSeat({ code: parsed.data, token: answer.data.token });
                 // Signed in: their own name, and straight to the seat
                 if (answer.data.name) void take(parsed.data, answer.data.name);
             }
@@ -62,7 +72,7 @@ export function JoinScreen({ code: given }: { code: string }) {
     const forget = useCallback(() => {
         setEnded(true);
         setSeat((current) => {
-            if (current) sessionStorage.removeItem(seatKey(current.code));
+            if (current) localStorage.removeItem(seatKey(current.code));
             return current;
         });
     }, []);
@@ -83,7 +93,7 @@ export function JoinScreen({ code: given }: { code: string }) {
         setBusy(false);
         if (!answer.ok && answer.error === "signin") return signIn(`/play/${at}`);
         if (!answer.ok) return setError(answer.error);
-        sessionStorage.setItem(seatKey(at), answer.data.token);
+        localStorage.setItem(seatKey(at), answer.data.token);
         // The same seat, inside the dashboard, where the match's conversation is
         if (answer.data.account && window.location.pathname.startsWith("/play"))
             return window.location.assign(`/games/match?match=${at}`);
@@ -112,7 +122,7 @@ export function JoinScreen({ code: given }: { code: string }) {
         setBusy(false);
         // Not found means the seat was already gone
         if (!answer.ok && answer.error !== "missing") return setError(answer.error);
-        sessionStorage.removeItem(seatKey(seat.code));
+        localStorage.removeItem(seatKey(seat.code));
         setTyped(seat.code);
         setSeat(null);
     };

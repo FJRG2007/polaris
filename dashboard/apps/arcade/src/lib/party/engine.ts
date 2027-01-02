@@ -913,6 +913,31 @@ function unseat(match: Match, playerId: string, now: number): Match | null {
     return next;
 }
 
+/** A duel's forfeit for a player who did not come back: between two the other
+ *  wins, and at a fuller table a computer plays the seat out. Null where no game
+ *  is on. */
+export function forfeitSeat(match: Match, playerId: string, now: number): Match | null {
+    const seat = match.players.findIndex((player) => player.id === playerId);
+    if (seat < 0 || match.players[seat]!.computer) return null;
+    if (match.phase !== "playing" && match.phase !== "placing") return null;
+    const next = copy(match);
+    resignSeat(next, seat);
+    if (next.chess && next.phase === "over")
+        next.chess = { ...next.chess, offer: null, reason: "resign" };
+    stampTurn(next, now);
+    return next;
+}
+
+/** A drawing game does not wait for a drawer who dropped: the next turn starts.
+ *  Null where `playerId` is not drawing. */
+export function skipDrawer(match: Match, playerId: string, now: number): Match | null {
+    if (match.phase !== "playing" || match.draw?.drawer !== playerId) return null;
+    const next = copy(match);
+    const { draw: state, players, rules, words } = next;
+    drawn(next, draw.nextTurn(state!, players, rules, words, now, Math.random));
+    return next;
+}
+
 /** The actions that are a player playing their turn. */
 const PLAYS: ReadonlySet<Action["type"]> = new Set([
     "roll",
@@ -1227,6 +1252,9 @@ export interface PublicPlayer {
     readonly color?: ColorWish;
     /** The account a signed-in player plays with, for their picture. */
     readonly account?: string;
+    /** Set while their screen is gone: the time left on their seat, and whether
+     *  a computer is playing it meanwhile. */
+    readonly away?: { readonly leftMs: number; readonly standIn: boolean };
 }
 
 export interface QuestionView {
