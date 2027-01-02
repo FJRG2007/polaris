@@ -71,6 +71,7 @@ import { bryantParkLawn } from "./landmarks.js";
 import { BODY_SPECS } from "./cars.js";
 import { GameMenu } from "../../../engine/shooter/ui/game-menu.js";
 import { MatchLobby } from "../../../engine/shooter/ui/match-lobby.js";
+import { LobbyScene } from "../../../engine/shooter/ui/lobby-scene.js";
 import { InventoryScreen } from "../../../engine/shooter/ui/inventory-screen.js";
 import { MatchDirector } from "../../../engine/shooter/modes/director.js";
 import { bindings, canonical, keyLabel } from "../../../engine/shooter/input/keybindings.js";
@@ -1155,6 +1156,8 @@ async function initApp() {
     });
     let matchChosen = false;
     lobby = new MatchLobby({
+        stage: (dialog) => new LobbyScene(dialog, quality),
+        onReady: (on) => sharedWorld?.ready(on),
         onStart: (settings) => {
             matchChosen = true;
             // With others, the match is the one the host runs
@@ -1178,10 +1181,7 @@ async function initApp() {
         restore: () => controllerManager.fleet.setSpots(soloSpots.map((s) => ({ ...s }))),
         closeLobby: () => {
             matchChosen = true;
-            if (!lobby.isOpen) return;
-            lobby.isOpen = false;
-            lobby.dialog.close();
-            setPaused(false);
+            if (lobby.dismiss()) setPaused(false);
         }
     });
     onPlayers((players) => sharedWorld.onPlayers(players));
@@ -1459,7 +1459,12 @@ async function initApp() {
         viewPosition.copy(cameraSystem.camera.position);
         colorGrade.update(cameraSystem.camera, lightingSystem.sunLight.position, rawDt);
         pipelineGate.setNearRadius(warmedUp ? 0 : FIRST_FRAME_RADIUS);
-        renderPipeline.render();
+        // On the match screen its own scene is drawn instead of the city (engine/shooter/ui/lobby-scene.js)
+        if (warmedUp && lobby?.isOpen && lobby.scene) {
+            const party = sharedWorld?.party(t("lobby.you")) ?? [{ id: "me", name: t("lobby.you") }];
+            lobby.scene.update(dt, party, window.innerWidth, window.innerHeight);
+            lobby.scene.render(renderer);
+        } else renderPipeline.render();
         // A pipeline that never turns up (a driver that fails it without an error) must not hold the loading screen: no
         // progress for STALL_MS and the game starts with what it has
         if (pipelineGate.stats.builtNear !== lastBuiltNear) {

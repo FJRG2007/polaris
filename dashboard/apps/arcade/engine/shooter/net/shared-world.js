@@ -43,6 +43,7 @@ export class SharedWorld {
    * @param {() => void} deps.closeLobby  the match screen, when the host has started one
    */
   constructor(deps) {
+    this.readied = new Set();
     Object.assign(this, deps);
     this.active = false;
     this.peers = new Map();
@@ -97,6 +98,7 @@ export class SharedWorld {
     const left = [...this.peers.keys()].filter((id) => !players.some((p) => p.id === id));
     const last = new Map(this.peers);
     this.peers = new Map(players.map((p) => [p.id, p]));
+    for (const id of left) this.readied.delete(id);
     // Somebody new has not heard what this player holds
     if (players.some((p) => !last.has(p.id))) this.told = null;
     if (!this.me) {
@@ -231,6 +233,7 @@ export class SharedWorld {
     this.start = start;
     this.dead.clear();
     this.view = perspective();
+    this.readied.clear();
     this.director.start({ mode: start.mode, difficulty: start.difficulty }, start);
     if (start.mode === 'free') this.shooter.loot?.reset(this.shooter.time, start.seed);
     this.closeLobby();
@@ -363,6 +366,22 @@ export class SharedWorld {
 
   heat(kind) {
     this.send({ t: 'heat', kind });
+  }
+
+  /** This player is, or is no longer, set to start. */
+  ready(on) {
+    if (on) this.readied.add(this.me);
+    else this.readied.delete(this.me);
+    if (this.active) this.send({ t: 'ready', on });
+  }
+
+  /** Who is on the match screen with this player, this player first: { id, name, ready, host }. */
+  party(name) {
+    const host = (id) => this.active && (id === this.me ? this.host : false);
+    return [
+      { id: this.me ?? 'me', name, ready: this.readied.has(this.me), host: host(this.me) },
+      ...[...this.peers.values()].map((p) => ({ id: p.id, name: p.name ?? '', ready: this.readied.has(p.id), host: false }))
+    ];
   }
 
   /** A window of a car cracked here: traffic goes by its place in the pool, anything else by its id. */
@@ -899,6 +918,10 @@ export class SharedWorld {
         if (!member.alive) shooter.heat('takedown', from);
         break;
       }
+      case 'ready':
+        if (event.on) this.readied.add(from);
+        else this.readied.delete(from);
+        break;
       case 'glass':
         shooter.mirrorGlass?.(event);
         break;

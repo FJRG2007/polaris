@@ -48,6 +48,7 @@ export const EVENTS = Object.freeze({
   feed: { host: true, check: shape({ k: maybe(str), v: str, w: maybe(str), a: maybe(list(str, 8)), out: bool }) },
   up: { check: shape({}) },
   held: { check: shape({ w: maybe(str), reload: bool, s: maybe(bool), seat: maybe(int) }) },
+  ready: { check: shape({ on: bool }) },
   glass: { check: shape({ k: maybe(int), id: maybe(str), g: int }) },
   react: { check: shape({ k: maybe(num), x: num, z: num, heading: num, police: bool, wrecked: bool }) },
   eject: { check: shape({ x: num, z: num, heading: num }) },

@@ -509,6 +509,12 @@
         "score": {
             "teams": "Tu equipo {you} - {them} el otro.",
             "solo": "Has sumado {you}; el mejor rival, {them}. Puesto #{place}."
-        }
+        },
+        "ready": "Listo",
+        "unready": "No listo",
+        "playNow": "Jugar ya",
+        "you": "Tú",
+        "isReady": "{name} - listo",
+        "isHost": "{name}: anfitrión"
     }
 }

@@ -24,10 +24,18 @@ function randomMap() {
 }
 
 export class MatchLobby {
-  /** @param {{ onStart: (settings: object) => void, onOpenChange: (open: boolean) => void }} options */
-  constructor({ onStart, onOpenChange }) {
+  /**
+   * @param {{ onStart: (settings: object) => void, onOpenChange: (open: boolean) => void,
+   *   onReady?: (on: boolean) => void, stage?: (dialog: HTMLElement) => { dispose: () => void } }} options `stage`
+   *   builds the scene behind the screen (lobby-scene.js), kept while it is open
+   */
+  constructor({ onStart, onOpenChange, onReady = () => {}, stage = null }) {
     this.onStart = onStart;
     this.onOpenChange = onOpenChange;
+    this.onReady = onReady;
+    this.stage = stage;
+    this.scene = null;
+    this.readied = false;
     this.settings = readSettings(saved());
     this.result = null;
     this.isOpen = false;
@@ -57,6 +65,7 @@ export class MatchLobby {
       else if (lobbyGame) this.pick(`${lobbyGame}@${this.last.map}`, `[data-lobby-game="${lobbyGame}"]`);
       else if (button.dataset.lobbyMap) this.cycleMap();
       else if (button.dataset.lobbyDifficulty) this.cycleDifficulty();
+      else if (button.dataset.lobbyReady) this.toggleReady();
       else if (button.dataset.lobbyStart) this.start();
     });
     this.dialog.addEventListener('cancel', (e) => e.preventDefault());
@@ -64,9 +73,9 @@ export class MatchLobby {
     window.addEventListener('keydown', (e) => {
       if (!this.isOpen) return;
       e.stopImmediatePropagation();
-      if (e.code !== 'ArrowDown' && e.code !== 'ArrowUp') return;
+      if (!e.code.startsWith('Arrow')) return;
       e.preventDefault();
-      this.move(e.code === 'ArrowDown' ? 1 : -1);
+      this.move(e.code === 'ArrowDown' || e.code === 'ArrowRight' ? 1 : -1);
     }, true);
     onLocaleChange(() => {
       if (this.isOpen) this.draw();
@@ -81,9 +90,31 @@ export class MatchLobby {
     if (this.isOpen) return;
     this.isOpen = true;
     this.openedAt = performance.now();
+    this.readied = false;
+    this.scene = this.stage?.(this.dialog) ?? null;
+    this.dialog.classList.toggle('lobby-stage', Boolean(this.scene));
+    this.draw();
     this.dialog.showModal();
-    this.focus('[data-lobby-start]');
+    this.focus('[data-lobby-ready], [data-lobby-start]');
     this.onOpenChange(true);
+  }
+
+  /** Leaves the screen and lets go of the scene behind it; also how a host's start takes it down. */
+  dismiss() {
+    if (!this.isOpen) return false;
+    this.isOpen = false;
+    this.dialog.close();
+    this.scene?.dispose();
+    this.scene = null;
+    return true;
+  }
+
+  /** In somebody else's session: says this player is set, which the others see by their name. */
+  toggleReady() {
+    this.readied = !this.readied;
+    this.onReady(this.readied);
+    this.draw();
+    this.focus('[data-lobby-ready]');
   }
 
   /** The session's host or pick changed. A follower is shown the host's pick, to start it. */
@@ -142,7 +173,12 @@ export class MatchLobby {
     if (kind !== 'free') {
       this.add('button', 'menu-item menu-option', t('lobby.difficulty', { level: t(`lobby.levels.${this.settings.difficulty}`) }), { lobbyDifficulty: 'next' }).disabled = follows;
     }
-    this.add('button', 'menu-item lobby-start', t('lobby.start'), { lobbyStart: 'go' });
+    // Following a host who has picked: ready is the main thing to do, and playing at once stays possible
+    if (follows && this.session.choice) {
+      this.add('button', 'menu-item lobby-start', t(this.readied ? 'lobby.unready' : 'lobby.ready'), { lobbyReady: 'go' })
+        .setAttribute('aria-pressed', String(this.readied));
+      this.add('button', 'menu-item menu-option', t('lobby.playNow'), { lobbyStart: 'go' });
+    } else this.add('button', 'menu-item lobby-start', t('lobby.start'), { lobbyStart: 'go' });
   }
 
   drawResult(result) {
@@ -183,8 +219,7 @@ export class MatchLobby {
   start() {
     if (!this.isOpen || performance.now() - this.openedAt < ARM_MS) return;
     try { localStorage.setItem(storageKey('match'), JSON.stringify(this.settings)); } catch { /* Storage is optional. */ }
-    this.isOpen = false;
-    this.dialog.close();
+    this.dismiss();
     // A random map is settled here, so everybody in a call is told the same one
     const arena = parseArenaMode(this.settings.mode);
     const played = arena?.map === 'auto' && this.session.lead ? { ...this.settings, mode: `${arena.game}@${randomMap()}` } : this.settings;
