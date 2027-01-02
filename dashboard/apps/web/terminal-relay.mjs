@@ -93,8 +93,9 @@ export const TERMINAL_CLOSE = Object.freeze({
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** A pane id as the terminal names it: opaque, short, printable. */
-const PANE = /^[\x21-\x7e]{1,200}$/;
+/** A pane id as the terminal names it: opaque, short, printable. Spaces
+ *  included: Polaris Terminal's own ids read `Pane 12`. */
+const PANE = /^[\x20-\x7e]{1,200}$/;
 
 /**
  * Requests that only read how a terminal is laid out, which a view share and
@@ -295,6 +296,8 @@ export function createTerminalRelay(deps) {
         if (conn.closed) return;
         conn.closed = true;
         conn.ended = `${code} ${reason}`;
+        // A terminal's own end is noted with its instance in `cleanup`.
+        if (conn.identity && conn.role !== "instance") note(`${conn.role} socket closed: ${conn.ended}`);
         try {
             conn.socket.close(code, reason);
         } catch {
@@ -528,9 +531,16 @@ export function createTerminalRelay(deps) {
             (frame.type === "watch" || frame.type === "unwatch") &&
             typeof frame.instance === "string" &&
             UUID.test(frame.instance) &&
-            typeof frame.pane === "string" &&
-            PANE.test(frame.pane)
+            typeof frame.pane === "string"
         ) {
+            if (!PANE.test(frame.pane)) {
+                // Said rather than cut off: a screen that only sees its socket
+                // close dials again, and is cut off again, for ever.
+                note(`${conn.role} ${frame.type} of ${frame.instance} refused: invalid pane`);
+                if (frame.type === "watch")
+                    send(conn, { type: "watch_end", instance: frame.instance, pane: frame.pane.slice(0, 200), code: "invalid" });
+                return;
+            }
             await onWatchFrame(conn, frame);
             return;
         }

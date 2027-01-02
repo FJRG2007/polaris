@@ -36,6 +36,9 @@ const PROBE_MS = 10_000;
 export const PING_MS = 25_000;
 export const RETRY_FIRST_MS = 1_000;
 export const RETRY_MAX_MS = 15_000;
+/** A screen that stayed up this long starts the backoff over; one that drops as
+ *  soon as it is ready keeps backing off instead of flashing every second. */
+export const STEADY_MS = 10_000;
 
 type Pane = { pane_id: string; tab_index?: number; index?: number; is_active?: boolean };
 type State = "connecting" | "ready" | "waiting" | "failed";
@@ -130,12 +133,14 @@ export function TerminalViewer({
         let spent = false;
         let retry: ReturnType<typeof setTimeout> | null = null;
         let ping: ReturnType<typeof setInterval> | null = null;
+        let steady: ReturnType<typeof setTimeout> | null = null;
         let onVisible: (() => void) | null = null;
         const pending = new Map<string, (frame: { envelope?: unknown; code?: string }) => void>();
 
         const end = () => {
             over = true;
             if (ping) clearInterval(ping);
+            if (steady) clearTimeout(steady);
             for (const resolve of pending.values()) resolve({ code: "offline" });
             pending.clear();
             socket.current?.close(1000, "closed");
@@ -199,7 +204,9 @@ export function TerminalViewer({
                 }
                 if (closed || over) return;
                 const list = (data.data?.panes ?? []).filter((one) => typeof one?.pane_id === "string");
-                tries.current = 0;
+                steady = setTimeout(() => {
+                    tries.current = 0;
+                }, STEADY_MS);
                 setPanes(list);
                 // The pane that was on screen before a reconnect stays on it.
                 setPane(
@@ -230,7 +237,8 @@ export function TerminalViewer({
                 if (frame.type === "watch_end" && frame.pane === watched.current) {
                     watched.current = null;
                     const code = frame.code ?? "failed";
-                    if (code === "not_found") stop(words(code));
+                    // `invalid`: the server does not take this pane's id, now or later.
+                    if (code === "not_found" || code === "invalid") stop(words(code));
                     else if (code === "busy") setProblem(words(code));
                     else lost(words(code));
                 }
