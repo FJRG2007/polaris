@@ -279,7 +279,7 @@ export interface CallState {
     setActivity: (claim: string) => void;
     /** Pass a game message to these seats only, unreliably: a late position is
      *  worth nothing. */
-    sendActivity: (to: readonly string[], message: unknown) => void;
+    sendActivity: (to: readonly string[], message: unknown, reliable?: boolean) => void;
     /** Hear game messages from the other seats; returns the way to stop. */
     listenActivity: (listener: (from: string, raw: unknown) => void) => () => void;
 

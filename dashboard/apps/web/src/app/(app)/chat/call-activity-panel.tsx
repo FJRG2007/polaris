@@ -422,6 +422,7 @@ function settleVouched(
 }
 
 type PlayersListener = (players: readonly callGame.FramePlayer[]) => void;
+type WorldListener = Parameters<NonNullable<CallActivityHost["onWorld"]>>[0];
 
 /** Positions between the game and the other players: what the game is handed
  *  while the reader plays. */
@@ -474,6 +475,14 @@ function usePoseSync({
     // position so whoever joins later hears it.
     const picked = useRef<{ mode: string; difficulty: string } | null>(null);
     const matchListeners = useRef(new Set<(match: MatchPick) => void>());
+    const worldListeners = useRef(new Set<WorldListener>());
+    const worldBuckets = useRef(new Map<string, callGame.EventBucket>());
+    const onWorld = useCallback((listener: WorldListener) => {
+        worldListeners.current.add(listener);
+        return () => {
+            worldListeners.current.delete(listener);
+        };
+    }, []);
     const matchNow = useCallback((): MatchPick => {
         const { session: now, self: me } = live.current;
         return { lead: now?.startedBy === me, ...picked.current };
@@ -496,6 +505,20 @@ function usePoseSync({
 
     // From the other players.
     const { listenActivity, sendActivity } = call;
+    const sendWorld = useCallback(
+        (event: unknown) => {
+            const { session: now, self: me, playing: inGame } = live.current;
+            if (!now || !inGame) return;
+            const message = callGame.readFrameEvent(now.game, event);
+            if (!message) return;
+            sendActivity(
+                now.players.filter((seat) => seat !== me),
+                message,
+                !callGame.lossyEvent(message.event)
+            );
+        },
+        [sendActivity]
+    );
     const sendMatch = useCallback(() => {
         const { session: now, self: me, playing: inGame } = live.current;
         if (!now || !inGame || now.startedBy !== me || !picked.current) return;
@@ -527,6 +550,15 @@ function usePoseSync({
                             tellMatch();
                         }
                     }
+                    return;
+                }
+                if (message.kind === "world") {
+                    // Only from somebody playing the same game as the reader
+                    if (!now || from === me || message.game !== now.game) return;
+                    if (!now.players.includes(me) || !now.players.includes(from)) return;
+                    if (!callGame.takeEvent(worldBuckets.current, from, Date.now())) return;
+                    for (const listener of worldListeners.current)
+                        listener({ from, host: from === now.startedBy, event: message.event });
                     return;
                 }
                 const at = Date.now();
@@ -642,9 +674,17 @@ function usePoseSync({
     return useMemo(
         () =>
             playing && self
-                ? { self: { id: self, name }, onPlayers, onState, onMatch, setMatch }
+                ? {
+                      self: { id: self, name },
+                      onPlayers,
+                      onState,
+                      onMatch,
+                      setMatch,
+                      onWorld,
+                      sendWorld
+                  }
                 : null,
-        [playing, self, name, onPlayers, onState, onMatch, setMatch]
+        [playing, self, name, onPlayers, onState, onMatch, setMatch, onWorld, sendWorld]
     );
 }
 
