@@ -120,7 +120,9 @@ const listConversationsTool: McpTool<z.infer<typeof listInput>> = {
         const { chat } = await services();
         const channels = await chat.listChannels(actorFor(caller));
         const found = core.matchForModel(
-            channels.filter((channel) => !input.unreadOnly || channel.unread > 0),
+            channels.filter(
+                (channel) => !channel.matchRoom && (!input.unreadOnly || channel.unread > 0)
+            ),
             input.query,
             CONVERSATION_FIELDS,
             { one: "conversation", other: "conversations" }

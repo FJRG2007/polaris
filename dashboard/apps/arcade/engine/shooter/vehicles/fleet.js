@@ -17,6 +17,9 @@ const BODY = { car: [0.9, 2.2, 1.5], bike: [0.3, 0.95, 1.2], heli: [1.2, 3.2, 2.
 /** A landed helicopter's cabin, as something a round strikes. */
 const HELI_HULL = Object.freeze({ halfWidth: 1.1, front: 2.4, rear: -2, floor: 0.5, belt: 2.3, roof: 0 });
 
+/** A bicycle's frame and wheels: thin, but a round and a blast find it. */
+const BIKE_HULL = Object.freeze({ halfWidth: 0.25, front: 0.95, rear: -0.95, floor: 0.1, belt: 1.1, roof: 0 });
+
 /** A door's place on the ground for a body at (x, z) facing `heading`. */
 function doorPoint(body, [dx, dz]) {
   const sin = Math.sin(body.heading), cos = Math.cos(body.heading);
@@ -137,7 +140,8 @@ class VehicleFleet {
     const source = target.spot ?? target.traffic;
     if (controller.world.vehicles[mode].createParked) {
       this.dropped.push(this._add({
-        mode, x: entity.position.x, y: entity.position.y, z: entity.position.z, heading: entity.heading, look: entity.look
+        mode, x: entity.position.x, y: entity.position.y, z: entity.position.z, heading: entity.heading, look: entity.look,
+        condition: entity.condition
       }));
       // Bounded: the one left furthest away goes first
       if (this.dropped.length > MAX_DROPPED) {
@@ -145,6 +149,7 @@ class VehicleFleet {
         this._remove(this.dropped.reduce((a, b) => (away(b) > away(a) ? b : a)));
       }
     }
+    entity.condition = (target.spot ?? target.traffic?.ref)?.condition;
     if (target.spot) this._remove(target.spot);
     else this.traffic.take(target.traffic.ref);
     controller.moveBody(mode, source.x, source.z, source.heading);
@@ -217,20 +222,29 @@ class VehicleFleet {
 
   /**
    * What a round can strike around (x, z): the standing vehicles drawn, the player's own left empty and the traffic, as
-   * castVehicles takes them. A vehicle's `hull(look)` says its shape; a bicycle is too thin to stop anything.
+   * castVehicles takes them. A vehicle's `hull(look)` says its shape.
    */
   targets(x, z, reach) {
     const out = [];
-    const add = ({ mode, x: bx, y, z: bz, heading, look }) => {
+    // `ref` carries the vehicle's condition, `wreck` takes it off the map
+    const add = ({ mode, x: bx, y, z: bz, heading, look }, ref, wreck) => {
       const vehicle = this.controller.world.vehicles[mode];
-      if (!vehicle || vehicle.kind === 'bike' || Math.hypot(bx - x, bz - z) > reach) return;
-      const hull = vehicle.hull?.(look) ?? (vehicle.kind === 'heli' ? HELI_HULL : undefined);
-      out.push({ x: bx, y: y ?? this.controller.getGroundHeight(bx, bz), z: bz, heading, hull });
+      if (!vehicle || Math.hypot(bx - x, bz - z) > reach) return;
+      const hull = vehicle.hull?.(look) ?? (vehicle.kind === 'heli' ? HELI_HULL : vehicle.kind === 'bike' ? BIKE_HULL : undefined);
+      out.push({ x: bx, y: y ?? this.controller.getGroundHeight(bx, bz), z: bz, heading, hull, ref, wreck });
     };
-    for (const spot of this.visible) add(spot);
-    for (const parked of this.parkedBodies()) add({ ...parked, look: parked.body.look });
-    for (const car of this.traffic?.around?.(x, z, reach) ?? []) add({ mode: 'car', y: 0, ...car });
+    for (const spot of this.visible) add(spot, spot, () => this._remove(spot));
+    for (const parked of this.parkedBodies()) add({ ...parked, look: parked.body.look }, parked.body, () => this.respawn(parked.mode));
+    for (const car of this.traffic?.around?.(x, z, reach) ?? []) add({ mode: 'car', y: 0, ...car }, car.ref, () => this.traffic.take(car.ref));
     return out;
+  }
+
+  /** The player's own body of a kind that was wrecked, whole again where it first stood. */
+  respawn(mode) {
+    const body = this.controller.entities[mode];
+    body.condition = undefined;
+    const spawn = body._spawn;
+    if (spawn) this.controller.moveBody(mode, spawn.x, spawn.z, spawn.heading ?? 0);
   }
 
   /** The vehicles the player has left on the ground, for traffic to stop for: { x, z, heading, halfL, halfW }. */

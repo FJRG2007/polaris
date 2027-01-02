@@ -709,3 +709,21 @@ describe("the safety number", () => {
         expect((await client.pairSafetyNumber(CHANNEL, PEER)).kind).toBe("ready");
     });
 });
+
+describe("an account with no password lock (nothing but one device held the key)", () => {
+    it("is given one from a password typed where the key is held, with nothing asked", async () => {
+        await client.settleAfterPassword("pw", null);
+        server.passwordLock = null;
+        await client.backfillPasswordLock("pw");
+        expect(server.passwordLock).not.toBeNull();
+    });
+
+    it("is given one once the key arrives, from the password typed before it did", async () => {
+        const ak = account.generateAccountKey();
+        await publish(ak);
+        expect(await client.settleAfterPassword("pw", null)).toBe(false);
+        expect(server.passwordLock).toBeNull();
+        expect(await client.adoptRecoveredKey(server.userId, ak.slice(), 1)).toBe(true);
+        await vi.waitFor(() => expect(server.passwordLock).not.toBeNull());
+    });
+});

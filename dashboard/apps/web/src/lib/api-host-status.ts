@@ -57,3 +57,50 @@ export async function apiHostStatus(): Promise<ApiHostStatus> {
     const here = [...new Set([ip, ...accepted])].filter((value): value is string => value !== null);
     return { host, ip, answers, ...apiHostDnsState(answers, here, ip, authoritative) };
 }
+
+/** How long one reading of the name is reused, and how long a screen waits for
+ *  the first one. */
+const WORKING_KEPT_MS = 5 * 60_000;
+const WORKING_WAIT_MS = 1_500;
+
+let held: { host: string; works: boolean; at: number } | null = null;
+let asking: Promise<boolean> | null = null;
+
+function ask(host: string): Promise<boolean> {
+    asking ??= apiHostStatus()
+        .then((status) => {
+            held = { host, works: status.state === "done", at: Date.now() };
+            return held.works;
+        })
+        .catch(() => false)
+        .finally(() => {
+            asking = null;
+        });
+    return asking;
+}
+
+/**
+ * The API hostname as a base URL, when one is set and resolves to this server:
+ * the address to put in somebody's hands. Null otherwise, and the dashboard's
+ * address is the one to show. A reading is reused and refreshed behind the
+ * screen, so only the first one ever waits on the resolvers.
+ */
+export async function workingApiUrl(): Promise<string | null> {
+    const host = await apiHostname().catch(() => null);
+    if (!host) return null;
+    let works: boolean;
+    if (held?.host === host) {
+        works = held.works;
+        if (Date.now() - held.at > WORKING_KEPT_MS) void ask(host);
+    } else {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        works = await Promise.race([
+            ask(host),
+            new Promise<boolean>((resolve) => {
+                timer = setTimeout(() => resolve(false), WORKING_WAIT_MS);
+            })
+        ]);
+        clearTimeout(timer);
+    }
+    return works ? `https://${host}` : null;
+}

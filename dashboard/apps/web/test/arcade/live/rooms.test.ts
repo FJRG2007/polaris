@@ -127,3 +127,17 @@ describe("a room", () => {
         expect(rooms.liveRoom(code)).toBeNull();
     });
 });
+
+describe("a dropped screen in a room", () => {
+    it("is named with its time left to the others, and keeps its seat meanwhile", () => {
+        const { code } = open();
+        const host = watch(code, seat(code, "owner"));
+        const token = seat(code, "guest");
+        vi.advanceTimersByTime(10_000);
+        expect(host.frames.at(-1)).toMatchObject({ away: [{ name: "guest" }] });
+        expect(seat(code, "guest")).toBe(token);
+        watch(code, token);
+        vi.advanceTimersByTime(2000);
+        expect(host.frames.at(-1)).not.toHaveProperty("away");
+    });
+});

@@ -159,7 +159,9 @@ describe("the Compose form", () => {
         fireEvent.click(dialog.getByRole("button", { name: "Save template" }));
         expect(await dialog.findByText(refusal.error!)).toBeTruthy();
         refusal = {};
-        fireEvent.click(dialog.getByRole("button", { name: "Save template" }));
+        const again = dialog.getByRole("button", { name: "Save template" }) as HTMLButtonElement;
+        await waitFor(() => expect(again.disabled).toBe(false));
+        fireEvent.click(again);
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
         expect(screen.getByRole("button", { name: "Saved" }).hasAttribute("disabled")).toBe(true);
         expect(save.mock.calls.at(-1)?.[0]).toMatchObject({

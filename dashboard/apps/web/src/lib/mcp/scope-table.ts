@@ -86,6 +86,7 @@ export const PERMISSION_CATEGORIES: Readonly<Record<Permission, McpCategory>> = 
     "arcade.open": "productivity",
     "arcade.calls": "chat",
     "polar.use": "polaris",
+    "polar.apps": "polaris",
     "polar.spend": "polaris",
     "polar.servers": "polaris",
     "terminal.control": "development",

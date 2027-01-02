@@ -307,6 +307,20 @@ describe("watching for a game", () => {
         expect(asked).toHaveBeenCalledTimes(3);
     });
 
+    it("names every program of a game that starts another one, so a mixer finds the one with the sound (BUG-0570)", async () => {
+        const folder = "C:\\Games\\PAYDAY3";
+        const launcher = { name: "PAYDAY3.exe", path: `${folder}\\PAYDAY3.exe` };
+        const game = { name: "PAYDAY3-Win64-Shipping.exe", path: `${folder}\\PAYDAY3\\Binaries\\Win64\\PAYDAY3-Win64-Shipping.exe` };
+        const { watch, said } = watcher([[launcher, game], ["explorer.exe"]], () => [{ name: "PAYDAY 3", folder }]);
+        await watch.check(0);
+        // One game to everybody else, both programs to the plugins.
+        expect(said.map((entry) => entry?.name)).toEqual(["PAYDAY 3"]);
+        expect(said[0]?.also).toBeUndefined();
+        expect(watch.runningPrograms()).toEqual(["payday3.exe", "payday3-win64-shipping.exe"]);
+        await watch.check(15_000);
+        expect(watch.runningPrograms()).toEqual([]);
+    });
+
     it("says the game once when it starts, again only as a heartbeat, and once when it stops", async () => {
         const { watch, said } = watcher([["a.exe"], ["celeste.exe"], ["celeste.exe"], ["celeste.exe"], ["a.exe"]]);
         await watch.check(0);

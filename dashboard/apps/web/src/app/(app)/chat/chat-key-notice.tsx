@@ -4,28 +4,29 @@
  * The chat key line above the composer, in a sealed conversation only.
  *
  * - On a device without the account's chat key, and only while this
- *   conversation has messages waiting for it (BUG-0295): in convenient mode,
- *   while this browser's request to the account's other devices is open, it
- *   says the messages open by themselves once one of those devices is open,
- *   and they do (BUG-0307). Nothing has to be pressed; a passkey, the password
- *   or the recovery code are offered as "Use another way". Otherwise - strict
- *   mode, refused, or no request possible - it says earlier messages are
- *   locked here and unlocks them in place with whichever of those exists.
+ *   conversation has messages waiting for it (BUG-0295): nothing at all while
+ *   another device still has time to answer (`ANSWER_GRACE_MS`) or once the key
+ *   is here. After that it says earlier messages are locked here, promising no
+ *   other device, and unlocks them in place with a passkey, the password or
+ *   the recovery code; an answer arriving later still opens them by itself.
+ *   With no other device signed in at all, it says that.
  * - On the device that holds the key, when the account's password cannot open
  *   it yet, it asks for the password once, so the account's other devices can
  *   unlock with it where they are.
  * - Otherwise, once, the recovery kit: nothing is at risk meanwhile, so it goes
- *   away for good once answered either way.
+ *   away for good once answered either way. Saving it happens here: the kit is
+ *   made and shown in a dialog, never on another page.
  *
  * "Not now" hides a line for this page only, since nothing changed.
  */
 
-import Link from "next/link";
 import { KeyRound, Loader2 } from "lucide-react";
 import * as kit from "@/lib/chat/e2ee/recovery-kit-client";
-import { KeyRequestLine, useKeyRequest } from "@/components/device-key-handover";
+import { KeyRequestLine, useKeyRequest, useKeyRequestOverdue } from "@/components/device-key-handover";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useAppUrl } from "@/components/app-url";
+import { RecoveryKitDialog } from "@/components/recovery-kit-dialog";
+import { ClientMessages } from "@/components/i18n/client-namespaces";
 import { sealedCryptoAvailable, secureAddressOf } from "@/lib/chat/e2ee/secure-origin";
 import type { UnlockResult } from "@/lib/chat/e2ee/account-key-client";
 import { useEffect, useId, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
@@ -43,9 +44,13 @@ export function ChatKeyNotice({ channelId, sealed }: { channelId: string; sealed
     const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set(dismissed));
     const [unlocking, setUnlocking] = useState(false);
     const [locking, setLocking] = useState(false);
+    const [kitCode, setKitCode] = useState<string | null>(null);
+    const [kitBusy, setKitBusy] = useState(false);
+    const [kitFailed, setKitFailed] = useState(false);
     const keyMissing = useSyncExternalStore(onSealedKeyHere, sealedKeyMissingHere, () => false);
     const waiting = useSyncExternalStore(onSealedWaiting, () => sealedWaitingIn(channelId), () => false);
     const request = useKeyRequest();
+    const overdue = useKeyRequestOverdue();
 
     useEffect(() => {
         if (!sealed) return;
@@ -67,24 +72,23 @@ export function ChatKeyNotice({ channelId, sealed }: { channelId: string; sealed
     if (!sealed || !status || status.kind === "none") return null;
 
     if (status.kind === "missing") {
-        if (!keyMissing || !waiting) return null;
-        // Handed over by another device of the account with nothing to press: said plainly, with the other ways second.
-        if (request.kind === "asking" || request.kind === "kept" || (request.kind === "waiting" && request.mode === "convenient")) {
-            const nobody = request.kind === "waiting" && request.otherSessions === 0;
+        if (!keyMissing || !waiting || request.kind === "kept") return null;
+        // Another device usually answers within seconds: nothing is said before one has had the time to.
+        const mayStillAnswer =
+            request.kind === "none" || request.kind === "asking" || (request.kind === "waiting" && request.mode === "convenient" && request.otherSessions > 0);
+        if (mayStillAnswer && !overdue) return null;
+        // No other device of the account is signed in - the lost or only device - so no wait
+        // ends this: said so, with the password or recovery code offered in place.
+        if (request.kind === "waiting" && request.mode === "convenient" && request.otherSessions === 0) {
             const other = hasOtherWay(status);
-            // No other device of the account is signed in - the lost or only
-            // device - so waiting is not the way in: the recovery code or the
-            // password is, and it is offered first rather than as an aside.
-            const unlockNow = nobody && other;
             return (
                 <>
                     <NoticeBar
-                        text={unlockNow ? t("chatKeyNotice.noDeviceUnlockBody") : nobody ? t("chatKeyNotice.noDeviceBody") : t("chatKeyNotice.waitingBody")}
-                        busy={!nobody}
+                        text={other ? t("chatKeyNotice.noDeviceUnlockBody") : t("chatKeyNotice.noDeviceBody")}
                         action={
                             other ? (
-                                <Button size="sm" variant={unlockNow ? "outline" : "ghost"} onClick={() => setUnlocking(true)}>
-                                    {unlockNow ? t("chatKeyNotice.unlock") : t("chatKeyNotice.otherWay")}
+                                <Button size="sm" variant="outline" onClick={() => setUnlocking(true)}>
+                                    {t("chatKeyNotice.unlock")}
                                 </Button>
                             ) : null
                         }
@@ -135,21 +139,36 @@ export function ChatKeyNotice({ channelId, sealed }: { channelId: string; sealed
         );
     }
 
-    if (status.saved || kit.wasPrompted(status.userId)) return null;
-    const answer = () => {
+    const email = status.email ?? "";
+    const kitDialog =
+        kitCode === null ? null : (
+            <ClientMessages namespaces={["accountSecurity"]} fallback={null}>
+                <RecoveryKitDialog code={kitCode} email={email} username={email.split("@")[0]!} onClose={() => setKitCode(null)} />
+            </ClientMessages>
+        );
+    // Kept on screen over the line it came from, which goes the moment the kit is made.
+    if (status.saved || kit.wasPrompted(status.userId)) return kitDialog;
+    const later = () => {
         kit.markPrompted(status.userId);
         setStatus({ ...status, saved: true });
     };
+    const save = async () => {
+        setKitBusy(true);
+        setKitFailed(false);
+        const code = await kit.createKit().catch(() => null);
+        setKitBusy(false);
+        if (!code) return setKitFailed(true);
+        setKitCode(code);
+        later();
+    };
     return (
         <NoticeBar
-            text={t("recoveryKitNotice.body")}
+            text={kitFailed ? t("recoveryKitNotice.failed") : t("recoveryKitNotice.body")}
             later={t("recoveryKitNotice.later")}
-            onLater={answer}
+            onLater={later}
             action={
-                <Button size="sm" variant="outline" asChild>
-                    <Link href="/account/security#recovery-kit" onClick={answer}>
-                        {t("recoveryKitNotice.action")}
-                    </Link>
+                <Button size="sm" variant="outline" disabled={kitBusy} onClick={() => void save()}>
+                    {t("recoveryKitNotice.action")}
                 </Button>
             }
         />

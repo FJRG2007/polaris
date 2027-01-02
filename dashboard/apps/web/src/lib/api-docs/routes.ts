@@ -22,6 +22,7 @@ import * as lifecycle from "@/lib/agents/session-lifecycle-shared";
 import * as gateway from "@/lib/polar/compat/gateway-schemas";
 import { geminiRequestSchema } from "@/lib/polar/compat/gemini-request";
 import * as ollama from "@/lib/polar/compat/ollama-wire";
+import { appChangeSchema, appCreateSchema } from "@/lib/polar/gateway/app-api-schema";
 import { environmentInputSchema } from "@/lib/agents/environments/schema";
 import { checkEmailSchema } from "@/lib/mail-server/app-mail/check";
 import * as store from "@/lib/deploy/app-store/schema";
@@ -906,7 +907,7 @@ export const DOCUMENTED_ROUTES: readonly DocumentedRoute[] = [
         file: "api/v1/chat/completions/route.ts",
         tag: "Polar",
         summary: "OpenAI Chat Completions, answered by Polar",
-        description: "For OpenAI-compatible clients: base URL is the origin plus /api/v1. Needs polar.use.",
+        description: "For OpenAI-compatible clients: base URL is the origin plus /api/polar/v1. Needs polar.use.",
         changes: true,
         body: compatBody,
         responses: { 200: ok(compatAnswer("A chat completion, or its event stream"), false) }
@@ -917,7 +918,7 @@ export const DOCUMENTED_ROUTES: readonly DocumentedRoute[] = [
         file: "api/v1/responses/route.ts",
         tag: "Polar",
         summary: "OpenAI Responses API, answered by Polar",
-        description: "What Codex speaks: base URL is the origin plus /api/v1. Needs polar.use. Responses are not stored.",
+        description: "What Codex speaks: base URL is the origin plus /api/polar/v1. Needs polar.use. Responses are not stored.",
         changes: true,
         body: compatBody,
         responses: { 200: ok(compatAnswer("A response, or its event stream"), false) }
@@ -1295,6 +1296,50 @@ export const DOCUMENTED_ROUTES: readonly DocumentedRoute[] = [
                 false
             )
         }
+    },
+    {
+        method: "GET",
+        path: "/api/v1/apps",
+        file: "api/v1/apps/route.ts",
+        tag: "Polar",
+        summary: "List AI apps",
+        description:
+            "This account's apps with their rules and limits. Needs polar.apps; a key that belongs to an app is refused.",
+        changes: false,
+        responses: { 200: ok(z.object({ apps: z.array(entity("An AI app")) }), false) }
+    },
+    {
+        method: "POST",
+        path: "/api/v1/apps",
+        file: "api/v1/apps/route.ts",
+        tag: "Polar",
+        summary: "Create an AI app",
+        description:
+            "rules sets which connections and models the app may use, in what order, its model names and limits. Connection ids come from /api/v1/apps/connections. Needs polar.apps.",
+        changes: true,
+        body: appCreateSchema,
+        responses: { 201: { description: "Created", schema: z.object({ app: entity("An AI app") }) } }
+    },
+    {
+        method: "PUT",
+        path: "/api/v1/apps/{id}",
+        file: "api/v1/apps/[id]/route.ts",
+        tag: "Polar",
+        summary: "Change an AI app",
+        description: "A field left out keeps what is stored. Needs polar.apps.",
+        changes: true,
+        params: uuidParam,
+        body: appChangeSchema,
+        responses: { 200: ok(z.object({ app: entity("An AI app") })) }
+    },
+    {
+        method: "GET",
+        path: "/api/v1/apps/connections",
+        file: "api/v1/apps/connections/route.ts",
+        tag: "Polar",
+        summary: "List what an AI app may use",
+        changes: false,
+        responses: { 200: ok(z.object({ connections: z.array(entity("A connection")) }), false) }
     },
     {
         method: "GET",

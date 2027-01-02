@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { PICK_FILES } from "@/lib/runners/pick-files";
-import { adoptWorkflow, planWorkflow } from "@/lib/runners/adopt-workflow";
+import { adoptWorkflow, PICK_RUNS_ON, planWorkflow, upgradePickJob } from "@/lib/runners/adopt-workflow";
 
 const repo = (path: string) =>
     readFileSync(new URL(`../../../../../${path}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
@@ -48,7 +48,7 @@ describe("adopting a workflow", () => {
 
     it("adds the pick job and moves only the chosen jobs, keeping comments", () => {
         const out = adoptWorkflow(WORKFLOW, ["test", "lint", "image"]);
-        expect(out).toContain("  polaris-pick:\n    runs-on: ubuntu-latest");
+        expect(out).toContain(`  polaris-pick:\n    runs-on: ${PICK_RUNS_ON}\n`);
         expect(out).toContain("    needs: polaris-pick\n    runs-on: ${{ needs.polaris-pick.outputs.label || 'ubuntu-latest' }}");
         expect(out).toContain("    needs: [test, polaris-pick]\n    runs-on: ${{ needs.polaris-pick.outputs.label || 'ubuntu-24.04' }}");
         expect(out).toContain("  # Unit tests.\n  test:");
@@ -61,6 +61,23 @@ describe("adopting a workflow", () => {
         const text = WORKFLOW.replace("[push, pull_request]", "[pull_request_target]");
         expect(planWorkflow(text).refused).toBe("untrustedTrigger");
         expect(adoptWorkflow(text, ["test"])).toBe(text);
+    });
+});
+
+describe("an older pick job", () => {
+    const old = adoptWorkflow(WORKFLOW, ["test"]).replace(PICK_RUNS_ON, "ubuntu-latest");
+    const decides = "  polaris-pick:\n    runs-on: ubuntu-latest";
+
+    it("is moved to the runner the variable names, and nothing else changes", () => {
+        const updated = upgradePickJob(old);
+        expect(updated).toBe(old.replace(decides, `  polaris-pick:\n    runs-on: ${PICK_RUNS_ON}`));
+        expect(upgradePickJob(updated)).toBe(updated);
+    });
+
+    it("is left alone when somebody chose its machine, and so is a workflow without one", () => {
+        const chosen = old.replace(decides, "  polaris-pick:\n    runs-on: ubuntu-24.04");
+        expect(upgradePickJob(chosen)).toBe(chosen);
+        expect(upgradePickJob(WORKFLOW)).toBe(WORKFLOW);
     });
 });
 

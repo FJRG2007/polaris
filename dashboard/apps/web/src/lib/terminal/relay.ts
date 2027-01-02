@@ -339,8 +339,8 @@ export type RemoteTerminalCall =
           readonly body: { instanceId: string; pane: string; frame: unknown };
       };
 
-/** A pane id as the sidecar accepts it. */
-export const paneSchema = z.string().regex(/^[\x21-\x7e]{1,200}$/);
+/** A pane id as the sidecar accepts it, spaces included (`Pane 12`). */
+export const paneSchema = z.string().regex(/^[\x20-\x7e]{1,200}$/);
 
 const pieceSchema = z.object({
     n: z.string().min(1).max(255),

@@ -20,10 +20,25 @@ export const DIFFICULTIES = Object.freeze({
 
 export const DEFAULT_SETTINGS = Object.freeze({ mode: 'solo', difficulty: 'normal' });
 
-/** Whatever was saved or clicked, as settings that exist. `mode: 'free'` is the open city with its wanted level. */
+// An arena match is '<game>@<map>', short enough for the call's 16-character mode field
+export const ARENA_GAMES = Object.freeze(['ctf', 'gun', 'tdm', 'ffa', 'koth', 'elim']);
+export const ARENA_MAP_IDS = Object.freeze(['yard', 'docks', 'court']);
+
+/** `{ game, map }` of an arena mode (`map: 'auto'` rotates), or null for any other mode. */
+export function parseArenaMode(mode) {
+  const [game, map, extra] = String(mode ?? '').split('@');
+  if (extra !== undefined || !ARENA_GAMES.includes(game) || (map !== 'auto' && !ARENA_MAP_IDS.includes(map))) return null;
+  return { game, map };
+}
+
+/**
+ * Whatever was saved or clicked, as settings that exist. `mode: 'free'` is the open city with its wanted level, a key
+ * of `MATCH_MODES` is a battle royale with that team size, and what `parseArenaMode` reads is an arena match.
+ */
 export function readSettings(raw) {
+  const known = raw?.mode === 'free' || Object.hasOwn(MATCH_MODES, raw?.mode ?? '') || parseArenaMode(raw?.mode);
   return {
-    mode: raw?.mode === 'free' || Object.hasOwn(MATCH_MODES, raw?.mode ?? '') ? raw.mode : DEFAULT_SETTINGS.mode,
+    mode: known ? raw.mode : DEFAULT_SETTINGS.mode,
     difficulty: Object.hasOwn(DIFFICULTIES, raw?.difficulty ?? '') ? raw.difficulty : DEFAULT_SETTINGS.difficulty
   };
 }

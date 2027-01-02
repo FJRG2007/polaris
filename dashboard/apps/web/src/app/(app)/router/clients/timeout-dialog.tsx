@@ -19,10 +19,15 @@ type Unit = keyof typeof UNITS;
 
 export function TimeoutDialog({
     client,
+    title,
+    body,
     onConfirm,
     onClose
 }: {
-    client: Client;
+    client: Pick<Client, "mac" | "name" | "self">;
+    /** For several devices at once, in place of the one device's own words. */
+    title?: string;
+    body?: string;
     onConfirm: (minutes: number) => void;
     onClose: () => void;
 }) {
@@ -39,9 +44,9 @@ export function TimeoutDialog({
             <ui.DialogContent className="max-w-md">
                 <ui.DialogHeader>
                     <ui.DialogTitle>
-                        {t("devices.timeout.title", { name: client.name || client.mac })}
+                        {title ?? t("devices.timeout.title", { name: client.name || client.mac })}
                     </ui.DialogTitle>
-                    <ui.DialogDescription>{t("devices.timeout.body")}</ui.DialogDescription>
+                    <ui.DialogDescription>{body ?? t("devices.timeout.body")}</ui.DialogDescription>
                 </ui.DialogHeader>
                 <form
                     className="flex min-w-0 flex-col gap-4"

@@ -82,6 +82,19 @@ export async function policiesForPool(poolId: string): Promise<Map<string, Runne
     return new Map(rows.map((row) => [row.key, policyOf(row)]));
 }
 
+/** The runners waiting for a job that were started before their repository's rules
+ *  last changed. A runner is given the rules when it starts, so it holds the old ones. */
+export function onOldRules<T extends { state: string; startedAt: Date; targetOwner: string; targetRepo: string | null }>(
+    jobs: readonly T[],
+    decided: readonly { key: string; updatedAt: Date }[]
+): T[] {
+    const changed = new Map(decided.map((row) => [row.key, row.updatedAt.getTime()]));
+    return jobs.filter((job) => {
+        const at = changed.get(job.targetRepo ? `${job.targetOwner}/${job.targetRepo}` : job.targetOwner);
+        return job.state === "idle" && at !== undefined && job.startedAt.getTime() <= at;
+    });
+}
+
 /** The policy for one repository of one pool. */
 export async function policyFor(poolId: string, key: string): Promise<RunnerRepoPolicy> {
     const row = await prisma.runnerRepoConfig.findUnique({ where: { poolId_key: { poolId, key } } });
@@ -199,24 +212,26 @@ export async function listRunnerRepos(
     return results;
 }
 
-/** Change what one repository is allowed to do, and say so in the audit log -
- *  widening what may run on somebody's machine is exactly the kind of change
- *  that has to be attributable afterwards. */
+/**
+ * Change what one repository is allowed to do in the pools named, in one go, and
+ * say so in the audit log - widening what may run on somebody's machine is
+ * exactly the kind of change that has to be attributable afterwards.
+ *
+ * All of them or none: every pool must be the owner's and serve the repository,
+ * and the rows are written in one transaction, so a repository never ends up
+ * with half of a decision.
+ */
 export async function setRepoPolicy(
     ownerId: string,
-    input: { poolId: string; key: string; events: RunnerEvent[]; allowForks: boolean; allowPublic: boolean; secrets: boolean }
+    input: { poolIds: string[]; key: string; events: RunnerEvent[]; allowForks: boolean; allowPublic: boolean; secrets: boolean }
 ): Promise<void> {
-    const pool = await prisma.runnerPool.findFirst({
-        where: { id: input.poolId, ownerId },
-        select: { id: true }
+    const poolIds = [...new Set(input.poolIds)];
+    const targets = await prisma.runnerPoolTarget.findMany({
+        where: { key: input.key, poolId: { in: poolIds }, pool: { ownerId } },
+        select: { poolId: true }
     });
-    if (!pool) throw new Error("Pool not found");
-
-    const target = await prisma.runnerPoolTarget.findFirst({
-        where: { poolId: input.poolId, key: input.key },
-        select: { id: true }
-    });
-    if (!target) throw new Error("This pool does not serve that repository");
+    const serving = new Set(targets.map((target) => target.poolId));
+    if (poolIds.some((poolId) => !serving.has(poolId))) throw new Error("This pool does not serve that repository");
 
     const data = {
         events: JSON.stringify(input.events),
@@ -224,23 +239,29 @@ export async function setRepoPolicy(
         allowPublic: input.allowPublic,
         secrets: input.secrets
     };
-    await prisma.runnerRepoConfig.upsert({
-        where: { poolId_key: { poolId: input.poolId, key: input.key } },
-        create: { poolId: input.poolId, key: input.key, ...data },
-        update: data
-    });
+    await prisma.$transaction(
+        poolIds.map((poolId) =>
+            prisma.runnerRepoConfig.upsert({
+                where: { poolId_key: { poolId, key: input.key } },
+                create: { poolId, key: input.key, ...data },
+                update: data
+            })
+        )
+    );
 
-    await recordAudit({
-        actorId: ownerId,
-        action: "runner.repo.policy",
-        targetType: "runnerPool",
-        targetId: input.poolId,
-        metadata: {
-            repository: input.key,
-            events: input.events.join(","),
-            forks: input.allowForks,
-            public: input.allowPublic,
-            secrets: input.secrets
-        }
-    });
+    for (const poolId of poolIds) {
+        await recordAudit({
+            actorId: ownerId,
+            action: "runner.repo.policy",
+            targetType: "runnerPool",
+            targetId: poolId,
+            metadata: {
+                repository: input.key,
+                events: input.events.join(","),
+                forks: input.allowForks,
+                public: input.allowPublic,
+                secrets: input.secrets
+            }
+        });
+    }
 }

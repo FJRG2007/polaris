@@ -228,6 +228,51 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         defaults: { inapp: true, email: true }
     },
     {
+        id: "runners.failed",
+        group: "deploy",
+        label: "A workflow failed",
+        description: "A workflow failed on the default branch of a repository your runners serve.",
+        level: "danger",
+        target: "/apps/runners",
+        defaults: { inapp: true, email: true }
+    },
+    {
+        id: "runners.recovered",
+        group: "deploy",
+        label: "A workflow recovered",
+        description: "A workflow that was failing on the default branch passes again.",
+        level: "success",
+        target: "/apps/runners",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "runners.yourRunFailed",
+        group: "deploy",
+        label: "Your run failed",
+        description: "A workflow run you started did not succeed.",
+        level: "danger",
+        target: "/apps/runners",
+        defaults: { inapp: true, email: true }
+    },
+    {
+        id: "runners.approval",
+        group: "deploy",
+        label: "A run waits for approval",
+        description: "A workflow run is held until somebody approves it.",
+        level: "warning",
+        target: "/apps/runners",
+        defaults: { inapp: true, email: true }
+    },
+    {
+        id: "runners.unavailable",
+        group: "deploy",
+        label: "A side of your CI is unavailable",
+        description: "GitHub's machines stop serving jobs, or a run is stuck on runners that are offline.",
+        level: "warning",
+        target: "/apps/runners",
+        defaults: { inapp: true, email: true }
+    },
+    {
         id: "deploy.weekly",
         group: "deploy",
         label: "Your services' week",
@@ -1579,8 +1624,8 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
     {
         id: "polar.keyBudget",
         group: "polar",
-        label: "An AI key is near or at its own limit",
-        description: "A provider key reached 80% or all of a daily or monthly cap you set on it.",
+        label: "An AI key or app is near its limit",
+        description: "A provider key or an app reached 80% of a cap set on it.",
         // A warning at most: the router already steps over a capped key, so
         // nothing has failed; what is left to decide is whether to raise it.
         level: "warning",

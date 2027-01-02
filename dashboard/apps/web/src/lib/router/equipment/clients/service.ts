@@ -22,6 +22,7 @@ import { nativeView } from "../inform/service";
 import { storedPlan, storedWan } from "../network-service";
 import { findRouter, refusalFrom, routerOf } from "../service";
 import * as merge from "./merge";
+import { MAX_SELECTED } from "./bulk-shapes";
 import * as rules from "./rules";
 import { timeoutsUntil } from "./timeouts";
 import { memberPolicies } from "./policy-store";
@@ -255,6 +256,20 @@ export async function listClients(
         limited: answer.limited,
         readAt: new Date(answer.at).toISOString()
     };
+}
+
+/** Every device the filters match, by address and name: what "select all" takes. */
+export async function selectableClients(
+    routerId: string,
+    query: unknown,
+    options: { transport?: Transport } = {}
+): Promise<{ mac: string; name: string }[]> {
+    const parsed = merge.clientQuerySchema.parse(query);
+    const answer = await readClients(routerId, options);
+    return merge
+        .matchingClients(answer.clients, parsed)
+        .slice(0, MAX_SELECTED)
+        .map((one) => ({ mac: one.mac, name: one.name }));
 }
 
 /* ---------------------------------------------------------------- renaming */

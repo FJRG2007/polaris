@@ -441,7 +441,7 @@ function secrets(readings: EvidenceReadings, { t }: EvidenceWords): SectionDraft
         title: t("sections.secrets.title"),
         where: [
             { label: t("where.serviceVariables"), href: "/apps/deploy" },
-            { label: t("where.runnerSecrets"), href: "/apps/runners/repos" }
+            { label: t("where.runnerSecrets"), href: "/apps/runners" }
         ],
         facts: [
             {

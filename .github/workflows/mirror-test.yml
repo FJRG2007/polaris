@@ -1,0 +1,67 @@
+name: Mirror test
+
+# Apart from mirror.yml, so a mirror run does not add a skipped check to main's
+# newest commit.
+
+on:
+  pull_request:
+    # A draft waits: its jobs run once it is marked ready (docs/ci.md).
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - ".github/workflows/mirror.yml"
+      - ".github/workflows/mirror-test.yml"
+      - ".github/scripts/mirror-*"
+
+permissions:
+  contents: read
+
+env:
+  DO_NOT_TRACK: "1"
+  GH_TELEMETRY: "false"
+
+jobs:
+  # The image copy against a registry of its own; the other scripts' tests run
+  # in workflow-guards.yml. A pull request gets no secret and writes nowhere.
+  test:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      registry:
+        image: mirror.gcr.io/library/registry:3
+        ports: ["5000:5000"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+      - name: Copy real images twice
+        env:
+          MIRROR_REGISTRY: localhost:5000/example/polaris
+          MIRROR_PACKAGES: polaris-mdns polaris-hostd
+        run: |
+          set -euo pipefail
+          skopeo --version
+          node .github/scripts/mirror-images.mjs
+          node .github/scripts/mirror-images.mjs | tee again.txt
+          grep -q "polaris-mdns: 0 copied, 1 already there, 0 failed" again.txt
+          grep -Eq "polaris-hostd: 0 copied, [1-9][0-9]* already there, 0 failed" again.txt
+          docker pull -q localhost:5000/example/polaris/polaris-mdns:latest
+      # App bundles are kept as files, because GitLab's registry refuses them, and
+      # the dashboard asks for them by digest: put back in a registry, a copy has
+      # to have the one it left with. So does the signature of the newest image.
+      - name: Take a real app bundle and a signature out and put them back
+        run: |
+          set -euo pipefail
+          from=ghcr.io/fjrg2007/polaris-dashboard
+          to=localhost:5000/example/polaris/polaris-dashboard
+          tag=$(skopeo list-tags "docker://$from" | jq -r '[.Tags[] | select(startswith("latest-app-"))][0]')
+          signature=$(skopeo list-tags "docker://$from" | jq -r '[.Tags[] | select(startswith("sha256-"))][0] // empty')
+          for name in $signature "$tag"; do
+            digest=$(skopeo inspect --raw "docker://$from:$name" | sha256sum | cut -d' ' -f1)
+            skopeo copy --all --preserve-digests "docker://$from@sha256:$digest" "dir:$RUNNER_TEMP/$name"
+            skopeo copy --all --preserve-digests --dest-tls-verify=false "dir:$RUNNER_TEMP/$name" "docker://$to:$name"
+            test "$(skopeo inspect --raw --tls-verify=false "docker://$to:$name" | sha256sum | cut -d' ' -f1)" = "$digest"
+          done
+          curl -fsS -H "Accept: application/vnd.oci.image.manifest.v1+json" \
+            "http://localhost:5000/v2/example/polaris/polaris-dashboard/manifests/sha256:$digest" | jq -e '.layers | length > 0'

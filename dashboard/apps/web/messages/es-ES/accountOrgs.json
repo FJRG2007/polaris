@@ -584,7 +584,7 @@
         "madeFor": "Creadas para {org}",
         "keys": "Claves",
         "tokens": "Tokens de URL",
-        "profiles": "Perfiles de cliente",
+        "profiles": "Apps",
         "madeForHint": "Las crean los miembros mientras trabajan desde {org} en la cabecera. Dejan de funcionar para quien sale de la organización.",
         "failed": "No se pudieron leer estos totales. Recarga la página para volver a intentarlo.",
         "providers": {

@@ -1,7 +1,7 @@
 ---
 id: BUG-0002
 title: A conversation scrolls up into older messages on its own
-status: fixed-watching
+status: regressed, fixed again, watching
 area: chat / message list
 location: dashboard/apps/web/src/app/(app)/chat/channel-view.tsx
 related:
@@ -71,3 +71,41 @@ Collect:
 A page or more points at the window being trimmed (`loadOlder` / `loadNewer` /
 `catchUp`). A few lines point at the reading position or at content changing
 height.
+
+## Came back on 2027-01-02
+
+Reported by the operator again: a conversation left at its newest message was
+showing older ones, without a touch.
+
+### Cause
+
+A third way, which the first fix did not cover. The list stopped following its
+end on **any** scroll event that found it away from the end. A browser reports a
+scroll a frame late: the list is put at its end, a picture loads or an encrypted
+message opens before the report, and the report finds the end far below. The
+list took that for the reader going up, stopped following, and everything that
+arrived next pushed the newest lines out of view.
+
+Two smaller ones beside it: the list did not watch its own box, so a call opening
+over it or a taller message box covered the newest lines; and a page of older
+messages loading while the reader was at the end held them on the line at the top
+of the screen instead of at the end.
+
+Polar's panel had the same fault and its own fix (`polar/elements/conversation.tsx`).
+It never reached the chat.
+
+### Fix
+
+`lib/scroll-end.ts` says when a reader left the end: only when they went up, by
+hand or in a list whose size did not change. Anything else is put back at the
+end. The conversation, threads, and every log and message list on
+`lib/use-follow-bottom.ts` use it.
+
+### Checked
+
+- `test/lib/scroll-end.test.ts`, `test/chat/jump-to-newest.test.tsx` and
+  `test/components/log-follow.test.tsx`.
+- Reproduced in a real headless browser with a bare list: content landing after
+  the list is put at its end left the old rule 1900 px above it, no longer
+  following; the new rule ends at 0. A reader who goes up stays there in both.
+- Not yet watched on the operator's own conversation.

@@ -14,7 +14,8 @@ import { appBaseUrl } from "@/lib/domain-service";
 import { recordDeployAudit } from "@/lib/deploy-audit";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import * as files from "@/lib/deploy/app-store/files";
-import { storeAddress } from "@/lib/deploy/app-store/env";
+import { publicApiUrl } from "@/lib/api-addresses";
+import { workingApiUrl } from "@/lib/api-host-status";
 import { runOperation } from "@/lib/deploy/app-store/entries";
 import { StoreRefusal } from "@/lib/deploy/app-store/refusal";
 import { forgetStoreKeys, storeKeyOf } from "@/lib/deploy/app-store/keys";
@@ -223,7 +224,7 @@ export interface StoreConnection {
 }
 
 const connection = async (environmentId: string, version: number): Promise<StoreConnection> => ({
-    address: storeAddress(await appBaseUrl()),
+    address: publicApiUrl("/api/v1/store", await workingApiUrl(), await appBaseUrl()),
     key: storeKeyOf(environmentId, version)
 });
 

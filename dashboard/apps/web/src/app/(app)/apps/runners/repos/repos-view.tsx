@@ -1,8 +1,9 @@
 "use client";
 
 /**
- * One card per repository, saying what it may do with the machine and letting
- * somebody change it.
+ * What one repository may do with the machines that serve it, and the control
+ * that changes it. The same decision for every pool serving it is one card and
+ * one press.
  *
  * The order is the order the questions get asked. Is this repository being served
  * at all, and if not why. What is it allowed to run. Whose code is allowed to be
@@ -14,7 +15,6 @@
  * moving, and a card with unsaved changes says so.
  */
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { setForkApprovalAction, setRepoPolicyAction } from "./actions";
@@ -35,50 +35,16 @@ const EVENT_KEYS: Record<RunnerEvent, string> = {
     other: "other"
 };
 
-interface PoolRepos {
-    poolId: string;
-    poolName: string;
-    hostName: string | null;
-    repos: RunnerRepoView[];
-}
-
-export function ReposView({ pools }: { pools: PoolRepos[] }) {
-    const t = useTranslations("runners");
-    const empty = pools.every((pool) => pool.repos.length === 0);
-    if (pools.length === 0 || empty) {
-        return (
-            <Card>
-                <CardBody className="flex flex-col items-start gap-2">
-                    <p className="text-sm">{t("repos.none")}</p>
-                    <p className="max-w-lg text-xs text-muted-foreground">{t("repos.noneHint")}</p>
-                    <Button asChild size="sm" variant="ghost">
-                        <Link href="/apps/runners">{t("dialog.add")}</Link>
-                    </Button>
-                </CardBody>
-            </Card>
-        );
-    }
-
-    return (
-        <div className="flex flex-col gap-6">
-            {pools
-                .filter((pool) => pool.repos.length > 0)
-                .map((pool) => (
-                    <section key={pool.poolId} className="flex flex-col gap-3">
-                        <h2 className="text-sm font-medium text-muted-foreground">
-                            {pool.poolName}
-                            {pool.hostName ? ` - ${pool.hostName}` : ""}
-                        </h2>
-                        {pool.repos.map((repo) => (
-                            <RepoCard key={repo.key} poolId={pool.poolId} repo={repo} />
-                        ))}
-                    </section>
-                ))}
-        </div>
-    );
-}
-
-function RepoCard({ poolId, repo }: { poolId: string; repo: RunnerRepoView }) {
+export function RepoPolicyCard({
+    poolIds,
+    repo,
+    heading
+}: {
+    /** Every pool one save writes to. */
+    poolIds: string[];
+    repo: RunnerRepoView;
+    heading: string;
+}) {
     const t = useTranslations("runners");
     const tcommon = useTranslations("common");
     const router = useRouter();
@@ -108,7 +74,7 @@ function RepoCard({ poolId, repo }: { poolId: string; repo: RunnerRepoView }) {
         setError(null);
         startTransition(async () => {
             const result = await setRepoPolicyAction({
-                poolId,
+                poolIds,
                 key: repo.key,
                 events: draft.events,
                 allowForks: draft.allowForks,
@@ -124,14 +90,14 @@ function RepoCard({ poolId, repo }: { poolId: string; repo: RunnerRepoView }) {
     }
 
     return (
-        // Named after the repository so a pool card can link straight to the one
-        // that says why it is not being served.
-        <Card id={repo.key} className="scroll-mt-20">
+        <Card>
             <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2">
                 <div className="flex min-w-0 flex-col gap-1">
                     <CardTitle className="flex items-center gap-2">
                         <Github className="size-4 text-muted-foreground" />
-                        <span className="truncate">{repo.key}</span>
+                        <span className="truncate" title={heading}>
+                            {heading}
+                        </span>
                         {repo.kind === "org" ? <Badge variant="neutral">{t("repos.wholeOrg")}</Badge> : null}
                     </CardTitle>
                     <Visibility repo={repo} />

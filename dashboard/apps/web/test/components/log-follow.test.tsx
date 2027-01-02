@@ -35,6 +35,14 @@ function scroller(container: HTMLElement): HTMLElement {
 /** Where the scrollbar sits when the view is at the newest line. */
 const BOTTOM = HEIGHT - VIEWPORT;
 
+/** The reader at the newest line, where a log that fills its box leaves them. */
+function atTail(container: HTMLElement): HTMLElement {
+    const element = scroller(container);
+    element.scrollTop = BOTTOM;
+    fireEvent.scroll(element);
+    return element;
+}
+
 describe("a log that is still being written", () => {
     it("shows the newest output while the reader is at the tail", () => {
         const { container, rerender } = render(<LogViewer log="first line" />, { wrapper: MessagesWrapper });
@@ -47,9 +55,34 @@ describe("a log that is still being written", () => {
 
     it("stays where it was put once the reader scrolls back into what went past", () => {
         const { container, rerender } = render(<LogViewer log="first line" />, { wrapper: MessagesWrapper });
-        const element = scroller(container);
+        const element = atTail(container);
 
         element.scrollTop = 120;
+        fireEvent.scroll(element);
+        rerender(<LogViewer log={"first line\nsecond line"} />);
+
+        expect(element.scrollTop).toBe(120);
+    });
+
+    it("keeps following when lines land before the browser reports its own scroll", () => {
+        const { container, rerender } = render(<LogViewer log="first line" />, { wrapper: MessagesWrapper });
+        const element = atTail(container);
+
+        // Nobody moved: the log grew under the tail, and the late report finds it far above the end.
+        Object.defineProperty(element, "scrollHeight", { configurable: true, value: HEIGHT * 2 });
+        fireEvent.scroll(element);
+        rerender(<LogViewer log={"first line\nsecond line"} />);
+
+        expect(element.scrollTop).toBe(HEIGHT * 2);
+    });
+
+    it("lets a reader turning the wheel go up even while lines land", () => {
+        const { container, rerender } = render(<LogViewer log="first line" />, { wrapper: MessagesWrapper });
+        const element = atTail(container);
+
+        fireEvent.wheel(element, { deltaY: -300 });
+        element.scrollTop = 120;
+        Object.defineProperty(element, "scrollHeight", { configurable: true, value: HEIGHT * 2 });
         fireEvent.scroll(element);
         rerender(<LogViewer log={"first line\nsecond line"} />);
 
@@ -88,7 +121,7 @@ describe("a log that is still being written", () => {
 
     it("stays where a drag of the thumb left it, above the tail", () => {
         const { container, rerender } = render(<LogViewer log="first line" />, { wrapper: MessagesWrapper });
-        const element = scroller(container);
+        const element = atTail(container);
 
         fireEvent.pointerDown(element);
         element.scrollTop = 120;

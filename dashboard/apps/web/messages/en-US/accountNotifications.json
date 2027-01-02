@@ -573,8 +573,8 @@
             "description": "A Polar answer finished, stopped or needs you while you were elsewhere."
         },
         "polarKeyBudget": {
-            "label": "An AI key is near or at its own limit",
-            "description": "A provider key reached 80% or all of a daily or monthly cap you set on it."
+            "label": "An AI key or app is near its limit",
+            "description": "A provider key or an app reached 80% of a cap set on it."
         },
         "storageUnreachable": {
             "label": "Upload storage is not reachable",
@@ -747,6 +747,22 @@
         "deployRegistry": {
             "label": "A registry login needs you",
             "description": "A container registry refused a saved login, or its token is about to expire."
+        },
+        "runnersFailed": {
+            "label": "A workflow failed",
+            "description": "A workflow failed on the default branch of a repository your runners serve."
+        },
+        "runnersRecovered": {
+            "label": "A workflow recovered",
+            "description": "A workflow that was failing on the default branch passes again."
+        },
+        "runnersYourRunFailed": {
+            "label": "Your run failed",
+            "description": "A workflow run you started did not succeed."
+        },
+        "runnersApproval": {
+            "label": "A run waits for approval",
+            "description": "A workflow run is held until somebody approves it."
         },
         "deploySecrets": {
             "label": "A secret manager needs you",

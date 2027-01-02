@@ -1041,7 +1041,6 @@
         "web/src/app/(app)/apps/runners/page.tsx",
         "web/src/app/(app)/apps/runners/pool-dialog.tsx",
         "web/src/app/(app)/apps/runners/repos/actions.ts",
-        "web/src/app/(app)/apps/runners/repos/page.tsx",
         "web/src/app/(app)/apps/runners/repos/repos-view.tsx",
         "web/src/app/(app)/apps/runners/runners-view.tsx",
         "web/src/app/(app)/apps/runners/runs-on-snippet.tsx",

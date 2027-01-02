@@ -525,6 +525,23 @@ function indexOf(all: readonly Client[]): Indexed {
     return made;
 }
 
+/** Whether the filters and the search keep a device. */
+function matches(client: Client, query: ClientQuery, needle: string, words: string): boolean {
+    if (client.line && !query.internet) return false;
+    if (query.online === "online" && !client.online) return false;
+    if (query.online === "offline" && client.online) return false;
+    if (query.via !== "all" && client.path?.kind !== query.via) return false;
+    if (query.network !== "" && client.network?.id !== query.network) return false;
+    return needle === "" || words.includes(needle);
+}
+
+/** Everything the filters match, over all pages, in list order. */
+export function matchingClients(all: readonly Client[], query: ClientQuery): Client[] {
+    const { sorted, words } = indexOf(all);
+    const needle = query.q.toLowerCase();
+    return sorted.filter((client, index) => matches(client, query, needle, words[index]!));
+}
+
 export function pageClients(
     all: readonly Client[],
     query: ClientQuery,
@@ -543,11 +560,7 @@ export function pageClients(
         if (client.line && !query.internet) continue;
         counted += 1;
         if (client.online) onlineCount += 1;
-        if (query.online === "online" && !client.online) continue;
-        if (query.online === "offline" && client.online) continue;
-        if (query.via !== "all" && client.path?.kind !== query.via) continue;
-        if (query.network !== "" && client.network?.id !== query.network) continue;
-        if (needle !== "" && !words[index]!.includes(needle)) continue;
+        if (!matches(client, query, needle, words[index]!)) continue;
         matching += 1;
         if (after !== null && keys[index]! <= after) continue;
         if (items.length < query.limit) items.push(client);

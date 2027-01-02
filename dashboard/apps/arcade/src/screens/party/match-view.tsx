@@ -19,6 +19,7 @@ import { QuizView } from "./quiz-view";
 import { Ranking } from "../kit/ranking";
 import { TurnClock } from "../kit/turn-clock";
 import { TurnNotice } from "../kit/turn-notice";
+import { AwayNotice } from "../kit/away-notice";
 import { HistoryPanel } from "../kit/history-panel";
 import { canResign } from "../../lib/party/resign";
 import { ResignButton } from "../kit/resign-button";
@@ -406,6 +407,7 @@ function Play({ view, send, shared, code, onTv, coach }: MatchProps & { code?: s
     return (
         <>
             {!shared && !coach && <TurnNotice view={view} />}
+            {!coach && view.phase !== "over" && <AwayNotice view={view} />}
             {view.turnLeftMs !== null && view.phase === "playing" && <TurnClock view={view} />}
             {view.phase === "over" && !coach && <MatchLanguage view={view} send={send} />}
             {view.ranking && view.ranking.length > 0 && <Ranking view={view} />}

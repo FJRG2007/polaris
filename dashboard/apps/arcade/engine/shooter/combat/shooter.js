@@ -10,17 +10,24 @@ import { screenPoint } from '../ui/screen-point.js';
 import { crouchProfile } from '../player/player-rules.js';
 import { addAmmo, createWeaponState, currentSpread, isReloading, pullTrigger, recoverRecoil, startReload } from './weapons.js';
 import {
-  AI, coolWanted, createCrewMember, createWanted, damageMember, pickTarget, raiseWanted, stars, think
+  AI, TEMPERAMENTS, coolWanted, createCrewMember, createWanted, damageMember, findCover, pickTarget, pickTemperament, raiseWanted,
+  stars, think
 } from './combat-ai.js';
 import { DIFFICULTIES, createMatch, eliminate, enter, isFriend, nextEntrant, playersAlive, teamsAlive } from '../modes/match.js';
 import { findSpawnPoint } from './spawning.js';
 import { RARITIES, ammoOf } from './loot.js';
 import { ColliderGrid } from '../world/collider-grid.js';
+import { BODY_RADIUS, separate } from '../characters/separation.js';
+import { withinBox } from '../world/solids.js';
 import { LootField } from '../world/loot-field.js';
 import { WEAPON_POINTS, createWeaponModel } from './weapon-models.js';
 import { ShotEffects, surfaceNormal, surfaceStyle } from './shot-effects.js';
 import { CombatFeedback } from './combat-feedback.js';
+import { MELEE, knockPose, meleeTarget } from './melee.js';
 import { WeaponAudio } from '../audio/weapon-audio.js';
+import { ramHit } from '../vehicles/ramming.js';
+import { VEHICLE_HEALTH, burn, conditionOf, hurtVehicle, stageOf } from '../vehicles/damage.js';
+import { createDamageFx } from '../vehicles/damage-fx.js';
 import { PersonCrowd, PersonRig } from '../characters/pedestrians.js';
 
 // js/shooter.js
@@ -125,8 +132,17 @@ class Shooter {
     this.nextCrewId = 1;
     // The open city waits before anybody comes
     this.nextSpawnAt = 20;
+    // Fists: the weapon put away, and the run of punches being thrown
+    this.unarmed = false;
+    this.punchedAt = -Infinity;
+    this.combo = 0;
+    this.civilians = null; // the passers-by: { targets, hurt, punch, bodies, shove } (pedestrian-system.js)
+    this.others = null; // () => the other players on foot, as { x, z }
     this.match = null;
     this.matchEndsAt = 0;
+    this.director = null; // modes/director.js: arenas and the battle royale
+    this.holdReinforce = false; // a royale's bots come in as they land
+    this.weaponLock = false; // a gun game hands out the weapon
     this.onMatchEnd = null; // (result) => void, once a match is decided
     this.ammoStash = {};
     this.grid = null;
@@ -134,6 +150,8 @@ class Shooter {
     this.heardShotAt = null;
     this.pickups = [];
     this.time = 0;
+    // What a passer-by hitting back goes for
+    this.brawlTarget = { x: 0, z: 0, blocked: (x, z) => this.blocked(x, z) };
     this.input = { fire: false, aim: false, padFire: false, padAim: false, touchFire: false, touchAim: false };
     this.pad = null; // () => the pad in use, the paired phone's included (main.js)
     this.padWas = { reload: false, weapon: false };
@@ -143,6 +161,8 @@ class Shooter {
     this.materials = {
       marker: new THREE.MeshBasicNodeMaterial({ color: 0xff4438 }),
       ally: new THREE.MeshBasicNodeMaterial({ color: 0x38d9ff }),
+      // The second of the open city's gangs, which fights the first as much as the player
+      rival: new THREE.MeshBasicNodeMaterial({ color: 0xffa02e }),
       ammo: crewMaterial(0x39424c, 0x101418),
       pickup: crewMaterial(0x203040, 0x2aa8ff),
       // Added onto the street, so it glows at any hour
@@ -218,7 +238,7 @@ class Shooter {
         <span style="position:absolute;left:-1px;top:-13px;width:2px;height:7px;background:currentColor;transform-origin:1px 13px;transform:rotate(225deg)"></span>
         <span style="position:absolute;left:-1px;top:-13px;width:2px;height:7px;background:currentColor;transform-origin:1px 13px;transform:rotate(315deg)"></span>
       </div>
-      <div style="position:absolute;right:24px;top:84px;text-align:right;min-width:0;max-width:40vw">
+      <div style="position:absolute;left:24px;top:84px;min-width:0;max-width:40vw">
         <div data-x="stars" style="font-size:22px;letter-spacing:2px"></div>
         <div data-x="standing" style="font-size:16px"></div>
       </div>
@@ -230,6 +250,7 @@ class Shooter {
     this.hudRoot = hud;
     this.hud.stars.style.color = this.theme.hud.stars;
     this.combatHud = new CombatHud(hud, this.theme.hud);
+    this.damageFx = createDamageFx(this.scene);
     this.hud.hint.textContent = t('shooter.hint');
     this.hud.look.textContent = t('shooter.lookHint');
     this.hintUntil = 12;
@@ -254,9 +275,13 @@ class Shooter {
     this.hud.stars.setAttribute('aria-label', t('shooter.wanted', { level }));
     this.renderStanding();
     this.combatHud.render(hudState({
-      vitals: this.vitals, order: this.order, inventory: this.inventory, current: this.current, time: this.time
+      vitals: this.vitals, order: this.order, inventory: this.inventory, current: this.unarmed ? null : this.current, time: this.time
     }));
+    const ridden = this.controllerManager.activeMode;
+    const driven = ridden === 'person' ? null : this.controllerManager.entities?.[ridden];
+    this.combatHud.renderVehicle(driven ? conditionOf(driven) / VEHICLE_HEALTH : null);
     this.renderDamageNumbers();
+    this.hud.cross.style.display = this.unarmed ? 'none' : '';
     this.renderCrosshair(state);
     this.hud.look.style.display = document.body.dataset.input !== 'gamepad' && this.cameraSystem.needsLock?.() ? '' : 'none';
     if (this.time > this.messageUntil) this.hud.message.style.opacity = '0';
@@ -268,10 +293,13 @@ class Shooter {
   /** How many are left in the match, and the team still up. */
   renderStanding() {
     let text = '';
-    if (this.match) {
+    const mode = this.director?.hudText() ?? null;
+    if (this.match?.arena) text = mode ?? '';
+    else if (this.match) {
       text = t('shooter.standing', { players: playersAlive(this.match), teams: teamsAlive(this.match) });
       const mates = this.match.entrants.filter((e) => e.team === 0 && !e.isPlayer);
       if (mates.length) text += ` · ${t('shooter.team', { alive: mates.filter((e) => e.state !== 'out').length, total: mates.length })}`;
+      if (mode) text += ` · ${mode}`;
     }
     if (this.hud.standing.textContent !== text) this.hud.standing.textContent = text;
   }
@@ -280,6 +308,58 @@ class Shooter {
     const camera = this.cameraSystem.camera;
     this.combatHud.renderNumbers(liveDamageNumbers(this.damageNumbers, this.time),
       (n) => screenPoint(n, camera, window.innerWidth, window.innerHeight, _screen));
+  }
+
+  /** Damaged vehicles around smoke, burn and blow up, each with its health over it. */
+  updateVehicles(dt, player) {
+    const controller = this.controllerManager;
+    const mode = controller.activeMode;
+    const driven = mode === 'person' ? null : controller.entities?.[mode] ?? null;
+    const around = this.vehiclesAround();
+    if (driven) {
+      const { x, y, z } = driven.position;
+      around.push({
+        x, y, z, ref: driven,
+        wreck: () => {
+          controller.setMode('person', { follow: true });
+          controller.fleet?.respawn(mode);
+        }
+      });
+    }
+    const bars = [];
+    for (const vehicle of around) {
+      const { ref, x, y, z } = vehicle;
+      if (!ref || conditionOf(ref) >= VEHICLE_HEALTH) continue;
+      if (burn(ref, dt)) {
+        vehicle.wreck?.();
+        this.damageFx.blast(x, y, z);
+        const distance = Math.hypot(player.x - x, player.z - z);
+        if (ref === driven || distance < 6) this.hurtPlayer(ref === driven ? 60 : Math.round(60 * (1 - distance / 6)), { x, z });
+        for (const target of this.civilians?.targets({ x, z }, 5) ?? []) this.civilians.hurt(target.person, 100, { x, z });
+        this.blastCrew(x, z, ref === driven);
+        continue;
+      }
+      const stage = stageOf(ref);
+      if (stage !== 'ok') this.damageFx.smoulder(x, y, z, stage);
+      if (ref !== driven && Math.hypot(player.x - x, player.z - z) < 30) bars.push({ x, y: y + 2, z, ratio: conditionOf(ref) / VEHICLE_HEALTH });
+    }
+    this.damageFx.update(dt);
+    const camera = this.cameraSystem.camera;
+    this.combatHud.renderVehicleBars(bars, (n) => screenPoint(n, camera, window.innerWidth, window.innerHeight, _screen));
+  }
+
+  /** A vehicle blowing up beside gunmen: the nearer, the worse. Teammates are spared. */
+  blastCrew(x, z, byPlayer) {
+    for (const m of [...this.crew]) {
+      const distance = Math.hypot(m.x - x, m.z - z);
+      if (!m.alive || distance >= 7 || (this.match && isFriend(m.team, 0))) continue;
+      m.rig.hit(Math.atan2(m.x - x, m.z - z));
+      this.damageCrew(m, Math.round(150 * (1 - distance / 7)), byPlayer);
+    }
+  }
+
+  damageCrew(member, amount, byPlayer = false) {
+    if (damageMember(member, amount)) this.takedown(member, byPlayer);
   }
 
   /** The player's health, the shield not counted. */
@@ -349,7 +429,7 @@ class Shooter {
     if (code === 'Mouse0') this.input.fire = down && this.enabled();
     else if (code === 'Mouse2') this.input.aim = nextState(bindings.modes.aim, this.input.aim, down);
     else if (!down || !this.enabled()) return;
-    else if (code === 'KeyR') startReload(this.inventory[this.current], this.time);
+    else if (code === 'KeyR') this.reload();
     else if (code === 'KeyG') this.cycle(1);
     else if (/^Digit[1-4]$/.test(code)) this.equip(this.order[Number(code.slice(5)) - 1]);
   }
@@ -364,7 +444,7 @@ class Shooter {
     // X reloads and the d-pad's sides change weapon, once a press
     const reload = value(2) > 0.5;
     const step = value(15) > 0.5 ? 1 : value(14) > 0.5 ? -1 : 0;
-    if (reload && !this.padWas.reload) startReload(this.inventory[this.current], this.time);
+    if (reload && !this.padWas.reload) this.reload();
     if (step && !this.padWas.weapon) this.cycle(step);
     this.padWas = { reload, weapon: Boolean(step) };
   }
@@ -375,30 +455,83 @@ class Shooter {
     if (action === 'fire') this.input.touchFire = down;
     else if (action === 'aim') this.input.touchAim = down;
     else if (down && this.enabled()) {
-      if (action === 'reload') startReload(this.inventory[this.current], this.time);
+      if (action === 'reload') this.reload();
       else if (action === 'weapon') this.cycle(1);
     }
   }
 
-  cycle(step) {
-    const owned = this.order.filter((id) => this.inventory[id]);
-    this.equip(owned[(owned.indexOf(this.current) + step + owned.length) % owned.length]);
+  reload() {
+    if (!this.unarmed) startReload(this.inventory[this.current], this.time);
   }
 
-  /** Takes a carried weapon in hand; a reload left half done is given up. */
+  /** The next of what is carried, bare fists among them. */
+  cycle(step) {
+    const slots = [...this.order.filter((id) => this.inventory[id]), null];
+    const held = slots.indexOf(this.unarmed ? null : this.current);
+    const next = slots[(held + step + slots.length) % slots.length];
+    if (next) this.equip(next);
+    else this.holster();
+  }
+
+  /** Takes a carried weapon in hand, or puts away the one already there; a reload left half done is given up. */
   equip(id) {
-    if (!this.inventory[id] || id === this.current) return;
+    if (this.weaponLock || !this.inventory[id]) return;
+    if (id === this.current && !this.unarmed) {
+      this.holster();
+      return;
+    }
     this.inventory[this.current].reloadingUntil = 0;
     this.current = id;
+    this.unarmed = false;
+    this.anim.shown = null;
+  }
+
+  holster() {
+    if (this.weaponLock) return;
+    this.inventory[this.current].reloadingUntil = 0;
+    this.unarmed = true;
   }
 
   enabled() {
     const mode = this.controllerManager.activeMode;
-    return (mode === 'person' || mode === 'car') && this.cameraSystem.getActivePreset?.().category !== 'scenic';
+    return !this.director?.dropping && (mode === 'person' || mode === 'car') && this.cameraSystem.getActivePreset?.().category !== 'scenic';
   }
 
   isAiming() {
-    return this.input.aim || this.input.padAim || this.input.touchAim;
+    return !this.unarmed && (this.input.aim || this.input.padAim || this.input.touchAim);
+  }
+
+  /** What the people about have to be afraid of: the player's weapon raised or just fired, or null. */
+  threat() {
+    const shot = this.time - (this.firedAt ?? -Infinity) < 1;
+    const aiming = this.controllerManager.activeMode === 'person' && Boolean(this.isAiming());
+    if (!(shot || aiming) || this.deadUntil > this.time) return null;
+    const forward = this.viewForward();
+    const length = Math.hypot(forward.x, forward.z) || 1;
+    return { x: this.player.x, z: this.player.z, fx: forward.x / length, fz: forward.z / length, aiming, shot };
+  }
+
+  scream(at) {
+    this.sfx.at('scream', at, 1);
+  }
+
+  /** The player's car or bike running into a gunman: thrown, hurt by how fast it came, and down if that was enough. */
+  ram(m) {
+    const mode = this.controllerManager.activeMode;
+    if ((mode !== 'car' && mode !== 'cyclist') || this.time < (m.rammedUntil ?? 0) || (this.match && isFriend(m.team, 0))) return;
+    const body = this.controllerManager.getActiveEntity();
+    const hit = ramHit({ x: body.position.x, z: body.position.z, heading: body.heading, speed: body.speed }, m,
+      mode === 'car' ? { halfWidth: 0.86, halfLength: 2.18 } : { halfWidth: 0.35, halfLength: 0.85 });
+    if (!hit) return;
+    m.rammedUntil = this.time + 1;
+    const grid = this.colliderGrid();
+    const x = m.x + hit.vx * 0.25, z = m.z + hit.vz * 0.25;
+    if (!grid.blocked(x, z)) {
+      m.x = x;
+      m.z = z;
+    }
+    m.rig.hit(Math.atan2(hit.vx, hit.vz));
+    if (damageMember(m, hit.speed * 9)) this.takedown(m);
   }
 
   // Shots: the one path they all take
@@ -489,6 +622,7 @@ class Shooter {
     this.emitShot(weapon, _tip, _turn, _side, member.y);
     // A car in the way takes the round meant for them
     const stopped = Boolean(stop.vehicle) && stop.distance < distance - 0.4;
+    if (stopped && stop.vehicle.ref) hurtVehicle(stop.vehicle.ref, Math.max(1, Math.round(damageAt(weapon, stop.distance, 'body') / 5)));
     this.emitRound(weapon, _tip, _end, hit && !stopped && foe.isPlayer ? { atPlayer: true } : mark);
     return stopped;
   }
@@ -512,7 +646,7 @@ class Shooter {
   }
 
   inArena(x, z) {
-    return !this.match || Math.hypot(x - this.match.center.x, z - this.match.center.z) <= ARENA_RADIUS;
+    return !this.match || Boolean(this.director?.quiet) || Math.hypot(x - this.match.center.x, z - this.match.center.z) <= ARENA_RADIUS;
   }
 
   /**
@@ -522,8 +656,12 @@ class Shooter {
   spawnCrew(player, { team = 1, entrant = null } = {}) {
     const grid = this.colliderGrid();
     const ally = Boolean(this.match) && isFriend(team, 0);
-    let at = null;
-    if (ally) {
+    // The director says where in an arena or under a parachute; undefined leaves it to the city's own rule
+    const placed = this.director?.spawnPoint(team);
+    let at = placed ?? null;
+    if (placed !== undefined) {
+      if (!at) return null;
+    } else if (ally) {
       for (let i = 0; i < 12 && !at; i++) {
         const angle = Math.random() * Math.PI * 2;
         const x = player.x + Math.sin(angle) * 4, z = player.z + Math.cos(angle) * 4;
@@ -541,7 +679,8 @@ class Shooter {
     }
     if (!at) return null;
     const { x, z } = at;
-    const member = createCrewMember(this.nextCrewId++, x, z);
+    // A teammate stands by the player whatever happens
+    const member = createCrewMember(this.nextCrewId++, x, z, { temperament: ally ? 'steady' : pickTemperament() });
     member.team = team;
     member.entrant = entrant;
     const [first, ...rest] = this.theme.crewWeapons;
@@ -552,7 +691,7 @@ class Shooter {
       scale: this.theme.characters.crew.scale + Math.random() * this.theme.characters.crew.scaleRange
     });
     member.group = new THREE.Group();
-    member.marker = new THREE.Mesh(this.geometry.marker, ally ? this.materials.ally : this.materials.marker);
+    member.marker = new THREE.Mesh(this.geometry.marker, ally ? this.materials.ally : !this.match && team === 2 ? this.materials.rival : this.materials.marker);
     member.marker.position.y = 2.25;
     member.gun = createWeaponModel(this.weapons[member.weapon].model);
     member.group.add(member.marker);
@@ -560,7 +699,16 @@ class Shooter {
     member.group.position.set(x, member.y, z);
     this.root.add(member.group);
     this.crew.push(member);
+    this.director?.spawned(member);
     return member;
+  }
+
+  /** Another weapon in a bot's hands. */
+  armMember(member, weapon) {
+    this.root.remove(member.gun);
+    member.weapon = weapon;
+    member.gun = createWeaponModel(this.weapons[weapon].model);
+    this.root.add(member.gun);
   }
 
   // Matches
@@ -572,6 +720,7 @@ class Shooter {
     this.deadUntil = 0;
     this.matchEndsAt = 0;
     this.current = this.order[0];
+    this.unarmed = false;
     this.inventory = { [this.current]: createWeaponState(this.weapons[this.current]) };
     this.anim.shown = null;
     this.ammoStash = {};
@@ -587,24 +736,34 @@ class Shooter {
 
   /** Brings in whoever is due: the player's team first, then one hostile at a time. */
   reinforce(player) {
-    if (this.time < this.nextSpawnAt) return;
+    if (this.holdReinforce || this.time < this.nextSpawnAt) return;
     if (this.match) {
       const entrant = nextEntrant(this.match);
-      this.nextSpawnAt = this.time + (entrant?.team === 0 ? 0.3 : 3);
+      this.nextSpawnAt = this.time + (entrant?.team === 0 || this.match.arena ? 0.3 : 3);
       if (entrant && this.spawnCrew(player, { team: entrant.team, entrant: entrant.id })) enter(this.match, entrant.id);
       return;
     }
     this.nextSpawnAt = this.time + this.mode.spawnInterval;
-    if (this.crew.filter((m) => m.alive).length < this.mode.budget(this)) this.spawnCrew(player);
+    if (this.crew.filter((m) => m.alive).length < this.mode.budget(this)) this.spawnCrew(player, { team: Math.random() < 0.5 ? 1 : 2 });
   }
 
   /** Somebody is out of the match; says how it ended the first time it is decided. */
-  knockedOut(entrant) {
+  knockedOut(entrant, killer = null) {
     if (!this.match || entrant === null || entrant === undefined) return;
+    if (this.match.arena) {
+      this.director.kill(entrant, killer);
+      return;
+    }
     const result = eliminate(this.match, entrant);
-    if (!result || this.match.reported) return;
+    if (result) this.decide(result);
+  }
+
+  /** Says how the match ended, once, and shows the match screen a moment later. */
+  decide(result) {
+    if (this.match.reported) return;
+    this.match.result = result;
     this.match.reported = true;
-    this.say(t(result.won ? 'shooter.victory' : 'shooter.defeat', { place: result.place }), 4);
+    this.say(result.draw ? t('lobby.result.draw') : t(result.won ? 'shooter.victory' : 'shooter.defeat', { place: result.place }), 4);
     this.matchEndsAt = this.time + 4;
   }
 
@@ -646,11 +805,19 @@ class Shooter {
       m.y = this.groundAt(m.x, m.z);
       m.group.position.set(m.x, m.y, m.z);
       m.group.rotation.y = m.heading;
-      const down = m.alive ? -1 : Math.min(this.time - m.downAt, DOWN_POSE_SECONDS);
+      // Too far to be seen: neither posed nor drawn
+      const away = Math.hypot(m.x - player.x, m.z - player.z) > 220;
+      m.group.visible = !away;
+      if (m.alive) m.gun.visible = !away;
+      if (away) continue;
+      const down = !m.alive ? Math.min(this.time - m.downAt, DOWN_POSE_SECONDS)
+        : m.knockedAt === undefined ? -1 : knockPose(this.time - m.knockedAt) ?? -1;
       const up = m.alive && m.state === 'engage' && m.sees ? 1 : 0;
       m.rig.aim += (up - m.rig.aim) * Math.min(1, dt * 7);
       const foe = m.foe ?? player;
       m.rig.aimPitch = Math.atan2(foe.y - m.y, Math.max(1, Math.hypot(foe.x - m.x, foe.z - m.z)));
+      m.crouch = (m.crouch ?? 0) + ((m.alive && m.crouching ? 1 : 0) - (m.crouch ?? 0)) * Math.min(1, dt * 8);
+      m.rig.crouch = m.crouch;
       m.rig.weapon = this.weapons[m.weapon].model;
       m.rig.longGun = m.rig.weapon !== 'pistol';
       m.rig.update(dt, m.x, m.z, m.heading, crewGround, this, 0, true, down);
@@ -667,8 +834,10 @@ class Shooter {
     this.crewCrowd.end();
   }
 
+  /** Whether a gunman or a brawler standing at (x, z) would be inside something solid, parked vehicles too. */
   blocked(x, z) {
-    return this.colliderGrid().blocked(x, z);
+    return this.colliderGrid().blocked(x, z)
+      || Boolean(this.controllerManager.fleet?.colliders(x, z, 1).some((c) => withinBox(c, x, z, 0.3)));
   }
 
   hitTargets() {
@@ -694,9 +863,13 @@ class Shooter {
       leftArm.y = rightArm.y = m.y + 1.15;
       head.x = body.x = legs.x = m.x;
       head.z = body.z = legs.z = m.z;
-      head.y = m.y + 1.66;
-      body.y = m.y + 1.12;
-      legs.y = m.y + 0.45;
+      // Crouched, the head and chest come down with the body
+      const low = m.crouch ?? 0;
+      leftArm.y -= 0.4 * low;
+      rightArm.y -= 0.4 * low;
+      head.y = m.y + 1.66 - 0.55 * low;
+      body.y = m.y + 1.12 - 0.4 * low;
+      legs.y = m.y + 0.45 - 0.1 * low;
       this.targets.push(m.spheres);
     }
     return this.targets;
@@ -704,7 +877,54 @@ class Shooter {
 
   // The player's shots
 
+  /** A punch thrown while the fire button is down, at whoever stands in reach: a gunman first, then a passer-by. */
+  punch(player) {
+    const down = this.input.fire || this.input.padFire || this.input.touchFire;
+    if (!down || this.deadUntil > this.time || this.controllerManager.activeMode !== 'person') return;
+    if (this.time - this.punchedAt < MELEE.cooldown) return;
+    this.combo = this.time - this.punchedAt < MELEE.combo ? (this.combo + 1) % MELEE.finisher : 0;
+    this.punchedAt = this.time;
+    const heavy = this.combo === MELEE.finisher - 1;
+    const view = this.viewForward();
+    const length = Math.hypot(view.x, view.z) || 1;
+    const forward = { x: view.x / length, z: view.z / length };
+    const foe = meleeTarget(player, forward, this.crew.filter((m) => m.alive && !(this.match && isFriend(m.team, 0))));
+    const amount = heavy ? MELEE.heavyDamage : MELEE.damage;
+    const struck = foe ?? this.civilians?.punch({ x: player.x, z: player.z }, forward, amount, heavy);
+    if (!struck) return;
+    const at = { x: struck.x, y: this.groundAt(struck.x, struck.z) + 1.4, z: struck.z };
+    this.sfx.at(surfaceStyle('body').sound, at, 1);
+    if (!foe) {
+      addDamageNumber(this.damageNumbers, { target: struck.person, point: at, amount, head: false, critical: heavy }, this.time);
+      this.feedback.hit(struck.dead ? 'kill' : 'hit', this.time);
+      if (!this.match) raiseWanted(this.wanted, struck.dead ? 'takedown' : 'hit');
+      return;
+    }
+    foe.rig.hit(Math.atan2(forward.x, forward.z));
+    addDamageNumber(this.damageNumbers, { target: foe, point: at, amount, head: false, critical: heavy }, this.time);
+    foe.lastSeen = { x: player.x, z: player.z };
+    const fell = damageMember(foe, amount);
+    this.feedback.hit(fell ? 'kill' : 'hit', this.time);
+    if (fell) {
+      this.takedown(foe);
+      return;
+    }
+    if (heavy) {
+      foe.knockedAt = this.time;
+      foe.rig.fallBack = true;
+    }
+    // Their temperament decides: the timid run, everybody else fights
+    foe.state = TEMPERAMENTS[foe.temperament]?.flees ? 'flee' : 'engage';
+    foe.stateTime = 0;
+    foe.target = foe.lastSeen;
+    if (!this.match) raiseWanted(this.wanted, 'hit');
+  }
+
   fire(camera, player) {
+    if (this.unarmed) {
+      this.punch(player);
+      return;
+    }
     const state = this.inventory[this.current];
     const moving = Math.abs(this.controllerManager.getActiveEntity().speed ?? 0) > 0.5;
     const shot = pullTrigger(state, this.time, {
@@ -718,6 +938,7 @@ class Shooter {
       this.say(t('shooter.outOfAmmo'), 1.4);
       return;
     }
+    this.firedAt = this.time;
     const weapon = state.weapon;
     camera.getWorldDirection(_forward);
     _right.crossVectors(_forward, camera.up).normalize();
@@ -732,6 +953,7 @@ class Shooter {
     holder.localToWorld(_muzzle.fromArray(WEAPON_POINTS[weapon.model].muzzle));
     holder.getWorldQuaternion(_facing);
     const targets = this.hitTargets();
+    for (const person of this.civilians?.targets(player, Math.min(weapon.range, 90)) ?? []) targets.push(person);
     const vehicles = this.vehiclesAround();
     let marked = null;
     _side.crossVectors(_forward, camera.up).normalize();
@@ -741,6 +963,7 @@ class Shooter {
       const hit = resolveShot(_start, _dir, weapon.range, this.near, targets, vehicles);
       _end.set(hit.point.x, hit.point.y, hit.point.z);
       const mark = hit.kind === 'target' ? undefined : this.worldImpact(hit, _start, _dir, _end, player.y);
+      if (hit.vehicle?.ref) hurtVehicle(hit.vehicle.ref, Math.max(1, Math.round(damageAt(weapon, hit.distance, 'body') / 5)));
       // What the round struck, for a game or a later effect to react to
       if (hit.kind !== 'target') this.onImpact?.(_end, mark?.surface ?? this.controllerManager.world?.surfaceAt?.(_end.x, _end.z));
       this.emitRound(weapon, _muzzle, _end, { own: true, ...mark });
@@ -749,11 +972,17 @@ class Shooter {
         this.effects.impact(_end, _normal.copy(_dir).negate(), false, 'body');
         marked ??= 'hit';
         if (hit.part === 'head' && marked !== 'kill') marked = 'head';
-        const member = hit.target.member;
+        const member = hit.target.member ?? hit.target.person;
         const amount = Math.round(damageAt(weapon, hit.distance, hit.part) * RARITIES[state.rarity ?? 'common'].damage);
         addDamageNumber(this.damageNumbers, {
           target: member, point: _end, amount, head: hit.part === 'head', critical: isCritical(weapon, hit.distance, hit.part)
         }, this.time);
+        if (hit.target.person) {
+          const dead = this.civilians.hurt(member, amount, player);
+          if (dead) marked = 'kill';
+          if (!this.match) raiseWanted(this.wanted, dead ? 'takedown' : 'hit');
+          continue;
+        }
         member.lastSeen = { x: player.x, z: player.z };
         member.rig.hit(Math.atan2(_dir.x, _dir.z));
         if (member.state !== 'engage') member.state = 'engage';
@@ -773,15 +1002,15 @@ class Shooter {
     if (this.crew.some((m) => m.alive && Math.hypot(m.x - player.x, m.z - player.z) < AI.hearing)) raiseWanted(this.wanted, 'shot');
   }
 
-  takedown(member, byPlayer = true) {
+  takedown(member, byPlayer = true, killer = byPlayer ? 0 : null) {
     if (byPlayer && !this.match) raiseWanted(this.wanted, 'takedown');
-    this.knockedOut(member.entrant);
+    this.knockedOut(member.entrant, killer);
     member.downAt = this.time;
     member.rig.fallBack = member.rig.hitSide > 0; // shot in the back, they go down on their face
     member.gun.visible = member.marker.visible = false;
     member.removeAt = this.time + 8;
-    // What they carried is left where they fell
-    this.dropPickup(member.x + 0.6, member.z, member.weapon, this.groundAt(member.x + 0.6, member.z));
+    // What they carried is left where they fell, except in an arena
+    if (!this.match?.arena) this.dropPickup(member.x + 0.6, member.z, member.weapon, this.groundAt(member.x + 0.6, member.z));
   }
 
   dropPickup(x, z, weapon, y, rarity = 'common') {
@@ -874,14 +1103,21 @@ class Shooter {
     if (sense) this.senseTimer = 0;
     const stance = this.stance();
     const grid = this.colliderGrid();
-    // Everybody a bot could fight: the player and, in a match, every other bot of another team
-    const me = { x: player.x, y: player.y, z: player.z, eye: stance.eye, team: 0, alive: this.deadUntil <= this.time, isPlayer: true };
-    const bodies = this.match ? [me, ...this.crew] : [me];
+    // Everybody a bot could fight: the player and every other bot of another team
+    const me = { x: player.x, y: player.y, z: player.z, eye: stance.eye, team: 0, alive: this.deadUntil <= this.time && !this.director?.dropping, isPlayer: true };
+    const bodies = [me, ...this.crew];
     const canSee = (m, c) => grid.sees({ x: m.x, y: m.y + EYE, z: m.z }, { x: c.x, y: c.y + (c.eye ?? EYE), z: c.z });
     const skill = DIFFICULTIES[this.match?.difficulty ?? 'normal'];
     let engaged = false;
     for (const m of this.crew) {
       if (!m.alive) continue;
+      this.ram(m);
+      if (!m.alive) continue;
+      // Knocked down, they neither look nor move until they are up
+      if (m.knockedAt !== undefined) {
+        if (knockPose(this.time - m.knockedAt) !== null) continue;
+        delete m.knockedAt;
+      }
       // The player moves between two looks: a foe that is the player is where they are now
       if (m.foe?.isPlayer) m.foe = me;
       if (sense) {
@@ -915,22 +1151,37 @@ class Shooter {
       } else if (m.state === 'engage' && foe && distance < 14) {
         goal = null;
       } else if (m.state === 'cover' && foe) {
-        goal = { x: m.x - dx, z: m.z - dz };
+        // Looked for once per stay in cover; backing away where there is nothing to get behind
+        m.cover ??= findCover(m, foe, (x, z) => grid.blocked(x, z), (p, f) => canSee({ ...p, y: m.y }, f))
+          ?? { x: m.x - dx, z: m.z - dz };
+        goal = m.cover;
+        speed = 4.2;
+      } else if (m.state === 'flee' && m.target) {
+        goal = { x: m.x * 2 - m.target.x, z: m.z * 2 - m.target.z };
+        speed = 4.8;
+      }
+      const order = this.director?.order(m);
+      if (order) {
+        goal = order;
         speed = 4.2;
       }
+      if (m.state !== 'cover') m.cover = null;
+      // Down behind their cover, and the careful ones down to shoot as well
+      m.crouching = (m.state === 'cover' && Boolean(m.cover) && Math.hypot(m.cover.x - m.x, m.cover.z - m.z) <= 0.5)
+        || (m.state === 'engage' && !goal && m.temperament === 'careful');
       if (goal) {
         const gx = goal.x - m.x, gz = goal.z - m.z;
         const gl = Math.hypot(gx, gz);
         if (gl > 0.5) {
           const nx = m.x + (gx / gl) * speed * dt, nz = m.z + (gz / gl) * speed * dt;
           // Along the wall when it cannot go straight
-          if (!grid.blocked(nx, nz)) {
+          if (!this.blocked(nx, nz)) {
             m.x = nx;
             m.z = nz;
           } else {
             m.patrol = null;
-            if (!grid.blocked(nx, m.z)) m.x = nx;
-            else if (!grid.blocked(m.x, nz)) m.z = nz;
+            if (!this.blocked(nx, m.z)) m.x = nx;
+            else if (!this.blocked(m.x, nz)) m.z = nz;
           }
           m.heading = Math.atan2(gx, gz);
         }
@@ -951,8 +1202,38 @@ class Shooter {
     this.heardShotAt = null;
   }
 
+  /** Nobody stands inside anybody: one pass over the player, the gunmen, the passers-by and the other players. */
+  keepApart(player) {
+    const bodies = [];
+    const add = (who, x, z, weight) => bodies.push({ who, x, z, fromX: x, fromZ: z, radius: BODY_RADIUS, weight });
+    const onFoot = this.controllerManager.activeMode === 'person' && this.deadUntil <= this.time;
+    const body = onFoot ? this.controllerManager.entities?.person : null;
+    if (body) add(body, player.x, player.z, 2);
+    for (const other of this.others?.() ?? []) add(null, other.x, other.z, 0);
+    for (const m of this.crew) if (m.alive && m.knockedAt === undefined) add(m, m.x, m.z, 1.5);
+    const passers = this.civilians?.bodies(player.x, player.z, 50) ?? [];
+    for (const p of passers) add(p, p.x, p.z, 1);
+    separate(bodies);
+    for (const b of bodies) {
+      const dx = b.x - b.fromX, dz = b.z - b.fromZ;
+      if (!b.who || (!dx && !dz)) continue;
+      if (b.who === body) {
+        // Never pushed into a wall
+        const at = { x: b.x, y: body.position.y, z: b.z };
+        this.controllerManager.pushOut?.(at, 0.48);
+        body.position.x = at.x;
+        body.position.z = at.z;
+      } else if (this.blocked(b.x, b.z)) continue;
+      else if (this.crew.includes(b.who)) {
+        b.who.x = b.x;
+        b.who.z = b.z;
+      } else this.civilians.shove(b.who, dx, dz);
+    }
+  }
+
   /** A bot with nothing to fight wanders; in a match, around a circle that closes on the arena's middle. */
   wanderPoint(m) {
+    if (this.director?.quiet) return this.director.wander(m);
     if (!this.match) return { x: m.home.x + (Math.random() - 0.5) * 30, z: m.home.z + (Math.random() - 0.5) * 30 };
     const closed = Math.min(1, (this.time - this.match.startedAt) / ARENA_CLOSE_SECONDS);
     const radius = Math.random() * Math.max(25, ARENA_RADIUS * (1 - closed));
@@ -975,6 +1256,9 @@ class Shooter {
     if (!hit || stopped) return;
     const damage = damageAt(weapon, distance, 'body');
     if (foe.isPlayer) {
+      // A round that finds the player at the wheel finds the vehicle too
+      const ridden = this.controllerManager.activeMode;
+      if (ridden !== 'person') hurtVehicle(this.controllerManager.entities[ridden], Math.max(1, Math.round(damage / 5)));
       this.hurtPlayer(damage * BOT_DAMAGE * (inCar ? 0.6 : 1), m);
       this.controllerManager.entities?.person?.rig?.hit(Math.atan2(foe.x - m.x, foe.z - m.z));
       return;
@@ -986,7 +1270,7 @@ class Shooter {
       foe.stateTime = 0;
       foe.target = { x: m.x, z: m.z };
     }
-    if (damageMember(foe, damage * BOT_ON_BOT_DAMAGE)) this.takedown(foe, false);
+    if (damageMember(foe, damage * BOT_ON_BOT_DAMAGE)) this.takedown(foe, false, m.entrant);
   }
 
   /** @param {{ x: number, z: number }} [source] where it came from, for the HUD's arc */
@@ -997,6 +1281,12 @@ class Shooter {
     const { dead } = applyDamage(this.vitals, amount, this.time);
     this.hurt = Math.min(1, this.hurt + amount / 30);
     if (!dead) return;
+    if (this.match?.arena) {
+      this.deadUntil = Infinity;
+      this.say(t(this.match.arena.rules.respawn ? 'shooter.wasted' : 'shooter.eliminated'), 3);
+      this.knockedOut(0, source?.entrant ?? null);
+      return;
+    }
     if (this.match) {
       // Out for the rest of the match; the team, if any is left, fights on
       this.deadUntil = Infinity;
@@ -1006,6 +1296,14 @@ class Shooter {
     }
     this.deadUntil = this.time + 3.5;
     this.say(t('shooter.wasted'), 3.5);
+  }
+
+  /** The player back on their feet in an arena, the bots left as they are. */
+  revive() {
+    this.vitals = createVitals(this.theme.vitals);
+    this.damageNumbers.length = 0;
+    this.feedback.reset();
+    this.deadUntil = 0;
   }
 
   respawn() {
@@ -1057,11 +1355,11 @@ class Shooter {
 
     // In the rig's right hand, which the body raises along the aim (posed this frame, controllers.js)
     const rig = this.controllerManager.entities?.person?.rig;
-    this.playerGun.visible = onFoot && !first && !this.controllerManager.personHidden && this.deadUntil <= this.time;
+    this.playerGun.visible = onFoot && !this.unarmed && !first && !this.controllerManager.personHidden && this.deadUntil <= this.time;
     // Drawing, recoil and reloading are in the body's pose (weaponPose), so the hands go with the weapon
     if (rig) rig.hold(this.playerGun);
 
-    this.viewRoot.visible = first && this.deadUntil <= this.time;
+    this.viewRoot.visible = first && !this.unarmed && this.deadUntil <= this.time;
     if (!this.viewRoot.visible) return;
     this.viewRoot.position.copy(camera.position);
     this.viewRoot.quaternion.copy(camera.quaternion);
@@ -1087,6 +1385,8 @@ class Shooter {
     const camera = this.cameraSystem.camera;
     const player = { x: entity.position.x, y: this.controllerManager.activeMode === 'helicopter' ? 0 : entity.position.y, z: entity.position.z };
     Object.assign(this.player, player);
+    this.brawlTarget.x = player.x;
+    this.brawlTarget.z = player.z;
     camera.updateMatrixWorld();
     this.sfx.listen(camera);
     if (on) this.sfx.warm();
@@ -1095,7 +1395,7 @@ class Shooter {
       this.near = this.colliders.filter((c) => c.maxX > player.x - NEAR_RADIUS && c.minX < player.x + NEAR_RADIUS
         && c.maxZ > player.z - NEAR_RADIUS && c.minZ < player.z + NEAR_RADIUS);
       // A game with chests has nothing lying about: it is found in them
-      if (!this.loot && this.pickups.length === 0 && on) {
+      if (!this.loot && this.pickups.length === 0 && on && !this.director?.quiet) {
         for (const id of this.theme.pickups) {
           const a = Math.random() * Math.PI * 2, d = 12 + Math.random() * 25;
           const x = player.x + Math.sin(a) * d, z = player.z + Math.cos(a) * d;
@@ -1121,7 +1421,7 @@ class Shooter {
     const firing = this.input.fire || this.input.padFire || this.input.touchFire;
     this.controllerManager.aiming = on && (this.isAiming() || firing);
     this.controllerManager.zoomAim = on && this.isAiming() && this.controllerManager.activeMode === 'person';
-    if (on && (this.isAiming() || firing)) this.raisedUntil = this.time + 0.9;
+    if (on && !this.unarmed && (this.isAiming() || firing)) this.raisedUntil = this.time + 0.9;
     const state = this.inventory[this.current];
     const back = recoverRecoil(state, dt);
     if (on) {
@@ -1138,7 +1438,10 @@ class Shooter {
 
     // What the body does with its hands next frame (controllers.js)
     this.anim.raise += ((on && this.time < this.raisedUntil ? 1 : 0) - this.anim.raise) * Math.min(1, dt * 12);
-    this.controllerManager.weaponPose = {
+    const punching = (this.time - this.punchedAt) / MELEE.thrown;
+    this.controllerManager.weaponPose = this.unarmed ? {
+      aim: 0, punch: punching < 1 ? punching : -1, hand: this.combo % 2 === 0 ? 1 : 0
+    } : {
       aim: this.anim.raise,
       pitch: this.cameraSystem.personLook?.pitch ?? 0,
       long: this.weapons[this.current].model !== 'pistol',
@@ -1159,10 +1462,12 @@ class Shooter {
     }
     // A match goes on whatever the player is looking at; the open city's crews come only while they can be fought
     if (on || this.match) this.reinforce(player);
-    if (this.loot?.update(this.time, dt, player, (x, z) => this.inArena(x, z)) === 'announce') {
+    if (!this.match?.arena && this.loot?.update(this.time, dt, player, (x, z) => this.inArena(x, z)) === 'announce') {
       this.say(t('shooter.supplyDrop'), 3);
     }
     this.updateCrew(dt, player, this.controllerManager.activeMode === 'car');
+    this.keepApart(player);
+    this.updateVehicles(dt, player);
     this.poseCrew(dt, player);
 
     camera.getWorldDirection(_forward);

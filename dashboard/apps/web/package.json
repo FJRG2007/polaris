@@ -157,7 +157,7 @@
     "devDependencies": {
         "@breezystack/lamejs": "1.2.7",
         "@mediapipe/tasks-vision": "1.1.1",
-        "@polaris-app/arcade": "0.1.21",
+        "@polaris-app/arcade": "0.1.26",
         "@polaris-app/calendar": "0.1.0",
         "@polaris-app/cloud-servers": "0.1.1",
         "@polaris-app/crm": "0.1.0",

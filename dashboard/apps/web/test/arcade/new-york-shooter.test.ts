@@ -56,10 +56,10 @@ describe("weapons", () => {
     it("kicks the view up per shot and recovers it back to zero", () => {
         const s = weapons.createWeaponState(WEAPONS.rifle);
         weapons.pullTrigger(s, 0, { down: true, random: fixed });
-        expect(s.recoilPitch).toBeCloseTo(0.036);
+        expect(s.recoilPitch).toBeCloseTo(0.012);
         const back = weapons.recoverRecoil(s, 0.05);
-        expect(back.pitch).toBeCloseTo(0.011);
-        expect(s.recoilPitch).toBeCloseTo(0.025);
+        expect(back.pitch).toBeCloseTo(0.011, 3);
+        expect(s.recoilPitch).toBeCloseTo(0.001);
         weapons.recoverRecoil(s, 1);
         expect(s.recoilPitch).toBe(0);
         expect(s.bloom).toBe(0);
@@ -158,6 +158,46 @@ describe("crew state machine", () => {
         expect(ai.damageMember(m, 150)).toBe(true);
         expect(m.alive).toBe(false);
         expect(ai.damageMember(m, 10)).toBe(false);
+    });
+});
+
+describe("crew temperaments", () => {
+    const player = { x: 0, z: 0 };
+    const seen = { seesPlayer: true, player, heardShotAt: null };
+
+    it("sends the timid running and brings them back to patrol", () => {
+        const m = ai.createCrewMember(1, 10, 0, { temperament: "timid" });
+        ai.think(m, seen, 0.2);
+        expect(m.state).toBe("flee");
+        ai.think(m, { seesPlayer: false, player, heardShotAt: null }, ai.AI.fleeTime + 0.1);
+        expect(m.state).toBe("patrol");
+    });
+
+    it("ducks the careful out of sight now and then, and never the bold", () => {
+        const careful = ai.createCrewMember(1, 10, 0, { temperament: "careful" });
+        const bold = ai.createCrewMember(2, 10, 0, { temperament: "bold" });
+        for (const m of [careful, bold]) {
+            ai.think(m, seen, 0.2);
+            ai.think(m, seen, 3.1);
+        }
+        expect([careful.state, bold.state]).toEqual(["cover", "engage"]);
+    });
+
+    it("picks every temperament in its share", () => {
+        expect([0, 0.5, 0.7, 0.9].map((roll) => ai.pickTemperament(() => roll))).toEqual([
+            "steady",
+            "bold",
+            "careful",
+            "timid"
+        ]);
+    });
+
+    it("finds a spot the foe cannot see, or none in the open", () => {
+        const member = { x: 10, z: 0 };
+        // A wall hides everything more than a meter to one side
+        const spot = ai.findCover(member, player, () => false, (p: { z: number }) => Math.abs(p.z) < 1)!;
+        expect(Math.abs(spot.z)).toBeGreaterThanOrEqual(1);
+        expect(ai.findCover(member, player, () => false, () => true)).toBeNull();
     });
 });
 

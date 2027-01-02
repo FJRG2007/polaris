@@ -31,7 +31,8 @@ const state = vi.hoisted(() => ({
     setUps: 0,
     stored: null as null | { akVersion: number; envelope: string },
     bodies: [] as string[],
-    down: false
+    down: false,
+    storeDown: false
 }));
 
 // The real seal, with fewer iterations so the suite stays fast.
@@ -52,7 +53,12 @@ vi.mock("@polaris/chat-crypto/device-lock", () => ({
 
 vi.mock("@/lib/chat/e2ee/account-key-client", () => ({
     keyState: async () => state.keyState,
-    deviceStore: () => ({}),
+    deviceStore: () => ({
+        read: async () => {
+            if (state.storeDown) throw new Error("Connection to Indexed Database server lost");
+            return null;
+        }
+    }),
     publishedKeyVerifier: () => ({ verify: async () => state.published }),
     setUpAccountKey: async () => {
         state.setUps++;
@@ -100,6 +106,7 @@ function freshBrowser(): void {
 }
 
 beforeEach(() => {
+    state.storeDown = false;
     state.keyState = null;
     state.held = null;
     state.published = true;
@@ -127,6 +134,14 @@ describe("where the account and this browser stand", () => {
         heldAccount();
         state.published = false;
         expect((await kit.kitStatus()).kind).toBe("missing");
+    });
+});
+
+describe("a key store that does not answer", () => {
+    it("is never read as a browser without the key", async () => {
+        heldAccount();
+        state.storeDown = true;
+        expect(await kit.kitStatus()).toEqual({ kind: "none" });
     });
 });
 

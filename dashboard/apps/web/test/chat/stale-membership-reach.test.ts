@@ -18,6 +18,7 @@ interface Room {
     spaceId: string | null;
     private: boolean;
     archived: boolean;
+    matchRoom: boolean;
 }
 
 let rooms: Room[] = [];
@@ -139,6 +140,7 @@ const room = (id: string, spaceId: string | null, extra: Partial<Room> = {}): Ro
     spaceId,
     private: spaceId === null,
     archived: false,
+    matchRoom: false,
     ...extra
 });
 

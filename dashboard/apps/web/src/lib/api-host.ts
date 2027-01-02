@@ -15,10 +15,15 @@
  * A client that sends the header to the dashboard's own hostname only narrows what
  * it can reach, so trusting it from the edge needs no further proof.
  *
- * Pure and dependency-free: the middleware runs on the edge runtime, where the
+ * Every app is also called at `<app>/v1/...` there (`api-addresses.ts`).
+ *
+ * Pure: the middleware runs on the edge runtime, where the
  * route list (`api-docs/routes.ts`, with its schemas) cannot be imported. A test
  * holds these prefixes to that list, so a documented route cannot be left off.
  */
+
+import { API_APPS, aliasedRoute } from "./api-addresses";
+import { GATEWAY_EXPOSED_HEADERS } from "./polar/gateway/answer-headers";
 
 /** The request header the edge sets on every request to the API hostname. */
 export const API_HOST_HEADER = "x-polaris-api-host";
@@ -39,6 +44,7 @@ export const API_HOST_PATHS = [
 
 /** Whether `pathname` is part of the public API the API hostname serves. */
 export function isApiHostPath(pathname: string): boolean {
+    if (aliasedRoute(pathname) !== null) return true;
     for (const path of API_HOST_PATHS) {
         if (path.endsWith("/")) {
             if (pathname.startsWith(path)) return true;
@@ -49,8 +55,24 @@ export function isApiHostPath(pathname: string): boolean {
     return false;
 }
 
+/** What the API hostname answers at its root: where each app's API starts, and
+ *  the document that describes them all. */
+export function apiHostIndex() {
+    return {
+        name: "Polaris API",
+        apps: Object.fromEntries(API_APPS.map((app) => [app, `/${app}/v1`])),
+        reference: "/api/openapi.json"
+    };
+}
+
 /** Headers a script on another origin may read from an answer. */
-const EXPOSED = ["Retry-After", "X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset"];
+const EXPOSED = [
+    "Retry-After",
+    "X-RateLimit-Limit",
+    "X-RateLimit-Remaining",
+    "X-RateLimit-Reset",
+    ...GATEWAY_EXPOSED_HEADERS
+];
 
 /**
  * CORS for the API hostname. Any origin, and never credentials: a key is sent in

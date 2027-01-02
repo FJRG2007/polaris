@@ -28,9 +28,15 @@
 
 import { z } from "zod";
 import { randomBytes } from "node:crypto";
-import { prisma } from "@polaris/db";
+import { Prisma, prisma } from "@polaris/db";
 import { generateToken, hashToken, tokenMatchesHash } from "@polaris/core/tokens";
 import { monthStart } from "@/lib/polar/usage";
+import {
+    APP_LOGO_MAX,
+    appRulesSchema,
+    readAppRules,
+    type AppRules
+} from "@/lib/polar/gateway/app-rules";
 
 /** Most profiles, keys and tokens one person may hold. */
 export const PROFILES_MOST = 50;
@@ -55,7 +61,15 @@ export const profileInputSchema = z.object({
     // What its column can hold.
     monthlyTokens: z.number().int().min(1).max(2_147_483_647).nullable().default(null),
     monthlyRequests: z.number().int().min(1).max(1e9).nullable().default(null),
-    monthlyUsd: z.number().min(0.01).max(1e7).multipleOf(0.01).nullable().default(null)
+    monthlyUsd: z.number().min(0.01).max(1e7).multipleOf(0.01).nullable().default(null),
+    // Absent keeps the stored rules; null makes it a plain profile again.
+    app: appRulesSchema.nullable().optional(),
+    // Absent keeps the stored picture; "" takes it off.
+    logo: z
+        .string()
+        .max(APP_LOGO_MAX)
+        .regex(/^(data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/]+=*)?$/)
+        .optional()
 });
 export type ProfileInput = z.infer<typeof profileInputSchema>;
 
@@ -69,6 +83,10 @@ export interface GatewayProfile {
     monthlyRequests: number | null;
     /** US dollars, over the calls whose model has a known price. */
     monthlyUsd: number | null;
+    /** Access, order, names and limits (`app-rules.ts`); absent for none. */
+    app?: AppRules | null;
+    /** A `data:` URL, "" for none. Read by the screens, not by a call. */
+    logo?: string;
 }
 
 const PROFILE_SELECT = {
@@ -78,8 +96,19 @@ const PROFILE_SELECT = {
     model: true,
     monthlyTokens: true,
     monthlyRequests: true,
-    monthlyUsd: true
+    monthlyUsd: true,
+    app: true
 } as const;
+
+/** A stored row with its rules read. */
+function asProfile<T extends { app?: unknown }>(row: T): Omit<T, "app"> & { app: AppRules | null } {
+    return { ...row, app: readAppRules(row.app) };
+}
+
+const stored = ({ app, ...input }: ProfileInput) => ({
+    ...input,
+    ...(app === undefined ? {} : { app: app ?? Prisma.DbNull })
+});
 
 export interface UrlTokenView {
     id: string;
@@ -108,7 +137,7 @@ export async function gatewayView(userId: string): Promise<GatewayView> {
             where: { userId },
             orderBy: { createdAt: "asc" },
             take: PROFILES_MOST,
-            select: { ...PROFILE_SELECT, createdAt: true, orgId: true }
+            select: { ...PROFILE_SELECT, logo: true, createdAt: true, orgId: true }
         }),
         prisma.polarGatewayToken.findMany({
             where: { userId },
@@ -129,7 +158,10 @@ export async function gatewayView(userId: string): Promise<GatewayView> {
         })
     ]);
     return {
-        profiles: profiles.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })),
+        profiles: profiles.map((row) => ({
+            ...asProfile(row),
+            createdAt: row.createdAt.toISOString()
+        })),
         tokens: tokens.map((row) => ({
             id: row.id,
             name: row.name,
@@ -174,6 +206,16 @@ export async function keyOrgId(userId: string, apiKeyId: string): Promise<string
     return row?.orgId ?? null;
 }
 
+/** The organization an app is on the shelf of, while its maker is still on
+ *  that roster; null for the person's own. */
+export async function profileOrgId(userId: string, profileId: string): Promise<string | null> {
+    const row = await prisma.polarGatewayProfile.findFirst({
+        where: { id: profileId, userId },
+        select: { orgId: true }
+    });
+    return row?.orgId && (await stillOnRoster(userId, row.orgId)) ? row.orgId : null;
+}
+
 /** Make a profile; `orgId` only for somebody the caller has checked holds
  *  that organization's `polar.manage`. */
 export async function createProfile(
@@ -184,11 +226,11 @@ export async function createProfile(
     const count = await prisma.polarGatewayProfile.count({ where: { userId } });
     if (count >= PROFILES_MOST) return "too_many";
     const row = await prisma.polarGatewayProfile.create({
-        data: { userId, orgId, ...input },
+        data: { userId, orgId, ...stored(input) },
         select: PROFILE_SELECT
     });
     forgetBindings();
-    return row;
+    return asProfile(row);
 }
 
 export async function updateProfile(
@@ -198,11 +240,15 @@ export async function updateProfile(
 ): Promise<GatewayProfile | GatewayRefusal> {
     const result = await prisma.polarGatewayProfile.updateMany({
         where: { id, userId },
-        data: input
+        data: stored(input)
     });
     if (result.count === 0) return "not_found";
     forgetBindings();
-    return { id, ...input };
+    const row = await prisma.polarGatewayProfile.findFirst({
+        where: { id, userId },
+        select: PROFILE_SELECT
+    });
+    return row ? asProfile(row) : "not_found";
 }
 
 /** Delete a profile, revoking every key and token bound to it first. */
@@ -363,7 +409,8 @@ export async function verifyUrlToken(
     if (!row || !tokenMatchesHash(presented, row.tokenHash)) return null;
     if (row.revokedAt || row.user.bannedAt) return null;
     touchToken(row.id, now);
-    return { id: row.id, userId: row.userId, profile: row.profile, orgId: row.orgId };
+    const profile = row.profile ? asProfile(row.profile) : null;
+    return { id: row.id, userId: row.userId, profile, orgId: row.orgId };
 }
 
 /** How long a key's binding is trusted before it is read again. A change made
@@ -393,7 +440,8 @@ export async function bindingForKey(apiKeyId: string, now = Date.now()): Promise
         where: { apiKeyId },
         select: { orgId: true, profile: { select: PROFILE_SELECT } }
     });
-    const binding = { profile: row?.profile ?? null, orgId: row?.orgId ?? null };
+    const profile = row?.profile ? asProfile(row.profile) : null;
+    const binding = { profile, orgId: row?.orgId ?? null };
     if (bindings.size >= BINDINGS_MOST) bindings.clear();
     bindings.set(apiKeyId, { at: now, binding });
     return binding;

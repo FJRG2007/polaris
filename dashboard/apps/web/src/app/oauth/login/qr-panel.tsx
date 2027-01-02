@@ -329,11 +329,11 @@ export function QrSignInPanel({
                     <p className="max-w-[15rem] text-xs text-muted-foreground">
                         {hint ?? t("qr.hint")}
                     </p>
-                    {code ? (
-                        <p className="font-mono text-sm tracking-widest">
-                            {grouped(code.userCode)}
-                        </p>
-                    ) : null}
+                    {/* Its line is there before the code is: the card is centered, so growing
+                        when the code arrives moved the Sign in button from under a click. */}
+                    <p className="font-mono text-sm tracking-widest" aria-hidden={code ? undefined : true}>
+                        {code ? grouped(code.userCode) : "\u00a0"}
+                    </p>
                     {reconnecting ? (
                         <p role="status" className="text-xs text-muted-foreground">
                             {t("qr.retrying")}

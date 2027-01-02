@@ -189,7 +189,15 @@ export function activitySession(
 export const activityMessageSchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("pose"), game: gameId, pose: poseSchema }).strict(),
     z.object({ kind: z.literal("lamps"), game: gameId, lamps: lampsSchema }).strict(),
-    z.object({ kind: z.literal("aim"), game: gameId, aiming: z.boolean() }).strict()
+    z.object({ kind: z.literal("aim"), game: gameId, aiming: z.boolean() }).strict(),
+    z
+        .object({
+            kind: z.literal("match"),
+            game: gameId,
+            mode: z.string().min(1).max(16),
+            difficulty: z.string().min(1).max(16)
+        })
+        .strict()
 ]);
 
 export type ActivityMessage = z.infer<typeof activityMessageSchema>;

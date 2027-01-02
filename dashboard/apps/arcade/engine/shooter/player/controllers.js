@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { hurtVehicle, impactDamage } from '../vehicles/damage.js';
 import { CHARACTERS } from '../combat/define-weapons.js';
 import { isTypingInField } from '../dom.js';
 import { PersonCrowd, PersonRig } from '../characters/pedestrians.js';
@@ -8,11 +9,12 @@ import { VehicleFleet, doorPoint } from '../vehicles/fleet.js';
 import { HEADLIGHTS } from '../world/vehicle-lights.js';
 import {
   HELI_CRUISE_SPEED, KEY_BINDINGS, PERSON_MOVE, approachVelocity, arrivalFor, cameraRelativeMove, createJumpState, createTurnSignal,
-  heliTopSpeed, playerBrakeLamp, settleBody, signalTurn, slideVelocity, staysCrouched, stepJump, stepTurbo, stepTurnSignal, toggleHazard,
+  heliTopSpeed, playerBrakeLamp, settleBody, signalTurn, slideVelocity, staysCrouched, startSlide, stepSlide, stepJump, stepTurbo, stepTurnSignal, toggleHazard,
   turnLamps, turnToward, wrapAngle
 } from './player-rules.js';
 import { bindings, canonical, nextState } from '../input/keybindings.js';
 import { polygonContact } from '../world/building-collision.js';
+import { MANTLE, findLedge, mantleAt } from './mantle.js';
 import { FAR_RING_MAX, mapClamp, overlapsBodies, overlapsFootprints, placeArrival } from '../world/arrival-placement.js';
 
 // Player models, animation and movement for walking, driving, cycling and flying.
@@ -634,8 +636,31 @@ class PlayerController {
 
   // What every body stands on, on foot or on wheels: the surface drawn under it (lawn, plaza, median), else the
   // raised city block, else the road. The same answer for the player, the crews and the landing helicopter.
-  getGroundHeight(x, z) {
-    return this.world.groundHeight(x, z);
+  // `mode` 'person' also stands them on whatever solid they have climbed onto.
+  getGroundHeight(x, z, mode) {
+    const ground = this.world.groundHeight(x, z);
+    const feet = mode === 'person' ? this.entities?.person?.position.y : undefined;
+    if (!(feet > ground + 0.3)) return ground;
+    let top = ground;
+    for (const c of this.solidsAt(x, z)) {
+      if (c.maxY > top && c.maxY <= feet + 0.3 && this.standsOver(c, x, z, 0.2)) top = c.maxY;
+    }
+    return top;
+  }
+
+  /** The buildings and standing vehicles around (x, z); a list of its own, good until the next call. */
+  solidsAt(x, z) {
+    this._solids ??= [];
+    this._solids.length = 0;
+    for (const c of this.nearColliders(x, z, 1.5)) this._solids.push(c);
+    for (const c of this.fleet?.colliders(x, z, 1.5) ?? []) this._solids.push(c);
+    return this._solids;
+  }
+
+  /** Whether the footprint of `c` is within `radius` of (x, z), whatever its height. */
+  standsOver(c, x, z, radius) {
+    const body = { car: false, radius, extX: radius, extZ: radius, bottom: 0, top: Infinity };
+    return buildingContact(c, x, (c.minY ?? 0), z, body, this._standing ??= { nx: 0, nz: 0, depth: 0 });
   }
 
   // Static colliders within `r` of (x, z), kept in their original order and indexed once into 48 m cells.
@@ -676,6 +701,14 @@ class PlayerController {
     return out;
   }
 
+  /** A bicycle or helicopter run into something at `into` metres a second: hurt by it, and stopped short. */
+  crash(vehicle, into) {
+    const damage = impactDamage(into);
+    if (!damage) return;
+    hurtVehicle(vehicle, damage);
+    vehicle.speed *= 0.4;
+  }
+
   resolveHorizontalCollision(pos, radius, carEntity = null, entity = carEntity) {
     // The detailed island (the helicopter may roam out over the harbour & the boroughs)
     const heli = this.activeMode === 'helicopter';
@@ -706,7 +739,13 @@ class PlayerController {
       if (!buildingContact(c, pos.x, pos.y, pos.z, body, contact)) continue;
       pos.x += contact.nx * contact.depth;
       pos.z += contact.nz * contact.depth;
-      if (carEntity) carEntity.speed *= 0.6;
+      if (carEntity) {
+        const into = -((sinH * carEntity.speed + (carEntity.vx || 0)) * contact.nx + (cosH * carEntity.speed + (carEntity.vz || 0)) * contact.nz);
+        hurtVehicle(carEntity, impactDamage(into));
+        carEntity.speed *= 0.6;
+      } else if (entity?.speed) {
+        this.crash(entity, -((Math.sin(entity.heading) * entity.speed) * contact.nx + (Math.cos(entity.heading) * entity.speed) * contact.nz));
+      }
     }
     let gx = pos.x;
     let gz = pos.z;
@@ -717,6 +756,11 @@ class PlayerController {
         const { nx, nz, depth } = contact;
         pos.x += nx * depth;
         pos.z += nz * depth;
+
+        // A bicycle or a helicopter takes its knocks too (a car's are counted below)
+        if (!carEntity && entity?.speed) {
+          this.crash(entity, -((Math.sin(entity.heading) * entity.speed) * nx + (Math.cos(entity.heading) * entity.speed) * nz));
+        }
 
         if (this._collisionListener && entity && entity.type !== 'person') {
           const sin = carEntity ? sinH : Math.sin(entity.heading);
@@ -732,6 +776,7 @@ class PlayerController {
           const totalVz = cosH * carEntity.speed + (carEntity.vz || 0);
           const vn = -(totalVx * nx + totalVz * nz);
           if (vn > 0.5) {
+            hurtVehicle(carEntity, impactDamage(vn));
             const headOn = Math.abs(sinH * nx + cosH * nz);
             const sideDot = cosH * nx - sinH * nz;
             carEntity.vx = (carEntity.vx || 0) + nx * vn * 0.42;
@@ -796,6 +841,8 @@ class PlayerController {
         p.rig.reload = held?.reload ?? -1;
         p.rig.kick = held?.kick ?? 0;
         p.rig.draw = held?.draw ?? 0;
+        p.rig.punch = held?.punch ?? -1;
+        p.rig.punchHand = held?.hand ?? 1;
         const down = this.activeMode === 'person' ? this.personDown ?? -1 : -1;
         p.rig.fallBack = true;
         // At the car's door the rig is posed against the car instead (car-boarding.js)
@@ -926,6 +973,12 @@ class PlayerController {
     const k = this.keys;
     const yaw = Number.isFinite(this.viewYaw) ? this.viewYaw : p.heading;
     const move = cameraRelativeMove(Number(k.forward || 0) - Number(k.backward || 0), Number(k.right || 0) - Number(k.left || 0), yaw);
+    const jumpPressed = Boolean(k.up) && !this._jumpDown;
+    this._jumpDown = Boolean(k.up);
+    if (p.mantle) {
+      this.climb(p, dt);
+      return;
+    }
     // Sprinting stands up; aiming or firing (shooter.js sets `aiming`) holds the pace to a run
     const sprinting = Boolean(k.turbo) && move.amount > 0.05;
     if (!k.turbo) this._sprintHeld = false;
@@ -937,7 +990,19 @@ class PlayerController {
     const groundBefore = this.getGroundHeight(p.position.x, p.position.z, 'person');
     const grounded = p.position.y <= groundBefore + 0.02 && p.verticalVel <= 0;
     const rate = (move.amount > 0 ? PERSON_MOVE.accel : PERSON_MOVE.decel) * (grounded ? 1 : PERSON_MOVE.airControl);
-    const v = approachVelocity(p.vx || 0, p.vz || 0, move.x * move.amount * top, move.z * move.amount * top, rate, dt);
+    // Crouching out of a sprint slides; standing up or leaving the ground ends it
+    const fresh = p.crouching && !p.wasCrouching;
+    p.wasCrouching = p.crouching;
+    if (!p.crouching || !grounded) p.sliding = false;
+    let v = null;
+    if (fresh && grounded) {
+      v = startSlide(p.vx || 0, p.vz || 0);
+      p.sliding = Boolean(v);
+    } else if (p.sliding) {
+      v = stepSlide(p.vx || 0, p.vz || 0, dt);
+      p.sliding = Boolean(v);
+    }
+    v ??= approachVelocity(p.vx || 0, p.vz || 0, move.x * move.amount * top, move.z * move.amount * top, rate, dt);
     p.vx = v.vx;
     p.vz = v.vz;
     p.speed = Math.hypot(p.vx, p.vz);
@@ -959,6 +1024,19 @@ class PlayerController {
 
     const groundY = this.getGroundHeight(p.position.x, p.position.z, 'person');
     p.jump ??= createJumpState();
+    // Jumping at a ledge, or holding jump on the way past one, climbs it
+    if (jumpPressed || (k.up && !grounded)) {
+      const heading = move.amount > 0.05 ? Math.atan2(move.x, move.z) : p.heading;
+      const ledge = findLedge(p.position, { x: Math.sin(heading), z: Math.cos(heading) },
+        (x, z) => this.solidsAt(x, z), (c, x, z, radius) => this.standsOver(c, x, z, radius));
+      if (ledge) {
+        const { x, y, z } = p.position;
+        p.mantle = { from: { x, y, z }, to: ledge, t: 0 };
+        p.heading = heading;
+        p.crouching = p.sliding = false;
+        return;
+      }
+    }
     if (stepJump(p.jump, grounded, !!k.up, dt)) {
       // Jumping from a crouch stands up first, as in most third-person games
       if (p.crouching) p.crouching = false;
@@ -970,6 +1048,15 @@ class PlayerController {
       p.position.y = groundY;
       p.verticalVel = 0;
     }
+  }
+
+  climb(p, dt) {
+    const m = p.mantle;
+    m.t = Math.min(1, m.t + dt / MANTLE.seconds);
+    const at = mantleAt(m.from, m.to, m.t);
+    p.position.set(at.x, at.y, at.z);
+    p.vx = p.vz = p.speed = p.verticalVel = 0;
+    if (m.t >= 1) p.mantle = null;
   }
 
   updateCar(dt) {
@@ -1162,7 +1249,9 @@ class PlayerController {
 
     const floor = this.getGroundHeight(h.position.x, h.position.z) + 0.25;
     if (h.position.y < floor) {
+      hurtVehicle(h, impactDamage(-h.verticalSpeed));
       this.reportCollision(h, groundCollider, 'ground', h.position.x, floor, h.position.z, 0, 1, 0, -h.verticalSpeed);
+      h.verticalSpeed = 0;
     }
     h.position.y = Math.max(floor, Math.min(380, h.position.y));
     this.resolveHorizontalCollision(h.position, 4.5, null, h);

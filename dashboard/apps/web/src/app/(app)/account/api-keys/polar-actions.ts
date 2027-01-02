@@ -9,16 +9,13 @@
  */
 
 import { z } from "zod";
-import { rateLimit } from "@/lib/rate-limit-service";
 import { recordAudit } from "@/lib/audit-service";
-import { newDeviceRefusal } from "@/lib/device-grace";
-import { requireUser } from "@/lib/session";
+import { mayMakeSecret } from "@/lib/polar/gateway/secrets";
 import * as store from "@/lib/polar/gateway/profiles";
+import * as apps from "@/lib/polar/gateway/app-connections";
+import type { AppConnectionChoice } from "@/lib/polar/gateway/app-rules";
 import { actingOrgId, mayManageOrgPolar } from "@/lib/polar/acting-org";
 import { gatewayCaller, type Result } from "@/lib/polar/gateway/caller";
-
-/** Secrets one account may make an hour. */
-const SECRETS_PER_HOUR = 30;
 
 const idSchema = z.string().uuid();
 const nameSchema = z.string().trim().min(1).max(60);
@@ -28,6 +25,17 @@ export async function refreshGateway(): Promise<Result<store.GatewayView>> {
     const who = await gatewayCaller(false);
     if ("error" in who) return { ok: false, error: who.error };
     return { ok: true, value: await store.gatewayView(who.user.id) };
+}
+
+/** The connections and models an app may be given: the person's own and those
+ *  granted to them. */
+export async function appChoices(appId: unknown): Promise<Result<AppConnectionChoice[]>> {
+    const who = await gatewayCaller(false);
+    if ("error" in who) return { ok: false, error: who.error };
+    const id = idSchema.safeParse(appId);
+    if (!id.success) return { ok: false, error: who.t("gatewayApi.errors.invalid") };
+    const orgId = await store.profileOrgId(who.user.id, id.data);
+    return { ok: true, value: await apps.appConnectionChoices(who.user.id, orgId) };
 }
 
 export async function saveProfile(
@@ -40,9 +48,15 @@ export async function saveProfile(
     const target = id === null ? { success: true as const, data: null } : idSchema.safeParse(id);
     if (!parsed.success || !target.success)
         return { ok: false, error: who.t("gatewayApi.errors.invalid") };
+    const rules = parsed.data.app;
+    const orgId = target.data
+        ? await store.profileOrgId(who.user.id, target.data)
+        : await profileOrg(who.user);
+    if (rules && !apps.rulesWithin(rules, await apps.appConnectionChoices(who.user.id, orgId)))
+        return { ok: false, error: who.t("gatewayApi.errors.invalid") };
     const saved = target.data
         ? await store.updateProfile(who.user.id, target.data, parsed.data)
-        : await store.createProfile(who.user.id, parsed.data, await profileOrg(who.user));
+        : await store.createProfile(who.user.id, parsed.data, orgId);
     if (typeof saved === "string") return { ok: false, error: who.t(`gatewayApi.errors.${saved}`) };
     return { ok: true, value: saved };
 }
@@ -70,21 +84,6 @@ export async function deleteProfile(id: unknown): Promise<Result<null>> {
 async function profileOrg(user: { id: string; isAdmin: boolean }): Promise<string | null> {
     const orgId = await actingOrgId(user.id);
     return orgId && (await mayManageOrgPolar(user, orgId)) ? orgId : null;
-}
-
-/** The gate every secret passes: a new device waits, and a burst is refused. */
-async function mayMakeSecret(
-    user: Awaited<ReturnType<typeof requireUser>>,
-    t: (key: "gatewayApi.errors.rateLimited") => string
-) {
-    const blocked = await newDeviceRefusal(user);
-    if (blocked) return blocked;
-    const limited = await rateLimit(
-        `polar-gateway-secrets:${user.id}`,
-        SECRETS_PER_HOUR,
-        3_600_000
-    );
-    return limited.ok ? null : t("gatewayApi.errors.rateLimited");
 }
 
 const tokenSchema = z.object({ name: nameSchema, profileId: profileIdSchema });
