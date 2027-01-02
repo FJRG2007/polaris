@@ -1427,6 +1427,8 @@ async function initApp() {
         gamepadControls.update(dt);
         // A world shared with others goes on behind the menu: the host's is everybody's
         if (!paused || sharedWorld?.active) simulate(dt, now);
+        // The camera holds still behind a menu, the mouse must still be given back
+        cameraSystem.watchPointer();
         // Behind the menu too: somebody who opens it right after joining is standing there, not gone
         // A passenger is drawn by the others sitting or hanging out where their seat is
         const seat = sharedWorld?.active ? sharedWorld.seat() : null;

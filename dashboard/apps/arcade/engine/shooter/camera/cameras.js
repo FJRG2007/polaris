@@ -283,6 +283,23 @@ class CameraSystem {
     document.exitPointerLock?.();
   }
 
+  /**
+   * Every frame, paused or not: a captured mouse that turns nothing (a menu, map or scenic view came up while it was
+   * held) is given back, so the cursor is never stuck.
+   */
+  watchPointer() {
+    const held = document.pointerLockElement;
+    const stuck = Boolean(held) && (held !== this.domElement || !this.canLockPointer() || this.mouseFree);
+    if (stuck) {
+      this.releasing = true;
+      document.exitPointerLock?.();
+    }
+    const allowed = this.canLockPointer();
+    if (!stuck && allowed === this.wasAllowed) return;
+    this.wasAllowed = allowed;
+    this.syncCursor();
+  }
+
   setInvertY(value) {
     this.invertY = Boolean(value);
     try { localStorage.setItem(storageKey('look-invert-y'), this.invertY ? '1' : '0'); } catch { /* Storage is optional. */ }
@@ -528,7 +545,7 @@ class CameraSystem {
       this.camera.near = near;
       this.camera.updateProjectionMatrix();
     }
-    if (this.isLocked() && !this.canLockPointer()) this.releaseLock();
+    this.watchPointer();
   }
 
   // The vehicle's spring arm, applied after the follow smoothing so easing can never carry the lens into a wall:
