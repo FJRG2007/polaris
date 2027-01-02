@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        without: [screens, library, packages, everything]
+        without: [ui, core, server, nothing]
     defaults:
       run:
         working-directory: dashboard
@@ -35,11 +35,12 @@ jobs:
           web=dashboard/apps/web/src
           back() { git rm -rq --cached "$@" > /dev/null; rm -rf "$@"; git checkout -q "$base" -- "$@"; }
           case "${{ matrix.without }}" in
-            screens) back "$web/app" "$web/components" ;;
-            library) back "$web/lib"; rm "$web/app/(app)/apps/deploy/build-limits-actions.ts" "$web/app/(app)/apps/deploy/build-limits-card.tsx"; git checkout -q "$base" -- "$web/app/(app)/apps/deploy/service-settings.tsx" ;;
-            packages) back dashboard/packages "$web/components" ;;
-            everything) back dashboard ;;
+            ui) back dashboard/packages/ui dashboard/apps/web/src/components ;;
+            core) back dashboard/packages/core ;;
+            server) back dashboard/packages/deploy dashboard/packages/hostd-client dashboard/packages/config ;;
+            nothing) ;;
           esac
+          node .github/stages.mjs
           git status --short | head -60
       - uses: actions/setup-node@v7
         with:
@@ -57,6 +58,7 @@ jobs:
           # The server's compilation is the one that runs out; the rest is not needed.
           until grep -qE "Compiled with|Compiled successfully|FATAL ERROR|Failed to compile|npm error" "$RUNNER_TEMP/build.log"; do sleep 5; done
           kill "$build" 2>/dev/null || true
+          grep "^\[stage\]" "$RUNNER_TEMP/build.log" | tail -60; echo "last stage begun:"; cat "$RUNNER_TEMP"/stage-* || true
           grep -E "Compiled|FATAL|Failed|Mark-Compact|Module not found" "$RUNNER_TEMP/build.log" | head -20
           ! grep -qE "FATAL ERROR|Failed to compile" "$RUNNER_TEMP/build.log"
         env:
