@@ -18,6 +18,8 @@ function duel(options: Partial<sim.ArenaOptions> = {}) {
     const b = sim.addPlayer(arena, "b");
     Object.assign(a.cells[0]!, { x: 1000, y: 1000 });
     Object.assign(b.cells[0]!, { x: 2000, y: 2000 });
+    // Past the grace a creature has on coming in
+    a.safeUntil = b.safeUntil = 0;
     return { arena, a, b };
 }
 
@@ -61,6 +63,20 @@ describe("eating", () => {
         expect(sim.massOf(a)).toBeGreaterThanOrEqual(219);
         for (let tick = 0; tick < 70; tick++) sim.step(arena);
         expect(b.cells).toHaveLength(1);
+    });
+
+    it("cannot eat one that has just come in, until its grace is over", () => {
+        const { arena, a, b } = duel();
+        a.cells[0]!.mass = 200;
+        b.safeUntil = arena.tick + sim.SAFE_TICKS;
+        Object.assign(b.cells[0]!, { x: 1005, y: 1000 });
+        sim.step(arena);
+        expect(b.cells).toHaveLength(1);
+        for (let tick = 0; tick <= sim.SAFE_TICKS && b.cells.length; tick++) {
+            Object.assign(b.cells[0]!, { x: a.cells[0]!.x + 5, y: a.cells[0]!.y });
+            sim.step(arena);
+        }
+        expect(b.cells).toHaveLength(0);
     });
 
     it("never takes a teammate", () => {
@@ -194,5 +210,26 @@ describe("the tick budget", () => {
         );
         // A tick is 50 ms; the bound is generous so a busy runner does not flake
         expect(step + frame).toBeLessThan(40);
+    });
+});
+
+describe("the computer", () => {
+    it("gives up a chase after a while and leaves the creature alone for a time", () => {
+        const arena = sim.createArena({ ...OPTIONS, bots: 1 }, 5);
+        const bot = [...arena.players.values()].find((player) => player.bot)!;
+        const me = sim.addPlayer(arena, "me");
+        me.safeUntil = 0;
+        bot.cells[0]!.mass = 400;
+        let chasedOnce = false;
+        let gaveUp = false;
+        for (let tick = 0; tick < 20 * 20 && !gaveUp; tick++) {
+            // Keep the prey just in sight, out of reach, so only patience ends the chase
+            Object.assign(me.cells[0]!, { x: bot.cells[0]!.x + 200, y: bot.cells[0]!.y });
+            sim.step(arena);
+            if (bot.chase?.prey === me.id) chasedOnce = true;
+            if (bot.chase && bot.chase.restUntil > arena.tick) gaveUp = true;
+        }
+        expect(chasedOnce).toBe(true);
+        expect(gaveUp).toBe(true);
     });
 });

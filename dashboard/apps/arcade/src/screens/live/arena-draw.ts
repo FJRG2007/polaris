@@ -55,6 +55,9 @@ export const newScene = (): ArenaScene => ({
     drawnAt: 0
 });
 
+/** Later than this, frames are not uneven but stopped for a while. */
+const RESYNC_MS = 600;
+
 /** How many samples a thing keeps: a few ticks of drawing delay at most. */
 const KEPT = 12;
 
@@ -81,6 +84,12 @@ export function takeFrame(scene: ArenaScene, frame: ArenaFrame, now: number): vo
     // The earliest a tick has come is how far this clock is from the server's;
     // it creeps later too, so a slower route is followed rather than fought
     const base = now - frame.tick * TICK_MS;
+    // Far later than any uneven connection is a stream that stopped (a paused game, a hidden tab, a stall):
+    // the clock starts again from here instead of drawing behind it for the next half minute
+    if (scene.offset !== null && base - scene.offset > RESYNC_MS) {
+        scene.offset = base;
+        scene.late = 0;
+    }
     if (scene.offset === null || base < scene.offset) scene.offset = base;
     else scene.offset += (base - scene.offset) * 0.002;
     const late = base - scene.offset;
