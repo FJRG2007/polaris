@@ -21,7 +21,7 @@ import { useProjectCan } from "./access-context";
 import { DbEngineIcon } from "@/components/db-engine-icon";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { isUnexpectedFailure } from "@/lib/unexpected-failure";
+import { HISTORY_RESTARTED, isUnexpectedFailure } from "@/lib/unexpected-failure";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { PrivateNetworkPanel } from "./private-network-panel";
 import { useCallback, useEffect, useState, useTransition, type ReactNode } from "react";
@@ -2138,7 +2138,9 @@ function ActivityList({ overview, compact }: { overview: Overview; compact: bool
                         <p className="mt-1 text-danger">
                             {isUnexpectedFailure(operation.error)
                                 ? t("database.unexpected")
-                                : operation.error}
+                                : operation.error === HISTORY_RESTARTED
+                                  ? t("database.historyRestarted")
+                                  : operation.error}
                         </p>
                     ) : null}
                 </li>

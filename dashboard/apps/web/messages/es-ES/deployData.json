@@ -1,6 +1,7 @@
 {
     "database": {
         "unexpected": "Se detuvo por un error que Polaris no esperaba. Vuelve a intentarlo.",
+        "historyRestarted": "El disco del servidor estaba casi lleno y el historial se detuvo para que la base de datos siguiera en marcha. Vuelve a empezar desde ese momento; los anteriores ya no se pueden recuperar.",
         "unreadable": "No se pudo leer esta base de datos",
         "tabs": {
             "version": "Versión",

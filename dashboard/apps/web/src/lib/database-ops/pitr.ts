@@ -21,6 +21,7 @@
  */
 
 import { prisma } from "@polaris/db";
+import { HISTORY_RESTARTED } from "@/lib/unexpected-failure";
 import { assertEnvironmentRoom } from "@/lib/orgs/quota-service";
 import { shortHash, slugify } from "@polaris/deploy";
 import { deployDatabase, deployDatabaseAndWait } from "@/lib/database-service";
@@ -231,7 +232,7 @@ export async function sweepArchives(): Promise<{
                         kind: "archive",
                         status: "failed",
                         step: "Recovery history",
-                        error: "The server's disk was almost full, so the history stopped to keep the database running. It starts again from now: earlier moments can no longer be recovered.",
+                        error: HISTORY_RESTARTED,
                         finishedAt: new Date()
                     }
                 });
