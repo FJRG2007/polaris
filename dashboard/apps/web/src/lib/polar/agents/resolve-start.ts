@@ -165,9 +165,13 @@ export async function resolvedStart(
         : pick.source.startsWith("tool:")
           ? sourceForWork(sources, pick.source.slice("tool:".length), null)
           : (sources.find((entry) => entry.key === pick.source) ?? null);
-    const resolved = source
-        ? resolveCodeEngine(source, { provider: pick.provider, model: pick.model }, { needsSession: true })
-        : null;
+    // A Polar source with no model is Automatic, or its provider's default: the
+    // native engine takes either, and only the other tools need one named.
+    const resolved = !source
+        ? null
+        : isPolarSource(source.key) && !pick.model
+          ? { cli: NATIVE_ENGINE, accountId: null, useMachineLogin: false, modelChoice: null }
+          : resolveCodeEngine(source, { provider: pick.provider, model: pick.model }, { needsSession: true });
     if (!source || !resolved) return { error: (await getTranslations("polar"))("code.noSource") };
     // The person's engine, or this session's override from the composer;
     // either is honored only where it can run the pick, else Automatic.
