@@ -81,6 +81,8 @@ export interface RunnerMachine {
     /** What a contained runner has written inside its container, or null when it
      *  cannot be measured. */
     diskBytes(runner: RunnerHandle): Promise<number | null>;
+    /** What the job a runner is working on is, or null when it cannot be told yet. */
+    facts(name: string, runner: RunnerHandle): Promise<JobFacts | null>;
     /** Take a finished runner off the machine and report what it left behind. */
     reap(name: string, runner: RunnerHandle): Promise<RunnerRemains>;
     /** Remove whatever no live runner accounts for. */

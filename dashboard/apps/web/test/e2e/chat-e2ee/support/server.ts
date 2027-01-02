@@ -55,6 +55,25 @@ export async function keyPackagesOf(userId: string): Promise<number> {
     return prisma.mlsKeyPackage.count({ where: { userId } });
 }
 
+/** The ids of this account's devices that have a key package published. */
+export async function keyPackageDevicesOf(userId: string): Promise<string[]> {
+    const rows = await prisma.mlsKeyPackage.findMany({ where: { userId }, select: { device: true }, distinct: ["device"] });
+    return rows.map((row) => row.device);
+}
+
+/** What the server holds of one device in one conversation, so a failure says which step broke: counts and ids, never keys. */
+export async function deviceInGroup(channelId: string, userId: string, device: string): Promise<string> {
+    const address = `${userId}/${device}`;
+    const [group, welcomes, commits, packages] = await Promise.all([
+        prisma.mlsGroup.findUnique({ where: { channelId }, select: { epoch: true } }),
+        prisma.mlsGroupEvent.findMany({ where: { channelId, recipient: address, kind: "welcome" }, select: { epoch: true, sender: true } }),
+        prisma.mlsGroupEvent.count({ where: { channelId, sender: address, kind: "commit" } }),
+        prisma.mlsKeyPackage.count({ where: { userId, device } })
+    ]);
+    const joins = welcomes.map((welcome) => `epoch ${welcome.epoch} from ${welcome.sender}`).join("; ") || "none";
+    return `device ${address}: group epoch ${group?.epoch ?? "no group"}, welcomes ${joins}, own commits ${commits}, key packages left ${packages}`;
+}
+
 /**
  * The titles of the notices `userId` holds whose message names `words` - a
  * device's system, say. One device is one notice: its sign-in alert, rewritten

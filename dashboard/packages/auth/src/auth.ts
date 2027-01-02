@@ -1422,6 +1422,13 @@ async function sessionUnproven(
     return sessionHeldBack(session.userId, session.id, twoFactorEnabled);
 }
 
+/**
+ * Routes the library serves and no Polaris client calls, answered as if they did
+ * not exist. This one hands back the authenticator's secret after setup, which
+ * the setup screen shows once and nothing should be able to read again.
+ */
+const CLOSED_ENDPOINTS: readonly string[] = ["/two-factor/get-totp-uri"];
+
 /** Registering a passkey is the one that also wants the password proved. The
  *  others already ask for it, or only ever take something away. */
 const NEEDS_PASSWORD: ReadonlySet<string> = new Set([
@@ -1458,6 +1465,7 @@ export async function refuseProtectedEndpoint(
     request: Request
 ): Promise<Response | null> {
     const path = new URL(request.url).pathname;
+    if (CLOSED_ENDPOINTS.some((closed) => path.endsWith(closed))) return new Response(null, { status: 404 });
     const endpoint = [...CLEARED_ONLY_ENDPOINTS].find((known) => path.endsWith(known));
     if (!endpoint) return null;
 

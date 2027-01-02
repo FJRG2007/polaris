@@ -82,8 +82,9 @@ and resends whatever an earlier run committed and never sent. Then:
 - `reconcile` brings the group's leaves in line with the conversation
   (`roster`): every device of the accounts that left is removed, then the
   devices of the people in it with no leaf are added (a Welcome each, and the
-  new epoch's history key sealed to them). `sendSealed` runs it before it
-  seals, so however somebody was added or left - the member list, an invite,
+  new epoch's history key sealed to them), and so are the signed-in devices
+  of the people already in it that hold none (`unjoined`, BUG-0560).
+  `sendSealed` runs it before it seals, so however somebody was added or left - the member list, an invite,
   a join request, a space, an organization, an account deleted - nothing said
   afterwards is sealed to a key of somebody who left, and a newcomer reads it
   without having opened the conversation since. A failed removal fails the
@@ -1008,7 +1009,7 @@ IETF KEYTRANS, Signal safety numbers.
 What the person sees is Discord's model: a device signed in to the account reads
 its sealed chats, earlier ones included, with nothing scanned or typed. Each
 browser is its own MLS device with its own leaf and joins the account's groups
-when it opens them (BUG-0232); what it lacks on arrival is the account key, which
+when it opens them (BUG-0232) or is added by the next sender (BUG-0560); what it lacks on arrival is the account key, which
 every history key is sealed to. It now gets that from another of the account's
 devices:
 

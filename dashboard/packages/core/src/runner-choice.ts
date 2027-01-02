@@ -34,6 +34,9 @@ export const ciChoiceSchema = z.object({
     workflows: z.record(ciWorkflowFileSchema, z.enum(CI_MODES)).default({}),
     /** Unix seconds until which the runners count as up. */
     until: z.number().int().min(0).default(0),
+    /** GitHub's machines are not serving jobs: a repository that may move does so
+     *  without waiting. Absent from choices written before this. */
+    degraded: z.boolean().optional(),
     free: z.number().int().min(0).default(0),
     waiting: z.number().int().min(0).default(0)
 });

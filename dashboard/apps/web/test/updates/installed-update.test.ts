@@ -68,6 +68,14 @@ describe("the update on offer", () => {
         expect(updateChangelog).toHaveBeenCalledWith("bbbbbbb", "ccccccc");
     });
 
+    it("ends at the build the card offers, whatever a later check says", async () => {
+        getUpdateStatus.mockResolvedValueOnce({ phase: "building", current: "bbbbbbb", latest: "ddddddd" });
+        await updateChangelogAction("ccccccc");
+        expect(updateChangelog).toHaveBeenCalledWith("bbbbbbb", "ccccccc");
+        getUpdateStatus.mockResolvedValueOnce({ phase: "building", current: "bbbbbbb", latest: "ddddddd" });
+        expect(await updateChangelogAction("main...other")).toBeNull();
+    });
+
     it.each(["building", "blocked", "up-to-date", "unknown"])("lists nothing while %s", async (phase) => {
         getUpdateStatus.mockResolvedValueOnce({ phase, current: "bbbbbbb", latest: "ccccccc" });
         expect(await updateChangelogAction()).toBeNull();

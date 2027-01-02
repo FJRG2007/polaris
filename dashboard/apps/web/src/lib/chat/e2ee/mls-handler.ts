@@ -48,6 +48,8 @@ const ORK_PREFIX = "ork:";
 const MEMBER_PAGE = 100;
 /** Accounts `roster` checks outside the list, and names to add, at most (a `claim-key-packages` call's worth). */
 const JOINABLE_PAGE = 100;
+/** As many leaves as `roster` takes in one call. */
+const LEAVES_NAMED = 1000;
 
 function json(body: unknown, status = 200): NextResponse {
     return NextResponse.json(body, { status, headers: { "cache-control": "no-store" } });
@@ -79,14 +81,15 @@ const accountOf = (address: string) => address.slice(0, address.indexOf("/"));
 /**
  * What the server says of a group's roster as the caller's copy holds it
  * (`accounts`, the accounts with a leaf; `devices`, their leaves): the accounts
- * that left, the ones that may join, the retired devices, and whether somebody
+ * that left, the ones that may join, the retired devices, the devices of the
+ * group's own people that hold no leaf yet (`unjoined`), and whether somebody
  * who left with no leaf still holds the current epoch's key (`rekey`).
  *
  * The people on the conversation's list reach it; anybody else named (a member the
  * server runs, or one who left) is asked of `channelAccess`, the rule every op follows -
  * at most a page of them per call, so naming made-up ids buys no more than any other op.
  */
-async function rosterOf(userId: string, channelId: string, accounts: readonly string[], devices: readonly string[], ciphersuite: number) {
+async function rosterOf(userId: string, channelId: string, accounts: readonly string[], devices: readonly string[], ciphersuite: number, self?: string) {
     const audience = new Set((await conversationAudience({ id: userId }, channelId)) ?? []);
     const named = new Set(accounts);
     const others = [...named].filter((id) => id !== userId && !audience.has(id)).slice(0, JOINABLE_PAGE);
@@ -106,7 +109,13 @@ async function rosterOf(userId: string, channelId: string, accounts: readonly st
     // Somebody with no leaf who still holds the current epoch's key (sealed to them while they were in it) and no
     // longer reaches the conversation: removing a leaf would not move the epoch, so the caller moves it itself.
     const holderReach = await Promise.all(holders.filter((id) => !named.has(id)).map((id) => channelAccess({ id }, channelId)));
-    return { departed: others.filter((_, i) => !reach[i]), joinable, retired, rekey: holderReach.some((reached) => !reached) };
+    const departed = others.filter((_, i) => !reach[i]);
+    // Only for people who still reach the conversation, and only when the leaves were all named
+    // (a list cut at the schema's limit would call a joined device unjoined).
+    const inside = [...named].filter((id) => id === userId || audience.has(id));
+    const unjoined =
+        devices.length < LEAVES_NAMED ? await delivery.unjoinedDevices(inside, self ? [...devices, self] : devices, ciphersuite, JOINABLE_PAGE) : [];
+    return { departed, joinable, retired, unjoined, rekey: holderReach.some((reached) => !reached) };
 }
 
 /**
@@ -246,7 +255,7 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
     switch (body.op) {
         case "claim-key-packages": {
             if (!(await allReach(body.channelId, body.userIds))) return json(REFUSED, 403);
-            const claimed = await delivery.claimKeyPackages(body.userIds, body.ciphersuite);
+            const claimed = await delivery.claimKeyPackages(body.userIds, body.ciphersuite, body.devices);
             return json({ keyPackages: claimed.map((c) => ({ address: c.address, keyPackage: text(c.keyPackage) })) });
         }
         case "account-keys": {
@@ -427,12 +436,12 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
                 // out, let in or retire - what the caller's catch-up and `roster` would have found.
                 const [current, roster] = await Promise.all([
                     delivery.groupEpoch(body.channelId),
-                    rosterOf(userId, body.channelId, body.current.accounts, body.current.devices, body.current.ciphersuite)
+                    rosterOf(userId, body.channelId, body.current.accounts, body.current.devices, body.current.ciphersuite, delivery.deviceAddress(userId, body.device))
                 ]);
                 // i18n-ignore: a reason code the client reads, never shown as it is
                 if (current === null || current !== BigInt(body.epoch)) return json({ error: "staleEpoch" }, 409);
                 // i18n-ignore: a reason code the client reads, never shown as it is
-                if (roster.departed.length || roster.joinable.length || roster.retired.length || roster.rekey) return json({ error: "rosterChanged" }, 409);
+                if (roster.departed.length || roster.joinable.length || roster.retired.length || roster.unjoined.length || roster.rekey) return json({ error: "rosterChanged" }, 409);
             }
             const id = await sealed.sendSealed(userId, {
                 channelId: body.channelId,

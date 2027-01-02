@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const nav = vi.hoisted(() => ({ path: "/chat", counted: 0, prefetched: [] as string[] }));
 
+vi.mock("@/app/(app)/chat/direct-bulk-actions", () => ({}));
 vi.mock("next/navigation", () => ({
     useParams: () => ({}),
     usePathname: () => nav.path,

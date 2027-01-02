@@ -10,6 +10,7 @@ import { MessagesWrapper } from "../setup/i18n";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/app/(app)/chat/direct-bulk-actions", () => ({}));
 vi.mock("next/navigation", () => ({
     useParams: () => ({}),
     usePathname: () => "/chat",

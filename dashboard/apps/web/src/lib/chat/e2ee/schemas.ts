@@ -267,7 +267,14 @@ export const mlsBody = z.discriminatedUnion("op", [
         keyPackages: z.array(mlsBytes).min(1).max(100),
         lastResort: z.boolean().default(false)
     }),
-    z.object({ op: z.literal("claim-key-packages"), channelId, userIds: z.array(z.string().uuid()).min(1).max(100), ciphersuite }),
+    z.object({
+        op: z.literal("claim-key-packages"),
+        channelId,
+        userIds: z.array(z.string().uuid()).min(1).max(100),
+        // Only these devices of those accounts; every one of their devices when absent.
+        devices: z.array(deviceAddressText).min(1).max(100).optional(),
+        ciphersuite
+    }),
     // The public account keys of conversation members, to seal history keys to.
     z.object({ op: z.literal("account-keys"), channelId, userIds: z.array(z.string().uuid()).min(1).max(100) }),
     // Every member's public account key, a page at a time: the committer seals each epoch's history key to all of them.

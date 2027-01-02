@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import {
     DEFAULT_RUNNER_REPO_POLICY,
     factsFromLog,
@@ -105,6 +105,42 @@ describe.skipIf(!hasShell)("the job guard, run", () => {
         );
         expect(code).toBe(0);
     });
+
+    it.skipIf(process.platform === "win32")(
+        "reads the event with the runner's own Node, from any folder (BUG-0563)",
+        () => {
+            const root = mkdtempSync(join(tmpdir(), "polaris-guard-"));
+            const bin = join(root, "externals", "node24", "bin");
+            const used = join(root, "used");
+            mkdirSync(bin, { recursive: true });
+            writeFileSync(
+                join(bin, "node"),
+                `#!/bin/sh\n: > "${used}"\nexec "${process.execPath}" "$@"\n`,
+                { mode: 0o755 }
+            );
+            const script = join(root, "guard.sh");
+            writeFileSync(
+                script,
+                renderJobGuard({ policy: DEFAULT_RUNNER_REPO_POLICY, visibility: "private" })
+            );
+            const payload = join(root, "event.json");
+            const run = (event: unknown) => {
+                writeFileSync(payload, JSON.stringify(event));
+                return spawnSync("sh", [script], {
+                    cwd: mkdtempSync(join(tmpdir(), "polaris-workspace-")),
+                    env: {
+                        ...AMBIENT,
+                        GITHUB_REPOSITORY: "acme/website",
+                        GITHUB_EVENT_NAME: "pull_request",
+                        GITHUB_EVENT_PATH: payload
+                    }
+                }).status;
+            };
+            expect(run(samePr)).toBe(0);
+            expect(existsSync(used)).toBe(true);
+            expect(run(forkedPr)).toBe(1);
+        }
+    );
 
     it("refuses a pull request whose code comes from a fork", () => {
         const { code, output } = runGuard(

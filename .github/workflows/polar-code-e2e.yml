@@ -31,6 +31,8 @@ on:
     paths:
       - "dashboard/apps/web/src/lib/agents/**"
       - "dashboard/apps/web/src/lib/polar/**"
+      # The table of every screen's address: each app's new page adds a line.
+      - "!dashboard/apps/web/src/lib/polar/screen.ts"
       - "dashboard/apps/web/src/components/polar/**"
       - "dashboard/apps/web/src/app/(app)/polar/**"
       - "dashboard/apps/web/src/app/api/agents/**"
@@ -100,6 +102,8 @@ on:
       - "!dashboard/packages/core/src/schemas/deploy*"
       - "!dashboard/packages/core/src/schemas/mail*"
       - "!dashboard/packages/core/src/schemas/notes.ts"
+      - "!dashboard/packages/core/src/schemas/notifications.ts"
+      - "!dashboard/packages/core/src/automation-list-query.ts"
       - "!dashboard/packages/core/src/schemas/object-storage.ts"
       - "!dashboard/packages/core/src/schemas/profile*"
       - "!dashboard/packages/core/src/schemas/redis-cluster.ts"
@@ -119,6 +123,8 @@ on:
     paths:
       - "dashboard/apps/web/src/lib/agents/**"
       - "dashboard/apps/web/src/lib/polar/**"
+      # The table of every screen's address: each app's new page adds a line.
+      - "!dashboard/apps/web/src/lib/polar/screen.ts"
       - "dashboard/apps/web/src/components/polar/**"
       - "dashboard/apps/web/src/app/(app)/polar/**"
       - "dashboard/apps/web/src/app/api/agents/**"
@@ -188,6 +194,8 @@ on:
       - "!dashboard/packages/core/src/schemas/deploy*"
       - "!dashboard/packages/core/src/schemas/mail*"
       - "!dashboard/packages/core/src/schemas/notes.ts"
+      - "!dashboard/packages/core/src/schemas/notifications.ts"
+      - "!dashboard/packages/core/src/automation-list-query.ts"
       - "!dashboard/packages/core/src/schemas/object-storage.ts"
       - "!dashboard/packages/core/src/schemas/profile*"
       - "!dashboard/packages/core/src/schemas/redis-cluster.ts"

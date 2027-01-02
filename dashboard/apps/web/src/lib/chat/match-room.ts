@@ -1,13 +1,20 @@
 /**
  * The conversation of a game match: an ordinary private group, so it is read and
  * written with everything a chat has. The game decides who is in it (whoever is
- * seated) and when it ends; nobody adds people to it from the chat.
+ * seated) and when it ends; nobody adds people to it from the chat. Marked
+ * `matchRoom`, so the chat lists and counts it nowhere, and deleted with its
+ * match.
  *
  * Server-only.
  */
 
 import { prisma } from "@polaris/db";
 import { publishChatChange } from "./live";
+import { discardChannel } from "./chat-service";
+
+// Far past the two hours a match is kept idle, so a match in progress keeps its room.
+const STALE_MS = 24 * 60 * 60_000;
+const SWEEP_BATCH = 100;
 
 function changed(channelId: string, audience: readonly string[]): void {
     publishChatChange({
@@ -24,6 +31,7 @@ export async function openMatchRoom(name: string, userIds: readonly string[]): P
     const channel = await prisma.chatChannel.create({
         data: {
             kind: "group",
+            matchRoom: true,
             name,
             private: true,
             lastMessageAt: new Date(),
@@ -52,15 +60,30 @@ export async function removeFromMatchRoom(channelId: string, userId: string): Pr
     changed(channelId, [userId]);
 }
 
-/** The match is gone: what was said stays readable and nothing more is posted. */
+/** The match is gone, and its conversation with it: messages, files and all. */
 export async function closeMatchRoom(channelId: string): Promise<void> {
-    await prisma.chatChannel.updateMany({ where: { id: channelId }, data: { archived: true } });
+    // Read first: the memberships go with the channel.
     const members = await prisma.chatChannelMember.findMany({
         where: { channelId },
         select: { userId: true }
     });
+    await discardChannel(channelId);
     changed(
         channelId,
         members.map((member) => member.userId)
     );
+}
+
+/**
+ * Rooms whose match went without closing them: matches live in memory, so a
+ * restart forgets them. Bounded; what is left is the next run's.
+ */
+export async function sweepStaleMatchRooms(now: Date = new Date()): Promise<number> {
+    const stale = await prisma.chatChannel.findMany({
+        where: { matchRoom: true, lastMessageAt: { lt: new Date(now.getTime() - STALE_MS) } },
+        select: { id: true },
+        take: SWEEP_BATCH
+    });
+    for (const room of stale) await closeMatchRoom(room.id);
+    return stale.length;
 }

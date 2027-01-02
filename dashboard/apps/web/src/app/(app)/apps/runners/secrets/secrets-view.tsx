@@ -62,7 +62,7 @@ export function SecretsView({ pools }: { pools: PoolSecrets[] }) {
                     <p className="text-sm">{t("secrets.noPool")}</p>
                     <p className="max-w-lg text-xs text-muted-foreground">{t("secrets.noPoolHint")}</p>
                     <Button asChild size="sm" variant="ghost">
-                        <Link href="/apps/runners">{t("dialog.add")}</Link>
+                        <Link href="/apps/runners/pools">{t("dialog.add")}</Link>
                     </Button>
                 </CardBody>
             </Card>

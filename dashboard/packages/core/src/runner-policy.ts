@@ -335,8 +335,11 @@ case "\$EVENT" in
         PAYLOAD="\${GITHUB_EVENT_PATH:-}"
         [ -n "\$PAYLOAD" ] && [ -r "\$PAYLOAD" ] || refuse "Polaris could not read this job's event, so it could not tell whether the code comes from a fork."
 
+        # The runner's own Node sits beside this script. The hook starts in the job's
+        # workspace, so a relative path finds nothing (BUG-0563).
+        HERE=\$(cd "\$(dirname "\$0")" 2>/dev/null && pwd) || HERE="."
         NODE=""
-        for candidate in "\${RUNNER_ROOT:-.}"/externals/node*/bin/node /usr/local/bin/node; do
+        for candidate in "\$HERE"/externals/node*/bin/node "\${RUNNER_ROOT:-.}"/externals/node*/bin/node /usr/local/bin/node; do
             [ -x "\$candidate" ] && NODE="\$candidate" && break
         done
         [ -n "\$NODE" ] || NODE=\$(command -v node 2>/dev/null || true)

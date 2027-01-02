@@ -24,6 +24,7 @@ class FakeEventSource {
     onerror: (() => void) | null = null;
     onopen: (() => void) | null = null;
     closed = false;
+    readyState = 1;
 
     constructor(readonly url: string) {
         FakeEventSource.opened.push(this);
@@ -177,6 +178,24 @@ describe("a dropped connection", () => {
         stops = [];
         source.fail();
         expect(trouble).not.toHaveBeenCalled();
+    });
+});
+
+describe("a connection the browser gave up on", () => {
+    it("is opened again by itself, and subscribers are told of the gap", async () => {
+        vi.useFakeTimers();
+        const reopened = vi.fn();
+        stops.push(subscribeSharedStream(PATH, "user-1", () => undefined, reopened));
+        await settle();
+        const first = live()[0]!;
+        first.open();
+        first.readyState = 2;
+        first.fail();
+        vi.advanceTimersByTime(1_000);
+
+        expect(FakeEventSource.opened).toHaveLength(2);
+        FakeEventSource.opened[1]!.open();
+        expect(reopened).toHaveBeenCalledTimes(1);
     });
 });
 

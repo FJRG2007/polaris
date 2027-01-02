@@ -21,6 +21,7 @@
 
 import { z } from "zod";
 import { recordWorkflowJob } from "@/lib/runners/runner-demand";
+import * as runnerHistory from "@/lib/runners/history-webhook";
 import { enforcePullEvent } from "@/lib/rules/enforce";
 import { handleAgentWebhook } from "@/lib/agents/agent-webhook";
 import { isPullFactEvent, onPullFactWebhook } from "@/lib/agents/session-pr-facts";
@@ -205,6 +206,7 @@ export async function POST(request: Request): Promise<Response> {
         if (typeof repoFullName !== "string" || typeof payload.action !== "string") {
             return Response.json({ ok: true });
         }
+        void runnerHistory.onWorkflowJob(payload);
         const moved = await recordWorkflowJob({
             action: payload.action,
             repoFullName,
@@ -229,6 +231,7 @@ export async function POST(request: Request): Promise<Response> {
         // one it retries.
         if (event === "check_suite" || event === "workflow_run") settleHeldPushes(event, payload);
         refreshPullFacts(event, payload);
+        if (event === "workflow_run") void runnerHistory.onWorkflowRun(payload);
         // The rules of the repository, before anything an agent or its settings
         // decide: every pull request is checked. Not awaited, like the preview.
         if (event === "pull_request") void enforcePullEvent(payload);

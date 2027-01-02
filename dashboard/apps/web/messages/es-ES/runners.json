@@ -230,7 +230,7 @@
     },
     "page": {
         "title": "Runners",
-        "description": "Tu CI y tus revisiones de código pueden ejecutarse aquí cuando GitHub no tiene máquinas.",
+        "description": "Ejecuta tus workflows de GitHub en tus servidores. GitHub sigue iniciando cada trabajo.",
         "connect": "Conecta GitHub antes de añadir runners.",
         "openIntegrations": "Abrir Integraciones"
     },
@@ -273,9 +273,7 @@
         "private": "Privado",
         "unknownVisibility": "Polaris aún no ha podido leer este",
         "approvalLoose": "En GitHub, solo los colaboradores nuevos en GitHub necesitan aprobación antes de que su pull request ejecute un workflow aquí. Quien tenga una cuenta más antigua no.",
-        "requireApproval": "Pedir aprobación a todos los que no sean del repositorio",
-        "title": "Repositorios",
-        "description": "Qué repositorios pueden usar tus máquinas, para qué y el código de quién se permite."
+        "requireApproval": "Pedir aprobación a todos los que no sean del repositorio"
     },
     "guard": {
         "publicRefused": "Este repositorio es público, y en este runner no se permiten repositorios públicos.",
@@ -327,7 +325,9 @@
             "machine": "Máquina",
             "started": "Inicio",
             "link": "GitHub"
-        }
+        },
+        "runningJob": "Ejecutando",
+        "unnamedJob": "Sin nombre"
     },
     "secrets": {
         "noPool": "Aún no hay ningún grupo al que dar secretos.",
@@ -377,23 +377,22 @@
         "vmLimits": "Cada trabajo: una máquina virtual nueva, con CPU, memoria y disco limitados, 6 h, sin acceso a tu red."
     },
     "ci": {
-        "title": "Repositorios",
-        "noRepos": "Ningún repositorio puede usarlos aún. El grupo debe usar contenedores, atender un repositorio y tener una etiqueta que empiece por polaris.",
+        "title": "Dónde se ejecuta",
         "up": "Activos",
         "down": "Caídos",
         "modeFor": "Dónde se ejecuta {name}",
         "sameAsRepo": "Igual que el repositorio",
         "modes": {
             "github": "Solo GitHub",
-            "failover": "GitHub, luego Polaris",
-            "primary": "Polaris, luego GitHub",
-            "balance": "La cola más corta"
+            "failover": "GitHub y si no, los míos",
+            "primary": "Los míos y si no, GitHub",
+            "balance": "El menos ocupado"
         },
         "modeHints": {
-            "github": "Todos los trabajos van a las máquinas de GitHub.",
-            "failover": "Los trabajos pasan a tus runners cuando GitHub lleva 10 minutos sin máquinas. Si se cancelan, vuelve a ejecutar todos.",
-            "primary": "Los trabajos van a tus runners, y a GitHub mientras estén sin conexión.",
-            "balance": "Los trabajos van a tus runners cuando GitHub tiene más ejecuciones en cola que tú."
+            "github": "Todo se ejecuta en las máquinas de GitHub y espera mientras estén ocupadas.",
+            "failover": "Los trabajos pasan a tus servidores si GitHub deja de atenderlos o uno espera 10 minutos.",
+            "primary": "Los trabajos van a tus servidores, o a GitHub mientras no respondan.",
+            "balance": "Van a tus servidores si GitHub acumula más cola, y a GitHub mientras los tuyos no respondan."
         },
         "needsVariables": "Polaris no puede guardarlo. En tu GitHub App, en Permisos, da Permisos de repositorio > Variables: lectura y escritura, y acéptalo en la instalación.",
         "needsWorkflows": "GitHub lo rechazó. La GitHub App necesita Contents, Pull requests y Workflows: lectura y escritura.",
@@ -413,7 +412,22 @@
         "opening": "Abriendo...",
         "openPull": "Revisarlo en GitHub",
         "nothingToMove": "No hay nada que cambiar.",
-        "githubFailed": "GitHub no abrió el pull request. Inténtalo de nuevo."
+        "githubFailed": "GitHub no abrió el pull request. Inténtalo de nuevo.",
+        "preferLabel": "Ejecutar en",
+        "prefer": {
+            "github": "Máquinas de GitHub",
+            "polaris": "Mis equipos",
+            "shorter": "El menos ocupado"
+        },
+        "fallbackLabel": "Si GitHub no tiene máquinas",
+        "fallback": {
+            "use": "Usar los míos",
+            "wait": "Esperar a GitHub"
+        },
+        "limit": "GitHub sigue iniciando cada trabajo. Si GitHub Actions cae del todo, no se ejecuta nada.",
+        "outdated": "Este repositorio tiene una copia antigua de los archivos de Polaris.",
+        "trouble": "GitHub tiene problemas para atender trabajos ahora mismo.",
+        "troubleShort": "Fallos en GitHub"
     },
     "how": {
         "title": "Cómo funciona",
@@ -447,5 +461,284 @@
         "busyLoadPercent": "CPU ocupada desde (%)",
         "freeMemoryPercent": "Memoria libre bajo (%)",
         "save": "Guardar"
+    },
+    "view": {
+        "state": {
+            "queued": "En cola",
+            "running": "En curso",
+            "success": "Correcto",
+            "failure": "Fallido",
+            "canceled": "Cancelado",
+            "skipped": "Omitido",
+            "neutral": "Neutro"
+        },
+        "problems": {
+            "forbidden": "GitHub se negó a responder. Revisa qué puede leer la conexión.",
+            "missing": "GitHub ya no lo tiene, o la conexión no puede verlo.",
+            "limited": "Se ha alcanzado el límite de peticiones de GitHub. Se actualizará solo.",
+            "github": "No se pudo contactar con GitHub."
+        },
+        "filters": {
+            "workflow": "Workflow",
+            "everyWorkflow": "Todo workflow",
+            "branch": "Rama",
+            "event": "Evento",
+            "everyEvent": "Todo evento",
+            "status": "Estado",
+            "everyStatus": "Todo estado",
+            "actor": "Autor",
+            "from": "Desde",
+            "to": "Hasta",
+            "text": "Buscar",
+            "waiting": "En espera",
+            "needsApproval": "Por aprobar"
+        },
+        "list": {
+            "search": "Buscar repositorio",
+            "noMatch": "Ningún repositorio coincide.",
+            "idle": "Nada en curso",
+            "queued": "{count} en espera",
+            "noRuns": "Ninguna",
+            "noWorkflows": "Este repositorio no tiene workflows.",
+            "off": "Parado",
+            "seeRuns": "Ver ejecuciones",
+            "openPools": "Abrir grupos",
+            "previous": "Anterior",
+            "next": "Después",
+            "page": "Página {page} de {pages}",
+            "loadMore": "Cargar más",
+            "allRuns": "Ejecuciones",
+            "on": "Activo",
+            "pin": "Fijar",
+            "unpin": "Soltar"
+        },
+        "tabs": {
+            "runs": "Ejecuciones",
+            "workflows": "Workflows",
+            "caches": "Cachés",
+            "insight": "Análisis",
+            "tests": "Tests",
+            "settings": "Ajustes"
+        },
+        "run": {
+            "graph": "Grafo",
+            "list": "Lista",
+            "noJobs": "No hay trabajos que mostrar.",
+            "noSteps": "Aún no hay pasos.",
+            "zoomIn": "Acercar",
+            "zoomOut": "Alejar",
+            "fit": "Ajustar",
+            "more": "{count} más",
+            "annotations": "Anotaciones",
+            "notice": "Aviso",
+            "artifacts": "Artefactos",
+            "expired": "Caducado",
+            "expires": "Caduca el {date}",
+            "calls": "Llama a {file}",
+            "attempt": "Intento",
+            "attemptOf": "Intento {number}",
+            "waitingFor": "Esperando a la ejecución #{number}",
+            "workflowFile": "Archivo"
+        },
+        "log": {
+            "title": "Registro",
+            "waiting": "Los pasos se actualizan mientras se ejecutan. GitHub solo entrega el texto del registro cuando termina el trabajo.",
+            "search": "Buscar en registro",
+            "matches": "{count, plural, one {# línea} other {# líneas}}",
+            "download": "Descargar",
+            "truncated": "El registro es largo; esto es el final.",
+            "starting": "Esperando la primera línea de salida.",
+            "remote": "La salida en directo solo se muestra para los runners del servidor de Polaris. El registro aparece cuando termina el trabajo.",
+            "finishing": "El trabajo ha terminado. Obteniendo el registro completo de GitHub.",
+            "latest": "Ir al final",
+            "timestamps": "Horas",
+            "error": "Error",
+            "warning": "Aviso"
+        },
+        "actions": {
+            "rerun": "Repetir",
+            "rerunFailed": "Repetir fallidos",
+            "cancel": "Cancelar",
+            "deleteLogs": "Borrar registros",
+            "delete": "Borrar",
+            "kind": "ejecución",
+            "refused": "GitHub no permite hacer eso con esta ejecución.",
+            "rerunDebug": "Repetir con depuración",
+            "rerunFailedDebug": "Repetir fallidos con registro",
+            "forceCancel": "Forzar cancelar",
+            "rerunJob": "Repetir tarea",
+            "rerunJobDebug": "Repetir con depuración"
+        },
+        "confirm": {
+            "cancel": "¿Detener la ejecución #{number}? Los trabajos sin terminar se pierden.",
+            "deleteLogs": "¿Borrar los registros de la ejecución #{number}? No se pueden recuperar.",
+            "delete": "¿Borrar la ejecución #{number} de GitHub? No se puede recuperar.",
+            "forceCancel": "¿Forzar la parada de la ejecución #{number}? Los pasos de limpieza no se ejecutarán."
+        },
+        "locked": {
+            "permission": "A la GitHub App le falta Actions: lectura y escritura, así que las ejecuciones solo se pueden leer.",
+            "notCi": "Estas acciones requieren un grupo aislado o de máquina virtual con etiqueta polaris en este repositorio.",
+            "deployments": "La GitHub App no tiene Deployments: lectura y escritura aquí."
+        },
+        "settings": {
+            "shared": "Un solo ajuste para los {count} grupos que atienden este repositorio.",
+            "differs": "Los grupos que atienden este repositorio difieren. Cambia cada uno abajo."
+        },
+        "failed": {
+            "summary": "El runner se detuvo con un error.",
+            "details": "Detalles"
+        },
+        "manage": {
+            "refused": "GitHub no lo permitió.",
+            "deleteArtifact": "Eliminar",
+            "artifactKind": "artefacto",
+            "run": "Ejecutar",
+            "runTitle": "Ejecutar {name}",
+            "started": "Ejecución pedida. Aparece en la lista en unos segundos.",
+            "notByHand": "Este flujo no se puede ejecutar a mano en esta rama.",
+            "input": {
+                "required": "Obligatorio",
+                "number": "Escribe un número",
+                "boolean": "Elige sí o no",
+                "choice": "Elige una de las opciones",
+                "unknown": "No es una entrada de este flujo"
+            },
+            "enable": "Activar",
+            "disable": "Desactivar",
+            "disableQuestion": "¿Desactivar {name}? Nada lo inicia hasta que se vuelva a activar.",
+            "viewFile": "Ver archivo",
+            "badge": "Copiar estado"
+        },
+        "bulk": {
+            "label": "Elegidas",
+            "pick": "Elegir la ejecución #{number}",
+            "cancel": "Cancelar",
+            "rerun": "Repetir",
+            "delete": "Eliminar",
+            "confirmCancel": "¿Cancelar {count, plural, one {# ejecución} other {# ejecuciones}}? Se pierden los trabajos sin terminar.",
+            "confirmRerun": "¿Repetir {count, plural, one {# ejecución} other {# ejecuciones}}?",
+            "confirmDelete": "¿Eliminar {count, plural, one {# ejecución} other {# ejecuciones}} de GitHub? No se pueden recuperar.",
+            "results": "Resultados",
+            "done": "Hecho",
+            "close": "Cerrar",
+            "tooMany": "Elige como máximo {count} ejecuciones."
+        },
+        "caches": {
+            "used": "Último uso",
+            "created": "Creada",
+            "size": "Tamaño",
+            "sort": "Ordenar",
+            "order": "Orden",
+            "descending": "Descendente",
+            "ascending": "Ascendente",
+            "usage": "{size} en {count, plural, one {# caché} other {# cachés}}",
+            "none": "Sin cachés.",
+            "chosen": "Cachés elegidas",
+            "pick": "Elegir la caché {key}",
+            "delete": "Eliminar",
+            "kind": "caché",
+            "confirmOne": "¿Eliminar la caché {key}? El siguiente trabajo que la necesite la creará de nuevo.",
+            "confirm": "¿Eliminar {count} cachés? Los siguientes trabajos que las necesiten las crearán de nuevo.",
+            "failed": "{count, plural, one {No se eliminó # caché.} other {No se eliminaron # cachés.}}"
+        },
+        "approvals": {
+            "outside": "Este código viene de fuera del repositorio, de {fork}. Al aprobar se ejecutan sus flujos. Tus máquinas siguen rechazando sus trabajos.",
+            "forksAllowed": "Una máquina aún puede aceptar forks, así que aprobar podría ejecutar código ajeno en ella. Desactiva las pull requests de forks en Ajustes y prueba en un minuto.",
+            "approveRun": "Aprobar",
+            "confirmFork": "¿Ejecutar código de {fork}, que es ajeno a este repositorio?",
+            "deployment": "Esperando una revisión para desplegar en {names}.",
+            "notReviewer": "GitHub solo acepta esta respuesta de un revisor de la lista. Respóndela en GitHub.",
+            "comment": "Comentario",
+            "approve": "Aprobar",
+            "reject": "Rechazar",
+            "confirmApprove": "¿Aprobar el despliegue en {names}?",
+            "confirmReject": "¿Rechazar el despliegue en {names}? Sus trabajos no se ejecutan."
+        }
+    },
+    "insight": {
+        "period": "Periodo",
+        "lastDays": "Últimos {count} días",
+        "order": "Ordenar por",
+        "orders": {
+            "busiest": "Más usados",
+            "slowest": "Más lentos",
+            "failing": "Más fallos"
+        },
+        "export": "Exportar CSV",
+        "backfilling": "Todavía se leen ejecuciones anteriores de GitHub.",
+        "empty": "No hay ejecuciones terminadas en este periodo.",
+        "workflow": "Workflow",
+        "job": "Job",
+        "workflows": "Workflows",
+        "jobs": "Jobs",
+        "columns": {
+            "runs": "Usos",
+            "success": "Éxito",
+            "failed": "Fallos",
+            "p50": "Mediana",
+            "p95": "P95",
+            "wait": "Espera"
+        },
+        "successRate": "Tasa de éxito",
+        "waitP50": "Mediana espera",
+        "waitP95": "Espera P95",
+        "ownMinutes": "Minutos propios",
+        "githubMinutes": "Minutos GitHub",
+        "perDay": "Por día",
+        "series": {
+            "success": "Correctas",
+            "failure": "Fallidas",
+            "other": "Otras"
+        },
+        "peak": "Máximo {count}",
+        "dayTitle": "{day}: {success} correctas, {failure} fallidas, {other} otras"
+    },
+    "tests": {
+        "run": "Run",
+        "noRuns": "Aún no hay ejecuciones terminadas.",
+        "reading": "Leyendo informes de tests.",
+        "noFiles": "Sube el informe de tests como artefacto del workflow en formato JUnit XML, con «test» o «junit» en el nombre.",
+        "noneHere": "Esta ejecución no publicó ningún informe de tests.",
+        "tooLarge": "El informe de tests de esta ejecución es demasiado grande para leerlo.",
+        "counts": "{failed} fallidos, {passed} superados, {skipped} omitidos.",
+        "openRun": "Ver run",
+        "failures": "Fallos",
+        "noFailures": "Ningún test falló.",
+        "slowest": "Tests más lentos",
+        "flaky": "Inestables",
+        "flakyTimes": "{count, plural, one {# commit} other {# commits}}",
+        "historyOf": "Historial de {name}",
+        "outcomes": {
+            "passed": "Superado",
+            "failed": "Fallido",
+            "skipped": "Omitido"
+        }
+    },
+    "setup": {
+        "title": "Configura tus runners",
+        "intro": "Tus workflows de GitHub, ejecutados en tus servidores.",
+        "done": "Hecho",
+        "todo": "Pendiente",
+        "steps": {
+            "github": "GitHub conectado",
+            "repository": "Repositorio añadido",
+            "machine": "Servidor listo",
+            "workflow": "El workflow lo usa",
+            "job": "Primer trabajo"
+        },
+        "hints": {
+            "github": "Polaris lo necesita para ver tus repositorios.",
+            "repository": "Crea un pool: qué repositorio y qué servidor lo ejecuta.",
+            "machine": "El pool dice por qué su servidor aún no puede ejecutar.",
+            "workflow": "Elige dónde se ejecuta y fusiona la pull request que abre Polaris.",
+            "job": "Sube un commit o repite el workflow."
+        },
+        "actions": {
+            "github": "Conectar",
+            "repository": "Añadir repo",
+            "machine": "Ver pools",
+            "workflow": "Preparar workflow",
+            "job": "Ver runs"
+        }
     }
 }

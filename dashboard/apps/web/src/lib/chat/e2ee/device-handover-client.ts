@@ -47,6 +47,7 @@ async function post<T>(body: KeysBody): Promise<{ status: number; data: T | null
             method: "POST",
             headers: { "content-type": "application/json" },
             credentials: "same-origin",
+            signal: AbortSignal.timeout?.(30_000),
             body: JSON.stringify(body)
         });
         const parsed = (await response.json().catch(() => null)) as unknown;
@@ -173,7 +174,8 @@ export async function requestKey(): Promise<OpenRequest | null> {
     return { userId: state.userId, requestId, offer, code, mode: trust.mode, otherSessions: answer.data.otherSessions };
 }
 
-export type CollectResult = "kept" | "waiting" | "denied" | "gone" | "failed";
+/** `unusable`: an answer arrived that this browser could not open or did not accept. */
+export type CollectResult = "kept" | "waiting" | "denied" | "gone" | "failed" | "unusable";
 
 /** Read the answer to `request` and keep the key it carries once it checks out. */
 export async function collectKey(request: OpenRequest): Promise<CollectResult> {
@@ -186,7 +188,7 @@ export async function collectKey(request: OpenRequest): Promise<CollectResult> {
     if (answer.data.state === "denied") return "denied";
     if (answer.data.state === "unknown" || !answer.data.transfer) return "gone";
     const kept = await keys.acceptKeyDelivery(request.offer, { userId: request.userId, flowId: request.requestId, transfer: answer.data.transfer });
-    if (!kept) return "failed";
+    if (!kept) return "unusable";
     await deviceLock.forgetDeviceLock(keys.deviceStore(), handoverSlot(request.userId)).catch(() => undefined);
     return "kept";
 }

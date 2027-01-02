@@ -13,6 +13,21 @@ import { isMap, isScalar, isSeq, parseDocument } from "yaml";
 export const PICK_JOB = "polaris-pick";
 export const PICK_ACTION = "./.github/actions/polaris-runner";
 
+/** Where the deciding job itself runs: the runner `POLARIS_QUICK` names, which
+ *  Polaris sets while GitHub's machines are not serving, and otherwise
+ *  GitHub's machines. The conditions are the pick action's `trusted`: nothing a
+ *  stranger wrote is ever sent to an own machine. */
+export const PICK_RUNS_ON =
+    "${{ (github.event_name == 'workflow_dispatch'" +
+    " || (github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/')" +
+    " || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)))" +
+    " || (github.event_name == 'pull_request'" +
+    " && github.event.pull_request.head.repo.full_name == github.repository" +
+    " && github.event.pull_request.base.repo.full_name == github.repository" +
+    " && github.event.pull_request.user.type == 'User'" +
+    " && contains(fromJSON('[\"OWNER\",\"MEMBER\",\"COLLABORATOR\"]'), github.event.pull_request.author_association)))" +
+    " && vars.POLARIS_QUICK || 'ubuntu-latest' }}";
+
 /** Why a job is left on GitHub's machines. */
 export type SkipReason = "notLinux" | "engine" | "reusable";
 
@@ -30,7 +45,7 @@ const NEEDS_ENGINE = /uses:\s*docker\/|(^|[\s|;&])docker\s+(build|buildx|run|com
 const PICK_JOB_YAML = `# Where the jobs that need it run: GitHub's machines or this repository's
 # Polaris runners. Chosen in Polaris under Apps > Runners.
 ${PICK_JOB}:
-  runs-on: ubuntu-latest
+  runs-on: ${PICK_RUNS_ON}
   timeout-minutes: 5
   permissions:
     contents: read
@@ -52,6 +67,16 @@ function parse(text: string) {
     const doc = parseDocument(text);
     const jobs = doc.errors.length === 0 ? doc.get("jobs") : null;
     return isMap(jobs) ? { doc, jobs } : null;
+}
+
+/** A pick job written before it could run on an own server, brought up to date.
+ *  The same text back when there is none, or somebody chose its machine. */
+export function upgradePickJob(text: string): string {
+    const job = parse(text)?.jobs.get(PICK_JOB);
+    if (!isMap(job) || !text.includes(PICK_ACTION)) return text;
+    const runsOn = job.get("runs-on", true);
+    if (!isScalar(runsOn) || runsOn.value !== "ubuntu-latest" || !runsOn.range) return text;
+    return text.slice(0, runsOn.range[0]) + PICK_RUNS_ON + text.slice(runsOn.range[1]);
 }
 
 /** `vm`: the repository has a virtual-machine pool, which has a container engine
