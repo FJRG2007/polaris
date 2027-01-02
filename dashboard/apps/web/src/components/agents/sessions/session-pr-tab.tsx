@@ -57,6 +57,7 @@ import {
 import { SessionMergeDialog } from "./session-merge-dialog";
 import { SessionStackDialog } from "./session-stack-dialog";
 import { PullEditDialog } from "./pull-edit-dialog";
+import { Said, Who, type EditBox } from "./pull-comment";
 import { CheckLog } from "./check-log";
 import { useConfirm } from "@/components/confirm-dialog";
 import type { PullChange } from "@/lib/agents/pull-lifecycle";
@@ -486,7 +487,9 @@ export function SessionPullTab({
                         {timeline.entries.map((entry) => (
                             <li key={`${entry.kind}-${entry.id}`} className="min-w-0">
                                 <Entry
+                                    sessionId={session.id}
                                     entry={entry}
+                                    reload={() => load(true)}
                                     canReply={view.canReply}
                                     pending={pending.filter(
                                         (one) =>
@@ -708,32 +711,6 @@ function ChecksSection({
     );
 }
 
-function Who({ author, at }: { author: timelines.TimelineAuthor; at: string }) {
-    const t = useTranslations("agents");
-    const format = useDisplayFormat();
-    return (
-        <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-            <span className="min-w-0 truncate font-medium text-foreground" title={author.login}>
-                {author.login}
-            </span>
-            {author.bot ? (
-                <span className="shrink-0 rounded-sm border border-border px-1 text-[10px]">
-                    {t("session.pr.bot")}
-                </span>
-            ) : null}
-            {at ? <span className="shrink-0">{format.dateTime(at)}</span> : null}
-        </span>
-    );
-}
-
-function Body({ text }: { text: string }) {
-    return (
-        <p className="line-clamp-[12] min-w-0 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">
-            {text}
-        </p>
-    );
-}
-
 function PendingCard({ body }: { body: string }) {
     const t = useTranslations("agents");
     return (
@@ -746,20 +723,24 @@ function PendingCard({ body }: { body: string }) {
                 <span className="font-medium text-foreground">{t("session.pr.you")}</span>
                 {t("session.pr.sending")}
             </span>
-            <Body text={body} />
+            <p className="min-w-0 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{body}</p>
         </div>
     );
 }
 
 function Entry({
+    sessionId,
     entry,
+    reload,
     canReply,
     pending,
     send,
     resolve,
     toAgent
 }: {
+    sessionId: string;
     entry: timelines.TimelineEntry;
+    reload: () => Promise<void>;
     canReply: boolean;
     pending: PendingReply[];
     send: (body: string, threadId: string | null) => Promise<string | null>;
@@ -772,6 +753,14 @@ function Entry({
     const [replying, setReplying] = useState(false);
     const [resolving, setResolving] = useState(false);
     const [resolveError, setResolveError] = useState<string | null>(null);
+    const editBox: EditBox = (props) => (
+        <Composer
+            {...props}
+            autoFocus
+            placeholder={t("session.pr.commentPlaceholder")}
+            submitLabel={t("session.pr.said.save")}
+        />
+    );
 
     if (entry.kind === "commit") {
         return (
@@ -824,7 +813,12 @@ function Entry({
                 {entry.comments.map((comment) => (
                     <div key={comment.id} className="flex min-w-0 flex-col gap-1">
                         <Who author={comment.author} at={comment.at} />
-                        <Body text={comment.body} />
+                        <Said
+                            sessionId={sessionId}
+                            comment={comment}
+                            editBox={editBox}
+                            onChanged={reload}
+                        />
                     </div>
                 ))}
                 {entry.more > 0 && first.url ? (
@@ -933,7 +927,12 @@ function Entry({
                     </a>
                 ) : null}
             </div>
-            {entry.body ? <Body text={entry.body} /> : null}
+            <Said
+                sessionId={sessionId}
+                comment={entry}
+                editBox={editBox}
+                onChanged={reload}
+            />
             {canReply ? (
                 replying ? (
                     <Composer

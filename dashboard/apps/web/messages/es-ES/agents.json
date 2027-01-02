@@ -688,6 +688,24 @@
             "sentToAgent": "Enviado al agente",
             "replyPlaceholder": "Tu respuesta",
             "commentPlaceholder": "Comenta en la pull request",
+            "said": {
+                "react": "Reaccionar",
+                "edit": "Editar",
+                "save": "Guardar",
+                "delete": "Borrar",
+                "deleteWhat": "Desaparece de GitHub para todos.",
+                "gone": "Ese comentario ya no está en la pull request.",
+                "reactions": {
+                    "THUMBS_UP": "Me gusta",
+                    "THUMBS_DOWN": "No me gusta",
+                    "LAUGH": "Risa",
+                    "HOORAY": "Fiesta",
+                    "CONFUSED": "Confuso",
+                    "HEART": "Corazón",
+                    "ROCKET": "Cohete",
+                    "EYES": "Ojos"
+                }
+            },
             "comment": "Comentar",
             "send": "Enviar",
             "sending": "Enviando...",

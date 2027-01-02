@@ -12,6 +12,7 @@
 
 import { EXTRA_REPOS_MAX, extraReposFor, type ExtraRepo } from "@/lib/agents/extra-repos";
 import { THREAD_PAGE, THREAD_PAGES_MAX } from "@/lib/polar/thread-depth";
+import { REACTION_NAMES } from "@/lib/agents/pull-reactions";
 import * as lifecycle from "@/lib/agents/pull-lifecycle";
 import { pausedSessionIds } from "@/lib/agents/machine/db";
 import { findModelGroup } from "@/lib/polar/groups/store";
@@ -2226,7 +2227,7 @@ async function pullTarget(sessionId: string, write = true) {
     const [owner, repo] = session.repoFullName.split("/") as [string, string];
     const token = await pullToken(user.id, owner);
     if (!token) return { error: t("session.ship.refusals.noAuth") };
-    return { session, owner, repo, number: session.pullRequest.number, token };
+    return { session, owner, repo, number: session.pullRequest.number, token, userId: user.id };
 }
 
 /** What the code host answered a change with, as the page says it. */
@@ -2302,6 +2303,56 @@ export async function editSessionPullAction(input: unknown): Promise<{ error?: s
             { ...(title ? { title } : {}), ...(base ? { base } : {}) },
             on.token
         )
+    );
+}
+
+const commentChangeSchema = z.discriminatedUnion("action", [
+    z
+        .object({
+            action: z.enum(["react", "unreact"]),
+            content: z.enum(REACTION_NAMES),
+            sessionId: sessionIdSchema,
+            commentId: z.string().regex(/^[A-Za-z0-9_=-]{1,200}$/)
+        })
+        .strict(),
+    z
+        .object({
+            action: z.literal("edit"),
+            body: z.string().trim().min(1).max(timelines.BODY_MAX),
+            sessionId: sessionIdSchema,
+            commentId: z.string().regex(/^[A-Za-z0-9_=-]{1,200}$/)
+        })
+        .strict(),
+    z
+        .object({
+            action: z.literal("delete"),
+            sessionId: sessionIdSchema,
+            commentId: z.string().regex(/^[A-Za-z0-9_=-]{1,200}$/)
+        })
+        .strict()
+]);
+
+/** A reaction, new words for, or the end of, something said on the session's
+ *  pull request. Only what its own timeline has, so an id from anywhere else
+ *  is refused here rather than changed wherever the connection reaches. */
+export async function changePullCommentAction(input: unknown): Promise<{ error?: string }> {
+    const t = await getTranslations("agents");
+    const parsed = commentChangeSchema.safeParse(input);
+    if (!parsed.success) return { error: t("session.pr.errors.invalid") };
+    const { sessionId, commentId, ...change } = parsed.data;
+    const on = await pullTarget(sessionId, false);
+    if (on.error !== undefined) return { error: on.error };
+    const answer = await review.sessionPullTimeline(on.session, on.userId);
+    const said = answer.kind === "timeline" ? timelines.saidOn(answer.timeline, commentId) : null;
+    if (!said) return { error: t("session.pr.said.gone") };
+    if (
+        (change.action === "edit" && !said.comment.canEdit) ||
+        (change.action === "delete" && !said.comment.canDelete)
+    )
+        return { error: t("session.pr.change.errors.notAllowed") };
+    return pullChanged(
+        on.session.id,
+        await lifecycle.changeComment(said.kind, commentId, change, on.token)
     );
 }
 

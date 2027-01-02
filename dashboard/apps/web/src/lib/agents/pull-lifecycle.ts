@@ -8,9 +8,12 @@
  * docs.github.com/en/rest/actions/workflow-runs. The draft state is only in
  * GraphQL: markPullRequestReadyForReview and convertPullRequestToDraft, and so
  * is auto-merge: enablePullRequestAutoMerge and disablePullRequestAutoMerge.
+ * What was said on it is changed by its GraphQL id, as its timeline names it.
  */
 
 import { stripAnsi } from "@/lib/log-lines";
+import type { Reaction } from "@/lib/agents/pull-reactions";
+import type { SaidKind } from "@/lib/agents/session-pr-timeline";
 
 export const PULL_CHANGES = ["ready", "draft", "close", "reopen", "rerun", "noAutoMerge"] as const;
 export type PullChange = (typeof PULL_CHANGES)[number];
@@ -128,6 +131,52 @@ async function mutate(
     });
     // GraphQL answers 200 with its refusal in `errors`.
     return done.ok && !done.body["errors"] ? { ok: true } : refused(done);
+}
+
+export type CommentChange =
+    | { action: "react" | "unreact"; content: Reaction }
+    | { action: "edit"; body: string }
+    | { action: "delete" };
+
+/** A reaction put on or taken off something said on a pull request, its words
+ *  changed, or it taken away. */
+export async function changeComment(
+    kind: SaidKind,
+    id: string,
+    change: CommentChange,
+    token: string
+): Promise<PullChangeResult> {
+    try {
+        switch (change.action) {
+            case "react":
+            case "unreact":
+                return await mutate(
+                    token,
+                    change.action === "react" ? "addReaction" : "removeReaction",
+                    { subjectId: id, content: change.content }
+                );
+            case "edit": {
+                const { body } = change;
+                if (kind === "comment") return await mutate(token, "updateIssueComment", { id, body });
+                return kind === "review"
+                    ? await mutate(token, "updatePullRequestReview", { pullRequestReviewId: id, body })
+                    : await mutate(token, "updatePullRequestReviewComment", {
+                          pullRequestReviewCommentId: id,
+                          body
+                      });
+            }
+            case "delete":
+                // A review that was sent cannot be deleted, only dismissed.
+                if (kind === "review") return { ok: false, reason: "notAllowed", message: "" };
+                return await mutate(
+                    token,
+                    kind === "comment" ? "deleteIssueComment" : "deletePullRequestReviewComment",
+                    { id }
+                );
+        }
+    } catch {
+        return { ok: false, reason: "failed", message: "" };
+    }
 }
 
 const pullUrl = (owner: string, repo: string, number: number) =>

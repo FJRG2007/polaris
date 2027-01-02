@@ -7,6 +7,7 @@
  */
 
 import Link from "next/link";
+import { HostWords } from "@/components/polar/host-words";
 import * as ui from "@polaris/ui";
 import { useEffect, useState } from "react";
 import * as shapes from "@/lib/polar/issues/shapes";
@@ -584,7 +585,7 @@ function Detail({
                     }}
                 />
             ) : null}
-            <Text body={issue.body || t("issues.noDescription")} />
+            <HostWords text={issue.body || t("issues.noDescription")} />
             {pull ? (
                 <PullParts
                     source={source}
@@ -603,7 +604,7 @@ function Detail({
                             <span className="min-w-0 truncate font-medium" title={comment.author}>{comment.author}</span>
                             {comment.at ? <RelativeTime iso={comment.at} /> : null}
                         </p>
-                        <Text body={comment.body} />
+                        <HostWords text={comment.body} fold />
                     </li>
                 ))}
             </ul>
@@ -673,11 +674,6 @@ function TrackerStatus({
             />
         </div>
     );
-}
-
-/** A host's words, as written: never read as markup. */
-function Text({ body }: { body: string }) {
-    return <p className="whitespace-pre-wrap break-words text-[0.8125rem] leading-5">{body}</p>;
 }
 
 function NewIssue({

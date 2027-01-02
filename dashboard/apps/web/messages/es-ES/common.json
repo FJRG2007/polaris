@@ -12,6 +12,8 @@
         "monthDays": "{count, plural, one {día {days} de cada mes} other {días {days} de cada mes}}"
     },
     "actions": {
+        "showMore": "Ver más",
+        "showLess": "Ver menos",
         "save": "Guardar",
         "saving": "Guardando...",
         "cancel": "Cancelar",

@@ -1,4 +1,5 @@
 import {
+    changeComment,
     changePull,
     editPull,
     jobLog,
@@ -80,6 +81,37 @@ describe("pull request changes", () => {
         vi.stubGlobal("fetch", fetch);
         expect(await editPull("o", "r", 4, { base: "next" }, "t")).toEqual({ ok: true });
         expect(JSON.parse(fetch.mock.calls[0]![1].body)).toEqual({ base: "next" });
+    });
+});
+
+describe("something said on a pull request", () => {
+    it.each([
+        ["comment", "updateIssueComment", { id: "X", body: "new" }],
+        ["review", "updatePullRequestReview", { pullRequestReviewId: "X", body: "new" }],
+        [
+            "threadComment",
+            "updatePullRequestReviewComment",
+            { pullRequestReviewCommentId: "X", body: "new" }
+        ]
+    ] as const)("gets new words as what it is: %s", async (kind, name, input) => {
+        const fetch = vi.fn().mockResolvedValue(answer(200, { data: {} }));
+        vi.stubGlobal("fetch", fetch);
+        expect(await changeComment(kind, "X", { action: "edit", body: "new" }, "t")).toEqual({
+            ok: true
+        });
+        const sent = JSON.parse(fetch.mock.calls[0]![1].body);
+        expect(sent.query).toContain(`${name}(input:$input)`);
+        expect(sent.variables.input).toEqual(input);
+    });
+
+    it("keeps a review that was sent, and says when a reaction is refused", async () => {
+        const fetch = vi.fn().mockResolvedValue(answer(200, { errors: [{ message: "locked" }] }));
+        vi.stubGlobal("fetch", fetch);
+        expect((await changeComment("review", "X", { action: "delete" }, "t")).ok).toBe(false);
+        expect(fetch.mock.calls.length).toBe(0);
+        expect(
+            await changeComment("comment", "X", { action: "react", content: "HEART" }, "t")
+        ).toEqual({ ok: false, reason: "failed", message: "locked" });
     });
 });
 

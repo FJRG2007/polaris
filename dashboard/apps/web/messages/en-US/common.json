@@ -12,6 +12,8 @@
         "monthDays": "{count, plural, one {day {days} of each month} other {days {days} of each month}}"
     },
     "actions": {
+        "showMore": "Show more",
+        "showLess": "Show less",
         "save": "Save",
         "saving": "Saving...",
         "close": "Close",

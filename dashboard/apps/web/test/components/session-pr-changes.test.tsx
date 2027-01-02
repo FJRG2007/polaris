@@ -14,9 +14,12 @@ const auto = vi.fn(async (_input: unknown) => ({}));
 const edit = vi.fn(async (_input: unknown) => ({}));
 const log = vi.fn(async (_input: unknown) => ({ log: "1 failed\nerror: exit code 1" }));
 
+const said = vi.fn(async (_input: unknown): Promise<{ error?: string }> => ({}));
+
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined }) }));
 vi.mock("@/components/agents/sessions/actions", () => ({
     autoMergeSessionPullAction: (input: unknown) => auto(input),
+    changePullCommentAction: (input: unknown) => said(input),
     editSessionPullAction: (input: unknown) => edit(input),
     sessionCheckLogAction: (input: unknown) => log(input),
     sessionShipOptionsAction: async () => ({
@@ -47,7 +50,19 @@ vi.mock("@/components/agents/sessions/actions", () => ({
                     pending: 1,
                     list: [{ name: "unit", state: "failed", url: null, job: 345 }]
                 },
-                entries: [],
+                entries: [
+                    {
+                        kind: "comment",
+                        id: "IC_1",
+                        at: "2026-11-01T12:00:00Z",
+                        author: { login: "fixture", bot: false },
+                        body: "Looks **close**",
+                        url: null,
+                        reactions: [{ content: "HEART", count: 1, mine: false }],
+                        canEdit: true,
+                        canDelete: true
+                    }
+                ],
                 commitsTotal: 0,
                 commentsTotal: 0
             }
@@ -91,7 +106,7 @@ describe("a session's pull request that waits for its checks", () => {
 
     it("gets a new title without touching its base", async () => {
         open();
-        fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+        fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]!);
         fireEvent.change(await screen.findByLabelText("Title *"), {
             target: { value: "A better title" }
         });
@@ -106,5 +121,36 @@ describe("a session's pull request that waits for its checks", () => {
         fireEvent.click(await screen.findByRole("button", { name: "Show log: unit" }));
         expect(await screen.findByText(/exit code 1/)).toBeTruthy();
         expect(log).toHaveBeenCalledWith({ sessionId: "s-1", job: 345 });
+    });
+
+    it("takes a reaction at once, and gives it back when it is refused", async () => {
+        open();
+        said.mockResolvedValueOnce({ error: "Not allowed here" });
+        fireEvent.click(await screen.findByRole("button", { name: "Heart: 1" }));
+        expect(said).toHaveBeenCalledWith({
+            sessionId: "s-1",
+            commentId: "IC_1",
+            action: "react",
+            content: "HEART"
+        });
+        expect(await screen.findByText("Not allowed here")).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Heart: 1" })).toBeTruthy();
+    });
+
+    it("changes what was written", async () => {
+        open();
+        const edit = await screen.findAllByRole("button", { name: "Edit" });
+        fireEvent.click(edit.at(-1)!);
+        const box = screen.getByDisplayValue("Looks **close**");
+        fireEvent.change(box, { target: { value: "Looks good" } });
+        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        await waitFor(() =>
+            expect(said).toHaveBeenCalledWith({
+                sessionId: "s-1",
+                commentId: "IC_1",
+                action: "edit",
+                body: "Looks good"
+            })
+        );
     });
 });
