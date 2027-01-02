@@ -10,14 +10,20 @@
  */
 
 import { afterEach, describe, expect, it } from "vitest";
+import { hashLinkPassword } from "@polaris/core/link-password";
+import { resetPasswordGate, settlePassword } from "../src/password-gate.js";
 import { buildWafIntel, indexWafIntel } from "@polaris/core";
 import { evaluate, type GuardConfig } from "../src/authz.js";
 import { createControlPlaneWatch, probeHealth } from "../src/control-plane.js";
 import { generateKeyPairSync, createPublicKey } from "node:crypto";
 import {
+    EDGE_PASSWORD_COOKIE,
+    EDGE_RESERVE_COOKIE,
+    EDGE_TOKEN_AWAY_SECONDS,
     encodeGuardRule,
     signEdgeToken,
     signEdgeTokenEd25519,
+    type GuardRule,
     type WafPrincipalGrant
 } from "@polaris/core/waf";
 
@@ -41,25 +47,32 @@ function config(polarisUp: boolean, moved: Record<string, number> = {}): GuardCo
     };
 }
 
-function rule(options: { allow?: WafPrincipalGrant[] } = {}): string {
+function rule(
+    options: { allow?: WafPrincipalGrant[] } = {},
+    change: Partial<GuardRule> = {}
+): string {
     return encodeGuardRule({
         deny: [],
         requireLogin: true,
         loginUrl: POLARIS,
         loginAllowLists: options.allow ? [options.allow] : [],
         keys: [PUBLIC],
-        rules: []
+        rules: [],
+        ...change
     });
 }
 
-function cookie(options: { exp?: number; iat?: number; prn?: string[] } = {}): string {
+function cookie(
+    options: { exp?: number; iat?: number; prn?: string[]; away?: number } = {}
+): string {
     const token = signEdgeTokenEd25519(
         {
             sub: "user-1",
             aud: HOST,
             exp: options.exp ?? NOW + 3600,
             iat: options.iat ?? NOW - 60,
-            prn: options.prn ?? []
+            prn: options.prn ?? [],
+            away: options.away
         },
         privateKey
     );
@@ -133,6 +146,101 @@ describe("with Polaris unreachable", () => {
         );
 
         expect(evaluate(request(rule(), `polaris.edge=${token}`), config(false)).status).toBe(503);
+    });
+});
+
+describe("somebody who had signed in before Polaris went away", () => {
+    const DAY = 24 * 3600;
+    const week = {
+        iat: NOW - 7 * DAY,
+        exp: NOW - 7 * DAY + 12 * 3600,
+        away: NOW - 7 * DAY + EDGE_TOKEN_AWAY_SECONDS
+    };
+
+    it("still gets in a week later, and is sent for another once Polaris answers", () => {
+        expect(evaluate(request(rule(), cookie(week)), config(false))).toEqual({ status: 200 });
+        expect(evaluate(request(rule(), cookie(week)), config(true)).status).toBe(302);
+        const unknown = { ...config(true), controlPlane: () => null };
+        expect(evaluate(request(rule(), cookie(week)), unknown).status).toBe(302);
+    });
+
+    it("stops after the thirty days", () => {
+        const over = { iat: NOW - 31 * DAY, exp: NOW - 30 * DAY, away: NOW - 1 };
+        expect(evaluate(request(rule(), cookie(over)), config(false)).status).toBe(503);
+    });
+
+    it("stays out when Polaris had shut the account out since", () => {
+        const moved = { "user-1": (NOW - 2 * DAY) * 1000 };
+        expect(evaluate(request(rule(), cookie(week)), config(false, moved)).status).toBe(503);
+    });
+
+    it("stays out of a guard that never got the list of those accounts", () => {
+        const blind = { ...config(false), intel: undefined };
+        expect(evaluate(request(rule(), cookie(week)), blind).status).toBe(503);
+    });
+
+    it("is held to who the service names, and to an address that decides every few minutes", () => {
+        const staff = rule({ allow: [{ ref: "group:staff" }] });
+        const held = (prn: string[]) => request(staff, cookie({ ...week, prn }));
+        expect(evaluate(held(["group:staff"]), config(false)).status).toBe(200);
+        expect(evaluate(held(["group:other"]), config(false)).status).toBe(403);
+        const often = request(rule({}, { loginMaxAge: 900 }), cookie(week));
+        expect(evaluate(often, config(false)).status).toBe(503);
+    });
+
+    it("keeps the cookie as long as the sign-in may be needed", () => {
+        const token = cookie({ iat: NOW, away: NOW + EDGE_TOKEN_AWAY_SECONDS }).split("=")[1];
+        const back = { ...request(rule()), forwardedUri: `/edge/callback?etoken=${token}` };
+        const decision = evaluate(back, config(true));
+        expect("setCookie" in decision && decision.setCookie).toContain(
+            `Max-Age=${EDGE_TOKEN_AWAY_SECONDS}`
+        );
+    });
+});
+
+describe("the password for while nobody can sign in", () => {
+    const basic = (password: string) => `Basic ${Buffer.from(`:${password}`).toString("base64")}`;
+    const hashes = Promise.all([hashLinkPassword("the reserve"), hashLinkPassword("the usual")]);
+
+    it("is asked only then, and opens the service only then", async () => {
+        resetPasswordGate();
+        const [reserve] = await hashes;
+        const asked = request(rule({}, { reserve }));
+        expect(evaluate(asked, config(true)).status).toBe(302);
+        const decision = evaluate(asked, config(false));
+        if (decision.status !== 401) throw new Error("no password asked");
+        expect(decision.reserve).toBe(true);
+
+        const give = (password: string, fromPage: boolean) =>
+            settlePassword(
+                asked,
+                config(false),
+                decision.password,
+                { authorization: basic(password), fromPage },
+                true
+            );
+        expect(await give("another one", false)).toMatchObject({ kind: "ask", refused: "wrong" });
+        expect(await give("the reserve", false)).toMatchObject({ decision: { status: 200 } });
+        const given = await give("the reserve", true);
+        if (given.kind !== "cookie") throw new Error("no cookie given");
+        const held = request(rule({}, { reserve }), given.setCookie.split(";")[0]);
+        expect(evaluate(held, config(false))).toEqual({ status: 200 });
+        expect(evaluate(held, config(true)).status).toBe(302);
+    });
+
+    it("does not stand in for the service's own password, nor that one for it", async () => {
+        resetPasswordGate();
+        const [reserve, hash] = await hashes;
+        const both = request(rule({}, { reserve, password: { hash: hash!, open: [] } }));
+        const own = evaluate(both, config(false));
+        if (own.status !== 401) throw new Error("no password asked");
+        expect(own.reserve).toBeUndefined();
+        const outcome = await settlePassword(both, config(false), own.password, {
+            authorization: basic("the usual"),
+            fromPage: false
+        });
+        expect(outcome.kind).toBe("ask");
+        expect(EDGE_RESERVE_COOKIE).not.toBe(EDGE_PASSWORD_COOKIE);
     });
 });
 

@@ -34,6 +34,7 @@ import { notifySessionsClosed } from "@/lib/notifications/session-events";
 import { revokeDeviceSession, revokeAllDeviceSessions } from "@/lib/device-sessions/sessions";
 import { revokeExtensionSessions } from "@/lib/extension/sessions";
 import { endTerminalSessions } from "@/lib/terminal-sessions";
+import { rememberGone } from "@/lib/gone-accounts";
 import { markPrincipalsMoved, updateEnforcedRules, type AccessGroupView } from "@polaris/auth";
 import { readerWords } from "@/lib/i18n/reader-words";
 import { refreshVpnAccessLater } from "@/lib/vpn/refresh";
@@ -659,6 +660,9 @@ export async function deleteUser(actorId: string, userId: string): Promise<{ err
     if (driveLeft) leftBehind.push(driveLeft);
     await (await import("@/lib/cloud-servers-host")).handOverOrgCloudAccounts(userId);
     await (await import("@/lib/notifications/app-channels")).forgetAppNotificationSettings(userId);
+    // Said before the row that would say it goes, or the services they were signed in to
+    // would go on taking their sign-in.
+    await rememberGone(userId);
     await prisma.user.delete({ where: { id: userId } });
     // What was lent to them, and what they had lent of everything that went
     // with the account by cascade: neither is a foreign key.

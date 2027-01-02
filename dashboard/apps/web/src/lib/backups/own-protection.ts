@@ -46,7 +46,7 @@ type WithPlanKinds = { plan: { destinations: { destination: { kind: string } }[]
 const planKindsOf = (row: WithPlanKinds): string[] =>
     row.plan?.destinations.map((one) => one.destination.kind) ?? [];
 
-async function candidatesOf(ownerId: string): Promise<OffsiteCandidate[]> {
+export async function candidatesOf(ownerId: string): Promise<OffsiteCandidate[]> {
     const [connections, destinations] = await Promise.all([
         prisma.storageConnection.findMany({
             where: { ownerId, kind: { in: [...NAS_KINDS] } },
@@ -89,7 +89,7 @@ async function factsOf(ownerId: string): Promise<ProtectionFacts> {
 }
 
 /** The destination for a NAS: the one that exists, or a new one in its own folder. */
-async function destinationFor(ownerId: string, target: OffsiteCandidate): Promise<string> {
+export async function destinationFor(ownerId: string, target: OffsiteCandidate): Promise<string> {
     if (target.destinationId) return target.destinationId;
     const name = `NAS - ${target.name}`.slice(0, 80);
     const existing = await prisma.backupDestination.findFirst({
@@ -184,16 +184,17 @@ export async function ensureOwnProtection(): Promise<OwnProtection> {
     return { ...decision, ownerId };
 }
 
-const OWN_RESOURCES = {
-    selector: DATABASE,
-    status: "active",
-    owner: { isAdmin: true, ...VISIBLE_USER }
-} as const;
+const ownResources = () =>
+    ({
+        selector: DATABASE,
+        status: "active",
+        owner: { isAdmin: true, ...VISIBLE_USER }
+    }) as const;
 
 /** Whether a plan already copies Polaris's own data to another machine. */
 export async function ownDataOffsite(): Promise<boolean> {
     const rows = await prisma.protectedResource.findMany({
-        where: OWN_RESOURCES,
+        where: ownResources(),
         select: PLAN_KINDS,
         take: 20
     });
@@ -214,7 +215,7 @@ export interface OwnCopyTarget {
 export async function prepareOwnCopy(): Promise<OwnCopyTarget | null> {
     await ensureOwnProtection().catch(() => undefined);
     const rows = await prisma.protectedResource.findMany({
-        where: OWN_RESOURCES,
+        where: ownResources(),
         orderBy: { createdAt: "asc" },
         select: { id: true, ...PLAN_KINDS },
         take: 20

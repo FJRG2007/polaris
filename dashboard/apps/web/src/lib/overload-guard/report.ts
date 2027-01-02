@@ -18,6 +18,10 @@ export function overloadPriorityOf(stored: string | null | undefined): OverloadP
     return parsed.success ? parsed.data : "normal";
 }
 
+/** What a restart carries when the service ran and failed its own health check, rather
+ *  than taking the machine's memory. */
+export const NOT_ANSWERING = "not-answering";
+
 /** What a person chooses for one server. */
 export const guardChoiceSchema = z.object({ enabled: z.boolean(), restart: z.boolean() }).strict();
 export type GuardChoice = z.infer<typeof guardChoiceSchema>;
@@ -51,7 +55,7 @@ const eventSchema = z.object({
     limit: z.number(),
     memoryAvailable: z.number(),
     memoryTotal: z.number(),
-    /** Whose query it was: the database's user and name. */
+    /** Whose query it was: the database's user and name. On a restart, `NOT_ANSWERING`. */
     detail: z.string().optional()
 });
 export type GuardEvent = z.infer<typeof eventSchema>;

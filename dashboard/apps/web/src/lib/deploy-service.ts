@@ -48,7 +48,7 @@ import { edgeLoginKeys } from "@/lib/edge-signing-key";
 import { hostPortForApp } from "@/lib/deploy/host-port";
 import { closingInFlight, mustCloseDirectPort } from "@/lib/deploy/direct-port";
 import { appBaseUrl, getPublicIp } from "./domain-service";
-import { balancedOver, copiesOf } from "./deploy/replicas";
+import { balancedOver, copiesEntryName, copiesOf } from "./deploy/replicas";
 import { resolveWaf, resolveWafBatch } from "./waf-service";
 import { loadSiteRoutes } from "./firewall/site-routes";
 import { passthroughWaf } from "./vpn/edge";
@@ -143,6 +143,9 @@ import { commitEnv } from "./deploy/commit-env";
 import { trackedBranch } from "./deploy/branches";
 import { newestTag, trackedTags } from "./deploy/tags";
 import { startingMark, taggedMessage } from "./deploy/tag-deploys";
+import { storedBuildLimits } from "./deploy/build-limits";
+import { TargetQueue, type Beside } from "./deploy/target-queue";
+import { lanesOn } from "./deploy/lanes";
 import { storedBuildOptions } from "./deploy/build-options-schema";
 import { refreshFileAccess, takeDownFileAccess } from "./deploy/file-access";
 import {
@@ -1263,8 +1266,8 @@ export async function getApplicationEdgeSettings(
         select: { id: true }
     });
     return {
-        // The password has a card of its own, and its hash stays here.
-        config: { ...parseAppEdgeConfig(app.edgeConfig), password: null },
+        // The passwords have a card of their own, and their hashes stay here.
+        config: { ...parseAppEdgeConfig(app.edgeConfig), password: null, reserve: null },
         // Closed already when the release that closes it is on its way.
         publishPort: app.publishPort && !(await closingInFlight(app.id)),
         flooded: (await floodedServices()).has(app.id),
@@ -1302,7 +1305,8 @@ export async function setApplicationEdgeConfig(
         canary: stored.canary,
         maintenance: stored.maintenance,
         downPage: stored.downPage,
-        password: stored.password
+        password: stored.password,
+        reserve: stored.reserve
     };
     await prisma.application.update({
         where: { id: app.id },
@@ -1362,9 +1366,9 @@ export async function setApplicationPublishPort(
         const live = await prisma.application.update({
             where: { id: applicationId },
             data: { publishPortChosen: false },
-            select: { currentDeploymentId: true }
+            select: { currentDeploymentId: true, desiredState: true }
         });
-        if (live.currentDeploymentId) {
+        if (live.currentDeploymentId && live.desiredState !== "stopped") {
             await restartFromKeptImage(applicationId, ownerId, actorId, "settings", undefined, {
                 closePort: true
             });
@@ -1374,11 +1378,12 @@ export async function setApplicationPublishPort(
     const app = await prisma.application.update({
         where: { id: applicationId },
         data: { publishPort: publish, publishPortChosen: publish },
-        select: { currentDeploymentId: true }
+        select: { currentDeploymentId: true, desiredState: true }
     });
     await syncAppRoutes();
     if (view.local) await repointConnectors(applicationId, ownerId);
-    if (!app.currentDeploymentId) return { redeployed: false };
+    // A stopped service takes it when somebody starts it.
+    if (!app.currentDeploymentId || app.desiredState === "stopped") return { redeployed: false };
     // The port only changes when the container is recreated, and recreated is
     // all it needs: the live release is started again rather than rebuilt.
     await restartFromKeptImage(applicationId, ownerId, actorId, "settings");
@@ -1584,9 +1589,58 @@ async function vpnEngineApplicationIds(): Promise<ReadonlySet<string>> {
     }
 }
 
-async function publishAppRoutes(
-    force = false
-): Promise<{ readonly unreachedHosts: ReadonlySet<string> }> {
+type Published = { readonly unreachedHosts: ReadonlySet<string> };
+
+/** The longest a write waits for the one before it. */
+const PUBLISH_WAIT_MS = 30_000;
+
+let publishing: Promise<unknown> | null = null;
+let nextPublish: { force: boolean; readonly done: Promise<Published> } | null = null;
+
+/**
+ * Write the edges' routes, one write at a time.
+ *
+ * A write reads every route and then stores them, so two at once could leave the
+ * older reading on the edge - dialing a release that is about to be retired. Whoever
+ * asks while one runs is answered by a single write that starts after it, and so has
+ * read what they changed; ten services promoted together cost two writes, not ten.
+ *
+ * A write also reaches the other servers, and one that hangs there must not hold every
+ * address on this machine: past `PUBLISH_WAIT_MS` the next goes ahead regardless.
+ */
+function publishAppRoutes(force = false): Promise<Published> {
+    if (nextPublish) {
+        nextPublish.force ||= force;
+        return nextPublish.done;
+    }
+    const write = (asked: boolean): Promise<Published> => {
+        const done = writeAppRoutes(asked);
+        const over = (): void => {
+            if (publishing === done) publishing = null;
+        };
+        publishing = done;
+        done.then(over, over);
+        return done;
+    };
+    if (!publishing) return write(force);
+    const begin = (): Promise<Published> => {
+        const asked = nextPublish?.force ?? force;
+        nextPublish = null;
+        return write(asked);
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const waited = new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, PUBLISH_WAIT_MS);
+        timer.unref?.();
+    });
+    const done = Promise.race([publishing.catch(() => undefined), waited])
+        .finally(() => clearTimeout(timer))
+        .then(begin);
+    nextPublish = { force, done };
+    return done;
+}
+
+async function writeAppRoutes(force: boolean): Promise<Published> {
     const rows = await prisma.domain.findMany({
         where: { enabled: true },
         select: ROUTE_DOMAIN_SELECT
@@ -1664,7 +1718,13 @@ async function publishAppRoutes(
                             .filter((id) => id !== null)
                     }
                 },
-                select: { id: true, isolated: true, cutover: true, replicas: true }
+                select: {
+                    id: true,
+                    isolated: true,
+                    cutover: true,
+                    replicas: true,
+                    serverCopies: true
+                }
             })
         ).map((deployment) => [deployment.id, deployment])
     );
@@ -2128,7 +2188,12 @@ async function pushRemoteRoutes(
     edgeOf: ReadonlyMap<string, EdgeRouteFields>,
     serving: ReadonlyMap<
         string,
-        { readonly id: string; readonly cutover: boolean; readonly replicas: number | null }
+        {
+            readonly id: string;
+            readonly cutover: boolean;
+            readonly replicas: number | null;
+            readonly serverCopies: string | null;
+        }
     >,
     fronts: readonly Front[]
 ): Promise<Set<string>> {
@@ -2189,6 +2254,13 @@ async function pushRemoteRoutes(
                             // ones, once the new ones are serving (see `edgeDialName`).
                             dialHost: front ?? name,
                             dialPort: domain.targetPort,
+                            servedBy: front
+                                ? undefined
+                                : copiesEntryName(
+                                      name,
+                                      domain.targetPort,
+                                      serving.get(domain.application.currentDeploymentId ?? "")
+                                  ),
                             ...balancedOver(
                                 front
                                     ? undefined
@@ -2526,6 +2598,21 @@ function machineOf(target: Pick<TargetRow, "kind" | "hostId">): string | null {
     return target.kind === "local" || !target.hostId ? null : target.hostId;
 }
 
+/** The services being started right now, each about to bind the share as it is. */
+const starting = new Set<string>();
+
+const mounting = new Map<string, Promise<unknown>>();
+
+function oneMountAtATime<T>(key: string, mount: () => Promise<T>): Promise<T> {
+    const turn = (mounting.get(key) ?? Promise.resolve()).then(mount, mount);
+    mounting.set(key, turn);
+    const done = (): void => {
+        if (mounting.get(key) === turn) mounting.delete(key);
+    };
+    turn.then(done, done);
+    return turn;
+}
+
 /** Ports that, whenever a deploy has to mount a share again, restart the other
  *  apps on the machine still bound to the mount it replaced. */
 function restartingOnRemount(
@@ -2533,11 +2620,19 @@ function restartingOnRemount(
     machine: string | null,
     deploying: string | undefined
 ): RuntimePorts {
-    const ensureMount: RuntimePorts["ensureMount"] = async (spec) => {
-        const created = await ports.ensureMount(spec);
-        if (created) void restartAppsOnShare(spec.id, machine, deploying);
-        return created;
-    };
+    // Two services starting at once on one share must not both mount it, and the one
+    // that did must not restart the other halfway up.
+    const ensureMount: RuntimePorts["ensureMount"] = (spec) =>
+        oneMountAtATime(`${machine ?? ""}:${spec.id}`, async () => {
+            const created = await ports.ensureMount(spec);
+            if (created)
+                void restartAppsOnShare(
+                    spec.id,
+                    machine,
+                    deploying === undefined ? [...starting] : [deploying, ...starting]
+                );
+            return created;
+        });
     return new Proxy(ports, {
         get: (target, key) => {
             if (key === "ensureMount") return ensureMount;
@@ -2565,7 +2660,7 @@ function restartingOnRemount(
  * (`nasBinding`) and restarted only when its volumes are dead, are not on the share
  * at all (it started before the share was mounted), or it cannot be asked.
  *
- * `except` is the app a deploy is bringing up right now, whose new container binds
+ * `except` is what deploys are bringing up right now, whose new containers bind
  * the fresh mount anyway. Each service restarted is told to its owner and
  * followers. Best-effort: failures are logged, never thrown. Resolves to the ids
  * of the services it restarted.
@@ -2573,13 +2668,13 @@ function restartingOnRemount(
 export async function restartAppsOnShare(
     connectionId: string,
     machine: string | null,
-    except?: string
+    except: readonly string[] = []
 ): Promise<string[]> {
     const restarted: string[] = [];
     const apps = await prisma.application
         .findMany({
             where: {
-                id: except ? { not: except } : undefined,
+                id: except.length > 0 ? { notIn: [...except] } : undefined,
                 desiredState: "running",
                 currentDeploymentId: { not: null },
                 volumes: { some: { kind: "nas", connectionId } },
@@ -2857,14 +2952,30 @@ export async function restartApplication(applicationId: string, ownerId: string)
     // create a new deployment (which would mislabel a manual restart as a fresh
     // git build and leave the card stuck "deploying").
     await refuseWhileCopying(applicationId);
-    const { container, target } = await appRuntime(applicationId, ownerId);
+    const { app, container, target } = await appRuntime(applicationId, ownerId);
+    const copies = await runningCopies(app, container);
     const ports = await getPorts(target, ownerId);
     try {
-        await ports.container(container, "restart");
+        // One after another, so the others answer meanwhile.
+        for (const copy of copies) await ports.container(copy, "restart");
         deployServicesChanged([applicationId]);
     } finally {
         await ports.dispose();
     }
+}
+
+/** Every container a service's serving release runs in, its first one first. */
+async function runningCopies(
+    app: { currentDeploymentId: string | null; replicas: number; target: { runtime: string } },
+    container: string
+): Promise<string[]> {
+    const serving = app.currentDeploymentId
+        ? await prisma.deployment.findUnique({
+              where: { id: app.currentDeploymentId },
+              select: { replicas: true }
+          })
+        : null;
+    return copiesOf(app, container, serving ?? undefined) ?? [container];
 }
 
 /**
@@ -2911,9 +3022,15 @@ export async function setApplicationRunning(
         where: { id: applicationId },
         data: { desiredState: "stopped", asleepSince: null }
     });
+    // A server that keeps its copies by itself would start them again.
+    const { takeBackCopies } = await import("./deploy/server-copies");
+    if (!(await takeBackCopies(applicationId)))
+        console.warn(`polaris: the server of ${applicationId} still keeps its copies`);
+    const copies = await runningCopies(app, container);
     const ports = await getPorts(target, ownerId);
     try {
-        await ports.container(container, "stop");
+        // The first one last: while it runs, the copies are a service's and not leftovers.
+        for (const copy of [...copies].reverse()) await ports.container(copy, "stop");
     } finally {
         await ports.dispose();
     }
@@ -3389,6 +3506,7 @@ async function buildAppPlan(
     liveNames: string[] | null;
     /** The plan keeps a published host port off the host (see `closePort`). */
     closesPort: boolean;
+    environmentId: string;
 }> {
     const app = await prisma.application.findFirst({
         where: { id: applicationId, environment: { project: { ownerId } } },
@@ -3504,6 +3622,7 @@ async function buildAppPlan(
                   frameAncestors: frameRuleOf(resolvedWaf),
                   challenge,
                   password,
+                  reserve: edge.reserve?.hash,
                   loginUrl: resolvedWaf.requireLogin ? await appBaseUrl() : undefined,
                   loginKeys: resolvedWaf.requireLogin ? await edgeLoginKeys() : undefined
               }
@@ -3693,7 +3812,8 @@ async function buildAppPlan(
             composeYaml: typeof source.composeYaml === "string" ? source.composeYaml : undefined,
             // Read whole through the same parser the settings card uses, so a
             // stored value that no longer validates is no option at all.
-            ...storedBuildOptions(build)
+            ...storedBuildOptions(build),
+            ...storedBuildLimits(app.id, build)
         },
         env,
         replicas: app.replicas,
@@ -3748,6 +3868,7 @@ async function buildAppPlan(
                                       frameAncestors: frameRuleOf(resolvedWaf),
                                       challenge,
                                       password,
+                                      reserve: edge.reserve?.hash,
                                       ...privateLogin
                                   },
                                   access
@@ -3902,6 +4023,7 @@ async function buildAppPlan(
         liveNames: names.enabled && !kept && !finalPlan.hostNetwork ? names.live : null,
         cutover: release ? cutover : await changesOver(app, ownerId),
         closesPort,
+        environmentId: app.environmentId,
         unresolved: references.unresolved,
         imageRefChange: imageRef !== storedImage ? imageRef : undefined
     };
@@ -3981,8 +4103,8 @@ function stringOrNull(value: unknown): string | null {
  * take effect without a manual redeploy (Vercel-style). Application scope hits the
  * one service; environment scope hits every deployed service that shares it.
  * Each is started again from its live release's kept image rather than rebuilt
- * (see `restartFromKeptImage`). Best-effort and only for already-deployed apps -
- * a change on an undeployed app simply applies on its first deploy.
+ * (see `restartFromKeptImage`). Best-effort and only for running apps - a change on
+ * one that is stopped or was never deployed applies when it next starts.
  */
 export async function redeployForEnvScope(
     scope: "application" | "environment",
@@ -3996,12 +4118,14 @@ export async function redeployForEnvScope(
             ? {
                   id: scopeId,
                   environment: { project: { ownerId } },
-                  currentDeploymentId: { not: null }
+                  currentDeploymentId: { not: null },
+                  desiredState: "running"
               }
             : {
                   environmentId: scopeId,
                   environment: { project: { ownerId } },
-                  currentDeploymentId: { not: null }
+                  currentDeploymentId: { not: null },
+                  desiredState: "running"
               };
     const apps = await prisma.application.findMany({ where, select: { id: true } });
     for (const app of apps) {
@@ -4521,20 +4645,30 @@ export async function deployApplication(
     // actually succeeds (see executeDeployment) - so history never shows a build
     // as "current" before it finishes, and the old version stays active until the
     // new one is up (zero-downtime cutover, the way Railway does it).
-    queue.enqueue(target.id, () =>
-        runDeployment(
-            deployment.id,
-            planned,
-            target,
-            ownerId,
-            pinnedSource ??
-                (uploadArchive
-                    ? { archive: uploadArchive, onlyDirectory: built.onlyDirectory }
-                    : undefined),
-            buildCommands,
-            builder ?? undefined,
-            scaled ? { releaseId: scaled.id, inPlace: scaled.cutover } : undefined
-        )
+    // Only what starts from an image runs beside others. A build, a copy being moved
+    // and a scale step keep the server to themselves.
+    const startsOnly = (Boolean(keptImage) || planned.build.method === "image") && !scaled && !onto;
+    queue.enqueue(
+        target.id,
+        () => {
+            starting.add(applicationId);
+            return runDeployment(
+                deployment.id,
+                planned,
+                target,
+                ownerId,
+                pinnedSource ??
+                    (uploadArchive
+                        ? { archive: uploadArchive, onlyDirectory: built.onlyDirectory }
+                        : undefined),
+                buildCommands,
+                builder ?? undefined,
+                scaled ? { releaseId: scaled.id, inPlace: scaled.cutover } : undefined
+            ).finally(() => starting.delete(applicationId));
+        },
+        startsOnly
+            ? { id: applicationId, environmentId: built.environmentId, database: false }
+            : null
     );
     return deployment.id;
 }
@@ -5803,12 +5937,15 @@ async function releaseTakenDown(applicationId: string, deploymentId: string): Pr
  * Refused when the release it was planned against is no longer the one serving:
  * a deploy ahead of it in the queue replaced that release, and running the step
  * would bring the old one back. Otherwise, when it goes down to fewer copies, the
- * edge is pointed at that many first, so the copies it removes are no longer
- * dialed by the time they go.
+ * edge is pointed at that many first and given the time a deploy gives it, so the
+ * copies it removes are neither dialed nor answering anybody by the time they go.
  */
-async function prepareScale(releaseId: string, replicas: number): Promise<string | null> {
-    const serving = await prisma.application.count({ where: { currentDeploymentId: releaseId } });
-    if (serving === 0) {
+export async function prepareScale(releaseId: string, replicas: number): Promise<string | null> {
+    const serving = await prisma.application.findFirst({
+        where: { currentDeploymentId: releaseId },
+        select: { drainSeconds: true, target: { select: { hostId: true } } }
+    });
+    if (!serving) {
         return "The release this was to scale was replaced by a deploy that ran first. Scaling again applies the count to the one serving now.";
     }
     const release = await prisma.deployment.findUnique({
@@ -5817,7 +5954,15 @@ async function prepareScale(releaseId: string, replicas: number): Promise<string
     });
     if (release?.replicas && replicas < release.replicas) {
         await prisma.deployment.update({ where: { id: releaseId }, data: { replicas } });
-        await syncAppRoutes().catch(() => undefined);
+        if (!(await switchEdge(serving.target.hostId))) {
+            // It still sends visitors to all of them.
+            await prisma.deployment.update({
+                where: { id: releaseId },
+                data: { replicas: release.replicas }
+            });
+            return "The copies were kept: the server could not be told to stop sending visitors to them. Save it again once the server answers.";
+        }
+        await drain(serving.drainSeconds);
     }
     return null;
 }
@@ -6380,18 +6525,35 @@ async function settleCancelled(
 async function promoteDeployment(deploymentId: string): Promise<void> {
     const dep = await prisma.deployment.findUnique({
         where: { id: deploymentId },
-        select: { deployableType: true, deployableId: true, status: true }
+        select: { deployableType: true, deployableId: true, status: true, trigger: true }
     });
     if (dep?.deployableType !== "application") return;
     // Only a release that finished: a stopped or failed one never takes traffic.
     if (dep.status !== "running") return;
     promoting.add(dep.deployableId);
     try {
+        // Somebody who deploys a stopped service wants it up. Left recorded as
+        // stopped, the pass in `desired-state.ts` would stop it again.
+        if (!dep.trigger || ASKED_FOR.has(dep.trigger))
+            await prisma.application.updateMany({
+                where: { id: dep.deployableId, desiredState: "stopped" },
+                data: { desiredState: "running" }
+            });
         await promoteRelease(deploymentId, dep);
     } finally {
         promoting.delete(dep.deployableId);
     }
 }
+
+/** The triggers that are somebody asking for the service to run. A push, a new image
+ *  or a changed setting leaves one that was stopped the way it was. */
+const ASKED_FOR: ReadonlySet<string> = new Set([
+    "manual",
+    "rollback",
+    "upload",
+    "promotion",
+    "automation"
+]);
 
 /** The services a promotion is under way for: what it replaced is its own to
  *  drain and retire, never `retireHeldReleases`'. */
@@ -6922,26 +7084,11 @@ async function downAllReleases(
     }
 }
 
-/** Enqueue a job serialized behind any prior job for the same target. */
-export function enqueueOnTarget(targetId: string, job: () => Promise<void>): void {
-    queue.enqueue(targetId, job);
+/** Put a job in a server's line: alone on it, or beside others (see `target-queue.ts`). */
+export function enqueueOnTarget(targetId: string, job: () => Promise<void>, beside?: Beside): void {
+    queue.enqueue(targetId, job, beside);
 }
 
-// --- per-target FIFO queue (no external broker) -----------------------------
+// --- the line of deploys on each server (no external broker) ----------------
 
-class InMemoryQueue {
-    private readonly chains = new Map<string, Promise<void>>();
-
-    /** Run `job` after any prior job for the same partition finishes. */
-    public enqueue(partition: string, job: () => Promise<void>): void {
-        const prior = this.chains.get(partition) ?? Promise.resolve();
-        const next = prior.then(job).catch(() => undefined);
-        this.chains.set(partition, next);
-        // Drop the chain entry once it settles and nothing newer replaced it.
-        void next.finally(() => {
-            if (this.chains.get(partition) === next) this.chains.delete(partition);
-        });
-    }
-}
-
-const queue = new InMemoryQueue();
+const queue = new TargetQueue(lanesOn);

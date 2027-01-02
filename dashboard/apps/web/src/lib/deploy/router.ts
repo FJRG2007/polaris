@@ -87,6 +87,9 @@ export interface AppRoute {
     /** Every copy's name, when the service runs more than one: each is dialed on
      *  `dialPort` and the edge balances between them. Absent for a single copy. */
     readonly dialHosts?: readonly string[];
+    /** An entry already in that edge, written by the server itself, which holds the
+     *  copies there are. Then none of the above is written. */
+    readonly servedBy?: string;
     /** Stopped for being idle: a request is answered with the page saying it is
      *  waking up, and is what wakes it. */
     readonly asleep?: boolean;
@@ -516,6 +519,7 @@ function routeMiddlewares(
             challenge: route.challenge === true,
             maintenance: route.maintenance,
             password: route.password,
+            reserve: route.edge?.reserve?.hash,
             clientCert: route.clientCertScopes,
             endpointScopes: route.endpointScopes,
             // Only when this route really is the guard's to frame-protect: a route
@@ -541,7 +545,7 @@ function routeMiddlewares(
             );
             names.push("polaris-waf-guard");
             // Read by now: the app is not handed what its own password is checked with.
-            if (route.password) {
+            if (route.password || (route.requireLogin && route.edge?.reserve)) {
                 const done = `${name}-waf-done`;
                 defs.set(
                     done,
@@ -965,6 +969,7 @@ export function renderDynamicConfig(
         if (!hostname || (route.pathPrefix !== undefined && !PATH_PREFIX.test(route.pathPrefix)))
             continue;
         const name = `polaris-app-${route.id}`;
+        const service = route.servedBy ?? name;
         const dial = `${route.dialHost}:${route.dialPort}`;
         defs.set(exposure.EXPOSURE_HEADERS_MIDDLEWARE, exposure.exposureHeadersDefinition());
         defs.set(exposure.EXPOSURE_DENY_MIDDLEWARE, exposure.exposureDenyDefinition());
@@ -1017,7 +1022,7 @@ export function renderDynamicConfig(
         if (transport) transports.set(transport.name, transport.body);
         const secure = route.certResolver !== "none";
         routers.push(
-            `    ${name}:\n      rule: ${rule}\n      entryPoints: [${secure ? "websecure" : "web"}]${rank}\n      service: ${name}${appMwLine}${secure ? tls : ""}`
+            `    ${name}:\n      rule: ${rule}\n      entryPoints: [${secure ? "websecure" : "web"}]${rank}\n      service: ${service}${appMwLine}${secure ? tls : ""}`
         );
         // The paths no app may answer (repository metadata, env files, source maps,
         // dumps) are refused by the edge itself, ranked above every router of the app.
@@ -1030,7 +1035,7 @@ export function renderDynamicConfig(
         edge.byPath.forEach((scoped, index) => {
             const chain = [...appMw, scoped.middleware];
             routers.push(
-                `    ${name}-path-${index}:\n      rule: ${yamlQuote(routeRule(route, hostname, scoped.path))}\n      entryPoints: [${secure ? "websecure" : "web"}]\n      priority: ${rankOf(route, options, 1)}\n      service: ${name}\n      middlewares: [${chain.join(", ")}]${secure ? tls : ""}`
+                `    ${name}-path-${index}:\n      rule: ${yamlQuote(routeRule(route, hostname, scoped.path))}\n      entryPoints: [${secure ? "websecure" : "web"}]\n      priority: ${rankOf(route, options, 1)}\n      service: ${service}\n      middlewares: [${chain.join(", ")}]${secure ? tls : ""}`
             );
         });
         if (secure) {
@@ -1052,7 +1057,7 @@ export function renderDynamicConfig(
                 "polaris-redirect-https"
             ];
             routers.push(
-                `    ${name}-http:\n      rule: ${rule}\n      entryPoints: [web]${rank}\n      service: ${name}\n      middlewares: [${httpMw.join(", ")}]`
+                `    ${name}-http:\n      rule: ${rule}\n      entryPoints: [web]${rank}\n      service: ${service}\n      middlewares: [${httpMw.join(", ")}]`
             );
         }
         // A proxied route dials the guard instead of the app; the app's own address
@@ -1061,6 +1066,7 @@ export function renderDynamicConfig(
         const upstream = proxied(route, options)
             ? guardProxyUrl()
             : `${route.origin?.scheme ?? "http"}://${dial}`;
+        if (route.servedBy) continue;
         if (route.canary) services.push(...canaryBlocks(name, route, route.canary, upstream));
         else services.push(serviceBlock(name, route, upstream));
     }

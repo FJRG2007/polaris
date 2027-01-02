@@ -824,15 +824,42 @@ export function pitrHostFolder(databaseId: string): string {
     return `pitr/${databaseId}`;
 }
 
+/** Left in the archive when a segment was let go to keep the disk from filling: the
+ *  history is broken there, and has to be started again. */
+export const PITR_GAP_FILE = `${PITR_MOUNT}/gap`;
+
+/**
+ * What the server runs for each finished segment.
+ *
+ * It looks after itself, because the daily clean-up is Polaris's and the server may
+ * have to go weeks without it. Segments are compressed - an idle instance closes one a
+ * minute that is nearly all zeros, 16 MB of disk each as it is. And once the disk is
+ * down to its last tenth (5 GB at most) a segment is let go and the gap marked: an
+ * archive that refuses makes the server keep the segment on the same disk instead,
+ * until the database and everything beside it stop.
+ *
+ * A segment already there with the same content is a success, as the manual asks: the
+ * server sends one again when it stopped before noting it down. Records of a backup or
+ * of a timeline keep their own names, which the clean-up goes by.
+ */
+function pitrArchiveCommand(): string {
+    const low = "NR==2{l=$2/10;if(l>5242880)l=5242880;r=($4<l)}END{exit !r}";
+    return [
+        `f=${PITR_MOUNT}/wal/%f`,
+        "if test -f $f.gz; then gzip -dc $f.gz | cmp -s - %p",
+        "elif test -f $f; then cmp -s $f %p",
+        `elif df -Pk ${PITR_MOUNT} | awk '${low}'; then : > ${PITR_GAP_FILE}`,
+        "else case %f in *.*) cp %p $f.part && mv $f.part $f;; *) gzip -1 -c %p > $f.gz.part && mv $f.gz.part $f.gz;; esac",
+        "fi"
+    ].join("; ");
+}
+
 /**
  * The `postgres` command that archives every completed WAL segment.
  *
- * The archive command is the one the PostgreSQL manual gives: it refuses to
- * overwrite a segment already archived, and returns non-zero on any failure so
- * the server keeps the segment and retries. A minute of `archive_timeout` is
- * the manual's own suggestion - it bounds how much can be lost to a disk that
- * dies between segments, at the cost of an archive of mostly-empty segments on
- * an idle instance.
+ * A minute of `archive_timeout` is the manual's own suggestion - it bounds how much can
+ * be lost to a disk that dies between segments, at the cost of an archive of
+ * mostly-empty segments on an idle instance.
  */
 export function pitrServerCommand(): string[] {
     return [
@@ -842,7 +869,7 @@ export function pitrServerCommand(): string[] {
         "-c",
         "archive_mode=on",
         "-c",
-        `archive_command=test ! -f ${PITR_MOUNT}/wal/%f && cp %p ${PITR_MOUNT}/wal/%f`,
+        `archive_command=${pitrArchiveCommand()}`,
         "-c",
         "archive_timeout=60"
     ];
@@ -913,6 +940,117 @@ export function pitrNewestHistoryCommand(): MaintenanceCommand {
     };
 }
 
+/**
+ * Whether a segment is in the archive, as it came or compressed.
+ *
+ * Through a shell rather than as a bare `test`: the build takes a list of words for
+ * paths in the app's folder, and would bring every test along with every route.
+ */
+export function pitrHasSegmentCommand(segment: string): string[] {
+    if (!/^[0-9A-F]{24}$/.test(segment)) throw new Error("That is not a log segment");
+    return ["sh", "-c", 'test -f "$1.gz" || test -f "$1"', "polaris", `${PITR_MOUNT}/wal/${segment}`];
+}
+
+/** A batch of segments about to be copied to another machine. */
+export const PITR_BATCH_FILE = `${PITR_MOUNT}/copy.tar`;
+
+/** How many segments travel in one file. Compressed they are at most 16 MB each, and the
+ *  batch takes that much of the server's disk until it has gone. */
+const PITR_BATCH_SEGMENTS = 64;
+
+/**
+ * Gather the segments archived after `after` into one file to copy elsewhere, oldest
+ * first, with the timeline records a replay may ask for.
+ *
+ * It answers in one line, since a long archive is a listing longer than a command's
+ * output: `none`, `reset` when everything here is older than `after` (the database was
+ * built again, and its history with it), or the first and last segment and the bytes.
+ * Half-written files carry another ending and are never picked.
+ */
+export function pitrCollectCommand(after: string): MaintenanceCommand {
+    if (after !== "" && !/^[0-9A-F]{24}$/.test(after))
+        throw new Error("That is not a log segment");
+    return {
+        argv: [
+            "sh",
+            "-c",
+            [
+                "export LC_ALL=C",
+                'cd "$1/wal" || exit 1',
+                'rm -f "$1/copy.tar" "$1/copy.list"',
+                `all="$(ls -1 | awk '/^[0-9A-F]+([.]gz)?$/ && (length($0) == 24 || length($0) == 27)' | sort)"`,
+                'if [ -z "$all" ]; then echo none; exit 0; fi',
+                `new="$(printf '%s\\n' "$all" | awk -v after="x$2" -v most="$3" '("x" substr($0, 1, 24)) > after && n < most { n++; print }')"`,
+                'if [ -z "$new" ]; then',
+                `newest="$(printf '%s\\n' "$all" | tail -n 1 | cut -c1-24)"`,
+                'if [ "$newest" = "$2" ]; then echo none; else echo reset; fi',
+                "exit 0",
+                "fi",
+                `{ printf '%s\\n' "$new"; ls -1 | grep '[.]history$'; } > "$1/copy.list"`,
+                'tar -cf "$1/copy.tar" -T "$1/copy.list" || exit 1',
+                `first="$(printf '%s\\n' "$new" | head -n 1 | cut -c1-24)"`,
+                `last="$(printf '%s\\n' "$new" | tail -n 1 | cut -c1-24)"`,
+                'echo "$first $last $(wc -c < "$1/copy.tar")"'
+            ].join("\n"),
+            "polaris",
+            PITR_MOUNT,
+            after,
+            String(PITR_BATCH_SEGMENTS)
+        ],
+        describe: "Gathering the log to copy"
+    };
+}
+
+export interface PitrBatch {
+    readonly first: string;
+    readonly last: string;
+    readonly bytes: number;
+}
+
+/** What `pitrCollectCommand` answered. */
+export function readPitrBatch(output: string): PitrBatch | "none" | "reset" {
+    const line = output.trim().split(/\r?\n/).at(-1)?.trim() ?? "";
+    if (line === "none" || line === "reset") return line;
+    const found = /^([0-9A-F]{24}) ([0-9A-F]{24}) +([0-9]+)$/.exec(line);
+    if (!found) throw new Error("The archive did not say what it gathered");
+    return { first: found[1]!, last: found[2]!, bytes: Number(found[3]) };
+}
+
+/** A base backup's data, the one file a recovery unpacks. */
+export function pitrBaseFile(label: string): string {
+    if (!/^[0-9TZ-]+$/.test(label)) throw new Error("A base backup label is a timestamp");
+    return `${PITR_MOUNT}/base/${label}/base.tar.gz`;
+}
+
+/** Forget the gathered batch once it has gone. */
+export function pitrBatchDoneCommand(): string[] {
+    return ["rm", "-f", "--", PITR_BATCH_FILE, `${PITR_MOUNT}/copy.list`];
+}
+
+/** Put a batch that came back into the archive. */
+export function pitrUnpackCommand(): MaintenanceCommand {
+    return {
+        argv: [
+            "sh",
+            "-c",
+            'tar -xf "$1/copy.tar" -C "$1/wal" && rm -f "$1/copy.tar"',
+            "polaris",
+            PITR_MOUNT
+        ],
+        describe: "Unpacking the log"
+    };
+}
+
+/** Everything a recovery from a copy waits for is in place. */
+export function pitrArrivedCommand(): MaintenanceCommand {
+    return { argv: ["touch", `${PITR_MOUNT}/arrived`], describe: "Starting the recovery" };
+}
+
+/** Once recovered, the files it was rebuilt from only take up disk. */
+export function pitrSpentCommand(): string[] {
+    return ["rm", "-rf", "--", `${PITR_MOUNT}/wal`, `${PITR_MOUNT}/base`];
+}
+
 /** Remove the segments older than the oldest base backup still kept, and the
  *  base backups that have fallen out of retention. */
 export function pitrCleanupCommands(
@@ -930,7 +1068,7 @@ export function pitrCleanupCommands(
         };
     });
     commands.push({
-        argv: ["pg_archivecleanup", `${PITR_MOUNT}/wal`, oldestHistoryFile],
+        argv: ["pg_archivecleanup", "-x", ".gz", `${PITR_MOUNT}/wal`, oldestHistoryFile],
         describe: "Removing log segments no kept backup needs"
     });
     return commands;
@@ -950,16 +1088,24 @@ export function pitrCleanupCommands(
  * command, and nothing here repeats the original's archive settings, so it
  * never writes into the archive it is reading from.
  *
+ * With `fromCopy` the archive is brought from another machine while the container is
+ * already up, which is the only way in, so it waits until all of it is there.
+ *
  * One line, for the reason `mongoReplicaSetCommand` gives.
  */
-export function pitrRecoveryCommand(baseLabel: string, target: Date): string[] {
+export function pitrRecoveryCommand(
+    baseLabel: string,
+    target: Date,
+    options: { readonly fromCopy?: boolean } = {}
+): string[] {
     if (!/^[0-9TZ-]+$/.test(baseLabel)) throw new Error("A base backup label is a timestamp");
     const script = [
         "set -e",
         'if [ ! -s "$PGDATA/PG_VERSION" ]; then mkdir -p "$PGDATA"',
+        ...(options.fromCopy ? ['while [ ! -e "$3/arrived" ]; do sleep 1; done'] : []),
         'tar -xzf "$1" -C "$PGDATA"',
         'touch "$PGDATA/recovery.signal"',
-        'printf "%s\\n" "restore_command = \'cp $3/wal/%f %p\'" "recovery_target_time = \'$2\'" "recovery_target_action = \'promote\'" >> "$PGDATA/postgresql.auto.conf"',
+        'printf "%s\\n" "restore_command = \'if test -f $3/wal/%f.gz; then gzip -dc $3/wal/%f.gz > %p; else cp $3/wal/%f %p; fi\'" "recovery_target_time = \'$2\'" "recovery_target_action = \'promote\'" >> "$PGDATA/postgresql.auto.conf"',
         'chown -R postgres:postgres "$PGDATA"',
         'chmod 700 "$PGDATA"',
         "fi",
@@ -1030,7 +1176,9 @@ export const pitrRestoreSchema = z.object({
     /** ISO timestamp of the moment to recover to. */
     target: z.string().datetime({ offset: true }),
     /** The name of the new instance the recovery lands in. */
-    name: z.string().trim().min(1).max(64)
+    name: z.string().trim().min(1).max(64),
+    /** Another server to recover on, "local" for Polaris's own. Absent is the one it runs on. */
+    serverId: z.union([z.literal("local"), z.string().uuid()]).optional()
 });
 
 export const databaseUpgradeSchema = z.object({

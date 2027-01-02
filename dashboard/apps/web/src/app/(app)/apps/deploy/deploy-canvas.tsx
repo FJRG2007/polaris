@@ -239,6 +239,15 @@ function withSeededPositions(
     return next;
 }
 
+/** Empty space kept on every side of the board, in pixels of the frame, so the
+ *  services can be centered and moved around wherever on the board they are. More
+ *  than half of the widest frame, which is what centering a corner takes. */
+const MARGIN = 2000;
+
+/** How far above and left of the board's corner a card may be put: what stays
+ *  inside that space at the largest zoom. */
+const BEFORE_CORNER = -1200;
+
 const DOT_BG: React.CSSProperties = {
     backgroundImage:
         "radial-gradient(circle, hsl(var(--muted-foreground) / 0.15) 1px, transparent 1px)",
@@ -391,7 +400,8 @@ export function DeployCanvas({
             scroll,
             anchor ?? { x: container.clientWidth / 2, y: container.clientHeight / 2 },
             zoomRef.current,
-            target
+            target,
+            MARGIN
         );
         zoomRef.current = target;
         setZoom(target);
@@ -442,7 +452,7 @@ export function DeployCanvas({
         if (!container) return;
         const pad = 24;
         const scale = zoomRef.current;
-        const point = { x: at.x * scale, y: at.y * scale };
+        const point = { x: MARGIN + at.x * scale, y: MARGIN + at.y * scale };
         const width = NODE_W * scale;
         const height = NODE_H * scale;
         const { scrollLeft, scrollTop, clientWidth, clientHeight } = container;
@@ -456,17 +466,10 @@ export function DeployCanvas({
         }
     }, []);
 
-    /** Zoom and scroll so every service is in the frame at once. */
-    function fitAll() {
+    /** Show the board at one zoom and scroll, at once. */
+    const showView = useCallback((view: ReturnType<typeof geometry.fitView>) => {
         const container = containerRef.current;
-        const bounds = geometry.boundsOf(
-            nodes.map((node) => footprintOf(node, posRef.current[node.id] ?? { x: 0, y: 0 }))
-        );
-        if (!container || !bounds) return;
-        const view = geometry.fitView(bounds, {
-            width: container.clientWidth,
-            height: container.clientHeight
-        });
+        if (!container) return;
         const scroll = { left: view.scrollLeft, top: view.scrollTop };
         if (view.zoom === zoomRef.current) {
             container.scrollLeft = scroll.left;
@@ -476,6 +479,18 @@ export function DeployCanvas({
         pendingScrollRef.current = scroll;
         zoomRef.current = view.zoom;
         setZoom(view.zoom);
+    }, []);
+
+    /** Zoom and scroll so every service is in the frame at once. */
+    function fitAll() {
+        const container = containerRef.current;
+        const bounds = geometry.boundsOf(
+            nodes.map((node) => footprintOf(node, posRef.current[node.id] ?? { x: 0, y: 0 }))
+        );
+        if (!container || !bounds) return;
+        const frame = { width: container.clientWidth, height: container.clientHeight };
+        const pad = geometry.roomAround(frame);
+        showView(geometry.fitView(bounds, frame, { margin: MARGIN, pad }));
     }
 
     // The wheel zooms towards the pointer and dragging the board moves it, as on
@@ -501,49 +516,31 @@ export function DeployCanvas({
     );
 
     /**
-     * Open the board on the services rather than on the corner it starts in.
-     *
-     * The board is a fixed coordinate space that opens at its top-left corner, and a
-     * seeded node sits some 300px into it - past the right edge of a phone, and past
-     * a narrow window on a desktop. Nothing said the board scrolled, so a project
-     * with services in it opened on an empty stretch of dots and had to be dragged
-     * around until they turned up. Framed once per environment, so panning the board
-     * by hand is never undone underneath whoever is doing it.
+     * Open the board on the services: all of them, centered, zoomed out when they
+     * need it. Before the first paint, so they are never seen sliding into place,
+     * and once per environment, so moving around the board by hand is never undone
+     * underneath whoever is doing it.
      */
     const framedFor = useRef<string | null>(null);
-    useEffect(() => {
+    useLayoutEffect(() => {
         const container = containerRef.current;
-        if (!container || framedFor.current === environment.id) return;
-        const points = nodes
-            .map((node) => pos[node.id])
-            .filter((point): point is Point => Boolean(point));
-        if (points.length === 0) return;
+        if (!container?.clientWidth || framedFor.current === environment.id) return;
+        const bounds = geometry.boundsOf(
+            nodes.flatMap((node) => {
+                const at = pos[node.id];
+                return at ? [footprintOf(node, at)] : [];
+            })
+        );
+        if (!bounds) return;
         framedFor.current = environment.id;
-        // Centered on the services, unless they spread wider than the frame - then the
-        // first one is put against the edge, so a phone opens on a whole card instead
-        // of on the gap between two halves.
-        const offset = (low: number, high: number, frame: number, extentOf: number): number =>
-            Math.max(
-                0,
-                Math.min(
-                    high - low > frame ? low - 24 : (low + high) / 2 - frame / 2,
-                    extentOf - frame
-                )
-            );
-        const scale = zoomRef.current;
-        container.scrollLeft = offset(
-            Math.min(...points.map((point) => point.x)) * scale,
-            Math.max(...points.map((point) => point.x + NODE_W)) * scale,
-            container.clientWidth,
-            container.scrollWidth
+        showView(
+            geometry.openingView(
+                bounds,
+                { width: container.clientWidth, height: container.clientHeight },
+                MARGIN
+            )
         );
-        container.scrollTop = offset(
-            Math.min(...points.map((point) => point.y)) * scale,
-            Math.max(...points.map((point) => point.y + NODE_H)) * scale,
-            container.clientHeight,
-            container.scrollHeight
-        );
-    }, [environment.id, nodes, pos]);
+    }, [environment.id, nodes, pos, showView]);
 
     // Where the board was last right-clicked, and where a service created from that
     // menu should land (armed only when the user actually picks a type).
@@ -562,8 +559,8 @@ export function DeployCanvas({
             if (spawn) {
                 pendingSpawnRef.current = null;
                 next[node.id] = {
-                    x: Math.max(0, Math.round(spawn.x / 8) * 8),
-                    y: Math.max(0, Math.round(spawn.y / 8) * 8)
+                    x: Math.max(BEFORE_CORNER, Math.round(spawn.x / 8) * 8),
+                    y: Math.max(BEFORE_CORNER, Math.round(spawn.y / 8) * 8)
                 };
             } else {
                 next = withSeededPositions([node], next);
@@ -623,7 +620,10 @@ export function DeployCanvas({
             const scale = zoomRef.current;
             const nx = Math.round((origin.x + (moveEvent.clientX - start.x) / scale) / 8) * 8;
             const ny = Math.round((origin.y + (moveEvent.clientY - start.y) / scale) / 8) * 8;
-            setPos((prev) => ({ ...prev, [id]: { x: Math.max(0, nx), y: Math.max(0, ny) } }));
+            setPos((prev) => ({
+                ...prev,
+                [id]: { x: Math.max(BEFORE_CORNER, nx), y: Math.max(BEFORE_CORNER, ny) }
+            }));
         }
         function up() {
             window.removeEventListener("pointermove", move);
@@ -883,19 +883,24 @@ export function DeployCanvas({
                     <div
                         ref={containerRef}
                         data-board-frame
-                        className={`absolute inset-0 cursor-grab overflow-auto overscroll-contain data-[panning]:cursor-grabbing${hasNodes ? " touch-none" : ""}`}
+                        className={`absolute inset-0 cursor-grab no-scrollbar overflow-auto overscroll-contain data-[panning]:cursor-grabbing${hasNodes ? " touch-none" : ""}`}
                         style={DOT_BG}
                     >
-                        {/* Sized to the board at the current zoom, so the frame
-                            scrolls exactly as far as the scaled board reaches. */}
+                        {/* Sized to the board at the current zoom and the space
+                            around it, so the frame scrolls as far as that reaches. */}
                         <div
                             className="relative"
-                            style={{ width: extent.w * zoom, height: extent.h * zoom }}
+                            style={{
+                                width: extent.w * zoom + MARGIN * 2,
+                                height: extent.h * zoom + MARGIN * 2
+                            }}
                         >
                             <div
                                 ref={boardRef}
-                                className="absolute left-0 top-0 origin-top-left"
+                                className="absolute origin-top-left"
                                 style={{
+                                    left: MARGIN,
+                                    top: MARGIN,
                                     width: extent.w,
                                     height: extent.h,
                                     transform: zoom === 1 ? undefined : `scale(${zoom})`

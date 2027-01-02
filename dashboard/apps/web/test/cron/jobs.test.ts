@@ -160,6 +160,8 @@ describe("the work Polaris runs on a schedule", () => {
             "connectivity-samples",
             // Two runners would each spend the line on a test.
             "connectivity-speed",
+            // Two passes would send the same base backup twice.
+            "database-archive-copies",
             // Two passes would take two base backups of the same instance, and
             // two replication checks could each find a copy stopped and start one.
             "database-archives",
@@ -334,6 +336,8 @@ describe("the work Polaris runs on a schedule", () => {
             "runtime-logs",
             // Two passes would each restart the services a changed value reaches.
             "secret-sources",
+            // Two passes would each take the same release one step further.
+            "server-copies",
             // Two passes would each start a service moving off the same server.
             "server-emptying",
             // Two passes would write the same file on a server at once.
@@ -342,6 +346,8 @@ describe("the work Polaris runs on a schedule", () => {
             "server-standby",
             // Two passes would run the same fix on the same server at once.
             "server-templates",
+            // Two passes would collect the same runs from the same server.
+            "server-timetables",
             "server-watchdog",
             // Two passes would both see the same streak and both add a copy.
             "service-autoscale",

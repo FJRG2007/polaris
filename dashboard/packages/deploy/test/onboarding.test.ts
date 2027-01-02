@@ -28,6 +28,16 @@ describe("the edge it leaves running", () => {
         expect(script).toContain("-p 80:80 -p 443:443");
     });
 
+    it("never fills the disk with its own output", () => {
+        const guarded = onboardingScript({
+            proxyNetwork: "polaris-net",
+            acmeEmail: "ops@example.com",
+            authSecret: "fixture"
+        });
+        const limit = "--restart unless-stopped --log-driver json-file --log-opt max-size=10m";
+        expect(guarded.split(limit)).toHaveLength(3);
+    });
+
     it("reads the labels a deployed container carries", () => {
         // What makes a service routed and firewalled the moment it starts, with
         // nothing for anybody to push.

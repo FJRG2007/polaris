@@ -3,7 +3,7 @@
  * asks for (`mfsymlinks`, without which the share refuses every link), is
  * remounted in place once instead of waiting for the machine to restart. The
  * script `ensureMount` sends runs under a real `sh` against a fixture mount
- * table, with `mount` and `umount` replaced by stubs that only record their call.
+ * table, with the tools it calls replaced by stubs that only record their call.
  */
 
 import { tmpdir } from "node:os";
@@ -79,7 +79,7 @@ const spec = {
 beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), "polaris-mount-")).replaceAll("\\", "/");
     mkdirSync(`${root}/bin`);
-    for (const tool of ["mount", "umount"]) {
+    for (const tool of ["mount", "umount", "chattr"]) {
         writeFileSync(`${root}/bin/${tool}`, `#!/bin/sh\necho "${tool} $*" >> "${root}/calls"\n`, {
             mode: 0o755
         });
@@ -112,10 +112,19 @@ describe("SshPorts.ensureMount on a live share", () => {
         expect(await ports().ensureMount(spec)).toBe(false);
     });
 
-    it("mounts a share that is not mounted yet", async () => {
+    it("mounts a share that is not mounted yet, over a folder nothing can write to", async () => {
         writeFileSync(`${root}/mountinfo`, "");
         expect(await ports().ensureMount(spec)).toBe(true);
+        expect(calls()).toHaveLength(2);
+        expect(calls()[0]).toBe(`chattr +i ${root}/mnt/share-1`);
+        expect(calls()[1]).toMatch(/^mount -t cifs /);
+        expect(calls()[1]).not.toContain("remount");
+    });
+
+    it("mounts it where the disk cannot lock that folder", async () => {
+        writeFileSync(`${root}/mountinfo`, "");
+        writeFileSync(`${root}/bin/chattr`, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+        expect(await ports().ensureMount(spec)).toBe(true);
         expect(calls()).toHaveLength(1);
-        expect(calls()[0]).not.toContain("remount");
     });
 });

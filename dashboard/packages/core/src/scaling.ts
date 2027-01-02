@@ -19,8 +19,9 @@
 
 import { z } from "zod";
 
-/** The most replicas one service can run. */
-export const REPLICAS_MAX = 10;
+/** The most replicas one service can run. The guard on other servers holds the same
+ *  number (`crates/polaris-hostd/src/copies.rs`). */
+export const REPLICAS_MAX = 100;
 
 /** Consecutive readings above the target before one more replica is added. */
 export const AUTOSCALE_UP_AFTER = 3;

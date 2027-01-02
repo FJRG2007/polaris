@@ -8,7 +8,7 @@
  * handler - session, firewall, directory - is stood in for; the token is the real one.
  */
 
-import { verifyEdgeToken } from "@polaris/core/waf";
+import { EDGE_TOKEN_AWAY_SECONDS, verifyEdgeToken } from "@polaris/core/waf";
 import { safeRedirect } from "@/lib/safe-redirect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrivateAccess } from "@/lib/deploy/private-domain";
@@ -133,6 +133,8 @@ describe("signing in to a private address", () => {
         const claims = verifyEdgeToken(token, SECRET, before, "intranet.acme.test");
         expect(claims?.sub).toBe("user-ana");
         expect(claims!.exp - before).toBeLessThanOrEqual(15 * 60 + 2);
+        // Nothing at the edge can take this membership back while Polaris is away.
+        expect(claims!.away).toBeUndefined();
         // Useless on any other host, tampered, or once expired.
         expect(verifyEdgeToken(token, SECRET, before, "shop.example.com")).toBeNull();
         expect(verifyEdgeToken(`${token}x`, SECRET, before, "intranet.acme.test")).toBeNull();
@@ -157,6 +159,7 @@ describe("signing in to a private address", () => {
         const token = new URL(response.headers.get("location") ?? "").searchParams.get("token");
         const claims = verifyEdgeToken(token, SECRET, before, "shop.example.com");
         expect(claims!.exp - before).toBeGreaterThan(60 * 60);
+        expect(claims!.away! - before).toBeGreaterThanOrEqual(EDGE_TOKEN_AWAY_SECONDS);
     });
 
     it("refuses somebody the address names as refused, even a member", async () => {

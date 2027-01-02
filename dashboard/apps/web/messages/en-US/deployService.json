@@ -148,7 +148,9 @@
         "ciUnreadable": "Did not deploy {sha}: GitHub would not show its checks to Polaris. Your administrators can allow it.",
         "ciTimeout": "Stopped waiting for the checks on {sha} after two hours. It was not deployed.",
         "sourceDisconnected": "{who} disconnected {name}",
-        "sourceChanged": "{who} connected {name}"
+        "sourceChanged": "{who} connected {name}",
+        "autoscaleFailed": "A new copy did not start, so it stays at {count, plural, one {# copy} other {# copies}}",
+        "autoscaleFull": "The server had no memory left for another copy, so it stays at {count, plural, one {# copy} other {# copies}}"
     },
     "notes": {
         "placeholder": "Leave a note about this service"
@@ -171,7 +173,7 @@
         "noNetwork": "No network flow logs yet.",
         "live": "Live",
         "stillBuilding": "Nothing is running yet - this deployment is still being built.",
-        "neverStarted": "This deployment never started. It failed while it was being built.",
+        "neverStarted": "This release never went live, so it has no logs of its own.",
         "watchBuild": "Watch the build",
         "seeWhatWentWrong": "See what went wrong",
         "stoppedEarly": "This deployment was stopped before it finished, so it never ran. Whatever was serving before kept serving.",
@@ -535,7 +537,8 @@
         "startSeconds": "Seconds to start",
         "startSecondsHint": "How long a new version may take to be ready. Past it, the deploy fails and the current version keeps serving. Applies from the next deploy.",
         "answerSeconds": "Seconds to answer",
-        "answerSecondsHint": "How long a visitor waits for an answer to begin. Past it they see that the service did not answer. Downloads and live connections already under way are not cut."
+        "answerSecondsHint": "How long a visitor waits for an answer to begin. Past it they see that the service did not answer. Downloads and live connections already under way are not cut.",
+        "keptByServer": "This service's server does it by itself, CPU only, and goes on while Polaris is away. Calls from your other services go to the first copy."
     },
     "cdn": {
         "emptiedPath": "Emptied {path}.",
@@ -1210,6 +1213,12 @@
             "first": "Restarted before any other service on the server.",
             "never": "Other services are restarted instead of this one."
         }
+    },
+    "buildLimits": {
+        "title": "Build limits",
+        "description": "The most a build may take from the server. Running services always come first, with or without a limit.",
+        "cpusRange": "Between 0.05 and 256 cores.",
+        "memoryRange": "A whole number of MB, 16 or more."
     },
     "buildOptions": {
         "title": "Build arguments",

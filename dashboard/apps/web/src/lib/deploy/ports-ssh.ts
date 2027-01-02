@@ -9,6 +9,7 @@
 import type { Client } from "ssh2";
 import { PassThrough } from "node:stream";
 import { parseDuKilobytes } from "./ports-hostd";
+import { roomLines, shimLines } from "./build-room";
 import { execCommand, openShell, openSshClient, type SshAuth } from "@polaris/ssh";
 import { DF_ROOT, freeBytesFromDf, isSharedHost, pruneCommandFor } from "@/lib/deploy/server-space";
 import {
@@ -29,6 +30,8 @@ import {
     renderComposeYaml,
     serviceFilesDir,
     writeFilesScript,
+    usesDefaultNetwork,
+    defaultNetworkScript,
     RELEASE_PS_FORMAT,
     type BuildRequest,
     type ComposeSpec,
@@ -126,7 +129,11 @@ export class SshPorts implements RuntimePorts {
             // made here the first time a service names it (the daemon does the same
             // on Polaris's own machine).
             ...ensurePrivateNetworksScript(spec.networks, false),
-            `docker compose -p ${quoteArg(spec.project)} -f ${quoteArg(file)} up -d --remove-orphans`,
+            // A server with no address range left still starts another project.
+            ...(usesDefaultNetwork(spec)
+                ? defaultNetworkScript(spec.project, `${dir}/network.yml`)
+                : ["polaris_net="]),
+            `docker compose -p ${quoteArg(spec.project)} -f ${quoteArg(file)} \${polaris_net:+-f "$polaris_net"} up -d --remove-orphans`,
             // The files of a service that no longer has any: nothing mounts them now.
             ...(spec.services.some((service) => (service.files ?? []).length > 0)
                 ? []
@@ -146,11 +153,12 @@ export class SshPorts implements RuntimePorts {
 
     public async composeDown(project: string, onOutput?: OutputSink): Promise<void> {
         const file = `${REMOTE_DEPLOY_ROOT}/${project}/compose.yml`;
+        // Copies its server added are in no file of ours, so they are orphans to compose.
         // Its files go with it, unless a container of it is somehow still there.
         const files = quoteArg(serviceFilesDir(REMOTE_MOUNT_ROOT, project));
         const left = `docker ps -aq --filter ${quoteArg(`label=com.docker.compose.project=${project}`)}`;
         await this.run(
-            `docker compose -p ${quoteArg(project)} -f ${quoteArg(file)} down || exit $?; if [ -d ${files} ] && left=$(${left}) && [ -z "$left" ]; then rm -rf ${files}; fi`,
+            `docker compose -p ${quoteArg(project)} -f ${quoteArg(file)} down --remove-orphans || exit $?; if [ -d ${files} ] && left=$(${left}) && [ -z "$left" ]; then rm -rf ${files}; fi`,
             onOutput
         );
     }
@@ -200,13 +208,17 @@ export class SshPorts implements RuntimePorts {
                 ? [
                       "set -e",
                       'command -v nixpacks >/dev/null 2>&1 || { echo "nixpacks is not installed on this server" >&2; exit 127; }',
-                      "d=$(mktemp -d)",
-                      "trap 'rm -rf \"$d\"' EXIT",
+                      "d=$(mktemp -d); b=$(mktemp -d)",
+                      "trap 'rm -rf \"$d\" \"$b\"' EXIT",
                       'tar -x -C "$d"',
+                      ...roomLines(request.limits),
+                      ...shimLines('"$b"'),
                       `nixpacks build "$d"/${quoteArg(root || ".")} --name ${quoteArg(request.tag)}${request.noCache ? " --no-cache" : ""}`
                   ].join("\n")
                 : [
-                      "docker build",
+                      ...roomLines(request.limits).map((line) => `${line}\n`),
+                      // Unquoted on purpose: several words, or none.
+                      'docker build ${room:+--cgroup-parent "$room"} $old',
                       `-t ${quoteArg(request.tag)}`,
                       `-f ${quoteArg(dockerfile)}`,
                       ...(request.target ? [`--target ${quoteArg(request.target)}`] : []),
@@ -607,7 +619,11 @@ export class SshPorts implements RuntimePorts {
             '        umount -f "$t" 2>/dev/null || umount -l "$t"',
             "    fi",
             "fi",
-            'mkdir -p "$t"'
+            'mkdir -p "$t"',
+            // Nothing can be written to the folder itself, only to the share over it. A
+            // server that starts again without its share then keeps the service down
+            // rather than letting it begin anew on an empty folder of its own disk.
+            '[ -n "$remount" ] || chattr +i "$t" 2>/dev/null || true'
         ];
         // For CIFS credentials, write a 0600 credentials file so the password never
         // reaches the mount argv; $creds expands in the mount `-o` value below.

@@ -14,7 +14,10 @@ gap while preserving the deploy resilience contract: it runs on the same server 
 the app and Traefik, holds **no rule state** (every rule arrives per request in the
 `X-Polaris-Waf` header that Traefik stamps on), and verifies login tokens **offline**
 with the shared secret. So the WAF keeps enforcing when the Polaris control plane is
-down; only minting a _new_ login token needs Polaris up.
+down. Only minting a _new_ login token needs Polaris up: while it cannot be reached,
+somebody who had signed in keeps getting in for 30 days (`away` in their token, unless the
+pushed list says the account was shut out since), and a route with a backup password (`rp`)
+asks everybody else for it instead of answering that sign-in is unavailable.
 
 ## Request contract
 

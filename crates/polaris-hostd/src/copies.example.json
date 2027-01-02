@@ -1,0 +1,21 @@
+{
+    "stamp": "example",
+    "services": [
+        {
+            "id": "0197a000-0000-7000-8000-000000000001",
+            "container": "shop-web-1a2b3c4d-abc1234",
+            "ports": [3000],
+            "sticky": "polaris_replica",
+            "healthPath": "/health",
+            "host": "shop.example.com",
+            "answerSeconds": 30,
+            "readySeconds": 120,
+            "drainSeconds": 30,
+            "copies": 2,
+            "min": 1,
+            "max": 8,
+            "cpuPercent": 60,
+            "live": true
+        }
+    ]
+}

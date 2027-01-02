@@ -247,6 +247,7 @@
             "timedOut": "Timed out",
             "skipped": "Skipped"
         },
+        "onServer": "Runs on its own server, even if Polaris is off.",
         "fromFile": "From polaris.yaml",
         "neverRun": "Never run",
         "unreadable": "Could not read the scheduled jobs",
@@ -353,7 +354,17 @@
         "guardTooOld": "This server cannot ask for it yet, so visitors have to sign in to Polaris instead. Update Polaris from Settings.",
         "direct": "The service also answers on the server's own address, where no password is asked for. Close it in \"Reachable on the server's address\".",
         "loadFailed": "Could not read the password settings",
-        "saveFailed": "Could not save it. Try again."
+        "saveFailed": "Could not save it. Try again.",
+        "reserve": {
+            "title": "Backup password",
+            "off": "People already signed in keep getting in for 30 days if Polaris stops answering. Add a password for everybody else.",
+            "on": "Visitors are asked for it only while Polaris cannot sign them in. People already signed in keep getting in for 30 days.",
+            "how": "Asked only while Polaris cannot sign people in. Keep it somewhere that does not depend on Polaris.",
+            "add": "Add password",
+            "change": "Change",
+            "remove": "Remove",
+            "save": "Save"
+        }
     },
     "maintenance": {
         "title": "Maintenance",

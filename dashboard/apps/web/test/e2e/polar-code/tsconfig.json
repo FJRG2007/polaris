@@ -5,5 +5,5 @@
     "types": ["node", "react", "react-dom"]
   },
   "files": ["react-types.d.ts"],
-  "include": ["*.ts", "support/*.ts"]
+  "include": ["*.ts", "support/*.ts", "../../../src/*.d.ts"]
 }

@@ -11,6 +11,10 @@
  * The edge's log is read once per pass, and only when some service has a traffic
  * target on this machine - the same reader sleep mode wakes services with.
  *
+ * On another server its own guard does this, whether or not that server can be reached
+ * (`server-copies.ts`); what is left here for it is the time until it was handed over,
+ * and a server whose guard is older than that.
+ *
  * Plain compose only. Swarm's replicas are tasks with names of their own that the
  * machine chooses, so there is nothing here to read them by.
  */
@@ -65,22 +69,25 @@ async function averageCpu(
  * How many copies the release serving each service runs, by that release's id:
  * what it was started with, where that was recorded. The count a service is set to
  * moves before the release carrying it is serving, and stays moved when that
- * release never comes up.
+ * release never comes up. And which of them their own server scales.
  */
 async function servingCopies(
     apps: readonly { currentDeploymentId: string | null }[]
-): Promise<Map<string, number>> {
+): Promise<{ copies: Map<string, number>; kept: Set<string> }> {
     const ids = apps
         .map((app) => app.currentDeploymentId)
         .filter((id): id is string => id !== null);
-    if (ids.length === 0) return new Map();
+    if (ids.length === 0) return { copies: new Map(), kept: new Set() };
     const rows = await prisma.deployment.findMany({
         where: { id: { in: ids } },
-        select: { id: true, replicas: true }
+        select: { id: true, replicas: true, serverCopies: true }
     });
-    return new Map(
-        rows.flatMap((row) => (row.replicas !== null ? [[row.id, row.replicas] as const] : []))
-    );
+    return {
+        copies: new Map(
+            rows.flatMap((row) => (row.replicas !== null ? [[row.id, row.replicas] as const] : []))
+        ),
+        kept: new Set(rows.filter((row) => row.serverCopies).map((row) => row.id))
+    };
 }
 
 /** Which of these services have a deploy on its way, in one query for the pass
@@ -123,7 +130,7 @@ export async function runAutoscale(now = Date.now()): Promise<{ checked: number;
     });
     let checked = 0;
     let scaled = 0;
-    const [names, copies, busy] = await Promise.all([
+    const [names, { copies, kept }, busy] = await Promise.all([
         servingContainerNames(apps),
         servingCopies(apps),
         deployingNow(apps.map((app) => app.id))
@@ -133,6 +140,7 @@ export async function runAutoscale(now = Date.now()): Promise<{ checked: number;
     for (const app of apps) {
         const config = parseAutoscale(app.autoscale);
         if (!config || app.target.runtime === "swarm" || singleCopyReason(app)) continue;
+        if (kept.has(app.currentDeploymentId ?? "")) continue;
         // A deploy already on its way decides the count for itself; a second one
         // queued behind it would only undo or repeat it.
         if (busy.has(app.id)) continue;

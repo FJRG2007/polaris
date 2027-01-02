@@ -355,7 +355,9 @@ export function ScalingSection({
                         </div>
                     )}
                     {draft.autoscale && view.trafficBlocked && (
-                        <p className="text-xs text-muted-foreground">{view.trafficBlocked}</p>
+                        <p className="text-xs text-muted-foreground">
+                            {view.keptByServer ? t("scaling.keptByServer") : view.trafficBlocked}
+                        </p>
                     )}
                     {draft.autoscale && view.lastAutoscale && (
                         <p className="text-xs text-muted-foreground">

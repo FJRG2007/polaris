@@ -41,7 +41,13 @@ type Loaded = { login?: ServiceLoginView; refusal?: ServiceLoginRefusal };
  *  read again. Never trusted for the write: every save is checked by the server. */
 const lastRead = new Map<string, Loaded>();
 
-export function ServiceLoginCard({ applicationId }: { applicationId: string }) {
+export function ServiceLoginCard({
+    applicationId,
+    onSaved
+}: {
+    applicationId: string;
+    onSaved?: () => void;
+}) {
     const t = useTranslations("deployService");
     const toast = useToast();
     const reasonId = useId();
@@ -101,6 +107,7 @@ export function ServiceLoginCard({ applicationId }: { applicationId: string }) {
             }
             confirmed.current = next;
             lastRead.set(applicationId, { login: next });
+            if (patch.requireLogin !== undefined) onSaved?.();
         });
     }
 

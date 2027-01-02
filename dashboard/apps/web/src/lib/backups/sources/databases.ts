@@ -18,6 +18,7 @@ import { Readable } from "node:stream";
 import { createGzip } from "node:zlib";
 import { buildSelector } from "../schemas";
 import { copyBeforeRestore } from "./before-restore";
+import { redisSnapshotShell } from "./redis-snapshot";
 import {
     snapshotChunks,
     type SnapshotClient,
@@ -120,7 +121,8 @@ const DUMPERS = {
     redis: {
         // Redis has no dump-to-stdout: what exists is the snapshot file it keeps.
         extension: "rdb",
-        argv: () => ["redis-cli", "--no-auth-warning", "SAVE"]
+        // Taken by `redisSnapshotShell`, which needs more than one command.
+        argv: () => []
     }
 } as const;
 
@@ -490,14 +492,12 @@ export async function dumpInContainer(request: DumpRequest): Promise<StagedArtif
                       )
                   ]
                 : [...dumper.argv(request.database, request.username, request.password)];
-        // redis-cli exits 0 on an error reply, so the answer itself is checked:
-        // a refused SAVE must not be followed by copying a stale snapshot.
         const command =
             request.engine === "redis"
                 ? [
                       "sh",
                       "-c",
-                      `[ "$(redis-cli --no-auth-warning SAVE)" = "OK" ] && cp /data/dump.rdb ${inContainer}`
+                      redisSnapshotShell(inContainer)
                   ]
                 : ["sh", "-c", filteredDumpShell(request, argv, inContainer)];
         // Redis is started with `--requirepass`, so an unauthenticated SAVE was
@@ -563,7 +563,7 @@ export interface ClusterDumpRequest {
  * Back a Redis Cluster up: every master's snapshot, in one zip.
  *
  * Each master holds its own share of the keys, and a replica only a copy of its
- * master's, so the backup is one RDB file per master - written by SAVE on that
+ * master's, so the backup is one RDB file per master - written by BGSAVE on that
  * master, one master after another - beside `nodes.txt`, the cluster's own
  * account of which node served which slots when it was taken. Refused unless
  * every master answers: a backup of part of a cluster looks whole and is not.
@@ -603,13 +603,12 @@ export async function dumpRedisCluster(request: ClusterDumpRequest): Promise<Sta
             );
         }
         for (const node of masters) {
-            // redis-cli exits 0 on an error reply, so the answer itself is checked.
             const result = await ports.runIn(node, [
                 "env",
                 auth,
                 "sh",
                 "-c",
-                `[ "$(redis-cli --no-auth-warning SAVE)" = "OK" ] && cp /data/dump.rdb ${inContainer}`
+                redisSnapshotShell(inContainer)
             ], { long: true });
             written.push(node);
             if (result.code !== 0) {

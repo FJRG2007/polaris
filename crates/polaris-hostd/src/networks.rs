@@ -299,6 +299,84 @@ fn create(name: &str, swarm: bool) -> Result<(), String> {
     ))
 }
 
+/// Marks a project's own default network that was given its range by Polaris.
+const OWN_DEFAULT: &str = "polaris.network=default";
+
+/// Whether the engine has no range of its own left to give a new network.
+fn pools_empty(said: &str) -> bool {
+    said.to_ascii_lowercase().contains("fully subnetted")
+}
+
+/// The range to write for a project's own default network, which compose creates
+/// with whatever the engine hands out. The engine has some thirty ranges for
+/// every network on the machine, and a server with more projects than that could
+/// not start another one. `None` leaves it to compose, as long as there is a range
+/// left to hand out.
+///
+/// A network that already has a range from here keeps it in every later file: a
+/// file that stopped naming it would have compose replace the network under the
+/// containers on it.
+pub fn default_subnet(project: &str) -> Option<String> {
+    let name = format!("{project}_default");
+    let (ok, printed) = docker(
+        &[
+            "network",
+            "inspect",
+            "--format",
+            "{{index .Labels \"polaris.network\"}} {{range .IPAM.Config}}{{.Subnet}} {{end}}",
+            &name,
+        ]
+        .map(String::from),
+    );
+    if ok {
+        return kept_subnet(&printed);
+    }
+    let probe = format!("polaris-range-probe-{:08x}", name_hash(&name));
+    let remove = || docker(&["network", "rm", &probe].map(String::from));
+    let (ok, said) = docker(&["network", "create", &probe].map(String::from));
+    if ok {
+        remove();
+        return None;
+    }
+    if !pools_empty(&said) {
+        return None;
+    }
+    let mut taken = engine_subnets();
+    taken.extend(
+        subnets::host_routes()
+            .iter()
+            .filter(|route| !route.is_default())
+            .map(|route| route.net),
+    );
+    for _ in 0..SUBNET_ATTEMPTS {
+        let net = subnets::allocate(name_hash(&name), &taken)?;
+        let subnet = net.to_string();
+        if docker(&["network", "create", "--subnet", &subnet, &probe].map(String::from)).0 {
+            remove();
+            return Some(subnet);
+        }
+        taken.push(net);
+    }
+    None
+}
+
+/// The range of an existing default network when it was Polaris that gave it one,
+/// from its label and its ranges as the engine prints them. Pure.
+fn kept_subnet(printed: &str) -> Option<String> {
+    let mut words = printed.split_whitespace();
+    if words.next() != OWN_DEFAULT.split('=').nth(1) {
+        return None;
+    }
+    words.find_map(Net::parse).map(|net| net.to_string())
+}
+
+/// The lines that give a project's default network its range. Pure.
+pub fn default_network_lines(subnet: &str) -> String {
+    format!(
+        "  default:\n    labels:\n      - \"{OWN_DEFAULT}\"\n    ipam:\n      config:\n        - subnet: \"{subnet}\"\n"
+    )
+}
+
 /// When each network was last named by a deploy. Held while one is made or
 /// moved, so a move never removes a network a deploy is about to join.
 static RECENT: Mutex<BTreeMap<String, Instant>> = Mutex::new(BTreeMap::new());
@@ -776,6 +854,28 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn a_default_network_keeps_only_a_range_polaris_gave_it() {
+        assert_eq!(
+            kept_subnet("default 10.214.9.0/24 fd00::/64\n"),
+            Some("10.214.9.0/24".to_string())
+        );
+        // One compose made by itself has no label, whatever range it is on.
+        assert_eq!(kept_subnet(" 172.21.0.0/16 \n"), None);
+        assert_eq!(kept_subnet("10.214.9.0/24\n"), None);
+        assert_eq!(kept_subnet("private 10.214.9.0/24\n"), None);
+        assert_eq!(kept_subnet(""), None);
+    }
+
+    #[test]
+    fn only_an_engine_with_no_ranges_left_is_given_one() {
+        assert!(pools_empty(
+            "Error response from daemon: all predefined address pools have been fully subnetted"
+        ));
+        assert!(!pools_empty("Cannot connect to the Docker daemon"));
+        assert!(!pools_empty("network with name p_default already exists"));
+    }
 
     #[test]
     fn only_the_minted_shape_is_private() {

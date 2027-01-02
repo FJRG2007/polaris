@@ -41,6 +41,16 @@ export const servicePasswordSchema = z.object({
 });
 export type ServicePassword = z.infer<typeof servicePasswordSchema>;
 
+/** The password for while nobody can sign in, as it is stored. */
+export const serviceReserveSchema = z.object({ hash: z.string().max(256).regex(HASH) });
+
+/** As its screen sends it. */
+export const serviceReserveInputSchema = z
+    .string()
+    .min(SERVICE_PASSWORD_MIN)
+    .max(SERVICE_PASSWORD_MAX)
+    .nullable();
+
 /** As the screen sends it. No password keeps the one it has. */
 export const servicePasswordInputSchema = z.object({
     scope: z.enum(SERVICE_PASSWORD_SCOPES),
@@ -138,6 +148,8 @@ interface Copy {
     readonly heading: string;
     readonly lead: string;
     readonly thisSite: string;
+    readonly reserveHeading: string;
+    readonly reserveLead: string;
     readonly label: string;
     readonly open: string;
     readonly wrong: string;
@@ -152,6 +164,8 @@ const EN: Copy = {
     heading: "This site needs a password",
     lead: "Enter the password you were given to open {host}.",
     thisSite: "this site",
+    reserveHeading: "Sign-in is unavailable right now",
+    reserveLead: "Enter the backup password to open {host}, or try again in a few minutes.",
     label: "Password",
     open: "Open",
     wrong: "That is not the password.",
@@ -166,6 +180,8 @@ const ES: Copy = {
     heading: "Este sitio pide una contraseña",
     lead: "Escribe la contraseña que te han dado para abrir {host}.",
     thisSite: "este sitio",
+    reserveHeading: "Ahora no se puede iniciar sesión",
+    reserveLead: "Escribe la contraseña de reserva para abrir {host}, o vuelve a probar en unos minutos.",
     label: "Contraseña",
     open: "Abrir",
     wrong: "Esa no es la contraseña.",
@@ -182,6 +198,8 @@ const KEY =
 export interface PasswordPageInput {
     readonly host?: string;
     readonly acceptLanguage?: string;
+    /** Asked because nobody can sign in right now. */
+    readonly reserve?: boolean;
     /** The nonce the response's CSP allows the script by. */
     readonly nonce: string;
 }
@@ -197,6 +215,8 @@ const FIELD =
 export function passwordPage(input: PasswordPageInput): string {
     const { locale, dir } = wafBlockLocale(input.acceptLanguage);
     const copy = locale === "es-ES" ? ES : EN;
+    const heading = input.reserve ? copy.reserveHeading : copy.heading;
+    const lead = input.reserve ? copy.reserveLead : copy.lead;
     const words = JSON.stringify({
         w: copy.wrong,
         l: copy.limited,
@@ -207,12 +227,12 @@ export function passwordPage(input: PasswordPageInput): string {
     return edgePage({
         lang: locale,
         dir,
-        title: copy.heading,
+        title: heading,
         badge: copy.badge,
         tone: "muted",
         icon: KEY,
-        heading: copy.heading,
-        lead: fillBlockCopy(copy.lead, { host: edgeText(input.host, copy.thisSite) }),
+        heading,
+        lead: fillBlockCopy(lead, { host: edgeText(input.host, copy.thisSite) }),
         sections: [
             {
                 heading: `<label for="polaris-password">${copy.label}</label>`,

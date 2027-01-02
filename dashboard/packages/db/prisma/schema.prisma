@@ -6504,6 +6504,10 @@ model ServiceCron {
     lastStatus        String?
     // Declared in the repository's `polaris.yaml`: changed there, not on the screen.
     fromFile          Boolean   @default(false)
+    // The server that runs it by itself, and the moment after which its firings are that
+    // server's. Null while Polaris runs it.
+    runsOnHostId      String?   @db.Uuid
+    runsSince         DateTime?
     createdById       String?   @db.Uuid
     createdAt         DateTime  @default(now())
     updatedAt         DateTime  @updatedAt
@@ -6514,6 +6518,7 @@ model ServiceCron {
     @@index([applicationId])
     @@index([enabled, nextRunAt])
     @@index([retryAt])
+    @@index([runsOnHostId])
 }
 
 // A spell of a service or database going down by itself (lib/service-crashes): open
@@ -6561,6 +6566,8 @@ model ServiceCronRun {
     error      String?
     startedAt  DateTime  @default(now())
     finishedAt DateTime?
+    // What the server that ran it calls it, so reporting it twice keeps it once.
+    serverKey  String?   @unique
 
     cron ServiceCron @relation(fields: [cronId], references: [id], onDelete: Cascade)
 
@@ -6816,6 +6823,9 @@ model ManagedDatabase {
     // PostgreSQL: start with pg_stat_statements loaded, so the instance records
     // which statements it spends its time on.
     statStatements      Boolean  @default(false)
+    // When Polaris gave it a daily copy, or saw that it had one. Null is a database
+    // nobody has looked at yet (`lib/backups/database-protection.ts`).
+    copiesOfferedAt     DateTime?
     // A version change asked for: the version, when to run it (null is now), and
     // how it went - scheduled | running | done | failed. The version, image and
     // data volume it ran before stay recorded so a failed upgrade is undone by
@@ -6833,6 +6843,13 @@ model ManagedDatabase {
     recoveredFromId     String?  @db.Uuid
     recoveryBase        String?
     recoveryTarget      DateTime?
+    // Rebuilt from the copy of the archive, not from the original's own folder.
+    recoveryFromCopy    Boolean  @default(false)
+    // Where the archive is copied, off the instance's server, and up to when.
+    archiveCopyTo       String?  @db.Uuid
+    archiveCopiedAt     DateTime?
+    // When somebody was told the copies had stopped; null while they arrive.
+    archiveLateAt       DateTime?
     // JSON: its private names, as on an application (`Application.privateNetwork`).
     privateNetwork      String   @default("{}")
     /// Empty for an instance Polaris runs on a server; otherwise the cloud it
@@ -6857,6 +6874,7 @@ model ManagedDatabase {
     children    ManagedDatabase[] @relation("DatabaseInstance")
     dataConnections DataConnection[]
     baseBackups DatabaseBaseBackup[]
+    archiveCopies DatabaseArchiveCopy[]
     operations  DatabaseOperation[]
     buckets     ObjectBucket[]
 
@@ -6887,6 +6905,28 @@ model DatabaseBaseBackup {
 
     @@unique([databaseId, label])
     @@index([databaseId, finishedAt])
+}
+
+// One file of an instance's archive kept on another machine: a base backup, or a run
+// of log segments in order.
+model DatabaseArchiveCopy {
+    id            String   @id @default(uuid(7)) @db.Uuid
+    databaseId    String   @db.Uuid
+    destinationId String   @db.Uuid
+    // "base" or "log".
+    kind          String
+    // The base backup's label, or the run's first segment.
+    label         String
+    // The run's last segment; empty for a base backup.
+    last          String   @default("")
+    path          String
+    bytes         BigInt
+    createdAt     DateTime @default(now())
+
+    database ManagedDatabase @relation(fields: [databaseId], references: [id], onDelete: Cascade)
+
+    @@unique([databaseId, kind, label])
+    @@index([databaseId, kind, last])
 }
 
 // A site brought over from a hosting panel's backup, run after the upload has
@@ -7072,6 +7112,10 @@ model Deployment {
     // before this was recorded, which reads as the service's own count.
     replicas       Int?
     // Relative path (under the deploy dir) of the streamed build/deploy log file.
+    // JSON {live, ports}: its server keeps the number of copies by itself and the
+    // edge reads them from there, on these ports (`lib/deploy/server-copies.ts`).
+    // Null while Polaris does. Never carried to another release.
+    serverCopies   String?
     logPath        String?
     // The GitHub Deployment this release was announced as, so its state can be
     // updated as the build moves - which is what puts Polaris in the commit's

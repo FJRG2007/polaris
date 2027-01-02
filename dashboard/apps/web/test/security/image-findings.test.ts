@@ -7,9 +7,27 @@
 
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@polaris/db", () => ({ prisma: {} }));
+const db = vi.hoisted(() => ({ scans: [] as Record<string, unknown>[], read: [] as string[] }));
 
-import { scanView } from "@/lib/security/image-findings";
+vi.mock("@polaris/db", () => ({
+    prisma: {
+        application: { findUnique: async () => ({ targetId: "fixture-server" }) },
+        deployment: { findFirst: async () => ({ imageTag: "fixture/web:2" }) },
+        // Newest first, as the query orders them.
+        securityScan: {
+            findFirst: async ({ where }: { where: { state?: string } }) =>
+                db.scans.find((scan) => !where.state || scan.state === where.state) ?? null
+        },
+        securityFinding: {
+            findMany: async ({ where }: { where: { scanId: string } }) => {
+                db.read.push(where.scanId);
+                return [{ id: `finding-of-${where.scanId}`, url: null }];
+            }
+        }
+    }
+}));
+
+import { scanView, serviceImageFindings } from "@/lib/security/image-findings";
 import { newestPerRef } from "@/lib/security/own-images";
 
 const row = (over: Partial<Parameters<typeof scanView>[0]> = {}) => ({
@@ -48,6 +66,30 @@ describe("scanView", () => {
         expect(scanView(row({ state: "failed", error: "/var/lib/docker: denied" }))?.error).toBe(
             null
         );
+    });
+});
+
+describe("a service's findings", () => {
+    const failed = row({ id: "failed", state: "failed", error: "failed" });
+
+    it("keeps what the last finished scan found when a newer one failed", async () => {
+        db.scans = [failed, row({ id: "finished" })];
+        const found = await serviceImageFindings("fixture-app");
+        expect(found.scan?.state).toBe("failed");
+        expect(found.earlier?.id).toBe("finished");
+        expect(found.findings.map((finding) => finding.id)).toEqual(["finding-of-finished"]);
+    });
+
+    it("has no earlier scan to show beside one that finished, or when none ever did", async () => {
+        db.scans = [row({ id: "finished" }), row({ id: "older" })];
+        const done = await serviceImageFindings("fixture-app");
+        expect(done.earlier).toBeNull();
+        expect(done.findings.map((finding) => finding.id)).toEqual(["finding-of-finished"]);
+        db.scans = [failed];
+        expect(await serviceImageFindings("fixture-app")).toMatchObject({
+            earlier: null,
+            findings: []
+        });
     });
 });
 

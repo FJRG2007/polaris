@@ -41,6 +41,7 @@ const FILES = [
     "servers-card.tsx",
     "standby-card.tsx",
     "build-options-card.tsx",
+    "build-limits-card.tsx",
     "registries/registry-pick-card.tsx",
     "repo-file-card.tsx"
 ];

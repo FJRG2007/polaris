@@ -24,7 +24,7 @@
         "change": "Cambiar el acceso",
         "for": "Para",
         "forLabel": "Para quién es",
-        "identifier": "Correo o usuario",
+        "identifier": "Nombre, usuario o correo",
         "needsAccount": "Tiene que tener ya una cuenta en este Polaris.",
         "team": "Equipo",
         "noTeam": "Aún no estás en ningún equipo. Los equipos están dentro de una organización, en Cuenta.",
@@ -40,7 +40,8 @@
         "whenEnds": "Cuándo termina este acceso",
         "cancel": "Cancelar",
         "save": "Guardar",
-        "deleteTitle": "Quitar entrada"
+        "deleteTitle": "Quitar entrada",
+        "hasAccess": "Ya tiene acceso"
     },
     "tokens": {
         "lifetimes": {

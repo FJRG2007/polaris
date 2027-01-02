@@ -17,9 +17,11 @@ import { RowSkeletons } from "@/components/row-skeletons";
 import { SettingsCard } from "../project-settings";
 import { Avatar, OrgAvatar } from "@/components/avatar";
 import { useDisplayFormat } from "@/components/display-format";
+import { PeoplePicker, type PickedPerson } from "@/components/people-picker";
+import { searchPeopleAction } from "@/app/(app)/account/privacy/actions";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import type { ProjectAccessCandidates, ProjectMemberView } from "@/lib/deploy-project-service";
 import { Building2, Clock, Crown, Globe2, Loader2, Pencil, UserPlus, Users } from "lucide-react";
 import {
@@ -29,7 +31,6 @@ import {
     Dialog,
     DialogContent,
     DialogTitle,
-    Input,
     Select,
     cn,
     isDirty,
@@ -77,6 +78,9 @@ function roleOptions(
         { value: "custom", label: t("members.custom") }
     ];
 }
+
+/** How many people are given access in one go. */
+const MOST_AT_ONCE = 20;
 
 const PRINCIPAL_OPTIONS = PROJECT_PRINCIPALS.map((value) => ({
     value,
@@ -138,7 +142,8 @@ interface Draft {
     entryId: string | null;
     principal: ProjectPrincipalKind;
     principalId: string;
-    identifier: string;
+    /** The people a new entry is for; each gets one of their own. */
+    people: readonly PickedPerson[];
     role: ProjectRole | "custom";
     capabilities: ProjectCapability[];
     environmentIds: string[];
@@ -156,7 +161,7 @@ function emptyDraft(grantable: readonly ProjectCapability[]): Draft {
         entryId: null,
         principal: "user",
         principalId: "",
-        identifier: "",
+        people: [],
         role,
         capabilities: expandProjectCapabilities(PROJECT_ROLE_CAPABILITIES[role]),
         environmentIds: [],
@@ -169,7 +174,7 @@ function draftFrom(entry: ProjectMemberView): Draft {
         entryId: entry.id,
         principal: entry.principal,
         principalId: entry.principalId ?? "",
-        identifier: "",
+        people: [],
         role: entry.role,
         capabilities: entry.capabilities,
         environmentIds: entry.environmentIds ?? [],
@@ -251,19 +256,24 @@ export function MembersSection({ projectId }: { projectId: string }) {
         setFormError(null);
         const existing = members?.find((entry) => entry.id === draft.entryId)?.expiresAt ?? null;
         startTransition(async () => {
-            const result = await setProjectAccessAction({
-                projectId,
-                principal: draft.principal,
-                principalId: draft.principalId || undefined,
-                identifier: draft.identifier.trim() || undefined,
-                role: draft.role === "custom" ? undefined : draft.role,
-                capabilities: draft.role === "custom" ? draft.capabilities : undefined,
-                environmentIds: draft.environmentIds,
-                expiresAt: expiresAt(draft.expiry, existing)
-            });
-            if (result.error) {
-                setFormError(result.error);
-                return;
+            const ids = draft.people.length > 0 ? draft.people.map((person) => person.id) : [draft.principalId];
+            for (const [at, principalId] of ids.entries()) {
+                const result = await setProjectAccessAction({
+                    projectId,
+                    principal: draft.principal,
+                    principalId: principalId || undefined,
+                    role: draft.role === "custom" ? undefined : draft.role,
+                    capabilities: draft.role === "custom" ? draft.capabilities : undefined,
+                    environmentIds: draft.environmentIds,
+                    expiresAt: expiresAt(draft.expiry, existing)
+                });
+                if (result.error) {
+                    setFormError(result.error);
+                    // Whoever already has it is not asked for again.
+                    setDraft({ ...draft, people: draft.people.slice(at) });
+                    if (at > 0) load();
+                    return;
+                }
             }
             setDraft(null);
             load();
@@ -427,6 +437,7 @@ export function MembersSection({ projectId }: { projectId: string }) {
                     grantable={grantable}
                     everyEnvironment={grantableEnvironmentIds === null}
                     candidates={candidates}
+                    onProject={members ?? []}
                     error={formError}
                     pending={pending}
                     onChange={setDraft}
@@ -459,6 +470,7 @@ function AccessDialog({
     grantable,
     everyEnvironment,
     candidates,
+    onProject,
     error,
     pending,
     onChange,
@@ -474,6 +486,8 @@ function AccessDialog({
      *  case an entry has to name the ones it covers. */
     everyEnvironment: boolean;
     candidates: ProjectAccessCandidates;
+    /** Who has access already, the owner included. */
+    onProject: readonly ProjectMemberView[];
     error: string | null;
     pending: boolean;
     onChange: (next: Draft) => void;
@@ -482,6 +496,20 @@ function AccessDialog({
 }) {
     const t = useTranslations("deploySettings");
     const patch = (values: Partial<Draft>): void => onChange({ ...draft, ...values });
+    const search = useCallback(
+        async (query: string) => {
+            const { results = [] } = await searchPeopleAction(query);
+            const here = new Set(
+                onProject.flatMap((entry) => (entry.principal === "user" ? [entry.principalId] : []))
+            );
+            return {
+                results: results.map((person) =>
+                    here.has(person.id) ? { ...person, unavailable: t("members.hasAccess") } : person
+                )
+            };
+        },
+        [onProject, t]
+    );
 
     /** Picking a role fills the checkboxes in, so switching to Custom starts from
      *  what was on screen rather than from nothing. */
@@ -519,7 +547,7 @@ function AccessDialog({
     const named =
         draft.principal === "everyone" ||
         Boolean(draft.principalId) ||
-        (draft.principal === "user" && draft.identifier.trim().length > 0);
+        (draft.principal === "user" && draft.people.length > 0);
     const ready = named && (everyEnvironment || draft.environmentIds.length > 0);
     // The entry as it was opened: a change put back gives nothing to save.
     const [loaded] = useState(() => draft);
@@ -541,7 +569,7 @@ function AccessDialog({
                                     patch({
                                         principal: value as ProjectPrincipalKind,
                                         principalId: "",
-                                        identifier: ""
+                                        people: []
                                     })
                                 }
                                 options={PRINCIPAL_OPTIONS}
@@ -551,19 +579,16 @@ function AccessDialog({
                     )}
 
                     {draft.principal === "user" && !draft.entryId && (
-                        <label className="flex flex-col gap-1.5">
-                            <span className={cn(settingType.hint, "font-medium")}>
-                                {t("members.identifier")}
-                            </span>
-                            <Input
-                                value={draft.identifier}
-                                onChange={(event) => patch({ identifier: event.target.value })}
-                                // i18n-ignore: an example address
-                                placeholder="someone@example.com"
-                                autoComplete="off"
+                        <div className="flex flex-col gap-1.5">
+                            <PeoplePicker
+                                picked={draft.people}
+                                onChange={(people) => patch({ people })}
+                                max={MOST_AT_ONCE}
+                                label={t("members.identifier")}
+                                search={search}
                             />
                             <span className={settingType.hint}>{t("members.needsAccount")}</span>
-                        </label>
+                        </div>
                     )}
 
                     {draft.principal === "team" && !draft.entryId && (

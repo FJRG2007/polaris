@@ -161,6 +161,7 @@ function eventSentence(
         });
     if (event.kind === "went-down")
         return t("overload.wentDownBody", { service, used: formatBytes(event.used) });
+    if (revived(event)) return t("overload.revivedBody", { service });
     if (event.kind === "restarted")
         return t("overload.restartedBody", { service, used: formatBytes(event.used) });
     return t("overload.memoryBody", {
@@ -170,6 +171,8 @@ function eventSentence(
     });
 }
 
+const revived = (event: report.GuardEvent): boolean => event.detail === report.NOT_ANSWERING;
+
 async function tell(
     machine: string,
     name: string | null,
@@ -178,7 +181,10 @@ async function tell(
     const nameOf = await serviceNames(machine);
     const fell = events.some((event) => event.kind === "went-down");
     const worst =
-        fell || events.some((event) => event.kind === "helpless" || event.kind === "restarted");
+        fell || events.some(
+            (event) =>
+                event.kind === "helpless" || (event.kind === "restarted" && !revived(event))
+        );
     await notifyOperators({
         permission: "system.manage",
         event: "server.overload",
@@ -192,7 +198,9 @@ async function tell(
                         ? "overload.wentDownTitle"
                         : worst
                           ? "overload.criticalTitle"
-                          : "overload.heldTitle",
+                          : events.every(revived)
+                            ? "overload.revivedTitle"
+                            : "overload.heldTitle",
                     { server }
                 ),
                 body: [

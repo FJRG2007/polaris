@@ -30,6 +30,7 @@ import { edgeSigningKey } from "@/lib/edge-signing-key";
 import { edgeAuthorizePath, edgeSwitchPath, routedEdgeTarget } from "@/lib/edge-switch";
 import { mayOpenShare, routedShareTarget } from "@/lib/deploy/wireguard/share-service";
 import {
+    EDGE_TOKEN_AWAY_SECONDS,
     EDGE_TOKEN_TTL_SECONDS,
     principalVerdict,
     signEdgeToken,
@@ -147,10 +148,12 @@ export async function GET(request: Request): Promise<Response> {
     const claims = {
         sub: userId,
         aud: appOrigin.host,
-        // The hard expiry: however long Polaris is unreachable, the token stops here.
+        // The hard expiry, and how much longer it lets its holder in while Polaris cannot
+        // be reached to renew it.
         // A private address keeps it to minutes: membership was decided just now and
         // is not re-decided at the edge, so this is how long a removal takes to land.
         exp: now + (shortLived ? PRIVATE_TOKEN_TTL_SECONDS : EDGE_TOKEN_TTL_SECONDS),
+        ...(shortLived ? {} : { away: now + EDGE_TOKEN_AWAY_SECONDS }),
         // When these principals were true. What lets the guard tell a token that
         // predates a membership change from one that reflects it.
         iat: now,

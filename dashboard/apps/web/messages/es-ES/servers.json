@@ -527,6 +527,7 @@
             "released": "{service} ya no está frenado",
             "restarted": "{service} se reinició cuando usaba {used}",
             "helpless": "Se agotó la memoria y no quedaba nada que se pudiera reiniciar",
+            "revived": "{service} se reinició: había dejado de responder",
             "query-stopped": "Se canceló una consulta en {service} que usaba {used} ({who})",
             "went-down": "El servidor se quedó sin memoria y se reinició; {service} usaba {used}"
         }

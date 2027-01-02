@@ -36,6 +36,8 @@ export interface ServiceScalingView {
     /** Why its requests cannot be counted, so it scales on CPU alone, when they
      *  cannot. */
     readonly trafficBlocked: string | null;
+    /** Whether its own server scales it, Polaris reachable or not. */
+    readonly keptByServer: boolean;
     /** The last change the autoscaler made, as its history line; null when it
      *  never has. */
     readonly lastAutoscale: ActivityLine | null;
@@ -64,6 +66,7 @@ type ScalableApp = {
     keepReleases: boolean;
     sourceType: string;
     currentDeploymentId: string | null;
+    desiredState: string;
     target: { runtime: string; kind: string };
     _count: { volumes: number };
 };
@@ -79,6 +82,7 @@ const SCALABLE_SELECT = {
     keepReleases: true,
     sourceType: true,
     currentDeploymentId: true,
+    desiredState: true,
     target: { select: { runtime: true, kind: true } },
     _count: { select: { volumes: true } }
 } as const;
@@ -127,10 +131,12 @@ export async function getServiceScaling(
     ownerId: string
 ): Promise<ServiceScalingView> {
     const app = await loadApp(applicationId, ownerId);
+    const { keepsItself } = await import("./server-copies");
     return {
         replicas: app.replicas,
         autoscale: parseAutoscale(app.autoscale),
         trafficBlocked: trafficRefusal(app),
+        keptByServer: await keepsItself(applicationId),
         lastAutoscale: await lastAutoscale(applicationId),
         balancing: parseAppEdgeConfig(app.edgeConfig).balancing,
         limits: { cpus: app.cpuLimit, memoryMb: app.memoryLimitMb },
@@ -167,9 +173,15 @@ export async function setServiceScaling(
     const trafficBlocked =
         (input.autoscale?.requestsPerCopy ?? null) === null ? null : trafficRefusal(app);
     if (trafficBlocked) throw new Error(trafficBlocked);
-    // Autoscaling owns the count, so a count outside its range is brought into it.
+    const server = await import("./server-copies");
+    const keptByServer = await server.keepsItself(applicationId);
+    // Autoscaling owns the count, so a count outside its range is brought into it. Where
+    // the server keeps it, the one on the screen may be from before its last change.
     const replicas = input.autoscale
-        ? Math.min(input.autoscale.max, Math.max(input.autoscale.min, input.replicas))
+        ? Math.min(
+              input.autoscale.max,
+              Math.max(input.autoscale.min, keptByServer ? app.replicas : input.replicas)
+          )
         : input.replicas;
     // Sleeping is for one copy on this machine, judged as the service will be set.
     const sleepBlocked =
@@ -208,7 +220,29 @@ export async function setServiceScaling(
     await syncAppRoutes().catch(() => undefined);
     const limitsChanged =
         input.limits.cpus !== app.cpuLimit || input.limits.memoryMb !== app.memoryLimitMb;
-    if ((replicas === app.replicas && !limitsChanged) || !app.currentDeploymentId)
+    let running = app.replicas;
+    if (keptByServer) {
+        if (input.autoscale && !limitsChanged) {
+            // The server brings the number into its new range itself.
+            server.refreshServerCopies(applicationId);
+            return { redeployed: false };
+        }
+        if (!input.autoscale) {
+            if (!(await server.takeBackCopies(applicationId)))
+                throw new Error(
+                    "Saved, but this service's server could not be reached, so it goes on with the copies it has. Save again once it answers."
+                );
+            // How many its server had, and then how many were asked for.
+            running = (await loadApp(applicationId, ownerId)).replicas;
+            await prisma.application.update({ where: { id: applicationId }, data: { replicas } });
+        }
+    } else if (input.autoscale) server.refreshServerCopies(applicationId);
+    // A stopped service takes them when somebody starts it.
+    if (
+        (replicas === running && !limitsChanged) ||
+        !app.currentDeploymentId ||
+        app.desiredState === "stopped"
+    )
         return { redeployed: false };
     await restartFromKeptImage(
         applicationId,

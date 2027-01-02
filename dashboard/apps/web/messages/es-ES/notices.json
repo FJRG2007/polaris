@@ -665,6 +665,8 @@
         "criticalTitle": "{server} estuvo a punto de caer",
         "memoryBody": "{service} no dejaba de usar más memoria ({used}), así que Polaris lo limita a {limit}. Si necesita más, se reinicia solo.",
         "cpuBody": "{service} usaba el {used}% del procesador, así que Polaris lo limita al {limit}%.",
+        "revivedTitle": "Un servicio de {server} había dejado de responder",
+        "revivedBody": "{service} seguía en marcha pero no pasaba su comprobación, así que Polaris lo reinició.",
         "restartedBody": "{service} usaba {used} y el servidor estaba a punto de no responder, así que Polaris lo reinició.",
         "helplessBody": "Se agotó la memoria y no queda nada que se pueda reiniciar. Para algo o mueve un servicio a otro servidor.",
         "wentDownTitle": "{server} se cayó y ya está de vuelta",
@@ -676,6 +678,11 @@
         "createdBody": "Ha encontrado {nas} y copia allí sus propios datos a diario, guardando las 14 últimas. Puedes cambiarlo en Copias.",
         "proposeTitle": "Copia la copia de Polaris a tu NAS",
         "proposeBody": "Las copias de Polaris se quedan en esta máquina, así que un disco que falla se las llevaria. {nas} está conectado: añádelo al plan en Copias."
+    },
+    "databaseBackup": {
+        "title": "{count, plural, one {{name} ya se copia cada día} other {# bases de datos ya se copian cada día}}",
+        "toNas": "Las copias van a {nas}. Puedes cambiar cuándo y dónde en Copias.",
+        "body": "Las copias se quedan en la máquina de Polaris. Conecta un NAS, o elige otro sitio en Copias, para conservarlas si falla ese disco."
     },
     "deadContainers": {
         "title": "{count, plural, one {Polaris quitó un contenedor que no servía} other {Polaris quitó # contenedores que no servían}}",
@@ -852,5 +859,9 @@
     "secretSources": {
         "title": "{name} ya no recibe sus valores",
         "body": "El gestor de secretos se negó o los valores ya no están. Los servicios conservan los últimos; abre el grupo de variables para arreglarlo."
+    },
+    "archiveLate": {
+        "title": "El historial de {name} no llega a su otra máquina",
+        "body": "No se copia nada desde hace una hora. La base de datos funciona, pero si se perdiera ahora su servidor se irían los últimos cambios. Comprueba que se puede acceder al almacenamiento donde se copia."
     }
 }

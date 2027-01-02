@@ -10,6 +10,7 @@
  * because a bind must resolve on the host where the container runs.
  */
 
+import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { targetLabel } from "./deploy-target-service";
 import { localServerName } from "./local-server";
@@ -20,6 +21,7 @@ import { getPorts, type TargetRow } from "./deploy/runtime";
 import { holdFolderToServiceRules } from "./deploy/service-rules";
 import {
     canHostMount,
+    isLocalNetworkHost,
     withTimeout,
     deployVolumeInputSchema,
     deployVolumeUpdateSchema,
@@ -233,6 +235,30 @@ export async function listVolumes(applicationId: string, ownerId: string): Promi
     }));
 }
 
+const shareHostSchema = z.object({ host: z.string().min(1) });
+
+function readJson(text: string): unknown {
+    try {
+        return JSON.parse(text);
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * A service on a server out on the internet cannot keep its files on storage in
+ * somebody's home or office: it would stop with that line or that power, and after a
+ * restart without them it would start on an empty folder of its own disk.
+ */
+function refuseFarShare(server: string | null | undefined, config: string): void {
+    if (!server || isLocalNetworkHost(server)) return;
+    const parsed = shareHostSchema.safeParse(readJson(config));
+    if (!parsed.success || !isLocalNetworkHost(parsed.data.host)) return;
+    throw new Error(
+        "This service runs on a server outside the network that storage is in, so it would stop whenever that network does. Keep its files on its own server, and have backups go to the storage."
+    );
+}
+
 /** One path holds one thing: a volume cannot be mounted over one of the service's files. */
 async function refuseFilePath(applicationId: string, mountPath: string): Promise<void> {
     const file = await prisma.envVar.findFirst({
@@ -255,7 +281,7 @@ export async function createVolume(ownerId: string, input: DeployVolumeInput): P
             id: true,
             targetId: true,
             slug: true,
-            target: { select: { hostId: true } },
+            target: { select: { hostId: true, host: { select: { address: true } } } },
             environment: { select: { project: { select: { slug: true } } } }
         }
     });
@@ -266,7 +292,7 @@ export async function createVolume(ownerId: string, input: DeployVolumeInput): P
     if (parsed.kind === "nas") {
         const connection = await prisma.storageConnection.findFirst({
             where: { id: parsed.connectionId, ownerId },
-            select: { id: true, kind: true, status: true }
+            select: { id: true, kind: true, status: true, config: true }
         });
         if (!connection) throw new Error("Storage connection not found");
         if (!canHostMount(connection.kind as StorageProviderKind))
@@ -274,6 +300,7 @@ export async function createVolume(ownerId: string, input: DeployVolumeInput): P
                 "This storage connection cannot be host-mounted, so it cannot back a NAS volume"
             );
         if (connection.status !== "active") throw new Error("The storage connection is not active");
+        refuseFarShare(app.target.host?.address, connection.config);
     }
 
     // A named docker volume derives its source from the name. For bind/nas, use the
@@ -370,7 +397,7 @@ export async function updateVolume(
             source: true,
             connectionId: true,
             mountPath: true,
-            target: { select: { hostId: true } },
+            target: { select: { hostId: true, host: { select: { address: true } } } },
             application: {
                 select: { environment: { select: { project: { select: { slug: true } } } } }
             }
@@ -385,7 +412,7 @@ export async function updateVolume(
         if (!connectionId) throw new Error("A storage connection is required for NAS volumes");
         const connection = await prisma.storageConnection.findFirst({
             where: { id: connectionId, ownerId },
-            select: { kind: true, status: true }
+            select: { kind: true, status: true, config: true }
         });
         if (!connection) throw new Error("Storage connection not found");
         if (!canHostMount(connection.kind as StorageProviderKind))
@@ -393,6 +420,9 @@ export async function updateVolume(
                 "This storage connection cannot be host-mounted, so it cannot back a NAS volume"
             );
         if (connection.status !== "active") throw new Error("The storage connection is not active");
+        // One already there stays editable: only choosing another is a new decision.
+        if (connectionId !== existing.connectionId)
+            refuseFarShare(existing.target.host?.address, connection.config);
     }
 
     // Re-normalize the source when the path changed (named volumes track the name).

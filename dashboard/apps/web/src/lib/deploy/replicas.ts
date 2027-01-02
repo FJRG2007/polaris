@@ -13,6 +13,7 @@
  * promoted, so the edge never balances onto a copy that has not proved it serves.
  */
 
+import { z } from "zod";
 import type { AppRoute } from "./router";
 import { replicaNames } from "@polaris/deploy";
 import type { AppEdgeConfig } from "@polaris/core";
@@ -47,4 +48,36 @@ export function balancedOver(
         sticky: edge?.balancing?.sticky === true,
         ...(edge?.balancing?.healthPath ? { healthPath: edge.balancing.healthPath } : {})
     };
+}
+
+const serverCopiesSchema = z.object({
+    /** Whether the server may change the number yet. */
+    live: z.boolean(),
+    /** The ports its edge can be led to through the server's own list. */
+    ports: z.array(z.number().int().min(1).max(65_535))
+});
+export type ServerCopies = z.infer<typeof serverCopiesSchema>;
+
+/** A release's `serverCopies`: null while Polaris keeps its copies. */
+export function parseServerCopies(raw: string | null | undefined): ServerCopies | null {
+    if (!raw) return null;
+    try {
+        return serverCopiesSchema.safeParse(JSON.parse(raw)).data ?? null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * What a route names when the service's own server keeps its copies: the entry that
+ * server writes for its edge, so neither has to know what the other changed. Nothing
+ * for a port it has not written yet, which is led to the copies known here.
+ */
+export function copiesEntryName(
+    name: string,
+    port: number,
+    serving: { readonly serverCopies?: string | null } | undefined
+): string | undefined {
+    const held = parseServerCopies(serving?.serverCopies);
+    return held?.ports.includes(port) ? `copies-${name}-${port}` : undefined;
 }

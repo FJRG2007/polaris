@@ -90,6 +90,8 @@ export interface TraefikWaf {
     readonly challenge?: boolean;
     /** Asked of every visitor before the service is reached. Needs the guard. */
     readonly password?: GuardPassword;
+    /** Hash of the one asked while nobody can sign in (see `GuardRule.reserve`). */
+    readonly reserve?: string;
     /**
      * Who may frame the service besides the site itself; absent when framing
      * protection is off. Labels cannot route through the guard's proxy (see
@@ -193,12 +195,13 @@ function wafMiddlewares(
                 protections: waf.protections,
                 emailObfuscation: waf.emailObfuscation === true,
                 challenge: waf.challenge === true,
-                password: waf.password
+                password: waf.password,
+                reserve: waf.reserve
             });
         labels["traefik.http.middlewares.polaris-waf-guard.forwardauth.address"] =
             `${guardUrl()}/authz`;
         app.push(`${ctx}@docker`, "polaris-waf-guard@docker");
-        if (waf.password) {
+        if (waf.password || (waf.requireLogin && waf.reserve)) {
             const done = `${serviceName}-waf-done`;
             labels[`traefik.http.middlewares.${done}.headers.customrequestheaders.X-Polaris-Waf`] =
                 "";

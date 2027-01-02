@@ -20,6 +20,11 @@
 //! 4. when the machine is about to stop answering anyway, the biggest container
 //!    that is not protected is restarted, a bounded number of times an hour.
 //!
+//! Apart from all that, a service that was healthy and has stopped passing its own
+//! health check is restarted: it runs, so the engine leaves it there, answering
+//! nobody. One whose check never passed is left alone, since what is broken then may
+//! be the check.
+//!
 //! It also keeps what used the memory in the last minutes, on disk, so a machine
 //! that did go down says why once it is back.
 //!
@@ -62,6 +67,13 @@ const CRITICAL_TICKS: u32 = 3;
 /// Seconds between two restarts, for the first to take effect.
 const RESTART_GAP_S: u64 = 60;
 const RESTARTS_PER_HOUR: usize = 3;
+/// Seconds a service goes on failing its health check, after the engine has already
+/// given up on it, before it is restarted.
+const HUNG_S: u64 = 60;
+/// What a restart for that reason carries, beside the kind every dashboard knows.
+const NOT_ANSWERING: &str = "not-answering";
+/// How the projects Polaris starts are named.
+const OWN_PROJECTS: &str = "polaris-";
 /// Seconds a container has to saturate the processor before it is held back.
 const CPU_SUSTAINED_S: u64 = 60;
 /// Seconds of calm before what was held is let go; doubled every time the same
@@ -165,6 +177,8 @@ pub struct Reading {
     /// One of Polaris's own: never held back, never restarted.
     pub core: bool,
     pub postgres: bool,
+    /// Whether it passes its health check; None without one, or not known yet.
+    pub healthy: Option<bool>,
     /// Memory it cannot give back, without the page cache.
     pub memory: u64,
     /// Processor time used since it started, in nanoseconds.
@@ -331,6 +345,9 @@ pub struct Guard {
     cpu_hot_since: HashMap<String, u64>,
     told_helpless: bool,
     asked: HashMap<String, Asked>,
+    /// By container id, since when it fails its check; None while it passes it.
+    /// One that never passed it is not here.
+    failing_since: HashMap<String, Option<u64>>,
 }
 
 /// The memory kept free for the system, the engine and Polaris: a twelfth, at
@@ -397,7 +414,11 @@ impl Guard {
         actions.extend(self.stop_query(machine, readings, now));
         actions.extend(self.hold_memory(machine, readings, now));
         actions.extend(self.hold_cpu(machine, readings, now));
-        actions.extend(self.relieve(policy, machine, readings, now));
+        let relieved = self.relieve(policy, machine, readings, now);
+        if relieved.is_empty() {
+            actions.extend(self.revive(policy, machine, readings, now));
+        }
+        actions.extend(relieved);
         actions.extend(self.let_go(machine, readings, now));
         actions
     }
@@ -407,6 +428,20 @@ impl Guard {
         self.samples.retain(|id, _| running(id));
         self.cpu_hot_since.retain(|id, _| running(id));
         self.asked.retain(|id, _| running(id));
+        self.failing_since.retain(|id, _| running(id));
+        for one in readings {
+            match one.healthy {
+                Some(true) => {
+                    self.failing_since.insert(one.id.clone(), None);
+                }
+                Some(false) => {
+                    if let Some(since) = self.failing_since.get_mut(&one.id) {
+                        since.get_or_insert(now);
+                    }
+                }
+                None => {}
+            }
+        }
         // A container that is gone took its limits with it.
         self.state.memory_holds.retain(|id, _| running(id));
         self.state.cpu_holds.retain(|id, _| running(id));
@@ -759,6 +794,61 @@ impl Guard {
         vec![Action::Restart { id: one.id.clone() }]
     }
 
+    /// Restart one service that runs and no longer answers, the one waiting longest.
+    /// Never a database: what it may be busy with is its own recovery.
+    fn revive(
+        &mut self,
+        policy: &Policy,
+        machine: &Machine,
+        readings: &[Reading],
+        now: u64,
+    ) -> Option<Action> {
+        if !policy.restart {
+            return None;
+        }
+        let (_, one) = readings
+            .iter()
+            .filter(|one| {
+                !one.core
+                    && !one.postgres
+                    && !listed(&policy.protect, one)
+                    && one
+                        .project
+                        .as_ref()
+                        .is_some_and(|project| project.starts_with(OWN_PROJECTS))
+                    && self
+                        .state
+                        .restarts
+                        .get(&one.name)
+                        .is_none_or(|times| times.len() < RESTARTS_PER_HOUR)
+            })
+            .filter_map(|one| {
+                let since = (*self.failing_since.get(&one.id)?)?;
+                (now.saturating_sub(since) >= HUNG_S).then_some((since, one))
+            })
+            .min_by_key(|(since, _)| *since)?;
+        // It has to pass its check again before it can be restarted again.
+        self.failing_since.remove(&one.id);
+        self.state
+            .restarts
+            .entry(one.name.clone())
+            .or_default()
+            .push(now);
+        self.push(Event {
+            seq: 0,
+            at: now,
+            kind: EventKind::Restarted,
+            container: Some(one.name.clone()),
+            project: one.project.clone(),
+            used: one.memory,
+            limit: 0,
+            memory_available: machine.memory_available,
+            memory_total: machine.memory_total,
+            detail: Some(NOT_ANSWERING.to_string()),
+        });
+        Some(Action::Restart { id: one.id.clone() })
+    }
+
     /// Let go of what was held once the machine has been calm for long enough.
     fn let_go(&mut self, machine: &Machine, readings: &[Reading], now: u64) -> Vec<Action> {
         if is_short(machine) {
@@ -960,6 +1050,7 @@ pub struct Listed {
     pub project: Option<String>,
     pub core: bool,
     pub postgres: bool,
+    pub healthy: Option<bool>,
 }
 
 /// The project label compose gives every container it starts.
@@ -969,6 +1060,23 @@ const SERVICE_LABEL: &str = "com.docker.compose.service";
 const SERVER_PARTS: &[&str] = &["polaris-traefik", "polaris-edge-guard", CONTAINER];
 /// The container this runs in on a server that is not Polaris's own.
 pub const CONTAINER: &str = "polaris-guard";
+
+/// The engines Polaris runs, by what their images are called.
+const DATABASES: &[&str] = &["mysql", "mariadb", "mongo", "redis", "valkey"];
+
+/// What the engine says of a container's health check, in its one line about it. Not
+/// asked of a database, whichever member of one it is: see `Guard::revive`.
+fn health(row: &serde_json::Value) -> Option<bool> {
+    let image = row["Image"].as_str().unwrap_or_default();
+    if is_postgres(row) || DATABASES.iter().any(|name| image.contains(name)) {
+        return None;
+    }
+    let status = row["Status"].as_str()?;
+    if status.ends_with("(healthy)") {
+        return Some(true);
+    }
+    status.ends_with("(unhealthy)").then_some(false)
+}
 
 /// Whether PostgreSQL runs in a container, by its image or its command. A wrong
 /// yes costs nothing: no process in there is one of its connections.
@@ -1081,6 +1189,7 @@ pub fn parse_list(list: &serde_json::Value) -> Vec<Listed> {
                 project,
                 core,
                 postgres: is_postgres(row),
+                healthy: health(row),
             })
         })
         .collect()
@@ -1127,7 +1236,7 @@ pub fn read_status(dir: &Path) -> Option<serde_json::Value> {
 
 /// Written beside the target and renamed over it, so a reader never finds half
 /// a file and a full disk never empties the old one.
-fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }
@@ -1200,6 +1309,7 @@ mod run {
                         project: one.project,
                         core: one.core,
                         postgres: one.postgres,
+                        healthy: one.healthy,
                         memory,
                         cpu_total,
                         limits,
@@ -1419,6 +1529,7 @@ mod tests {
             project: Some(id.into()),
             core: false,
             postgres: false,
+            healthy: None,
             memory,
             cpu_total: 0,
             limits: Limits {
@@ -1844,6 +1955,85 @@ mod tests {
                 .count();
         }
         assert_eq!(restarts, RESTARTS_PER_HOUR);
+    }
+
+    /// What is restarted while each look finds the service as `looks` says, 20 s apart.
+    fn revived(policy: &Policy, one: &Reading, looks: &[Option<bool>]) -> Vec<usize> {
+        let mut guard = Guard::default();
+        let mut restarted = Vec::new();
+        for (step, healthy) in looks.iter().enumerate() {
+            let seen = Reading {
+                healthy: *healthy,
+                ..one.clone()
+            };
+            let at = 100 + step as u64 * 20;
+            let actions = guard.decide(policy, &machine(12 * GIB), &[seen], at);
+            if actions.iter().any(|a| matches!(a, Action::Restart { .. })) {
+                restarted.push(step);
+                assert_eq!(
+                    guard.state.events.last().unwrap().detail.as_deref(),
+                    Some(NOT_ANSWERING)
+                );
+            }
+        }
+        restarted
+    }
+
+    const OK: Option<bool> = Some(true);
+    const BAD: Option<bool> = Some(false);
+
+    #[test]
+    fn a_service_that_stopped_answering_is_restarted_after_a_minute() {
+        let web = reading("polaris-0a1b2c3d", GIB);
+        let on = Policy::default();
+        assert_eq!(revived(&on, &web, &[OK, BAD, BAD, BAD, BAD, BAD]), [4]);
+        // Back in time, or with a check that never passed: nothing to do.
+        assert!(revived(&on, &web, &[OK, BAD, BAD, OK, BAD, BAD, BAD]).is_empty());
+        assert!(revived(&on, &web, &[None, BAD, BAD, BAD, BAD, BAD, BAD]).is_empty());
+        // Once, until it has answered again.
+        let again = [OK, BAD, BAD, BAD, BAD, None, BAD, BAD, BAD, BAD, BAD];
+        assert_eq!(revived(&on, &web, &again), [4]);
+    }
+
+    #[test]
+    fn only_services_of_polaris_are_revived_and_never_a_database() {
+        let looks = [OK, BAD, BAD, BAD, BAD];
+        let web = reading("polaris-0a1b2c3d", GIB);
+        let others = [
+            reading("somebody-else", GIB),
+            Reading {
+                core: true,
+                ..web.clone()
+            },
+            Reading {
+                postgres: true,
+                ..web.clone()
+            },
+        ];
+        for one in &others {
+            assert!(revived(&Policy::default(), one, &looks).is_empty());
+        }
+        let protected = Policy {
+            protect: vec!["polaris-0a1b2c3d".into()],
+            ..Policy::default()
+        };
+        assert!(revived(&protected, &web, &looks).is_empty());
+        let never = Policy {
+            restart: false,
+            ..Policy::default()
+        };
+        assert!(revived(&never, &web, &looks).is_empty());
+    }
+
+    #[test]
+    fn reads_what_the_engine_says_of_a_health_check() {
+        let said = |status: &str| health(&serde_json::json!({ "Status": status }));
+        assert_eq!(said("Up 5 minutes (healthy)"), OK);
+        assert_eq!(said("Up 5 minutes (unhealthy)"), BAD);
+        assert_eq!(said("Up 5 seconds (health: starting)"), None);
+        assert_eq!(said("Up 5 minutes"), None);
+        let member = serde_json::json!({ "Image": "mongo:8", "Status": "Up 1 hour (unhealthy)" });
+        assert_eq!(health(&member), None);
     }
 
     #[test]
