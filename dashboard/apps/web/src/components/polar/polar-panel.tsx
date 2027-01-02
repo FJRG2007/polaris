@@ -317,6 +317,7 @@ import { agentNameAction } from "@/app/(app)/polar/settings/agents-actions";
 import { useAnnounceWrites } from "@/lib/polar/tool-changes";
 import { listsCodeSessions } from "@/lib/polar/code-history";
 import { sendFetch } from "@/lib/polar/send-fetch";
+import { SentWords } from "@/components/polar/sent-words";
 import { useViewSubject } from "@/components/notifications/presence-reporter";
 import { sessionViewSubject } from "@/lib/notifications/view-subject";
 import { PickedChips } from "@/components/preview/picked-chips";
@@ -4531,7 +4532,7 @@ function MessageView({
                     return (
                         <MessageContent key={index} from={from}>
                             {mine ? (
-                                <p className="whitespace-pre-wrap">{words}</p>
+                                <SentWords>{words}</SentWords>
                             ) : (
                                 <MessageResponse>{citeSources(words, sources)}</MessageResponse>
                             )}

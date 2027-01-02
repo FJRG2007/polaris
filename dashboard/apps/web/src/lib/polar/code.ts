@@ -78,7 +78,8 @@ import {
     polarCodeInterruptSchema,
     polarCodeQueueSchema,
     polarCodeSubagentSchema,
-    threadEvents
+    threadEvents,
+    withoutEchoes
 } from "@/lib/polar/code-history";
 import { agentText, SESSION_EVENT_KEYS, sessionStateWord } from "@/lib/agents/words";
 import { lastChangeAt, lastToolAt, shownSessionBranch } from "@/lib/agents/session-branch";
@@ -570,7 +571,12 @@ export async function polarCodeThread(
         tools.length > 0
             ? detail.events.filter((event) => !steps.STEP_EVENT_KINDS.has(event.kind))
             : detail.events;
-    const events: PolarCodeEntry[] = threadEvents(shownEvents).map((event, index) => {
+    const events: PolarCodeEntry[] = threadEvents(
+        withoutEchoes(
+            shownEvents,
+            messages.filter((entry) => entry.role === "user").map((entry) => entry.text)
+        )
+    ).map((event, index) => {
         const key = SESSION_EVENT_KEYS[event.kind];
         return {
             id: `event:${event.kind}:${event.at}:${index}`,

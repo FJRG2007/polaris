@@ -173,3 +173,23 @@ const QUIET_EVENTS = new Set(["turn.end"]);
 export function threadEvents<T extends { kind: string }>(events: readonly T[]): T[] {
     return events.filter((event) => !QUIET_EVENTS.has(event.kind)).slice(-EVENTS_SHOWN);
 }
+
+/**
+ * The events without the "asked" ones that only repeat a message the thread
+ * shows. One that names the account it ran on, or words kept nowhere else,
+ * stays.
+ */
+export function withoutEchoes<T extends { kind: string; detail: string; subject: string }>(
+    events: readonly T[],
+    /** What the person said, as the thread shows it. */
+    said: readonly string[]
+): T[] {
+    const plain = (text: string) => text.replace(/\s+/g, " ").trim();
+    const heard = said.map(plain);
+    return events.filter((event) => {
+        if (event.kind !== "prompt" || event.subject) return true;
+        // An event holds the first words only.
+        const words = plain(event.detail).replace(/(\.{3}|\u2026)$/, "");
+        return !heard.some((message) => message.startsWith(words));
+    });
+}

@@ -132,6 +132,7 @@ import {
     type RefObject,
     type SetStateAction
 } from "react";
+import { SentWords } from "@/components/polar/sent-words";
 import { CodeSystemLine } from "@/components/polar/code-system-line";
 import type { GithubAppGap } from "@/lib/github-app-reach";
 import type { SpareTask } from "@/lib/agents/session-prepare";
@@ -1702,7 +1703,7 @@ function CodeStart({
                 <div className="flex min-w-0 flex-col gap-3 pb-2">
                     <Message from="user">
                         <MessageContent from="user">
-                            <p className="whitespace-pre-wrap">{sent}</p>
+                            <SentWords>{sent}</SentWords>
                         </MessageContent>
                     </Message>
                     <div
@@ -3417,7 +3418,7 @@ function CodeThread({
                         {firstPrompt && !thread.entries.some((entry) => entry.role === "user") ? (
                             <Message from="user">
                                 <MessageContent from="user">
-                                    <p className="whitespace-pre-wrap">{firstPrompt}</p>
+                                    <SentWords>{firstPrompt}</SentWords>
                                 </MessageContent>
                             </Message>
                         ) : null}
@@ -3425,7 +3426,7 @@ function CodeThread({
                         {sent !== null && pending ? (
                             <Message from="user">
                                 <MessageContent from="user">
-                                    <p className="whitespace-pre-wrap">{sent.text}</p>
+                                    <SentWords>{sent.text}</SentWords>
                                 </MessageContent>
                             </Message>
                         ) : null}
@@ -3957,7 +3958,7 @@ export function CodeMessage({
             {sent ? <SentBy id={sent.id} title={sent.title} /> : null}
             <MessageContent from={from}>
                 {from === "user" ? (
-                    <p className="whitespace-pre-wrap">{words}</p>
+                    <SentWords>{words}</SentWords>
                 ) : (
                     <RefPreview repo={actions.repo}>
                         <MessageResponse>{linkRefs(entry.text, actions.repo)}</MessageResponse>
