@@ -128,6 +128,47 @@ describe("fitting every service in the frame", () => {
     });
 });
 
+describe("how a project opens", () => {
+    const frame = { width: 1200, height: 700 };
+    const margin = 2000;
+    /** Where the middle of these services lands in the frame. */
+    const middle = (bounds: geometry.Rect, view: ReturnType<typeof geometry.openingView>) => ({
+        x: margin + (bounds.x + bounds.w / 2) * view.zoom - view.scrollLeft,
+        y: margin + (bounds.y + bounds.h / 2) * view.zoom - view.scrollTop
+    });
+
+    it("centers services that sit in the corner of the board", () => {
+        const bounds = geometry.boundsOf([card(0, 0), card(300, 0)])!;
+        const view = geometry.openingView(bounds, frame, margin);
+        expect(view.zoom).toBe(1);
+        expect(middle(bounds, view)).toEqual({ x: 600, y: 350 });
+    });
+
+    it("centers services put before the corner", () => {
+        const bounds = geometry.boundsOf([card(-900, -400), card(-500, -200)])!;
+        expect(middle(bounds, geometry.openingView(bounds, frame, margin))).toEqual({
+            x: 600,
+            y: 350
+        });
+    });
+
+    it("zooms out to show a project wider than the frame, still centered", () => {
+        const bounds = { x: 100, y: 50, w: 1500, h: 600 };
+        const view = geometry.openingView(bounds, frame, margin);
+        expect(view.zoom).toBeLessThan(1);
+        expect(bounds.w * view.zoom).toBeLessThanOrEqual(frame.width);
+        expect(middle(bounds, view).x).toBeCloseTo(600);
+        expect(middle(bounds, view).y).toBeCloseTo(350);
+    });
+
+    it("opens on the first card, readable, where they cannot all fit", () => {
+        const bounds = { x: 40, y: 0, w: 1400, h: 200 };
+        const view = geometry.openingView(bounds, { width: 360, height: 500 }, margin, 32);
+        expect(view.zoom).toBe(geometry.OPENING_ZOOM_MIN);
+        expect(margin + bounds.x * view.zoom - view.scrollLeft).toBeCloseTo(32);
+    });
+});
+
 describe("what a service is joined to", () => {
     it("follows links in both directions and ignores the rest", () => {
         const found = geometry.neighboursOf("api", [

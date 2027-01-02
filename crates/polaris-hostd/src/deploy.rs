@@ -899,6 +899,26 @@ const LOGGING: &str = "    logging:
 /// double-quoted YAML scalar, so a value can never break out of its field. Only
 /// call after `validate_spec` has succeeded.
 pub fn render_compose(spec: &DeploySpec, config: &Config) -> String {
+    render_compose_on(spec, config, None)
+}
+
+/// Whether compose will make the project a default network: a service that names
+/// no network joins it, and so does one that asks for it.
+pub fn uses_default_network(spec: &DeploySpec) -> bool {
+    spec.services.iter().any(|service| {
+        service.network_mode.is_none()
+            && (service.networks.is_empty()
+                || service.networks.iter().any(|name| name == "default"))
+    })
+}
+
+/// The same file, with the range its default network takes when the engine has
+/// none left to give (see `networks::default_subnet`).
+pub fn render_compose_on(
+    spec: &DeploySpec,
+    config: &Config,
+    default_subnet: Option<&str>,
+) -> String {
     let mut out = String::from("services:\n");
     for service in &spec.services {
         out.push_str(&format!("  {}:\n", service.name));
@@ -1108,8 +1128,11 @@ pub fn render_compose(spec: &DeploySpec, config: &Config) -> String {
             out.push_str(&fence_service(&service.name, &service.fence_allow));
         }
     }
-    if !spec.networks.is_empty() {
+    if !spec.networks.is_empty() || default_subnet.is_some() {
         out.push_str("networks:\n");
+        if let Some(subnet) = default_subnet {
+            out.push_str(&networks::default_network_lines(subnet));
+        }
         for net in &spec.networks {
             out.push_str(&format!("  {net}:\n    external: true\n"));
         }
@@ -2559,6 +2582,30 @@ mod tests {
         ] {
             assert!(serde_json::from_str::<DeploySpec>(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_default_network_is_given_a_range_only_when_asked() {
+        let config = test_config();
+        let alone = spec(r#"{"project":"p","services":[{"name":"scan","image":"nginx"}]}"#);
+        assert!(uses_default_network(&alone));
+        assert!(!render_compose(&alone, &config).contains("networks:"));
+        let rendered = render_compose_on(&alone, &config, Some("10.214.9.0/24"));
+        assert!(rendered.contains(
+            "networks:\n  default:\n    labels:\n      - \"polaris.network=default\"\n    ipam:\n      config:\n        - subnet: \"10.214.9.0/24\"\n"
+        ));
+
+        let joined = spec(
+            r#"{"project":"p","services":[{"name":"wg","image":"busybox","networks":["default","polaris-relay-edge"]}],"networks":["polaris-relay-edge"]}"#,
+        );
+        assert!(uses_default_network(&joined));
+        let rendered = render_compose_on(&joined, &config, Some("10.214.9.0/24"));
+        assert!(rendered.contains("        - subnet: \"10.214.9.0/24\"\n  polaris-relay-edge:\n"));
+
+        let elsewhere = spec(
+            r#"{"project":"p","services":[{"name":"web","image":"nginx","networks":["hub"]}],"networks":["hub"]}"#,
+        );
+        assert!(!uses_default_network(&elsewhere));
     }
 
     #[test]

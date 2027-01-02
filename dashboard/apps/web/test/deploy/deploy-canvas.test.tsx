@@ -234,6 +234,29 @@ describe("the project canvas", () => {
         expect(Number.parseInt(reset.textContent ?? "", 10)).toBeGreaterThan(100);
     });
 
+    it("opens with its services in the middle, also when they sit in the corner", () => {
+        const sizes = { clientWidth: 1200, clientHeight: 700 };
+        const spies = Object.entries(sizes).map(([side, size]) =>
+            vi
+                .spyOn(HTMLElement.prototype, side as "clientWidth" | "clientHeight", "get")
+                .mockReturnValue(size)
+        );
+        try {
+            const { container } = mount(<DeployCanvas environment={environment()} canManage />);
+            const frame = container.querySelector<HTMLElement>("[data-board-frame]")!;
+            const board = frame.querySelector<HTMLElement>(".origin-top-left")!;
+            const cards = [...board.querySelectorAll<HTMLElement>("[role='button'][style*='left']")];
+            expect(cards.length).toBeGreaterThanOrEqual(3);
+            const start = Number.parseFloat(board.style.left) - frame.scrollLeft;
+            // The first card of a board laid out from its corner is well inside.
+            expect(start).toBeGreaterThan(100);
+            expect(start).toBeLessThan(sizes.clientWidth / 2);
+            expect(Number.parseFloat(board.style.top) - frame.scrollTop).toBeGreaterThan(50);
+        } finally {
+            for (const spy of spies) spy.mockRestore();
+        }
+    });
+
     it("moves around when the board itself is dragged, and not when a card is", () => {
         const { container } = mount(<DeployCanvas environment={environment()} canManage />);
         const frame = container.querySelector<HTMLElement>("[data-board-frame]")!;

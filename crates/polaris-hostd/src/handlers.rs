@@ -499,7 +499,10 @@ fn deploy_up<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Response
         eprintln!("writing the files of {} failed: {e}", spec.project);
         return Response::text(502, "Bad Gateway", "could not write the service's files");
     }
-    let yaml = deploy::render_compose(&spec, &state.config);
+    let subnet = deploy::uses_default_network(&spec)
+        .then(|| networks::default_subnet(&spec.project))
+        .flatten();
+    let yaml = deploy::render_compose_on(&spec, &state.config, subnet.as_deref());
     match deploy::compose_up(&state.config, &spec.project, &yaml) {
         Ok(reader) => stream_response(reader),
         Err(e) => {
