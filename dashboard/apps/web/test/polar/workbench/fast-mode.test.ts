@@ -7,6 +7,7 @@ describe("which session may be switched to fast mode", () => {
     it("offers it for the models Anthropic documents it for", () => {
         expect(offersFastMode(on)).toBe(true);
         expect(offersFastMode({ ...on, model: "claude-fable-5-2[1m]" })).toBe(true);
+        expect(offersFastMode({ ...on, model: "claude-opus-5-20270101" })).toBe(true);
     });
 
     it("keeps it away from anything else", () => {

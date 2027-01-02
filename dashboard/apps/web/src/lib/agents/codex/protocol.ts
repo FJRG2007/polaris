@@ -231,3 +231,26 @@ export const itemEventSchema = z.object({
     threadId: text(256).optional(),
     item: z.object({ type: z.string(), id: text(256) }).passthrough()
 });
+
+/** What `serviceTier` is called on the wire: Codex's `fast` setting is the
+ *  `priority` tier, and `default` is the standard one, said out loud
+ *  (`ServiceTier::request_value`, codex-rs/protocol/src/config_types.rs). */
+export const FAST_TIER = "priority";
+export const STANDARD_TIER = "default";
+
+const modelListSchema = z.object({
+    data: z.array(
+        z.object({
+            id: z.string().optional(),
+            model: z.string().optional(),
+            isDefault: z.boolean().optional()
+        })
+    )
+});
+
+/** The default model in an answer to `model/list`, or null. Pure. */
+export function defaultModelOf(answer: unknown): string | null {
+    const parsed = modelListSchema.safeParse(answer);
+    const entry = parsed.success ? parsed.data.data.find((each) => each.isDefault) : undefined;
+    return entry?.model || entry?.id || null;
+}

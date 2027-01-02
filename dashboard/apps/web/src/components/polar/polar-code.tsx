@@ -2527,10 +2527,12 @@ function CodeThread({
         });
     };
 
-    // The model, changeable while it runs: Claude Code only, among the models
+    // The model, changeable while it runs (`changesModelLive`), among the models
     // of the source it already signs in with. The sources are the start
     // picker's, read once here when this tab has not read them yet.
-    const modelLive = Boolean(cli && core.takesPermissionMode(cli) && thread?.session.live);
+    const modelLive = Boolean(
+        thread?.session.live && thread.view && acpProviders.changesModelLive(thread.view)
+    );
     const [sources, setSources] = useState<readonly CodeSource[] | null>(
         () => choicesCache?.code?.sources ?? null
     );

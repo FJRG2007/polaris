@@ -33,6 +33,7 @@ function harness(
     options: {
         vendorSessionId?: string | null;
         mode?: core.SessionPermissionMode | null;
+        picked?: { model: string | null; fast: boolean };
         answer?: PermissionStatus;
         help?: string | null;
         resumeRefused?: CodexDriverDeps["resumeRefused"];
@@ -54,7 +55,8 @@ function harness(
         session: async () => ({
             workdir: "/work",
             vendorSessionId: options.vendorSessionId ?? null,
-            mode: options.mode === undefined ? "full" : options.mode
+            mode: options.mode === undefined ? "full" : options.mode,
+            ...options.picked
         }),
         help: async () => (options.help === undefined ? NEW_HELP : options.help),
         resumeRefused: options.resumeRefused,
@@ -273,6 +275,33 @@ describe("CodexSessionDriver against a fake app-server on stdio", () => {
         expect(rows.find((row) => row.kind === "result")).toMatchObject({ subject: "error" });
         expect(events.map((event) => event.kind)).toEqual(["prompt", "permission", "turn.end"]);
         driver.close();
+    });
+
+    it("runs every turn on the model and speed the session is set to by then", async () => {
+        const picked = { model: "gpt-small" as string | null, fast: false };
+        const { driver, pipe, ended } = harness({ picked });
+        const said = async (text: string) => {
+            const before = ended.length;
+            await driver.prompt(text);
+            await until(() => ended.length > before);
+            const turns = pipe.received().filter((frame) => frame.method === "turn/start");
+            return turns.at(-1)!.params as Record<string, unknown>;
+        };
+        const first = await said("one");
+        expect(first.model).toBe("gpt-small");
+        expect(first).not.toHaveProperty("serviceTier");
+        picked.model = "gpt-main";
+        picked.fast = true;
+        expect(await said("two")).toMatchObject({ model: "gpt-main", serviceTier: "priority" });
+        // Codex keeps both for the turns after, so the default is said too.
+        picked.model = "gpt-small";
+        picked.fast = false;
+        expect(await said("three")).toMatchObject({ model: "gpt-small", serviceTier: "default" });
+        picked.model = null;
+        expect((await said("four")).model).toBe("gpt-main");
+        expect(await said("five")).not.toHaveProperty("model");
+        const opened = pipe.received().find((frame) => frame.method === "thread/start");
+        expect(opened?.params).toMatchObject({ model: "gpt-small" });
     });
 
     it("reopens the stored thread instead of starting one", async () => {

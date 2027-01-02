@@ -187,6 +187,13 @@ lines.on("line", (line) => {
                 return fail(-32603, "failed to read thread: busy");
             if (frame.params?.threadId !== THREAD) return fail(-32600, "thread not found");
             return reply({ thread: { id: THREAD, name: "Bug bash notes", ephemeral: false } });
+        case "model/list":
+            return reply({
+                data: [
+                    { id: "gpt-small", model: "gpt-small", isDefault: false },
+                    { id: "gpt-main", model: "gpt-main", isDefault: true }
+                ]
+            });
         case "turn/start": {
             const turnId = `turn_${++turns}`;
             const text = frame.params?.input?.[0]?.text ?? "";

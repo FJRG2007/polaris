@@ -2435,7 +2435,7 @@ export async function changeSessionModel(sessionId: string, model: string): Prom
         return computer.settingsOnComputer(sessionId, { model: named });
     await steer(
         sessionId,
-        commands.modelCommand(stateDirFor(placement), named),
+        commands.modelCommand(stateDirFor(placement), named, acpProviders.usesAcp(placement)),
         "The agent's terminal did not take the model"
     );
 }
@@ -2459,7 +2459,12 @@ export async function changeSessionEffort(
         return computer.settingsOnComputer(sessionId, { effort: level });
     await steer(
         sessionId,
-        commands.effortCommand(stateDirFor(placement), support.command, level),
+        commands.effortCommand(
+            stateDirFor(placement),
+            support.command,
+            level,
+            acpProviders.usesAcp(placement)
+        ),
         "The agent's terminal did not take the effort"
     );
 }
@@ -2471,7 +2476,7 @@ export async function changeSessionFast(sessionId: string, on: boolean): Promise
     if (!placement) throw new Error("That session no longer exists.");
     await steer(
         sessionId,
-        commands.fastCommand(stateDirFor(placement), on),
+        commands.fastCommand(stateDirFor(placement), on, acpProviders.usesAcp(placement)),
         "The agent's terminal did not take fast mode"
     );
 }

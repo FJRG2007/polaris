@@ -299,11 +299,15 @@ export function hookScript(
                   "fi"
               ]
             : []),
+        // Not in Chat (`CLAUDE_CHAT_SCRIPT`), whose driver records the turn and
+        // its steps itself: reported here too, each would count twice.
+        'if [ -z "${POLARIS_HOOK_CHAT:-}" ]; then',
         `printf %s "$payload" | curl -sS -m 4 -X POST ${shellQuote(ingestUrl)} \\`,
         '  -H "X-Polaris-Seq: $seq" \\',
         `  -H ${shellQuote(`Authorization: Bearer ${token}`)} \\`,
         '  -H "Content-Type: application/json" \\',
         "  --data-binary @- >/dev/null 2>&1",
+        "fi",
         // A permission prompt is then handed to Polaris to answer. Whatever it
         // prints is the hook's decision; `-f` keeps an error page off standard
         // output. No answer is `{}`: Codex and Gemini CLI read a hook's output
@@ -333,7 +337,8 @@ export function hookScript(
                   `ask=""`,
                   `if printf %s "$payload" | grep -q '"hook_event_name" *: *"PermissionRequest"'; then ask=1; fi`,
                   `if printf %s "$payload" | grep -q '"hook_event_name" *: *"PreToolUse"' && printf %s "$payload" | grep -Eq '"tool_name" *: *"(AskUserQuestion|ExitPlanMode)"'; then ask=1; fi`,
-                  `if [ -n "$ask" ]; then`,
+                  // Chat puts its own question to the person.
+                  `if [ -n "$ask" ] && [ -z "\${POLARIS_HOOK_CHAT:-}" ]; then`,
                   `    answer=$(printf %s "$payload" | curl -sf -m ${PERMISSION_CURL_SECONDS} -X POST ${shellQuote(askUrl)} \\`,
                   `      -H ${shellQuote(`Authorization: Bearer ${token}`)} \\`,
                   '      -H "Content-Type: application/json" \\',

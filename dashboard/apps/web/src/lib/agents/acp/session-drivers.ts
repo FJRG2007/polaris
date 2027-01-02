@@ -31,7 +31,9 @@ import { RESUME_REFUSED_NOTICE } from "../session-handoff";
 import {
     addSessionMessage,
     recordSessionConversation,
+    recordReportedMode,
     recordSessionEvents,
+    resolveSessionEnigma,
     sessionViewById
 } from "../session-service";
 
@@ -69,11 +71,42 @@ async function afterTurnEnd(sessionId: string): Promise<void> {
     if (!(await deliverNextQueued(sessionId))) await settleTurn(sessionId);
 }
 
+const SETTINGS = {
+    model: true,
+    effort: true,
+    fast: true,
+    place: true,
+    unattended: true,
+    permissionMode: true
+} as const;
+
+/**
+ * The mode a Chat runs in: the one picked for the session, else the terminal's
+ * own rule (`polarisAppliesAutonomy`) - no prompts in a container Polaris made,
+ * and the agent's own default on somebody's server or where Enigma settles it.
+ */
+async function chatMode(
+    sessionId: string,
+    row: { place: string; unattended: boolean | null; permissionMode: string | null }
+): Promise<core.SessionPermissionMode | null> {
+    const picked = core.sessionPermissionMode(row.permissionMode);
+    if (picked) return picked;
+    const place = row.place as core.AgentSessionPlace;
+    if (!core.agentRunsUnattended(place, row.unattended)) return null;
+    const { enabled } = await resolveSessionEnigma(sessionId);
+    return core.polarisAppliesAutonomy(place, row.unattended, enabled) ? "full" : null;
+}
+
 const deps: DriverDeps = {
     async session(sessionId) {
         const row = await prisma.agentSession.findUnique({
             where: { id: sessionId },
-            select: { cli: true, workdir: true, vendorSessionId: true }
+            select: {
+                cli: true,
+                workdir: true,
+                vendorSessionId: true,
+                ...SETTINGS
+            }
         });
         const binding = row ? acpBinding(row.cli) : null;
         if (!row || !binding || !row.workdir) return null;
@@ -82,8 +115,18 @@ const deps: DriverDeps = {
             workdir: row.workdir,
             vendorSessionId: core.isVendorSessionId(row.vendorSessionId)
                 ? row.vendorSessionId
-                : null
+                : null,
+            settings: {
+                model: row.model,
+                effort: row.effort,
+                fast: row.fast,
+                mode: await chatMode(sessionId, row)
+            }
         };
+    },
+    recordMode: recordReportedMode,
+    async notice(sessionId, text) {
+        await addSessionMessage(sessionId, "system", text);
     },
     async version(sessionId, binary) {
         const result = await runInSession(
@@ -155,7 +198,7 @@ const codexDeps: CodexDriverDeps = {
     async session(sessionId) {
         const row = await prisma.agentSession.findUnique({
             where: { id: sessionId },
-            select: { workdir: true, vendorSessionId: true, permissionMode: true }
+            select: { workdir: true, vendorSessionId: true, ...SETTINGS }
         });
         if (!row || !row.workdir) return null;
         return {
@@ -163,7 +206,15 @@ const codexDeps: CodexDriverDeps = {
             vendorSessionId: core.isVendorSessionId(row.vendorSessionId)
                 ? row.vendorSessionId
                 : null,
-            mode: core.sessionPermissionMode(row.permissionMode)
+            model: row.model,
+            fast: row.fast,
+            // With none picked, somebody's own server is asked before anything
+            // leaves the checkout, as its terminal asks.
+            mode:
+                core.sessionPermissionMode(row.permissionMode) ??
+                (core.agentRunsUnattended(row.place as core.AgentSessionPlace, row.unattended)
+                    ? null
+                    : "auto")
         };
     },
     async help(sessionId) {

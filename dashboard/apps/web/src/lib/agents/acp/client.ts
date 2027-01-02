@@ -56,6 +56,13 @@ export interface AcpClient {
      *  when no turn was running, anything else when it answered otherwise. */
     steer(sessionId: string, text: string): Promise<string>;
     setMode(sessionId: string, modeId: string): Promise<void>;
+    /** Change one of the options the agent offered with the conversation (its
+     *  model, its effort); resolves to all of them as they now stand. */
+    setOption(
+        sessionId: string,
+        configId: string,
+        value: string | boolean
+    ): Promise<acp.SessionConfigOption[]>;
     /** Closes the connection; requests still waiting are rejected. */
     close(error?: unknown): void;
     readonly closed: Promise<void>;
@@ -205,6 +212,18 @@ export function connectAcp(stream: acp.Stream, handlers: AcpHandlers): AcpClient
         },
         async setMode(sessionId, modeId) {
             await setup(agent.request(acp.methods.agent.session.setMode, { sessionId, modeId }), "a mode change");
+        },
+        async setOption(sessionId, configId, value) {
+            const response = await setup(
+                agent.request(
+                    acp.methods.agent.session.setConfigOption,
+                    typeof value === "boolean"
+                        ? { sessionId, configId, type: "boolean", value }
+                        : { sessionId, configId, value }
+                ),
+                "a change of its settings"
+            );
+            return response.configOptions ?? [];
         },
         close(error) {
             connection.close(error);

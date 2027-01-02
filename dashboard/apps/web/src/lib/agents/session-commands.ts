@@ -1385,6 +1385,17 @@ export const AGENT_POLICY_INSTALL = [
     "fi"
 ];
 
+/** One argument for everything Polaris tells the agent, in `$ap`: the machine
+ *  it is on, where it is the session image, its Git, and the preview, where
+ *  there is one. The same in the terminal and in Chat. */
+export const AGENT_WORDS: readonly string[] = [
+    'ap=""',
+    `if [ -f ${MACHINE_MARKER} ]; then ap="${MACHINE_PROMPT}"; fi`,
+    `if [ -f "${GIT_IDENTITY_MARK}" ]; then ap="\${ap:+$ap }${GIT_PROMPT}"; fi`,
+    `if [ -x "$POLARIS_STATE_DIR/bin/gh" ]; then ap="\${ap:+$ap }${GH_PROMPT}"; fi`,
+    `if [ -n "\${POLARIS_PREVIEW_BASE:-}" ]; then ap="\${ap:+$ap }${PREVIEW_PROMPT}"; fi`
+];
+
 export const LAUNCH_SCRIPT = [
     "#!/bin/sh",
     "# Written by Polaris. Starts this session's agent; an argument reopens that conversation.",
@@ -1452,11 +1463,7 @@ export const LAUNCH_SCRIPT = [
     '  line="$line --settings \\"$s\\" --mcp-config \\"$POLARIS_STATE_DIR/mcp.json\\""',
     // One argument for everything Polaris tells the agent: the machine it is
     // on, where it is the session image, and the preview, where there is one.
-    '  ap=""',
-    `  if [ -f ${MACHINE_MARKER} ]; then ap="${MACHINE_PROMPT}"; fi`,
-    `  if [ -f "${GIT_IDENTITY_MARK}" ]; then ap="\${ap:+$ap }${GIT_PROMPT}"; fi`,
-    `  if [ -x "$POLARIS_STATE_DIR/bin/gh" ]; then ap="\${ap:+$ap }${GH_PROMPT}"; fi`,
-    `  if [ -n "\${POLARIS_PREVIEW_BASE:-}" ]; then ap="\${ap:+$ap }${PREVIEW_PROMPT}"; fi`,
+    ...AGENT_WORDS.map((line) => `  ${line}`),
     '  if [ -n "$ap" ]; then line="$line --append-system-prompt \\"$ap\\""; fi',
     "fi",
     // Polaris's own agent takes Claude Code's flags for what changed
@@ -1470,11 +1477,7 @@ export const LAUNCH_SCRIPT = [
     `  if printf %s "$m" | grep -Eq '^[A-Za-z0-9][][A-Za-z0-9._:/@-]{0,199}$'; then line="$line --model '$m'"; fi`,
     '  m="$(head -c 10 "$POLARIS_STATE_DIR/effort" 2>/dev/null || true)"',
     '  case "$m" in low|medium|high|xhigh|max) line="$line --effort $m" ;; esac',
-    '  ap=""',
-    `  if [ -f ${MACHINE_MARKER} ]; then ap="${MACHINE_PROMPT}"; fi`,
-    `  if [ -f "${GIT_IDENTITY_MARK}" ]; then ap="\${ap:+$ap }${GIT_PROMPT}"; fi`,
-    `  if [ -x "$POLARIS_STATE_DIR/bin/gh" ]; then ap="\${ap:+$ap }${GH_PROMPT}"; fi`,
-    `  if [ -n "\${POLARIS_PREVIEW_BASE:-}" ]; then ap="\${ap:+$ap }${PREVIEW_PROMPT}"; fi`,
+    ...AGENT_WORDS.map((line) => `  ${line}`),
     '  if [ -n "$ap" ]; then line="$line --append-system-prompt \\"$ap\\""; fi',
     "fi",
     ...AGENT_POLICY_INSTALL,
@@ -1879,11 +1882,15 @@ export function permissionModeCommand(stateDir: string, claudeMode: string, pres
  * prompt, which the caller checks. The id is held to SAFE_MODEL_ID here because
  * it is about to be a word on a command line.
  */
-export function modelCommand(stateDir: string, model: string): string {
+export function modelCommand(stateDir: string, model: string, chat = false): string {
     if (!SAFE_MODEL_ID.test(model)) throw new Error("not a model id");
     const target = `${TMUX_SESSION}:${INTERFACE_WINDOW}`;
+    const keep = `printf %s ${shellQuote(model)} > "${stateDir}/model"`;
+    // In Chat the terminal waits for a key to take the session back, so
+    // nothing is typed there: the driver applies it before the next turn.
+    if (chat) return keep;
     return [
-        `printf %s ${shellQuote(model)} > "${stateDir}/model"`,
+        keep,
         `if ${runnerIn(stateDir)} && ! ${interfaceOpen()}; then exit 0; fi`,
         `t=${shellQuote(TMUX_SESSION)}; if ${interfaceOpen()}; then t=${shellQuote(target)}; fi`,
         `tmux send-keys -t "$t" -l ${shellQuote(`/model ${model}`)}`,
@@ -1896,11 +1903,18 @@ export function modelCommand(stateDir: string, model: string): string {
  * model: kept in the state dir for the next start, and typed into the terminal
  * now when nothing else holds it. `level` is held to the known levels here.
  */
-export function effortCommand(stateDir: string, command: string, level: string): string {
+export function effortCommand(
+    stateDir: string,
+    command: string,
+    level: string,
+    chat = false
+): string {
     if (!isAgentEffortLevel(level) || !/^\/[a-z-]+$/.test(command)) throw new Error("not an effort level");
     const target = `${TMUX_SESSION}:${INTERFACE_WINDOW}`;
+    const keep = `printf %s ${shellQuote(level)} > "${stateDir}/effort"`;
+    if (chat) return keep;
     return [
-        `printf %s ${shellQuote(level)} > "${stateDir}/effort"`,
+        keep,
         `if ${runnerIn(stateDir)} && ! ${interfaceOpen()}; then exit 0; fi`,
         `t=${shellQuote(TMUX_SESSION)}; if ${interfaceOpen()}; then t=${shellQuote(target)}; fi`,
         `tmux send-keys -t "$t" -l ${shellQuote(`${command} ${level}`)}`,
@@ -1913,11 +1927,13 @@ export function effortCommand(stateDir: string, command: string, level: string):
  * effort: kept in the state dir for the next start, and said with `/fast` when
  * nothing else holds the terminal.
  */
-export function fastCommand(stateDir: string, on: boolean): string {
+export function fastCommand(stateDir: string, on: boolean, chat = false): string {
     const word = on ? "on" : "off";
     const target = `${TMUX_SESSION}:${INTERFACE_WINDOW}`;
+    const keep = `printf %s ${word} > "${stateDir}/fast"`;
+    if (chat) return keep;
     return [
-        `printf %s ${word} > "${stateDir}/fast"`,
+        keep,
         `if ${runnerIn(stateDir)} && ! ${interfaceOpen()}; then exit 0; fi`,
         `t=${shellQuote(TMUX_SESSION)}; if ${interfaceOpen()}; then t=${shellQuote(target)}; fi`,
         `tmux send-keys -t "$t" -l ${shellQuote(`/fast ${word}`)}`,

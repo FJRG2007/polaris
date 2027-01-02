@@ -23,7 +23,8 @@ import { connectAcp, supportsSteering, type AcpClient } from "./client";
 import type { HistoryRow } from "../transcript-decoders";
 import type { PermissionStatus } from "../session-permissions";
 import { elicitationQuestions, elicitationReply, type ElicitationReply } from "./elicitation";
-import { acpModeFor, type AcpBinding } from "./providers";
+import { acpModeFor, modeOfAcp, type AcpBinding } from "./providers";
+import { findOption, NO_SETTINGS, optionValue, type ChatSettings } from "./options";
 import { pipeStream, type PipeIo, type PipeStreamOptions } from "./transport";
 
 /** What a driver needs from the session and the machine. Tests replace it. */
@@ -33,7 +34,15 @@ export interface DriverDeps {
         binding: AcpBinding;
         workdir: string;
         vendorSessionId: string | null;
+        /** What the session is set to now. Read again before every prompt,
+         *  so a change made between two messages holds from the next one. */
+        settings?: ChatSettings;
     } | null>;
+    /** The agent moved to another permission mode by itself (a plan the
+     *  person approved). */
+    recordMode?(sessionId: string, mode: core.SessionPermissionMode): Promise<void>;
+    /** A line on the thread for the person. */
+    notice?(sessionId: string, text: string): Promise<void>;
     /** What `<binary> --version` printed on the session's machine, or null
      *  when it printed nothing a version can be read from. */
     version(sessionId: string, binary: string): Promise<string | null>;
@@ -185,6 +194,10 @@ interface Connection {
     acpSessionId: string;
     normalizer: AcpNormalizer;
     modes: readonly acp.SessionMode[];
+    /** What the agent lets be changed, as it last reported it. */
+    options: readonly acp.SessionConfigOption[];
+    /** The session's settings this connection already has. */
+    applied: ChatSettings;
     /** Updates are dropped while a loaded conversation replays: they are
      *  already the session's history. */
     replaying: boolean;
@@ -220,6 +233,8 @@ export class AcpSessionDriver {
     /** Stored rows, in order, so a turn's closing rows land after its last update. */
     private stored: Promise<unknown> = Promise.resolve();
     private closedByUs = false;
+    /** The model the person was told this agent does not take. */
+    private refused: string | null = null;
     private readonly draft: DraftSink;
 
     constructor(
@@ -240,7 +255,7 @@ export class AcpSessionDriver {
         // the agent to let go of it (bounded by the stop's escalation).
         if (this.turn && this.stopping) await this.turn;
         if (this.turn) throw new AcpRefusal("The agent is still on the last message. Stop it or wait for it to finish.");
-        const connection = await this.connect();
+        const connection = await this.ready();
         // The agent's own work is taken over by this turn, as the adapter
         // does: its end is this turn's end.
         this.dropCycle();
@@ -305,6 +320,108 @@ export class AcpSessionDriver {
         const id = session ? acpModeFor(session.binding, mode, connection.modes) : null;
         if (!id) throw new AcpRefusal("This agent has no such mode in Chat.");
         await connection.client.setMode(connection.acpSessionId, id);
+        connection.applied = { ...connection.applied, mode };
+    }
+
+    /**
+     * The connection, with the session's model, effort, speed and mode in
+     * force. Each is changed on the open conversation where the agent offers
+     * it; a model it will not change there is given to a fresh start of the
+     * agent, which reopens the same conversation.
+     */
+    private async ready(): Promise<Connection> {
+        const connection = await this.connect();
+        const session = await this.deps.session(this.sessionId);
+        if (!session?.settings) return connection;
+        if (await this.settle(connection, session.binding, session.settings, false))
+            return connection;
+        this.closedByUs = true;
+        connection.client.close();
+        if (this.connection === connection) this.connection = null;
+        this.dropCycle();
+        await connection.client.closed.catch(() => undefined);
+        return this.connect();
+    }
+
+    /** Bring an open conversation to `wanted`. False when the model only
+     *  changes with a new start. `started` is that start: nothing more can be
+     *  done then, and a model the agent did not take is said on the thread. */
+    private async settle(
+        connection: Connection,
+        binding: AcpBinding,
+        wanted: ChatSettings,
+        started: boolean
+    ): Promise<boolean> {
+        const had = connection.applied;
+        const moved = wanted.model !== had.model;
+        if (moved && !(await this.applyModel(connection, wanted.model))) {
+            const launched = binding.modelFromEnv || binding.modelFlag !== undefined;
+            if (!started && launched) return false;
+            if (!launched && wanted.model !== null && this.refused !== wanted.model) {
+                this.refused = wanted.model;
+                await this.deps
+                    .notice?.(
+                        this.sessionId,
+                        `This agent did not take the model ${wanted.model} in Chat and answers with its own.`
+                    )
+                    .catch(() => undefined);
+            }
+        }
+        // Another model may come with its own effort and speed.
+        if (wanted.effort !== null && (moved || wanted.effort !== had.effort))
+            await this.applyOption(connection, "effort", wanted.effort);
+        if (wanted.fast !== had.fast || (moved && wanted.fast))
+            await this.applyOption(connection, "fast", wanted.fast);
+        if (wanted.mode !== null && wanted.mode !== had.mode) {
+            const id = acpModeFor(binding, wanted.mode, connection.modes);
+            if (id)
+                await connection.client
+                    .setMode(connection.acpSessionId, id)
+                    .catch((error: unknown) =>
+                        this.deps.log(`${this.sessionId}: the agent did not take its mode`, error)
+                    );
+        }
+        connection.applied = wanted;
+        return true;
+    }
+
+    /** Move the conversation to `model`, null being the agent's default. */
+    private async applyModel(connection: Connection, model: string | null): Promise<boolean> {
+        const option = findOption(connection.options, "model");
+        if (!option) return false;
+        // An id the list does not show is still asked for: the agent may know
+        // it by another name, and refuses it otherwise.
+        const value = optionValue(option, model ?? "default") ?? model;
+        if (value === null) return false;
+        return this.change(connection, option.id, value);
+    }
+
+    private async applyOption(
+        connection: Connection,
+        what: "effort" | "fast",
+        wanted: string | boolean
+    ): Promise<void> {
+        const option = findOption(connection.options, what);
+        const value = option ? optionValue(option, wanted) : null;
+        if (option && value !== null) await this.change(connection, option.id, value);
+    }
+
+    private async change(
+        connection: Connection,
+        id: string,
+        value: string | boolean
+    ): Promise<boolean> {
+        try {
+            connection.options = await connection.client.setOption(
+                connection.acpSessionId,
+                id,
+                value
+            );
+            return true;
+        } catch (error) {
+            this.deps.log(`${this.sessionId}: the agent did not take ${id}`, error);
+            return false;
+        }
     }
 
     /** End the connection. The agent's window is the caller's to take down. */
@@ -343,7 +460,13 @@ export class AcpSessionDriver {
             const found = await this.deps.version(this.sessionId, session.binding.argv[0]!).catch(() => null);
             if (!meetsFloor(found, session.binding.minVersion)) throw new AcpRefusal(TOO_OLD);
         }
-        await this.deps.start(this.sessionId, session.binding.argv);
+        const settings = session.settings ?? NO_SETTINGS;
+        const flag = session.binding.modelFlag;
+        const argv =
+            flag && settings.model
+                ? [...session.binding.argv, flag, settings.model]
+                : session.binding.argv;
+        await this.deps.start(this.sessionId, argv);
         const io = await this.deps.pipe(this.sessionId);
         await waitForAgent(io, this.deps);
 
@@ -364,6 +487,23 @@ export class AcpSessionDriver {
                 if (!connection || connection.replaying) return;
                 if (notification.sessionId !== connection.acpSessionId) return;
                 const update = notification.update;
+                if (update.sessionUpdate === "config_option_update") {
+                    connection.options = update.configOptions;
+                    return;
+                }
+                // A plan approved in the conversation leaves plan mode; kept, or
+                // the next start would put the agent back in it.
+                if (update.sessionUpdate === "current_mode_update") {
+                    const mode = modeOfAcp(session.binding, update.currentModeId);
+                    if (mode && mode !== connection.applied.mode) {
+                        connection.applied = { ...connection.applied, mode };
+                        void this.deps
+                            .recordMode?.(this.sessionId, mode)
+                            .catch((error: unknown) =>
+                                this.deps.log(`${this.sessionId}: its mode was not kept`, error)
+                            );
+                    }
+                }
                 // Activity with no prompt open is the agent's own turn.
                 if (!this.turn && ACTIVITY.has(update.sessionUpdate)) this.noteCycle(connection, update);
                 const rows = connection.normalizer.push(update);
@@ -400,12 +540,15 @@ export class AcpSessionDriver {
             const init = await client.initialize();
             let acpSessionId: string | null = null;
             let modes: readonly acp.SessionMode[] = [];
+            let options: readonly acp.SessionConfigOption[] = [];
             // Set before the load, so the replay it sends is held back.
             connection = {
                 client,
                 acpSessionId: "",
                 normalizer: new AcpNormalizer(this.sessionId),
                 modes: [],
+                options: [],
+                applied: NO_SETTINGS,
                 replaying: true,
                 steering: supportsSteering(init)
             };
@@ -415,6 +558,7 @@ export class AcpSessionDriver {
                     const loaded = await client.loadSession(session.vendorSessionId, session.workdir);
                     acpSessionId = session.vendorSessionId;
                     modes = loaded.modes?.availableModes ?? [];
+                    options = loaded.configOptions ?? [];
                 } catch (error) {
                     this.deps.log(`${this.sessionId}: the agent would not reopen its conversation, starting a new one`, error);
                     this.carried = (await this.deps.resumeRefused?.(this.sessionId).catch(() => null)) ?? null;
@@ -424,12 +568,15 @@ export class AcpSessionDriver {
                 const opened = await client.newSession(session.workdir);
                 acpSessionId = opened.sessionId;
                 modes = opened.modes?.availableModes ?? [];
+                options = opened.configOptions ?? [];
             }
             // Ids of rows from this connection never meet those of the last
             // one: a fresh normalizer numbers its unnamed messages from one.
             connection.normalizer = new AcpNormalizer(`${acpSessionId}:${Date.now().toString(36)}`);
             connection.acpSessionId = acpSessionId;
             connection.modes = modes;
+            connection.options = options;
+            await this.settle(connection, session.binding, settings, true);
             connection.replaying = false;
             await this.deps.recordVendorId(this.sessionId, acpSessionId);
         } catch (error) {

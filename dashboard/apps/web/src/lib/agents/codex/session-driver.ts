@@ -68,6 +68,10 @@ export interface CodexDriverDeps {
         workdir: string;
         vendorSessionId: string | null;
         mode: core.SessionPermissionMode | null;
+        /** The model picked for the session; null is Codex's own default. */
+        model?: string | null;
+        /** Whether it runs on the faster tier. */
+        fast?: boolean;
     } | null>;
     /** What `codex app-server --help` printed on the session's machine, or
      *  null when it could not be run. */
@@ -122,6 +126,8 @@ interface Connection {
     rpc: rpcs.CodexRpc;
     threadId: string;
     normalizer: CodexNormalizer;
+    /** The model and speed its turns already run on. */
+    picked: { model: string | null; fast: boolean };
 }
 
 interface Turn {
@@ -205,11 +211,13 @@ export class CodexSessionDriver {
 
         let connection: Connection | null;
         let settings: (typeof protocol.MODE_SETTINGS)[core.SessionPermissionMode];
+        let picked: { model?: string; serviceTier?: string } = {};
         try {
             connection = await Promise.race([this.connect(), turn.stopSignal]);
             const session = connection ? await this.deps.session(this.sessionId) : null;
             if (!connection || turn.stopped) return await this.abandon(turn);
             settings = protocol.MODE_SETTINGS[this.mode ?? session?.mode ?? DEFAULT_MODE];
+            picked = await this.pickedFor(connection, session?.model ?? null, session?.fast ?? false);
             await this.deps.recordEvents(this.sessionId, [
                 { kind: "prompt", detail: "", subject: "" }
             ]);
@@ -239,7 +247,8 @@ export class CodexSessionDriver {
                     threadId: open.threadId,
                     input: [{ type: "text", text: carried ? `${carried}\n\n${text}` : text }],
                     approvalPolicy: settings.approvalPolicy,
-                    sandboxPolicy: settings.sandboxPolicy
+                    sandboxPolicy: settings.sandboxPolicy,
+                    ...picked
                 },
                 this.timeouts.turnStart
             );
@@ -269,6 +278,33 @@ export class CodexSessionDriver {
             await this.interrupt(open, turn);
         }
     }
+
+    /**
+     * The model and tier to name on a turn. Codex keeps both for the turns
+     * after it, so going back to the default has to name the default too:
+     * `model/list` says which model that is.
+     */
+    private async pickedFor(
+        connection: Connection,
+        model: string | null,
+        fast: boolean
+    ): Promise<{ model?: string; serviceTier?: string }> {
+        const before = connection.picked;
+        let named = model;
+        if (!named && before.model)
+            named = await connection.rpc
+                .request("model/list", {}, this.timeouts.thread)
+                .then(protocol.defaultModelOf)
+                .catch(() => null);
+        connection.picked = { model, fast };
+        return {
+            ...(named ? { model: named } : {}),
+            ...(fast || before.fast
+                ? { serviceTier: fast ? protocol.FAST_TIER : protocol.STANDARD_TIER }
+                : {})
+        };
+    }
+
     /**
      * Deliver a message into the running turn: `turn/steer`, which Codex
      * appends to the in-flight turn's input (app-server protocol v2,
@@ -445,14 +481,20 @@ export class CodexSessionDriver {
                         {
                             cwd: session.workdir,
                             approvalPolicy: settings.approvalPolicy,
-                            sandbox: settings.sandbox
+                            sandbox: settings.sandbox,
+                            ...(session.model ? { model: session.model } : {})
                         },
                         this.timeouts.thread
                     )
                 );
                 threadId = opened.thread.id;
             }
-            connection = { rpc, threadId, normalizer: new CodexNormalizer(threadId) };
+            connection = {
+                rpc,
+                threadId,
+                normalizer: new CodexNormalizer(threadId),
+                picked: { model: session.model ?? null, fast: session.fast ?? false }
+            };
             await this.deps.recordVendorId(this.sessionId, threadId);
         } catch (error) {
             rpc.close(error);

@@ -1156,7 +1156,7 @@ export async function setSessionModelAction(input: unknown): Promise<{ error?: s
     if (!parsed.success) return { error: t("sessions.errors.gone") };
     const session = await sessions.getSession(parsed.data.sessionId, user.id);
     if (!session || core.isSessionOver(session.state)) return { error: t("sessions.errors.gone") };
-    if (!core.takesPermissionMode(session.cli)) return { error: tp("code.modelFailed") };
+    if (!acpProviders.changesModelLive(session)) return { error: tp("code.modelFailed") };
     const model = parsed.data.model;
     if ((session.modelChoice?.model ?? null) === model) return {};
     if (await permissions.pendingPermission(session.id)) return { error: tp("code.modelBusy") };
