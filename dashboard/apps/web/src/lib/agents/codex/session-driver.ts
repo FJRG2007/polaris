@@ -29,6 +29,8 @@ import * as failures from "./failure";
 import * as rpcs from "./rpc";
 import { pipeByteStreams, type PipeIo, type PipeStreamOptions } from "../acp/transport";
 import * as protocol from "./protocol";
+import { codexAnswers, codexQuestions, QUESTION_METHOD } from "./questions";
+import { codexMcpSettings } from "../acp/mcp-servers";
 
 /** The installed Codex has no app-server: the session belongs in its terminal. */
 export class CodexAppServerMissing extends Error {
@@ -76,6 +78,8 @@ export interface CodexDriverDeps {
     /** What `codex app-server --help` printed on the session's machine, or
      *  null when it could not be run. */
     help(sessionId: string): Promise<string | null>;
+    /** The session's `mcp.json`: its tool servers, or null for none. */
+    mcpFile?(sessionId: string): Promise<string | null>;
     /** Start (or restart) the agent with this launch line. */
     start(sessionId: string, argv: readonly string[]): Promise<void>;
     pipe(sessionId: string): Promise<PipeIo>;
@@ -88,9 +92,20 @@ export interface CodexDriverDeps {
     /** Put a request to the person; resolves to their answer. */
     ask(
         sessionId: string,
-        prompt: ReturnType<typeof protocol.approvalPrompt>,
+        prompt: protocol.ApprovalPrompt,
         signal: AbortSignal
     ): Promise<PermissionStatus>;
+    /** Put a question to the person as the session's card. Refused when absent. */
+    question?(
+        sessionId: string,
+        request: {
+            tool: string;
+            detail: string;
+            input: Record<string, unknown>;
+            carriesReason: boolean;
+        },
+        signal: AbortSignal
+    ): Promise<{ status: PermissionStatus; answer?: unknown }>;
     /** A turn completed: the session's next queued message goes now. */
     turnEnded?(sessionId: string): Promise<unknown>;
     /** A turn failed, in Codex's own words: the account rotation reads them. */
@@ -471,8 +486,12 @@ export class CodexSessionDriver {
             );
             await rpc.notify("initialized", {});
             const settings = protocol.MODE_SETTINGS[this.mode ?? session.mode ?? DEFAULT_MODE];
+            // A conversation without the tools is better than none.
+            const file = (await this.deps.mcpFile?.(this.sessionId).catch(() => null)) ?? null;
+            const servers = file ? codexMcpSettings(file) : {};
+            const tools = Object.keys(servers).length > 0 ? { config: servers } : {};
             let threadId = session.vendorSessionId
-                ? await this.resume(rpc, session.vendorSessionId)
+                ? await this.resume(rpc, session.vendorSessionId, tools)
                 : null;
             if (!threadId) {
                 const opened = protocol.threadResultSchema.parse(
@@ -482,7 +501,8 @@ export class CodexSessionDriver {
                             cwd: session.workdir,
                             approvalPolicy: settings.approvalPolicy,
                             sandbox: settings.sandbox,
-                            ...(session.model ? { model: session.model } : {})
+                            ...(session.model ? { model: session.model } : {}),
+                            ...tools
                         },
                         this.timeouts.thread
                     )
@@ -519,12 +539,16 @@ export class CodexSessionDriver {
      * thread. Any other failure is retried and then thrown: a new thread over a
      * passing error would lose the conversation.
      */
-    private async resume(rpc: rpcs.CodexRpc, stored: string): Promise<string | null> {
+    private async resume(
+        rpc: rpcs.CodexRpc,
+        stored: string,
+        tools: { config?: Record<string, unknown> }
+    ): Promise<string | null> {
         for (let attempt = 0; ; attempt++) {
             try {
                 const answer = await rpc.request(
                     "thread/resume",
-                    { threadId: stored, excludeTurns: true },
+                    { threadId: stored, excludeTurns: true, ...tools },
                     this.timeouts.thread
                 );
                 return protocol.threadResultSchema.parse(answer).thread.id;
@@ -613,6 +637,35 @@ export class CodexSessionDriver {
         params: unknown,
         signal: AbortSignal
     ): Promise<unknown> {
+        const tool = method === protocol.MCP_ASK_METHOD ? protocol.readMcpAsk(params) : null;
+        if (tool) {
+            const prompt = protocol.mcpAskPrompt(tool);
+            const status = await this.askedOf(prompt, signal);
+            if (status === "allow" || status === "always") await this.running(prompt);
+            return protocol.mcpAskAnswer(tool, status);
+        }
+        const asked = method === QUESTION_METHOD ? codexQuestions(params) : null;
+        if (asked && this.deps.question) {
+            const name = "AskUserQuestion";
+            const detail = asked.questions.map((each) => each.question).join("\n").slice(0, 400);
+            await this.deps.recordEvents(this.sessionId, [
+                { kind: "question", detail, subject: name }
+            ]);
+            const answered = await this.deps.question(
+                this.sessionId,
+                {
+                    tool: name,
+                    detail,
+                    input: { questions: asked.questions },
+                    carriesReason: asked.questions.length === 1
+                },
+                signal
+            );
+            await this.deps.recordEvents(this.sessionId, [
+                { kind: "tool.start", detail: "", subject: name }
+            ]);
+            return codexAnswers(asked, answered.status, answered.answer);
+        }
         if (!protocol.isApprovalMethod(method)) {
             // Answered, never left hanging: an unanswered request holds the
             // turn for good. Nothing else is consented to on anyone's behalf.
@@ -624,21 +677,33 @@ export class CodexSessionDriver {
         const parsed = protocol.approvalParamsSchema.safeParse(params);
         if (!parsed.success) return { decision: "cancel" };
         const prompt = protocol.approvalPrompt(method, parsed.data);
+        const status = await this.askedOf(prompt, signal);
+        const decision = protocol.decisionFor(status, parsed.data.availableDecisions);
+        if (decision === "accept" || decision === "acceptForSession") await this.running(prompt);
+        return { decision };
+    }
+
+    /** The person's answer, or nobody's where the prompt could not be put. */
+    private async askedOf(
+        prompt: protocol.ApprovalPrompt,
+        signal: AbortSignal
+    ): Promise<PermissionStatus> {
         await this.deps.recordEvents(this.sessionId, [
             { kind: "permission", detail: prompt.tool, subject: prompt.tool }
         ]);
-        const status = await this.deps
+        return this.deps
             .ask(this.sessionId, prompt, signal)
             .catch((error: unknown) => {
                 this.deps.log(`${this.sessionId}: the approval was not put to the person`, error);
                 return "expired" as const;
             });
-        const decision = protocol.decisionFor(status, parsed.data.availableDecisions);
-        if (decision === "accept" || decision === "acceptForSession")
-            await this.deps.recordEvents(this.sessionId, [
-                { kind: "tool.start", detail: "", subject: prompt.tool }
-            ]);
-        return { decision };
+    }
+
+    /** Back to working once allowed: the prompt left the session waiting. */
+    private async running(prompt: protocol.ApprovalPrompt): Promise<void> {
+        await this.deps.recordEvents(this.sessionId, [
+            { kind: "tool.start", detail: "", subject: prompt.tool }
+        ]);
     }
 
     private endDraft(): void {

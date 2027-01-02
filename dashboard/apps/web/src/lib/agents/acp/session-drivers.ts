@@ -111,6 +111,22 @@ async function chatMode(
     return core.polarisAppliesAutonomy(place, row.unattended, enabled) ? "full" : null;
 }
 
+/** A question for the person, as the session's card: answered at once, in
+ *  nobody's name, where the work was left to finish on its own. */
+const askPerson: NonNullable<DriverDeps["ask"]> = async (sessionId, request, signal) => {
+    const { unattendedAnswer } = await import("../session-finish");
+    const alone = await unattendedAnswer(sessionId, "questions");
+    if (alone) return alone;
+    const id = await openPermissionRequest(sessionId, {
+        tool: request.tool,
+        detail: request.detail,
+        suggestions: null,
+        input: request.input as Prisma.InputJsonValue,
+        carriesReason: request.carriesReason
+    });
+    return awaitPermission(id, sessionId, ASK_WAIT_MS, signal);
+};
+
 const deps: DriverDeps = {
     async session(sessionId) {
         const row = await prisma.agentSession.findUnique({
@@ -191,19 +207,7 @@ const deps: DriverDeps = {
             return status ? optionFor(status, request.options) : ask(request, signal);
         };
     },
-    async ask(sessionId, request, signal) {
-        const { unattendedAnswer } = await import("../session-finish");
-        const alone = await unattendedAnswer(sessionId, "questions");
-        if (alone) return alone;
-        const id = await openPermissionRequest(sessionId, {
-            tool: request.tool,
-            detail: request.detail,
-            suggestions: null,
-            input: request.input as Prisma.InputJsonValue,
-            carriesReason: request.carriesReason
-        });
-        return awaitPermission(id, sessionId, ASK_WAIT_MS, signal);
-    },
+    ask: askPerson,
     async signal(sessionId, signal) {
         await runInSession(sessionId, acpSignalCommand(signal));
     },
@@ -242,6 +246,8 @@ const codexDeps: CodexDriverDeps = {
         const result = await runInSession(sessionId, withAgentPath(helpProbe(shellQuote)));
         return result.code === 0 ? result.output : null;
     },
+    mcpFile: sessionMcpFile,
+    question: askPerson,
     start: startAcpAgent,
     resumeRefused: summaryForRefusedResume,
     pipe: sessionAcpPipe,
@@ -252,7 +258,9 @@ const codexDeps: CodexDriverDeps = {
         const { unattendedPermission } = await import("../session-finish");
         const alone = await (prompt.tool === "shell"
             ? unattendedPermission(sessionId, "Bash", { command: prompt.command })
-            : unattendedPermission(
+            : prompt.input
+              ? unattendedPermission(sessionId, prompt.tool, prompt.input)
+              : unattendedPermission(
                   sessionId,
                   prompt.inside ? "Edit" : "",
                   // Codex does not name the files, only that they are its own.

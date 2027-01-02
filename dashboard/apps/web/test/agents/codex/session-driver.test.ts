@@ -11,7 +11,10 @@ import {
     CODEX_APP_SERVER_ARGV,
     decisionFor,
     hasAppServer,
-    MODE_SETTINGS
+    mcpAskAnswer,
+    mcpAskPrompt,
+    MODE_SETTINGS,
+    readMcpAsk
 } from "@/lib/agents/codex/protocol";
 import {
     CodexAppServerMissing,
@@ -122,6 +125,39 @@ describe("Codex app-server: what is pure", () => {
         expect(decisionFor("pending", undefined)).toBe("cancel");
         expect(decisionFor("expired", undefined)).toBe("cancel");
         expect(decisionFor("allow", ["decline", "cancel"])).toBe("cancel");
+    });
+
+    it("asks before a tool server's tool, and answers in the form's own words", () => {
+        const params = {
+            threadId: "thr",
+            turnId: null,
+            serverName: "polaris",
+            mode: "form",
+            message: "Allow this?",
+            requestedSchema: { type: "object", properties: {} },
+            _meta: {
+                codex_approval_kind: "mcp_tool_call",
+                tool_name: "tasks_comment",
+                tool_params: { task: "POL-1" },
+                persist: ["session", "always"]
+            }
+        };
+        const ask = readMcpAsk(params)!;
+        expect(mcpAskPrompt(ask)).toMatchObject({
+            tool: "mcp__polaris__tasks_comment",
+            detail: '{"task":"POL-1"}',
+            input: { task: "POL-1" }
+        });
+        expect(mcpAskAnswer(ask, "allow")).toEqual({ action: "accept", content: {}, _meta: null });
+        expect(mcpAskAnswer(ask, "always")).toEqual({
+            action: "accept",
+            content: {},
+            _meta: { persist: "session" }
+        });
+        expect(mcpAskAnswer(ask, "deny")).toMatchObject({ action: "decline" });
+        expect(mcpAskAnswer(ask, "expired")).toMatchObject({ action: "cancel" });
+        // A form a server sends itself is not an approval of a tool.
+        expect(readMcpAsk({ ...params, _meta: null })).toBeNull();
     });
 
     it("offers Chat for Codex on a container or a server, not on a computer", () => {

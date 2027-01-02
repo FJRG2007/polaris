@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mcpConfig } from "@/lib/agents/session-hooks";
-import { acpMcpServers } from "@/lib/agents/acp/mcp-servers";
+import { acpMcpServers, codexMcpSettings } from "@/lib/agents/acp/mcp-servers";
 
 const FILE = JSON.stringify(
     mcpConfig("https://polaris.test/api/mcp", "fixture-token", {
@@ -23,6 +23,16 @@ describe("the session's tools in Chat", () => {
 
     it("leave out what the agent cannot reach", () => {
         expect(acpMcpServers(FILE, false).map((server) => server.name)).toEqual(["polaris-tools"]);
+    });
+
+    it("go to Codex as settings of the thread, one key each", () => {
+        expect(codexMcpSettings(FILE)).toMatchObject({
+            "mcp_servers.polaris": {
+                url: "https://polaris.test/api/mcp",
+                http_headers: { Authorization: "Bearer fixture-token" }
+            },
+            "mcp_servers.polaris-tools": { command: "node", args: ["/session/tools.cjs"] }
+        });
     });
 
     it("are none for a file that does not read", () => {

@@ -141,11 +141,62 @@ export function decisionFor(
     return "cancel";
 }
 
+/** What the person is asked. `input` is a tool server's call, as sent. */
+export interface ApprovalPrompt {
+    readonly tool: string;
+    readonly detail: string;
+    readonly command: string | null;
+    readonly inside: boolean;
+    readonly input?: Record<string, unknown>;
+}
+
+/** Codex asking whether a tool server's tool may run: a question of its own
+ *  kind sent as a form (codex-rs/protocol, `mcp_approval_meta.rs`). */
+export const MCP_ASK_METHOD = "mcpServer/elicitation/request";
+const mcpAskSchema = z.object({
+    serverName: text(200),
+    message: text(4_000).catch(""),
+    _meta: z.object({
+        codex_approval_kind: z.literal("mcp_tool_call"),
+        tool_name: text(200).optional(),
+        tool_params: z.record(z.unknown()).nullish().catch(null),
+        persist: z.unknown().optional()
+    })
+});
+export type McpAsk = z.infer<typeof mcpAskSchema>;
+
+/** The tool approval a form request is, or null for any other form. Pure. */
+export function readMcpAsk(params: unknown): McpAsk | null {
+    const parsed = mcpAskSchema.safeParse(params);
+    return parsed.success ? parsed.data : null;
+}
+
+/** The prompt for it, the tool named as every agent's tool server call is. Pure. */
+export function mcpAskPrompt(ask: McpAsk): ApprovalPrompt {
+    const input = ask._meta.tool_params ?? {};
+    return {
+        tool: `mcp__${ask.serverName}__${ask._meta.tool_name ?? "tool"}`.slice(0, 80),
+        detail: (Object.keys(input).length > 0 ? JSON.stringify(input) : ask.message).slice(0, 400),
+        command: null,
+        inside: false,
+        input
+    };
+}
+
+/** The answer to it; "always" holds for the session where Codex offers that,
+ *  and no answer ends the turn as a refused command's does. Pure. */
+export function mcpAskAnswer(ask: McpAsk, status: PermissionStatus): Record<string, unknown> {
+    if (status === "deny") return { action: "decline", content: null, _meta: null };
+    if (status !== "allow" && status !== "always") return { action: "cancel", content: null, _meta: null };
+    const keeps = [ask._meta.persist].flat().includes("session");
+    return { action: "accept", content: {}, _meta: status === "always" && keeps ? { persist: "session" } : null };
+}
+
 /** What the prompt names: the command, else the files' root, else the kind. Pure. */
 export function approvalPrompt(
     method: ApprovalMethod,
     params: ApprovalParams
-): { tool: string; detail: string; command: string | null; inside: boolean } {
+): ApprovalPrompt {
     if (method === "item/commandExecution/requestApproval") {
         const detail = [params.command, params.reason].filter(Boolean).join("\n");
         const command = params.command ?? null;
