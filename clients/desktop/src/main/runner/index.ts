@@ -22,7 +22,7 @@ import { antivirusHelpUrl, antivirusNotice, blockedByAntivirus } from "../antivi
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { homedir, hostname, release } from "node:os";
-import { app, safeStorage } from "electron";
+import { app, powerMonitor, powerSaveBlocker, safeStorage } from "electron";
 import { version } from "../../../package.json";
 import { ChatHost, type ClaudeSdk } from "./chat";
 import * as localModels from "./local-models";
@@ -32,6 +32,7 @@ import { ComputerEngines } from "./computer-engine";
 import { createServer } from "node:net";
 import { execFile } from "node:child_process";
 import { Folders } from "./folders";
+import { StayAwake } from "./stay-awake";
 import { createReadStream } from "node:fs";
 import * as workspace from "./workspace";
 import * as transcript from "./transcript";
@@ -39,7 +40,7 @@ import * as snapshots from "./snapshots";
 import * as control from "../computer-control";
 import { copyFile, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import * as native from "./native-agent";
-import { RunnerConnection, type RunnerSocket, type RunnerState, type ServerFrame } from "./connection";
+import { RunnerConnection, type RunnerFrame, type RunnerSocket, type RunnerState, type ServerFrame } from "./connection";
 import { SessionHost, type SpawnTerminal, type Terminal, type ToolchainProgressFrame } from "./sessions";
 
 export type { RunnerState } from "./connection";
@@ -260,11 +261,19 @@ class RunnerService {
     readonly #listeners = new Set<(state: ComputerState) => void>();
     readonly #root = () => join(app.getPath("userData"), "runner");
     readonly #toolRoot = () => join(app.getPath("userData"), "toolchain");
+    /** A task left for the night finds the computer awake. */
+    readonly #awake = new StayAwake({
+        hold: () => {
+            const blocker = powerSaveBlocker.start("prevent-app-suspension");
+            return () => powerSaveBlocker.stop(blocker);
+        },
+        onBattery: () => powerMonitor.isOnBatteryPower()
+    });
     readonly #sessions = new SessionHost({
         root: join(app.getPath("userData"), "runner"),
         platform: process.platform,
         allowedFolders: () => folders.list(this.#server),
-        send: (frame) => this.#connection?.send(frame) ?? false,
+        send: (frame) => this.#work(frame),
         spawnTerminal,
         prepare: (agents, onProgress) => this.#prepare(agents, onProgress),
         git,
@@ -295,7 +304,7 @@ class RunnerService {
     #modelWatch: ReturnType<typeof setInterval> | null = null;
     #modelsSeen = "";
     readonly #local = new localModels.LocalChat({
-        send: (frame) => this.#connection?.send(frame) ?? false,
+        send: (frame) => this.#work(frame),
         lanHosts: () => this.#lanHosts,
         engines: {
             route: async (tag, context) => {
@@ -376,11 +385,17 @@ class RunnerService {
         return !own && this.#engines.stopped && this.#installer.runtime() && this.#ollamaListed ? [...found, this.#ollamaListed] : found;
     }
     readonly #chat = new ChatHost({
-        send: (frame) => this.#connection?.send(frame) ?? false,
+        send: (frame) => this.#work(frame),
         prepare: () => this.#prepareChat(),
         cwd: join(app.getPath("userData"), "runner", "chat"),
         log: (message) => console.warn(message)
     });
+
+    /** Sends what an agent here did, and keeps the computer awake for it. */
+    #work(frame: RunnerFrame): boolean {
+        this.#awake.sent(frame);
+        return this.#connection?.send(frame) ?? false;
+    }
 
     snapshot(): ComputerState {
         return {
@@ -420,6 +435,7 @@ class RunnerService {
         this.#sessions.stopAll();
         this.#chat.cancelAll();
         this.#local.cancelAll();
+        this.#awake.clear();
         if (this.#modelWatch) clearInterval(this.#modelWatch);
         this.#modelWatch = null;
         this.#connection?.stop();
@@ -436,6 +452,7 @@ class RunnerService {
             capabilities: () => this.#capabilities(),
             sessions: () => this.#sessions.ids(),
             onCommand: (frame) => {
+                this.#awake.command(frame);
                 if (this.#sessions.handle(frame) || this.#local.handle(frame) || this.#installer.handle(frame) || this.#chat.handle(frame)) return;
                 if (frame.type === "local.config") void this.#saveLanHosts(frame.lanHosts);
                 if (frame.type === "toolchain.prepare") void this.#prepareRequested(frame.requestId, frame.agents);
