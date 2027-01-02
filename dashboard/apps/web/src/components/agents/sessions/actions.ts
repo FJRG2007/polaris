@@ -12,7 +12,7 @@
 
 import { EXTRA_REPOS_MAX, extraReposFor, type ExtraRepo } from "@/lib/agents/extra-repos";
 import { THREAD_PAGE, THREAD_PAGES_MAX } from "@/lib/polar/thread-depth";
-import { PULL_CHANGES, changePull } from "@/lib/agents/pull-lifecycle";
+import * as lifecycle from "@/lib/agents/pull-lifecycle";
 import { pausedSessionIds } from "@/lib/agents/machine/db";
 import { findModelGroup } from "@/lib/polar/groups/store";
 import { MODEL_GROUP_PROVIDER } from "@/lib/polar/groups/shared";
@@ -2179,38 +2179,114 @@ export async function mergeSessionPullAction(input: unknown): Promise<{ error?: 
         : "";
     return { error: `${t(`session.merge.errors.${result.reason}`)}${said}` };
 }
-const pullChangeSchema = z
-    .object({ sessionId: sessionIdSchema, change: z.enum(PULL_CHANGES) })
-    .strict();
 
-/** Ready for review, back to draft, closed, reopened, or failed checks run
- *  again, with the person's own connection and under the same rules as a merge. */
-export async function changeSessionPullAction(input: unknown): Promise<{ error?: string }> {
+/** The pull request of a session the person steers, and their own connection to
+ *  its repository, or the sentence that says why not. */
+async function pullTarget(sessionId: string, write = true) {
     const user = await requirePermission("agents.manage");
     const t = await getTranslations("agents");
-    const parsed = pullChangeSchema.safeParse(input);
-    if (!parsed.success) return { error: t("session.pr.errors.invalid") };
-    const session = await sessions.getSession(parsed.data.sessionId, user.id);
+    const session = await sessions.getSession(sessionId, user.id);
     if (!session) return { error: t("sessions.errors.gone") };
     if (!session.pullRequest || !session.repoFullName) return { error: t("session.checks.noPull") };
-    if ((await review.sessionPushSetting(session.id)) === "disabled")
+    if (write && (await review.sessionPushSetting(session.id)) === "disabled")
         return { error: t("session.ship.refusals.readOnly") };
     const [owner, repo] = session.repoFullName.split("/") as [string, string];
     const token = await pullToken(user.id, owner);
     if (!token) return { error: t("session.ship.refusals.noAuth") };
-    const result = await changePull(
-        owner,
-        repo,
-        session.pullRequest.number,
-        parsed.data.change,
-        token
-    );
-    timelines.forgetTimeline(session.id);
+    return { session, owner, repo, number: session.pullRequest.number, token };
+}
+
+/** What the code host answered a change with, as the page says it. */
+async function pullChanged(
+    sessionId: string,
+    result: lifecycle.PullChangeResult
+): Promise<{ error?: string }> {
+    timelines.forgetTimeline(sessionId);
     if (result.ok) return {};
+    const t = await getTranslations("agents");
     const said = result.message
         ? ` ${t("session.merge.githubSaid", { message: result.message })}`
         : "";
     return { error: `${t(`session.pr.change.errors.${result.reason}`)}${said}` };
+}
+
+const pullChangeSchema = z
+    .object({ sessionId: sessionIdSchema, change: z.enum(lifecycle.PULL_CHANGES) })
+    .strict();
+
+/** Ready for review, back to draft, closed, reopened, failed checks run again,
+ *  or no longer merged by itself, with the person's own connection and under
+ *  the same rules as a merge. */
+export async function changeSessionPullAction(input: unknown): Promise<{ error?: string }> {
+    const t = await getTranslations("agents");
+    const parsed = pullChangeSchema.safeParse(input);
+    if (!parsed.success) return { error: t("session.pr.errors.invalid") };
+    const on = await pullTarget(parsed.data.sessionId);
+    if (on.error !== undefined) return { error: on.error };
+    return pullChanged(
+        on.session.id,
+        await lifecycle.changePull(on.owner, on.repo, on.number, parsed.data.change, on.token)
+    );
+}
+
+/** Leave the merge to GitHub, for when its required checks and reviews are in. */
+export async function autoMergeSessionPullAction(input: unknown): Promise<{ error?: string }> {
+    const t = await getTranslations("agents");
+    const parsed = mergeInputSchema.safeParse(input);
+    if (!parsed.success) return { error: t("session.merge.errors.invalid") };
+    const on = await pullTarget(parsed.data.sessionId);
+    if (on.error !== undefined) return { error: on.error };
+    const { method, sha } = parsed.data;
+    return pullChanged(
+        on.session.id,
+        await lifecycle.mergeWhenReady(on.owner, on.repo, on.number, { method, sha }, on.token)
+    );
+}
+
+const pullEditSchema = z
+    .object({
+        sessionId: sessionIdSchema,
+        title: z.string().trim().min(1).max(256).optional(),
+        base: z.string().trim().min(1).max(255).optional()
+    })
+    .strict();
+
+/** A new title or base branch for the session's pull request. */
+export async function editSessionPullAction(input: unknown): Promise<{ error?: string }> {
+    const t = await getTranslations("agents");
+    const parsed = pullEditSchema.safeParse(input);
+    if (!parsed.success) return { error: t("session.pr.errors.invalid") };
+    const { sessionId, title, base } = parsed.data;
+    if (!title && !base) return {};
+    const on = await pullTarget(sessionId);
+    if (on.error !== undefined) return { error: on.error };
+    return pullChanged(
+        on.session.id,
+        await lifecycle.editPull(
+            on.owner,
+            on.repo,
+            on.number,
+            { ...(title ? { title } : {}), ...(base ? { base } : {}) },
+            on.token
+        )
+    );
+}
+
+const checkLogSchema = z
+    .object({ sessionId: sessionIdSchema, job: z.number().int().positive() })
+    .strict();
+
+/** What one of its jobs printed, down to the error. */
+export async function sessionCheckLogAction(
+    input: unknown
+): Promise<{ log?: string; error?: string }> {
+    const t = await getTranslations("agents");
+    const parsed = checkLogSchema.safeParse(input);
+    if (!parsed.success) return { error: t("session.pr.errors.invalid") };
+    const on = await pullTarget(parsed.data.sessionId, false);
+    if (on.error !== undefined) return { error: on.error };
+    const read = await lifecycle.jobLog(on.owner, on.repo, parsed.data.job, on.token);
+    return read.ok ? { log: read.log } : { error: t(`session.pr.log.${read.reason}`) };
 }
 
 // ---------------------------------------------------------------------------

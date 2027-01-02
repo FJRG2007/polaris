@@ -554,6 +554,11 @@
             "changesRequested": "@{author} pidió cambios:"
         },
         "merge": {
+            "later": "Fusionar al estar lista",
+            "laterTitle": "Fusionar la pull request #{number} al estar lista",
+            "laterDescription": "GitHub la fusiona solo cuando estén los checks y las revisiones obligatorias.",
+            "saving": "Guardando...",
+            "waiting": "Se fusiona al estar lista",
             "open": "Fusionar",
             "title": "Fusionar la pull request #{number}",
             "description": "Todos los checks pasaron. La rama se fusiona con su base en GitHub.",
@@ -721,7 +726,20 @@
                     "taken": "Otra sesión en curso tiene esta pull request. Tráela aquí para vincularla a esta."
                 }
             },
+            "edit": {
+                "open": "Editar",
+                "title": "Editar la pull request"
+            },
+            "log": {
+                "show": "Ver registro",
+                "hide": "Ocultar registro",
+                "notAllowed": "Tu conexión no tiene permiso para leer este registro.",
+                "nothing": "GitHub no tiene registro de este check.",
+                "failed": "No se pudo leer el registro. Inténtalo de nuevo en un momento."
+            },
             "change": {
+                "noAutoMerge": "No fusionar sola",
+                "noAutoMergeWhat": "La pull request n.º {number} sigue abierta hasta que alguien la fusione.",
                 "ready": "Lista para revisar",
                 "readyWhat": "La pull request n.º {number} deja de ser borrador y se pide revisión.",
                 "draft": "Volver a borrador",

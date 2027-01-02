@@ -554,6 +554,11 @@
             "changesRequested": "@{author} requested changes:"
         },
         "merge": {
+            "later": "Merge when ready",
+            "laterTitle": "Merge pull request #{number} when ready",
+            "laterDescription": "GitHub merges it by itself once the required checks and reviews are in.",
+            "saving": "Saving...",
+            "waiting": "Merges when ready",
             "open": "Merge",
             "title": "Merge pull request #{number}",
             "description": "Every check passed. The branch is merged into its base on GitHub.",
@@ -721,7 +726,20 @@
                     "taken": "Another running session has this pull request. Move it here to link it to this one."
                 }
             },
+            "edit": {
+                "open": "Edit",
+                "title": "Edit the pull request"
+            },
+            "log": {
+                "show": "Show log",
+                "hide": "Hide log",
+                "notAllowed": "Your connection is not allowed to read this log.",
+                "nothing": "GitHub has no log for this check.",
+                "failed": "The log could not be read. Try again in a moment."
+            },
             "change": {
+                "noAutoMerge": "Do not merge by itself",
+                "noAutoMergeWhat": "Pull request #{number} stays open until somebody merges it.",
                 "ready": "Ready for review",
                 "readyWhat": "Pull request #{number} stops being a draft and reviewers are asked.",
                 "draft": "Back to draft",

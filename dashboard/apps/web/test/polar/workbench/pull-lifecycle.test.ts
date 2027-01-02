@@ -1,4 +1,11 @@
-import { changePull } from "@/lib/agents/pull-lifecycle";
+import {
+    changePull,
+    editPull,
+    jobLog,
+    jobOf,
+    mergeWhenReady,
+    readableLog
+} from "@/lib/agents/pull-lifecycle";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const answer = (status: number, body: unknown) =>
@@ -49,5 +56,65 @@ describe("pull request changes", () => {
             .mockResolvedValueOnce(answer(200, { workflow_runs: [] }));
         vi.stubGlobal("fetch", fetch);
         expect(await changePull("o", "r", 4, "rerun", "t")).toMatchObject({ reason: "nothing" });
+    });
+
+    it("leaves the merge to the host, on the commit that was read", async () => {
+        const fetch = vi
+            .fn()
+            .mockResolvedValueOnce(answer(200, { node_id: "N" }))
+            .mockResolvedValueOnce(answer(200, { data: {} }));
+        vi.stubGlobal("fetch", fetch);
+        const input = { method: "squash" as const, sha: "a".repeat(40) };
+        expect(await mergeWhenReady("o", "r", 4, input, "t")).toEqual({ ok: true });
+        const sent = JSON.parse(fetch.mock.calls[1]![1].body);
+        expect(sent.query).toContain("$input:EnablePullRequestAutoMergeInput!");
+        expect(sent.variables.input).toEqual({
+            pullRequestId: "N",
+            mergeMethod: "SQUASH",
+            expectedHeadOid: "a".repeat(40)
+        });
+    });
+
+    it("changes only what was edited", async () => {
+        const fetch = vi.fn().mockResolvedValue(answer(200, {}));
+        vi.stubGlobal("fetch", fetch);
+        expect(await editPull("o", "r", 4, { base: "next" }, "t")).toEqual({ ok: true });
+        expect(JSON.parse(fetch.mock.calls[0]![1].body)).toEqual({ base: "next" });
+    });
+});
+
+describe("what a failed check printed", () => {
+    it("knows which links are jobs of the host", () => {
+        expect(jobOf("https://github.com/o/r/actions/runs/12/job/345")).toBe(345);
+        expect(jobOf("https://github.com/o/r/actions/runs/12/job/345?pr=1")).toBe(345);
+        expect(jobOf("https://ci.example.com/build/9")).toBeNull();
+        expect(jobOf(null)).toBeNull();
+    });
+
+    it("ends at the error, without stamps, colors or marks", () => {
+        const at = "2027-01-02T10:00:00.1234567Z ";
+        const raw = [
+            `\uFEFF${at}##[group]Run npm test`,
+            `${at}\u001b[31m1 failed\u001b[0m`,
+            `${at}##[endgroup]`,
+            `${at}##[error]Process completed with exit code 1.`,
+            `${at}Cleaning up orphan processes`
+        ].join("\r\n");
+        expect(readableLog(raw)).toBe(
+            "Run npm test\n1 failed\nerror: Process completed with exit code 1."
+        );
+    });
+
+    it("keeps the end of a long one, and says when there is none", async () => {
+        const long = `${"x".repeat(99)}\n`.repeat(20_000);
+        const fetch = vi
+            .fn()
+            .mockResolvedValueOnce(new Response(`${long}the end`))
+            .mockResolvedValueOnce(answer(404, {}));
+        vi.stubGlobal("fetch", fetch);
+        const read = await jobLog("o", "r", 5, "t");
+        expect(read.ok && read.log.endsWith("the end")).toBe(true);
+        expect(read.ok && read.log.split("\n").length).toBe(300);
+        expect(await jobLog("o", "r", 5, "t")).toEqual({ ok: false, reason: "nothing" });
     });
 });

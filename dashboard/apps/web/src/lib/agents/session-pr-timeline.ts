@@ -19,6 +19,7 @@
 import { z } from "zod";
 import * as facts from "@/lib/agents/session-pr-facts";
 import type * as status from "@/lib/agents/session-status";
+import { jobOf } from "@/lib/agents/pull-lifecycle";
 import { COMMENT_MAX } from "@/lib/agents/pr-reply-quote";
 
 const GRAPHQL_URL = "https://api.github.com/graphql";
@@ -37,6 +38,7 @@ const TIMELINE_QUERY = `query($owner:String!,$repo:String!,$number:Int!){
   repository(owner:$owner,name:$repo){
     pullRequest(number:$number){${facts.PULL_FIELDS}
       title
+      autoMergeRequest{ enabledAt }
       commitList: commits(last:${COMMIT_LIMIT}){ totalCount nodes{ commit{ oid messageHeadline committedDate url author{ name user{ login } } } } }
       conversation: comments(last:${CONVERSATION_LIMIT}){ totalCount nodes{ id body url createdAt author{ login __typename } } }
       reviewSummaries: reviews(last:${REVIEW_LIMIT}, states:[APPROVED,CHANGES_REQUESTED,COMMENTED,DISMISSED]){ nodes{ id state url submittedAt body author{ login __typename } } }
@@ -64,6 +66,7 @@ const commentNode = z.object({
 
 const timelineNode = facts.pullNode.extend({
     title: z.string().max(1_000).nullish(),
+    autoMergeRequest: z.object({ enabledAt: optShort }).nullish(),
     commitList: z
         .object({
             totalCount: z.number().int().nonnegative().nullish(),
@@ -186,6 +189,8 @@ export interface TimelineCheck {
     name: string;
     state: CheckState;
     url: string | null;
+    /** The GitHub Actions job behind it, whose log can be read here. */
+    job?: number;
 }
 
 export interface PullTimeline {
@@ -201,6 +206,8 @@ export interface PullTimeline {
     mergeable: status.Mergeability;
     /** GitHub's own merge state, upper case (`CLEAN`, `BLOCKED`, ...), or "". */
     mergeState: string;
+    /** GitHub merges it by itself once everything it waits for is met. */
+    autoMerge: boolean;
     checks: {
         verdict: status.CiState;
         passed: number;
@@ -294,11 +301,16 @@ export function timelineFrom(pull: TimelineNode): PullTimeline {
     const contexts = facts.latestCheckRuns(
         (rollup?.contexts?.nodes ?? []).filter((node): node is facts.ContextNode => node !== null)
     );
-    const list: TimelineCheck[] = contexts.map((node) => ({
-        name: (node.__typename === "StatusContext" ? node.context : node.name) || "?",
-        state: checkState(node),
-        url: safeUrl(node.__typename === "StatusContext" ? node.targetUrl : node.detailsUrl)
-    }));
+    const list: TimelineCheck[] = contexts.map((node) => {
+        const url = safeUrl(node.__typename === "StatusContext" ? node.targetUrl : node.detailsUrl);
+        const job = jobOf(url);
+        return {
+            name: (node.__typename === "StatusContext" ? node.context : node.name) || "?",
+            state: checkState(node),
+            url,
+            ...(job ? { job } : {})
+        };
+    });
     const passed = list.filter((check) => check.state === "passed").length;
 
     const entries: TimelineEntry[] = [];
@@ -360,6 +372,7 @@ export function timelineFrom(pull: TimelineNode): PullTimeline {
         review: observation.review,
         mergeable: observation.mergeable,
         mergeState: (pull.mergeStateStatus ?? "").trim().toUpperCase(),
+        autoMerge: Boolean(pull.autoMergeRequest),
         checks: {
             verdict: observation.checks,
             passed,

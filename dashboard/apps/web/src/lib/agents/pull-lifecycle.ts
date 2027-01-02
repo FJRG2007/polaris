@@ -1,14 +1,18 @@
 /**
  * What a person does to a pull request besides merging it: ready for review,
- * back to draft, closed, reopened, and its failed checks run again. The code
+ * back to draft, closed, reopened, its failed checks run again, its title and
+ * base changed, and merged by the host once it can be. The code
  * host enforces their own permission; its refusal is handed back as said.
  *
  * REST: docs.github.com/en/rest/pulls/pulls#update-a-pull-request and
  * docs.github.com/en/rest/actions/workflow-runs. The draft state is only in
- * GraphQL: markPullRequestReadyForReview and convertPullRequestToDraft.
+ * GraphQL: markPullRequestReadyForReview and convertPullRequestToDraft, and so
+ * is auto-merge: enablePullRequestAutoMerge and disablePullRequestAutoMerge.
  */
 
-export const PULL_CHANGES = ["ready", "draft", "close", "reopen", "rerun"] as const;
+import { stripAnsi } from "@/lib/log-lines";
+
+export const PULL_CHANGES = ["ready", "draft", "close", "reopen", "rerun", "noAutoMerge"] as const;
 export type PullChange = (typeof PULL_CHANGES)[number];
 
 export type PullChangeResult =
@@ -100,15 +104,139 @@ export async function changePull(
         }
         const id = read.body["node_id"];
         if (typeof id !== "string") return refused(read);
-        const mutation =
-            change === "ready" ? "markPullRequestReadyForReview" : "convertPullRequestToDraft";
-        const done = await call(token, `${API}/graphql`, "POST", {
-            query: `mutation($id:ID!){ ${mutation}(input:{pullRequestId:$id}){ clientMutationId } }`,
-            variables: { id }
-        });
-        // GraphQL answers 200 with its refusal in `errors`.
-        return done.ok && !done.body["errors"] ? { ok: true } : refused(done);
+        return await mutate(token, MUTATIONS[change], { pullRequestId: id });
     } catch {
         return { ok: false, reason: "failed", message: "" };
     }
+}
+
+const MUTATIONS = {
+    ready: "markPullRequestReadyForReview",
+    draft: "convertPullRequestToDraft",
+    noAutoMerge: "disablePullRequestAutoMerge"
+} as const;
+
+async function mutate(
+    token: string,
+    name: string,
+    input: Record<string, unknown>
+): Promise<PullChangeResult> {
+    const type = `${name.charAt(0).toUpperCase()}${name.slice(1)}Input`;
+    const done = await call(token, `${API}/graphql`, "POST", {
+        query: `mutation($input:${type}!){ ${name}(input:$input){ clientMutationId } }`,
+        variables: { input }
+    });
+    // GraphQL answers 200 with its refusal in `errors`.
+    return done.ok && !done.body["errors"] ? { ok: true } : refused(done);
+}
+
+const pullUrl = (owner: string, repo: string, number: number) =>
+    `${API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${number}`;
+
+/** Leaves the merge to the host: it happens once the required reviews and
+ *  checks are in, and only on the commit the person was looking at. */
+export async function mergeWhenReady(
+    owner: string,
+    repo: string,
+    number: number,
+    input: { method: "merge" | "squash" | "rebase"; sha?: string },
+    token: string
+): Promise<PullChangeResult> {
+    try {
+        const read = await call(token, pullUrl(owner, repo, number), "GET");
+        const id = read.body["node_id"];
+        if (!read.ok || typeof id !== "string") return refused(read);
+        return await mutate(token, "enablePullRequestAutoMerge", {
+            pullRequestId: id,
+            mergeMethod: input.method.toUpperCase(),
+            ...(input.sha ? { expectedHeadOid: input.sha } : {})
+        });
+    } catch {
+        return { ok: false, reason: "failed", message: "" };
+    }
+}
+
+/** A new title, a new base branch, or both. */
+export async function editPull(
+    owner: string,
+    repo: string,
+    number: number,
+    input: { title?: string; base?: string },
+    token: string
+): Promise<PullChangeResult> {
+    try {
+        const done = await call(token, pullUrl(owner, repo, number), "PATCH", input);
+        return done.ok ? { ok: true } : refused(done);
+    } catch {
+        return { ok: false, reason: "failed", message: "" };
+    }
+}
+
+/** How much of the end of a log is kept while it is read. */
+const LOG_KEPT = 512 * 1024;
+/** The most lines of it a reader is shown. */
+const LOG_LINES = 300;
+
+/** The job a check's link leads to, when it is one of the host's own. */
+export function jobOf(url: string | null): number | null {
+    const id = /\/actions\/runs\/\d+\/job\/(\d{1,15})(?:[/?#]|$)/.exec(url ?? "")?.[1];
+    return id ? Number(id) : null;
+}
+
+/** What one finished job printed, down to what made it fail. */
+export async function jobLog(
+    owner: string,
+    repo: string,
+    job: number,
+    token: string
+): Promise<{ ok: true; log: string } | { ok: false; reason: "notAllowed" | "nothing" | "failed" }> {
+    try {
+        // Answers with a redirect to where the log is stored; the token is not
+        // sent on to another host.
+        const res = await fetch(
+            `${API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/jobs/${job}/logs`,
+            {
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                    Accept: "application/vnd.github+json",
+                    "X-GitHub-Api-Version": "2022-11-28"
+                },
+                cache: "no-store",
+                signal: AbortSignal.timeout(TIMEOUT_MS * 2)
+            }
+        );
+        if (!res.ok || !res.body) {
+            void res.body?.cancel().catch(() => undefined);
+            // Not there yet, or no longer kept.
+            if (res.status === 404 || res.status === 410) return { ok: false, reason: "nothing" };
+            return { ok: false, reason: res.status === 403 ? "notAllowed" : "failed" };
+        }
+        const decoder = new TextDecoder();
+        let text = "";
+        for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+            text += decoder.decode(chunk, { stream: true });
+            if (text.length > LOG_KEPT * 2) text = text.slice(-LOG_KEPT);
+        }
+        const log = readableLog(text);
+        return log ? { ok: true, log } : { ok: false, reason: "nothing" };
+    } catch {
+        return { ok: false, reason: "failed" };
+    }
+}
+
+/** A raw log without its time stamps, colors and marks, ending at the last
+ *  error it reports: what follows is the machine being put away. Pure. */
+export function readableLog(raw: string): string {
+    const lines = raw
+        .replace(/^\uFEFF/, "")
+        .split(/\r?\n/)
+        .map((line) => stripAnsi(line).replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z ?/, ""));
+    const last = lines.findLastIndex((line) => line.startsWith("##[error]"));
+    return lines
+        .slice(0, last >= 0 ? last + 1 : undefined)
+        .filter((line) => !/^##\[(?:end)?group\]\s*$|^##\[endgroup\]/.test(line))
+        .slice(-LOG_LINES)
+        .map((line) => line.replace(/^##\[(?:group|command|debug|section)\]/, "").replace(/^##\[(error|warning|notice)\]/, "$1: "))
+        .join("\n")
+        .trim();
 }

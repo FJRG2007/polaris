@@ -48,6 +48,7 @@ import {
     Loader2,
     MessageSquare,
     MinusCircle,
+    Pencil,
     RefreshCw,
     Reply,
     Unlink2,
@@ -55,6 +56,8 @@ import {
 } from "lucide-react";
 import { SessionMergeDialog } from "./session-merge-dialog";
 import { SessionStackDialog } from "./session-stack-dialog";
+import { PullEditDialog } from "./pull-edit-dialog";
+import { CheckLog } from "./check-log";
 import { useConfirm } from "@/components/confirm-dialog";
 import type { PullChange } from "@/lib/agents/pull-lifecycle";
 import { SessionReviewerPanel } from "./session-reviewer-panel";
@@ -127,7 +130,8 @@ export function SessionPullTab({
     const [error, setError] = useState<string | null>(null);
     const [refreshing, setRefreshing] = useState(false);
     const [pending, setPending] = useState<PendingReply[]>([]);
-    const [merging, setMerging] = useState(false);
+    const [merging, setMerging] = useState<"now" | "later" | null>(null);
+    const [editing, setEditing] = useState(false);
     const [stacking, setStacking] = useState(false);
     const [claiming, setClaiming] = useState(false);
     const [confirm, confirmElement] = useConfirm();
@@ -302,6 +306,14 @@ export function SessionPullTab({
 
     const { timeline } = view;
     const blockReason = view.mergeBlock ? t(`session.pr.mergeBlocks.${view.mergeBlock}`) : null;
+    // Only while something is still missing: GitHub refuses it on one that can
+    // be merged now.
+    const canWait =
+        timeline.state === "open" &&
+        !timeline.draft &&
+        !timeline.autoMerge &&
+        (view.mergeBlock === "protected" ||
+            (view.mergeBlock === null && timeline.checks.pending > 0));
     const stateLabel = timeline.draft && timeline.state === "open" ? "draft" : timeline.state;
 
     return (
@@ -328,6 +340,11 @@ export function SessionPullTab({
                             #{timeline.number}
                         </span>
                     </h3>
+                    {timeline.autoMerge && timeline.state === "open" ? (
+                        <Badge variant="primary" className="shrink-0">
+                            {t("session.merge.waiting")}
+                        </Badge>
+                    ) : null}
                 </div>
                 <p
                     className="min-w-0 truncate text-xs text-muted-foreground max-sm:whitespace-normal max-sm:break-all"
@@ -347,13 +364,34 @@ export function SessionPullTab({
                     <Button
                         size="sm"
                         className={TOUCH_TARGET}
-                        onClick={() => setMerging(true)}
+                        onClick={() => setMerging("now")}
                         disabled={view.mergeBlock !== null}
                         title={blockReason ?? undefined}
                     >
                         <GitMerge className="size-4 shrink-0" />
                         {t("session.merge.open")}
                     </Button>
+                    {canWait ? (
+                        <Button
+                            size="sm"
+                            className={TOUCH_TARGET}
+                            variant="secondary"
+                            onClick={() => setMerging("later")}
+                        >
+                            {t("session.merge.later")}
+                        </Button>
+                    ) : null}
+                    {timeline.state === "open" ? (
+                        <Button
+                            size="sm"
+                            className={TOUCH_TARGET}
+                            variant="outline"
+                            onClick={() => setEditing(true)}
+                        >
+                            <Pencil className="size-4 shrink-0" />
+                            {t("session.pr.edit.open")}
+                        </Button>
+                    ) : null}
                     {timeline.state === "open" ? (
                         <Button
                             size="sm"
@@ -365,6 +403,7 @@ export function SessionPullTab({
                         </Button>
                     ) : null}
                     {([
+                        ["noAutoMerge", timeline.state === "open" && timeline.autoMerge],
                         ["ready", timeline.state === "open" && timeline.draft],
                         ["draft", timeline.state === "open" && !timeline.draft],
                         ["close", timeline.state === "open"],
@@ -432,7 +471,7 @@ export function SessionPullTab({
                 ) : null}
             </header>
 
-            <ChecksSection checks={timeline.checks} />
+            <ChecksSection checks={timeline.checks} sessionId={session.id} />
             <SessionReviewerPanel session={session} />
             {timeline.state === "open" ? (
                 <PullReviewPanel sessionId={session.id} onReviewed={() => void load(true)} />
@@ -484,15 +523,35 @@ export function SessionPullTab({
                     sessionId={session.id}
                     number={timeline.number}
                     sha={timeline.headSha || undefined}
+                    later={merging === "later"}
                     description={
-                        timeline.checks.failed > 0 || timeline.checks.pending > 0
-                            ? t("session.merge.checksNotGreen")
-                            : t("session.merge.description")
+                        merging === "later"
+                            ? t("session.merge.laterDescription")
+                            : timeline.checks.failed > 0 || timeline.checks.pending > 0
+                              ? t("session.merge.checksNotGreen")
+                              : t("session.merge.description")
                     }
-                    onClose={() => setMerging(false)}
+                    onClose={() => setMerging(null)}
                     onMerged={() => {
-                        setMerging(false);
-                        setNote(t("session.merge.done", { number: timeline.number }));
+                        setMerging(null);
+                        setNote(
+                            merging === "later"
+                                ? null
+                                : t("session.merge.done", { number: timeline.number })
+                        );
+                        void load(true);
+                        router.refresh();
+                    }}
+                />
+            ) : null}
+            {editing ? (
+                <PullEditDialog
+                    sessionId={session.id}
+                    title={timeline.title}
+                    base={timeline.targetBranch}
+                    onClose={() => setEditing(false)}
+                    onSaved={() => {
+                        setEditing(false);
                         void load(true);
                         router.refresh();
                     }}
@@ -573,7 +632,13 @@ function CheckIcon({ state }: { state: timelines.CheckState }) {
     return <MinusCircle className="size-4 shrink-0 text-muted-foreground" />;
 }
 
-function ChecksSection({ checks }: { checks: timelines.PullTimeline["checks"] }) {
+function ChecksSection({
+    checks,
+    sessionId
+}: {
+    checks: timelines.PullTimeline["checks"];
+    sessionId: string;
+}) {
     const t = useTranslations("agents");
     const summary =
         checks.list.length === 0
@@ -606,7 +671,7 @@ function ChecksSection({ checks }: { checks: timelines.PullTimeline["checks"] })
                         {checks.list.map((check, index) => (
                             <li
                                 key={`${check.name}-${index}`}
-                                className="flex min-w-0 items-center gap-2 rounded px-2 py-1 text-sm"
+                                className="flex min-w-0 flex-wrap items-center gap-2 rounded px-2 py-1 text-sm"
                             >
                                 <CheckIcon state={check.state} />
                                 {check.url ? (
@@ -627,6 +692,13 @@ function ChecksSection({ checks }: { checks: timelines.PullTimeline["checks"] })
                                 <span className="shrink-0 text-xs text-muted-foreground">
                                     {t(`session.pr.checkStates.${check.state}`)}
                                 </span>
+                                {check.state === "failed" && check.job ? (
+                                    <CheckLog
+                                        sessionId={sessionId}
+                                        job={check.job}
+                                        name={check.name}
+                                    />
+                                ) : null}
                             </li>
                         ))}
                     </ul>
