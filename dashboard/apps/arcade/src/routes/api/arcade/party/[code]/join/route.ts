@@ -10,7 +10,7 @@ import { host } from "@polaris/app-host";
 import * as http from "../../../../../../lib/party/http";
 import { player } from "../../../../../../lib/party/player";
 import { codeSchema, nicknameSchema } from "../../../../../../lib/party/schema";
-import { joinByCode, matchInfo } from "../../../../../../lib/party/match-store";
+import { joinByCode, matchInfo, seatOf } from "../../../../../../lib/party/match-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,8 +37,12 @@ export async function GET(
     // A signed-in reader plays under their own name: nothing to type
     const own = user ? nicknameSchema.safeParse(user.name.slice(0, 20)) : null;
     const name = own?.success ? own.data : null;
-    if (!info || info.guests) return http.answer({ signIn: false, name });
-    return http.answer({ signIn: !user, name });
+    // The seat this account already holds, so it comes back from any device
+    const userId = user && code.success ? await signedIn() : undefined;
+    const token = userId && code.success ? seatOf(code.data, userId) : null;
+    const held = token ? { token } : {};
+    if (!info || info.guests) return http.answer({ signIn: false, name, ...held });
+    return http.answer({ signIn: !user, name, ...held });
 }
 
 export async function POST(

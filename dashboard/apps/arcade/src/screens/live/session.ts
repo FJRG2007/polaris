@@ -6,6 +6,8 @@
 import { call } from "../party/api";
 import { retryDelay } from "../party/match-stream";
 import type { HouseRules } from "../../lib/party/rules/options";
+import type { Away } from "../../lib/live/rooms";
+import { PING_MS } from "../../lib/party/presence";
 import { createGame, type Frame, type Seat } from "../../lib/live/game";
 import { TICK_MS, type LiveInput, type LiveKind } from "../../lib/live/types";
 
@@ -14,7 +16,10 @@ export type Link = "live" | "reconnecting" | "closed";
 export interface Session {
     /** How many people this screen steers. */
     readonly players: number;
-    subscribe(frame: (frame: Frame) => void, link: (link: Link) => void): () => void;
+    subscribe(
+        frame: (frame: Frame & { away?: readonly Away[] }) => void,
+        link: (link: Link) => void
+    ): () => void;
     /** What the player at this screen (`player`, from 0) wants now. */
     input(player: number, input: LiveInput): void;
     again(): void;
@@ -64,13 +69,17 @@ export function localSession(
 /** Inputs closer together than this are folded into the latest. */
 const SEND_EVERY_MS = 60;
 
+/** Enough tries to outlast the time a dropped seat is held. */
+const MOST_TRIES = 20;
+
 /** A seat (or a watching screen's place) in a room on the server. */
 export function remoteSession(code: string, token: string): Session {
     let seq = Date.now();
     let held: LiveInput | null = null;
     let sentAt = 0;
     let timer: ReturnType<typeof setTimeout> | null = null;
-    const post = (input: LiveInput & { again?: boolean }) =>
+    let pingedAt = 0;
+    const post = (input: LiveInput & { again?: boolean; ping?: boolean }) =>
         void call(`live/${code}/input`, "POST", { token, seq: seq++, ...input });
     const flush = () => {
         timer = null;
@@ -98,13 +107,18 @@ export function remoteSession(code: string, token: string): Session {
                     }
                     if (tries || data.full) link("live");
                     tries = 0;
+                    // Answered off the frames, which a background tab does not slow down
+                    if (Date.now() - pingedAt >= PING_MS) {
+                        pingedAt = Date.now();
+                        post({ ping: true });
+                    }
                     frame(data);
                 };
                 opened.onerror = () => {
                     if (stopped) return;
                     opened.close();
                     // A seat that is gone answers every try the same way
-                    if (tries >= 6) return link("closed");
+                    if (tries >= MOST_TRIES) return link("closed");
                     link("reconnecting");
                     retry = setTimeout(listen, retryDelay(tries++));
                 };

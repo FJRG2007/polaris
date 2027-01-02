@@ -136,10 +136,22 @@ export function PartyHub({
     );
 
     useEffect(() => {
-        const token = match ? sessionStorage.getItem(seatKey(match)) : null;
-        if (!match || !token) return;
-        setSolo(sessionStorage.getItem(soloKey(match)) !== null);
-        setRemote({ code: match, token });
+        if (!match) return;
+        const token = sessionStorage.getItem(seatKey(match));
+        if (token) {
+            setSolo(sessionStorage.getItem(soloKey(match)) !== null);
+            setRemote({ code: match, token });
+            return;
+        }
+        // Another tab or device: the account's own seat, if it still has one
+        let live = true;
+        void call<{ token?: string }>(`party/${match}/join`, "GET").then((answer) => {
+            if (live && answer.ok && answer.data.token)
+                setRemote({ code: match, token: answer.data.token });
+        });
+        return () => {
+            live = false;
+        };
     }, [match]);
 
     const open = async (
