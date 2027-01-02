@@ -31,6 +31,7 @@ import { execFile, spawn, type ChildProcessWithoutNullStreams } from "node:child
 import { readdir, readFile } from "node:fs/promises";
 import { isAmbientGame } from "@polaris/core/game-identity";
 import { KNOWN_GAMES, type KnownGame } from "./known-games";
+import { EngineGames, inStoreLibrary, steamLibraryGame } from "./game-engines";
 import { childCwd, freshEnvironment, reportDenied, reportWorking, spawnDenied } from "./spawn-guard";
 import { pluginProgramKey } from "@polaris/core/device-plugins";
 import { canonicalGameName, isGenericGameName, MOJANG_RUNTIME_FOLDERS } from "@polaris/core/generic-game-names";
@@ -246,7 +247,7 @@ const SHARED_FOLDERS = new Set([
 
 /** Programs that run from a game's folder without being the game: crash
  *  reporters, anti-cheat services, installers and the store's helpers. */
-const HELPER = /crash|report|unins|redist|setup|prereq|easyanticheat|battleye|beservice|webhelper|cefsharp|dotnet/i;
+const HELPER = /crash|report|overlay|unins|redist|setup|prereq|easyanticheat|battleye|beservice|webhelper|cefsharp|dotnet/i;
 
 /**
  * Launchers, tray apps and crash handlers that stay running beside a game, or
@@ -310,6 +311,20 @@ function storeGameOf(path: string, folders: readonly StoreGame[]): StoreGame | n
     return folders.find((game) => file.startsWith(`${game.folder}\\`)) ?? null;
 }
 
+/**
+ * Every program running from the installed folder of a game already found
+ * (`keys`), shown or not: some games play their sound from a second program
+ * that never opens a window, and a mixer has to know that one too.
+ */
+export function besideGames(seen: readonly RunningProcess[], keys: ReadonlySet<string>, folders: readonly StoreGame[]): string[] {
+    const own = seen.flatMap((entry) => {
+        const game = entry.path ? storeGameOf(entry.path, folders) : null;
+        return game ? [{ key: programKey(entry.name), folder: game.folder }] : [];
+    });
+    const running = new Set(own.filter((entry) => keys.has(entry.key)).map((entry) => entry.folder));
+    return own.filter((entry) => running.has(entry.folder) && !NOT_PLAYING.has(entry.key)).map((entry) => entry.key);
+}
+
 /** Whether a program's path runs through one of the Minecraft launcher's Java runtime folders. */
 export function inMojangRuntime(path: string | undefined): boolean {
     if (!path) return false;
@@ -341,7 +356,10 @@ export function matchGames(
     running: Iterable<Seen>,
     custom: readonly CustomGame[] = [],
     known: readonly KnownGame[] = KNOWN_GAMES,
-    folders: readonly StoreGame[] = []
+    folders: readonly StoreGame[] = [],
+    /** Filled with every program of those games: one started by another (`PAYDAY3.exe` and
+     *  `PAYDAY3-Win64-Shipping.exe`) is one game here, and the second is the one with the sound. */
+    programs: Set<string> = new Set()
 ): MatchedGame[] {
     const seen = [...running].map((entry): RunningProcess => (typeof entry === "string" ? { name: entry } : entry));
     const names = new Set(seen.map((entry) => programKey(entry.name)));
@@ -357,6 +375,7 @@ export function matchGames(
     };
     const found: MatchedGame[] = [];
     const add = (game: MatchedGame): void => {
+        programs.add(game.key);
         if (!found.some((entry) => entry.key === game.key || entry.name === game.name)) found.push(game);
     };
     for (const game of custom) {
@@ -366,8 +385,7 @@ export function matchGames(
         if (names.has(key)) add({ key, name: game.name, ...storeOf(key) });
     }
     for (const game of known) {
-        const program = game.programs.find((entry) => names.has(entry));
-        if (program) add({ key: program, name: game.name, ...storeOf(program) });
+        for (const program of game.programs.filter((entry) => names.has(entry))) add({ key: program, name: game.name, ...storeOf(program) });
     }
     // Java Edition: the key stays the Java program's own, since that is the
     // process whose sound the device plugin moves to the Games knob.
@@ -499,21 +517,25 @@ export function run(command: string, args: readonly string[]): Promise<string> {
 
 /** Every program in `/proc`, and any Minecraft: Java Edition client among them,
  *  each command line read once. */
-async function readProc(): Promise<{ names: string[]; minecraft: RunningProcess[] }> {
+async function readProc(): Promise<{ names: string[]; minecraft: RunningProcess[]; steam: RunningProcess[] }> {
     const entries = await readdir("/proc").catch(() => [] as string[]);
     const names: string[] = [];
     const minecraft: RunningProcess[] = [];
+    const steam: RunningProcess[] = [];
     await Promise.all(
         entries
             .filter((entry) => /^\d+$/.test(entry))
             .map(async (pid) => {
                 const raw = await readFile(`/proc/${pid}/cmdline`, "utf8").catch(() => "");
                 names.push(...parseCmdline(raw));
-                const java = minecraftFromArgs(raw.split("\u0000").filter(Boolean));
+                const args = raw.split("\u0000").filter(Boolean);
+                const java = minecraftFromArgs(args);
                 if (java) minecraft.push(java);
+                // The program itself, or the Windows game a compatibility layer runs.
+                steam.push(...steamPrograms(args.filter((arg, at) => at === 0 || /\.exe$/i.test(arg.trim()))));
             })
     );
-    return { names, minecraft };
+    return { names, minecraft, steam };
 }
 
 /** The names of every program running on this computer. */
@@ -523,16 +545,22 @@ export async function runningPrograms(platform: NodeJS.Platform = process.platfo
     return parsePs(await run("ps", ["-A", "-o", "comm="]));
 }
 
+/** The programs of these command words that run from a Steam library, with their path kept: on macOS and Linux that path is what says which game it is. */
+export function steamPrograms(words: readonly string[]): RunningProcess[] {
+    return words.filter((word) => steamLibraryGame(word) !== null).map((path) => ({ name: programKey(path), path: path.trim() }));
+}
+
 /** What the watcher looks at on macOS and Linux: every program's name, and a
  *  Java program flagged when it is Minecraft: Java Edition. On macOS the
  *  command lines are only read when a Java program is running at all. */
 async function programsElsewhere(platform: NodeJS.Platform): Promise<Seen[]> {
     if (platform === "linux") {
-        const { names, minecraft } = await readProc();
-        return [...names, ...minecraft];
+        const { names, minecraft, steam } = await readProc();
+        return [...names, ...minecraft, ...steam];
     }
-    const names = parsePs(await run("ps", ["-A", "-o", "comm="]));
-    if (!names.some((name) => JAVA_PROGRAMS.has(name))) return names;
+    const listed = await run("ps", ["-A", "-o", "comm="]);
+    const names: Seen[] = [...parsePs(listed), ...steamPrograms(listed.split(/\r?\n/))];
+    if (!names.some((entry) => typeof entry === "string" && JAVA_PROGRAMS.has(entry))) return names;
     const minecraft = parsePsMinecraft(await run("ps", ["-A", "-o", "args="]).catch(() => ""));
     return [...names, ...minecraft];
 }
@@ -969,6 +997,17 @@ function watchedPrograms(): () => Promise<readonly Seen[]> {
     return () => sharedWindowsLister().list();
 }
 
+/** Every program of the built-in list. */
+const LISTED_PROGRAMS: ReadonlySet<string> = new Set(KNOWN_GAMES.flatMap((game) => game.programs));
+
+/** Windows' own programs, never a game. */
+const WINDOWS_FOLDER = /^[a-z]:\\windows\\/i;
+
+/** How many looks a game missing from the listing keeps asking for a new one: a
+ *  little over the ten minutes a listing is trusted, so one made just before
+ *  the game was installed is replaced, and a program no store has stops asking. */
+const UNLISTED_LOOKS = 45;
+
 /**
  * Watches for a game and says when it starts, stops, and - while it runs - that
  * it is still running.
@@ -993,6 +1032,8 @@ export class GameWatcher {
     private custom: readonly CustomGame[] = [];
     private timer: ReturnType<typeof setInterval> | null = null;
     private first = true;
+    private programs: readonly string[] = [];
+    private readonly unlistedLooks = new Map<string, number>();
     private storeGames: readonly StoreGame[] | null = null;
     private folders: readonly StoreGame[] = [];
     private inFront = false;
@@ -1004,7 +1045,10 @@ export class GameWatcher {
         private readonly list: () => Promise<readonly Seen[]> = watchedPrograms(),
         private readonly games: () => readonly StoreGame[] = () => [],
         /** This app's own program, whose full-screen windows are not somebody playing. */
-        private readonly ownPath: string = process.execPath
+        private readonly ownPath: string = process.execPath,
+        /** Called while a game runs that the listing does not have, so the stores can be read again. */
+        private readonly onUnlisted: () => void = () => undefined,
+        private readonly engines: EngineGames = new EngineGames()
     ) {}
 
     /** Told, when it changes, whether a game or a full-screen window is in front. */
@@ -1041,6 +1085,11 @@ export class GameWatcher {
         return this.current;
     }
 
+    /** Every program of the games running, as last seen: what a mixer has to know to find their sound. */
+    runningPrograms(): readonly string[] {
+        return this.programs;
+    }
+
     start(): void {
         if (this.timer) return;
         void this.check();
@@ -1062,7 +1111,12 @@ export class GameWatcher {
         }
         const rules = this.kindRules();
         const counted = withoutApplications(programs.map((entry): RunningProcess => (typeof entry === "string" ? { name: entry } : entry)), rules);
-        const matched = matchGames(playable(counted), [...this.custom, ...rules.games], KNOWN_GAMES, this.storeFolders());
+        const folders = this.storeFolders();
+        const shown = playable(counted);
+        const known = [...KNOWN_GAMES, ...(await this.unlisted(shown, folders))];
+        const keys = new Set<string>();
+        const matched = matchGames(shown, [...this.custom, ...rules.games], known, folders, keys);
+        this.programs = [...new Set([...keys, ...besideGames(counted, keys, folders)])];
         const found = matched[0] ?? null;
         const also = matched.slice(1, 1 + MAX_ALSO);
         this.followFront(counted, found?.key ?? null);
@@ -1079,6 +1133,34 @@ export class GameWatcher {
         this.first = false;
         this.current = found ? { ...found, startedAt: new Date(now).toISOString(), ...(also.length > 0 ? { also } : {}) } : null;
         this.say(this.current, now);
+    }
+
+    /**
+     * The games running that neither the stores' listing nor the built-in list
+     * has, by how they are built or the Steam library they run from. Asks for
+     * the stores to be read again while there is one: it is most likely a game
+     * installed since, and the store knows its proper name.
+     */
+    private async unlisted(seen: readonly RunningProcess[], folders: readonly StoreGame[]): Promise<KnownGame[]> {
+        let ask = false;
+        const found = await Promise.all(seen.map(async ({ name, path, windowed }): Promise<KnownGame | null> => {
+            const key = programKey(name);
+            if (!path || HELPER.test(key) || LISTED_PROGRAMS.has(key) || storeGameOf(path, folders)) return null;
+            if (!/^[a-z]:\\/i.test(path) || windowed === undefined) {
+                const steam = steamLibraryGame(path);
+                return steam ? { name: steam, programs: [key] } : null;
+            }
+            if (!windowed || WINDOWS_FOLDER.test(path)) return null;
+            const engine = await this.engines.nameOf(path);
+            if (engine || inStoreLibrary(path)) {
+                const looks = (this.unlistedLooks.get(path) ?? 0) + 1;
+                this.unlistedLooks.set(path, looks);
+                if (looks <= UNLISTED_LOOKS) ask = true;
+            }
+            return engine ? { name: engine, programs: [key] } : null;
+        }));
+        if (ask) this.onUnlisted();
+        return found.filter((game): game is KnownGame => game !== null);
     }
 
     private followFront(programs: readonly Seen[], game: string | null): void {

@@ -121,6 +121,21 @@ describe("the terminal viewer", { timeout: 60_000 }, () => {
         expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     });
 
+    it("waits longer each time when the screen drops as soon as it is ready, instead of looping every second", async () => {
+        show(tickets());
+        for (const count of [1, 2, 3]) {
+            await sockets(count);
+            const socket = FakeSocket.all[count - 1]!;
+            await act(async () => void socket.onopen?.());
+            await act(async () => socket.panes());
+            await act(async () => socket.onclose?.());
+        }
+        // The third wait is 4 s: 2.5 s later nobody has dialed again.
+        await later();
+        expect(FakeSocket.all).toHaveLength(3);
+        await sockets(4);
+    });
+
     it("stops for a terminal that is gone", async () => {
         const open = vi.fn(async () => ({ error: "That terminal is no longer here.", final: true }));
         show(open);

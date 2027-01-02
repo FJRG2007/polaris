@@ -18,6 +18,7 @@ import { PassThrough } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { KNOWN_GAMES } from "@/main/known-games";
+import { EngineGames } from "@/main/game-engines";
 import { onSpawnDenied, reportWorking } from "@/main/spawn-guard";
 import {
     GameWatcher,
@@ -36,6 +37,7 @@ import {
     playable,
     KEYS_SOURCE,
     READER_SOURCE,
+    steamPrograms,
     REPEAT_MS,
     type RunningGame,
     type StoreGame,
@@ -305,6 +307,74 @@ describe("watching for a game", () => {
         expect(said[1]?.key).toBe("hades2.exe");
         expect(looks()).toBe(3);
         expect(asked).toHaveBeenCalledTimes(3);
+    });
+
+    it("names every program of a game that starts another one, so a mixer finds the one with the sound (BUG-0570)", async () => {
+        const folder = "C:\\Games\\PAYDAY3";
+        const launcher = { name: "PAYDAY3.exe", path: `${folder}\\PAYDAY3.exe` };
+        const game = { name: "PAYDAY3-Win64-Shipping.exe", path: `${folder}\\PAYDAY3\\Binaries\\Win64\\PAYDAY3-Win64-Shipping.exe` };
+        const { watch, said } = watcher([[launcher, game], ["explorer.exe"]], () => [{ name: "PAYDAY 3", folder }]);
+        await watch.check(0);
+        // One game to everybody else, both programs to the plugins.
+        expect(said.map((entry) => entry?.name)).toEqual(["PAYDAY 3"]);
+        expect(said[0]?.also).toBeUndefined();
+        expect(watch.runningPrograms()).toEqual(["payday3.exe", "payday3-win64-shipping.exe"]);
+        await watch.check(15_000);
+        expect(watch.runningPrograms()).toEqual([]);
+    });
+
+    it("knows a game no store or list has by its engine, and asks for the stores to be read again", async () => {
+        const files: Record<string, string[]> = {
+            "D:\\Mine\\Starhollow": ["Starhollow.exe", "UnityPlayer.dll", "Starhollow_Data"],
+            "C:\\Program Files\\Editor": ["editor.exe", "resources"]
+        };
+        const lists = [
+            [{ name: "editor.exe", path: "C:\\Program Files\\Editor\\editor.exe", windowed: true }],
+            [{ name: "Starhollow.exe", path: "D:\\Mine\\Starhollow\\Starhollow.exe", windowed: true }],
+            [{ name: "Riftward-Win64-Shipping.exe", path: "D:\\Mine\\Riftward\\Binaries\\Win64\\Riftward-Win64-Shipping.exe", windowed: true }],
+            [{ name: "Starhollow.exe", path: "D:\\Mine\\Starhollow\\Starhollow.exe", windowed: false }]
+        ];
+        const said: (RunningGame | null)[] = [];
+        const ask = vi.fn();
+        const read = vi.fn(async (folder: string) => files[folder] ?? []);
+        const watch = new GameWatcher((game) => said.push(game), async () => lists.shift()!, () => [], undefined, ask, new EngineGames(read));
+        await watch.check(0);
+        expect(ask).not.toHaveBeenCalled();
+        await watch.check(15_000);
+        await watch.check(30_000);
+        expect(ask).toHaveBeenCalledTimes(2);
+        expect(watch.runningPrograms()).toEqual(["riftward-win64-shipping.exe"]);
+        await watch.check(45_000);
+        expect(said.map((entry) => entry?.name ?? null)).toEqual([null, "Starhollow", "Riftward", null]);
+        // Each folder once, however many looks: the Unreal one is known by its name alone.
+        expect(read).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps the store's name for a game the stores do list, and names its programs without a window", async () => {
+        const folder = "D:\\SteamLibrary\\steamapps\\common\\FixtureQuest";
+        const ask = vi.fn();
+        const said: (RunningGame | null)[] = [];
+        const watch = new GameWatcher((game) => said.push(game), async () => [
+            { name: "quest.exe", path: `${folder}\\quest.exe`, windowed: true },
+            { name: "questaudio.exe", path: `${folder}\\questaudio.exe`, windowed: false },
+            { name: "crashpad_handler.exe", path: `${folder}\\crashpad_handler.exe`, windowed: false }
+        ], () => [{ name: "Fixture Quest", folder, store: "steam:1" }], undefined, ask, new EngineGames(async () => []));
+        await watch.check(0);
+        expect(said[0]).toMatchObject({ key: "quest.exe", name: "Fixture Quest", store: "steam:1" });
+        expect(watch.runningPrograms()).toEqual(["quest.exe", "questaudio.exe"]);
+        expect(ask).not.toHaveBeenCalled();
+    });
+
+    it("knows any Steam game on macOS and Linux by its library folder, never Steam's own tools", async () => {
+        const seen = steamPrograms([
+            "/home/a/.steam/steam/steamapps/common/Fixture Quest/quest.x86_64",
+            "Z:\\home\\a\\.steam\\steam\\steamapps\\common\\Riftward\\rift.exe",
+            "/home/a/.steam/steam/steamapps/common/Proton 9.0/proton",
+            "/usr/bin/bash"
+        ]);
+        const { watch, said } = watcher([seen]);
+        await watch.check(0);
+        expect(said[0]).toMatchObject({ key: "quest.x86_64", name: "Fixture Quest", also: [{ key: "rift.exe", name: "Riftward" }] });
     });
 
     it("says the game once when it starts, again only as a heartbeat, and once when it stops", async () => {

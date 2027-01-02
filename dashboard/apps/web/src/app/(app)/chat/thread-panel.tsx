@@ -44,6 +44,7 @@ import { ResizeHandle, cn } from "@polaris/ui";
 import { resetPaneLayout } from "./pane-preferences";
 import type { ChatMessageView } from "@/lib/chat/messages";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { belowView, handScroll, leftTheEnd, scrollPlace, type ScrollPlace } from "@/lib/scroll-end";
 import { MessagesSkeleton } from "./messages-skeleton";
 import { knownPeopleOf } from "./known-people";
 import { reactedByMe } from "./sealed-reactions";
@@ -259,7 +260,7 @@ export function ThreadPanel({
 
                     <div
                         ref={follow.scroller}
-                        onScroll={follow.onScroll}
+                        {...follow.reader}
                         className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-2"
                     >
                         {shown === null ? (
@@ -457,6 +458,8 @@ const AT_END_PX = 48;
 function useFollowEnd(ready: boolean) {
     const scroller = useRef<HTMLDivElement | null>(null);
     const atEnd = useRef(false);
+    const place = useRef<ScrollPlace | null>(null);
+    const [hand] = useState(handScroll);
     useEffect(() => {
         const element = scroller.current;
         if (!ready || !element || typeof ResizeObserver === "undefined") return;
@@ -467,17 +470,33 @@ function useFollowEnd(ready: boolean) {
             if (atEnd.current || fitting) {
                 element.scrollTop = element.scrollHeight;
                 atEnd.current = true;
+                place.current = scrollPlace(element);
             }
             fitting = element.scrollHeight <= element.clientHeight + AT_END_PX;
         });
+        // The box too: a taller composer or a phone's keyboard shrinks it from below.
+        watcher.observe(element);
         for (const child of element.children) watcher.observe(child);
         return () => watcher.disconnect();
     }, [ready]);
     const onScroll = useCallback(() => {
         const element = scroller.current;
         if (!element) return;
-        atEnd.current =
-            element.scrollHeight - element.scrollTop - element.clientHeight <= AT_END_PX;
-    }, []);
-    return { scroller, onScroll };
+        const was = place.current;
+        const now = scrollPlace(element);
+        place.current = now;
+        if (!atEnd.current) atEnd.current = belowView(now) <= AT_END_PX;
+        else if (leftTheEnd(was, now, AT_END_PX, hand.recent())) atEnd.current = false;
+        else if (belowView(now) > AT_END_PX) element.scrollTop = element.scrollHeight;
+    }, [hand]);
+    return {
+        scroller,
+        reader: {
+            onScroll,
+            onWheel: hand.note,
+            onTouchMove: hand.note,
+            onKeyDown: hand.key,
+            onPointerDown: hand.press
+        }
+    };
 }
