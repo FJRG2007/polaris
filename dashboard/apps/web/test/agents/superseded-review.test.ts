@@ -7,7 +7,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
     finish: vi.fn(),
-    findMany: vi.fn(async (_args: unknown) => [{ id: "older", startedAt: null as Date | null }]),
+    findMany: vi.fn(
+        async (_args: unknown): Promise<object[]> => [{ id: "older", startedAt: null }]
+    ),
     count: vi.fn(async (_args: unknown) => 0),
     stop: vi.fn(async (_id: string) => undefined),
     dispatch: vi.fn(async () => ({ runId: "newer" }))
@@ -116,6 +118,19 @@ describe("a newer push", () => {
                 })
             })
         );
+    });
+
+    it("lets the running one finish once two in a row were dropped", async () => {
+        const dropped = { error: "Replaced by the review of a newer commit." };
+        mocks.findMany.mockResolvedValueOnce([
+            { id: "running", startedAt: new Date() },
+            { id: "waiting", startedAt: null }
+        ]);
+        mocks.findMany.mockResolvedValueOnce([dropped, dropped]);
+        await push();
+        expect(mocks.stop).not.toHaveBeenCalled();
+        expect(mocks.finish).toHaveBeenCalledTimes(1);
+        expect(mocks.finish).toHaveBeenCalledWith("waiting", expect.anything());
     });
 
     it("does not review a commit it already has a review of", async () => {

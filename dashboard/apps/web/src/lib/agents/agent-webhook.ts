@@ -642,6 +642,8 @@ async function reviewedAlready(
 /**
  * A newer push replaces the review of the commit before it, waiting or running:
  * left to finish, it would post about code that is no longer the pull request.
+ * Past a few in a row the one running is let finish, or a branch pushed to
+ * every few minutes would never get a review at all.
  */
 async function supersedeReviews(
     repoId: string,
@@ -662,12 +664,35 @@ async function supersedeReviews(
         select: { id: true, startedAt: true },
         take: 20
     });
+    const spared = older.some((run) => run.startedAt) && (await lastReviewsDropped(repoId, prNumber));
     for (const run of older) {
+        if (run.startedAt && spared) continue;
         await finishAgentRun(run.id, { state: "cancelled", error: SUPERSEDED });
         if (!run.startedAt) continue;
         const { stopServerRun } = await import("@/lib/agents/agent-server-executor");
         await stopServerRun(run.id);
     }
+}
+
+/** Started reviews dropped in a row before the next one is let finish. */
+const DROPPED_IN_A_ROW = 2;
+
+/** Whether the last started reviews of a pull request were all dropped for a
+ *  newer push, none of them getting to say anything. */
+async function lastReviewsDropped(repoId: string, prNumber: number): Promise<boolean> {
+    const last = await prisma.agentRun.findMany({
+        where: {
+            repoId,
+            prNumber,
+            trigger: { in: PUSH_REVIEWS },
+            startedAt: { not: null },
+            state: { in: ["succeeded", "failed", "cancelled"] }
+        },
+        orderBy: { createdAt: "desc" },
+        select: { error: true },
+        take: DROPPED_IN_A_ROW
+    });
+    return last.length === DROPPED_IN_A_ROW && last.every((run) => run.error === SUPERSEDED);
 }
 
 /**
