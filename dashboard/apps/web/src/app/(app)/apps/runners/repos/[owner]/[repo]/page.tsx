@@ -1,3 +1,4 @@
+import { RowsWaiting } from "@/app/(app)/apps/runners/waiting";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
@@ -6,7 +7,7 @@ import { InsightTab } from "./insight-tab";
 import { RunList } from "@/app/(app)/apps/runners/run-list";
 import { CachesTab } from "./caches-tab";
 import { WorkflowsTab } from "./workflows-tab";
-import { cn, PageHeader, Skeleton } from "@polaris/ui";
+import { cn, PageHeader } from "@polaris/ui";
 import { requirePermission } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import type { NamespaceKey } from "@/lib/i18n/types";
@@ -64,7 +65,7 @@ export default async function RunnerRepoPage({
             ) : tab === "tests" ? (
                 <TestsTab key={key} repo={key} />
             ) : (
-                <Suspense fallback={<Skeleton className="h-40 w-full" />}>
+                <Suspense fallback={<RowsWaiting rows={2} />}>
                     <RepoSettings ownerId={user.id} repoKey={key} />
                 </Suspense>
             )}

@@ -17,7 +17,18 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 vi.mock("@/components/route-skeleton", () => ({ RouteSkeleton: () => <div data-testid="skeleton" /> }));
-vi.mock("@/lib/new-build", () => ({ checkForNewBuild: async () => {} }));
+const fetchCurrentBuild = vi.fn<() => Promise<string | null | undefined>>();
+const reloadNow = vi.fn();
+vi.mock("@/lib/new-build", () => ({
+    checkForNewBuild: async () => {},
+    fetchCurrentBuild: () => fetchCurrentBuild(),
+    servedBuild: () => "b1"
+}));
+vi.mock("@/lib/reload-safety", async (original) => ({
+    ...(await original<typeof import("../../src/lib/reload-safety")>()),
+    reloadNow: () => reloadNow(),
+    safeToReload: () => true
+}));
 
 const { default: AppError } = await import("../../src/app/(app)/error");
 const retry = await import("../../src/lib/network-retry");
@@ -53,6 +64,9 @@ beforeEach(() => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     retry.resetNetworkStreak();
     refresh.mockClear();
+    reloadNow.mockClear();
+    fetchCurrentBuild.mockReset().mockResolvedValue("b1");
+    window.sessionStorage.clear();
 });
 
 afterEach(() => {
@@ -136,6 +150,48 @@ describe("the dashboard boundary on a network failure", () => {
         });
 
         expect(screen.getByText("the page")).toBeTruthy();
+    });
+});
+
+describe("the same failure coming back from a retry", () => {
+    /** React keeps a page cut short on its way: every retry throws the same object. */
+    function Cut({ error, count }: { error: Error; count: () => void }) {
+        const [turn, setTurn] = useState(0);
+        return (
+            <AppError
+                key={turn}
+                error={error}
+                reset={() => {
+                    count();
+                    setTurn((value) => value + 1);
+                }}
+            />
+        );
+    }
+
+    it("loads the page again instead of retrying for ever", async () => {
+        const count = vi.fn();
+        show(<Cut error={new TypeError("network error")} count={count} />);
+
+        await advance(500);
+        await advance(1_000);
+        expect(count).toHaveBeenCalledTimes(1);
+        expect(reloadNow).toHaveBeenCalledTimes(1);
+    });
+
+    it("waits for a server that is still starting", async () => {
+        fetchCurrentBuild.mockResolvedValue(undefined);
+        const count = vi.fn();
+        show(<Cut error={new TypeError("network error")} count={count} />);
+
+        await advance(500);
+        await advance(2_000);
+        expect(reloadNow).not.toHaveBeenCalled();
+
+        fetchCurrentBuild.mockResolvedValue("b2");
+        await advance(10_000);
+        expect(reloadNow).toHaveBeenCalledTimes(1);
+        expect(count).toHaveBeenCalledTimes(1);
     });
 });
 

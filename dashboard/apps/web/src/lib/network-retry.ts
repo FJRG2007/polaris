@@ -72,7 +72,21 @@ export function countNetworkFailure(error: unknown, now: number = Date.now()): n
 
 /** Forget the streak, for a retry the reader asked for or the connection coming back. */
 export function resetNetworkStreak(): void {
+    counted = null;
     streak = { count: 0, at: 0 };
+}
+
+/** The failure the last retry was for. */
+let retried: unknown = null;
+
+/**
+ * Whether a retry was answered with the very same failure object. The page's data
+ * was cut short while it was arriving (the server restarting under it) and React
+ * keeps that broken copy, so rendering again throws it again, for ever. Only
+ * loading the page again fetches another one: `useRestartRecovery` does.
+ */
+export function retriedInVain(error: unknown): boolean {
+    return error !== null && error !== undefined && retried === error;
 }
 
 /**
@@ -94,12 +108,15 @@ export function useNetworkRetry(error: Error, retry: () => void): "retrying" | "
         if (network) setAttempt(countNetworkFailure(error));
     }, [error, network]);
 
-    const exhausted = attempt > NETWORK_RETRY_DELAYS_MS.length;
+    const exhausted = attempt > NETWORK_RETRY_DELAYS_MS.length || (network && retriedInVain(error));
 
     useEffect(() => {
         if (!network || attempt === 0) return;
         if (!exhausted) {
-            const timer = window.setTimeout(() => retryRef.current(), NETWORK_RETRY_DELAYS_MS[attempt - 1]);
+            const timer = window.setTimeout(() => {
+                retried = error;
+                retryRef.current();
+            }, NETWORK_RETRY_DELAYS_MS[attempt - 1]);
             return () => window.clearTimeout(timer);
         }
         const again = () => {
@@ -112,7 +129,7 @@ export function useNetworkRetry(error: Error, retry: () => void): "retrying" | "
             window.removeEventListener("online", again);
             window.removeEventListener("focus", again);
         };
-    }, [network, attempt, exhausted]);
+    }, [network, attempt, exhausted, error]);
 
     if (!network) return "other";
     return exhausted ? "offline" : "retrying";

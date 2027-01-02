@@ -2,6 +2,7 @@
 
 /** A repository's workflows: each one's jobs on the canvas, and its runs. */
 
+import { RowsWaiting } from "@/app/(app)/apps/runners/waiting";
 import Link from "next/link";
 import { useState } from "react";
 import { readPoll } from "@/lib/poll-fetch";
@@ -9,7 +10,7 @@ import { WorkflowTools } from "@/app/(app)/apps/runners/workflow-tools";
 import { GraphBoard } from "@/app/(app)/apps/runners/graph-board";
 import { ProblemNote, useLive } from "@/app/(app)/apps/runners/live";
 import { List, Pin, PinOff } from "lucide-react";
-import { Badge, Button, Skeleton, cn } from "@polaris/ui";
+import { Badge, Button, cn } from "@polaris/ui";
 import { pinWorkflowAction } from "@/app/(app)/apps/runners/manage-actions";
 import type { PinnableWorkflow } from "@/app/(app)/apps/runners/reads";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -32,7 +33,7 @@ export function WorkflowsTab({ repo }: { repo: string }) {
     };
 
     if (!workflows.data) {
-        return workflows.problem ? <ProblemNote problem={workflows.problem} /> : <Skeleton className="h-40 w-full" />;
+        return workflows.problem ? <ProblemNote problem={workflows.problem} /> : <RowsWaiting />;
     }
     if (!selected) return <p className="text-sm text-muted-foreground">{t("view.list.noWorkflows")}</p>;
 
@@ -94,7 +95,7 @@ function FileGraph({ repo, path }: { repo: string; path: string }) {
         () => null
     );
     if (!graph.data) {
-        return graph.problem ? <ProblemNote problem={graph.problem} /> : <Skeleton className="h-[28rem] w-full" />;
+        return graph.problem ? <ProblemNote problem={graph.problem} /> : <RowsWaiting rows={2} />;
     }
     if (graph.data.nodes.length === 0) return <p className="text-sm text-muted-foreground">{t("view.run.noJobs")}</p>;
     return (

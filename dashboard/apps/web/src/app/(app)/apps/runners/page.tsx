@@ -120,7 +120,7 @@ async function Row({ repo }: { repo: ServedRepo }) {
                 )}
             </div>
             {repo.repo ? (
-                <Suspense fallback={<Skeleton className="h-8 w-40" />}>
+                <Suspense fallback={<Skeleton className="h-4 w-32" />}>
                     <LastRun owner={repo.owner} repo={repo.repo} />
                 </Suspense>
             ) : null}

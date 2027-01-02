@@ -7,6 +7,7 @@
  * across repositories, narrow what is loaded.
  */
 
+import { RowsWaiting } from "./waiting";
 import Link from "next/link";
 import { readPoll } from "@/lib/poll-fetch";
 import { useSearchParams } from "next/navigation";
@@ -15,9 +16,9 @@ import type { NamespaceKey } from "@/lib/i18n/types";
 import { useDisplayFormat } from "@/components/display-format";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { Button, Checkbox, DateInput, Input, Select, Skeleton, useRowSelection } from "@polaris/ui";
+import { Button, Checkbox, DateInput, Input, Select, useRowSelection } from "@polaris/ui";
 import type { Problem, Read, RunPage, RunView, WorkflowView } from "@/lib/runners/actions-api";
-import { elapsed, ProblemNote, RefLinks, StateIcon, stateOf, useLive } from "@/app/(app)/apps/runners/live";
+import { elapsed, keptReads, ProblemNote, RefLinks, StateIcon, stateOf, useLive } from "@/app/(app)/apps/runners/live";
 
 const STATUSES = [
     ["queued", "state.queued"],
@@ -40,6 +41,16 @@ export type ListedRun = RunView & { repo: string };
 interface Listed {
     runs: ListedRun[];
     next: number | null;
+}
+
+/** A run as a list on this tab last showed it, for its own screen to open with. */
+export function knownRun(repo: string, id: number): RunView | null {
+    for (const held of keptReads()) {
+        const runs = (held as Partial<Listed> | null)?.runs;
+        const run = Array.isArray(runs) ? runs.find((entry) => entry.id === id && entry.repo === repo) : undefined;
+        if (run) return run;
+    }
+    return null;
 }
 
 export function RunList({ repo, repos = [] }: { repo?: string; repos?: readonly string[] }) {
@@ -242,7 +253,7 @@ export function RunList({ repo, repos = [] }: { repo?: string; repos?: readonly 
             />
             <ProblemNote problem={first.problem ?? more?.problem ?? null} />
             {!first.data && !first.problem ? (
-                <Skeleton className="h-40 w-full" />
+                <RowsWaiting />
             ) : runs.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{t("view.list.noRuns")}</p>
             ) : (
@@ -260,7 +271,7 @@ export function RunList({ repo, repos = [] }: { repo?: string; repos?: readonly 
             )}
             {next && auto ? (
                 <div ref={end}>
-                    <Skeleton className="h-10 w-full" />
+                    <RowsWaiting rows={1} />
                 </div>
             ) : next ? (
                 <Button size="sm" variant="ghost" className="self-center" onClick={loadMore}>
