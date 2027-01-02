@@ -5095,7 +5095,7 @@
         "intro": "Use Polar from your own programs and coding tools, with your models, routing and usage.",
         "snippets": {
             "model": "Model",
-            "copy": "Copy setup",
+            "copy": "setup",
             "clients": {
                 "curl": "curl",
                 "openai": "Python",

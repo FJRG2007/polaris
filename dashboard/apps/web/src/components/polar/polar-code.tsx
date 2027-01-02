@@ -293,6 +293,11 @@ const PolarCodeWorkspace = dynamic(
     { ssr: false }
 );
 
+const PausedBanner = dynamic(
+    () => import("@/components/polar/machine/paused-banner").then((module) => module.PausedBanner),
+    { ssr: false }
+);
+
 /** A session's pull request and its Share button, in the Agents app's words.
  *  Drawn only where somebody can steer the session, so loaded there. */
 const SessionTools = dynamic(
@@ -3478,6 +3483,10 @@ function CodeThread({
                         ) : null}
                         {thread.signInNeeded ? (
                             <SignInNeededNotice agent={thread.signInNeeded} />
+                        ) : null}
+                        {/* The workspace beside says it where there is one. */}
+                        {pane?.visible && live && thread.canManage && thread.view.place === "local" ? (
+                            <PausedBanner sessionId={sessionId} />
                         ) : null}
                         {thread.stopped &&
                         live &&

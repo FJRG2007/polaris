@@ -13,6 +13,7 @@ import { withContext } from "@/lib/polar/code-context-copy";
 import { useDisplayFormat } from "@/components/display-format";
 import * as ui from "@polaris/ui";
 import dynamic from "next/dynamic";
+import { flushSync } from "react-dom";
 import { runAction } from "@/lib/run-action";
 import { holdReload } from "@/lib/reload-safety";
 import { useStoredSwitch } from "@/components/polar/stored-switch";
@@ -74,7 +75,16 @@ const BUTTON =
 export async function saveDraft(
     sessionId: string,
     path: string,
-    { force = false, format = false }: { force?: boolean; format?: boolean } = {}
+    {
+        force = false,
+        format = false,
+        onWritten
+    }: {
+        force?: boolean;
+        format?: boolean;
+        /** Told what is on the disk now, while the draft still stands. */
+        onWritten?: (text: string, version: string) => void;
+    } = {}
 ): Promise<{ version: string; formatted: boolean } | { problem: checkout.StepProblem }> {
     const key = drafts.fileKey(sessionId, path);
     const draft = drafts.draftOf(key);
@@ -86,6 +96,7 @@ export async function saveDraft(
     );
     if (!answer) return { problem: "offline" };
     if (!answer.ok) return { problem: answer.problem };
+    onWritten?.(draft.text, answer.version);
     // What was typed meanwhile is still unsaved, over what is there now.
     const now = drafts.draftOf(key);
     drafts.setDraft(
@@ -271,7 +282,15 @@ export function FileEditor({
         const answer = await saveDraft(sessionId, path, {
             force,
             // Not under somebody still typing.
-            format: formatting && byHand
+            format: formatting && byHand,
+            // Drawn before the draft goes: with neither, the editor would fall
+            // back to the old text for an instant, and the cursor and what is
+            // selected would go with it.
+            onWritten: (text, version) => {
+                // A read that started before the save would put the old text back.
+                reading.current += 1;
+                flushSync(() => setFile({ kind: "text", path, text, version }));
+            }
         });
         setSaving(false);
         if ("problem" in answer) {
@@ -279,9 +298,6 @@ export function FileEditor({
             if (answer.problem === "changed") void read();
             return;
         }
-        // A read that started before the save would put the old text back.
-        reading.current += 1;
-        setFile({ kind: "text", path, text: saved.text, version: answer.version });
         if (answer.formatted) void read();
     };
 

@@ -50,8 +50,11 @@ const shots: { stop: string; variant: string; file: string }[] = [];
  * Not the page's fault: a request the next page canceled, the network changing
  * because a session's container joined it, and the chat keys' route, which
  * answers 404 until that feature is switched on (`lib/chat/e2ee/handlers.ts`).
+ * Nor an editor extension this build was made without, or a layout another page
+ * stored first: it is merged and sent again (`workbench/layout-keeper.ts`).
  */
-const EXPECTED_ERRORS = /favicon|ERR_ABORTED|ERR_NETWORK_CHANGED|404 \(Not Found\) \S*\/api\/e2ee\/keys/;
+const EXPECTED_ERRORS =
+    /favicon|ERR_ABORTED|ERR_NETWORK_CHANGED|404 \(Not Found\) \S*\/api\/(e2ee\/keys|vscode\/extension\/version)|409 \(Conflict\) \S*\/api\/polar\/workbench/;
 
 function watch(target: Page): void {
     target.on("pageerror", (error) => errors.push(`${new URL(target.url()).pathname}: ${error.message}`));
@@ -363,7 +366,10 @@ describe("what Polar does", () => {
         });
         await page.goto("/polar?new=1");
         await composer().waitFor({ timeout: 10_000 });
-        await page.getByRole("button", { name: word("history.search"), exact: true }).first().click();
+        await page
+            .getByRole("navigation", { name: word("history.title") })
+            .getByRole("button", { name: word("bench.search"), exact: true })
+            .click();
         await page.getByRole("searchbox", { name: word("history.searchLabel") }).fill("lighthouse");
         await page.getByRole("button", { name: title }).last().click({ timeout: 10_000 });
         await reads("How much is left for the lighthouse?");
@@ -460,6 +466,8 @@ describe("what Polar does", () => {
         await page.keyboard.press("Control+s");
         await page.getByText(word("bench.editor.unsaved")).waitFor({ state: "hidden", timeout: WAIT });
         await page.keyboard.press("Control+a");
+        await page.getByText(word("bench.editor.saving")).waitFor({ state: "hidden", timeout: WAIT });
+        // The save must leave the selection, and with it the buttons, where they were.
         await shoot(page, "code-editor");
         await page.getByRole("button", { name: word("bench.editor.addToChat") }).last().click();
         await code.reply(page, "E2E-LINES what do these lines say?");
@@ -482,6 +490,7 @@ describe("what Polar does", () => {
         await unfold(page);
         await page.getByRole("button", { name: word("sessionLifecycle.details.open") }).first().click();
         await page.getByRole("button", { name: word("machine.pause"), exact: true }).click({ timeout: WAIT });
+        await page.getByRole("button", { name: word("machine.resume") }).first().waitFor({ timeout: WAIT });
         await page.keyboard.press("Escape");
         await reads(word("machine.banner"));
         await shoot(page, "code-paused");

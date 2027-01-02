@@ -5095,7 +5095,7 @@
         "intro": "Usa Polar desde tus programas y herramientas, con tus modelos, rutas y consumo.",
         "snippets": {
             "model": "Modelo",
-            "copy": "Copiar",
+            "copy": "ajustes",
             "clients": {
                 "curl": "curl",
                 "openai": "Python",

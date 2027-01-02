@@ -49,7 +49,7 @@ export function ModelCatalogCard({
                             type="button"
                             className={cn(
                                 settingType.body,
-                                "block w-full truncate rounded text-start font-medium hover:underline"
+                                "block w-full truncate rounded text-start font-medium hover:underline pointer-coarse:py-1"
                             )}
                             title={`${model.name}\n${model.modelId}`}
                             aria-label={t("table.open", { name: model.name })}

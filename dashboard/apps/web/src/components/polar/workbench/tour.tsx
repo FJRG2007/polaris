@@ -35,7 +35,9 @@ export function WorkbenchTour() {
         void fetch("/api/polar/preferences", {
             method: "PATCH",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ tourSeen: true })
+            body: JSON.stringify({ tourSeen: true }),
+            // Leaving the page right after is no reason to be shown around again.
+            keepalive: true
         }).catch(() => undefined);
     };
     return (

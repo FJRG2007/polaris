@@ -513,7 +513,7 @@ function LatencyTable({
                 <p className={settingType.hint}>{t("usageReport.latencyEmpty")}</p>
             ) : (
                 <div className="overflow-x-auto rounded-md border border-border">
-                    <table className={cn(settingType.body, "w-full min-w-[36rem]")}>
+                    <table className={cn(settingType.body, "w-full min-w-[48rem]")}>
                         <thead className="bg-surface/60 text-start">
                             <tr>
                                 <th className="w-full max-w-0 px-3 py-2 font-medium">
@@ -745,7 +745,7 @@ function KeysTable({ report }: { report: PolarUsageReport }) {
                 {t("gatewayKeys.analytics.byKey")}
             </h3>
             <div className="overflow-x-auto rounded-md border border-border">
-                <table className={cn(settingType.body, "w-full min-w-[36rem]")}>
+                <table className={cn(settingType.body, "w-full min-w-[48rem]")}>
                     <thead className="bg-surface/60 text-start">
                         <tr>
                             <th className="w-full max-w-0 px-3 py-2 font-medium">

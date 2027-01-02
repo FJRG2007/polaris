@@ -118,7 +118,7 @@ function ToolRow({
     onChange: (on: boolean) => void;
 }) {
     return (
-        <li className="flex min-w-0 items-center gap-3 py-1.5">
+        <li className="flex min-w-0 items-center gap-3 py-1.5 pointer-coarse:min-h-11">
             <span className="min-w-0 flex-1 truncate text-sm" title={label}>
                 {label}
             </span>
