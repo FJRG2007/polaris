@@ -341,7 +341,10 @@ export function matchGames(
     running: Iterable<Seen>,
     custom: readonly CustomGame[] = [],
     known: readonly KnownGame[] = KNOWN_GAMES,
-    folders: readonly StoreGame[] = []
+    folders: readonly StoreGame[] = [],
+    /** Filled with every program of those games: one started by another (`PAYDAY3.exe` and
+     *  `PAYDAY3-Win64-Shipping.exe`) is one game here, and the second is the one with the sound. */
+    programs: Set<string> = new Set()
 ): MatchedGame[] {
     const seen = [...running].map((entry): RunningProcess => (typeof entry === "string" ? { name: entry } : entry));
     const names = new Set(seen.map((entry) => programKey(entry.name)));
@@ -357,6 +360,7 @@ export function matchGames(
     };
     const found: MatchedGame[] = [];
     const add = (game: MatchedGame): void => {
+        programs.add(game.key);
         if (!found.some((entry) => entry.key === game.key || entry.name === game.name)) found.push(game);
     };
     for (const game of custom) {
@@ -366,8 +370,7 @@ export function matchGames(
         if (names.has(key)) add({ key, name: game.name, ...storeOf(key) });
     }
     for (const game of known) {
-        const program = game.programs.find((entry) => names.has(entry));
-        if (program) add({ key: program, name: game.name, ...storeOf(program) });
+        for (const program of game.programs.filter((entry) => names.has(entry))) add({ key: program, name: game.name, ...storeOf(program) });
     }
     // Java Edition: the key stays the Java program's own, since that is the
     // process whose sound the device plugin moves to the Games knob.
@@ -993,6 +996,7 @@ export class GameWatcher {
     private custom: readonly CustomGame[] = [];
     private timer: ReturnType<typeof setInterval> | null = null;
     private first = true;
+    private programs: readonly string[] = [];
     private storeGames: readonly StoreGame[] | null = null;
     private folders: readonly StoreGame[] = [];
     private inFront = false;
@@ -1041,6 +1045,11 @@ export class GameWatcher {
         return this.current;
     }
 
+    /** Every program of the games running, as last seen: what a mixer has to know to find their sound. */
+    runningPrograms(): readonly string[] {
+        return this.programs;
+    }
+
     start(): void {
         if (this.timer) return;
         void this.check();
@@ -1062,7 +1071,9 @@ export class GameWatcher {
         }
         const rules = this.kindRules();
         const counted = withoutApplications(programs.map((entry): RunningProcess => (typeof entry === "string" ? { name: entry } : entry)), rules);
-        const matched = matchGames(playable(counted), [...this.custom, ...rules.games], KNOWN_GAMES, this.storeFolders());
+        const keys = new Set<string>();
+        const matched = matchGames(playable(counted), [...this.custom, ...rules.games], KNOWN_GAMES, this.storeFolders(), keys);
+        this.programs = [...keys];
         const found = matched[0] ?? null;
         const also = matched.slice(1, 1 + MAX_ALSO);
         this.followFront(counted, found?.key ?? null);
