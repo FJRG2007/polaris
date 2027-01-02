@@ -220,7 +220,8 @@ async function note(release: Release, copies: ServerCopies | null): Promise<void
 async function absorb(kept: readonly Kept[], held: Held): Promise<void> {
     for (const { app, release, container, handed } of kept) {
         const there = held.services.find((one) => one.container === container);
-        if (!handed?.live || !there || there.copies === release.replicas) continue;
+        if (!handed?.live || !there) continue;
+        if (there.copies === release.replicas && there.copies === app.replicas) continue;
         await prisma.$transaction([
             prisma.deployment.updateMany({
                 where: { id: release.id },

@@ -329,6 +329,23 @@ describe("saving a new count", () => {
         expect(orgLookup).not.toHaveBeenCalled();
     });
 
+    it("keeps the number a service's own server reached when its range is saved again", async () => {
+        const update = vi.fn(async () => app);
+        Object.assign(prisma.application, {
+            findFirst: async () => ({ ...app, replicas: 4 }),
+            update
+        });
+        server.keepsItself.mockResolvedValueOnce(true);
+        const autoscale = { min: 1, max: 6, cpuPercent: 70, requestsPerCopy: null };
+        await expect(
+            setServiceScaling("app-1", "owner-1", "user-1", { ...input, replicas: 1, autoscale })
+        ).resolves.toEqual({ redeployed: false });
+        expect(update).toHaveBeenCalledWith(
+            expect.objectContaining({ data: expect.objectContaining({ replicas: 4 }) })
+        );
+        expect(server.refreshServerCopies).toHaveBeenCalledWith("app-1");
+    });
+
     it("credits nobody for a step the autoscaler takes", async () => {
         await scaleService("app-1", "owner-1", 3);
         expect(restartFromKeptImage).toHaveBeenCalledWith("app-1", "owner-1", null, "scale");

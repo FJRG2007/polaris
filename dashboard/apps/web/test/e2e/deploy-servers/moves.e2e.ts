@@ -791,7 +791,12 @@ describe("a busy service with Polaris away", () => {
     it("is given copies by its server and loses them again, refusing nobody", async () => {
         await guardOne();
         const app = await site("busy", false, BUSY);
-        const range = (min: number, max: number) => ({ min, max, cpuPercent: 5, requestsPerCopy: null });
+        const range = (min: number, max: number) => ({
+            min,
+            max,
+            cpuPercent: 5,
+            requestsPerCopy: null
+        });
         const settings = {
             replicas: 1,
             balancing: core.edgeBalancingSchema.parse({}),
@@ -846,8 +851,8 @@ describe("a busy service with Polaris away", () => {
         await until(2, 120);
         // A new version starts with as many, and the old one leaves nothing behind.
         expect(await deploys.deployAndWait(app.id, ownerId, ownerId)).toBeNull();
-        await sleep(20_000);
-        expect(await running()).toEqual([]);
+        expect((await releaseOf(app.id)).release.replicas).toBe(2);
+        await until(0, 120);
         const { cut } = await stop("scaled by its server");
         expect(cut).toEqual([]);
 

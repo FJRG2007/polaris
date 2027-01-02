@@ -173,9 +173,15 @@ export async function setServiceScaling(
     const trafficBlocked =
         (input.autoscale?.requestsPerCopy ?? null) === null ? null : trafficRefusal(app);
     if (trafficBlocked) throw new Error(trafficBlocked);
-    // Autoscaling owns the count, so a count outside its range is brought into it.
+    const server = await import("./server-copies");
+    const keptByServer = await server.keepsItself(applicationId);
+    // Autoscaling owns the count, so a count outside its range is brought into it. Where
+    // the server keeps it, the one on the screen may be from before its last change.
     const replicas = input.autoscale
-        ? Math.min(input.autoscale.max, Math.max(input.autoscale.min, input.replicas))
+        ? Math.min(
+              input.autoscale.max,
+              Math.max(input.autoscale.min, keptByServer ? app.replicas : input.replicas)
+          )
         : input.replicas;
     // Sleeping is for one copy on this machine, judged as the service will be set.
     const sleepBlocked =
@@ -214,9 +220,8 @@ export async function setServiceScaling(
     await syncAppRoutes().catch(() => undefined);
     const limitsChanged =
         input.limits.cpus !== app.cpuLimit || input.limits.memoryMb !== app.memoryLimitMb;
-    const server = await import("./server-copies");
     let running = app.replicas;
-    if (await server.keepsItself(applicationId)) {
+    if (keptByServer) {
         if (input.autoscale && !limitsChanged) {
             // The server brings the number into its new range itself.
             server.refreshServerCopies(applicationId);

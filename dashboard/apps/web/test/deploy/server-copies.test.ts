@@ -229,6 +229,15 @@ describe("handing a service over", () => {
         expect(audited).toHaveBeenCalledOnce();
     });
 
+    it("puts back a number somebody saved over the server's", async () => {
+        await handOver();
+        server.services[0]!.copies = 3;
+        await copies.syncServerCopies();
+        app.replicas = 1;
+        await copies.syncServerCopies();
+        expect(app.replicas).toBe(3);
+    });
+
     it("leaves it where it is when it cannot run several copies", async () => {
         app._count.volumes = 1;
         await handOver();
