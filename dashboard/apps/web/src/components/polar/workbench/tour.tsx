@@ -39,10 +39,11 @@ export function WorkbenchTour() {
         }).catch(() => undefined);
     };
     return (
-        // Beside the work, never over it: nothing is dimmed and no focus moves.
+        // Over the sidebar, or the top where there is none: the message box and
+        // its buttons stay free, nothing is dimmed and no focus moves.
         <section
             aria-label={t("bench.tour.title")}
-            className="fixed bottom-10 end-4 z-30 w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-border-strong bg-elevated p-4 text-foreground shadow-popover"
+            className="fixed end-4 top-28 z-30 w-80 max-w-[calc(100vw-2rem)] lg:bottom-10 lg:end-auto lg:start-12 lg:top-auto lg:w-64 rounded-lg border border-border-strong bg-elevated p-4 text-foreground shadow-popover"
         >
             <div aria-live="polite" className="space-y-1">
                 <h2 className="text-sm font-semibold">{t(`bench.tour.${name}.title`)}</h2>

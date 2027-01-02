@@ -62,7 +62,13 @@ import { TRANSIENT_KINDS } from "@/lib/polar/router/chain";
 import { activeProfileOf, type RouteTarget } from "@/lib/polar/routing";
 import type { RouteContext } from "@/lib/polar/router/plan";
 import { hydrateRouteStats } from "@/lib/polar/router/stats";
-import { fitsNeeds, needsRefusal, NO_NEEDS, type CallNeeds } from "@/lib/polar/router/capabilities";
+import {
+    fitsNeeds,
+    needsRefusal,
+    NO_NEEDS,
+    surestFor,
+    type CallNeeds
+} from "@/lib/polar/router/capabilities";
 import {
     conversationModels,
     orderForRoute,
@@ -218,6 +224,9 @@ export interface PolarModelOption {
     /** What it reads, from the catalog ("image", "pdf", ...); empty when unknown. */
     inputs: string[];
     releaseDate: string | null;
+    /** Not in the catalog - a deployment, a gateway's or a typed model - so
+     *  nothing above is known of it, only assumed. */
+    unlisted?: true;
 }
 
 /** One provider as the picker lists it, with who would pay. */
@@ -866,7 +875,8 @@ function gatewayOption(slug: string, providerName: string, model: string): Polar
         costInput: null,
         costOutput: null,
         inputs: [],
-        releaseDate: null
+        releaseDate: null,
+        unlisted: true
     };
 }
 
@@ -1820,7 +1830,10 @@ async function resolveAutomatic(
     );
     // Only models that can take the call: one that sends tools or images is
     // never handed to a model that would ignore them.
-    const fitting = ruled.filter((option) => fitsNeeds(option, request.needs));
+    const fitting = surestFor(
+        ruled.filter((option) => fitsNeeds(option, request.needs)),
+        request.needs
+    );
     if (ruled.length > 0 && fitting.length === 0) return needsRefusal(request.needs, ruled);
     const candidates = orderForRoute(fitting, (option) => option, {
         ...request,

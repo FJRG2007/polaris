@@ -100,6 +100,8 @@ function secretFor(slug: string): string {
 function modelIds(prefix: string): string[] {
     if (prefix === "amazon-bedrock") return ["amazon.nova-lite-v1:0"];
     if (prefix === "google-vertex") return ["gemini-e2e"];
+    // Cortex reads pictures and takes tools only on its Claude and OpenAI models.
+    if (prefix === "snowflake-cortex") return ["claude-e2e"];
     return ["e2e-chat"];
 }
 

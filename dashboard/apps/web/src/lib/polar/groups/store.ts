@@ -97,6 +97,7 @@ export function groupOption(
         name: group.name,
         reasoning: members.some((model) => model.reasoning),
         attachment: members.some((model) => model.attachment),
+        ...(members.some((model) => model.unlisted) ? { unlisted: true as const } : {}),
         // The router passes over a member the call does not fit.
         contextTokens: Math.max(0, ...members.map((model) => model.providerContextTokens ?? model.contextTokens)),
         providerContextTokens: null,

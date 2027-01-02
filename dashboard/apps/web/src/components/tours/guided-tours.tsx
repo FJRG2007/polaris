@@ -227,6 +227,7 @@ export function GuidedTours({
                 body: t("offer.body"),
                 icon: <Compass className="size-4 text-primary" />,
                 life: 0,
+                yields: true,
                 actions: [
                     {
                         label: t("offer.start"),

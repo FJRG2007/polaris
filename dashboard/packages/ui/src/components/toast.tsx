@@ -76,6 +76,9 @@ export interface Toast {
     readonly onPress?: () => void;
     /** How long it stays. Zero keeps it until it is dismissed. */
     readonly life?: number;
+    /** An invitation: out of the way while a dialog is open, since it stays
+     *  until answered and could cover the dialog's own controls. */
+    readonly yields?: boolean;
     /** An answer written on the note itself, for a message. */
     readonly reply?: ToastReply;
     /** Things done from the note without going anywhere: "Mark as read". */
@@ -237,7 +240,7 @@ function ToastStack({
     if (!mounted || shown.length === 0 || !root) return null;
 
     return createPortal(
-        <div className="pointer-events-none fixed end-[calc(1rem+var(--safe-end))] top-[var(--toast-top)] z-[200] flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
+        <div className="group/toasts pointer-events-none fixed end-[calc(1rem+var(--safe-end))] top-[var(--toast-top)] z-[200] flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
             {shown.map((toast) =>
                 toast.conversation ? (
                     <ConversationNote
@@ -281,6 +284,8 @@ function ToastNote({ toast, onDismiss }: { toast: Shown; onDismiss: () => void }
             onMouseLeave={() => setHeld(false)}
             className={cn(
                 "pointer-events-auto flex items-start gap-2.5 rounded-lg border border-border-strong bg-elevated p-3 shadow-modal transition-colors",
+                // An open dialog hides everything else from a screen reader.
+                toast.yields && "group-aria-hidden/toasts:hidden",
                 pressable && "cursor-pointer hover:bg-card-hover"
             )}
             onClick={

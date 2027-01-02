@@ -671,6 +671,7 @@ function chatReadsImages(
         ?.models.find((entry) => entry.model === choice?.model);
     return (
         !model ||
+        (model as { unlisted?: boolean }).unlisted === true ||
         readsImages({
             inputs: (model as { inputs?: string[] }).inputs ?? [],
             attachment: model.attachment ?? false

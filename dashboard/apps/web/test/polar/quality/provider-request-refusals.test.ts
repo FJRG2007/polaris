@@ -109,6 +109,34 @@ describe("limits of the accounts that serve many models", () => {
         expect(out.messages).toEqual(body.messages);
     });
 
+    it("tells a model that cannot see that there was a picture, keeping the tools", () => {
+        const body = {
+            tools: [tool("look")],
+            messages: [
+                {
+                    role: "user",
+                    content: [
+                        { type: "text", text: "What is this?" },
+                        { type: "image_url", image_url: { url: "data:," } }
+                    ]
+                }
+            ]
+        };
+        for (const said of [
+            "No endpoints found that support image input",
+            "Invalid content type. image_url is only supported by certain models: not supported",
+            "m is not a multimodal model"
+        ])
+            expect(retryKind(400, said, body, none), said).toBe("drop-pictures");
+        const out = retryBody(body, "drop-pictures");
+        expect(out.tools).toBe(body.tools);
+        expect(out.messages).toEqual([
+            { role: "user", content: "What is this?\n[an image this model cannot read]" }
+        ]);
+        expect(retryKind(400, "invalid image: too large", body, none)).toBeNull();
+        expect(retryKind(400, "image input is not supported", { messages: [] }, none)).toBeNull();
+    });
+
     it("asks LM Studio for a JSON object as a schema", () => {
         const body = { response_format: { type: "json_object" } };
         const said = "'response_format.type' must be 'json_schema' or 'text'";

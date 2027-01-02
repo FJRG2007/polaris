@@ -144,7 +144,8 @@ describe("talking with Polar", () => {
         await expect.poll(sounding, { timeout: 5_000 }).toBe(false);
         for (const line of ["Tell me about boats.", "Stop there. What time is it?"])
             await page.getByText(line, { exact: true }).last().waitFor(WAIT);
-        await expect.poll(() => page.getByText("ACK groq", { exact: true }).count(), WAIT).toBe(2);
+        const thread = page.getByRole("log");
+        await expect.poll(() => thread.getByText("ACK groq", { exact: true }).count(), WAIT).toBe(2);
         await page.screenshot({ path: join(OUT, "voice-chat.png") });
     });
 });

@@ -9,7 +9,9 @@
  * (`isUsableForAgents` in `model-catalog.ts`), so a catalog model calls tools;
  * a model outside it - a gateway, a local server, a deployment - is given the
  * benefit of the doubt, as Automatic does, unless it is not a conversational
- * model at all (`holdsConversation`).
+ * model at all (`holdsConversation`). The same for images, when the model was
+ * picked; a choice made for the person lands on one known to read them first
+ * (`surestFor`).
  *
  * Pure.
  */
@@ -30,7 +32,7 @@ export type NeedsRefusal = "no_tool_model" | "no_vision_model";
 
 type Described = Pick<
     PolarModelOption,
-    "model" | "name" | "contextTokens" | "outputTokens" | "inputs" | "attachment"
+    "model" | "name" | "contextTokens" | "outputTokens" | "inputs" | "attachment" | "unlisted"
 >;
 
 /** Whether a model calls tools. */
@@ -48,14 +50,22 @@ export function readsImages(option: Pick<PolarModelOption, "inputs" | "attachmen
 /** Whether a model can take a call with these needs. */
 export function fitsNeeds(option: Described, needs: CallNeeds): boolean {
     if (needs.tools && !supportsTools(option)) return false;
-    if (needs.vision && !readsImages(option)) return false;
+    if (needs.vision && !mayReadImages(option)) return false;
     return true;
+}
+
+const mayReadImages = (option: Described) => readsImages(option) || option.unlisted === true;
+
+/** Of the models that may take a call, the ones known to, when there are any. */
+export function surestFor<T extends Described>(options: readonly T[], needs: CallNeeds): T[] {
+    const sure = needs.vision ? options.filter(readsImages) : [];
+    return sure.length > 0 ? sure : [...options];
 }
 
 /** The refusal for a call none of `options` can take, the image one first:
  *  a model that cannot see is the more surprising miss. */
 export function needsRefusal(needs: CallNeeds, options: readonly Described[]): NeedsRefusal {
-    if (needs.vision && !options.some((option) => readsImages(option))) return "no_vision_model";
+    if (needs.vision && !options.some(mayReadImages)) return "no_vision_model";
     if (needs.tools && !options.some((option) => supportsTools(option))) return "no_tool_model";
     return needs.vision ? "no_vision_model" : "no_tool_model";
 }

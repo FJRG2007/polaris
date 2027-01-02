@@ -29,7 +29,8 @@
  * - Databricks takes 32 functions; Cortex takes tools and pictures only on its
  *   OpenAI and Claude models, so the others read them as words; LM Studio
  *   takes a JSON object only as a schema. A model or server that refuses tools
- *   outright is asked again without them.
+ *   outright is asked again without them, and one that refuses pictures is told
+ *   there was one.
  * - A reasoning effort the model does not take (`xhigh`, or any at all), and a
  *   `temperature` or `top_p` a reasoning model fixes, are dropped (the effort
  *   is first lowered) on the 400 that names them.
@@ -153,6 +154,41 @@ function fewTools(body: Body): Body {
     return { ...body, tools: tools.filter((tool) => kept.has(tool)) };
 }
 
+/** What stands where a picture was, so the model says it cannot see it rather
+ *  than answer as if there had been none. */
+const UNREAD_PICTURE = "[an image this model cannot read]";
+
+const isPicture = (part: unknown) => isRecord(part) && part.type === "image_url";
+
+const hasPictures = (body: Body) =>
+    Array.isArray(body.messages) &&
+    body.messages.some(
+        (message) =>
+            isRecord(message) && Array.isArray(message.content) && message.content.some(isPicture)
+    );
+
+/** The conversation with its pictures named instead of sent. */
+function withoutPictures(body: Body): Body {
+    const messages = (body.messages as unknown[]).map((message) =>
+        isRecord(message) && Array.isArray(message.content)
+            ? {
+                  ...message,
+                  content: message.content
+                      .map((part) =>
+                          isPicture(part)
+                              ? UNREAD_PICTURE
+                              : isRecord(part) && typeof part.text === "string"
+                                ? part.text
+                                : ""
+                      )
+                      .filter(Boolean)
+                      .join("\n")
+              }
+            : message
+    );
+    return { ...body, messages };
+}
+
 /** A conversation as a model that takes no tools reads it: calls and results
  *  become words, so nothing said is lost, and so do pictures unless the model
  *  reads them. The same object when there is nothing of the kind. */
@@ -162,7 +198,7 @@ function wordsOnly(body: Body, pictures = false): Body {
             ? content
             : Array.isArray(content)
               ? content
-                    .map((part) => (isRecord(part) && typeof part.text === "string" ? part.text : "[image]"))
+                    .map((part) => (isRecord(part) && typeof part.text === "string" ? part.text : UNREAD_PICTURE))
                     .join("\n")
               : "";
     let changed = body.tools !== undefined || body.tool_choice !== undefined;
@@ -293,7 +329,8 @@ export type RetryKind =
     | "drop-top-p"
     | "drop-stop"
     | "object-as-schema"
-    | "words-only";
+    | "words-only"
+    | "drop-pictures";
 
 /** How a refusal of a value, as against a complaint about something else that
  *  names the field, reads. */
@@ -341,6 +378,18 @@ export function retryKind(status: number, text: string, body: Body, tried: Reado
     ) {
         return "object-as-schema";
     }
+    // A text model behind a gateway or a deployment: OpenAI-style servers name
+    // the field, OpenRouter the input, vLLM and Ollama the model.
+    if (
+        /image|vision|multimodal/.test(said) &&
+        (REFUSED.test(said) || /not a multimodal|no endpoints found|missing data required/.test(said)) &&
+        // A picture that is too big or broken is the sender's to know about.
+        !/too large|size|dimension|decode|format|base64|download|fetch/.test(said) &&
+        hasPictures(body) &&
+        !tried.has("drop-pictures")
+    ) {
+        return "drop-pictures";
+    }
     if (!REFUSED.test(said)) return null;
     if (/reasoning[ _.]?effort/.test(said) && body.reasoning_effort !== undefined) {
         if (body.reasoning_effort === "xhigh" && !tried.has("lower-effort")) return "lower-effort";
@@ -387,6 +436,8 @@ export function retryBody(body: Body, kind: RetryKind): Body {
             break;
         case "words-only":
             return wordsOnly(body, true);
+        case "drop-pictures":
+            return withoutPictures(body);
         case "object-as-schema":
             out.response_format = { type: "json_schema", json_schema: { name: "answer", schema: { type: "object" } } };
             break;
