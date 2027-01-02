@@ -90,7 +90,7 @@ check keeps its last answer (docs/update-resilience.md). Falling back would need
 
 - the mirror's address, which has to exist and be ours before any release names it;
 - an authenticity check that does not rest on GitLab: a statement of the current
-  commit and image digests signed with the key the app catalogue already uses, so
+  commit and image digests signed with the key the app catalog already uses, so
   that whoever controls the mirror cannot make a server run something else;
 - a fallback that only ever moves forward from the running commit;
 - a rollover exercised on a real Docker host, with GitHub and GHCR blocked.
