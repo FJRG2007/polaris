@@ -23,7 +23,9 @@ function favorite(hand: readonly number[], skip: number): CardColor {
 /** The other seat holding the fewest cards. */
 const leader = (counts: readonly number[], seat: number) =>
     counts.reduce(
-        (best, count, at) => (at !== seat && (best < 0 || count < counts[best]!) ? at : best),
+        // A seat with no cards has taken its place
+        (best, count, at) =>
+            at !== seat && count > 0 && (best < 0 || count < counts[best]!) ? at : best,
         -1
     );
 
@@ -43,7 +45,7 @@ function playing(view: ShedView, seat: number, card: number, rules: HouseRules):
 function best(view: ShedView, seat: number, level: BotLevel): number {
     const { playable } = view.options;
     if (level === "easy") return playable[chance(view, seat) % playable.length]!;
-    const near = Math.min(...view.counts.filter((_, at) => at !== seat)) <= 2;
+    const near = Math.min(...view.counts.filter((count, at) => at !== seat && count > 0)) <= 2;
     const held = (card: number) =>
         view.hand.filter((each) => DECK[each]!.color === DECK[card]!.color).length;
     const worth = (card: number) => {

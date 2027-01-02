@@ -1089,7 +1089,8 @@
                     "theme": "Baraja",
                     "keepTurn": "Acertar repite turno",
                     "powers": "Poderes",
-                    "daily": "Tablero diario"
+                    "daily": "Tablero diario",
+                    "turnTimer": "Cronómetro"
                 },
                 "mines": {
                     "players": "Jugadores",
@@ -1102,7 +1103,8 @@
                     "hex": "Celdas hexagonales",
                     "noGuess": "Nunca exige adivinar",
                     "questions": "Interrogaciones",
-                    "daily": "Campo del día"
+                    "daily": "Campo del día",
+                    "turnTimer": "Cronómetro"
                 },
                 "word": {
                     "players": "Jugadores",
@@ -1110,11 +1112,13 @@
                     "language": "Idioma",
                     "daily": "Reto diario",
                     "hard": "Usar las letras halladas",
-                    "listed": "Solo de la lista"
+                    "listed": "Solo de la lista",
+                    "turnTimer": "Cronómetro"
                 },
                 "reaction": {
                     "players": "Jugadores",
-                    "mode": "Modo"
+                    "mode": "Modo",
+                    "turnTimer": "Cronómetro"
                 },
                 "draw": {
                     "rounds": "Rondas",
@@ -1390,6 +1394,12 @@
                         "food": "Comida",
                         "space": "Espacio",
                         "shapes": "Formas"
+                    },
+                    "turnTimer": {
+                        "off": "No",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
                     }
                 },
                 "mines": {
@@ -1407,6 +1417,12 @@
                     "lives": {
                         "one": "1",
                         "three": "3"
+                    },
+                    "turnTimer": {
+                        "off": "No",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
                     }
                 },
                 "word": {
@@ -1418,12 +1434,24 @@
                         "auto": "El mío",
                         "en": "Inglés",
                         "es": "Español"
+                    },
+                    "turnTimer": {
+                        "off": "No",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
                     }
                 },
                 "reaction": {
                     "mode": {
                         "together": "Misma señal",
                         "turns": "Por turnos"
+                    },
+                    "turnTimer": {
+                        "off": "No",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
                     }
                 },
                 "draw": {

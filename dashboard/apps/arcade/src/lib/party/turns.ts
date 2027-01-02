@@ -26,6 +26,27 @@ export function turnOf(match: Match): Turn | null {
         graceMs
     });
     if (match.race) return at(match.race.turn, match.race.ply);
+    // These go by turns in one mode, and only with somebody to hand over to
+    const { memory, mines, word, reaction } = match;
+    if (memory)
+        return memory.mode === "turns" && memory.players > 1
+            ? at(memory.turn, memory.boards[0]!.moves)
+            : null;
+    if (mines) {
+        if (mines.mode !== "battle" || mines.players < 2) return null;
+        // Digs alone start the time over: a flag must not
+        const { open, hit } = mines.boards[0]!;
+        return at(mines.turn, open.filter(Boolean).length + hit.length);
+    }
+    if (word)
+        return word.mode === "coop" && word.players > 1
+            ? at(word.turn, word.boards[0]!.length)
+            : null;
+    // The wait to arm is the turn; an armed signal has its own window
+    if (reaction)
+        return reaction.mode === "turns" && reaction.players > 1 && reaction.goAt === null
+            ? at(reaction.turn, reaction.round)
+            : null;
     if (match.shed) return match.shed.step === "scored" ? null : at(match.shed.turn, match.shed.ply);
     if (match.brisca)
         return match.brisca.step === "scored" ? null : at(match.brisca.turn, match.brisca.ply);

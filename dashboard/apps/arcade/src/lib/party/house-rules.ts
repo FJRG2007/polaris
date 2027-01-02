@@ -45,15 +45,31 @@ const TIMED: ReadonlySet<string> = new Set([
     "brisca",
     "chinchon",
     "dominoes",
-    "pool"
+    "pool",
+    "memory",
+    "mines",
+    "word",
+    "reaction"
 ]);
+
+/** The games that go by turns in one mode alone: the timer is offered there. */
+const TURN_MODE: Partial<Record<PartyKind, string>> = {
+    memory: "turns",
+    mines: "battle",
+    word: "coop",
+    reaction: "turns"
+};
 
 /** The games that may be played on after a winner, for the other places. */
 const RANKED: ReadonlySet<string> = new Set(["parchis", "goose", "shed", "chinchon"]);
 
 /** Seconds a turn may take. A function, as the engine and the rules import each
  *  other. */
-const turnTimer = (): RuleOption => choice("off", "15", "30", "60");
+function turnTimer(kind: PartyKind): RuleOption {
+    const mode = TURN_MODE[kind];
+    const option = choice("off", "15", "30", "60");
+    return mode ? { ...option, when: ["mode", mode] } : option;
+}
 
 /** Read at the call, never at load: the engine and the schema import each other. */
 export function gameOptions(kind: PartyKind): RuleOptions {
@@ -86,7 +102,7 @@ export function gameOptions(kind: PartyKind): RuleOptions {
     return {
         ...all[kind],
         ...(RANKED.has(kind) ? { finish: choice("first", "ranking") } : {}),
-        ...(TIMED.has(kind) ? { turnTimer: turnTimer() } : {})
+        ...(TIMED.has(kind) ? { turnTimer: turnTimer(kind) } : {})
     };
 }
 

@@ -51,3 +51,49 @@ describe("the turn timer", () => {
         expect(back.timeouts[0]).toBe(0);
     });
 });
+
+describe("the turn timer in games that go by turns in one mode", () => {
+    function inMode(kind: PartyKind, mode: string) {
+        const rules = { ...defaultRules(kind), turnTimer: "15", mode };
+        let match = engine.createMatch(kind, { rules });
+        for (const id of ["0", "1"])
+            match = engine.joinMatch(match, { id, name: `P${id}` }, NOW)!;
+        if (match.phase === "lobby")
+            match = engine.act(match, { host: true, playerId: "0" }, { type: "start" }, NOW)!;
+        return match;
+    }
+
+    it.each([
+        ["memory", "turns"],
+        ["mines", "battle"],
+        ["word", "coop"]
+    ] as const)("hands %s over once the time is up", (kind, mode) => {
+        const match = inMode(kind, mode);
+        expect(match.turnDue).toBe(NOW + 15 * SECOND);
+        const next = timeoutTurn(match, NOW + 15 * SECOND, () => 0.5)!;
+        expect(next.timeouts[0]).toBe(1);
+        // A pair found keeps the turn; anything else passes it
+        const state = next.memory ?? next.mines ?? next.word!;
+        if (kind !== "memory") expect(state.turn).toBe(1);
+        expect(next.turnDue).toBe(next.phase === "playing" ? NOW + 30 * SECOND : null);
+    });
+
+    it("arms the signal for who did not, and times the next player", () => {
+        const armed = timeoutTurn(inMode("reaction", "turns"), NOW + 15 * SECOND)!;
+        expect(armed.reaction!.goAt).not.toBeNull();
+        expect(armed.turnDue).toBeNull();
+        const later = armed.deadline!;
+        const next = engine.tick(armed, later)!;
+        expect(next.reaction!.turn).toBe(1);
+        expect(next.turnDue).toBe(later + 15 * SECOND);
+    });
+
+    it.each([
+        ["memory", "race"],
+        ["mines", "coop"],
+        ["word", "race"],
+        ["reaction", "together"]
+    ] as const)("runs nothing in %s without turns", (kind, mode) => {
+        expect(inMode(kind, mode).turnDue).toBeNull();
+    });
+});

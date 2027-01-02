@@ -30,3 +30,25 @@ describe("playing on after a winner", () => {
         expect(next).toMatchObject({ winner: null, turn: 1, finished: [0] });
     });
 });
+
+describe("playing on in pairs", () => {
+    const six = () =>
+        freshRace(
+            Array.from({ length: 6 }, () => [0]),
+            0
+        );
+
+    it("gives a pair one place and goes on while two pairs are left", () => {
+        const first = comeIn(six(), [0, 3], true);
+        expect(first).toMatchObject({ winner: null, turn: 1, finished: [0, 3] });
+        expect(comeIn(first, [2, 5], true)).toMatchObject({
+            winner: 0,
+            winners: [0, 3],
+            finished: [0, 3, 2, 5, 1, 4]
+        });
+    });
+
+    it("ends with the first pair unless the house plays on", () => {
+        expect(comeIn(six(), [1, 4], false)).toMatchObject({ winner: 1, winners: [1, 4] });
+    });
+});

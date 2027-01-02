@@ -1089,7 +1089,8 @@
                     "theme": "Deck",
                     "keepTurn": "A match plays again",
                     "powers": "Power-ups",
-                    "daily": "Daily board"
+                    "daily": "Daily board",
+                    "turnTimer": "Turn timer"
                 },
                 "mines": {
                     "players": "Players",
@@ -1102,7 +1103,8 @@
                     "hex": "Hexagonal cells",
                     "noGuess": "Never needs a guess",
                     "questions": "Question marks",
-                    "daily": "Daily field"
+                    "daily": "Daily field",
+                    "turnTimer": "Turn timer"
                 },
                 "word": {
                     "players": "Players",
@@ -1110,11 +1112,13 @@
                     "language": "Word language",
                     "daily": "Daily word",
                     "hard": "Use revealed letters",
-                    "listed": "Listed words only"
+                    "listed": "Listed words only",
+                    "turnTimer": "Turn timer"
                 },
                 "reaction": {
                     "players": "Players",
-                    "mode": "Mode"
+                    "mode": "Mode",
+                    "turnTimer": "Turn timer"
                 },
                 "draw": {
                     "rounds": "Rounds",
@@ -1390,6 +1394,12 @@
                         "food": "Food",
                         "space": "Space",
                         "shapes": "Shapes"
+                    },
+                    "turnTimer": {
+                        "off": "Off",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
                     }
                 },
                 "mines": {
@@ -1407,6 +1417,12 @@
                     "lives": {
                         "one": "1",
                         "three": "3"
+                    },
+                    "turnTimer": {
+                        "off": "Off",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
                     }
                 },
                 "word": {
@@ -1418,12 +1434,24 @@
                         "auto": "Mine",
                         "en": "English",
                         "es": "Spanish"
+                    },
+                    "turnTimer": {
+                        "off": "Off",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
                     }
                 },
                 "reaction": {
                     "mode": {
                         "together": "Same signal",
                         "turns": "Take turns"
+                    },
+                    "turnTimer": {
+                        "off": "Off",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
                     }
                 },
                 "draw": {

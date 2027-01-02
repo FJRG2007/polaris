@@ -27,12 +27,22 @@ function forced(match: engine.Match, seat: number): Action | null {
         if (options.pass) return { type: "card", do: "pass" };
         if (options.draw) return { type: "card", do: "draw" };
     }
-    return computerAction(match, seat, "easy");
+    const action = computerAction(match, seat, "easy");
+    if (action || !match.mines) return action;
+    // Its own flags hold every cell it would dig: one is lifted
+    const { open, hit } = match.mines.boards[0]!;
+    const cell = match.mines.marks[seat]!.findIndex(
+        (mark, at) => mark === 1 && !open[at] && !hit.includes(at)
+    );
+    return cell < 0 ? null : { type: "dig", cell, do: "mark" };
 }
 
 /** Whether the seat is still in the middle of what it was asked to do. */
 const midway = (match: engine.Match): boolean =>
     match.race?.step === "move" ||
+    match.memory?.boards[0]!.open.length === 1 ||
+    // A flag lifted leaves the dig still to make
+    match.mines?.mode === "battle" ||
     match.shed?.step === "drawn" ||
     match.chinchon?.step === "discard";
 
