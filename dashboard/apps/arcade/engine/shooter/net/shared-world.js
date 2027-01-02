@@ -6,6 +6,7 @@
 
 import { readEvent } from './protocol.js';
 import { VehicleTable } from './vehicle-table.js';
+import { HITBOX, RAM_SPEED, sweptNear } from '../vehicles/ramming.js';
 import { createHitGate, perspective, plausibleHit, score } from './rules.js';
 
 // Seconds between two of the host's words about a match's bots and score
@@ -22,6 +23,9 @@ const FLAG = { alive: 1, crouch: 2, engage: 4 };
 const WRECK_TOLD = 3;
 // Metres from where a player stands that their word on the crowd is believed
 const NPC_REACH = 200;
+// Seconds of where this player stood that a run-over is checked against, and how near its box they had to be
+const TRAIL = 0.6;
+const RAM_TOLERANCE = 0.4;
 
 export class SharedWorld {
   /**
@@ -63,6 +67,8 @@ export class SharedWorld {
     this.wrecks = []; // cars of the traffic that blew up lately: { k, x, z, heading, until }
     this.pinned = new Set(); // cars of the traffic a follower holds where the host has them
     this.toldNpcs = false;
+    this.trail = []; // where this player stood lately: { x, z, at }
+    this.rams = new Map(); // when each of the others last ran this player over
   }
 
   get me() {
@@ -354,6 +360,28 @@ export class SharedWorld {
 
   heat(kind) {
     this.send({ t: 'heat', kind });
+  }
+
+  ram(to, { x, z, px = x, pz = z, heading, speed }) {
+    this.send({ t: 'ram', to, x, z, px, pz, heading, speed });
+  }
+
+  /**
+   * Somebody says they ran this player over. Believed only from somebody riding about there, and only when this
+   * player was within a little of where their vehicle went.
+   */
+  takeRam(from, event) {
+    const { shooter } = this;
+    const peer = this.peers.get(from);
+    const box = HITBOX[peer.mode];
+    if (event.to !== this.me || !box || this.controller.activeMode !== 'person' || this.dead.has(from) || this.friend(from)) return;
+    const { speed } = event;
+    if (Math.abs(speed) < RAM_SPEED || Math.abs(speed) > 70 || Math.hypot(event.x - peer.x, event.z - peer.z) > 15) return;
+    if (shooter.time < (this.rams.get(from) ?? 0)) return;
+    if (![shooter.player, ...this.trail].some((at) => sweptNear(event, at, box, RAM_TOLERANCE))) return;
+    this.rams.set(from, shooter.time + 1);
+    const entrant = shooter.match?.entrants.find((e) => e.human === from)?.id ?? null;
+    shooter.hurtPlayer(Math.min(100, Math.abs(speed) * 9), { x: event.x, z: event.z, pid: from, entrant, w: 'vehicle' });
   }
 
   /** Says what this player holds, on every change of it. */
@@ -778,6 +806,9 @@ export class SharedWorld {
       case 'hit':
         this.takeHit(from, event, host);
         break;
+      case 'ram':
+        this.takeRam(from, event);
+        break;
       case 'down': {
         this.dead.add(from);
         score(this.board, from, event.by ?? null);
@@ -859,6 +890,8 @@ export class SharedWorld {
       this.wasDead = false;
       this.send({ t: 'up' });
     }
+    const { x, z } = shooter.player ?? {};
+    if (x !== undefined) this.trail = [...this.trail.filter((p) => shooter.time - p.at < TRAIL), { x, z, at: shooter.time }];
     this.tellArms();
     this.settleSeat();
     this.trackSeat();

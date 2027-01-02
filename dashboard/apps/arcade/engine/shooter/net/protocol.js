@@ -43,6 +43,7 @@ export const EVENTS = Object.freeze({
   dropgone: { host: true, check: shape({}) },
   shot: { check: shape({ w: str, from: point, to: point }) },
   hit: { check: shape({ to: str, dmg: num, w: str, vehicle: maybe(bool), bot: maybe(point) }) },
+  ram: { check: shape({ to: str, x: num, z: num, px: num, pz: num, heading: num, speed: num }) },
   down: { check: shape({ by: maybe(str), bot: maybe(int) }) },
   up: { check: shape({}) },
   held: { check: shape({ w: maybe(str), reload: bool }) },

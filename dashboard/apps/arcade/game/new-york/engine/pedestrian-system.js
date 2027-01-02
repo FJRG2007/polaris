@@ -873,7 +873,10 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
   /** The player's vehicle running into somebody: they are thrown and lie where they land. */
   function strike(p, activeMode) {
     if (!player.active || (activeMode !== 'car' && activeMode !== 'cyclist')) return;
-    const vehicle = { x: player.x, z: player.z, heading: Math.atan2(player.fx, player.fz), speed: player.vx * player.fx + player.vz * player.fz };
+    const vehicle = {
+      x: player.x, z: player.z, px: rode?.x, pz: rode?.z,
+      heading: Math.atan2(player.fx, player.fz), speed: player.vx * player.fx + player.vz * player.fz
+    };
     const hit = ramHit(vehicle, p, { halfWidth: player.halfW, halfLength: player.halfL });
     if (!hit) return;
     if (!hooks.forward?.(p.index, p.x, p.z, CIVILIAN_HEALTH, true)) hooks.onRam?.();
@@ -885,6 +888,9 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     p.diveHeading = Math.atan2(-hit.vx, -hit.vz);
     p.v = 0;
   }
+
+  // Where the player's vehicle was a frame ago, so what it went through between two frames is struck too
+  let rode = null;
 
   /** Sliding to rest, then gone: the pool places them again somewhere else. */
   function lie(p, dt) {
@@ -1085,6 +1091,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
       renderPed(p, dt);
     }
     pedCrowd.end();
+    rode = player.active ? { x: player.x, z: player.z } : null;
   }
 
   return Object.assign(hooks, {

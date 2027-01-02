@@ -25,7 +25,7 @@ import { ShotEffects, surfaceNormal, surfaceStyle } from './shot-effects.js';
 import { CombatFeedback } from './combat-feedback.js';
 import { MELEE, knockPose, meleeTarget } from './melee.js';
 import { WeaponAudio } from '../audio/weapon-audio.js';
-import { ramHit } from '../vehicles/ramming.js';
+import { HITBOX, ramHit } from '../vehicles/ramming.js';
 import { VEHICLE_HEALTH, burn, conditionOf, hurtVehicle, stageOf } from '../vehicles/damage.js';
 import { createDamageFx } from '../vehicles/damage-fx.js';
 import { HEALTH } from './balance.js';
@@ -607,9 +607,7 @@ class Shooter {
   ram(m) {
     const mode = this.controllerManager.activeMode;
     if ((mode !== 'car' && mode !== 'cyclist') || this.time < (m.rammedUntil ?? 0) || (this.match && isFriend(m.team, 0))) return;
-    const body = this.controllerManager.getActiveEntity();
-    const hit = ramHit({ x: body.position.x, z: body.position.z, heading: body.heading, speed: body.speed }, m,
-      mode === 'car' ? { halfWidth: 0.86, halfLength: 2.18 } : { halfWidth: 0.35, halfLength: 0.85 });
+    const hit = ramHit(this.ridden(), m, HITBOX[mode]);
     if (!hit) return;
     m.rammedUntil = this.time + 1;
     const grid = this.colliderGrid();
@@ -621,6 +619,32 @@ class Shooter {
     m.rig.hit(Math.atan2(hit.vx, hit.vz));
     if (this.net?.follower) this.net.botHit(m, hit.speed * 9);
     else if (damageMember(m, hit.speed * 9)) this.takedown(m);
+  }
+
+  /** This player's vehicle as it is and where it was a frame ago. */
+  ridden() {
+    const body = this.controllerManager.getActiveEntity();
+    return {
+      x: body.position.x, z: body.position.z, heading: body.heading, speed: body.speed,
+      px: this.rodeFrom?.x, pz: this.rodeFrom?.z
+    };
+  }
+
+  /**
+   * The other players this one drives into. Judged here, by whoever has the wheel, from where their own vehicle went;
+   * the one struck has the last word on whether they were there (shared-world.js).
+   */
+  ramPlayers() {
+    const mode = this.controllerManager.activeMode;
+    if (!this.net || this.deadUntil > this.time || this.controllerManager.riding || (mode !== 'car' && mode !== 'cyclist')) return;
+    const vehicle = this.ridden();
+    this.rammedPlayers ??= new Map();
+    for (const foe of this.net.foes()) {
+      if (foe.mode !== 'person' || foe.team === 0 || this.time < (this.rammedPlayers.get(foe.id) ?? 0)) continue;
+      if (!ramHit(vehicle, foe, HITBOX[mode])) continue;
+      this.rammedPlayers.set(foe.id, this.time + 1);
+      this.net.ram(foe.id, vehicle);
+    }
   }
 
   // Shots: the one path they all take
@@ -1728,6 +1752,8 @@ class Shooter {
       this.say(t('shooter.supplyDrop'), 3);
     }
     this.updateCrew(dt, player, this.controllerManager.activeMode === 'car');
+    this.ramPlayers();
+    this.rodeFrom = this.controllerManager.activeMode === 'person' ? null : { x: player.x, z: player.z };
     this.keepApart(player);
     this.updateVehicles(dt, player);
     this.poseCrew(dt, player);
