@@ -45,6 +45,8 @@ import {
 } from "@polaris/ui";
 import { ArrowRight, Bell, Check, CheckCheck, ChevronDown, Copy, ExternalLink, Loader2, Search, Trash2, X } from "lucide-react";
 import { copyText } from "@/lib/context-menu/editing";
+import { StackLines } from "@/components/notifications/stack-lines";
+import { stackHead, stackNotices } from "@/lib/notifications/stacks";
 import { NoticeDetail, noticeText, useNoticeTarget } from "@/components/notifications/notice-detail";
 
 /**
@@ -104,11 +106,25 @@ export function NotificationsView() {
         }
     }, []);
 
-    function toggleOpen(row: NotificationView) {
-        const opening = openId !== row.id;
-        setOpenId(opening ? row.id : null);
+    function toggleOpen(stack: readonly NotificationView[], open: boolean) {
+        setOpenId(open ? null : (stack.at(-1)?.id ?? null));
         // Reading it is what marks it read.
-        if (opening && !row.read) markRead(row.id);
+        if (!open && stack.some((row) => !row.read)) read(stack.map((row) => row.id));
+    }
+
+    // The older pages are held here, not by the feed, so they change here too.
+    function read(ids: readonly string[]) {
+        setOlder((rows) => rows.map((row) => (ids.includes(row.id) ? { ...row, read: true } : row)));
+        const only = ids.length === 1 ? items.find((row) => row.id === ids[0]) : undefined;
+        if (only) markRead(only.id);
+        else markManyRead(ids);
+    }
+
+    function drop(ids: readonly string[]) {
+        setOlder((rows) => rows.filter((row) => !ids.includes(row.id)));
+        const [first, ...rest] = ids;
+        if (first !== undefined && rest.length === 0) remove(first);
+        else removeMany(ids);
     }
 
     // The live feed owns the recent end of the list, so anything paged in that
@@ -148,6 +164,13 @@ export function NotificationsView() {
         return needle ? searchItems(sorted, needle, NOTIFICATION_FIELDS) : sorted;
     }, [needle, narrowed, order]);
 
+    // Looking for one thing lists them one by one; otherwise the ones that say the
+    // same are one row.
+    const stacks = useMemo(
+        () => (needle || event !== ALL_EVENTS ? rows.map((row) => [row]) : stackNotices(rows)),
+        [needle, event, rows]
+    );
+
     // Only what is on screen: an id a filter has since hidden is not something a
     // bulk verb should quietly write to.
     const shown = useMemo(() => new Set(rows.map((row) => row.id)), [rows]);
@@ -155,11 +178,14 @@ export function NotificationsView() {
     const allShownPicked = rows.length > 0 && selected.length === rows.length;
     const narrowing = event !== ALL_EVENTS || state !== "all" || needle !== "";
 
-    function toggle(id: string) {
+    function toggle(ids: readonly string[]) {
         setPicked((current) => {
             const next = new Set(current);
-            if (next.has(id)) next.delete(id);
-            else next.add(id);
+            const all = ids.every((id) => next.has(id));
+            for (const id of ids) {
+                if (all) next.delete(id);
+                else next.add(id);
+            }
             return next;
         });
     }
@@ -268,7 +294,7 @@ export function NotificationsView() {
                         size="sm"
                         variant="ghost"
                         onClick={() => {
-                            markManyRead(selected);
+                            read(selected);
                             setPicked(new Set());
                         }}
                     >
@@ -279,7 +305,7 @@ export function NotificationsView() {
                         size="sm"
                         variant="ghost"
                         onClick={() => {
-                            removeMany(selected);
+                            drop(selected);
                             setPicked(new Set());
                         }}
                     >
@@ -328,19 +354,24 @@ export function NotificationsView() {
                         </span>
                     </div>
                     <ul className="divide-y divide-border">
-                        {rows.map((row) => (
-                            <NotificationRow
-                                key={row.id}
-                                row={row}
-                                picked={picked.has(row.id)}
-                                onPick={() => toggle(row.id)}
-                                expanded={openId === row.id}
-                                onToggle={() => toggleOpen(row)}
-                                scrollTo={linked === row.id}
-                                onRead={() => markRead(row.id)}
-                                onRemove={() => remove(row.id)}
-                            />
-                        ))}
+                        {stacks.map((stack) => {
+                            const ids = stack.map((row) => row.id);
+                            const open = openId !== null && ids.includes(openId);
+                            return (
+                                <NotificationRow
+                                    key={ids.at(-1)}
+                                    row={stackHead(stack)}
+                                    stack={stack}
+                                    picked={ids.every((id) => picked.has(id))}
+                                    onPick={() => toggle(ids)}
+                                    expanded={open}
+                                    onToggle={() => toggleOpen(stack, open)}
+                                    scrollTo={linked !== null && ids.includes(linked)}
+                                    onRead={() => read(ids)}
+                                    onRemove={() => drop(ids)}
+                                />
+                            );
+                        })}
                     </ul>
                 </Card>
             )}
@@ -365,6 +396,7 @@ export function NotificationsView() {
 
 function NotificationRow({
     row,
+    stack,
     picked,
     onPick,
     onRead,
@@ -374,6 +406,8 @@ function NotificationRow({
     scrollTo
 }: {
     row: NotificationView;
+    /** Every alert drawn as this row, newest first; one, for an alert on its own. */
+    stack: readonly NotificationView[];
     picked: boolean;
     onPick: () => void;
     onRead: () => void;
@@ -473,13 +507,25 @@ function NotificationRow({
                         <Check className="size-3.5" />
                     </RowAction>
                 ) : null}
-                <RowAction label={t("history.delete")} onClick={onRemove} className="hover:text-danger">
+                <RowAction
+                    label={
+                        stack.length > 1
+                            ? words("bell.stackDelete", { count: stack.length })
+                            : t("history.delete")
+                    }
+                    onClick={onRemove}
+                    className="hover:text-danger"
+                >
                     <X className="size-3.5" />
                 </RowAction>
             </div>
             {/* Under the whole row rather than in the title's column, so on a
                 phone the message gets the width of the screen. */}
-            {expanded ? (
+            {expanded && stack.length > 1 ? (
+                <div className="mt-2 min-w-0 basis-full sm:ps-[3.25rem]">
+                    <StackLines rows={stack} id={detailId} />
+                </div>
+            ) : expanded ? (
                 <div className="mt-2 flex basis-full flex-col gap-2 sm:ps-[3.25rem]">
                     <NoticeDetail row={row} id={detailId} />
                     <div className="flex flex-wrap items-center gap-1">

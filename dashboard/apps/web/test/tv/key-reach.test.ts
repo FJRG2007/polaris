@@ -72,7 +72,7 @@ vi.mock("@/lib/seasonal-service", () => ({
 vi.mock("@polaris/db", () => ({
     prisma: {
         user: { findUnique: async () => ({ name: "Sample Person" }) },
-        notification: { count: async () => 0 },
+        notification: { findMany: async () => [] },
         tvUpdateRequest: { findUnique: async () => null },
         tvPreference: {
             findUnique: async () => ({

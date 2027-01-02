@@ -33,7 +33,19 @@ let deviceNow: Record<string, unknown> = DEFAULT_DEVICE;
 let controlRefusal: string | null = null;
 
 vi.mock("@polaris/db", () => ({
-    prisma: { notification: { count: async () => 3 } }
+    prisma: {
+        notification: {
+            // Four alerts, two of them saying the same thing: three to read.
+            findMany: async () =>
+                ["One", "Two", "Three", "Three"].map((title, at) => ({
+                    id: `n-${at}`,
+                    type: "deploy.failed",
+                    title,
+                    createdAt: new Date("2026-11-30T10:00:00.000Z"),
+                    actionRequired: false
+                }))
+        }
+    }
 }));
 vi.mock("@/lib/chat/chat-service", () => ({
     unreadTotal: async () => ({ messages: 7, conversations: 2 })

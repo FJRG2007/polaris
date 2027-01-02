@@ -17,7 +17,7 @@
  */
 
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { ArrowRight, Bell, Check, ChevronDown, Copy, ExternalLink, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { badgeLabel } from "@/lib/notification-badge";
@@ -31,6 +31,8 @@ import { usePhone } from "@/components/use-phone";
 import { copyText } from "@/lib/context-menu/editing";
 import { NoticeDetail, noticeText, useNoticeTarget } from "@/components/notifications/notice-detail";
 import type { NotificationView } from "@/lib/notification-service";
+import { StackLines } from "@/components/notifications/stack-lines";
+import { stackHead, stackNotices } from "@/lib/notifications/stacks";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -84,6 +86,7 @@ function NoticeSummary({ item }: { item: NotificationView }) {
  */
 function NoticeRow({
     item,
+    stack,
     expanded,
     onToggle,
     onRead,
@@ -91,6 +94,8 @@ function NoticeRow({
     onLeave
 }: {
     item: NotificationView;
+    /** Every alert drawn as this row, newest first; one, for an alert on its own. */
+    stack: readonly NotificationView[];
     expanded: boolean;
     onToggle: () => void;
     onRead: () => void;
@@ -103,6 +108,7 @@ function NoticeRow({
     const [copied, setCopied] = useState<"done" | "failed" | null>(null);
     const detailId = `notice-${item.id}`;
     const actionClass = "gap-1.5 text-xs";
+    const many = stack.length > 1;
 
     return (
         <div className={cn(expanded && "rounded-md bg-muted/40")}>
@@ -154,9 +160,25 @@ function NoticeRow({
             </div>
             {expanded ? (
                 <div className="flex flex-col gap-2 px-2 pb-2 ps-7">
-                    <NoticeDetail row={item} id={detailId} />
+                    {many ? (
+                        <StackLines
+                            rows={stack}
+                            id={detailId}
+                            wrap={(control, stays) => (
+                                <DropdownMenuItem
+                                    asChild
+                                    className="text-xs"
+                                    onSelect={(event) => (stays ? event.preventDefault() : onLeave())}
+                                >
+                                    {control}
+                                </DropdownMenuItem>
+                            )}
+                        />
+                    ) : (
+                        <NoticeDetail row={item} id={detailId} />
+                    )}
                     <div className="flex flex-wrap items-center gap-1">
-                        {target ? (
+                        {target && !many ? (
                             <DropdownMenuItem asChild onSelect={onLeave} className={cn(actionClass, "font-medium text-primary")}>
                                 {target.external ? (
                                     <a href={target.href} target="_blank" rel="noreferrer noopener">
@@ -171,24 +193,26 @@ function NoticeRow({
                                 )}
                             </DropdownMenuItem>
                         ) : null}
-                        <DropdownMenuItem
-                            className={actionClass}
-                            onSelect={(event) => {
-                                event.preventDefault();
-                                void copyText(noticeText(item, (key) => t(`notice.fields.${key}` as const))).then(
-                                    (done) => setCopied(done ? "done" : "failed")
-                                );
-                            }}
-                        >
-                            <Copy className="size-3.5 shrink-0" />
-                            <span aria-live="polite">
-                                {copied === "done"
-                                    ? t("notice.copied")
-                                    : copied === "failed"
-                                      ? t("notice.copyFailed")
-                                      : t("notice.copy")}
-                            </span>
-                        </DropdownMenuItem>
+                        {many ? null : (
+                            <DropdownMenuItem
+                                className={actionClass}
+                                onSelect={(event) => {
+                                    event.preventDefault();
+                                    void copyText(noticeText(item, (key) => t(`notice.fields.${key}` as const))).then(
+                                        (done) => setCopied(done ? "done" : "failed")
+                                    );
+                                }}
+                            >
+                                <Copy className="size-3.5 shrink-0" />
+                                <span aria-live="polite">
+                                    {copied === "done"
+                                        ? t("notice.copied")
+                                        : copied === "failed"
+                                          ? t("notice.copyFailed")
+                                          : t("notice.copy")}
+                                </span>
+                            </DropdownMenuItem>
+                        )}
                         <DropdownMenuItem
                             className={cn(actionClass, "text-muted-foreground hover:text-danger")}
                             onSelect={(event) => {
@@ -197,7 +221,7 @@ function NoticeRow({
                             }}
                         >
                             <Trash2 className="size-3.5 shrink-0" />
-                            {t("notice.delete")}
+                            {many ? t("bell.stackDelete", { count: stack.length }) : t("notice.delete")}
                         </DropdownMenuItem>
                     </div>
                 </div>
@@ -207,7 +231,8 @@ function NoticeRow({
 }
 
 export function NotificationBell() {
-    const { items, unread, markAllRead, markRead, remove } = useNotificationFeed();
+    const { items, unread, markAllRead, markRead, markManyRead, remove, removeMany } = useNotificationFeed();
+    const stacks = useMemo(() => stackNotices(items), [items]);
     const t = useTranslations("components");
     const badge = badgeLabel(unread);
     const [open, setOpen] = useState(false);
@@ -308,26 +333,36 @@ export function NotificationBell() {
                     </p>
                 ) : (
                     <div className="max-h-[min(32rem,70vh)] min-h-0 overflow-auto overscroll-contain">
-                        {items.slice(0, PREVIEW_COUNT).map((item) => (
-                            <NoticeRow
-                                key={item.id}
-                                item={item}
-                                expanded={openId === item.id}
-                                onToggle={() => {
-                                    const opening = openId !== item.id;
-                                    setOpenId(opening ? item.id : null);
-                                    // Reading it is what marks it read, as
-                                    // opening a thread does in GitHub's inbox.
-                                    if (opening && !item.read) markRead(item.id);
-                                }}
-                                onRead={() => markRead(item.id)}
-                                onRemove={() => {
-                                    setOpenId(null);
-                                    remove(item.id);
-                                }}
-                                onLeave={() => setOpen(false)}
-                            />
-                        ))}
+                        {stacks.slice(0, PREVIEW_COUNT).map((stack) => {
+                            const item = stackHead(stack);
+                            // Its oldest: a new one arriving on top leaves it open.
+                            const id = stack.at(-1)?.id ?? item.id;
+                            const ids = stack.map((row) => row.id);
+                            const one = stack.length === 1;
+                            const read = () => (one ? markRead(item.id) : markManyRead(ids));
+                            return (
+                                <NoticeRow
+                                    key={id}
+                                    item={item}
+                                    stack={stack}
+                                    expanded={openId === id}
+                                    onToggle={() => {
+                                        const opening = openId !== id;
+                                        setOpenId(opening ? id : null);
+                                        // Reading it is what marks it read, as
+                                        // opening a thread does in GitHub's inbox.
+                                        if (opening && !item.read) read();
+                                    }}
+                                    onRead={read}
+                                    onRemove={() => {
+                                        setOpenId(null);
+                                        if (one) remove(item.id);
+                                        else removeMany(ids);
+                                    }}
+                                    onLeave={() => setOpen(false)}
+                                />
+                            );
+                        })}
                     </div>
                 )}
                 <DropdownMenuSeparator />

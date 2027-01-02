@@ -23,6 +23,7 @@ import type { OverviewShortcut, RecentPlace } from "@polaris/core";
 import { WidgetEmpty, WidgetList, WidgetRow } from "../widget-card";
 import { forgetPlace, readRecentPlaces } from "@/lib/overview/recent-places";
 import { Bell, Clock, LayoutGrid, Link2, Plus, X, type LucideIcon } from "lucide-react";
+import { stackHead, stackNotices } from "@/lib/notifications/stacks";
 import { useNotificationFeed } from "@/components/notifications/notifications-provider";
 
 /** How many rows a list card shows. Past this it is a screen, not a card. */
@@ -182,7 +183,7 @@ export function NotificationsWidget() {
 
     return (
         <WidgetList>
-            {feed.items.slice(0, ROWS).map((item) => (
+            {stackNotices(feed.items).slice(0, ROWS).map(stackHead).map((item) => (
                 <WidgetRow
                     key={item.id}
                     // The notice itself, opened in the history - its whole

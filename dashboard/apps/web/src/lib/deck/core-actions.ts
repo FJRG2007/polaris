@@ -10,9 +10,9 @@
  */
 
 import { z } from "zod";
-import { prisma } from "@polaris/db";
 import { callTool } from "./tool-call";
 import { callDeckActions } from "./call-actions";
+import { countUnreadNotices } from "@/lib/notifications/unread-count";
 import { unreadTotal } from "@/lib/chat/chat-service";
 import { translatorFor } from "@/lib/i18n/translate";
 import { PRESENCE_CHOICES, type Locale, type Permission } from "@polaris/core";
@@ -305,11 +305,7 @@ export function coreDeckActions(refused: string): readonly CoreDeckAction[] {
             options: z.object({}),
             fields: [],
             read: async (_options, caller) =>
-                countState(
-                    await prisma.notification.count({
-                        where: { userId: caller.userId, readAt: null }
-                    })
-                ),
+                countState(await countUnreadNotices(caller.userId)),
             wakes: "clock"
         },
         {

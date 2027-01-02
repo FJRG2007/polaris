@@ -42,6 +42,7 @@ import * as updates from "@/lib/tv/update-requests";
 import type { OutsideWeather } from "@/lib/app-extensions/types";
 import * as preferences from "@/lib/tv/preferences";
 import * as picks from "@/lib/tv/catalog-picks";
+import { countUnreadNotices } from "@/lib/notifications/unread-count";
 import { noteLanAddresses, readLanAddresses } from "@/lib/tv/lan-addresses";
 
 /** What this TV says it runs, from the query or its user agent; null when neither reads. */
@@ -114,17 +115,14 @@ export const GET = withKeyUsage(async (request: Request): Promise<Response> => {
     const catalog = picks.reportedCatalog(request);
     if (catalog) await picks.noteTvCatalog(caller.keyId, caller.userId, catalog);
     noteLanAddresses(caller.keyId, readLanAddresses(new URL(request.url).searchParams.get("lan")));
-    const unreadWhere = { userId: caller.userId, readAt: null };
     const [user, unread, alerts, updateRequest, desired, weather, calendar, house] =
         await Promise.all([
         prisma.user.findUnique({
             where: { id: caller.userId },
             select: { name: true, firstName: true, locale: true }
         }),
-        prisma.notification.count({ where: unreadWhere }),
-        prisma.notification.count({
-            where: { ...unreadWhere, OR: [{ actionRequired: true }, { level: "danger" }] }
-        }),
+        countUnreadNotices(caller.userId),
+        countUnreadNotices(caller.userId, { OR: [{ actionRequired: true }, { level: "danger" }] }),
         updates.pendingTvUpdate(caller.keyId),
         preferences.desiredFor(caller.keyId),
         weatherFor(caller.userId),

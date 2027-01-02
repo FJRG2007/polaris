@@ -19,6 +19,8 @@
  * Pure, so both rules can be asserted without a screen.
  */
 
+import { unreadStacks, type Stackable } from "@/lib/notifications/stacks";
+
 /** Management's queue, as `admin-waiting` holds it. */
 export interface AdminQueue {
     readonly reports: number;
@@ -76,13 +78,12 @@ export function railCount(input: {
  * announce the same things, never below what the bell does not already hold.
  */
 export function tabWaiting(input: {
-    readonly bell: readonly { readonly type: string; readonly read: boolean }[];
+    readonly bell: readonly (Stackable & { readonly read: boolean })[];
     readonly apps: Readonly<Record<string, number>>;
     readonly admin: AdminQueue;
 }): number {
-    const unreadOf = (type: string) =>
-        input.bell.filter((row) => !row.read && row.type === type).length;
-    const bellUnread = input.bell.filter((row) => !row.read).length;
+    const unreadOf = (type: string) => unreadStacks(input.bell.filter((row) => row.type === type));
+    const bellUnread = unreadStacks(input.bell);
     const apps = Object.values(input.apps).reduce((sum, count) => sum + count, 0);
     const overlap =
         Math.min(input.admin.update ? 1 : 0, unreadOf(UPDATE_EVENT)) +
