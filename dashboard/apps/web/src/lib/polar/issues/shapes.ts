@@ -78,7 +78,7 @@ export const issueQuerySchema = z.object({
     q: z.string().trim().max(200).default(""),
     kind: z.enum(ISSUE_KINDS).default("issue"),
     /** What is read of one pull request besides itself. */
-    part: z.enum(["files", "checks", "statuses", "targets"]).optional(),
+    part: z.enum(["files", "checks", "statuses", "targets", "board"]).optional(),
     page: z.coerce.number().int().min(1).max(100).default(1)
 });
 
@@ -268,6 +268,45 @@ export function issueFromTracker(issue: core.TrackerIssue): Issue {
         comments: 0,
         updatedAt: issue.updatedAt,
         url: linked(issue.url)
+    };
+}
+
+/** A tracker's issues by the state each is in. */
+export interface TrackerBoard {
+    readonly source: IssueSource;
+    /** The states with an issue in them, from not started to closed. */
+    readonly columns: readonly string[];
+    readonly cards: readonly Issue[];
+    /** How many there are, when more than the cards here. */
+    readonly total: number;
+}
+
+export const BOARD_MAX = 300;
+const STAGES: readonly core.TaskStatusType[] = ["open", "active", "blocked", "done", "closed"];
+
+/** The board of a tracker's issues, the last ones touched first. */
+export function boardOf(
+    source: IssueSource,
+    issues: readonly core.TrackerIssue[],
+    query: string
+): TrackerBoard {
+    const words = query.toLowerCase();
+    const matching = issues
+        .filter((issue) => `${issue.key} ${issue.title}`.toLowerCase().includes(words))
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const shown = matching.slice(0, BOARD_MAX);
+    const stage = new Map<string, number>();
+    for (const issue of shown) {
+        const at = STAGES.indexOf(issue.statusType);
+        stage.set(issue.status, Math.min(at, stage.get(issue.status) ?? at));
+    }
+    return {
+        source,
+        columns: [...stage.keys()].sort(
+            (a, b) => stage.get(a)! - stage.get(b)! || a.localeCompare(b)
+        ),
+        cards: shown.map(issueFromTracker),
+        total: matching.length
     };
 }
 

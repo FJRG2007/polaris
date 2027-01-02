@@ -46,6 +46,8 @@ export async function GET(request: Request): Promise<Response> {
         const answer =
             part === "targets"
                 ? await trackers.trackerTargets(user.id, source)
+                : part === "board"
+                  ? await trackers.trackerBoard(user.id, source, query.data.q)
                 : !number
             ? await provider.listIssues(user.id, query.data)
             : part === "files"

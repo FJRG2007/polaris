@@ -12,6 +12,7 @@ import * as ui from "@polaris/ui";
 import { useEffect, useState } from "react";
 import * as shapes from "@/lib/polar/issues/shapes";
 import { PullParts } from "./pull-files";
+import { TrackerBoard } from "./tracker-board";
 import { readPoll, sendAction } from "@/lib/poll-fetch";
 import { useConfirm } from "@/components/confirm-dialog";
 import { RelativeTime } from "@/components/relative-time";
@@ -21,6 +22,7 @@ import { CircleCheck, CircleDot, ExternalLink, Plus } from "lucide-react";
 
 const PATH = "/api/polar/issues";
 const SOURCE_KEY = "polar.issues.source";
+const SHAPE_KEY = "polar.issues.shape";
 const draftKey = (url: string, number: number, kind: shapes.IssueKind = "issue") =>
     `polar.issues.draft:${url}#${kind === "pull" ? "!" : ""}${number}`;
 
@@ -90,6 +92,16 @@ const change = (body: shapes.IssueChange) =>
         error: "offline"
     }));
 
+const statusesOf = (source: string, number: number): Promise<readonly string[] | null> =>
+    readPoll<Answer<{ statuses: readonly string[] }>>(PATH, {
+        source,
+        number: String(number),
+        part: "statuses"
+    }).then(
+        (answer) => (failed(answer) ? null : answer.statuses),
+        () => null
+    );
+
 export function IssuesView({ kind = "issue" }: { kind?: shapes.IssueKind }) {
     const t = useTranslations("polar");
     const [source, setSource] = useState("");
@@ -100,6 +112,11 @@ export function IssuesView({ kind = "issue" }: { kind?: shapes.IssueKind }) {
     const [number, setNumber] = useState<number | null>(null);
     const [turn, setTurn] = useState(0);
     const [writing, setWriting] = useState(false);
+    const [shape, setShape] = useState<"list" | "board">("list");
+    const toast = ui.useToast();
+    useEffect(() => {
+        if (readStored(SHAPE_KEY) === "board") setShape("board");
+    }, []);
     const sources = useRead<readonly Source[]>({ sources: "1" });
     // A task tracker has no pull requests.
     const known =
@@ -122,8 +139,21 @@ export function IssuesView({ kind = "issue" }: { kind?: shapes.IssueKind }) {
         return () => clearTimeout(timer);
     }, [typed]);
 
+    // Only a tracker has states of its own to lay out as columns.
+    const host = known?.find((each) => each.url === source)?.host;
+    const boards = host !== undefined && host !== "other" && shapes.isTracker(host);
+    const asBoard = boards && shape === "board";
+    const board = useRead<shapes.TrackerBoard>(asBoard ? { source, part: "board", q } : null, turn);
+    const [keptBoard, setKeptBoard] = useState<shapes.TrackerBoard | null>(null);
+    useEffect(() => {
+        if (board && !failed(board)) setKeptBoard(board);
+    }, [board]);
+    // The last one read stays on screen while it is read again.
+    const shownBoard =
+        board && !failed(board) ? board : keptBoard?.source.url === source ? keptBoard : null;
+
     const list = useRead<Listed>(
-        source ? { source, state, q, page: String(page), kind } : null,
+        source && !asBoard ? { source, state, q, page: String(page), kind } : null,
         turn
     );
     const pick = (url: string) => {
@@ -134,6 +164,7 @@ export function IssuesView({ kind = "issue" }: { kind?: shapes.IssueKind }) {
     };
     const again = () => setTurn((now) => now + 1);
     const listed = list && !failed(list) ? list : null;
+    const at = asBoard ? shownBoard?.source : listed?.source;
 
     return (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 p-3">
@@ -155,7 +186,7 @@ export function IssuesView({ kind = "issue" }: { kind?: shapes.IssueKind }) {
                 {kind === "issue" ? (
                     <ui.Button
                     size="sm"
-                    disabled={!listed?.source.login}
+                    disabled={!at?.login}
                     onClick={() => setWriting(true)}
                     className="[@media(pointer:coarse)]:h-11"
                 >
@@ -169,6 +200,81 @@ export function IssuesView({ kind = "issue" }: { kind?: shapes.IssueKind }) {
             ) : known && known.length === 0 ? (
                 <ui.EmptyState icon={<CircleDot />} title={t("issues.noRepositories")} />
             ) : (
+                <>
+                {boards ? (
+                    <div role="group" aria-label={t("issues.projects.view")} className="flex gap-1">
+                        {(["list", "board"] as const).map((each) => (
+                            <ui.Button
+                                key={each}
+                                size="sm"
+                                variant={shape === each ? "outline" : "ghost"}
+                                aria-pressed={shape === each}
+                                className="[@media(pointer:coarse)]:h-11"
+                                onClick={() => {
+                                    setShape(each);
+                                    writeStored(SHAPE_KEY, each);
+                                    setNumber(null);
+                                }}
+                            >
+                                {t(each === "list" ? "issues.list" : "issues.projects.board")}
+                            </ui.Button>
+                        ))}
+                    </div>
+                ) : null}
+                {asBoard ? (
+                    number !== null ? (
+                        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
+                            <Detail
+                                key={`${source}#${number}`}
+                                alone
+                                kind={kind}
+                                source={source}
+                                number={number}
+                                onBack={() => setNumber(null)}
+                                onChanged={again}
+                            />
+                        </div>
+                    ) : (
+                        <>
+                            <ui.Input
+                                value={typed}
+                                maxLength={200}
+                                aria-label={t("issues.search")}
+                                placeholder={t("issues.search")}
+                                onChange={(event) => setTyped(event.target.value)}
+                                className="w-full max-w-md shrink-0"
+                            />
+                            {board && failed(board) ? (
+                                <Problem error={board.error} onRetry={again} />
+                            ) : !shownBoard ? (
+                                <Lines />
+                            ) : shownBoard.cards.length === 0 ? (
+                                <p className="p-2 text-[0.8125rem] text-muted-foreground">
+                                    {t("issues.none")}
+                                </p>
+                            ) : (
+                                <TrackerBoard
+                                    key={source}
+                                    board={shownBoard}
+                                    onOpen={setNumber}
+                                    statusesOf={(each) => statusesOf(source, each)}
+                                    onMove={async (each, status) => {
+                                        const answer = await change({
+                                            op: "status",
+                                            source,
+                                            number: each,
+                                            status
+                                        });
+                                        if (failed(answer))
+                                            toast.show({ title: t(`issues.problem.${answer.error}`) });
+                                        again();
+                                        return !failed(answer);
+                                    }}
+                                />
+                            )}
+                        </>
+                    )
+                ) : (
                 <div className="flex min-h-0 min-w-0 flex-1 gap-3">
                     <div
                         className={ui.cn(
@@ -283,10 +389,12 @@ export function IssuesView({ kind = "issue" }: { kind?: shapes.IssueKind }) {
                         )}
                     </div>
                 </div>
+                )}
+                </>
             )}
-            {writing && listed?.source.login ? (
+            {writing && at?.login ? (
                 <NewIssue
-                    source={listed.source}
+                    source={at}
                     onClose={() => setWriting(false)}
                     onMade={(made) => {
                         setWriting(false);
@@ -348,9 +456,12 @@ function Detail({
     kind,
     source,
     number,
+    alone = false,
     onBack,
     onChanged
 }: {
+    /** Nothing beside it at any width, so the way back always shows. */
+    alone?: boolean;
     kind: shapes.IssueKind;
     source: string;
     number: number;
@@ -452,7 +563,7 @@ function Detail({
     return (
         <article className="min-w-0 space-y-3 p-2">
             {confirmDialog}
-            <ui.Button size="sm" variant="ghost" className="lg:hidden" onClick={onBack}>
+            <ui.Button size="sm" variant="ghost" className={alone ? "" : "lg:hidden"} onClick={onBack}>
                 {t("issues.back")}
             </ui.Button>
             <header className="space-y-1">

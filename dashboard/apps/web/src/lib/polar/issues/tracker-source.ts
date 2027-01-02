@@ -122,6 +122,15 @@ export async function readTrackerIssue(
     };
 }
 
+export async function trackerBoard(
+    userId: string,
+    url: string,
+    q: string
+): Promise<shapes.TrackerBoard | null> {
+    const tracker = await trackerFor(userId, url);
+    return tracker ? shapes.boardOf(tracker.source, await issuesOf(tracker), q) : null;
+}
+
 export async function trackerTargets(
     userId: string,
     url: string
