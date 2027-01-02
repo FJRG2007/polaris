@@ -3,6 +3,7 @@
 /** What can be done with one workflow: run it by hand, turn it on or off, read
  *  its file and copy its status badge. */
 
+import { RowsWaiting } from "./waiting";
 import { readPoll } from "@/lib/poll-fetch";
 import { useState, useTransition } from "react";
 import type { Read } from "@/lib/runners/actions-api";
@@ -22,7 +23,6 @@ import {
     DialogTitle,
     Input,
     Select,
-    Skeleton,
     Switch
 } from "@polaris/ui";
 
@@ -129,7 +129,7 @@ function FileDialog({ repo, workflow, close }: Props) {
                 ) : live.problem ? (
                     <ProblemNote problem={live.problem} />
                 ) : (
-                    <Skeleton className="h-64 w-full" />
+                    <RowsWaiting />
                 )}
             </DialogContent>
         </Dialog>
@@ -213,7 +213,7 @@ function RunDialog({ repo, workflow, close }: Props) {
                     live.problem ? (
                         <ProblemNote problem={live.problem} />
                     ) : (
-                        <Skeleton className="h-32 w-full" />
+                        <RowsWaiting rows={2} />
                     )
                 ) : (
                     <div className="flex flex-col gap-3">

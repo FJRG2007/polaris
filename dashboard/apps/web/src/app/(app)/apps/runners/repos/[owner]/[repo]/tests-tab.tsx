@@ -6,11 +6,12 @@
  * repository's own text, drawn as text.
  */
 
+import { RowsWaiting } from "@/app/(app)/apps/runners/waiting";
 import Link from "next/link";
 import { useState } from "react";
 import { duration } from "./insight-tab";
 import { readPoll } from "@/lib/poll-fetch";
-import { Select, Skeleton } from "@polaris/ui";
+import { Select } from "@polaris/ui";
 import type { Read } from "@/lib/runners/actions-api";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -42,7 +43,7 @@ export function TestsTab({ repo }: { repo: string }) {
             <ProblemNote problem={read.problem} />
             {!data ? (
                 read.problem ? null : (
-                    <Skeleton className="h-64 w-full" />
+                    <RowsWaiting />
                 )
             ) : !data.runs.length ? (
                 <p className="text-sm text-muted-foreground">{t("tests.noRuns")}</p>
@@ -190,7 +191,7 @@ function History({ repo, test }: { repo: string; test: Picked }) {
             </h2>
             <ProblemNote problem={read.problem} />
             {!read.data ? (
-                <Skeleton className="h-24 w-full" />
+                <RowsWaiting rows={2} />
             ) : (
                 <ul className="flex max-h-72 flex-col divide-y divide-border overflow-auto overscroll-contain rounded-lg border border-border">
                     {read.data.map((row, index) => (

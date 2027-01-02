@@ -20,6 +20,7 @@ import { useEffect, useState } from "react";
 import { fetchCurrentBuild, servedBuild } from "@/lib/new-build";
 import { reloadWhenSafe } from "@/lib/reload-when-safe";
 import { claimStaleReload, staleBuildKind } from "@/lib/stale-build";
+import { retriedInVain } from "@/lib/network-retry";
 import { updateInProgress } from "@/lib/update-in-progress";
 import {
     decideRestart,
@@ -42,8 +43,12 @@ export function useRestartRecovery(error: (Error & { digest?: string }) | null |
     readonly updating: boolean;
 } {
     // An old build has its own recovery (`useStaleRecovery`).
+    // The same failure came back from a retry: only loading the page again cures it.
+    const stuck = retriedInVain(error);
     const watch =
-        Boolean(error) && !staleBuildKind(error) && shouldWatchRestart(error, updateInProgress());
+        Boolean(error) &&
+        !staleBuildKind(error) &&
+        (stuck || shouldWatchRestart(error, updateInProgress()));
     const [state, setState] = useState<RestartRecovery>(watch ? "waiting" : "none");
     const [updating, setUpdating] = useState(false);
 
@@ -73,7 +78,7 @@ export function useRestartRecovery(error: (Error & { digest?: string }) | null |
                 probe,
                 served: servedBuild(),
                 sawDown,
-                updating: now,
+                updating: now || stuck,
                 elapsedMs: Date.now() - started
             });
             if (verdict === "wait") {
@@ -103,7 +108,7 @@ export function useRestartRecovery(error: (Error & { digest?: string }) | null |
             if (timer) clearTimeout(timer);
             stopHolding?.();
         };
-    }, [watch, error]);
+    }, [watch, stuck, error]);
 
     return { state, updating };
 }
