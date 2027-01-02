@@ -14,15 +14,18 @@
  * and replays the log up to the moment asked for. Whoever asked can then point
  * services at it, copy data out of it, or delete it.
  *
- * What this does not do: the archive lives on the server's own disk, beside the
- * instance. It protects against a bad migration, a dropped table, a mistaken
- * DELETE - not against losing the disk. The instance's ordinary backups are what
- * travel off the machine.
+ * The archive lives on the server's own disk, beside the instance, which covers a bad
+ * migration, a dropped table, a mistaken DELETE. Losing the server is what the copy on
+ * another machine is for (`archive-copy.ts`), and a recovery from it can land anywhere.
  */
 
 import { prisma } from "@polaris/db";
+import { HISTORY_RESTARTED } from "@/lib/unexpected-failure";
 import { assertEnvironmentRoom } from "@/lib/orgs/quota-service";
 import { shortHash, slugify } from "@polaris/deploy";
+import { dropArchiveCopies } from "./archive-copy-drop";
+import { bringArchive, copiedWindow, copyArchives } from "./archive-copy";
+import { targetFor } from "@/lib/server-moves/service";
 import { deployDatabase, deployDatabaseAndWait } from "@/lib/database-service";
 import {
     DatabaseOperationError,
@@ -38,9 +41,12 @@ import {
     pitrBaseBackupCommand,
     pitrBaseFor,
     pitrCleanupCommands,
+    pitrHasSegmentCommand,
     pitrLabel,
     pitrNewestHistoryCommand,
     pitrPrepareCommand,
+    pitrSpentCommand,
+    PITR_GAP_FILE,
     PITR_KEEP_DAYS,
     PITR_MOUNT
 } from "@polaris/core";
@@ -104,12 +110,13 @@ export async function setPitr(
                 ports.runIn(context.container, [
                     "sh",
                     "-c",
-                    'rm -rf "$1/wal" "$1/base"',
+                    'rm -rf "$1/wal" "$1/base" "$1/gap"',
                     "polaris",
                     PITR_MOUNT
                 ])
             ).catch(() => undefined);
         }
+        await dropArchiveCopies(row.id, ownerId);
         await prisma.databaseBaseBackup.deleteMany({ where: { databaseId: row.id } });
     }
     await prisma.managedDatabase.update({
@@ -175,9 +182,19 @@ export async function pitrWindow(databaseId: string, ownerId: string) {
         orderBy: { finishedAt: "asc" },
         select: { label: true, finishedAt: true }
     });
+    const copied = row.pitr ? await copiedWindow(databaseId) : null;
     return {
         enabled: row.pitr,
         keepDays: row.pitrKeepDays,
+        // Kept on another machine too: where (null is Polaris's own), and what it reaches.
+        copy: copied
+            ? {
+                  place: copied.place?.kind === "local" ? null : (copied.place?.name ?? null),
+                  from: copied.bases[0]?.finishedAt.toISOString() ?? null,
+                  until: copied.until.toISOString(),
+                  late: copied.late
+              }
+            : null,
         from: bases[0]?.finishedAt.toISOString() ?? null,
         baseBackups: bases.map((base) => ({
             label: base.label,
@@ -220,6 +237,21 @@ export async function sweepArchives(): Promise<{
     for (const row of rows) {
         try {
             const context = await instanceContext(row.id, row.environment.project.ownerId);
+            if (await historyBroke(context)) {
+                await restartArchive(row.id, row.environment.project.ownerId);
+                backups += 1;
+                await prisma.databaseOperation.create({
+                    data: {
+                        databaseId: row.id,
+                        kind: "archive",
+                        status: "failed",
+                        step: "Recovery history",
+                        error: HISTORY_RESTARTED,
+                        finishedAt: new Date()
+                    }
+                });
+                continue;
+            }
             const newest = await prisma.databaseBaseBackup.findFirst({
                 where: { databaseId: row.id },
                 orderBy: { finishedAt: "desc" },
@@ -253,6 +285,15 @@ export async function sweepArchives(): Promise<{
     return { instances: rows.length, backups, failed };
 }
 
+/** Whether the server let a segment go to keep its disk from filling. */
+async function historyBroke(context: InstanceContext): Promise<boolean> {
+    let broke = false;
+    await withPorts(context, async (ports) => {
+        broke = (await ports.runIn(context.container, ["test", "-f", PITR_GAP_FILE])).code === 0;
+    });
+    return broke;
+}
+
 async function pruneArchive(context: InstanceContext, keepDays: number): Promise<void> {
     const bases = await prisma.databaseBaseBackup.findMany({
         where: { databaseId: context.id },
@@ -279,22 +320,28 @@ async function pruneArchive(context: InstanceContext, keepDays: number): Promise
 }
 
 /**
- * Start again after a major upgrade: segments and base backups written by the
- * previous version cannot be replayed by the new one, so they go, and a first
- * base backup of the upgraded instance opens a new window.
+ * Start again, where what is archived can no longer be replayed to now: after a major
+ * upgrade, whose new version reads none of it, or a gap left by a disk with no room. It
+ * goes, and a first base backup opens a new window.
  */
 export async function restartArchive(databaseId: string, ownerId: string): Promise<void> {
     const context = await instanceContext(databaseId, ownerId);
     await withPorts(context, async (ports) => {
         await waitReady(ports, context);
         await runStep(ports, context.container, {
-            argv: ["sh", "-c", 'rm -rf "$1/wal" "$1/base"', "polaris", PITR_MOUNT],
-            describe: "Removing the previous version's archive"
+            argv: ["sh", "-c", 'rm -rf "$1/wal" "$1/base" "$1/gap"', "polaris", PITR_MOUNT],
+            describe: "Removing the archive that can no longer be replayed"
         });
         await runStep(ports, context.container, pitrPrepareCommand());
     });
+    await dropArchiveCopies(databaseId, ownerId);
     await prisma.databaseBaseBackup.deleteMany({ where: { databaseId } });
     await takeBaseBackup(context);
+}
+
+/** Copy what every archiving instance has archived since the last pass to another machine. */
+export async function copyEveryArchive(): Promise<{ instances: number; failed: number }> {
+    return copyArchives(sealArchive);
 }
 
 /** How long a recovered instance is given to replay the archive to its target. */
@@ -310,7 +357,7 @@ export async function recoverToTime(
     databaseId: string,
     ownerId: string,
     userId: string,
-    input: { target: Date; name: string }
+    input: { target: Date; name: string; serverId?: string }
 ): Promise<{ databaseId: string }> {
     const source = await prisma.managedDatabase.findFirst({
         where: { id: databaseId, environment: { project: { ownerId } } }
@@ -319,15 +366,26 @@ export async function recoverToTime(
     await pitrInstance(databaseId, ownerId);
     if (!source.pitr)
         throw new DatabaseOperationError("Point-in-time recovery is not on for this instance.");
-    if (source.status !== "running") {
+    const place = input.serverId ? await targetFor(input.serverId, ownerId) : null;
+    if (input.serverId && !place)
+        throw new DatabaseOperationError("That server is not there any more.");
+    // On another server, or with the original down, only the copy can be read.
+    const targetId = place?.id ?? source.targetId;
+    const fromCopy = targetId !== source.targetId || source.status !== "running";
+    const copied = fromCopy ? await copiedWindow(databaseId) : null;
+    if (fromCopy && !copied)
         throw new DatabaseOperationError(
-            "The instance has to be running: the last minute of its log is still inside it."
+            "The instance has to be running: its history is not on another machine yet."
         );
-    }
     const target = input.target;
     if (target.getTime() > Date.now())
         throw new DatabaseOperationError("That moment has not happened yet.");
-    const bases = await prisma.databaseBaseBackup.findMany({ where: { databaseId } });
+    if (copied && target > copied.until)
+        throw new DatabaseOperationError(
+            `The copy reaches ${copied.until.toISOString()}; pick a moment before that.`
+        );
+    const bases =
+        copied?.bases ?? (await prisma.databaseBaseBackup.findMany({ where: { databaseId } }));
     const base = pitrBaseFor(bases, target);
     if (!base) {
         const oldest = [...bases].sort(
@@ -356,7 +414,7 @@ export async function recoverToTime(
     const created = await prisma.managedDatabase.create({
         data: {
             environmentId: source.environmentId,
-            targetId: source.targetId,
+            targetId,
             name: input.name,
             slug,
             engine: source.engine,
@@ -370,15 +428,18 @@ export async function recoverToTime(
             credentialKeyId: source.credentialKeyId,
             recoveredFromId: source.id,
             recoveryBase: base.label,
-            recoveryTarget: target
+            recoveryTarget: target,
+            recoveryFromCopy: fromCopy
         },
         select: { id: true }
     });
     const operation = await startOperation(created.id, "recover", userId);
     void (async () => {
         try {
-            await operation.step("Closing the log up to now");
-            await sealArchive(await instanceContext(source.id, ownerId));
+            if (!fromCopy) {
+                await operation.step("Closing the log up to now");
+                await sealArchive(await instanceContext(source.id, ownerId));
+            }
             await operation.step(
                 `Starting from the base backup of ${base.finishedAt.toISOString()}`
             );
@@ -387,8 +448,23 @@ export async function recoverToTime(
                 throw new DatabaseOperationError(
                     `The recovered instance did not start: ${failure}`
                 );
+            const recovered = await instanceContext(created.id, ownerId);
+            if (fromCopy) {
+                await operation.step("Bringing the history from its copy");
+                await bringArchive(
+                    source.id,
+                    base.label,
+                    base.historyFile.slice(0, 24),
+                    recovered,
+                    (done, total) => operation.progress(done, total)
+                );
+            }
             await operation.step("Replaying the log to the moment asked for");
-            await waitForPromotion(await instanceContext(created.id, ownerId));
+            await waitForPromotion(recovered);
+            if (fromCopy)
+                await withPorts(recovered, (ports) =>
+                    ports.runIn(recovered.container, pitrSpentCommand())
+                ).catch(() => undefined);
             await operation.succeed();
         } catch (error) {
             await operation.fail(error);
@@ -446,11 +522,7 @@ async function sealArchive(context: InstanceContext): Promise<void> {
             throw new DatabaseOperationError("PostgreSQL did not name the segment it closed.");
         const deadline = Date.now() + 5 * 60_000;
         while (Date.now() < deadline) {
-            const found = await ports.runIn(context.container, [
-                "test",
-                "-f",
-                `${PITR_MOUNT}/wal/${segment}`
-            ]);
+            const found = await ports.runIn(context.container, pitrHasSegmentCommand(segment));
             if (found.code === 0) return;
             await new Promise((resolve) => setTimeout(resolve, 2000));
         }

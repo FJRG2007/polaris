@@ -9,6 +9,7 @@
  */
 
 import { join } from "node:path";
+import { Readable } from "node:stream";
 import { request } from "node:http";
 import { prisma } from "@polaris/db";
 import { readFileSync } from "node:fs";
@@ -18,12 +19,16 @@ import * as hosts from "@/lib/host-service";
 import { getPorts } from "@/lib/deploy/runtime";
 import * as deploys from "@/lib/deploy-service";
 import { createHostSchema } from "@polaris/core";
+import * as pitr from "@/lib/database-ops/pitr";
+import { shortHash, singleFileTar } from "@polaris/deploy";
 import { setEnvVar } from "@/lib/env-var-service";
 import * as databases from "@/lib/database-service";
 import * as servers from "@/lib/service-servers/service";
 import * as moves from "@/lib/server-moves/service";
 import { currentReleaseRef } from "@/lib/deploy/releases";
 import { applyOutgoingHosts } from "@/lib/deploy/outgoing";
+import { runDesiredStatePass } from "@/lib/deploy/desired-state";
+import { restartForIsolation } from "@/lib/deploy/network-isolation";
 import { sweepPagePreviews } from "@/lib/deploy/page-previews";
 import { importPlatform } from "@/lib/deploy/platform-import/create";
 import { readPlatform } from "@/lib/deploy/platform-import/sources";
@@ -278,6 +283,54 @@ describe("a service in use", () => {
         expect((await stop("a new deploy")).cut).toEqual([]);
     });
 
+    it("restarts beside the others, refusing nobody, and a stopped one stays stopped", async () => {
+        const apps = [];
+        for (const name of ["fleet-a", "fleet-b", "fleet-c", "fleet-d"]) apps.push(await site(name, false));
+        const shut = apps.pop()!;
+        await deploys.setApplicationRunning(shut.id, ownerId, false);
+        const ids = apps.map((app) => app.id);
+        const stops = apps.map((app) => visit(addressOf("one"), app.host));
+        const from = new Date();
+        await restartForIsolation(
+            [
+                {
+                    environmentId,
+                    projectId: "",
+                    change: "restart",
+                    from: "environment",
+                    databaseIds: [],
+                    applicationIds: ids
+                }
+            ],
+            ownerId,
+            ownerId
+        );
+        const runs = () =>
+            prisma.deployment.findMany({
+                where: { deployableId: { in: ids }, createdAt: { gte: from } },
+                select: { status: true, startedAt: true, finishedAt: true, error: true }
+            });
+        for (let look = 0; look < 300 && (await runs()).some((run) => !run.finishedAt); look++)
+            await sleep(500);
+        await sleep(15_000);
+        for (const [index, stop] of stops.entries())
+            expect((await stop(`${index + 1} of 3 restarted together`)).cut).toEqual([]);
+
+        const done = await runs();
+        expect(done.map((run) => run.status)).toEqual(["running", "running", "running"]);
+        // Every one started before the first was done.
+        const firstEnd = Math.min(...done.map((run) => run.finishedAt!.getTime()));
+        expect(done.filter((run) => run.startedAt!.getTime() < firstEnd).length).toBeGreaterThan(1);
+
+        // The pass that keeps stopped services down leaves it alone when nobody asked,
+        // and leaves it up once somebody deploys it.
+        await runDesiredStatePass();
+        expect((await get(addressOf("one"), shut.host, "/")).status).not.toBe(200);
+        expect(await deploys.deployAndWait(shut.id, ownerId, ownerId)).toBeNull();
+        await runDesiredStatePass();
+        await answers(addressOf("one"), shut.host);
+    });
+
     it("has a picture of its front page taken, and leaves no browser behind", async () => {
         const app = await site("pictured", false);
         // The newest release goes first, so this one is in the first pass.
@@ -377,6 +430,75 @@ const BEFORE = [
     "docker exec old-web-1 sh -c 'echo from-a-volume > /media/file && chown 1000:1000 /media/file'",
     "until docker exec old-db-1 psql -h 127.0.0.1 -U postgres -d shop -c 'create table goods as select generate_series(1, 5000) as id'; do sleep 1; done"
 ].join("\n");
+
+describe("a database whose server is lost", () => {
+    it("is rebuilt on another one from its copied history, as it was at the moment asked for", async () => {
+        const db = await databases.createDatabase(ownerId, {
+            environmentId,
+            targetId: target.one,
+            name: "ledger",
+            engine: "postgres",
+            privileges: "owner"
+        });
+        expect(await databases.deployDatabaseAndWait(db.id, ownerId, ownerId)).toBeNull();
+        await pitr.setPitr(db.id, ownerId, ownerId, { enabled: true, keepDays: 1 });
+        for (let look = 0; look < 180; look++) {
+            if (await prisma.databaseBaseBackup.count({ where: { databaseId: db.id } })) break;
+            await sleep(1000);
+        }
+        const row = await prisma.managedDatabase.findUniqueOrThrow({ where: { id: db.id } });
+        const ask = (on: string, container: string, sql: string) =>
+            said(on, container, `psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "${sql}"`);
+        await ask(
+            target.one,
+            row.containerName,
+            "create table paid (id int primary key); insert into paid select generate_series(1, 20000)"
+        );
+        await sleep(2000);
+        const moment = new Date();
+        await sleep(2000);
+        await ask(target.one, row.containerName, "delete from paid");
+        expect(await pitr.copyEveryArchive()).toMatchObject({ failed: 0 });
+        const files = await prisma.databaseArchiveCopy.findMany({ where: { databaseId: db.id } });
+        console.log("copied:", files.map((one) => `${one.kind} ${one.bytes}`).join(", "));
+        expect(new Set(files.map((one) => one.kind))).toEqual(new Set(["log", "base"]));
+
+        // Everything the original had on its server goes.
+        const ports = await getPorts(
+            await prisma.deployTarget.findUniqueOrThrow({ where: { id: target.one } }),
+            ownerId
+        );
+        try {
+            await ports.runIn(row.containerName, ["sh", "-c", "rm -rf /polaris-pitr/*"]);
+            await ports.composeDown(`polaris-db-${shortHash(db.id, 8)}`);
+        } finally {
+            await ports.dispose();
+        }
+        await prisma.managedDatabase.update({ where: { id: db.id }, data: { status: "failed" } });
+
+        const { databaseId } = await pitr.recoverToTime(db.id, ownerId, ownerId, {
+            target: moment,
+            name: "ledger back",
+            serverId: server.two
+        });
+        let done = "";
+        for (let look = 0; look < 300 && done !== "succeeded"; look++) {
+            const work = await prisma.databaseOperation.findFirst({
+                where: { databaseId, kind: "recover" }
+            });
+            done = work?.status ?? "";
+            if (done === "failed") throw new Error(`the recovery failed: ${work?.error}`);
+            await sleep(1000);
+        }
+        expect(done).toBe("succeeded");
+        const back = await prisma.managedDatabase.findUniqueOrThrow({ where: { id: databaseId } });
+        expect(back.targetId).toBe(target.two);
+        expect(
+            (await ask(target.two, back.containerName, "select count(*) from paid")).trim()
+        ).toBe("20000");
+        await ask(target.two, back.containerName, "insert into paid values (20001)");
+    });
+});
 
 describe("containers that were already there", () => {
     it("come with their files and data, and keep running", async () => {
@@ -564,5 +686,55 @@ describe("an environment that limits where its services connect to", () => {
         expect(open).toBe(true);
         expect(await reaches(shut, "https://registry.npmjs.org/-/ping")).toBe(false);
         expect(await said(target.one, shut, since)).toBe(before);
+    });
+});
+
+describe("a build", () => {
+    /** One step that holds 300 MB at once. */
+    const HEAVY = [
+        "FROM node:22-alpine",
+        "RUN node -e \"const b = Buffer.alloc(300 * 1048576, 1); console.log('held', b.length)\""
+    ].join("\n");
+    const group = (file: string) =>
+        execFileSync("sudo", [
+            ...["incus", "exec", "one", "--", "cat", `/sys/fs/cgroup/polaris-build.slice/${file}`]
+        ])
+            .toString()
+            .trim();
+
+    it("stays within its limits, and behind the services when it has none", async () => {
+        const row = await prisma.deployTarget.findUniqueOrThrow({ where: { id: target.one } });
+        const ports = await getPorts(row, ownerId);
+        let said = "";
+        const build = (memoryMb?: number) =>
+            ports.build(
+                {
+                    tag: "polaris/heavy:1",
+                    contextTar: Readable.from([singleFileTar("Dockerfile", HEAVY)]),
+                    noCache: true,
+                    ...(memoryMb ? { limits: { group: "heavy", cpus: 0.5, memoryMb } } : {})
+                },
+                (chunk) => void (said += chunk.toString())
+            );
+        try {
+            await expect(build(128)).rejects.toThrow("the build exited with code");
+            expect(said).not.toContain("without limits");
+            expect(group("heavy/cpu.max")).toBe("50000 100000");
+            expect(Number(/^oom_kill (\d+)$/m.exec(group("heavy/memory.events"))?.[1])).toBeGreaterThan(0);
+
+            said = "";
+            await build(1024);
+            expect(said).toContain("held 314572800");
+
+            await build();
+            expect(group("cpu.weight")).toBe("20");
+            expect(group("any/memory.max")).toBe("max");
+            expect(Number(/^usage_usec (\d+)$/m.exec(group("any/cpu.stat"))?.[1])).toBeGreaterThan(0);
+        } catch (error) {
+            console.log(said.slice(-3000));
+            throw error;
+        } finally {
+            await ports.dispose();
+        }
     });
 });

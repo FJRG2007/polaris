@@ -79,6 +79,7 @@ export class SwarmRuntime implements RuntimeDriver {
                             ? "docker"
                             : "nixpacks",
                     ...(plan.build.noCache ? { noCache: true } : {}),
+                    ...(plan.build.limits ? { limits: plan.build.limits } : {}),
                     ...dockerfileBuildOptions(
                         plan.build,
                         context.dockerfile || plan.build.method !== "nixpacks" ? "docker" : "nixpacks",

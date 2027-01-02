@@ -665,6 +665,8 @@
         "criticalTitle": "{server} nearly went down",
         "memoryBody": "{service} kept using more memory ({used}), so Polaris holds it to {limit}. If it needs more, it restarts by itself.",
         "cpuBody": "{service} was taking {used}% of the processor, so Polaris holds it to {limit}%.",
+        "revivedTitle": "A service on {server} had stopped answering",
+        "revivedBody": "{service} was running but failed its health check, so Polaris restarted it.",
         "restartedBody": "{service} was using {used} and the server was about to stop answering, so Polaris restarted it.",
         "helplessBody": "Memory ran out and nothing left may be restarted. Stop something, or move a service to another server.",
         "wentDownTitle": "{server} went down and is back",
@@ -676,6 +678,11 @@
         "createdBody": "It found {nas} and copies its own data there daily, keeping the last 14. You can change this in Backups.",
         "proposeTitle": "Copy Polaris's own backup to your NAS",
         "proposeBody": "Polaris's backups stay on this machine, so a failing disk would take them too. {nas} is connected: add it to the plan in Backups."
+    },
+    "databaseBackup": {
+        "title": "{count, plural, one {{name} is now copied every day} other {# databases are now copied every day}}",
+        "toNas": "The copies go to {nas}. You can change when and where in Backups.",
+        "body": "The copies stay on Polaris's own machine. Connect a NAS, or pick another place in Backups, to keep them if that disk fails."
     },
     "deadContainers": {
         "title": "{count, plural, one {Polaris removed a container that served nothing} other {Polaris removed # containers that served nothing}}",
@@ -842,5 +849,9 @@
     "secretSources": {
         "title": "{name} no longer gets its values",
         "body": "The secret manager refused, or the values are gone. Services keep the last ones; open the variable group to fix it."
+    },
+    "archiveLate": {
+        "title": "The history of {name} is not reaching its other machine",
+        "body": "Nothing has been copied for an hour. The database works, but if its server were lost now, its latest changes would go with it. Check that the storage it is copied to can be reached."
     }
 }

@@ -11,7 +11,7 @@ import { Badge, Switch } from "@polaris/ui";
 import { useCallback, useState } from "react";
 import { serverOverload } from "./servers-polls";
 import { useDisplayFormat } from "@/components/display-format";
-import type { GuardChoice } from "@/lib/overload-guard/report";
+import { NOT_ANSWERING, type GuardChoice } from "@/lib/overload-guard/report";
 import { useLiveRead } from "@/components/use-live-resource";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
@@ -40,7 +40,7 @@ function EventLine({ event }: { event: OverloadEvent }) {
     return (
         <li className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-1.5 text-sm">
             <span className="min-w-0 break-words">
-                {t(`overload.event.${event.kind}`, {
+                {t(`overload.event.${event.detail === NOT_ANSWERING ? "revived" : event.kind}`, {
                     service,
                     who: event.detail ?? "-",
                     used: inBytes ? formatBytes(event.used) : `${event.used}%`,

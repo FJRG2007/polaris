@@ -228,12 +228,51 @@ describe("MongoDB replica set", () => {
 });
 
 describe("point-in-time recovery", () => {
-    it("archives with the command the manual gives, into the mounted archive", () => {
+    it("archives compressed, in one line the server reads as one setting", () => {
         const command = core.pitrServerCommand();
         expect(command).toContain("archive_mode=on");
-        expect(command).toContain(
-            "archive_command=test ! -f /polaris-pitr/wal/%f && cp %p /polaris-pitr/wal/%f"
-        );
+        const archive = command.find((part) => part.startsWith("archive_command="))!;
+        expect(archive).toContain("gzip -1 -c %p");
+        // Anything else after a % is not a placeholder PostgreSQL knows.
+        expect(archive.match(/%[^fp]/g)).toBeNull();
+        expect(archive).not.toMatch(/[\n\r\t]/);
+    });
+
+    it("finds a segment archived before they were compressed", () => {
+        const segment = "000000010000000000000003";
+        expect(core.pitrHasSegmentCommand(segment)).toEqual([
+            "test",
+            "-f",
+            `/polaris-pitr/wal/${segment}.gz`,
+            "-o",
+            "-f",
+            `/polaris-pitr/wal/${segment}`
+        ]);
+        expect(() => core.pitrHasSegmentCommand("x; rm -rf /")).toThrow();
+    });
+
+    it("gathers only what came after the last segment copied", () => {
+        const argv = core.pitrCollectCommand("000000010000000000000003").argv;
+        expect(argv.slice(3)).toEqual(["polaris", "/polaris-pitr", "000000010000000000000003", "64"]);
+        expect(core.pitrCollectCommand("").argv[5]).toBe("");
+        expect(() => core.pitrCollectCommand("3; rm -rf /")).toThrow();
+        expect(
+            core.readPitrBatch("000000010000000000000004 000000010000000000000009 10240\n")
+        ).toEqual({
+            first: "000000010000000000000004",
+            last: "000000010000000000000009",
+            bytes: 10240
+        });
+        expect(core.readPitrBatch("none\n")).toBe("none");
+        expect(core.readPitrBatch("reset\n")).toBe("reset");
+        expect(() => core.readPitrBatch("tar: no space left")).toThrow();
+    });
+
+    it("waits for the files when it recovers from a copy, and only then", () => {
+        const label = "2026-09-10T00-00-00Z";
+        const at = new Date("2026-09-10T08:15:30Z");
+        expect(core.pitrRecoveryCommand(label, at, { fromCopy: true })[2]).toContain("/arrived");
+        expect(core.pitrRecoveryCommand(label, at)[2]).not.toContain("/arrived");
     });
 
     it("labels a base backup with a timestamp safe in a path", () => {
@@ -264,6 +303,8 @@ describe("point-in-time recovery", () => {
         expect(commands.map((command) => command.argv[0])).toEqual(["rm", "pg_archivecleanup"]);
         expect(commands[1]!.argv).toEqual([
             "pg_archivecleanup",
+            "-x",
+            ".gz",
             "/polaris-pitr/wal",
             "000000010000000000000003.00000028.backup"
         ]);

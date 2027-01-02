@@ -2,6 +2,7 @@
     "database": {
         "unreadable": "Could not read this database",
         "unexpected": "It stopped on an error Polaris did not expect. Try again.",
+        "historyRestarted": "The server's disk was almost full, so the history stopped to keep the database running. It starts again from that moment; earlier ones can no longer be recovered.",
         "tabs": {
             "version": "Version",
             "settings": "Settings",
@@ -127,7 +128,7 @@
         },
         "pitr": {
             "title": "Continuous archiving",
-            "hint": "Every change is archived, with a base backup each day, so the instance can be rebuilt as it was at any moment in the window. The archive is on this server's disk: it covers mistakes, not a lost disk.",
+            "hint": "Every change is kept, with a base backup each day, so the database can be rebuilt as it was at any moment in the window. It is copied to another machine every few minutes, in case this server is lost.",
             "onTitle": "Turn on point-in-time recovery?",
             "offTitle": "Turn off point-in-time recovery?",
             "onBody": "The instance restarts with archiving on, and takes its first base backup.",
@@ -142,7 +143,14 @@
             "outsideWindow": "Pick a moment inside the window above.",
             "confirmTitle": "Recover {name} as it was at {time}?",
             "confirmBody": "A new database, {name}, is created from the base backup before that moment and replays the log up to it. That can take a while on a busy instance.",
-            "recover": "Recover"
+            "recover": "Recover",
+            "copied": "Also kept on {place}, encrypted, up to {until}.",
+            "copyLate": "The copy on {place} stopped at {until}. Check that it can be reached; what is missing is sent as soon as it can.",
+            "notCopied": "Only on this server so far. Connect a NAS or another storage in Drive to keep it if this server is lost.",
+            "polaris": "Polaris's own machine",
+            "server": "Server",
+            "fromCopy": "Rebuilt from the copy, which covers {from} to {until}.",
+            "noCopy": "There is no complete copy yet to rebuild it from."
         },
         "copy": {
             "sourcesUnreadable": "Could not list the databases to copy from",

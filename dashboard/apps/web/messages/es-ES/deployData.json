@@ -1,6 +1,7 @@
 {
     "database": {
         "unexpected": "Se detuvo por un error que Polaris no esperaba. Vuelve a intentarlo.",
+        "historyRestarted": "El disco del servidor estaba casi lleno y el historial se detuvo para que la base de datos siguiera en marcha. Vuelve a empezar desde ese momento; los anteriores ya no se pueden recuperar.",
         "unreadable": "No se pudo leer esta base de datos",
         "tabs": {
             "version": "Versión",
@@ -127,7 +128,7 @@
         },
         "pitr": {
             "title": "Archivado continuo",
-            "hint": "Cada cambio se archiva, con una copia base cada día, para poder reconstruir la instancia tal como estaba en cualquier momento de la ventana. El archivo está en el disco de este servidor: cubre errores, no la pérdida del disco.",
+            "hint": "Se guarda cada cambio, con una copia base al día, para reconstruir la base de datos tal como estaba en cualquier momento de la ventana. Se copia a otra máquina cada pocos minutos, por si se pierde este servidor.",
             "onTitle": "¿Activar la recuperación a un punto en el tiempo?",
             "offTitle": "¿Desactivar la recuperación a un punto en el tiempo?",
             "onBody": "La instancia se reinicia con el archivado activado y hace su primera copia base.",
@@ -142,7 +143,14 @@
             "outsideWindow": "Elige un momento dentro de la ventana de arriba.",
             "confirmTitle": "¿Recuperar {name} tal como estaba el {time}?",
             "confirmBody": "Se crea una base de datos nueva, {name}, a partir de la copia base anterior a ese momento y se reproduce el registro hasta él. Puede tardar en una instancia con mucha actividad.",
-            "recover": "Recuperar"
+            "recover": "Recuperar",
+            "copied": "También en {place}, cifrado, hasta el {until}.",
+            "copyLate": "La copia en {place} se paró el {until}. Comprueba que se puede acceder; lo que falta se envía en cuanto se pueda.",
+            "notCopied": "Por ahora solo en este servidor. Conecta un NAS u otro almacenamiento en Drive para conservarlo si se pierde.",
+            "polaris": "la máquina de Polaris",
+            "server": "Servidor",
+            "fromCopy": "Se reconstruye desde la copia, que cubre del {from} al {until}.",
+            "noCopy": "Aún no hay una copia completa desde la que reconstruirla."
         },
         "copy": {
             "sourcesUnreadable": "No se pudieron listar las bases de datos de origen",

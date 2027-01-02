@@ -30,12 +30,17 @@
  * service's history and the audit log, with nobody as the actor, so a server
  * that went down without anybody pressing anything says who did it.
  *
+ * And it leaves alone a service with a deploy under way. Somebody starting a stopped
+ * service is recorded as wanting it up only once it is, and a pass landing in those
+ * seconds stopped the new container and had the deploy report that it died.
+ *
  * Server-only.
  */
 
 import { prisma } from "@polaris/db";
 import { serviceRef } from "./releases";
 import { getPorts } from "./runtime";
+import { IN_FLIGHT_DEPLOY_STATUSES } from "./status";
 import * as activity from "@/lib/activity/activity";
 import { recordDeployAudit } from "@/lib/deploy-audit";
 import { adoptsRunningService } from "@/lib/app-extensions/registry";
@@ -83,6 +88,7 @@ export async function runDesiredStatePass(): Promise<DesiredStatePass> {
         }
     });
     if (apps.length === 0) return { checked: 0, stopped: 0, unreachable: 0, adopted: 0 };
+    const deploying = await deployingNow(apps.map((app) => app.id));
 
     type Deployed = (typeof apps)[number];
     const byTarget = new Map<string, Deployed[]>();
@@ -107,6 +113,7 @@ export async function runDesiredStatePass(): Promise<DesiredStatePass> {
         }
         try {
             for (const app of group) {
+                if (deploying.has(app.id)) continue;
                 const { project } = serviceRef(app.environment.project.slug, app.slug, app.id);
                 // Running only - that is what the listing filters on - so a
                 // service that is properly down answers with nothing and costs
@@ -122,6 +129,9 @@ export async function runDesiredStatePass(): Promise<DesiredStatePass> {
                     continue;
                 }
                 if (running.length === 0) continue;
+                // Again, as of now: the pass can be minutes in, and somebody may have
+                // started it since.
+                if ((await deployingNow([app.id])).size > 0) continue;
                 // Asked before anything is stopped: the app may have stopped it
                 // itself, and somebody may since have brought it back.
                 if (await adoptsRunningService(app.environment.project.ownerId, app.id)) {
@@ -155,6 +165,25 @@ export async function runDesiredStatePass(): Promise<DesiredStatePass> {
     }
 
     return { checked: apps.length, stopped, unreachable, adopted };
+}
+
+/** How long after a deploy ends its service is still left alone, while what it
+ *  started is being recorded. */
+const SETTLING_MS = 60_000;
+
+async function deployingNow(ids: readonly string[]): Promise<Set<string>> {
+    const rows = await prisma.deployment.findMany({
+        where: {
+            deployableType: "application",
+            deployableId: { in: [...ids] },
+            OR: [
+                { status: { in: [...IN_FLIGHT_DEPLOY_STATUSES] } },
+                { finishedAt: { gt: new Date(Date.now() - SETTLING_MS) } }
+            ]
+        },
+        select: { deployableId: true }
+    });
+    return new Set(rows.map((row) => row.deployableId));
 }
 
 /** Say that this pass stopped something, where the owner reads what happened to

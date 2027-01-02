@@ -123,6 +123,7 @@ import { watchOverload } from "@/lib/overload-guard/service";
 import { reserve } from "@/lib/overload-guard/reserve";
 import { watchdog } from "@/lib/overload-guard/watchdog";
 import { ensureOwnProtection } from "@/lib/backups/own-protection";
+import { protectNewDatabases } from "@/lib/backups/database-protection";
 import { runCutoverPass } from "@/lib/deploy/dns-cutover-service";
 import { reapplyAfterClockChange, refreshServiceCategories } from "@/lib/dns-blocker/service";
 import { followQueryLog, rollUpHistory } from "@/lib/dns-blocker/insights";
@@ -1306,7 +1307,11 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // connected and nothing copies Polaris's own data off this machine.
         everyMs: Number(process.env.POLARIS_OWN_PROTECTION_MS) || 30 * MINUTE,
         leaseMs: 60 * MINUTE,
-        run: async () => (await ensureOwnProtection()).action
+        // Then the databases Polaris runs: each new one gets a daily copy of its own.
+        run: async () => ({
+            own: (await ensureOwnProtection()).action,
+            databases: (await protectNewDatabases()).protected
+        })
     },
     {
         key: "orphan-releases",
@@ -1571,6 +1576,15 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // and two runners would take two.
         leaseMs: 3 * HOUR,
         run: async () => (await import("@/lib/database-ops/pitr")).sweepArchives()
+    },
+    {
+        key: "database-archive-copies",
+        // Every five minutes: what is not copied yet is what losing the server loses.
+        everyMs: 5 * MINUTE,
+        // Leased past the gap, and released on the way out: a base backup of a large
+        // instance takes a while to send, and two runners would send it twice.
+        leaseMs: 3 * HOUR,
+        run: async () => (await import("@/lib/database-ops/pitr")).copyEveryArchive()
     },
     {
         key: "billing-budgets",

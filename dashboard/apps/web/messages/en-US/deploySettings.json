@@ -24,7 +24,7 @@
         "change": "Change access",
         "for": "For",
         "forLabel": "Who this is for",
-        "identifier": "Email or username",
+        "identifier": "Name, username or email",
         "needsAccount": "They need an account on this Polaris already.",
         "team": "Team",
         "noTeam": "You are not on a team yet. Teams live inside an organization, under Account.",
@@ -40,7 +40,8 @@
         "whenEnds": "When this access ends",
         "cancel": "Cancel",
         "save": "Save",
-        "deleteTitle": "Delete entry"
+        "deleteTitle": "Delete entry",
+        "hasAccess": "Has access already"
     },
     "tokens": {
         "lifetimes": {

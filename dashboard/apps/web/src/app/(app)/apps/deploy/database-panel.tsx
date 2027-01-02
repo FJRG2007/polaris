@@ -18,10 +18,11 @@ import * as actions from "./database-actions";
 import * as polls from "./deploy-polls";
 import { useUnmountSignal } from "@/lib/poll-fetch";
 import { useProjectCan } from "./access-context";
+import { ServerPicker } from "@/components/server-picker";
 import { DbEngineIcon } from "@/components/db-engine-icon";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { isUnexpectedFailure } from "@/lib/unexpected-failure";
+import { HISTORY_RESTARTED, isUnexpectedFailure } from "@/lib/unexpected-failure";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { PrivateNetworkPanel } from "./private-network-panel";
 import { useCallback, useEffect, useState, useTransition, type ReactNode } from "react";
@@ -1056,9 +1057,15 @@ function PitrSection({ overview, manage, ask }: { overview: Overview; manage: bo
     const [target, setTarget] = useState("");
     const [name, setName] = useState(`${overview.name}-recovered`);
     const moment = fromLocalInput(target);
-    const earliest = pitr.from ? new Date(pitr.from) : null;
+    const here = overview.server?.id ?? "local";
+    const [server, setServer] = useState(here);
+    // Elsewhere, or with this one down, only what is kept on another machine can be read.
+    const fromCopy = server !== here || overview.status !== "running";
+    const from = fromCopy ? pitr.copy?.from : pitr.from;
+    const earliest = from ? new Date(from) : null;
+    const latest = fromCopy && pitr.copy ? new Date(pitr.copy.until).getTime() : Date.now();
     const inWindow = Boolean(
-        moment && earliest && moment >= earliest && moment.getTime() <= Date.now()
+        moment && earliest && moment >= earliest && moment.getTime() <= latest
     );
 
     return (
@@ -1121,6 +1128,21 @@ function PitrSection({ overview, manage, ask }: { overview: Overview; manage: bo
                             : t("database.pitr.firstBackup")}
                     </p>
                 ) : null}
+                {pitr.enabled && pitr.from ? (
+                    <p
+                        className={cn(
+                            "text-xs",
+                            pitr.copy && !pitr.copy.late ? "text-muted-foreground" : "text-warning"
+                        )}
+                    >
+                        {pitr.copy
+                            ? t(pitr.copy.late ? "database.pitr.copyLate" : "database.pitr.copied", {
+                                  place: pitr.copy.place ?? t("database.pitr.polaris"),
+                                  until: format.dateTime(pitr.copy.until)
+                              })
+                            : t("database.pitr.notCopied")}
+                    </p>
+                ) : null}
             </Section>
 
             {pitr.enabled && pitr.from && manage ? (
@@ -1143,7 +1165,30 @@ function PitrSection({ overview, manage, ask }: { overview: Overview; manage: bo
                             {t("database.pitr.newName")}
                             <Input value={name} onChange={(event) => setName(event.target.value)} />
                         </label>
+                        {pitr.copy && overview.server ? (
+                            <div className="flex min-w-48 flex-1 flex-col gap-1 text-xs text-muted-foreground">
+                                {t("database.pitr.server")}
+                                <ServerPicker
+                                    value={server}
+                                    selectedLabel={server === here ? overview.server.name : undefined}
+                                    onValueChange={(id) => setServer(id || "local")}
+                                    environmentId={overview.server.environmentId}
+                                    includeLocal
+                                    aria-label={t("database.pitr.server")}
+                                />
+                            </div>
+                        ) : null}
                     </div>
+                    {fromCopy ? (
+                        <p className="text-xs text-muted-foreground">
+                            {pitr.copy?.from
+                                ? t("database.pitr.fromCopy", {
+                                      from: format.dateTime(pitr.copy.from),
+                                      until: format.dateTime(pitr.copy.until)
+                                  })
+                                : t("database.pitr.noCopy")}
+                        </p>
+                    ) : null}
                     {moment && !inWindow ? (
                         <p className="text-xs text-warning">{t("database.pitr.outsideWindow")}</p>
                     ) : null}
@@ -1166,7 +1211,8 @@ function PitrSection({ overview, manage, ask }: { overview: Overview; manage: bo
                                         actions.recoverDatabaseAction({
                                             databaseId: overview.id,
                                             target: moment.toISOString(),
-                                            name: name.trim()
+                                            name: name.trim(),
+                                            ...(server === here ? {} : { serverId: server })
                                         })
                                 })
                             }
@@ -2138,7 +2184,9 @@ function ActivityList({ overview, compact }: { overview: Overview; compact: bool
                         <p className="mt-1 text-danger">
                             {isUnexpectedFailure(operation.error)
                                 ? t("database.unexpected")
-                                : operation.error}
+                                : operation.error === HISTORY_RESTARTED
+                                  ? t("database.historyRestarted")
+                                  : operation.error}
                         </p>
                     ) : null}
                 </li>

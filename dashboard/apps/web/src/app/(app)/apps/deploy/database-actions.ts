@@ -309,7 +309,8 @@ export async function recoverDatabaseAction(
         const { userId, ownerId } = await manage(parsed.data.databaseId);
         const created = await pitr.recoverToTime(parsed.data.databaseId, ownerId, userId, {
             target: new Date(parsed.data.target),
-            name: parsed.data.name
+            name: parsed.data.name,
+            serverId: parsed.data.serverId
         });
         await audit(userId, "deploy.db.recover", created.databaseId, {
             from: parsed.data.databaseId,

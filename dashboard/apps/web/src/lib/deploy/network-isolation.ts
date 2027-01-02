@@ -26,6 +26,8 @@ import { prisma } from "@polaris/db";
 import { getCapabilities } from "@polaris/config";
 import { getSetting, setSetting, swapSetting } from "@/lib/setting-store";
 import { polarisProjectIds } from "@/lib/deploy/managed-projects";
+import { inBatches } from "@/lib/chat/bounded";
+import { MOST_AT_ONCE } from "@/lib/deploy/lanes-rule";
 
 /** At most this many environments are offered at once; the rest come next time. */
 export const ISOLATION_ENVIRONMENT_LIMIT = 50;
@@ -64,7 +66,9 @@ export interface IsolationReview {
     readonly settledAt: string | null;
 }
 
-const runningApp = { currentDeploymentId: { not: null } } as const;
+/** Not one somebody stopped: it has nothing to move, and starting it is not ours to
+ *  do. It joins its network when it is next started. */
+const runningApp = { currentDeploymentId: { not: null }, desiredState: "running" } as const;
 const routedApp = { ...runningApp, domains: { some: { enabled: true } } } as const;
 const runningDatabase = {
     parentId: null,
@@ -248,10 +252,11 @@ export async function keepNetworksAsTheyAre(ownerId: string): Promise<void> {
 }
 
 /**
- * Start everything in the plans again, one environment at a time: its databases
- * first, each waited on, then its services from their kept images. A failure
- * is logged and the rest carry on - a service that did not restart moves on its
- * next deploy, as every service does.
+ * Start everything in the plans again: in each environment its databases first, each
+ * waited on, then its services from their kept images. Environments go side by side,
+ * and each server takes as many at once as it has room for (`target-queue.ts`). A
+ * failure is logged and the rest carry on - a service that did not restart moves on
+ * its next deploy, as every service does.
  */
 export async function restartForIsolation(
     plans: readonly IsolationPlan[],
@@ -262,7 +267,7 @@ export async function restartForIsolation(
         import("@/lib/database-service"),
         import("@/lib/deploy-service")
     ]);
-    for (const plan of plans) {
+    await inBatches(plans, MOST_AT_ONCE, async (plan) => {
         for (const databaseId of plan.databaseIds) {
             const failed = await deployDatabaseAndWait(databaseId, ownerId, actorId);
             if (failed) console.error(`polaris: database ${databaseId} did not restart onto its network: ${failed}`);
@@ -274,5 +279,5 @@ export async function restartForIsolation(
                 console.error(`polaris: service ${applicationId} did not restart onto its network:`, error)
             );
         }
-    }
+    });
 }

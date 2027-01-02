@@ -19,6 +19,7 @@
 import { assertEnvironmentRoom } from "@/lib/orgs/quota-service";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
+import { dropArchiveCopies } from "./database-ops/archive-copy-drop";
 import { randomBytes } from "node:crypto";
 import { loadEnv } from "@polaris/config";
 import { topologyMemberPlans } from "./database-topology";
@@ -95,6 +96,7 @@ interface EngineRow {
     readonly pitr: boolean;
     readonly recoveryBase: string | null;
     readonly recoveryTarget: Date | null;
+    readonly recoveryFromCopy: boolean;
     readonly topology: string;
     readonly statStatements: boolean;
 }
@@ -126,7 +128,9 @@ const ENGINES: Record<ManagedEngine, EngineSpec> = {
         // says on every start.
         command: (_creds, row) =>
             row.recoveryBase && row.recoveryTarget
-                ? core.pitrRecoveryCommand(row.recoveryBase, row.recoveryTarget)
+                ? core.pitrRecoveryCommand(row.recoveryBase, row.recoveryTarget, {
+                      fromCopy: row.recoveryFromCopy
+                  })
                 : postgresServerCommand(row)
     },
     mysql: {
@@ -831,8 +835,11 @@ export async function deployDatabase(
     });
 
     // The archive folder is mounted into an archiving instance and into one
-    // recovered from it - the recovered one reads the original's archive.
-    const archiveOf = db.recoveredFromId ?? (db.pitr ? db.id : null);
+    // recovered from it - the recovered one reads the original's archive,
+    // or one of its own when it is rebuilt from a copy.
+    const archiveOf = db.recoveryFromCopy
+        ? db.id
+        : (db.recoveredFromId ?? (db.pitr ? db.id : null));
     // A cluster's nodes are named, and their volumes too, after the database's
     // own: the first node is the container everything else asks for.
     const nodes = databaseClusterNodes({ ...db, containerName: name });
@@ -927,7 +934,7 @@ export async function deployDatabase(
     startedInThisProcess(deployment.id);
     await auditDatabaseDeploy(userId, db.id, deployment.id);
 
-    enqueueOnTarget(db.targetId, async () => {
+    const start = async (): Promise<void> => {
         await executeDeployment(
             deployment.id,
             db.target,
@@ -963,6 +970,11 @@ export async function deployDatabase(
                     console.error(`database: post-provision steps for ${db.slug} failed:`, error);
                 });
         }
+    };
+    enqueueOnTarget(db.targetId, start, {
+        id: db.id,
+        environmentId: db.environmentId,
+        database: true
     });
     // Reference kept for symmetry with app deploys (log path is by deployment id).
     void deployLogPath(deployment.id);
@@ -1112,6 +1124,10 @@ export async function deleteDatabase(databaseId: string, ownerId: string): Promi
         await ports.dispose();
     }
 
+    // While the row still says where they are.
+    await dropArchiveCopies(db.id, ownerId).catch((error: unknown) =>
+        console.error("polaris: the copies of a recovery history stayed behind:", error)
+    );
     await prisma.deployment.deleteMany({
         where: { deployableType: "database", deployableId: databaseId }
     });

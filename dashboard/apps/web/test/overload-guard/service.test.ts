@@ -116,6 +116,18 @@ describe("a pass", () => {
         expect(told).toHaveLength(1);
     });
 
+    it("says a service had stopped answering, not that the server nearly went down", async () => {
+        const revived = {
+            ...example.state.events[0]!,
+            kind: "restarted" as const,
+            detail: "not-answering"
+        };
+        local = { status: { ...example, state: { ...example.state, events: [revived] } } };
+        await service.watchOverload(NOW);
+        expect(told).toHaveLength(1);
+        expect(told[0]).toMatchObject({ level: "warning" });
+    });
+
     it("puts the guard on a server that has none, without insisting every minute", async () => {
         remote = { state: "missing" };
         await service.watchOverload(NOW);

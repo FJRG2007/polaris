@@ -158,6 +158,8 @@ describe("the work Polaris runs on a schedule", () => {
             "connectivity-samples",
             // Two runners would each spend the line on a test.
             "connectivity-speed",
+            // Two passes would send the same base backup twice.
+            "database-archive-copies",
             // Two passes would take two base backups of the same instance, and
             // two replication checks could each find a copy stopped and start one.
             "database-archives",

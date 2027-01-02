@@ -8,6 +8,7 @@
 import { Readable } from "node:stream";
 import { HostdClient } from "@polaris/hostd-client";
 import { getCapabilities } from "@polaris/config";
+import { NO_ROOM, roomWords } from "@/lib/deploy/build-room";
 import { reclaimHostSpace } from "@/lib/deploy/host-space";
 import { CONTAINER_ID, forCompose, forDaemon, isReleaseImage, releaseContainersIn } from "@polaris/deploy";
 import { ImageStoreBusy, LOCAL_MACHINE, withImageUse } from "@/lib/deploy/image-store-lock";
@@ -118,6 +119,9 @@ export class HostdPorts implements RuntimePorts {
         // something other than what was asked; better a deploy that says why.
         if (Object.keys(options).length > 0 && !getCapabilities().buildOptions) throw new Error(BUILD_OPTIONS_UNSUPPORTED);
         if (request.noCache && !getCapabilities().buildNoCache) throw new Error(BUILD_NO_CACHE_UNSUPPORTED);
+        const limited = request.limits && getCapabilities().buildLimits;
+        // A limit is no part of what gets built: a daemon that cannot set one builds all the same.
+        if (request.limits && !limited) onOutput?.(Buffer.from(`${NO_ROOM}\n`));
         const tar = await bufferStream(request.contextTar);
         await withImageUse(LOCAL_MACHINE, async () => {
             const res = await this.client.deployBuild(
@@ -126,7 +130,11 @@ export class HostdPorts implements RuntimePorts {
                 tar,
                 request.builder ?? "docker",
                 request.root ?? "",
-                { ...options, ...(request.noCache ? { noCache: true } : {}) }
+                {
+                    ...options,
+                    ...(request.noCache ? { noCache: true } : {}),
+                    ...(limited ? { limits: roomWords(request.limits).join(":") } : {})
+                }
             );
             await drain(res, onOutput);
         });

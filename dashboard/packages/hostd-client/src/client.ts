@@ -766,6 +766,8 @@ export class HostdClient {
             readonly target?: string;
             readonly buildArgs?: Readonly<Record<string, string>>;
             readonly noCache?: boolean;
+            /** `<group>:<hundredths of a core>:<megabytes>`, 0 for no limit. */
+            readonly limits?: string;
         } = {}
     ): Promise<IncomingMessage> {
         const args =
@@ -778,6 +780,7 @@ export class HostdClient {
             ...(options.target ? { "x-polaris-target": options.target } : {}),
             ...(args ? { "x-polaris-build-args": asciiJson(args) } : {}),
             ...(options.noCache ? { "x-polaris-no-cache": "1" } : {}),
+            ...(options.limits ? { "x-polaris-build-limits": options.limits } : {}),
             "content-type": "application/x-tar",
             "x-polaris-tag": tag,
             "x-polaris-dockerfile": dockerfile,

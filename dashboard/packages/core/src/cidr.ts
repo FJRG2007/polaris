@@ -63,6 +63,17 @@ export function isIpv4(value: string): boolean {
     }
 }
 
+/**
+ * True when a machine is addressed inside a local network: a private address, or a
+ * name only such a network answers (`nas`, `nas.local`). Any other name is taken for
+ * one anybody can resolve, which `isPrivateIp` does not do.
+ */
+export function isLocalNetworkHost(host: string): boolean {
+    const name = host.trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+    if (isIpv4(name) || name.includes(":")) return isPrivateIp(name);
+    return !name.includes(".") || /\.(local|lan|home|internal|home\.arpa)$/.test(name);
+}
+
 /** True when an address is an internet-routable IPv4, the combination a caller
  *  needs before treating it as a publicly reachable subdomain address. */
 export function isPublicIpv4(value: string): boolean {
