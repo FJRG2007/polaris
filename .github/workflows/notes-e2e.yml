@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        without: [addresses, history, nothing]
+        without: [nothing]
     defaults:
       run:
         working-directory: dashboard
@@ -52,11 +52,13 @@ jobs:
       - name: Compile
         run: |
           ( while sleep 60; do echo "[memory $(date -u +%T)] $(ps -eo rss=,args= --sort=-rss | head -n 1 | awk '{ printf "%d MB", $1 / 1024 }')"; done ) &
+          export GLOB_LOG="$RUNNER_TEMP/glob.log"
+          node ../.github/globlog.mjs
           npm run build -w @polaris/web > "$RUNNER_TEMP/build.log" 2>&1 &
           build=$!
-          if [ "${{ matrix.without }}" = nothing ]; then node ../.github/observe.mjs "$RUNNER_TEMP" "finish module graph" & fi
           # The server's compilation is the one that runs out; the rest is not needed.
-          until grep -qE "Compiled with|Compiled successfully|FATAL ERROR|Failed to compile|npm error" "$RUNNER_TEMP/build.log"; do sleep 5; done
+          until grep -qE "Compiled with|Compiled successfully|FATAL ERROR|Failed to compile|npm error" "$RUNNER_TEMP/build.log"; do sleep 5; if [ -s "$GLOB_LOG" ]; then sleep 100; break; fi; done
+          echo "[glob] $(wc -l < "$GLOB_LOG") asked for"; sort "$GLOB_LOG" | uniq -c | sort -rn | head -60 | sed 's/^/[glob] /'
           kill "$build" 2>/dev/null || true
           grep "^\[stage\]" "$RUNNER_TEMP/build.log" | tail -60; echo "last stage begun:"; cat "$RUNNER_TEMP"/stage-* || true
           grep -E "Compiled|FATAL|Failed|Mark-Compact|Module not found" "$RUNNER_TEMP/build.log" | head -20
