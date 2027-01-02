@@ -330,3 +330,27 @@ describe("going out", () => {
         expect(act(after, 1, "next")).toBeNull();
     });
 });
+
+describe("playing on after a winner on points", () => {
+    const house = rules({ finish: "ranking", scoring: "match" });
+
+    it("places who reaches the target and deals the others on without them", () => {
+        const s = table([[c(0, "9")], fill(0), fill(1)], { points: [499, 0, 0] });
+        const scored = play(s, 0, c(0, "9"), house)!;
+        expect(scored).toMatchObject({ step: "scored", winner: null, finished: [0] });
+        const next = act(scored, 1, "next", house)!;
+        expect(counts(next)).toEqual([0, 7, 7]);
+        expect(next.turn).not.toBe(0);
+        expect(next.table.draw.length + next.table.discard.length + 14).toBe(108);
+    });
+
+    it("ends once one seat is left, first first", () => {
+        const s = table([[], [c(0, "9")], fill(1)], { points: [520, 499, 3], turn: 1, finished: [0] });
+        expect(play(s, 1, c(0, "9"), house)).toMatchObject({ winner: 0, finished: [0, 1, 2] });
+    });
+
+    it("ends at the target where the house does not play on", () => {
+        const s = table([[c(0, "9")], fill(0), fill(1)], { points: [499, 0, 0] });
+        expect(play(s, 0, c(0, "9"), rules({ scoring: "match" }))!.winner).toBe(0);
+    });
+});

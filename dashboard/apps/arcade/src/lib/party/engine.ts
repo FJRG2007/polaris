@@ -588,7 +588,10 @@ export function tick(
     if (match.phase !== "question" && match.phase !== "playing") return null;
     if (match.reaction) {
         const state = reaction.expire(match.reaction, now);
-        return state && puzzled(match, { reaction: state });
+        const expired = state && puzzled(match, { reaction: state });
+        // The next player's turn starts here, so its time does too
+        if (expired) stampTurn(expired, now);
+        return expired;
     }
     if (match.bingo) {
         const state = bingo.expireBingo(match.bingo, match.rules, now);
@@ -945,7 +948,13 @@ const PLAYS: ReadonlySet<Action["type"]> = new Set([
     "card",
     "domino",
     "shoot",
-    "pool"
+    "pool",
+    "flip",
+    "power",
+    "dig",
+    "guess",
+    "arm",
+    "tap"
 ]);
 
 /** The match after `actor` does `action`, or null where they may not. */

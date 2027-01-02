@@ -96,7 +96,12 @@ export function startRound(
     first: number,
     rules: HouseRules,
     seed: Seed = freshSeed(),
-    carried?: { readonly points: readonly number[]; readonly round: number }
+    carried?: {
+        readonly points: readonly number[];
+        readonly round: number;
+        /** Seats that took their place on points: dealt no more cards. */
+        readonly finished?: readonly number[];
+    }
 ): ShedState {
     const dealt = table.deal(DECK.length, seats, Number(rules.cards), seed);
     const at = dealt.draw.findIndex((card) => {
@@ -104,13 +109,21 @@ export function startRound(
         return color !== null && face.length === 1;
     });
     const open = dealt.draw[at]!;
+    const placed = carried?.finished ?? [];
+    let turn = first % seats;
+    while (placed.includes(turn)) turn = (turn + 1) % seats;
     return {
         table: {
             ...dealt,
-            draw: dealt.draw.filter((_, index) => index !== at),
+            hands: dealt.hands.map((hand, seat) => (placed.includes(seat) ? [] : hand)),
+            draw: [
+                ...dealt.draw.filter((_, index) => index !== at),
+                ...placed.flatMap((seat) => dealt.hands[seat]!)
+            ],
             discard: [open]
         },
-        turn: first % seats,
+        ...(placed.length ? { finished: placed } : {}),
+        turn,
         direction: 1,
         color: DECK[open]!.color!,
         step: "play",
@@ -125,7 +138,7 @@ export function startRound(
         stuck: 0,
         ply: 0,
         events: ["deal"],
-        actor: first % seats,
+        actor: turn,
         target: null
     };
 }
@@ -236,15 +249,15 @@ function moveOn(next: Draft, from: number, steps = 1) {
     next.drawn = null;
 }
 
-/** Whether places are played for: not where a match is on points, nor where
- *  hands change seats and could land on one that has left. */
-const ranks = (rules: HouseRules) =>
-    rules.finish === "ranking" && rules.scoring === "round" && rules.sevenZero !== true;
+/** Whether places are played for: not where hands change seats and could land on
+ *  one that has left. */
+const ranks = (rules: HouseRules) => rules.finish === "ranking" && rules.sevenZero !== true;
 
 /** Scores the round for whoever went out, and the match where that ends it. */
 function score(next: Draft, out: number, rules: HouseRules) {
     let seat = out;
-    if (ranks(rules)) {
+    // In one round a place is taken by going out; on points, by reaching the target
+    if (ranks(rules) && rules.scoring === "round") {
         const finished = [...(next.finished ?? []), out];
         const rest = next.table.hands.map((_, each) => each).filter((each) => !finished.includes(each));
         next.finished = finished;
@@ -267,7 +280,20 @@ function score(next: Draft, out: number, rules: HouseRules) {
     next.drawn = null;
     next.step = "scored";
     next.events.push("round");
-    if (rules.scoring === "round" || next.points[seat]! >= TARGET_POINTS) next.winner = seat;
+    if (rules.scoring === "round") next.winner = seat;
+    else if (next.points[seat]! >= TARGET_POINTS) {
+        if (ranks(rules)) place(next, seat);
+        else next.winner = seat;
+    }
+}
+
+/** Takes the next place on points; the match is over once one seat is left, and
+ *  until then the others play on. */
+function place(next: Draft, seat: number) {
+    const finished = [...(next.finished ?? []), seat];
+    const rest = next.table.hands.map((_, each) => each).filter((each) => !finished.includes(each));
+    next.finished = rest.length > 1 ? finished : [...finished, ...rest];
+    if (rest.length <= 1) next.winner = finished[0]!;
 }
 
 /** The seat to play draws what it owes and misses its turn. */
@@ -307,11 +333,14 @@ function play(
         next.direction = next.direction === 1 ? -1 : 1;
         next.events.push("reverse");
         // With two at the table turning round is a skip
-        if (seats === 2) steps = 2;
+        if (seats - (next.finished?.length ?? 0) === 2) steps = 2;
     }
     if (face === "skip") {
         next.events.push("skip");
-        next.target = table.seatAfter(seat, next.direction, seats);
+        let skipped = table.seatAfter(seat, next.direction, seats);
+        while (next.finished?.includes(skipped))
+            skipped = table.seatAfter(skipped, next.direction, seats);
+        next.target = skipped;
         steps = 2;
     }
     if (face === "two" || face === "four") {
@@ -386,7 +415,8 @@ export function act(
         return {
             ...startRound(state.table.hands.length, state.round, rules, seed ?? freshSeed(), {
                 points: state.points,
-                round: state.round + 1
+                round: state.round + 1,
+                finished: state.finished
             }),
             ply: state.ply + 1
         };

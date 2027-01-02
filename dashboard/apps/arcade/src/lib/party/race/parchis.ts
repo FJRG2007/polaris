@@ -320,12 +320,11 @@ function apply(state: base.RaceState, move: number, rules: HouseRules): base.Rac
     };
     const done = (who: number) => pawns[who]!.every((at) => at === goal);
     const partner = partnerOf(pawns.length, seat, rules);
-    // A pair wins together, so there are no places to play for
-    if (partner === null && done(seat)) return comeIn(moved, actor, rules.finish === "ranking");
-    if (partner !== null && done(seat) && done(partner)) {
-        const winners = [actor, partnerOf(pawns.length, actor, rules)!];
-        return { ...moved, winner: actor, winners, step: "roll", pending: [], bonus: [] };
-    }
+    const ranking = rules.finish === "ranking";
+    if (partner === null && done(seat)) return comeIn(moved, actor, ranking);
+    // A pair comes in together and takes one place
+    if (partner !== null && done(seat) && done(partner))
+        return comeIn(moved, [actor, partnerOf(pawns.length, actor, rules)!], ranking);
     return settle(moved, rules);
 }
 

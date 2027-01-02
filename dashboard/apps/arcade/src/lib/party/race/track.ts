@@ -76,18 +76,24 @@ export function freshRace(pawns: number[][], first: number): RaceState {
     };
 }
 
-/** The state once `seat` is all in: the next place taken, and the game over when
- *  only one seat is left, or at once where only the winner is played for. */
-export function comeIn(state: RaceState, seat: number, ranking: boolean): RaceState {
-    const finished = [...(state.finished ?? []), seat];
+/** The state once `seats` are all in (one, or a pair): the next place taken, and
+ *  the game over when only one side is left, or at once where only the winner is
+ *  played for. */
+export function comeIn(
+    state: RaceState,
+    seats: number | readonly number[],
+    ranking: boolean
+): RaceState {
+    const side = typeof seats === "number" ? [seats] : seats;
+    const finished = [...(state.finished ?? []), ...side];
     const rest = state.pawns.map((_, each) => each).filter((each) => !finished.includes(each));
-    if (ranking && rest.length > 1) return passTurn({ ...state, finished });
+    if (ranking && rest.length > side.length) return passTurn({ ...state, finished });
     const winner = finished[0]!;
     return {
         ...state,
         ...(ranking ? { finished: [...finished, ...rest] } : {}),
         winner,
-        winners: [winner],
+        winners: finished.slice(0, side.length),
         step: "roll",
         pending: [],
         bonus: []
