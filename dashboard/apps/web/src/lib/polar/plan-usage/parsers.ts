@@ -568,3 +568,80 @@ export function parseKimiUsage(json: unknown): Parsed | null {
             : null;
     return { ...NOTHING, windows: kept([read("session", session), read("weekly", usage)]) };
 }
+
+// --------------------------------------------------------------- MiniMax
+
+const miniMaxModel = z.object({
+    model_name: text,
+    end_time: z.unknown(),
+    current_interval_total_count: amount,
+    current_interval_usage_count: amount,
+    current_interval_remaining_percent: amount,
+    weekly_end_time: z.unknown(),
+    current_weekly_total_count: amount,
+    current_weekly_usage_count: amount,
+    current_weekly_remaining_percent: amount
+});
+const miniMaxSchema = z.object({
+    model_remains: z.array(loose(miniMaxModel)).max(50),
+    current_subscribe_title: text
+});
+const miniMaxStatus = z.object({ base_resp: z.object({ status_code: z.number() }) });
+
+/** MiniMax refuses inside a 200: what the code says, or null when it answered.
+ *  1004 is a key it does not know; a pay-as-you-go key has no plan to read. */
+export function miniMaxRefusal(json: unknown): "signed-out" | "no-access" | null {
+    const parsed = miniMaxStatus.safeParse(json);
+    const code = parsed.success ? parsed.data.base_resp.status_code : 0;
+    return code === 0 ? null : code === 1004 ? "signed-out" : "no-access";
+}
+
+/** MiniMax's coding plan: `GET /v1/api/openplatform/coding_plan/remains`. Its
+ *  `usage_count` is what is LEFT of the total, as the address says; some plans
+ *  give no counts and a percentage left instead. */
+export function parseMiniMaxRemains(json: unknown): Parsed | null {
+    const parsed = miniMaxSchema.safeParse(json);
+    if (!parsed.success) return null;
+    const models = kept(parsed.data.model_remains);
+    // The coding models' row; the others are for video, speech and music.
+    const row =
+        models.find((each) => /^(minimax-m|coding-plan|general)/i.test(each.model_name ?? "")) ??
+        models[0];
+    if (!row) return NOTHING;
+    const used = (
+        total: number | null | undefined,
+        left: number | null | undefined,
+        percentLeft: number | null | undefined
+    ) =>
+        total && total > 0 && left != null
+            ? 100 - (left / total) * 100
+            : percentLeft != null
+              ? 100 - percentLeft
+              : null;
+    return {
+        ...NOTHING,
+        windows: kept([
+            window(
+                "session",
+                null,
+                used(
+                    row.current_interval_total_count,
+                    row.current_interval_usage_count,
+                    row.current_interval_remaining_percent
+                ),
+                row.end_time
+            ),
+            window(
+                "weekly",
+                null,
+                used(
+                    row.current_weekly_total_count,
+                    row.current_weekly_usage_count,
+                    row.current_weekly_remaining_percent
+                ),
+                row.weekly_end_time
+            )
+        ]),
+        plan: parsed.data.current_subscribe_title ?? null
+    };
+}

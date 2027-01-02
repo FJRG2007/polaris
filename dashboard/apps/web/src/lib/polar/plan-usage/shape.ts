@@ -13,7 +13,8 @@ export const PLAN_PROVIDERS = [
     "deepseek",
     "mistral",
     "glm",
-    "kimi"
+    "kimi",
+    "minimax"
 ] as const;
 export type PlanProvider = (typeof PLAN_PROVIDERS)[number];
 
@@ -110,7 +111,8 @@ export const PLAN_PROVIDER_NAMES: Readonly<Record<PlanProvider, string>> = {
     deepseek: "DeepSeek", // i18n-ignore: product name
     mistral: "Mistral", // i18n-ignore: product name
     glm: "GLM Coding Plan", // i18n-ignore: product name
-    kimi: "Kimi Code" // i18n-ignore: product name
+    kimi: "Kimi Code", // i18n-ignore: product name
+    minimax: "MiniMax" // i18n-ignore: product name
 };
 
 /** The logo slug of each provider. */
@@ -122,7 +124,8 @@ export const PLAN_PROVIDER_LOGOS: Readonly<Record<PlanProvider, string>> = {
     deepseek: "deepseek",
     mistral: "mistral",
     glm: "zai-coding-plan",
-    kimi: "kimi-code-plan-global"
+    kimi: "kimi-code-plan-global",
+    minimax: "minimax"
 };
 
 /** The label of a window that counts tool calls and not the models' own use. */

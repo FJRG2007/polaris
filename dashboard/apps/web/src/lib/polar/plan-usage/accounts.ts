@@ -48,7 +48,11 @@ const KEYED: ReadonlyArray<readonly [string, PlanProvider, string?]> = [
     ["zai-coding-plan", "glm", "api.z.ai"],
     ["zhipuai-coding-plan", "glm", "open.bigmodel.cn"],
     ["kimi-code-plan-global", "kimi", "api.kimi.ai"],
-    ["kimi-code-plan-cn", "kimi", "api.kimi.com"]
+    ["kimi-code-plan-cn", "kimi", "api.kimi.com"],
+    ["minimax", "minimax", "api.minimax.io"],
+    ["minimax-coding-plan", "minimax", "api.minimax.io"],
+    ["minimax-cn", "minimax", "api.minimaxi.com"],
+    ["minimax-cn-coding-plan", "minimax", "api.minimaxi.com"]
 ];
 
 /** More accounts than one person links; past it the rest are not read. */

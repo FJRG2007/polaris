@@ -80,7 +80,7 @@ export interface UsageCredential {
     readonly secret: string;
     /** OpenCode's workspace. */
     readonly orgId?: string | null;
-    /** A GitHub Enterprise domain for Copilot; the region's host for GLM and Kimi. */
+    /** A GitHub Enterprise domain for Copilot; the region's host for GLM, Kimi and MiniMax. */
     readonly domain?: string | null;
 }
 
@@ -177,6 +177,12 @@ function callFor(credential: UsageCredential): Call | null {
                 headers: bearer(secret),
                 parse: parse.parseKimiUsage
             };
+        case "minimax":
+            return {
+                url: `https://${credential.domain ?? "api.minimax.io"}/v1/api/openplatform/coding_plan/remains`,
+                headers: bearer(secret),
+                parse: parse.parseMiniMaxRemains
+            };
     }
 }
 
@@ -239,6 +245,10 @@ export async function readUsage(
         // `claude setup-token` prints); the others the same for a plan with none.
         if (response.status === 403 || response.status === 404) return fail("no-access");
         if (response.status < 200 || response.status >= 300) return fail("error");
+        if (credential.provider === "minimax") {
+            const refused = parse.miniMaxRefusal(response.json);
+            if (refused) return fail(refused);
+        }
         let parsed = call.parse(response.json);
         if (!parsed) return fail("error");
         if (

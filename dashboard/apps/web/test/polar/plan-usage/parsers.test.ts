@@ -49,6 +49,30 @@ describe("provider answers", () => {
         expect(parsers.parseKimiUsage({ error: "no" })).toBeNull();
     });
 
+    it("reads MiniMax's plan, whose count is what is left, or its percentage left", () => {
+        const end = 1_798_900_000_000;
+        const coding = {
+            model_name: "MiniMax-M2",
+            end_time: end,
+            current_interval_total_count: 1500,
+            current_interval_usage_count: 1200,
+            current_weekly_total_count: 0,
+            current_weekly_usage_count: 0,
+            current_weekly_remaining_percent: 40
+        };
+        const parsed = parsers.parseMiniMaxRemains({
+            model_remains: [{ model_name: "video", current_interval_total_count: 3 }, coding],
+            base_resp: { status_code: 0 }
+        })!;
+        expect(parsed.windows).toEqual([
+            { kind: "session", label: null, usedPercent: 20, resetsAt: end },
+            { kind: "weekly", label: null, usedPercent: 60, resetsAt: null }
+        ]);
+        expect(parsers.miniMaxRefusal({ base_resp: { status_code: 0 } })).toBeNull();
+        expect(parsers.miniMaxRefusal({ base_resp: { status_code: 1004 } })).toBe("signed-out");
+        expect(parsers.miniMaxRefusal({ base_resp: { status_code: 2049 } })).toBe("no-access");
+    });
+
     it("reads Claude's windows, model weeklies and extra usage", () => {
         const parsed = parsers.parseClaudeUsage({
             five_hour: { utilization: 42, resets_at: RESET },
