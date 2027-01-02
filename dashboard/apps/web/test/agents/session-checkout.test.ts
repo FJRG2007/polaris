@@ -450,6 +450,10 @@ describe("the diff a pull request is written from", () => {
             // What the tests before this one left changed.
             git("add", "-A");
             git("-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-qm", "before");
+            // Compared with the branch as the remote has it, which now has it all.
+            const remote = `refs/remotes/origin/${base}`;
+            const had = git("rev-parse", remote);
+            git("update-ref", remote, "HEAD");
             expect(await checkout.sessionDiff(session, input)).toEqual({
                 ok: false,
                 problem: "nothing"
@@ -470,6 +474,7 @@ describe("the diff a pull request is written from", () => {
             fs.rmSync(at("loose.ts"));
             git("switch", "-q", base);
             git("branch", "-qD", "feature/words");
+            git("update-ref", remote, had);
         },
         SLOW
     );

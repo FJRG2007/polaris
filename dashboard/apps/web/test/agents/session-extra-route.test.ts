@@ -19,7 +19,15 @@ vi.mock("@/lib/agents/session-service", () => ({
 vi.mock("@/lib/agents/session-extra", () => ({
     extraView: (session: object, repoDir: string) => ({ ...session, repoDir })
 }));
-vi.mock("@/lib/agents/session-checkout", () => ({ commitSession: state.commit }));
+vi.mock("@/lib/agents/session-checkout", () => ({
+    commitSession: state.commit,
+    // Named when the route is read, and not used here.
+    gitPaths: vi.fn(),
+    searchSession: vi.fn(),
+    moveSessionPath: vi.fn(),
+    writeSessionFile: vi.fn(),
+    switchSessionBranch: vi.fn()
+}));
 
 const { POST } = await import("@/app/api/agents/sessions/checkout/[op]/route");
 

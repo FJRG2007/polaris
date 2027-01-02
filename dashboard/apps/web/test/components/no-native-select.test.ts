@@ -48,9 +48,10 @@ function roots(): string[] {
     );
 }
 
-/** The source without its comments: a comment that names `<select>` draws none. */
+/** The source without its comments: a comment that names `<select>` draws none.
+ *  A path pattern in a string (`**/*.ts`) opens no comment. */
 function code(text: string): string {
-    return text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+    return text.replace(/(?<=^|[\s{(,;])\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 }
 
 describe("no native <select>", () => {

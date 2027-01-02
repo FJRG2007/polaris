@@ -347,7 +347,7 @@ describe("Polar as an ACP agent", () => {
         const writer = wire.toAgent.writable.getWriter();
         const encode = (value: unknown) => new TextEncoder().encode(`${JSON.stringify(value)}\n`);
         const params = { protocolVersion: acp.PROTOCOL_VERSION, clientCapabilities: NO_CAPS };
-        await writer.write(encode({ jsonrpc: "2.0", id: 1, method: "initialize", params, smuggled: true }));
+        await writer.write(encode({ jsonrpc: "2.0", id: {}, method: "initialize", params }));
         await writer.write(encode({ jsonrpc: "1.0", id: 2, method: "initialize", params }));
         await writer.write(encode({ jsonrpc: "2.0", id: 3, method: "initialize", params }));
         const reader = wire.toClient.readable.getReader();

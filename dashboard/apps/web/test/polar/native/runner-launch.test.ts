@@ -55,7 +55,8 @@ vi.mock("@/lib/computers/computer-commands", () => ({
     }
 }));
 vi.mock("@/lib/agents/session-service", () => ({
-    SessionRefusal: class SessionRefusal extends Error {}
+    SessionRefusal: class SessionRefusal extends Error {},
+    sessionVendorId: async () => null
 }));
 vi.mock("@/lib/domain-service", () => ({ appBaseUrl: async () => "https://polaris.example/" }));
 vi.mock("@/lib/polar/preferences", () => ({ polarPreferences: async () => ({ workflowSize: null, maxConcurrentAgents: null }) }));

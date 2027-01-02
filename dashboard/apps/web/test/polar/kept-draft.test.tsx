@@ -38,10 +38,14 @@ describe("what is typed and not sent", () => {
     });
 
     it("is each new tab's own, and those of closed tabs do not pile up", () => {
-        act(() => box(newDraftKey("chat", "a")).result.current.set("first"));
+        const type = (key: string, words: string) => {
+            const drawn = box(key);
+            act(() => drawn.result.current.set(words));
+        };
+        type(newDraftKey("chat", "a"), "first");
         expect(box(newDraftKey("chat", "b")).result.current.value).toBe("");
         expect(box(newDraftKey("chat", "a")).result.current.value).toBe("first");
-        for (let tab = 0; tab < 60; tab++) act(() => box(newDraftKey("code", `t${tab}`)).result.current.set("words"));
+        for (let tab = 0; tab < 60; tab++) type(newDraftKey("code", `t${tab}`), "words");
         expect(window.localStorage.length).toBeLessThanOrEqual(31);
         expect(box(newDraftKey("code", "t59")).result.current.value).toBe("words");
     });
