@@ -9,8 +9,32 @@
 import { z } from "zod";
 import { useCallback, useEffect, useRef } from "react";
 import { fromWire } from "@/lib/app-bundles/wire";
+import { isNetworkFailure } from "@/lib/reachability";
 
 const answerSchema = z.object({ value: z.unknown() });
+
+/** The waits before a read the network cut is asked again. */
+const RETRY_WAITS_MS = [300, 1_200];
+
+/**
+ * One read, asked again when the network cut it: a browser drops every request
+ * in flight when the connection changes (another Wi-Fi, a VPN coming up), with
+ * the server fine the whole time. Only for reads, which are safe to repeat;
+ * not for an answer, an abort, or a device that says it is offline.
+ */
+async function askAgain(ask: () => Promise<Response>, signal?: AbortSignal): Promise<Response> {
+    for (let attempt = 0; ; attempt++) {
+        try {
+            return await ask();
+        } catch (error) {
+            const wait = RETRY_WAITS_MS[attempt];
+            const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+            if (wait === undefined || offline || signal?.aborted || !isNetworkFailure(error)) throw error;
+            await new Promise((resolve) => setTimeout(resolve, wait));
+            if (signal?.aborted) throw error;
+        }
+    }
+}
 
 export async function readPoll<T>(
     path: string,
@@ -20,10 +44,8 @@ export async function readPoll<T>(
     ask: (url: string, init?: RequestInit) => Promise<Response> = (url, init) => fetch(url, init)
 ): Promise<T> {
     const search = new URLSearchParams(query).toString();
-    const response = await ask(search ? `${path}?${search}` : path, {
-        cache: "no-store",
-        signal
-    });
+    const url = search ? `${path}?${search}` : path;
+    const response = await askAgain(() => ask(url, { cache: "no-store", signal }), signal);
     if (!response.ok) throw new Error(`${path} answered ${response.status}`);
     const parsed = answerSchema.safeParse(await response.json());
     if (!parsed.success) throw new Error(`${path} answered something unreadable`);

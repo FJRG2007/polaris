@@ -53,7 +53,7 @@ function placeOf(raw: unknown): EnginePlace | null {
  * The model a native session calls through Polaris's compatible API: the
  * picked model under the Polar provider that serves it (a Polar source names
  * its provider, any other source the pick's), paid as the source pays. Null
- * is the source's default, which the launch sends as Polar's Automatic.
+ * when the pick names no model.
  */
 export function nativeModelChoice(
     source: Pick<CodeSource, "polarProvider" | "payer">,
@@ -62,6 +62,32 @@ export function nativeModelChoice(
     const provider = source.polarProvider ?? pick.provider;
     if (!pick.model || !provider) return null;
     return { provider, model: pick.model, payer: source.payer ?? null };
+}
+
+/** The Polar source that is every provider: no model there is Automatic. */
+const AUTOMATIC_PROVIDER = "auto";
+
+/**
+ * The model a source's "default model" stands for on the native engine, which
+ * has no default of its own: the best one that provider lists for this person.
+ * Sent as nothing it would be Automatic over every provider they have, and a
+ * task started on one key would run on, and be paid by, another. "none" when
+ * the provider lists no model.
+ */
+async function defaultNativeChoice(
+    userId: string,
+    source: Pick<CodeSource, "polarProvider" | "payer">,
+    pick: Pick<CodePick, "provider">
+): Promise<core.SessionModelChoice | "none" | null> {
+    const provider = source.polarProvider ?? pick.provider;
+    if (!provider || provider === AUTOMATIC_PROVIDER) return null;
+    const [{ polarModelOptions }, { automaticCandidates, PLAIN_TURN }] = await Promise.all([
+        import("@/lib/polar/models"),
+        import("@/lib/polar/automatic")
+    ]);
+    const listed = (await polarModelOptions(userId)).filter((option) => option.provider === provider);
+    const [best] = automaticCandidates(listed, { ...PLAIN_TURN, tools: true, agentic: true });
+    return best ? { provider, model: best.model, payer: source.payer ?? null } : "none";
 }
 
 /** Every CLI id the catalog knows, for the engine choice. */
@@ -158,6 +184,9 @@ export async function resolvedStart(
         computerNative: await computerRunsNative(user.id, place, rest.runnerId)
     });
     if (engine === NATIVE_ENGINE) {
+        const modelChoice =
+            nativeModelChoice(source, pick) ?? (await defaultNativeChoice(user.id, source, pick));
+        if (modelChoice === "none") return { error: (await getTranslations("polar"))("code.noDefaultModel") };
         return {
             input: {
                 ...rest,
@@ -166,7 +195,7 @@ export async function resolvedStart(
                 // Polaris with the session's token, on the person's own keys.
                 accountId: null,
                 useMachineLogin: false,
-                modelChoice: nativeModelChoice(source, pick)
+                modelChoice
             }
         };
     }

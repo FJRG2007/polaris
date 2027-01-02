@@ -9,12 +9,17 @@ set -eo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 cd "$here/../../../.."
 
-fuser -k -TERM 3000/tcp > /dev/null 2>&1 || true
-for attempt in $(seq 1 60); do
-  fuser 3000/tcp > /dev/null 2>&1 || break
-  if [ "$attempt" = "30" ]; then fuser -k -KILL 3000/tcp > /dev/null 2>&1 || true; fi
-  sleep 1
-done
+# The process, not its port: a stopping dashboard closes the port first and
+# holds its database connections until it is gone.
+old="$(fuser 3000/tcp 2> /dev/null || true)"
+if [ -n "$old" ]; then
+  kill -TERM $old 2> /dev/null || true
+  for attempt in $(seq 1 60); do
+    kill -0 $old 2> /dev/null || break
+    if [ "$attempt" = "30" ]; then kill -KILL $old 2> /dev/null || true; fi
+    sleep 1
+  done
+fi
 
 env -u VITEST -u VITEST_MODE -u VITEST_WORKER_ID -u VITEST_POOL_ID -u TEST -u BASE_URL -u MODE \
   -u DEV -u PROD -u SSR NODE_ENV=production \

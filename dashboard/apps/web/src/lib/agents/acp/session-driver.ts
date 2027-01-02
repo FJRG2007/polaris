@@ -19,7 +19,7 @@ import type * as core from "@polaris/core";
 import { AcpNormalizer } from "./normalize";
 import { NO_DRAFTS, type DraftSink } from "../session-drafts";
 import type * as acp from "@agentclientprotocol/sdk";
-import { connectAcp, supportsSteering, type AcpClient } from "./client";
+import { AcpSilent, connectAcp, supportsSteering, type AcpClient } from "./client";
 import type { HistoryRow } from "../transcript-decoders";
 import { acpMcpServers } from "./mcp-servers";
 import type { PermissionStatus } from "../session-permissions";
@@ -90,6 +90,8 @@ export interface DriverDeps {
     pipeOptions?: PipeStreamOptions;
     /** How long a freshly started agent may take to appear on its pipe. */
     startWaitMs?: number;
+    /** How long its first start may stay silent before it is started again. */
+    firstAnswerMs?: number;
     sleep?: (ms: number) => Promise<void>;
     /** Overrides of the timings below, for tests. */
     cycleQuietMs?: number;
@@ -98,6 +100,11 @@ export interface DriverDeps {
 }
 
 const STEP_DETAIL_CHARS = 200;
+
+/** A tool's first start on a machine sets up its home, and one that hung there
+ *  answers at once when it is started again; the second start has the whole
+ *  `START_TIMEOUT_MS`. */
+const FIRST_ANSWER_MS = 90_000;
 
 /**
  * The step events a batch of rows stands for, the way a hook reports them in
@@ -455,7 +462,7 @@ export class AcpSessionDriver {
         return this.opening;
     }
 
-    private async open(): Promise<Connection> {
+    private async open(again = false): Promise<Connection> {
         const session = await this.deps.session(this.sessionId);
         if (!session) throw new AcpRefusal("That session no longer exists.");
         // An older release has no ACP mode and exits at once, which would read
@@ -541,7 +548,7 @@ export class AcpSessionDriver {
         });
 
         try {
-            const init = await client.initialize();
+            const init = await client.initialize(again ? undefined : (this.deps.firstAnswerMs ?? FIRST_ANSWER_MS));
             // A conversation without the tools is better than none.
             const file = (await this.deps.mcpFile?.(this.sessionId).catch(() => null)) ?? null;
             const tools = file ? acpMcpServers(file, init.agentCapabilities?.mcpCapabilities?.http === true) : [];
@@ -588,6 +595,10 @@ export class AcpSessionDriver {
             await this.deps.recordVendorId(this.sessionId, acpSessionId);
         } catch (error) {
             client.close(error);
+            if (error instanceof AcpSilent && !again && !this.closedByUs) {
+                this.deps.log(`${this.sessionId}: the agent stayed silent at its first start, starting it again`);
+                return this.open(true);
+            }
             throw error;
         }
 

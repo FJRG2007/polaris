@@ -1,11 +1,11 @@
 /**
  * @polaris/db - the single Prisma client and the re-exported generated types.
  *
- * A process-wide singleton avoids exhausting the connection pool during Next.js
- * hot reloads, which otherwise construct a fresh client on every module reload.
- * In production a single client is constructed once. All other packages import
- * the client and the model types from here so there is exactly one schema of
- * record.
+ * A process-wide singleton, in production too: a built dashboard holds several
+ * copies of this module (one per server bundle), and each one constructing its
+ * own client multiplied `CONNECTION_LIMIT` until Postgres refused connections.
+ * All other packages import the client and the model types from here so there is
+ * exactly one schema of record.
  */
 
 import { PrismaClient } from "../generated/client/index.js";
@@ -347,9 +347,7 @@ function client(): PrismaClient {
 
 export const prisma: PrismaClient = globalForPrisma.polarisPrisma ?? client();
 
-if (process.env.NODE_ENV !== "production") {
-    globalForPrisma.polarisPrisma = prisma;
-}
+globalForPrisma.polarisPrisma = prisma;
 
 export * from "../generated/client/index.js";
 

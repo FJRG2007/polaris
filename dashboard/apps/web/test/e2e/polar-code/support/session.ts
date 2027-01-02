@@ -236,6 +236,7 @@ export function machineSaid(sessionId: string): string {
     const look = [
         'for w in $(tmux list-windows -a -F "#{session_name}:#{window_index}"); do echo "== window $w"; tmux capture-pane -p -t "$w" | grep -v "^ *$" | tail -n 50; done',
         'for f in argv rc err out; do [ -f "/session/polaris/acp/$f" ] && echo "== acp/$f" && tail -c 3000 "/session/polaris/acp/$f"; done',
+        'for f in $(ls -t /home/node/.local/share/opencode/log/*.log 2>/dev/null | head -n 2); do echo "== $f"; head -n 15 "$f" | cut -c1-300; tail -n 25 "$f" | cut -c1-300; done',
         "ps -eo pid,etimes,args | cut -c1-200 | tail -n 30"
     ].join("; ");
     try {

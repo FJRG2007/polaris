@@ -545,7 +545,12 @@ jobs:
             PGPASSWORD=polaris psql -h localhost -U polaris -d polaris -At \
               -c "SELECT row_to_json(t) FROM \"$table\" t LIMIT 500" > "$out/$table.jsonl" 2>&1 || true
           done
-          cat "$out/ps.txt"
+          # Who holds the database's connections, when one was refused.
+          PGPASSWORD=polaris psql -h localhost -U polaris -d polaris -c \
+            "SELECT client_port IS NOT NULL AS remote, application_name, state, count(*), min(backend_start) FROM pg_stat_activity GROUP BY 1, 2, 3 ORDER BY 4 DESC" \
+            > "$out/connections.txt" 2>&1 || true
+          ps -eo pid,ppid,etimes,args | grep -E "next|vitest" | cut -c1-200 >> "$out/connections.txt" || true
+          cat "$out/ps.txt" "$out/connections.txt"
 
       - name: Keep the traces, screenshots and logs
         if: always()

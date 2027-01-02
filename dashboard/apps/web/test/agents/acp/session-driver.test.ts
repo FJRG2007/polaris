@@ -130,6 +130,28 @@ function harness(
     return { driver: new AcpSessionDriver("session-1", deps), rows, events, vendorIds, starts, drafts };
 }
 
+describe("a first start that says nothing", () => {
+    /** An agent whose first `silent` starts never answer. */
+    function slowAgent(silent: number) {
+        const answer = agentFor("opencode");
+        let starts = 0;
+        const pipe = new FakePipe((frame, self) => {
+            if (frame.method === "initialize" && ++starts <= silent) return;
+            answer(frame, self);
+        });
+        return harness("opencode", pipe);
+    }
+
+    it("starts the agent again and sends the message to that one", async () => {
+        const { driver, starts, vendorIds } = slowAgent(1);
+        (driver as unknown as { deps: { firstAnswerMs: number } }).deps.firstAnswerMs = 20;
+        await driver.prompt("hola");
+        await driver.settled();
+        expect(starts).toHaveLength(2);
+        expect(vendorIds).toHaveLength(1);
+    });
+});
+
 describe("ACP provider bindings", () => {
     it("starts each agent with its documented ACP entry point", () => {
         expect(acpBinding("gemini")?.argv).toEqual(["gemini", "--acp"]);

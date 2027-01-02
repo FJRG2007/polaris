@@ -573,7 +573,7 @@ function nightPlan(name, body, messages) {
         if (!tool) continue;
         record.sent[step.id] ??= Date.now();
         // N16 says its window is nearly full until the conversation is summarized.
-        const tokens = name === "N16" && !record.compacted && results.size > 0 ? 196_000 : undefined;
+        const tokens = name === "N16" && !record.compacted && results.size > 0 ? 975_000 : undefined;
         return { tag: "night", tokens, tool: { id: `call_night_${name}_${step.id}`, name: tool.name, args: nightArgs(tool, step.args) } };
     }
     return { tag: "night", words: ["The line is added and committed.\n", "TASK COMPLETE"] };

@@ -2491,6 +2491,7 @@
             "startSlow": "It isn't answering yet. Ask the agent to check it, or start it again."
         },
         "noSource": "That model isn't available any more. Pick another one.",
+        "noDefaultModel": "This provider lists no model yet. Pick one by hand.",
         "sources": {
             "default": "Default model",
             "machine": "This machine's sign-in",

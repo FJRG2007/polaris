@@ -18,6 +18,9 @@ vi.mock("@/lib/computers/computer-service", () => ({
         userId === "u1" && runnerId === "r1" ? { id: "r1", name: "Desk", online: true, nativeAgent: computers.nativeAgent } : null
 }));
 
+const listed = vi.hoisted(() => ({ providers: [] as unknown[] }));
+vi.mock("@/lib/polar/models", () => ({ polarModelOptions: async () => listed.providers }));
+
 import { resolvedStart } from "@/lib/polar/agents/resolve-start";
 import { NATIVE_ENGINE } from "@/lib/polar/native/engine-choice";
 
@@ -36,6 +39,19 @@ const anthropicKey = (cli: string) => ({
     env: "ANTHROPIC_API_KEY"
 });
 
+/** A provider's model as Polar lists it. */
+const model = (provider: string, id: string, releaseDate: string) => ({
+    provider,
+    model: id,
+    name: id,
+    reasoning: true,
+    attachment: true,
+    contextTokens: 200_000,
+    releaseDate
+});
+const provider = (slug: string, ...models: unknown[]) => ({ provider: slug, name: slug, models });
+const OWN_MODEL = { provider: "anthropic", model: "claude-opus-5-6", payer: null };
+
 const pick = { source: "account:a1", provider: "anthropic", model: null };
 
 describe("resolvedStart engine choice", () => {
@@ -44,13 +60,33 @@ describe("resolvedStart engine choice", () => {
         options.rows = [anthropicKey("claude"), anthropicKey("opencode")];
         preferences.sessionEngine = null;
         preferences.fail = false;
+        listed.providers = [
+            provider("groq", model("groq", "newer-and-faster", "2026-12-30")),
+            provider(
+                "anthropic",
+                model("anthropic", "claude-sonnet-4-5", "2025-09-29"),
+                model("anthropic", "claude-opus-5-6", "2026-11-01")
+            )
+        ];
     });
 
     it("starts an API key on native, signed in with nothing, with no setting and no override (BUG-0279)", async () => {
         const result = await resolvedStart(USER, { pick, title: "t" });
         expect(result).toEqual({
-            input: { title: "t", cli: NATIVE_ENGINE, accountId: null, useMachineLogin: false, modelChoice: null }
+            input: { title: "t", cli: NATIVE_ENGINE, accountId: null, useMachineLogin: false, modelChoice: OWN_MODEL }
         });
+    });
+
+    it("keeps a key's default model on that key's provider, and says so when it lists none", async () => {
+        listed.providers = [provider("groq", model("groq", "newer-and-faster", "2026-12-30"))];
+        expect(await resolvedStart(USER, { pick })).toEqual({ error: "code.noDefaultModel" });
+        const groq = await resolvedStart(USER, { pick: { source: "polar:groq", provider: "groq", model: null } });
+        expect(groq).toMatchObject({ input: { modelChoice: { provider: "groq", model: "newer-and-faster" } } });
+    });
+
+    it("leaves Polar's Automatic choosing over every provider", async () => {
+        const result = await resolvedStart(USER, { pick: { source: "polar:auto", provider: "auto", model: null } });
+        expect(result).toMatchObject({ input: { cli: NATIVE_ENGINE, modelChoice: null } });
     });
 
     it("never passes the override through to the start input", async () => {

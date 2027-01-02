@@ -26,6 +26,14 @@ export const SETUP_TIMEOUT_MS = 60_000;
  *  sets itself up before it reads anything. */
 export const START_TIMEOUT_MS = 180_000;
 
+/** The agent did not answer its first request in time. */
+export class AcpSilent extends Error {
+    constructor() {
+        super("The agent did not answer its start in time.");
+        this.name = "AcpSilent";
+    }
+}
+
 export interface AcpHandlers {
     /** One update, after the one before it was handled. */
     onUpdate(notification: acp.SessionNotification): void | Promise<void>;
@@ -45,7 +53,8 @@ export interface AcpHandlers {
 }
 
 export interface AcpClient {
-    initialize(): Promise<acp.InitializeResponse>;
+    /** Rejects with `AcpSilent` when it is not answered within `waitMs`. */
+    initialize(waitMs?: number): Promise<acp.InitializeResponse>;
     newSession(cwd: string, mcpServers?: acp.McpServer[]): Promise<acp.NewSessionResponse>;
     loadSession(
         sessionId: string,
@@ -152,11 +161,11 @@ export function connectAcp(stream: acp.Stream, handlers: AcpHandlers): AcpClient
     /** A setup request, given up on (and the connection with it) after the
      *  timeout: cancellation is cooperative, so an agent that never answers
      *  would otherwise hold the request open forever. */
-    async function setup<T>(work: Promise<T>, what: string, waitMs = SETUP_TIMEOUT_MS): Promise<T> {
+    async function setup<T>(work: Promise<T>, what: string, waitMs = SETUP_TIMEOUT_MS, late?: Error): Promise<T> {
         let timer: ReturnType<typeof setTimeout> | undefined;
         const timeout = new Promise<never>((_, reject) => {
             timer = setTimeout(() => {
-                const error = new Error(`The agent did not answer ${what} in time.`);
+                const error = late ?? new Error(`The agent did not answer ${what} in time.`);
                 connection.close(error);
                 reject(error);
             }, waitMs);
@@ -169,14 +178,15 @@ export function connectAcp(stream: acp.Stream, handlers: AcpHandlers): AcpClient
     }
 
     return {
-        async initialize() {
+        async initialize(waitMs = START_TIMEOUT_MS) {
             const response = await setup(
                 agent.request(acp.methods.agent.initialize, {
                     protocolVersion: acp.PROTOCOL_VERSION,
                     clientCapabilities: CLIENT_CAPABILITIES
                 }),
                 "its start",
-                START_TIMEOUT_MS
+                waitMs,
+                new AcpSilent()
             );
             if (response.protocolVersion !== acp.PROTOCOL_VERSION) {
                 const error = new Error(

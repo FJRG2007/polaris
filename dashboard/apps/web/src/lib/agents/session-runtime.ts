@@ -3100,7 +3100,8 @@ export async function promptMovedAgent(sessionId: string, text: string): Promise
         if (Date.now() + AGENT_READY_POLL_MS >= deadline) return false;
         await new Promise((resolve) => setTimeout(resolve, AGENT_READY_POLL_MS));
     }
-    await promptSession(sessionId, text);
+    // A tool that has only just drawn its box can drop what is pasted into it.
+    await promptSession(sessionId, text, { confirmPaste: true });
     return true;
 }
 

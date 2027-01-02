@@ -20,7 +20,7 @@ import * as github from "@/lib/github-service";
 import { appBaseUrl } from "@/lib/domain-service";
 import * as finishes from "@/lib/polar/finish";
 import { prisma, type Prisma } from "@polaris/db";
-import { noticeSessionFinish, polarSessionHref } from "@/lib/agents/agent-notices";
+import { noticeSessionFinish, noticeSessionPull, polarSessionHref } from "@/lib/agents/agent-notices";
 import * as review from "@/lib/agents/session-review";
 import { checksTally } from "@/lib/agents/session-review-loop";
 import { sessionViewById } from "@/lib/agents/session-service";
@@ -486,12 +486,16 @@ async function ship(sessionId: string, row: FinishRow): Promise<void> {
         );
     const number = result.pull.number;
     if (short) return stop(short, number);
-    await saveFinish(sessionId, row, {
+    const saved = await saveFinish(sessionId, row, {
         status: result.pull.state === "merged" ? "merged" : "opened",
         reason: null,
         number,
         at: Date.now()
     });
+    // The pull request is the result, so its person hears now and not at the
+    // next time GitHub is read. Told once per pull request, whoever tells it.
+    if (saved && row.finish.mode === "pull" && result.pull.state === "open" && !result.pull.draft)
+        await noticeSessionPull(sessionId, "pr_ready", { prNumber: number });
 }
 
 /** The pull request's words, in the language of whoever started the session. */

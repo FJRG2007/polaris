@@ -2491,6 +2491,7 @@
             "startSlow": "Aún no responde. Pide al agente que lo revise o arráncalo otra vez."
         },
         "noSource": "Ese modelo ya no está disponible. Elige otro.",
+        "noDefaultModel": "Este proveedor aún no tiene modelos. Elige uno.",
         "sources": {
             "default": "Por defecto",
             "machine": "Sesión de esta máquina",

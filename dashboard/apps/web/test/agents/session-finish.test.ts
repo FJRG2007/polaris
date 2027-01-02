@@ -52,6 +52,7 @@ const world = vi.hoisted(() => ({
     }[],
     asked: null as any,
     notice: vi.fn(async () => undefined),
+    pullNotice: vi.fn(async () => undefined),
     open: vi.fn(),
     push: vi.fn(async () => ({ kind: "pushed", commits: 1, branch: "polaris/x" })),
     setting: "enabled" as string | null
@@ -128,6 +129,7 @@ vi.mock("@/lib/agents/session-review", () => ({
 }));
 vi.mock("@/lib/agents/agent-notices", () => ({
     noticeSessionFinish: world.notice,
+    noticeSessionPull: world.pullNotice,
     polarSessionHref: (id: string) => `/polar?session=${id}`
 }));
 vi.mock("@/lib/notifications/notice-words", () => ({ wordsFor: async () => (key: string) => key }));
@@ -196,6 +198,7 @@ describe("settleTurn", () => {
         expect(await deps.token("acme")).toBe(`token-of-${OWNER}`);
         expect(now()).toMatchObject({ status: "opened", number: 7 });
         expect(world.notice).not.toHaveBeenCalled();
+        expect(world.pullNotice).toHaveBeenCalledWith(SESSION, "pr_ready", { prNumber: 7 });
     });
 
     it("ships nothing while the goal goes on, waits on a person, or nobody left it alone", async () => {
