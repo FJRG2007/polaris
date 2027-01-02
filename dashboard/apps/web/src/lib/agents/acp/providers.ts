@@ -77,6 +77,12 @@ export interface AcpBinding {
     readonly modelFlag?: string;
     /** Whether a launch takes the session's model from its environment. */
     readonly modelFromEnv?: boolean;
+    /**
+     * Whether its sessions begin in Chat. For an agent whose only other way in
+     * is its full-screen terminal, where the first prompt is typed before the
+     * tool is ready to read and is lost (OpenCode).
+     */
+    readonly startsInChat?: boolean;
 }
 
 /**
@@ -125,7 +131,7 @@ const BINDINGS: readonly AcpBinding[] = [
     },
     { cli: "droid", argv: ["droid", "exec", "--output-format", "acp"], minVersion: null, modes: {} },
     { cli: "grok", argv: ["grok", "agent", "stdio"], minVersion: null, modes: {} },
-    { cli: "opencode", argv: ["opencode", "acp"], minVersion: null, modes: {} },
+    { cli: "opencode", argv: ["opencode", "acp"], minVersion: null, modes: {}, startsInChat: true },
     { cli: "omp", argv: ["omp", "acp"], minVersion: "15.0.0", modes: {} },
     {
         cli: "kimchi",
@@ -175,6 +181,11 @@ export function usesAppServer(cli: string): boolean {
  *  A session on somebody's computer runs through its runner, not tmux. */
 export function chatAvailable(cli: string, place: core.AgentSessionPlace): boolean {
     return place !== "computer" && (acpBinding(cli) !== null || usesAppServer(cli));
+}
+
+/** Whether a session of this agent, placed here, begins in Chat. */
+export function startsInChat(cli: string, place: core.AgentSessionPlace): boolean {
+    return acpBinding(cli)?.startsInChat === true && chatAvailable(cli, place);
 }
 
 /** Whether a session talks to its agent over ACP right now. */

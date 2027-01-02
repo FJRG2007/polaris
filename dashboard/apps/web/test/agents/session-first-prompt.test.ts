@@ -49,7 +49,7 @@ vi.mock("@/lib/agents/session-service", async () => ({
         containerId: "container-1",
         workdir: "/work",
         state: "starting",
-        cli: "opencode",
+        cli: "gemini",
         surface: "terminal"
     }))
 }));

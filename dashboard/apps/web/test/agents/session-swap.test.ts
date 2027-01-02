@@ -148,6 +148,7 @@ describe("where the session answers after a switch", async () => {
     it("keeps the terminal somebody chose, and nobody else's", () => {
         expect(surfaceAfterSwitch(at("claude", "terminal"), "codex")).toBe("terminal");
         expect(surfaceAfterSwitch(at("polaris-native", "terminal"), "claude")).toBe("chat");
+        expect(surfaceAfterSwitch(at("polaris-native", "terminal"), "opencode")).toBe("chat");
     });
 });
 

@@ -1081,7 +1081,7 @@ export function startSurfaceFor(
     picked: acpProviders.SessionSurface
 ): acpProviders.SessionSurface {
     if (picked === "chat") return acpProviders.chatAvailable(cli, place) ? "chat" : "terminal";
-    return acpHandoff.handsOff(cli, place) ? "chat" : "terminal";
+    return acpHandoff.handsOff(cli, place) || acpProviders.startsInChat(cli, place) ? "chat" : "terminal";
 }
 
 /**

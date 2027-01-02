@@ -32,7 +32,13 @@ import {
 import type { AgentOption } from "@/lib/agents/agent-readiness";
 import { SignInNotice } from "@/components/agents/agent-select";
 import { CodeModelPicker } from "@/components/polar/code-model-picker";
-import type { CodePick, CodeSource } from "@/lib/polar/agents/code-sources";
+import { readStored, writeStored } from "@/lib/polar/stored";
+import {
+    CODE_PICK_STORAGE_KEY,
+    readStoredPick,
+    type CodePick,
+    type CodeSource
+} from "@/lib/polar/agents/code-sources";
 import {
     Button,
     Dialog,
@@ -238,13 +244,19 @@ function useHandoffChoices() {
             setRepos(choices.repos);
             setAgents(choices.agents);
             setSources(choices.sources);
-            // A source that can sign in first; its own default model.
+            // What they last worked with in Code, while it is still theirs; else
+            // a source that can sign in, on its own default model.
+            const last = readStoredPick(readStored(CODE_PICK_STORAGE_KEY));
+            const kept = choices.sources.find(
+                (source) => source.key === last?.source && source.readiness !== "missing"
+            );
             const first =
                 choices.sources.find((source) => source.readiness === "ready") ??
                 choices.sources[0];
             setPick(
                 (current) =>
                     current ??
+                    (kept ? last : null) ??
                     (first
                         ? {
                               source: first.key,
@@ -257,6 +269,11 @@ function useHandoffChoices() {
         });
     }, []);
 
+    const choose = (next: CodePick | null) => {
+        setPick(next);
+        if (next) writeStored(CODE_PICK_STORAGE_KEY, JSON.stringify(next));
+    };
+
     const source = sources?.find((entry) => entry.key === pick?.source) ?? null;
     const unlinked =
         source?.readiness === "missing"
@@ -267,7 +284,7 @@ function useHandoffChoices() {
                       agent.readiness === "missing"
               ) ?? null)
             : null;
-    return { repos, sources, repoId, setRepoId, pick, setPick, source, unlinked };
+    return { repos, sources, repoId, setRepoId, pick, choose, source, unlinked };
 }
 
 type HandoffChoices = ReturnType<typeof useHandoffChoices>;
@@ -275,7 +292,7 @@ type HandoffChoices = ReturnType<typeof useHandoffChoices>;
 /** The repository and model fields, with the sign-in notice under them. */
 function HandoffFields({ choices, busy }: { choices: HandoffChoices; busy: boolean }) {
     const t = useTranslations("tasksDetail");
-    const { repos, sources, repoId, setRepoId, pick, setPick, unlinked } = choices;
+    const { repos, sources, repoId, setRepoId, pick, choose, unlinked } = choices;
     return (
         <>
             <label className="block space-y-1">
@@ -298,7 +315,7 @@ function HandoffFields({ choices, busy }: { choices: HandoffChoices; busy: boole
                 <CodeModelPicker
                     sources={sources}
                     value={pick}
-                    onChange={setPick}
+                    onChange={choose}
                     automatic={false}
                     disabled={busy || sources?.length === 0}
                 />

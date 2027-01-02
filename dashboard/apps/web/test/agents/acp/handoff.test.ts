@@ -68,6 +68,8 @@ describe("remoteTurnRoute", () => {
         expect(handsOff("claude", "host")).toBe(true);
         expect(handsOff("claude", "computer")).toBe(false);
         expect(handsOff("gemini", "local")).toBe(false);
+        // Begins in Chat, and its terminal has no id to reopen that conversation by.
+        expect(handsOff("opencode", "local")).toBe(false);
         expect(remoteTurnRoute({ ...IDLE_CLAUDE, cli: "gemini" })).toBe("terminal");
     });
 });

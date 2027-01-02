@@ -939,6 +939,9 @@ describe("startSurfaceFor", () => {
         expect(startSurfaceFor("claude", "host", "terminal")).toBe("chat");
         expect(startSurfaceFor("codex", "local", "terminal")).toBe("chat");
         expect(startSurfaceFor("gemini", "host", "terminal")).toBe("terminal");
+        // Its terminal loses a first prompt typed before it is ready to read.
+        expect(startSurfaceFor("opencode", "local", "terminal")).toBe("chat");
+        expect(startSurfaceFor("opencode", "computer", "terminal")).toBe("terminal");
         expect(startSurfaceFor("claude", "computer", "terminal")).toBe("terminal");
     });
 });

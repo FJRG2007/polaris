@@ -54,6 +54,18 @@ describe("app-server frames", () => {
         expect(readCodexFrame({ method: "" })).toBeNull();
         expect(readCodexFrame("text")).toBeNull();
     });
+
+    it("reads a frame with fields a later Codex added", () => {
+        const added = { emittedAtMs: 1_798_855_495_743, trace: { id: "t" } };
+        expect(readCodexFrame({ method: "turn/started", params: { a: 1 }, ...added })).toEqual({
+            method: "turn/started",
+            params: { a: 1 }
+        });
+        expect(readCodexFrame({ id: 1, result: {}, ...added })).toEqual({ id: 1, result: {} });
+        expect(
+            readCodexFrame({ id: 2, error: { code: -1, message: "x", kind: "new" }, ...added })
+        ).toEqual({ id: 2, error: { code: -1, message: "x" } });
+    });
 });
 
 describe("CodexRpc over a real stdio app-server", () => {

@@ -68,7 +68,9 @@ async function post(path: string, body: unknown): Promise<{ id?: string; error?:
 async function notes(): Promise<string[]> {
     return s
         .userTexts(s.agentTurns(await s.stubRequests()))
-        .filter((text) => text.includes("<polaris-handoff"));
+        .filter((text) => text.includes("<polaris-handoff"))
+        // Codex names its thread from its first message, in a request of its own.
+        .filter((text) => !/Generate a concise, single-line task title/.test(text));
 }
 
 /** Wait until the session's transcript holds the scripted answer to `text`. */

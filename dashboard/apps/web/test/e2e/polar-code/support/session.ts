@@ -9,6 +9,7 @@
 
 import { pastNewYear } from "../../new-year-seen";
 import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import type { Browser, BrowserContext, Locator, Page } from "playwright";
 
@@ -228,6 +229,25 @@ export function userTexts(requests: readonly StubRequest[]): string[] {
             .filter((message) => message.role === "user")
             .map((message) => textOf(message.content))
     );
+}
+
+/** What a session's machine shows and its agent wrote, for a failure's log. */
+export function machineSaid(sessionId: string): string {
+    const look = [
+        'for w in $(tmux list-windows -a -F "#{session_name}:#{window_index}"); do echo "== window $w"; tmux capture-pane -p -t "$w" | grep -v "^ *$" | tail -n 50; done',
+        'for f in argv rc err out; do [ -f "/session/polaris/acp/$f" ] && echo "== acp/$f" && tail -c 3000 "/session/polaris/acp/$f"; done',
+        "ps -eo pid,etimes,args | cut -c1-200 | tail -n 30"
+    ].join("; ");
+    try {
+        return execFileSync("docker", ["exec", `polaris-session-${sessionId}`, "sh", "-c", `{ ${look}; } 2>&1`], {
+            windowsHide: true,
+            encoding: "utf8",
+            timeout: 30_000,
+            maxBuffer: 4 * 1024 * 1024
+        }).slice(-14_000);
+    } catch (error) {
+        return `the machine of ${sessionId} could not be read: ${error instanceof Error ? error.message.slice(0, 500) : "unknown"}`;
+    }
 }
 
 /** Poll `check` until it answers something other than null, or fail with `what`. */

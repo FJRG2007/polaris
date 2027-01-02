@@ -127,6 +127,8 @@ async function hurry(): Promise<void> {
 
 /** Gemini CLI signs in with a Google AI key; an earlier file may have left one. */
 async function googleKey(): Promise<void> {
+    // sessions-other.e2e.ts runs on this database too and may have added one.
+    if (await prisma.userModelKey.count({ where: { provider: "google-ai" } })) return;
     await modelKeys.createModelKey(modelKeys.INSTANCE, {
         provider: "google-ai",
         name: "Night google-ai key",
@@ -156,6 +158,10 @@ async function startedAfter(since: Date): Promise<{ id: string; cli: string; bra
     return session;
 }
 
+/** What a person who works with Claude in Code has kept as their last pick. */
+const claudePick = () =>
+    JSON.stringify({ source: accountSourceKey(seed.modelKeyId), provider: "anthropic", model: null });
+
 /** Writes a task and gives it to an agent from its page, then closes the page. */
 async function handOver(name: string, finish: "branch" | "pull" | "merge") {
     const task = await createTask(
@@ -168,6 +174,7 @@ async function handOver(name: string, finish: "branch" | "pull" | "merge") {
         })
     );
     const page = await context.newPage();
+    await page.addInitScript((pick) => localStorage.setItem("polar.code.pick", pick), claudePick());
     await page.goto(`/tasks/t/${task.id}`);
     await page.getByRole("button", { name: label("tasksDetail", "agent.giveThis") }).click();
     const dialog = page.getByRole("dialog").last();
@@ -192,15 +199,11 @@ async function compose(name: string, finish: "pull" | "merge", mode: core.Sessio
         {
             "polar.mode": "code",
             "polar.code.repo": repoId,
-            "polar.code.pick": JSON.stringify({
-                source: accountSourceKey(seed.modelKeyId),
-                provider: "anthropic",
-                model: null
-            }),
+            "polar.code.pick": claudePick(),
             "polar.code.permissionMode": mode
         }
     );
-    await page.goto("/polar?new=1");
+    await page.goto("/polar?session=new");
     await page.getByRole("button", { name: new RegExp(`^${s.text("code.options.title")}:`) }).click();
     await page
         .getByRole("menuitemradio", { name: new RegExp(`^${s.text(`code.finish.${finish}.name`)}`) })
@@ -322,8 +325,24 @@ beforeAll(async () => {
     hurrying = setInterval(() => void hurry().catch((caught) => console.warn("hurry:", caught)), 10_000);
 }, 10 * MINUTE);
 
-afterEach(async () => {
-    for (const id of watched.splice(0)) await s.stopSession(id);
+afterEach(async (test) => {
+    // A screen the test was still on shows what it was waiting for.
+    for (const page of context.pages()) {
+        if (test.task.result?.state === "fail")
+            await page
+                .screenshot({
+                    path: join(
+                        process.env.E2E_ARTIFACTS_DIR ?? "polar-code-artifacts",
+                        `night-${test.task.name.slice(0, 24).replace(/[^a-z0-9]+/gi, "-")}.png`
+                    )
+                })
+                .catch(() => undefined);
+        await page.close();
+    }
+    for (const id of watched.splice(0)) {
+        if (test.task.result?.state === "fail") console.log(s.machineSaid(id));
+        await s.stopSession(id);
+    }
 });
 
 afterAll(async () => {

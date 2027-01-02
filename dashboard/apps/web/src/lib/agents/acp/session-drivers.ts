@@ -38,6 +38,19 @@ import {
 } from "../session-service";
 
 /**
+ * Whether the person gave this session full access and its agent has no mode of
+ * its own for it, so Polaris is what stops it asking. An agent that has one
+ * (Claude Code) is in that mode already, and what it still asks is a question.
+ */
+async function fullAccessHere(sessionId: string): Promise<boolean> {
+    const session = await prisma.agentSession.findUnique({
+        where: { id: sessionId },
+        select: { cli: true, permissionMode: true }
+    });
+    return session?.permissionMode === "full" && !acpBinding(session.cli)?.modes.full;
+}
+
+/**
  * The session's own conversation as a summary, for an agent that would not
  * reopen it, with one notice line on the thread. The summary itself is never a
  * row: it travels in front of the next prompt, and `withoutHandoff` strips it
@@ -161,6 +174,7 @@ const deps: DriverDeps = {
             const { unattendedPermission } = await import("../session-finish");
             const call = request.toolCall;
             const tool = ACP_KIND_TOOLS[call.kind ?? ""] ?? "";
+            if (await fullAccessHere(sessionId)) return optionFor("allow", request.options);
             let status: "allow" | "deny" | null = null;
             for (const input of acpRiskInputs(call)) {
                 const alone = await unattendedPermission(sessionId, tool, input);

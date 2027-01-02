@@ -44,7 +44,7 @@ async function answersHola(agent: string, model: string | null): Promise<void> {
             where: { id: sessionId },
             select: { state: true, error: true, detail: true }
         });
-        throw new Error(`${agent} did not answer hola: ${(caught as Error).message}; session ${JSON.stringify(session)}`);
+        throw new Error(`${agent} did not answer hola: ${(caught as Error).message}; session ${JSON.stringify(session)}\n${s.machineSaid(sessionId)}`);
     } finally {
         // One session runs at a time here; the next engine must not queue behind this one.
         await s.stopSession(sessionId).catch(() => undefined);

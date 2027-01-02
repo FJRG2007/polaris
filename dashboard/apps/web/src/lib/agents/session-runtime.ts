@@ -2249,6 +2249,7 @@ export async function deliverFirstPrompt(
                 return "";
             });
             if (delivery.replaced) return;
+            await beginInChat(sessionId);
             // A session held in Chat from its start (Polar Code holds Claude and
             // Codex there) whose Chat will not start falls back to its terminal
             // rather than losing the first prompt, as a later message does.
@@ -2281,6 +2282,20 @@ export async function deliverFirstPrompt(
                 );
         }
     });
+}
+
+/**
+ * Hold a session in Chat before its first prompt, for an agent whose sessions
+ * begin there (`startsInChat`). A session that cannot be moved keeps its
+ * terminal, where the prompt is typed as before.
+ */
+async function beginInChat(sessionId: string): Promise<void> {
+    const placement = await sessionPlacement(sessionId);
+    if (!placement || placement.surface === "chat") return;
+    if (!acpProviders.startsInChat(placement.cli, placement.place)) return;
+    await switchSessionSurface(sessionId, "chat").catch((error: unknown) =>
+        logDeliveryFailure(sessionId, "the session did not begin in Chat", error)
+    );
 }
 
 /** Put a session whose tool is asking to sign in on "Needs you", saying what
@@ -2359,8 +2374,9 @@ export async function deliverHandoff(
                 sent = bare;
             }
             if (delivery.replaced) return;
+            await beginInChat(session.id);
             await within(
-                promptSession(session.id, sent, { confirmPaste: true }),
+                promptSession(session.id, sent, { chatFallback: true, confirmPaste: true }),
                 PROMPT_TIMEOUT_MS,
                 "sending the prompt"
             );
@@ -2733,7 +2749,10 @@ async function remoteTurn(
     placement: NonNullable<Awaited<ReturnType<typeof sessionPlacement>>>,
     text: string
 ): Promise<boolean> {
-    if (!handoff.handsOff(placement.cli, placement.place)) return false;
+    // One already in Chat is answered there whatever its agent, and falls back
+    // to its terminal the same way when Chat will not start.
+    if (placement.surface !== "chat" && !handoff.handsOff(placement.cli, placement.place))
+        return false;
     const surface = placement.surface;
     const row = await prisma.agentSession.findUnique({
         where: { id: sessionId },
@@ -3063,7 +3082,9 @@ export function surfaceAfterSwitch(
     if (!acpProviders.chatAvailable(cli, session.place)) return "terminal";
     if (session.surface === "chat") return "chat";
     const moved = handoff.handsOff(session.cli, session.place);
-    return !moved && handoff.handsOff(cli, session.place) ? "chat" : "terminal";
+    const begins =
+        handoff.handsOff(cli, session.place) || acpProviders.startsInChat(cli, session.place);
+    return !moved && begins ? "chat" : "terminal";
 }
 
 /** How long the container is given to close one agent and open the next one's

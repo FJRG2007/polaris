@@ -51,9 +51,29 @@ const errorSchema = z
 /** The four shapes a JSON-RPC frame may take, in the order they are tried. */
 export const frameSchema = z.union([requestSchema, notificationSchema, resultSchema, errorSchema]);
 
+const ENVELOPE = ["jsonrpc", "id", "method", "params", "result", "error"];
+const ERROR = ["code", "message", "data"];
+
+const only = (value: unknown, keys: readonly string[]): unknown =>
+    value && typeof value === "object" && !Array.isArray(value)
+        ? Object.fromEntries(Object.entries(value).filter(([key]) => keys.includes(key)))
+        : value;
+
+/**
+ * A frame with only the keys JSON-RPC names. Agents add their own beside them
+ * between versions (Codex dates its notifications), and refusing one of those
+ * refuses what the agent said.
+ */
+export function envelopeOf(value: unknown): unknown {
+    const frame = only(value, ENVELOPE) as { error?: unknown } | null;
+    return frame && typeof frame === "object" && "error" in frame
+        ? { ...frame, error: only(frame.error, ERROR) }
+        : frame;
+}
+
 /** A frame as the SDK takes it, or null when it is not a JSON-RPC frame. */
 export function readFrame(value: unknown): AnyMessage | null {
-    const parsed = frameSchema.safeParse(value);
+    const parsed = frameSchema.safeParse(envelopeOf(value));
     return parsed.success ? (parsed.data as AnyMessage) : null;
 }
 

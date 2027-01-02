@@ -421,7 +421,7 @@ describe("a session's pull request", () => {
                 "polar.code.permissionMode": "full"
             }
         );
-        await page.goto("/polar?new=1");
+        await page.goto("/polar?session=new");
         await page.getByRole("textbox", { name: s.STRINGS.promptLabel }).fill("D8-WRITE: make the change, commit nothing.");
         const since = new Date();
         await button(s.STRINGS.start).click();

@@ -119,6 +119,9 @@ export const ACP_LAUNCH_SCRIPT = [
     // hooks it runs: the account's home and `.enigma.json` are shared with the
     // terminal's agent, which keeps the check.
     "ENIGMA_GATE=1; export ENIGMA_GATE",
+    // The driver records the turn and its steps from the protocol, so the hooks
+    // and plugins in the agent's home keep to the rules (see CLAUDE_CHAT_SCRIPT).
+    "POLARIS_HOOK_CHAT=1; export POLARIS_HOOK_CHAT",
     'a="$POLARIS_STATE_DIR/acp"',
     'line="$(cat "$a/argv")"',
     'rm -f "$a/rc" "$a/pipe"',
