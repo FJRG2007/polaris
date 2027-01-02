@@ -947,6 +947,106 @@ export function pitrHasSegmentCommand(segment: string): string[] {
     return ["test", "-f", `${at}.gz`, "-o", "-f", at];
 }
 
+/** A batch of segments about to be copied to another machine. */
+export const PITR_BATCH_FILE = `${PITR_MOUNT}/copy.tar`;
+
+/** How many segments travel in one file. Compressed they are at most 16 MB each, and the
+ *  batch takes that much of the server's disk until it has gone. */
+const PITR_BATCH_SEGMENTS = 64;
+
+/**
+ * Gather the segments archived after `after` into one file to copy elsewhere, oldest
+ * first, with the timeline records a replay may ask for.
+ *
+ * It answers in one line, since a long archive is a listing longer than a command's
+ * output: `none`, `reset` when everything here is older than `after` (the database was
+ * built again, and its history with it), or the first and last segment and the bytes.
+ * Half-written files carry another ending and are never picked.
+ */
+export function pitrCollectCommand(after: string): MaintenanceCommand {
+    if (after !== "" && !/^[0-9A-F]{24}$/.test(after))
+        throw new Error("That is not a log segment");
+    return {
+        argv: [
+            "sh",
+            "-c",
+            [
+                "export LC_ALL=C",
+                'cd "$1/wal" || exit 1',
+                'rm -f "$1/copy.tar" "$1/copy.list"',
+                `all="$(ls -1 | awk '/^[0-9A-F]+([.]gz)?$/ && (length($0) == 24 || length($0) == 27)' | sort)"`,
+                'if [ -z "$all" ]; then echo none; exit 0; fi',
+                `new="$(printf '%s\\n' "$all" | awk -v after="x$2" -v most="$3" '("x" substr($0, 1, 24)) > after && n < most { n++; print }')"`,
+                'if [ -z "$new" ]; then',
+                `newest="$(printf '%s\\n' "$all" | tail -n 1 | cut -c1-24)"`,
+                'if [ "$newest" = "$2" ]; then echo none; else echo reset; fi',
+                "exit 0",
+                "fi",
+                `{ printf '%s\\n' "$new"; ls -1 | grep '[.]history$'; } > "$1/copy.list"`,
+                'tar -cf "$1/copy.tar" -T "$1/copy.list" || exit 1',
+                `first="$(printf '%s\\n' "$new" | head -n 1 | cut -c1-24)"`,
+                `last="$(printf '%s\\n' "$new" | tail -n 1 | cut -c1-24)"`,
+                'echo "$first $last $(wc -c < "$1/copy.tar")"'
+            ].join("\n"),
+            "polaris",
+            PITR_MOUNT,
+            after,
+            String(PITR_BATCH_SEGMENTS)
+        ],
+        describe: "Gathering the log to copy"
+    };
+}
+
+export interface PitrBatch {
+    readonly first: string;
+    readonly last: string;
+    readonly bytes: number;
+}
+
+/** What `pitrCollectCommand` answered. */
+export function readPitrBatch(output: string): PitrBatch | "none" | "reset" {
+    const line = output.trim().split(/\r?\n/).at(-1)?.trim() ?? "";
+    if (line === "none" || line === "reset") return line;
+    const found = /^([0-9A-F]{24}) ([0-9A-F]{24}) +([0-9]+)$/.exec(line);
+    if (!found) throw new Error("The archive did not say what it gathered");
+    return { first: found[1]!, last: found[2]!, bytes: Number(found[3]) };
+}
+
+/** A base backup's data, the one file a recovery unpacks. */
+export function pitrBaseFile(label: string): string {
+    if (!/^[0-9TZ-]+$/.test(label)) throw new Error("A base backup label is a timestamp");
+    return `${PITR_MOUNT}/base/${label}/base.tar.gz`;
+}
+
+/** Forget the gathered batch once it has gone. */
+export function pitrBatchDoneCommand(): string[] {
+    return ["rm", "-f", "--", PITR_BATCH_FILE, `${PITR_MOUNT}/copy.list`];
+}
+
+/** Put a batch that came back into the archive. */
+export function pitrUnpackCommand(): MaintenanceCommand {
+    return {
+        argv: [
+            "sh",
+            "-c",
+            'tar -xf "$1/copy.tar" -C "$1/wal" && rm -f "$1/copy.tar"',
+            "polaris",
+            PITR_MOUNT
+        ],
+        describe: "Unpacking the log"
+    };
+}
+
+/** Everything a recovery from a copy waits for is in place. */
+export function pitrArrivedCommand(): MaintenanceCommand {
+    return { argv: ["touch", `${PITR_MOUNT}/arrived`], describe: "Starting the recovery" };
+}
+
+/** Once recovered, the files it was rebuilt from only take up disk. */
+export function pitrSpentCommand(): string[] {
+    return ["rm", "-rf", "--", `${PITR_MOUNT}/wal`, `${PITR_MOUNT}/base`];
+}
+
 /** Remove the segments older than the oldest base backup still kept, and the
  *  base backups that have fallen out of retention. */
 export function pitrCleanupCommands(
@@ -984,13 +1084,21 @@ export function pitrCleanupCommands(
  * command, and nothing here repeats the original's archive settings, so it
  * never writes into the archive it is reading from.
  *
+ * With `fromCopy` the archive is brought from another machine while the container is
+ * already up, which is the only way in, so it waits until all of it is there.
+ *
  * One line, for the reason `mongoReplicaSetCommand` gives.
  */
-export function pitrRecoveryCommand(baseLabel: string, target: Date): string[] {
+export function pitrRecoveryCommand(
+    baseLabel: string,
+    target: Date,
+    options: { readonly fromCopy?: boolean } = {}
+): string[] {
     if (!/^[0-9TZ-]+$/.test(baseLabel)) throw new Error("A base backup label is a timestamp");
     const script = [
         "set -e",
         'if [ ! -s "$PGDATA/PG_VERSION" ]; then mkdir -p "$PGDATA"',
+        ...(options.fromCopy ? ['while [ ! -e "$3/arrived" ]; do sleep 1; done'] : []),
         'tar -xzf "$1" -C "$PGDATA"',
         'touch "$PGDATA/recovery.signal"',
         'printf "%s\\n" "restore_command = \'if test -f $3/wal/%f.gz; then gzip -dc $3/wal/%f.gz > %p; else cp $3/wal/%f %p; fi\'" "recovery_target_time = \'$2\'" "recovery_target_action = \'promote\'" >> "$PGDATA/postgresql.auto.conf"',
@@ -1064,7 +1172,9 @@ export const pitrRestoreSchema = z.object({
     /** ISO timestamp of the moment to recover to. */
     target: z.string().datetime({ offset: true }),
     /** The name of the new instance the recovery lands in. */
-    name: z.string().trim().min(1).max(64)
+    name: z.string().trim().min(1).max(64),
+    /** Another server to recover on, "local" for Polaris's own. Absent is the one it runs on. */
+    serverId: z.union([z.literal("local"), z.string().uuid()]).optional()
 });
 
 export const databaseUpgradeSchema = z.object({

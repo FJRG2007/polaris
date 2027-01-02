@@ -849,5 +849,9 @@
     "secretSources": {
         "title": "{name} ya no recibe sus valores",
         "body": "El gestor de secretos se negó o los valores ya no están. Los servicios conservan los últimos; abre el grupo de variables para arreglarlo."
+    },
+    "archiveLate": {
+        "title": "El historial de {name} no llega a su otra máquina",
+        "body": "No se copia nada desde hace una hora. La base de datos funciona, pero si se perdiera ahora su servidor se irían los últimos cambios. Comprueba que se puede acceder al almacenamiento donde se copia."
     }
 }

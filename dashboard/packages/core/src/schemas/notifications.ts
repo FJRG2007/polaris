@@ -920,6 +920,17 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         defaults: { inapp: true, email: false }
     },
     {
+        id: "backups.historyLate",
+        group: "deploy",
+        label: "A database's history stopped being copied",
+        description:
+            "The record of changes that rebuilds a database at any moment has not reached its other machine for an hour.",
+        level: "warning",
+        target: "/apps/deploy",
+        // On: the database is fine, but losing its server now would lose what was not copied.
+        defaults: { inapp: true, email: true }
+    },
+    {
         id: "server.anomaly",
         group: "deploy",
         label: "A server is behaving unusually",

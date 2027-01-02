@@ -1578,6 +1578,15 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: async () => (await import("@/lib/database-ops/pitr")).sweepArchives()
     },
     {
+        key: "database-archive-copies",
+        // Every five minutes: what is not copied yet is what losing the server loses.
+        everyMs: 5 * MINUTE,
+        // Leased past the gap, and released on the way out: a base backup of a large
+        // instance takes a while to send, and two runners would send it twice.
+        leaseMs: 3 * HOUR,
+        run: async () => (await import("@/lib/database-ops/pitr")).copyEveryArchive()
+    },
+    {
         key: "billing-budgets",
         // Hourly: the figures a budget is measured against are folded by the
         // hour, so a pass more often would read the same spend again.

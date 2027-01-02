@@ -6836,6 +6836,13 @@ model ManagedDatabase {
     recoveredFromId     String?  @db.Uuid
     recoveryBase        String?
     recoveryTarget      DateTime?
+    // Rebuilt from the copy of the archive, not from the original's own folder.
+    recoveryFromCopy    Boolean  @default(false)
+    // Where the archive is copied, off the instance's server, and up to when.
+    archiveCopyTo       String?  @db.Uuid
+    archiveCopiedAt     DateTime?
+    // When somebody was told the copies had stopped; null while they arrive.
+    archiveLateAt       DateTime?
     // JSON: its private names, as on an application (`Application.privateNetwork`).
     privateNetwork      String   @default("{}")
     /// Empty for an instance Polaris runs on a server; otherwise the cloud it
@@ -6860,6 +6867,7 @@ model ManagedDatabase {
     children    ManagedDatabase[] @relation("DatabaseInstance")
     dataConnections DataConnection[]
     baseBackups DatabaseBaseBackup[]
+    archiveCopies DatabaseArchiveCopy[]
     operations  DatabaseOperation[]
     buckets     ObjectBucket[]
 
@@ -6890,6 +6898,28 @@ model DatabaseBaseBackup {
 
     @@unique([databaseId, label])
     @@index([databaseId, finishedAt])
+}
+
+// One file of an instance's archive kept on another machine: a base backup, or a run
+// of log segments in order.
+model DatabaseArchiveCopy {
+    id            String   @id @default(uuid(7)) @db.Uuid
+    databaseId    String   @db.Uuid
+    destinationId String   @db.Uuid
+    // "base" or "log".
+    kind          String
+    // The base backup's label, or the run's first segment.
+    label         String
+    // The run's last segment; empty for a base backup.
+    last          String   @default("")
+    path          String
+    bytes         BigInt
+    createdAt     DateTime @default(now())
+
+    database ManagedDatabase @relation(fields: [databaseId], references: [id], onDelete: Cascade)
+
+    @@unique([databaseId, kind, label])
+    @@index([databaseId, kind, last])
 }
 
 // A site brought over from a hosting panel's backup, run after the upload has

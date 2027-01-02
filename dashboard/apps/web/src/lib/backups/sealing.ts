@@ -173,6 +173,12 @@ function openChunk(key: Buffer, header: SealHeader, counter: number, last: boole
     }
 }
 
+/** How large `bytes` of plain content are once sealed, known before sealing them. */
+export function sealedSize(header: SealHeader, bytes: number): number {
+    const chunks = Math.max(1, Math.ceil(bytes / header.chunkBytes));
+    return header.raw.length + bytes + chunks * TAG_BYTES;
+}
+
 /** A stream that seals whatever is written to it under `fileKey`, header first. */
 export function sealStream(header: SealHeader, fileKey: Buffer): Transform {
     let pending = Buffer.alloc(0);

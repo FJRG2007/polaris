@@ -849,5 +849,9 @@
     "secretSources": {
         "title": "{name} no longer gets its values",
         "body": "The secret manager refused, or the values are gone. Services keep the last ones; open the variable group to fix it."
+    },
+    "archiveLate": {
+        "title": "The history of {name} is not reaching its other machine",
+        "body": "Nothing has been copied for an hour. The database works, but if its server were lost now, its latest changes would go with it. Check that the storage it is copied to can be reached."
     }
 }
