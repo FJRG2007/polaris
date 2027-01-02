@@ -1,7 +1,7 @@
 [
     {
         "id": "arcade",
-        "version": "0.1.22",
+        "version": "0.1.24",
         "name": {
             "en-US": "Games",
             "es-ES": "Juegos"
