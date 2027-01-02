@@ -28,6 +28,7 @@ import { WeaponAudio } from '../audio/weapon-audio.js';
 import { ramHit } from '../vehicles/ramming.js';
 import { VEHICLE_HEALTH, burn, conditionOf, hurtVehicle, stageOf } from '../vehicles/damage.js';
 import { createDamageFx } from '../vehicles/damage-fx.js';
+import { CIVILIAN_HEALTH } from './civilians.js';
 import { occupantPlan } from '../vehicles/occupants.js';
 import { PersonCrowd, PersonRig } from '../characters/pedestrians.js';
 
@@ -370,21 +371,41 @@ class Shooter {
       car.reacted = 'wrecked';
       return;
     }
+    const at = { x: car.x, z: car.z, heading: car.yaw };
+    // A session's host decides what they do, so everybody sees the same
+    if (this.net?.follower) {
+      car.reacted = wrecked ? 'wrecked' : 'left';
+      if (police && !wrecked) this.traffic?.halt(car);
+      this.net.react({ ...at, k: this.traffic?.indexOf?.(car) ?? -1, police, wrecked });
+      return;
+    }
     const plan = occupantPlan({ police, wrecked, roll: Math.random() });
     car.reacted = wrecked ? 'wrecked' : plan.action === 'drive' ? 'drove' : 'left';
-    const at = { x: car.x, z: car.z, heading: car.yaw };
     if (plan.action === 'drive') this.traffic?.flee(car);
     else if (!wrecked) this.traffic?.halt(car);
-    if (plan.action === 'run') this.controllerManager.driverFlees?.(at);
+    if (plan.action === 'run') this.ejectDriver(at);
     this.heat(plan.wanted);
-    if (!plan.officers) return;
-    if (this.net?.follower) this.net.react(at, police, wrecked);
-    else this.officers(at, wrecked);
+    if (plan.officers) this.officers(at, wrecked);
+    else if (wrecked) {
+      // The blast throws the driver out
+      const driver = this.civilians?.eject?.(at, at);
+      if (driver) this.civilians.hurt(driver, CIVILIAN_HEALTH, at);
+    }
+  }
+
+  /** The driver of the car at `at` gets out and runs: one of the crowd, so they can be hurt like anybody. */
+  ejectDriver(at, from = this.player) {
+    if (this.net?.follower) {
+      this.net.eject(at);
+      return true;
+    }
+    return Boolean(this.civilians?.eject?.(at, from));
   }
 
   /** The police of a car, out on both sides of it: fighting, or lying where the blast left them. */
   officers(at, down) {
-    if (this.match) return;
+    // Bounded: a street full of wrecks does not fill it with police
+    if (this.match || this.crew.length >= 24) return;
     const [first] = this.theme.crewWeapons;
     for (const side of [-1, 1]) {
       let x = at.x + Math.cos(at.heading) * 1.7 * side, z = at.z - Math.sin(at.heading) * 1.7 * side;
@@ -1042,7 +1063,7 @@ class Shooter {
     if (!foe) {
       addDamageNumber(this.damageNumbers, { target: struck.person, point: at, amount, head: false, critical: heavy }, this.time);
       this.feedback.hit(struck.dead ? 'kill' : 'hit', this.time);
-      this.heat(struck.dead ? 'takedown' : 'hit');
+      if (!this.net?.follower) this.heat(struck.dead ? 'takedown' : 'hit');
       return;
     }
     foe.rig.hit(Math.atan2(forward.x, forward.z));
@@ -1141,7 +1162,8 @@ class Shooter {
         if (hit.target.person) {
           const dead = this.civilians.hurt(member, amount, player);
           if (dead) marked = 'kill';
-          this.heat(dead ? 'takedown' : 'hit');
+          // The host of a session judges a follower's hits on the crowd
+          if (!this.net?.follower) this.heat(dead ? 'takedown' : 'hit');
           continue;
         }
         member.lastSeen = { x: player.x, z: player.z };

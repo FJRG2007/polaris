@@ -28,6 +28,8 @@ const start = shape({ n: int, mode: str, difficulty: str, seed: int, humans: lis
 // A bot: id, entrant, x and z in decimetres, heading in hundredths, flags, weapon
 const bot = (v) => Array.isArray(v) && v.length === 7 && v.slice(0, 6).every(num) && str(v[6]);
 
+const numbers = (length) => (v) => Array.isArray(v) && v.length === length && v.every(num);
+
 export const EVENTS = Object.freeze({
   hello: { check: shape({}) },
   snap: { host: true, check: shape({ seed: int, opened: list(str, 300), start: maybe(start) }) },
@@ -44,7 +46,11 @@ export const EVENTS = Object.freeze({
   down: { check: shape({ by: maybe(str), bot: maybe(int) }) },
   up: { check: shape({}) },
   held: { check: shape({ w: maybe(str), reload: bool }) },
-  react: { check: shape({ x: num, z: num, heading: num, police: bool, wrecked: bool }) },
+  react: { check: shape({ k: maybe(num), x: num, z: num, heading: num, police: bool, wrecked: bool }) },
+  eject: { check: shape({ x: num, z: num, heading: num }) },
+  npchit: { check: shape({ i: int, x: num, z: num, dmg: num, ram: bool }) },
+  // Passers-by and cars something happened to, as the host has them
+  npcs: { host: true, check: shape({ peds: list(numbers(6), 48), cars: list(numbers(5), 24) }) },
   heat: { check: shape({ kind: oneOf('shot', 'hit', 'takedown') }) },
   bothit: { check: shape({ id: int, dmg: num }) },
   state: {

@@ -97,6 +97,11 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
       nextBlow: 0,
       off: null, // metres still to walk back onto their track after a fight or a shove
       health: CIVILIAN_HEALTH,
+      index: i, // the same person in every browser of a session
+      heading: 0,
+      loose: false, // off their route: put somewhere by a car or another player's hit
+      puppet: null, // drawn as the host of a session says
+      heldUntil: 0, // something happened to them: not recycled until then
       nature: natureFor(hash(i, 9)),
       spheres: null, // what a round is tried against
       rig: new PersonRig({
@@ -159,11 +164,20 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     curbNodes.length = 0;
     for (let i = 0; i < peds.length; i++) {
       const p = peds[i];
-      if (p.placed) atCurb(p);
+      if (p.placed && !p.loose) atCurb(p);
     }
   }
 
   // Try crosswalks first for crossing pedestrians, then fall back to sidewalks if no suitable crossing fits.
+  /** Whole again, for the next person this one of the pool plays. */
+  function restore(p) {
+    p.health = CIVILIAN_HEALTH;
+    p.knockedAt = -1;
+    p.brawlUntil = p.heldUntil = 0;
+    p.loose = false;
+    p.puppet = p.off = null;
+  }
+
   function spawnPed(p, rMin, rMax, protectView) {
     const rMinSq = rMin * rMin, rMaxSq = rMax * rMax, gapSq = QUEUE_GAP * QUEUE_GAP;
     for (let attempt = 0; attempt < 10; attempt++) {
@@ -215,6 +229,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
       p.rig.placed = false; // stands afresh where it now is
       p.struck = null;
       p.panicUntil = 0;
+      restore(p);
       p.placed = true;
       if (crosswalk) atCurb(p);
       return true;
@@ -585,7 +600,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     meetingCells.clear();
     for (let i = 0; i < peds.length; i++) {
       const p = peds[i];
-      if (!p.placed || p.node || !p.route?.edge || p.conversation || clock < p.socialTime || p.t < 6 || p.t > p.len - 6) continue;
+      if (!p.placed || p.loose || p.puppet || p.node || !p.route?.edge || p.conversation || clock < p.socialTime || p.t < 6 || p.t > p.len - 6) continue;
       const ix = Math.floor(p.x * 0.5), iz = Math.floor(p.z * 0.5);
       let partner = null;
       for (let dx = -1; dx <= 1 && !partner; dx++) {
@@ -657,6 +672,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     const heading = diving ? p.diveHeading : partner ? Math.atan2(partner.x - p.x, partner.z - p.z)
       : Math.abs(sideStep) > 0.01 ? Math.atan2(p.uz * Math.sign(sideStep), -p.ux * Math.sign(sideStep))
       : Math.atan2(fx, fz);
+    p.heading = heading;
     p.rig.update(dt, p.x, p.z, heading, pedGround, p, 0, draw, diving ? diveTime : -1);
     if (!draw) return;
     pedCrowd.add(p.rig, Math.sqrt(distSq));
@@ -700,6 +716,14 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     return false;
   }
 
+  // Seconds somebody something happened to is kept where they are, for everybody in a session to see the same
+  const HELD = 60;
+  // The most of them a session's host speaks of
+  const REPORTED = 48;
+  // What a session and the game hang on the crowd: `forward` takes a hit to the host and says whether it did,
+  // `onRam` hears of somebody run over, `blocked` is the city's walls
+  const hooks = { forward: null, onRam: null, blocked: null };
+
   function fell(p, from) {
     if (p.conversation) endConversation(p.conversation);
     const dx = p.x - from.x, dz = p.z - from.z;
@@ -716,7 +740,10 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
   function hurt(p, amount, from) {
     if (p.struck) return false;
     p.rig.hit(Math.atan2(p.x - from.x, p.z - from.z));
+    // The host of a session owns the crowd: it is told, and says how they are
+    if (hooks.forward?.(p.index, p.x, p.z, amount, false)) return false;
     p.v = 0;
+    p.heldUntil = clock + HELD;
     if (hurtCivilian(p, amount)) {
       fell(p, from);
       return true;
@@ -730,8 +757,9 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
   function targets(at, reach) {
     standing.length = 0;
     for (const p of peds) {
-      if (!p.placed || p.struck || p.knockedAt >= 0 || Math.abs(p.x - at.x) > reach || Math.abs(p.z - at.z) > reach) continue;
-      p.spheres = bodySpheres(p, p.x, pedGround(p, p.x, p.z), p.z, p.spheres);
+      if (!p.placed || p.struck || Math.abs(p.x - at.x) > reach || Math.abs(p.z - at.z) > reach) continue;
+      // Knocked down they lie low, and are still hit
+      p.spheres = bodySpheres(p, p.x, pedGround(p, p.x, p.z) - (p.knockedAt >= 0 ? 0.9 : 0), p.z, p.spheres);
       standing.push(p.spheres);
     }
     return standing;
@@ -739,7 +767,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
 
   /** The player's fist, thrown from `from` along `forward`: returns who it struck and whether that killed them. */
   function punch(from, forward, amount, heavy) {
-    const p = meleeTarget(from, forward, peds.filter((q) => q.placed && !q.struck && q.knockedAt < 0));
+    const p = meleeTarget(from, forward, peds.filter((q) => q.placed && !q.struck));
     if (!p) return null;
     if (p.conversation) endConversation(p.conversation);
     const dead = hurt(p, amount, from);
@@ -826,7 +854,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
   function alarm(threat) {
     const screams = [];
     for (const p of peds) {
-      if (!p.placed || p.struck) continue;
+      if (!p.placed || p.struck || p.puppet) continue;
       const dx = p.x - threat.x, dz = p.z - threat.z;
       const distance = Math.hypot(dx, dz);
       const frightened = (threat.shot && distance < HEAR_SHOT)
@@ -848,7 +876,9 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     const vehicle = { x: player.x, z: player.z, heading: Math.atan2(player.fx, player.fz), speed: player.vx * player.fx + player.vz * player.fz };
     const hit = ramHit(vehicle, p, { halfWidth: player.halfW, halfLength: player.halfL });
     if (!hit) return;
+    if (!hooks.forward?.(p.index, p.x, p.z, CIVILIAN_HEALTH, true)) hooks.onRam?.();
     if (p.conversation) endConversation(p.conversation);
+    p.heldUntil = clock + HELD;
     p.struck = { at: clock, vx: hit.vx, vz: hit.vz };
     p.health = 0;
     p.rig.fallBack = true;
@@ -859,11 +889,11 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
   /** Sliding to rest, then gone: the pool places them again somewhere else. */
   function lie(p, dt) {
     const s = p.struck;
-    if (clock - s.at > STRUCK_SECONDS) {
+    // A puppet lies until the host clears it
+    if (clock - s.at > STRUCK_SECONDS && !p.puppet) {
       p.placed = false;
       p.struck = null;
-      p.health = CIVILIAN_HEALTH;
-      p.brawlUntil = 0;
+      restore(p);
       return;
     }
     p.x += s.vx * dt;
@@ -873,6 +903,114 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     s.vz *= slow;
     p.rig.update(dt, p.x, p.z, p.diveHeading, pedGround, p, 0, true, Math.min(clock - s.at, FALL_SECONDS));
     pedCrowd.add(p.rig, Math.hypot(p.x - focusX, p.z - focusZ));
+  }
+
+  /** Somebody off their route: running from what frightened them, or standing where they are. */
+  function wander(p, dt) {
+    let heading = p.heading;
+    if (clock < p.panicUntil) {
+      heading = Math.atan2(p.x - p.fearX, p.z - p.fearZ);
+      const x = p.x + Math.sin(heading) * 4.5 * dt, z = p.z + Math.cos(heading) * 4.5 * dt;
+      // A wall turns them along it
+      if (hooks.blocked?.(x, z)) {
+        p.fearX = p.x - Math.cos(heading);
+        p.fearZ = p.z + Math.sin(heading);
+      } else {
+        p.x = x;
+        p.z = z;
+      }
+    }
+    stand(p, dt, heading);
+  }
+
+  /** Draws somebody who is not walking a route, facing `heading`. */
+  function stand(p, dt, heading) {
+    p.heading = heading;
+    p.rig.punch = -1;
+    p.rig.weapon = null;
+    p.rig.aim = 0;
+    p.rig.update(dt, p.x, p.z, heading, pedGround, p, 0, true, -1);
+    pedCrowd.add(p.rig, Math.hypot(p.x - focusX, p.z - focusZ));
+  }
+
+  /** Moves somebody to (x, z), off whatever route they were on. */
+  function placeAt(p, x, z) {
+    if (p.conversation) endConversation(p.conversation);
+    if (!p.placed) restore(p);
+    Object.assign(p, { x, z, v: 0, node: null, struck: null, placed: true, loose: true });
+    p.rig.placed = false;
+  }
+
+  /**
+   * The host's copy of somebody another player hit at (x, z), brought there when it stood elsewhere. null when there
+   * is nobody to hurt.
+   */
+  function adopt(index, x, z) {
+    const p = peds[index];
+    if (!p || (p.placed && p.struck)) return null;
+    if (!p.placed || Math.hypot(p.x - x, p.z - z) > 3) placeAt(p, x, z);
+    p.heldUntil = clock + HELD;
+    return p;
+  }
+
+  /** The driver of the car `{ x, z, heading }` gets out, away from `from`, and runs: one of the crowd from far off. */
+  function eject(car, from) {
+    let p = null, far = -1;
+    for (const q of peds) {
+      if (q.heldUntil > clock || q.puppet) continue;
+      const distance = q.placed ? Math.hypot(q.x - car.x, q.z - car.z) : Infinity;
+      if (distance > far) [p, far] = [q, distance];
+    }
+    if (!p) return null;
+    const side = (from.x - car.x) * Math.cos(car.heading) - (from.z - car.z) * Math.sin(car.heading) > 0 ? -1 : 1;
+    p.placed = false;
+    placeAt(p, car.x + Math.cos(car.heading) * 1.5 * side, car.z - Math.sin(car.heading) * 1.5 * side);
+    p.heldUntil = clock + HELD;
+    frighten(p, from);
+    return p;
+  }
+
+  /** What a session's host says about whoever something happened to: [index, x, z, heading, health, flags]. */
+  function report() {
+    return peds.filter((p) => p.placed && (p.struck || p.loose || p.health < CIVILIAN_HEALTH))
+      .sort((a, b) => b.heldUntil - a.heldUntil)
+      .slice(0, REPORTED)
+      .map((p) => [
+        p.index, Math.round(p.x * 10), Math.round(p.z * 10), Math.round((p.struck ? p.diveHeading : p.heading) * 100),
+        Math.round(p.health), (p.struck ? 1 : 0) | (p.knockedAt >= 0 ? 2 : 0)
+      ]);
+  }
+
+  /** Takes the host's report: everybody in it is drawn as it says, and who left it goes back to the pool. */
+  function mirror(list) {
+    const seen = new Set();
+    for (const [index, x10, z10, h100, health, flags] of list) {
+      const p = peds[index];
+      if (!p) continue;
+      seen.add(p);
+      const x = x10 / 10, z = z10 / 10, heading = h100 / 100;
+      if (!p.placed || (!p.puppet && Math.hypot(p.x - x, p.z - z) > 3)) placeAt(p, x, z);
+      p.puppet = { x, z, heading };
+      p.health = health;
+      if (!(flags & 1)) p.struck = null;
+      else if (!p.struck) {
+        p.struck = { at: clock, vx: 0, vz: 0 };
+        p.diveHeading = heading;
+        p.rig.fallBack = true;
+      }
+      if (!(flags & 2)) p.knockedAt = -1;
+      else if (p.knockedAt < 0) {
+        p.knockedAt = clock;
+        p.diveHeading = heading;
+        p.rig.fallBack = true;
+      }
+    }
+    for (const p of peds) {
+      if (!p.puppet || seen.has(p)) continue;
+      p.placed = false;
+      p.struck = null;
+      restore(p);
+    }
   }
 
   function update(dt, elapsed, x, z, jump, view, activeMode) {
@@ -892,6 +1030,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
       const p = peds[pedCursor];
       pedCursor = (pedCursor + 1) % NUM_PEDS;
       if (p.placed) {
+        if (p.puppet || p.heldUntil > clock) continue;
         const dx = p.x - focusX, dz = p.z - focusZ;
         if (dx * dx + dz * dz <= keepRadiusSq) continue;
       }
@@ -900,7 +1039,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     }
     for (let i = 0; i < NUM_PEDS; i++) {
       const p = peds[i];
-      if (p.placed && !p.struck) avoidPlayer(p);
+      if (p.placed && !p.struck && !p.loose) avoidPlayer(p);
     }
     meet(dt);
     gatherCurbs();
@@ -924,8 +1063,19 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
         }
         p.knockedAt = -1;
       }
+      if (p.puppet) {
+        const ease = Math.min(1, dt * 10);
+        p.x += (p.puppet.x - p.x) * ease;
+        p.z += (p.puppet.z - p.z) * ease;
+        stand(p, dt, p.puppet.heading);
+        continue;
+      }
       if (clock < p.brawlUntil) {
         brawl(p, dt);
+        continue;
+      }
+      if (p.loose) {
+        wander(p, dt);
         continue;
       }
       p.rig.punch = -1;
@@ -937,7 +1087,10 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     pedCrowd.end();
   }
 
-  return { peds, meshes: [...pedCrowd.meshes, armory], update, alarm, brawlAt, targets, hurt, punch, bodies, shove };
+  return Object.assign(hooks, {
+    peds, meshes: [...pedCrowd.meshes, armory], update, alarm, brawlAt, targets, hurt, punch, bodies, shove,
+    adopt, eject, report, mirror
+  });
 }
 
 export { createPedestrianSystem };

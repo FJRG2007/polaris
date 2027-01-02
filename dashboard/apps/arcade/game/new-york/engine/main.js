@@ -543,6 +543,9 @@ async function initApp() {
     looseProps = createLooseProps(scene, streetDetails.looseProps, (x, z) => controllerManager.getGroundHeight(x, z));
     // Passers-by can be shot and punched, and nobody walks through anybody (separation.js)
     shooter.civilians = trafficSystem.civilians;
+    shooter.civilians.blocked = (x, z) => shooter.blocked(x, z);
+    shooter.civilians.onRam = () => shooter.heat("takedown");
+    controllerManager.ejectDriver = (car, from) => shooter.ejectDriver(car, from);
     // Drivers who are shot at or rammed stop or floor it (vehicles/occupants.js)
     shooter.traffic = trafficSystem.takeable;
     shooter.others = () => remotePlayers.list().filter((p) => p.mode === "person");

@@ -262,7 +262,8 @@ class PlayerController {
 
   /** The driver of a car about to be taken gets out and runs. */
   driverFlees(car) {
-    this.fleeing.start(car, this.entities.person.position);
+    // A map with a crowd gives the driver to it (`ejectDriver`); otherwise they only run off
+    if (!this.ejectDriver?.(car, this.entities.person.position)) this.fleeing.start(car, this.entities.person.position);
   }
 
   setCollisionListener(listener) {

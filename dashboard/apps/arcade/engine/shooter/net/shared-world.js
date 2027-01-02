@@ -18,6 +18,10 @@ const SEATS = {
   helicopter: [[0, 0, 0], [1.35, 0.5, 0.4]]
 };
 const FLAG = { alive: 1, crouch: 2, engage: 4 };
+// Seconds the host goes on saying a car blew up
+const WRECK_TOLD = 3;
+// Metres from where a player stands that their word on the crowd is believed
+const NPC_REACH = 200;
 
 export class SharedWorld {
   /**
@@ -56,6 +60,9 @@ export class SharedWorld {
     this.seated = null; // { id, mode, seat } this player's seat in a vehicle
     this.arms = new Map(); // what each of the others holds: { w, reloadAt, firedAt }
     this.told = null; // what the others were last told this player holds
+    this.wrecks = []; // cars of the traffic that blew up lately: { k, x, z, heading, until }
+    this.pinned = new Set(); // cars of the traffic a follower holds where the host has them
+    this.toldNpcs = false;
   }
 
   get me() {
@@ -131,6 +138,13 @@ export class SharedWorld {
     }
     for (const pickup of shooter.pickups) pickup.id ??= this.itemId();
     for (const [mode, body] of Object.entries(controller.entities)) if (mode !== 'person') body.netId = `${mode}:home`;
+    if (shooter.civilians) {
+      shooter.civilians.forward = (i, x, z, dmg, ram) => {
+        if (!this.follower) return false;
+        this.send({ t: 'npchit', i, x, z, dmg, ram });
+        return true;
+      };
+    }
     controller.fleet.shared = this;
     const bodies = this.host ? [...controller.fleet.homeBodies()] : [];
     controller.fleet.setSpots(this.layout());
@@ -150,6 +164,11 @@ export class SharedWorld {
     controller.riding = null;
     controller.fleet.shared = null;
     if (shooter.loot) shooter.loot.remote = false;
+    if (shooter.civilians) {
+      shooter.civilians.forward = null;
+      shooter.civilians.mirror?.([]);
+    }
+    for (const car of this.pinned) shooter.traffic?.unpin(car);
     for (const mesh of Object.values(controller.entities).map((e) => e.mesh)) if (mesh) mesh.visible = true;
     this.restore();
     this.peers = new Map();
@@ -264,8 +283,73 @@ export class SharedWorld {
     this.send({ t: 'hit', to, dmg: Math.round(damage * 10) / 10, w: weapon, vehicle, bot });
   }
 
-  react(at, police, wrecked) {
-    this.send({ t: 'react', x: at.x, z: at.z, heading: at.heading, police, wrecked });
+  react({ k, x, z, heading, police, wrecked }) {
+    this.send({ t: 'react', k, x, z, heading, police, wrecked });
+  }
+
+  eject({ x, z, heading }) {
+    this.send({ t: 'eject', x, z, heading });
+  }
+
+  /** The host takes a follower's word on a car of the traffic they shot or blew up. */
+  carReacts(event) {
+    const { shooter } = this;
+    const car = shooter.traffic?.pin?.(event.k, event.x, event.z, event.heading);
+    if (!car) {
+      // A bus, or a car not on this road: whoever is in it still answers
+      shooter.heat(event.police ? 'takedown' : 'hit');
+      if (event.police) shooter.officers(event, event.wrecked);
+      return;
+    }
+    shooter.occupants(car, event.wrecked);
+    if (!event.wrecked) return;
+    this.wrecked(car);
+    shooter.damageFx?.blast(event.x, 0, event.z);
+    shooter.traffic.take(car);
+  }
+
+  wrecked(car) {
+    const k = this.shooter.traffic?.indexOf?.(car) ?? -1;
+    if (k >= 0) this.wrecks.push({ k, x: car.x, z: car.z, heading: car.yaw, until: this.shooter.time + WRECK_TOLD });
+  }
+
+  tellNpcs() {
+    const { shooter } = this;
+    this.wrecks = this.wrecks.filter((w) => w.until > shooter.time);
+    const spot = (k, { x, z }, heading, gone) => [k, Math.round(x * 10), Math.round(z * 10), Math.round(heading * 100), gone];
+    const cars = [
+      ...this.wrecks.map((w) => spot(w.k, w, w.heading, 1)),
+      ...(shooter.traffic?.stopped?.() ?? []).map((v) => spot(shooter.traffic.indexOf(v), v, v.yaw, 0))
+    ].slice(0, 24);
+    const peds = shooter.civilians?.report?.() ?? [];
+    const any = cars.length > 0 || peds.length > 0;
+    // Said once more when the last of it is over, so followers let go
+    if (any || this.toldNpcs) this.send({ t: 'npcs', peds, cars });
+    this.toldNpcs = any;
+  }
+
+  mirrorNpcs({ peds, cars }) {
+    const { shooter } = this;
+    shooter.civilians?.mirror?.(peds);
+    const traffic = shooter.traffic;
+    if (!traffic?.pin) return;
+    const held = new Set();
+    for (const [k, x, z, heading, gone] of cars) {
+      if (gone) {
+        const car = traffic.at(k);
+        if (!car || !this.pinned.has(car)) continue;
+        shooter.damageFx?.blast(x / 10, 0, z / 10);
+        traffic.take(car);
+        continue;
+      }
+      const car = traffic.pin(k, x / 10, z / 10, heading / 100);
+      if (!car) continue;
+      // Whoever was in it is the host's to act out
+      car.reacted ??= 'left';
+      held.add(car);
+    }
+    for (const car of this.pinned) if (car.pin && !held.has(car)) traffic.unpin(car);
+    this.pinned = held;
   }
 
   heat(kind) {
@@ -481,6 +565,7 @@ export class SharedWorld {
       this.ask(this.request('wreck', own.id, own.mode));
       this.seated = null;
     } else if (this.host && ref?.id) this.applyVehicle(this.me, this.spotRequest('wreck', ref));
+    else if (this.host && ref) this.wrecked(ref);
   }
 
   hurtOwn(amount) {
@@ -643,6 +728,8 @@ export class SharedWorld {
     if (host && this.host) return;
     switch (event.t) {
       case 'hello':
+        // Somebody who just arrived has not heard what this player holds
+        this.told = null;
         if (!this.host) break;
         this.welcome(from);
         this.snapshot();
@@ -711,9 +798,25 @@ export class SharedWorld {
         break;
       case 'react': {
         const peer = this.peers.get(from);
-        if (this.host && Math.hypot(event.x - peer.x, event.z - peer.z) < 250 && shooter.crew.length < 24) shooter.officers(event, event.wrecked);
+        if (this.host && Math.hypot(event.x - peer.x, event.z - peer.z) < 250) this.carReacts(event);
         break;
       }
+      case 'eject': {
+        const peer = this.peers.get(from);
+        if (this.host && Math.hypot(event.x - peer.x, event.z - peer.z) < NPC_REACH) shooter.ejectDriver(event, peer);
+        break;
+      }
+      case 'npchit': {
+        const peer = this.peers.get(from);
+        if (!this.host || !(event.dmg > 0 && event.dmg <= 500) || Math.hypot(event.x - peer.x, event.z - peer.z) > NPC_REACH) break;
+        const person = shooter.civilians?.adopt?.(event.i, event.x, event.z);
+        if (!person) break;
+        shooter.heat(shooter.civilians.hurt(person, event.dmg, peer) ? 'takedown' : 'hit');
+        break;
+      }
+      case 'npcs':
+        this.mirrorNpcs(event);
+        break;
       case 'heat':
         if (this.host) shooter.heat(event.kind);
         break;
@@ -722,6 +825,7 @@ export class SharedWorld {
         const entrant = shooter.match?.entrants.find((e) => e.human === from);
         if (!member || (shooter.match && (!entrant || entrant.team === member.team)) || !(event.dmg > 0 && event.dmg <= 500)) break;
         shooter.damageCrew(member, event.dmg, false, entrant?.id ?? null);
+        if (!shooter.match && !member.alive) shooter.heat('takedown');
         break;
       }
       case 'state':
@@ -762,6 +866,7 @@ export class SharedWorld {
     if (!this.host || shooter.time - this.stateAt < STATE_EVERY) return;
     this.stateAt = shooter.time;
     this.tellState();
+    this.tellNpcs();
     const drop = shooter.loot?.schedule.drop ?? null;
     if (drop && this.drop !== drop) this.send({ t: 'drop', x: drop.x, z: drop.z, height: drop.height });
     else if (!drop && this.drop) this.send({ t: 'dropgone' });

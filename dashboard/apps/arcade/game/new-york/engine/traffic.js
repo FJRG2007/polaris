@@ -1595,6 +1595,8 @@ async function createTrafficSystem(scene, sidewalks, obstacles, signalIntersecti
     v.evade = v.alarm = v.panicUntil = v.panicAcc = 0;
       v.halted = false;
       v.reacted = v.condition = undefined;
+      v.pin = null;
+      v.heldUntil = 0;
     v.vx = v.vz = v.yawOffset = v.yawVel = v.pitch = v.pitchVel = v.roll = v.rollVel = 0;
     locate(v);
     v.prevX = v.x;
@@ -1975,7 +1977,7 @@ async function createTrafficSystem(scene, sidewalks, obstacles, signalIntersecti
       const v = vehicles[vehicleCursor];
       vehicleCursor = (vehicleCursor + 1) % vehicles.length;
       const d = v.edge ? Math.hypot(v.x - focusX, v.z - focusZ) : Infinity;
-      if (d <= (jump ? NEAR_RADIUS : VEHICLE_RADIUS)) continue;
+      if (d <= (jump ? NEAR_RADIUS : VEHICLE_RADIUS) || (v.edge && v.heldUntil > clock)) continue;
       budget--;
       spawnVehicle(v, jump ? 0 : 100, NEAR_RADIUS, !jump);
     }
@@ -1994,6 +1996,14 @@ async function createTrafficSystem(scene, sidewalks, obstacles, signalIntersecti
 
       v.prevX = v.x;
       v.prevZ = v.z;
+      // Held where a session's host has it
+      if (v.pin) {
+        v.x = v.pin.x;
+        v.z = v.pin.z;
+        v.yaw = v.pin.heading;
+        v.speed = v.acc = v.yawOffset = 0;
+        continue;
+      }
       relateToPlayer(v);
       react(v, dt);
       drive(v, dt);
@@ -2094,9 +2104,12 @@ async function createTrafficSystem(scene, sidewalks, obstacles, signalIntersecti
     // Its driver gets out: it stays where it stops
     halt(v) {
       v.halted = true;
+      v.heldUntil = clock + 60;
     },
     // Its driver floors it
     flee(v) {
+      v.pin = null;
+      v.halted = false;
       v.panicUntil = clock + 8;
       v.panicAcc = 1;
     },
@@ -2106,7 +2119,27 @@ async function createTrafficSystem(scene, sidewalks, obstacles, signalIntersecti
       v.condition = undefined;
       v.halted = false;
       v.reacted = undefined;
-    }
+      v.pin = null;
+      v.heldUntil = 0;
+    },
+    // The same car in every browser of a session goes by its place in the pool
+    indexOf: (v) => cars.indexOf(v),
+    at: (k) => cars[k] ?? null,
+    // Puts car `k` where another browser of the session has it, stopped
+    pin(k, x, z, heading) {
+      const v = cars[k];
+      if (!v?.edge) return null;
+      v.pin = { x, z, heading };
+      Object.assign(v, { x, z, yaw: heading, speed: 0 });
+      this.halt(v);
+      return v;
+    },
+    unpin(v) {
+      v.pin = null;
+      v.halted = false;
+      v.heldUntil = 0;
+    },
+    stopped: () => cars.filter((v) => v.edge && v.halted)
   };
 
   return {
