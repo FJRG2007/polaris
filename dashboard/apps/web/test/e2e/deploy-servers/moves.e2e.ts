@@ -19,7 +19,8 @@ import * as hosts from "@/lib/host-service";
 import { getPorts } from "@/lib/deploy/runtime";
 import * as deploys from "@/lib/deploy-service";
 import { createHostSchema } from "@polaris/core";
-import { singleFileTar } from "@polaris/deploy";
+import * as pitr from "@/lib/database-ops/pitr";
+import { shortHash, singleFileTar } from "@polaris/deploy";
 import { setEnvVar } from "@/lib/env-var-service";
 import * as databases from "@/lib/database-service";
 import * as servers from "@/lib/service-servers/service";
@@ -429,6 +430,75 @@ const BEFORE = [
     "docker exec old-web-1 sh -c 'echo from-a-volume > /media/file && chown 1000:1000 /media/file'",
     "until docker exec old-db-1 psql -h 127.0.0.1 -U postgres -d shop -c 'create table goods as select generate_series(1, 5000) as id'; do sleep 1; done"
 ].join("\n");
+
+describe("a database whose server is lost", () => {
+    it("is rebuilt on another one from its copied history, as it was at the moment asked for", async () => {
+        const db = await databases.createDatabase(ownerId, {
+            environmentId,
+            targetId: target.one,
+            name: "ledger",
+            engine: "postgres",
+            privileges: "owner"
+        });
+        expect(await databases.deployDatabaseAndWait(db.id, ownerId, ownerId)).toBeNull();
+        await pitr.setPitr(db.id, ownerId, ownerId, { enabled: true, keepDays: 1 });
+        for (let look = 0; look < 180; look++) {
+            if (await prisma.databaseBaseBackup.count({ where: { databaseId: db.id } })) break;
+            await sleep(1000);
+        }
+        const row = await prisma.managedDatabase.findUniqueOrThrow({ where: { id: db.id } });
+        const ask = (on: string, container: string, sql: string) =>
+            said(on, container, `psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "${sql}"`);
+        await ask(
+            target.one,
+            row.containerName,
+            "create table paid (id int primary key); insert into paid select generate_series(1, 20000)"
+        );
+        await sleep(2000);
+        const moment = new Date();
+        await sleep(2000);
+        await ask(target.one, row.containerName, "delete from paid");
+        expect(await pitr.copyEveryArchive()).toMatchObject({ failed: 0 });
+        const files = await prisma.databaseArchiveCopy.findMany({ where: { databaseId: db.id } });
+        console.log("copied:", files.map((one) => `${one.kind} ${one.bytes}`).join(", "));
+        expect(new Set(files.map((one) => one.kind))).toEqual(new Set(["log", "base"]));
+
+        // Everything the original had on its server goes.
+        const ports = await getPorts(
+            await prisma.deployTarget.findUniqueOrThrow({ where: { id: target.one } }),
+            ownerId
+        );
+        try {
+            await ports.runIn(row.containerName, ["sh", "-c", "rm -rf /polaris-pitr/*"]);
+            await ports.composeDown(`polaris-db-${shortHash(db.id, 8)}`);
+        } finally {
+            await ports.dispose();
+        }
+        await prisma.managedDatabase.update({ where: { id: db.id }, data: { status: "failed" } });
+
+        const { databaseId } = await pitr.recoverToTime(db.id, ownerId, ownerId, {
+            target: moment,
+            name: "ledger back",
+            serverId: server.two
+        });
+        let done = "";
+        for (let look = 0; look < 300 && done !== "succeeded"; look++) {
+            const work = await prisma.databaseOperation.findFirst({
+                where: { databaseId, kind: "recover" }
+            });
+            done = work?.status ?? "";
+            if (done === "failed") throw new Error(`the recovery failed: ${work?.error}`);
+            await sleep(1000);
+        }
+        expect(done).toBe("succeeded");
+        const back = await prisma.managedDatabase.findUniqueOrThrow({ where: { id: databaseId } });
+        expect(back.targetId).toBe(target.two);
+        expect(
+            (await ask(target.two, back.containerName, "select count(*) from paid")).trim()
+        ).toBe("20000");
+        await ask(target.two, back.containerName, "insert into paid values (20001)");
+    });
+});
 
 describe("containers that were already there", () => {
     it("come with their files and data, and keep running", async () => {

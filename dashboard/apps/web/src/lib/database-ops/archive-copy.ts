@@ -389,12 +389,10 @@ async function fetchInto(
         );
     const size = Number(copy.bytes);
     const body = openSealed(ownerId, await handle.get(copy.path));
-    await ports.writeFile(
-        container,
-        to,
-        Readable.fromWeb(body as import("node:stream/web").ReadableStream),
-        size
-    );
+    const arriving = Readable.fromWeb(body as import("node:stream/web").ReadableStream);
+    // A place that goes away halfway ends the reading, not the writing it feeds.
+    const cut = new Promise<never>((_resolve, reject) => arriving.once("error", reject));
+    await Promise.race([ports.writeFile(container, to, arriving, size), cut]);
     const measured = await ports.runIn(container, ["sh", "-c", 'wc -c < "$1"', "polaris", to]);
     if (measured.code !== 0 || Number.parseInt(measured.output.trim(), 10) !== size)
         throw new ops.DatabaseOperationError("The copy did not arrive whole on the new server.");
