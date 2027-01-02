@@ -940,11 +940,15 @@ export function pitrNewestHistoryCommand(): MaintenanceCommand {
     };
 }
 
-/** Whether a segment is in the archive, as it came or compressed. */
+/**
+ * Whether a segment is in the archive, as it came or compressed.
+ *
+ * Through a shell rather than as a bare `test`: the build takes a list of words for
+ * paths in the app's folder, and would bring every test along with every route.
+ */
 export function pitrHasSegmentCommand(segment: string): string[] {
     if (!/^[0-9A-F]{24}$/.test(segment)) throw new Error("That is not a log segment");
-    const at = `${PITR_MOUNT}/wal/${segment}`;
-    return ["test", "-f", `${at}.gz`, "-o", "-f", at];
+    return ["sh", "-c", 'test -f "$1.gz" || test -f "$1"', "polaris", `${PITR_MOUNT}/wal/${segment}`];
 }
 
 /** A batch of segments about to be copied to another machine. */
