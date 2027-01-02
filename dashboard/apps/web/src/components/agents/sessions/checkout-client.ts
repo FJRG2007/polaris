@@ -5,6 +5,7 @@ import { sendAction } from "@/lib/poll-fetch";
 import type * as checkout from "@/lib/agents/session-checkout";
 import type * as extras from "@/lib/agents/session-extra";
 import type { CommitMessageAnswer, PullTextAnswer } from "@/lib/polar/commit-message";
+import type { NotebookAnswer, NotebookStep } from "@/lib/polar/workbench/notebook-run";
 import type { SearchInput } from "@/lib/agents/checkout-search";
 import type { CommittedFile } from "@/lib/agents/session-files";
 import type { GitStep, SyncStep, BringStep, HalfwayStep } from "@/lib/agents/checkout-scripts";
@@ -83,6 +84,22 @@ export const blameFile = (sessionId: string, path: string, signal?: AbortSignal)
 
 export const stopPort = (sessionId: string, port: number) =>
     ask<{ ok: boolean }>("stopPort", sessionId, { port });
+
+export type NotebookStepAnswer = {
+    readonly ok: boolean;
+    readonly problem?: checkout.CheckoutProblem | "missing" | "noPython";
+};
+
+/** What the cells of a notebook showed, only what is new since `since`. */
+export const notebookState = (
+    sessionId: string,
+    input: { path: string; since?: { kernel: string; turn: number } },
+    signal?: AbortSignal
+) => ask<NotebookAnswer>("notebook", sessionId, input, signal);
+
+/** Runs cells, stops them, or starts the notebook's process over. */
+export const stepNotebook = (sessionId: string, input: { path: string; step: NotebookStep }) =>
+    ask<NotebookStepAnswer>("runNotebook", sessionId, input);
 
 export const searchFiles = (sessionId: string, input: SearchInput, signal?: AbortSignal) =>
     ask<Awaited<ReturnType<typeof checkout.searchSession>>>("search", sessionId, input, signal);

@@ -1,5 +1,5 @@
 /**
- * A Jupyter notebook as the read-only view draws it. The file is whatever is in
+ * A Jupyter notebook as the screen draws it. The file is whatever is in
  * the checkout, so every part is checked and the whole of it is bounded.
  */
 
@@ -19,6 +19,8 @@ export type Output =
 export interface Cell {
     kind: "code" | "markdown" | "raw";
     source: string;
+    /** Longer than is shown, so not to be changed or run from here. */
+    cut?: true;
     /** The execution count, when the cell has been run. */
     count: number | null;
     outputs: Output[];
@@ -88,6 +90,14 @@ function outputOf(value: unknown): Output | null {
     return text ? { kind: "text", error: false, text: cut(plain(text)) } : null;
 }
 
+/** What a cell showed, as the format writes it. */
+export function outputsOf(values: readonly unknown[]): Output[] {
+    return values
+        .slice(0, MAX_OUTPUTS)
+        .map(outputOf)
+        .filter((output): output is Output => output !== null);
+}
+
 /** The notebook in `text`, or null when it is not one. */
 export function parseNotebook(text: string): Notebook | null {
     let json: unknown;
@@ -106,11 +116,9 @@ export function parseNotebook(text: string): Notebook | null {
             kind:
                 cell.cell_type === "code" || cell.cell_type === "markdown" ? cell.cell_type : "raw",
             source: cut(joined(cell.source)),
+            ...(joined(cell.source).length > MAX_TEXT ? { cut: true as const } : {}),
             count: cell.execution_count ?? null,
-            outputs: (cell.outputs ?? [])
-                .slice(0, MAX_OUTPUTS)
-                .map(outputOf)
-                .filter((output): output is Output => output !== null)
+            outputs: outputsOf(cell.outputs ?? [])
         }))
     };
 }

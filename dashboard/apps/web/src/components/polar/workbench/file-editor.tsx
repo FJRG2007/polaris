@@ -629,7 +629,10 @@ export function FileEditor({
                 <FilePreview
                     view={preview}
                     name={name}
+                    sessionId={sessionId}
+                    path={path}
                     text={shown}
+                    onChange={editable ? type : undefined}
                     onQuote={(words) => {
                         const lines = { path, ...sourceLines(shown, words), text: words };
                         if (!pickForSession(sessionId, { lines }))

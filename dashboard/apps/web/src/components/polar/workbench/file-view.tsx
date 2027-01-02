@@ -16,17 +16,14 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ChevronLeft, ChevronRight, Copy, Download, FileCode2, RotateCw } from "lucide-react";
 import { usePolarPane } from "./pane";
 import * as polls from "@/components/agents/sessions/sessions-polls";
-import { CodeView } from "@/components/json-view";
+import { NotebookView } from "./notebook-view";
+import { FileMarkdown } from "./file-markdown";
 import { SelectionQuote } from "@/components/polar/selection-quote";
-import { sanitizeDocHtml } from "@/app/(app)/drive/viewer/doc-html";
 import { Diagram } from "@/components/rich-text/document-blocks";
 import { HTML_SANDBOX, htmlDocument, markdownParts } from "@/lib/polar/workbench/rendered";
 import { asCommas, siblingImages, type Delimiter } from "@/lib/polar/workbench/rendered";
 import { ClientMessages } from "@/components/i18n/client-namespaces";
-import { renderMarkdown } from "@/app/(app)/drive/viewer/markdown-render";
 import type { ByteView, PreviewView } from "@/lib/polar/workbench/file-kind";
-import { parseNotebook, type Cell, type Output } from "@/lib/polar/workbench/notebook";
-import { MarkdownContent, MARKDOWN_PROSE } from "@/app/(app)/drive/viewer/markdown-content";
 
 const Waiting = () => <ui.Skeleton className="m-3 h-40" />;
 const MediaView = dynamic(
@@ -338,12 +335,19 @@ function ImagePane({ src, name }: { src: string; name: string }) {
 export function FilePreview({
     view,
     name,
+    sessionId,
+    path,
     text,
+    onChange,
     onQuote
 }: {
     view: PreviewView;
     name: string;
+    sessionId: string;
+    path: string;
     text: string;
+    /** Takes what was changed on the rendered page; absent where it is only read. */
+    onChange?: (text: string) => void;
     /** Words picked on the rendered page, for a note to the session. */
     onQuote?: (text: string) => void;
 }) {
@@ -357,7 +361,7 @@ export function FilePreview({
                             part.kind === "diagram" ? (
                                 <Diagram key={index} code={part.source} />
                             ) : (
-                                <Markdown key={index} text={part.source} />
+                                <FileMarkdown key={index} text={part.source} />
                             )
                         )}
                         {onQuote ? <SelectionQuote onQuote={onQuote} /> : null}
@@ -391,7 +395,12 @@ export function FilePreview({
                 </ClientMessages>
             ) : (
                 <ClientMessages namespaces={["driveViewer"]} fallback={<Waiting />}>
-                    <NotebookView text={text} />
+                    <NotebookView
+                        text={text}
+                        sessionId={sessionId}
+                        path={path}
+                        onChange={onChange}
+                    />
                 </ClientMessages>
             )}
         </div>
@@ -478,103 +487,4 @@ function Table({ name, text }: { name: string; text: string }) {
     const src = useMemo(() => URL.createObjectURL(new Blob([text], { type: "text/csv" })), [text]);
     useEffect(() => () => URL.revokeObjectURL(src), [src]);
     return <SheetEditor key={src} src={src} target={{ path: name, name }} readOnly />;
-}
-
-function Markdown({ text, bare = false }: { text: string; bare?: boolean }) {
-    const [html, setHtml] = useState<string | null>(null);
-    useEffect(() => {
-        let alive = true;
-        void renderMarkdown(text)
-            .then((next) => {
-                if (alive) setHtml(next);
-            })
-            .catch(() => undefined);
-        return () => {
-            alive = false;
-        };
-    }, [text]);
-    if (html === null) return <ui.Skeleton className="m-3 h-16" />;
-    return <MarkdownContent html={html} className={ui.cn(MARKDOWN_PROSE, bare && "p-0")} />;
-}
-
-function NotebookView({ text }: { text: string }) {
-    const t = useTranslations("polar");
-    const book = useMemo(() => parseNotebook(text), [text]);
-    if (!book)
-        return (
-            <p role="alert" className="p-4 text-sm text-muted-foreground">
-                {t("bench.viewer.notNotebook")}
-            </p>
-        );
-    return (
-        <div className="space-y-3 p-3">
-            {book.cells.map((cell, index) => (
-                <NotebookCell key={index} cell={cell} language={book.language || "python"} />
-            ))}
-            {book.cut ? (
-                <p className="text-xs text-muted-foreground">
-                    {t("bench.viewer.cellsLeft", { count: book.cut })}
-                </p>
-            ) : null}
-        </div>
-    );
-}
-
-const PRE = "overflow-x-auto whitespace-pre rounded-md p-3 font-mono text-xs";
-
-function NotebookCell({ cell, language }: { cell: Cell; language: string }) {
-    if (cell.kind === "markdown") return <Markdown text={cell.source} bare />;
-    return (
-        <div className="flex min-w-0 gap-2">
-            <span
-                className="w-9 shrink-0 pt-3 text-end font-mono text-xs text-muted-foreground"
-                dir="ltr"
-            >
-                {cell.kind === "code" ? `[${cell.count ?? " "}]` : ""}
-            </span>
-            <div className="min-w-0 flex-1 space-y-2">
-                <CodeView
-                    value={cell.source}
-                    language={cell.kind === "code" ? language : "txt"}
-                    copyable={false}
-                    label={language}
-                />
-                {cell.outputs.map((output, index) => (
-                    <CellOutput key={index} output={output} />
-                ))}
-            </div>
-        </div>
-    );
-}
-
-function CellOutput({ output }: { output: Output }) {
-    const [html, setHtml] = useState("");
-    const raw = output.kind === "html" ? output.html : "";
-    useEffect(() => {
-        if (!raw) return;
-        let alive = true;
-        void sanitizeDocHtml(raw).then((next) => {
-            if (alive) setHtml(next);
-        });
-        return () => {
-            alive = false;
-        };
-    }, [raw]);
-    if (output.kind === "image")
-        return <img src={output.src} alt="" className="h-auto max-w-full" />;
-    if (output.kind === "html")
-        return (
-            <div
-                className="overflow-x-auto text-xs [&_td]:border [&_td]:border-border [&_td]:px-2 [&_th]:border [&_th]:border-border [&_th]:px-2"
-                dangerouslySetInnerHTML={{ __html: html }}
-            />
-        );
-    return (
-        <pre
-            className={ui.cn(PRE, "border border-border", output.error && "text-danger-ink")}
-            dir="ltr"
-        >
-            {output.text}
-        </pre>
-    );
 }

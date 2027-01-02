@@ -14,6 +14,8 @@ import { stopPortScript } from "@/lib/agents/port-stop";
 import { runInSession } from "@/lib/agents/session-runtime";
 import { writeCommitMessage, writePullText } from "@/lib/polar/commit-message";
 import { requirePermission } from "@/lib/session";
+import { notebookStepSchema } from "@/lib/polar/workbench/notebook-run";
+import { notebookState, stepNotebook } from "@/lib/agents/session-notebook";
 import * as checkout from "@/lib/agents/session-checkout";
 import * as extras from "@/lib/agents/session-extra";
 import { readCommittedFile } from "@/lib/agents/session-files";
@@ -157,6 +159,17 @@ const STEPS: Record<string, (request: Request) => Promise<Response>> = {
             }
         }
     ),
+    notebook: step(
+        {
+            path,
+            since: z
+                .object({ kernel: z.string().max(100), turn: z.number().int().min(0) })
+                .optional()
+        },
+        notebookState,
+        { read: true }
+    ),
+    runNotebook: step({ path, step: notebookStepSchema }, stepNotebook, { maxBody: FILE_BODY }),
     repos: step({}, (session) => extras.extraRepoStates(session), { read: true }),
     // A pull request of another repository; the first one's has its own screen.
     pull: step(
