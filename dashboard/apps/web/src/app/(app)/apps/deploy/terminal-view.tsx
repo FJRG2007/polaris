@@ -58,6 +58,9 @@ export interface TerminalSink {
     onResize: (listener: (size: { cols: number; rows: number }) => void) => () => void;
     /** Fit the terminal to its box again (after the far end answered, say). */
     refit: () => void;
+    /** Take the far end's own size from now on, instead of the box's: the text
+     *  shrinks until it fits, and the box scrolls when it still does not. */
+    follow: (cols: number, rows: number) => void;
     /** Where typed input goes from now on; null drops it. */
     input: (send: ((data: string) => void) | null) => void;
 }
@@ -79,6 +82,23 @@ function drawOnGpu(term: Terminal, Webgl: typeof import("@xterm/addon-webgl").We
     } catch {
         // No WebGL2 here: the DOM renderer it already has is the fallback.
     }
+}
+
+const FONT_PX = 13;
+/** Smaller than this nobody reads it: the box scrolls instead. */
+const FONT_MIN_PX = 7;
+
+/**
+ * The text size at which a whole screen fits its box, from how large it is
+ * drawn now. Never above the usual size, in half pixels.
+ */
+export function followedFontSize(
+    drawn: { width: number; height: number; fontSize: number },
+    box: { width: number; height: number }
+): number {
+    if (!(drawn.width > 0 && drawn.height > 0 && box.width > 0 && box.height > 0)) return drawn.fontSize;
+    const fits = drawn.fontSize * Math.min(box.width / drawn.width, box.height / drawn.height);
+    return Math.min(FONT_PX, Math.max(FONT_MIN_PX, Math.floor(fits * 2) / 2));
 }
 
 /** Connects a terminal to whatever it shows; returns the teardown. */
@@ -219,7 +239,7 @@ export function TerminalView({
             if (disposed || !mount) return;
 
             const term = new XTerm({
-                fontSize: 13,
+                fontSize: FONT_PX,
                 cursorBlink: !readOnly,
                 disableStdin: readOnly,
                 scrollback: 5000,
@@ -241,7 +261,20 @@ export function TerminalView({
             undo.push(() => setSearch(null));
             term.open(mount);
             drawOnGpu(term, WebglAddon);
+            let followed: { cols: number; rows: number } | null = null;
             const refit = (): void => {
+                if (followed) {
+                    if (term.cols !== followed.cols || term.rows !== followed.rows)
+                        term.resize(followed.cols, followed.rows);
+                    const drawn = mount.querySelector(".xterm-screen")?.getBoundingClientRect();
+                    if (!drawn) return;
+                    const fontSize = followedFontSize(
+                        { width: drawn.width, height: drawn.height, fontSize: term.options.fontSize ?? FONT_PX },
+                        { width: mount.clientWidth, height: mount.clientHeight }
+                    );
+                    if (fontSize !== term.options.fontSize) term.options.fontSize = fontSize;
+                    return;
+                }
                 try {
                     fit.fit();
                 } catch {
@@ -309,6 +342,11 @@ export function TerminalView({
                     return () => subscription.dispose();
                 },
                 refit,
+                follow: (cols, rows) => {
+                    followed = { cols, rows };
+                    mount.style.overflow = "auto";
+                    refit();
+                },
                 input: (send) => {
                     current.send = readOnly ? null : send;
                 }

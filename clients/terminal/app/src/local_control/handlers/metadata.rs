@@ -487,12 +487,13 @@ pub(crate) fn pane_list(
     let entries = select_pane_entries(target, ActionKind::PaneList, ctx)?;
     let mut panes = Vec::new();
     for entry in entries {
-        let (is_active, has_terminal_session) = entry.pane_group.read(ctx, |pane_group, ctx| {
+        let (is_active, tab_title, title) = entry.pane_group.read(ctx, |pane_group, ctx| {
             (
                 pane_group.focused_pane_id(ctx) == entry.pane_id,
+                pane_group.custom_title(ctx),
                 pane_group
                     .terminal_view_from_pane_id(entry.pane_id, ctx)
-                    .is_some(),
+                    .map(|view| view.as_ref(ctx).terminal_title_text()),
             )
         });
         panes.push(json!({
@@ -503,7 +504,9 @@ pub(crate) fn pane_list(
             "window_index": entry.window_index as u32,
             "index": entry.index as u32,
             "is_active": is_active,
-            "has_terminal_session": has_terminal_session,
+            "has_terminal_session": title.is_some(),
+            "title": title,
+            "tab_title": tab_title,
         }));
     }
     Ok(json!({
@@ -994,6 +997,34 @@ fn single_entry(value: Option<&Value>, action: ActionKind) -> Result<Value, Cont
 
 /// The terminal view of the pane with this id, in any window: what the Polaris
 /// relay's `attach` streams.
+/// A pane id names one pane wherever it is, but the resolver looks
+/// for it in the tab on screen unless told another: adds the window and tab it
+/// is in. Any other target is left as it came.
+pub(super) fn with_pane_home(
+    target: &TargetSelector,
+    ctx: &mut ModelContext<LocalControlBridge>,
+) -> TargetSelector {
+    let mut target = target.clone();
+    if target.window.is_some()
+        || target.tab.is_some()
+        || !matches!(target.pane, Some(PaneTarget::Id { .. }))
+    {
+        return target;
+    }
+    let found = select_pane_entries(&target, ActionKind::PaneInspect, ctx)
+        .ok()
+        .and_then(|entries| entries.into_iter().next());
+    if let Some(entry) = found {
+        target.window = Some(WindowTarget::Id {
+            id: ::local_control::protocol::WindowSelector(entry.window_id.to_string()),
+        });
+        target.tab = Some(TabTarget::Id {
+            id: ::local_control::protocol::TabSelector(entry.tab_id),
+        });
+    }
+    target
+}
+
 pub(in crate::local_control) fn pane_terminal_view(
     pane: &str,
     ctx: &mut ModelContext<LocalControlBridge>,

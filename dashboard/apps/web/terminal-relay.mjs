@@ -23,9 +23,10 @@
  * comes back the same way (`reply`, then `POST /terminal/reply`).
  *
  * A pane's output is streamed only while somebody watches it. A controller or
- * viewer sends `{ "type": "watch", "instance", "pane" }`; the first watcher of
- * a pane makes the relay send the terminal `{ "type": "attach", "pane" }`, and
- * the last one leaving sends `{ "type": "detach", "pane" }`. The terminal's
+ * viewer sends `{ "type": "watch", "instance", "pane" }`; each new watcher of a
+ * pane makes the relay send the terminal `{ "type": "attach", "pane", "screen":
+ * true }`, which draws the whole pane again from its history (everybody
+ * watching gets the same drawing), and the last one leaving sends `{ "type": "detach", "pane" }`. The terminal's
  * `{ "type": "output", "pane", "data" }` frames (base64 of the pane's bytes)
  * reach every watcher as `{ "type": "output", "instance", "pane", "data" }`,
  * with `"gap": true` on the first frame after some were dropped for going over
@@ -223,12 +224,19 @@ export function createTerminalRelay(deps) {
         return entry;
     }
 
-    /** Ask the terminal held here for a pane's output, once. */
+    /**
+     * Ask the terminal held here for a pane's output, whole: what was already on
+     * it is in no later frame, so somebody joining a pane others watch needs it
+     * asked for again. The meter starts over with it, as the terminal's does.
+     */
     function attach(entry) {
         const instance = instances.get(entry.instanceId);
-        if (!instance || instance.closed || entry.attached) return;
+        if (!instance || instance.closed) return;
         entry.attached = true;
-        send(instance, { type: "attach", pane: entry.pane });
+        entry.tokens = TERMINAL_LIMITS.outputBurstBytes;
+        entry.refilledAt = now();
+        entry.gap = false;
+        send(instance, { type: "attach", pane: entry.pane, screen: true });
     }
 
     /** Drop an entry nobody watches any more, telling whoever feeds it. */
@@ -514,7 +522,6 @@ export function createTerminalRelay(deps) {
             attach(entry);
             return;
         }
-        if (entry.holder) return;
         entry.holder = route.node;
         const sent = await deps
             .app({ op: "watch", node: route.node, origin: deps.node, instanceId, pane, on: true })
