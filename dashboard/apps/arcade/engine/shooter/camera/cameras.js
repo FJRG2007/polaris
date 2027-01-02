@@ -530,6 +530,10 @@ class CameraSystem {
       return;
     }
     this.camera.position.copy(this.currentPos);
+    // A slide drops the view and widens it a touch
+    const sliding = personView && Boolean(this.controllerManager.entities?.person?.sliding);
+    this._slide = (this._slide || 0) + (Number(sliding) - (this._slide || 0)) * (1 - Math.exp(-dt * 10));
+    this.camera.position.y -= 0.22 * this._slide;
     if (!personView && (this.activePresetId === 'chase' || this.activePresetId === 'action')) this.pullInArm(entity, dt);
     else this._vehicleArm = NaN;
     this.camera.lookAt(this.currentLookAt);
@@ -538,7 +542,7 @@ class CameraSystem {
     const vx = l.x - p.x, vz = l.z - p.z;
     if (vx * vx + vz * vz > 1e-6) this.controllerManager.viewYaw = Math.atan2(vx, vz);
 
-    const fov = personView ? PERSON_CAMERA.fov[this.activePresetId === 'pov' ? 'first' : 'third'] + (this.activePresetId === 'pov' ? 0 : this._widen || 0) : this.getActivePreset().fov;
+    const fov = personView ? PERSON_CAMERA.fov[this.activePresetId === 'pov' ? 'first' : 'third'] + (this.activePresetId === 'pov' ? 0 : this._widen || 0) + 7 * this._slide : this.getActivePreset().fov;
     const near = personView ? PERSON_CAMERA.near : DEFAULT_NEAR;
     if (this.camera.fov !== fov || this.camera.near !== near) {
       this.camera.fov = fov;

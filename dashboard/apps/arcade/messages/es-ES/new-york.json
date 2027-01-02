@@ -166,7 +166,8 @@
             "crouch": "Agacharse",
             "aim": "Mira",
             "fire": "Tiro",
-            "enter": "Subir"
+            "enter": "Subir",
+            "slide": "Deslizarse al correr"
         },
         "car": {
             "move": "Avanzar / Atrás",

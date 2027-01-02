@@ -1010,6 +1010,7 @@ class PlayerController {
       v = stepSlide(p.vx || 0, p.vz || 0, dt);
       p.sliding = Boolean(v);
     }
+    if (p.rig) p.rig.slide = p.sliding ? 1 : 0;
     v ??= approachVelocity(p.vx || 0, p.vz || 0, move.x * move.amount * top, move.z * move.amount * top, rate, dt);
     p.vx = v.vx;
     p.vz = v.vz;

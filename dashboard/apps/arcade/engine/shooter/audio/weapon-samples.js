@@ -169,6 +169,8 @@ const CUES = {
     }
     return finish(out, rate, 0.7);
   },
+  // Cloth and soles scraping along the street, dying away
+  slide: (rate) => finish(bandpass(noise(Math.floor(rate * 0.75), seeded(89), rate, 0.28, 0.04), rate, 1100, 0.6), rate, 0.55),
   // The snap of a supersonic round
   snap: (rate) => finish(noise(Math.floor(rate * 0.02), seeded(53), rate, 0.0018), rate, 0.9),
   // Where a round lands

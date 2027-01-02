@@ -629,6 +629,7 @@ async function initApp() {
             [["Shift"], "sprint"],
             [["Space"], "up"],
             [["C", "Ctrl"], "crouch"],
+            [["Shift", "C"], "slide"],
             [["E"], "enter"],
             [["RightClick"], "aim"],
             [["Click"], "fire"],
@@ -745,6 +746,7 @@ async function initApp() {
                           [[t("controls.dpadSides")], t("controls.padWeapon")],
                           [[b(0)], t("controls.padJump")],
                           [[b(1)], t("controls.person.crouch")],
+                          [[b(10), b(1)], t("controls.person.slide")],
                           [[b(10)], t("controls.person.sprint")]
                       ]
                     : []),

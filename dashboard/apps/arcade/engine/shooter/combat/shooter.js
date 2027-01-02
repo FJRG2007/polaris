@@ -1515,6 +1515,17 @@ class Shooter {
     this.lootCard.show(lootLines(near, this.weapons, held, reach ? keyLabel(bindings.keys.interact, t) : null), at, near.rarity);
   }
 
+  /** The scrape and the dust of this player's slide. */
+  slideEffects(player, entity) {
+    const sliding = this.controllerManager.activeMode === 'person' && Boolean(entity.sliding);
+    if (sliding && !this.slid) this.sfx.at('slide', player, 1);
+    this.slid = sliding;
+    if (!sliding || this.time < (this.dustAt ?? 0)) return;
+    this.dustAt = this.time + 0.07;
+    _end.set(player.x, player.y + 0.08, player.z);
+    this.effects.impact(_end, _street, false, 'soil');
+  }
+
   /** Things on the ground turn and float, to be seen. Nothing is taken by walking over it. */
   animatePickups() {
     for (const p of this.pickups) {
@@ -1928,6 +1939,7 @@ class Shooter {
       this.fire(camera, player);
     }
     this.animatePickups();
+    this.slideEffects(player, entity);
     // A match goes on whatever the player is looking at; the open city's crews come only while they can be fought
     if (on || this.match) this.reinforce(player);
     if (!this.match?.arena && this.loot?.update(this.time, dt, player, (x, z) => this.inArena(x, z)) === 'announce') {

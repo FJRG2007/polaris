@@ -390,12 +390,13 @@ export class SharedWorld {
     const state = shooter.inventory[shooter.current];
     const w = shooter.unarmed ? null : shooter.current;
     const reload = !shooter.unarmed && state.reloadingUntil > shooter.time;
-    const key = `${w}:${reload}`;
+    const s = this.controller.activeMode === 'person' && Boolean(this.controller.entities.person?.sliding);
+    const key = `${w}:${reload}:${s}`;
     // Said again now and then: whoever just came may not have heard
     if (key === this.told && shooter.time - this.toldAt < 5) return;
     this.told = key;
     this.toldAt = shooter.time;
-    this.send({ t: 'held', w, reload });
+    this.send({ t: 'held', w, reload, s });
   }
 
   /** What another player has in their hands, for drawing them; null while not known. */
@@ -404,9 +405,10 @@ export class SharedWorld {
     if (!arms) return null;
     const { shooter } = this;
     const weapon = arms.w && Object.hasOwn(shooter.weapons, arms.w) ? shooter.weapons[arms.w] : null;
-    if (!weapon) return { model: null, reload: -1, kick: 0 };
+    const slide = Boolean(arms.slide);
+    if (!weapon) return { model: null, reload: -1, kick: 0, slide };
     const done = arms.reloadAt === null ? -1 : (shooter.time - arms.reloadAt) / weapon.reload;
-    return { model: weapon.model, reload: done <= 1 ? done : -1, kick: Math.max(0, 1 - (shooter.time - arms.firedAt) * 8) };
+    return { model: weapon.model, reload: done <= 1 ? done : -1, kick: Math.max(0, 1 - (shooter.time - arms.firedAt) * 8), slide };
   }
 
   botHit(member, amount, w) {
@@ -830,9 +832,12 @@ export class SharedWorld {
       case 'up':
         this.dead.delete(from);
         break;
-      case 'held':
-        this.arms.set(from, { w: event.w ?? null, reloadAt: event.reload ? shooter.time : null, firedAt: this.arms.get(from)?.firedAt ?? -1 });
+      case 'held': {
+        const before = this.arms.get(from);
+        if (event.s && !before?.slide) shooter.sfx?.at('slide', this.peers.get(from), 1);
+        this.arms.set(from, { w: event.w ?? null, reloadAt: event.reload ? shooter.time : null, firedAt: before?.firedAt ?? -1, slide: Boolean(event.s) });
         break;
+      }
       case 'react': {
         const peer = this.peers.get(from);
         if (this.host && Math.hypot(event.x - peer.x, event.z - peer.z) < 250) this.carReacts(event);

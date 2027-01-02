@@ -147,6 +147,7 @@ export function createRemotePlayers(scene, groundAt, hidden = () => false, held 
     marker.airborne = air > 0.03;
     // What they hold, as their game says it; until it does, the one everybody starts with
     const arms = held(id) ?? { model: 'pistol', reload: -1, kick: 0 };
+    marker.rig.slide = arms.slide ? 1 : 0;
     marker.rig.weapon = arms.model;
     marker.rig.longGun = Boolean(arms.model) && arms.model !== 'pistol';
     marker.rig.reload = arms.reload;

@@ -166,7 +166,8 @@
             "crouch": "Crouch",
             "aim": "Aim",
             "fire": "Fire",
-            "enter": "Get in"
+            "enter": "Get in",
+            "slide": "Slide while sprinting"
         },
         "car": {
             "move": "Drive / Reverse",
