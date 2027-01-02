@@ -274,10 +274,10 @@ export function TerminalView({
         return watchPageTheme(setDark);
     }, []);
     const themeName = dark ? looks.themeDark : looks.themeLight;
-    const paletteRef = useRef(terminalPalette(themeName));
-    const lightRef = useRef(isLightTheme(themeName));
-    paletteRef.current = terminalPalette(themeName);
-    lightRef.current = isLightTheme(themeName);
+    const paletteRef = useRef(terminalPalette(themeName, looks.ownTheme));
+    const lightRef = useRef(isLightTheme(themeName, looks.ownTheme));
+    paletteRef.current = terminalPalette(themeName, looks.ownTheme);
+    lightRef.current = isLightTheme(themeName, looks.ownTheme);
     const looksRef = useRef(looks);
     looksRef.current = looks;
     const [settings, setSettings] = useState(false);
@@ -551,8 +551,8 @@ export function TerminalView({
         options.lineHeight = looks.lineHeight;
         options.macOptionIsMeta = looks.optionIsMeta;
         options.scrollback = looks.scrollback;
-        options.theme = terminalPalette(themeName);
-        options.minimumContrastRatio = isLightTheme(themeName) ? 4.5 : 1;
+        options.theme = terminalPalette(themeName, looks.ownTheme);
+        options.minimumContrastRatio = isLightTheme(themeName, looks.ownTheme) ? 4.5 : 1;
         current.resize();
     }, [looks, readOnly, themeName]);
 
@@ -702,7 +702,7 @@ export function TerminalView({
                 wheel but could not be dragged. */}
             <div
                 className={`${fill ? "min-h-40 flex-1" : height} w-full min-w-0 ${phone && prefs.wide ? "overflow-x-auto overflow-y-hidden overscroll-x-contain" : "overflow-hidden"} rounded-md p-2`}
-                style={{ backgroundColor: terminalPalette(themeName).background }}
+                style={{ backgroundColor: terminalPalette(themeName, looks.ownTheme).background }}
                 onDragOver={(event) => {
                     if (linkTargets?.upload && event.dataTransfer.types.includes("Files"))
                         event.preventDefault();

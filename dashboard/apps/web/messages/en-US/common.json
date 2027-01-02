@@ -325,12 +325,17 @@
                 "bar": "Bar",
                 "underline": "Underline"
             },
+            "import": "Colors from another terminal",
+            "importHint": "Paste a theme from Ghostty, Kitty, Alacritty or Windows Terminal",
+            "importUse": "Use these colors",
+            "importFailed": "No background color was found in that text.",
             "themeDark": "Dark mode theme",
             "themeLight": "Light mode theme",
             "themes": {
                 "polaris": "Polaris",
                 "black": "Black",
                 "light": "White",
+                "own": "Yours",
                 "paper": "Paper"
             }
         }

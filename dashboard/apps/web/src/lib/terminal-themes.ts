@@ -4,7 +4,10 @@
  * light theme's colors clear 4.5:1 on its own background. Pure.
  */
 
-export const TERMINAL_THEMES = ["polaris", "black", "light", "paper"] as const;
+import { isLightColor } from "@/lib/terminal-theme-import";
+
+/** `own` is the one somebody brought (`terminal-theme-import.ts`). */
+export const TERMINAL_THEMES = ["polaris", "black", "light", "paper", "own"] as const;
 
 export type TerminalThemeName = (typeof TERMINAL_THEMES)[number];
 
@@ -55,7 +58,7 @@ const ON_LIGHT = {
     brightWhite: "#30363d"
 } as const;
 
-const PALETTES: Readonly<Record<TerminalThemeName, TerminalPalette>> = {
+const PALETTES: Readonly<Record<Exclude<TerminalThemeName, "own">, TerminalPalette>> = {
     // What the terminal has always looked like: xterm's own colors on Polaris's dark.
     polaris: { background: "#0b0e14" },
     black: { background: "#000000", foreground: "#ffffff" },
@@ -63,11 +66,12 @@ const PALETTES: Readonly<Record<TerminalThemeName, TerminalPalette>> = {
     paper: { ...ON_LIGHT, background: "#f7f3e8", cursorAccent: "#f7f3e8" }
 };
 
-export function terminalPalette(name: TerminalThemeName): TerminalPalette {
-    return PALETTES[name];
+export function terminalPalette(name: TerminalThemeName, own?: TerminalPalette | null): TerminalPalette {
+    return name === "own" ? (own ?? PALETTES.polaris) : PALETTES[name];
 }
 
 /** Whether a theme is a light one, so program colors are held to its contrast. */
-export function isLightTheme(name: TerminalThemeName): boolean {
+export function isLightTheme(name: TerminalThemeName, own?: TerminalPalette | null): boolean {
+    if (name === "own") return Boolean(own && isLightColor(own.background));
     return name === "light" || name === "paper";
 }

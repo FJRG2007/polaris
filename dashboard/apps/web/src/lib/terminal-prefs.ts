@@ -5,7 +5,7 @@
  */
 
 import { z } from "zod";
-import { TERMINAL_THEMES } from "@/lib/terminal-themes";
+import { TERMINAL_THEMES, type TerminalPalette } from "@/lib/terminal-themes";
 
 export const TERMINAL_PREFS_KEY = "polaris:terminal-prefs";
 /** Told to every terminal on the page when a setting changes. */
@@ -23,6 +23,12 @@ const FONT_STACK = {
     courier: "'Courier New', Courier, monospace"
 } as const;
 
+const color = z.string().regex(/^#[0-9a-f]{6}$/);
+const ownThemeSchema = z
+    .object({ background: color })
+    .catchall(color)
+    .transform((value): TerminalPalette => value);
+
 const prefsSchema = z.object({
     family: z.enum(TERMINAL_FAMILIES).catch("system"),
     cursor: z.enum(TERMINAL_CURSORS).catch("block"),
@@ -32,6 +38,8 @@ const prefsSchema = z.object({
     /** The theme while the page is dark, and while it is light. */
     themeDark: z.enum(TERMINAL_THEMES).catch("polaris"),
     themeLight: z.enum(TERMINAL_THEMES).catch("polaris"),
+    /** The colors of the `own` theme. */
+    ownTheme: ownThemeSchema.nullable().catch(null),
     copyOnSelect: z.boolean().catch(false),
     trimCopy: z.boolean().catch(false),
     rightClickPaste: z.boolean().catch(false),

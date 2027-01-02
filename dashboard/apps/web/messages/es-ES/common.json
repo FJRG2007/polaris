@@ -325,12 +325,17 @@
                 "bar": "Barra",
                 "underline": "Subrayado"
             },
+            "import": "Colores de otra terminal",
+            "importHint": "Pega un tema de Ghostty, Kitty, Alacritty o Windows Terminal",
+            "importUse": "Usar estos colores",
+            "importFailed": "Ese texto no tiene color de fondo.",
             "themeDark": "Tema oscuro",
             "themeLight": "Tema claro",
             "themes": {
                 "polaris": "Polaris",
                 "black": "Negro",
                 "light": "Blanco",
+                "own": "El tuyo",
                 "paper": "Papel"
             }
         }
