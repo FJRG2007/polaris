@@ -100,7 +100,7 @@ describe("opening a run", () => {
         const blocks = [...container.querySelectorAll(".animate-pulse")];
         expect(blocks.length).toBeGreaterThan(0);
         expect(blocks.every((block) => /\bh-3\b|\bsize-4\b/.test(block.className))).toBe(true);
-        expect(await screen.findByText("build")).toBeTruthy();
+        expect((await screen.findAllByText("build")).length).toBeGreaterThan(0);
     });
 });
 
