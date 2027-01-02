@@ -9,6 +9,7 @@
  * automation can spend them.
  */
 
+import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { emitAppEvent } from "./app-events";
 import type { AgentTrigger } from "@polaris/core";
@@ -75,6 +76,40 @@ export async function announceRepoEvent(
         key: `${happening.repo.id}:${delivery ?? `${number}:${Math.floor(Date.now() / 60_000)}`}`,
         mayReceive: onlyItsOwner(happening.repo)
     });
+}
+
+/**
+ * A session's pull request no longer merges into its base. GitHub sends nothing
+ * for it, so it is told when the facts Polaris keeps about that pull request
+ * change; `headSha` makes it once per commit, whoever follows it.
+ */
+export async function announcePullConflict(
+    sessionId: string,
+    pull: { number: number; headSha: string; sourceBranch: string; targetBranch: string }
+): Promise<boolean> {
+    const session = await prisma.agentSession.findUnique({
+        where: { id: sessionId },
+        select: { repo: { select: { id: true, ownerId: true, repoFullName: true } } }
+    });
+    if (!session?.repo) return false;
+    return emitAppEvent(
+        "code.pull-request-conflicts",
+        {
+            repoId: session.repo.id,
+            repo: session.repo.repoFullName,
+            number: pull.number,
+            pullRequest: true,
+            title: `#${pull.number} ${pull.sourceBranch} -> ${pull.targetBranch}`.slice(0, 500),
+            actor: "",
+            labels: [],
+            branch: pull.sourceBranch.slice(0, 255) || null,
+            body: ""
+        },
+        {
+            key: `${session.repo.id}:${pull.number}:conflict:${pull.headSha}`,
+            mayReceive: onlyItsOwner(session.repo)
+        }
+    );
 }
 
 /** A push or a failed workflow, which no agent rule is about. */

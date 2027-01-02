@@ -4799,6 +4799,7 @@
                 "add": "Añadir otro evento",
                 "remove": "Quitar evento",
                 "source": {
+                    "deploy": "Termina un despliegue",
                     "mail": "Llega un correo",
                     "chat": "Se envía un mensaje de chat",
                     "pull": "Cambia una pull request",
@@ -4813,7 +4814,15 @@
                 "list": "La lista contiene",
                 "status": "El estado contiene",
                 "anyRepo": "Cualquier repo",
+                "deploy": {
+                    "outcome": "Acaba",
+                    "failed": "Ha fallado",
+                    "succeeded": "Está publicado",
+                    "name": "El servicio contiene"
+                },
                 "pull": {
+                    "conflicts": "Conflictos",
+                    "workflow": "Workflow fallido",
                     "opened": "Abierta",
                     "updated": "Commits nuevos",
                     "merged": "Fusionada",

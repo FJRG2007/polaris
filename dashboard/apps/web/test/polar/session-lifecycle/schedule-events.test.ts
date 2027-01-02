@@ -50,6 +50,23 @@ describe("what starts an event task", () => {
         );
     });
 
+    it("starts on a conflict, a failed workflow, or a deploy of the service named", () => {
+        const pull: inputs.EventTrigger = {
+            on: "pull",
+            repoId: null,
+            actions: ["conflicts", "workflow"]
+        };
+        const conflict = { pullRequest: true, repoId: CHANNEL };
+        expect(inputs.triggerMatches(pull, "code.pull-request-conflicts", conflict, ME)).toBe(true);
+        const workflow = { pullRequest: false, repoId: CHANNEL };
+        expect(inputs.triggerMatches(pull, "code.workflow-failed", workflow, ME)).toBe(true);
+        const deploy: inputs.EventTrigger = { on: "deploy", outcome: "failed", name: "shop" };
+        expect(inputs.readEventTriggers([deploy])).toEqual([deploy]);
+        expect(inputs.triggerMatches(deploy, "deploy.failed", { name: "Shop API" }, ME)).toBe(true);
+        expect(inputs.triggerMatches(deploy, "deploy.failed", { name: "blog" }, ME)).toBe(false);
+        expect(inputs.triggerMatches(deploy, "deploy.succeeded", { name: "shop" }, ME)).toBe(false);
+    });
+
     it("is refused without anything to wait for", () => {
         const parsed = inputs.personalScheduleInputSchema.safeParse({
             kind: "event",

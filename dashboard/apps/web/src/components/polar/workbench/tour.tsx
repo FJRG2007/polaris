@@ -42,7 +42,7 @@ export function WorkbenchTour() {
         // Beside the work, never over it: nothing is dimmed and no focus moves.
         <section
             aria-label={t("bench.tour.title")}
-            className="fixed bottom-10 end-4 z-30 w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-popover p-4 text-popover-foreground shadow-lg"
+            className="fixed bottom-10 end-4 z-30 w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-border-strong bg-elevated p-4 text-foreground shadow-popover"
         >
             <div aria-live="polite" className="space-y-1">
                 <h2 className="text-sm font-semibold">{t(`bench.tour.${name}.title`)}</h2>

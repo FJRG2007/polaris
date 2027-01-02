@@ -476,6 +476,7 @@ export interface PreviousFacts {
     state: string;
     draft: boolean;
     checks: string;
+    mergeable?: string;
     headSha: string;
     fetchedAt: Date;
     feedback: unknown;

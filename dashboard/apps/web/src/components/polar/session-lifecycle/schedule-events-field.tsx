@@ -11,6 +11,7 @@ import { PagedPicker } from "@/components/paged-picker";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { boardOptionsAction } from "@/app/(app)/polar/board/actions";
 import {
+    DEPLOY_OUTCOMES,
     EVENT_SOURCES,
     EVENT_TRIGGERS_MAX,
     PULL_ACTIONS,
@@ -24,6 +25,7 @@ export function blankTrigger(on: EventSource): EventTrigger {
     if (on === "mail") return { on, from: "", subject: "" };
     if (on === "chat") return { on, channelId: "", text: "" };
     if (on === "pull") return { on, repoId: null, actions: ["opened"] };
+    if (on === "deploy") return { on, outcome: "failed", name: "" };
     return { on, list: "", status: "" };
 }
 
@@ -101,6 +103,28 @@ export function ScheduleEventsField({
                             />
                             {text(t("sessionLifecycle.scheduled.events.says"), trigger.text, (said) =>
                                 replace(index, { ...trigger, text: said })
+                            )}
+                        </div>
+                    ) : trigger.on === "deploy" ? (
+                        <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
+                            <ui.Select
+                                value={trigger.outcome}
+                                onValueChange={(outcome) =>
+                                    replace(index, {
+                                        ...trigger,
+                                        outcome: outcome as (typeof DEPLOY_OUTCOMES)[number]
+                                    })
+                                }
+                                options={DEPLOY_OUTCOMES.map((outcome) => ({
+                                    value: outcome,
+                                    label: t(`sessionLifecycle.scheduled.events.deploy.${outcome}`)
+                                }))}
+                                aria-label={t("sessionLifecycle.scheduled.events.deploy.outcome")}
+                            />
+                            {text(
+                                t("sessionLifecycle.scheduled.events.deploy.name"),
+                                trigger.name,
+                                (name) => replace(index, { ...trigger, name })
                             )}
                         </div>
                     ) : trigger.on === "task" ? (

@@ -1203,6 +1203,7 @@
             "codePullRequestOpened": "Cuando se abre una pull request",
             "codePullRequestUpdated": "Cuando cambia una pull request",
             "codePullRequestMerged": "Cuando se fusiona una pull request",
+            "codePullRequestConflicts": "Si una pull request tiene conflictos",
             "codeReviewRequested": "Cuando piden una revisión",
             "codeReviewSubmitted": "Cuando se envía una revisión",
             "codePushed": "Al subir a una rama",

@@ -208,6 +208,17 @@ describe("mergeability rules, first match wins", () => {
     });
 });
 
+describe("a pull request that starts to conflict", () => {
+    it("is told once, from the first reading that finds it", () => {
+        const now = { state: "open", mergeable: "conflicting" } as const;
+        expect(facts.startedConflicting({ mergeable: "mergeable" }, now)).toBe(true);
+        expect(facts.startedConflicting(null, now)).toBe(true);
+        expect(facts.startedConflicting({ mergeable: "conflicting" }, now)).toBe(false);
+        expect(facts.startedConflicting(null, { ...now, state: "closed" })).toBe(false);
+        expect(facts.startedConflicting(null, { ...now, mergeable: "unknown" })).toBe(false);
+    });
+});
+
 describe("unresolvedThreads", () => {
     it("counts unresolved threads with a person's comment, never a bot's alone", () => {
         const thread = (isResolved: boolean, ...types: string[]) => ({

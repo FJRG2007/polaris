@@ -4799,6 +4799,7 @@
                 "add": "Add another event",
                 "remove": "Remove event",
                 "source": {
+                    "deploy": "A deploy finishes",
                     "mail": "A mail arrives",
                     "chat": "A chat message is sent",
                     "pull": "A pull request changes",
@@ -4813,7 +4814,15 @@
                 "list": "List name contains",
                 "status": "Status contains",
                 "anyRepo": "Any repository",
+                "deploy": {
+                    "outcome": "Ends",
+                    "failed": "It failed",
+                    "succeeded": "It went live",
+                    "name": "Service name contains"
+                },
                 "pull": {
+                    "conflicts": "Conflicts",
+                    "workflow": "Workflow failed",
                     "opened": "Opened",
                     "updated": "New commits",
                     "merged": "Merged",

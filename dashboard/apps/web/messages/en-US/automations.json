@@ -1203,6 +1203,7 @@
             "codePullRequestOpened": "When a pull request is opened",
             "codePullRequestUpdated": "When a pull request changes",
             "codePullRequestMerged": "When a pull request is merged",
+            "codePullRequestConflicts": "When a pull request conflicts",
             "codeReviewRequested": "When a review is requested",
             "codeReviewSubmitted": "When a review is submitted",
             "codePushed": "When a branch is pushed",

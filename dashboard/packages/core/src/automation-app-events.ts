@@ -105,6 +105,7 @@ export const APP_EVENTS = {
     "code.review-requested": { app: "code", payload: repoEvent },
     "code.review-submitted": { app: "code", payload: repoEvent },
     "code.checks-failed": { app: "code", payload: repoEvent },
+    "code.pull-request-conflicts": { app: "code", payload: repoEvent },
     "code.pushed": { app: "code", payload: repoEvent },
     "code.workflow-failed": { app: "code", payload: repoEvent }
 } as const satisfies Record<string, { app: AppEventApp; payload: z.ZodTypeAny }>;

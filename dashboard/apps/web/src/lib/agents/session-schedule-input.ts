@@ -83,7 +83,7 @@ export const SCHEDULE_TARGETS = ["new", "session"] as const;
 export type ScheduleTarget = (typeof SCHEDULE_TARGETS)[number];
 
 /** What can start a task. */
-export const EVENT_SOURCES = ["mail", "chat", "pull", "task"] as const;
+export const EVENT_SOURCES = ["mail", "chat", "pull", "task", "deploy"] as const;
 export type EventSource = (typeof EVENT_SOURCES)[number];
 export const PULL_ACTIONS = [
     "opened",
@@ -93,7 +93,9 @@ export const PULL_ACTIONS = [
     "checks",
     "mentioned",
     "issueOpened",
-    "issueLabeled"
+    "issueLabeled",
+    "conflicts",
+    "workflow"
 ] as const;
 export type PullAction = (typeof PULL_ACTIONS)[number];
 /** Events one task listens for. */
@@ -113,6 +115,9 @@ export const NOTHING_MARK = "NOTHING TO REPORT";
 
 const words = z.string().trim().max(200).default("");
 
+/** How a deploy can end, for a task waiting for one. */
+export const DEPLOY_OUTCOMES = ["failed", "succeeded"] as const;
+
 export const eventTriggerSchema = z.discriminatedUnion("on", [
     z.object({ on: z.literal("mail"), from: words, subject: words }).strict(),
     z.object({ on: z.literal("chat"), channelId: z.string().uuid(), text: words }).strict(),
@@ -123,7 +128,10 @@ export const eventTriggerSchema = z.discriminatedUnion("on", [
             actions: z.array(z.enum(PULL_ACTIONS)).min(1).max(PULL_ACTIONS.length)
         })
         .strict(),
-    z.object({ on: z.literal("task"), list: words, status: words }).strict()
+    z.object({ on: z.literal("task"), list: words, status: words }).strict(),
+    z
+        .object({ on: z.literal("deploy"), outcome: z.enum(DEPLOY_OUTCOMES), name: words })
+        .strict()
 ]);
 export type EventTrigger = z.infer<typeof eventTriggerSchema>;
 
@@ -135,7 +143,9 @@ const PULL_EVENTS: Record<PullAction, readonly string[]> = {
     checks: ["code.checks-failed"],
     mentioned: ["code.mentioned"],
     issueOpened: ["code.issue-opened"],
-    issueLabeled: ["code.issue-labeled"]
+    issueLabeled: ["code.issue-labeled"],
+    conflicts: ["code.pull-request-conflicts"],
+    workflow: ["code.workflow-failed"]
 };
 
 /** A task moved to another list or status. */
@@ -150,7 +160,9 @@ export function eventNamesOf(triggers: readonly EventTrigger[]): string[] {
               ? ["chat.message"]
               : trigger.on === "task"
                 ? [TASK_MOVED_EVENT]
-                : trigger.actions.flatMap((action) => PULL_EVENTS[action])
+                : trigger.on === "deploy"
+                  ? [`deploy.${trigger.outcome}`]
+                  : trigger.actions.flatMap((action) => PULL_EVENTS[action])
     );
     return [...new Set(names)];
 }
@@ -188,9 +200,11 @@ export function triggerMatches(
     if (trigger.on === "chat")
         return data.channelId === trigger.channelId && data.authorId !== ownerId && holds(data.body, trigger.text);
     if (trigger.on === "task") return holds(data.list, trigger.list) && holds(data.status, trigger.status);
+    if (trigger.on === "deploy") return holds(data.name, trigger.name);
     return (
         (data.pullRequest === true ||
             name === "code.checks-failed" ||
+            name === "code.workflow-failed" ||
             name.startsWith("code.issue-")) &&
         (!trigger.repoId || data.repoId === trigger.repoId)
     );
