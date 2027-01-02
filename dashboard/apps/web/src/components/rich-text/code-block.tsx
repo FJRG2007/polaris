@@ -80,7 +80,7 @@ function CopyButton({ code }: { code: string }) {
             aria-label={t("editor.copyCode")}
             onClick={() => void copy(code)}
             className={cn(
-                "shrink-0 rounded p-1 transition-colors",
+                "shrink-0 rounded p-1 max-sm:p-2 transition-colors",
                 copied
                     ? "text-success"
                     : "text-muted-foreground hover:bg-card-hover hover:text-foreground"
@@ -102,7 +102,7 @@ function DownloadButton({ code, language }: { code: string; language: string | n
             title={t("editor.downloadCode", { name })}
             aria-label={t("editor.downloadCode", { name })}
             onClick={() => downloadBytes(new Blob([code], { type: "text/plain;charset=utf-8" }), name)}
-            className="shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-card-hover hover:text-foreground"
+            className="shrink-0 rounded p-1 max-sm:p-2 text-muted-foreground transition-colors hover:bg-card-hover hover:text-foreground"
         >
             <Download className="size-3.5" />
         </button>

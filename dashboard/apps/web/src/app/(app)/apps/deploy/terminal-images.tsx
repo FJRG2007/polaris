@@ -80,7 +80,7 @@ export function TerminalImages({
                     <Button
                         size="icon-sm"
                         variant="secondary"
-                        className="absolute right-0.5 top-0.5"
+                        className="absolute end-0.5 top-0.5"
                         aria-label={t("terminal.hideImage", { name: image.name })}
                         onClick={() => onHide(image.url)}
                     >

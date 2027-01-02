@@ -122,13 +122,13 @@ describe("code is painted wherever it is shown", () => {
         const offending = files.flatMap((file) => {
             const found: string[] = [];
             if (
-                /<Input(?=[^>]*readOnly)[^>]*value=\{\s*(snippet|code|command|tag)/s.test(file.text)
+                /<Input\b(?=[^>]*\breadOnly\b)[^>]*\bvalue=\{\s*(snippet|code|command|tag)\b/s.test(file.text)
             ) {
                 found.push(`${file.name}: read-only input`);
             }
             if (
                 !(file.name in PLAIN_CODE) &&
-                /<code[^>]*className="[^"]*(whitespace-pre|overflow-x-auto)/.test(file.text)
+                /<code\b[^>]*className="[^"]*\b(whitespace-pre|overflow-x-auto)\b/.test(file.text)
             ) {
                 found.push(`${file.name}: scrolling <code>`);
             }

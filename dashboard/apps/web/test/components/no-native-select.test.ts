@@ -78,7 +78,7 @@ describe("no native <select>", () => {
             expect(reason.trim()).not.toBe("");
             expect(existsSync(join(DASHBOARD, path)), `${path} no longer exists`).toBe(true);
             const source = code(readFileSync(join(DASHBOARD, path), "utf8"));
-            expect(/<select/.test(source), `${path} no longer has a native select`).toBe(true);
+            expect(/<select\b/.test(source), `${path} no longer has a native select`).toBe(true);
         }
     });
 

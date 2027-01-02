@@ -458,7 +458,7 @@ describe("the diff a pull request is written from", () => {
                 ok: false,
                 problem: "nothing"
             });
-            git("switch", "-qc", "feature/words");
+            git("switch", "-qc", "words/of-it");
             fs.writeFileSync(at("committed.ts"), "committed line\n");
             git("add", "-A");
             git("-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-qm", "one");
@@ -473,7 +473,7 @@ describe("the diff a pull request is written from", () => {
             });
             fs.rmSync(at("loose.ts"));
             git("switch", "-q", base);
-            git("branch", "-qD", "feature/words");
+            git("branch", "-qD", "words/of-it");
             git("update-ref", remote, had);
         },
         SLOW

@@ -18,13 +18,18 @@ beforeEach(async () => {
     vi.resetModules();
     window.localStorage.clear();
     asked = [];
+    // jsdom calls itself Apple, and Safari is the one this is not done on.
+    vi.spyOn(window.navigator, "vendor", "get").mockReturnValue("Google Inc.");
     vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
         asked.push(init);
         return new Response("the answer");
     });
     send = (await import("@/lib/polar/send-fetch")).sendFetch;
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+});
 
 describe("a message sent as the tab closes", () => {
     it("goes on being sent, in a chat that already has an hour behind it", async () => {
