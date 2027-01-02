@@ -97,7 +97,7 @@ describe("gun sounds", () => {
                 seen.add(`${data.length}:${energy(data).toFixed(3)}`);
             }
         }
-        expect(seen.size).toBe(12);
+        expect(seen.size).toBe(Object.keys(RECIPES).length * 3);
         // A shotgun rings far longer than an SMG
         expect(gunSample("shotgun", "near", RATE, 1200).length).toBeGreaterThan(gunSample("smg", "near", RATE, 2400).length * 3);
     });
