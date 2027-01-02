@@ -342,11 +342,7 @@
             "assist": "ayuda: {names}",
             "melee": "Puños",
             "vehicle": "Vehículo",
-<<<<<<< HEAD
             "blast": "Estalla"
-=======
-            "blast": "Bombazo"
->>>>>>> origin/feat/skyline-shared-world
         },
         "board": "Bajas / muertes",
         "vehicle": {
