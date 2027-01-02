@@ -353,7 +353,6 @@
             "fly": "Volar",
             "take": "Quitar el coche",
             "leave": "Bajar",
-            "fast": "Frena para bajar",
             "airborne": "Aterriza para bajar"
         },
         "hint": "Clic derecho apunta, izquierdo dispara, R recarga, rueda o 1-5 cambia, E recoge, Tab inventario",
@@ -447,7 +446,8 @@
             "stowed": "Célula guardada: {key} la usa",
             "full": "No caben más células",
             "hint": "{key} usa una célula"
-        }
+        },
+        "window": "Sin tiro por esta ventana"
     },
     "lobby": {
         "hostPick": "El anfitrión elige el modo",

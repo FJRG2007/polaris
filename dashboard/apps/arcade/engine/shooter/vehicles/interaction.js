@@ -6,7 +6,7 @@ const VERB = { car: 'drive', bike: 'ride', heli: 'fly' };
 /**
  * @param {import('../player/controllers.js').PlayerController} controller
  * @returns {null | { type: 'enter', verb: 'drive'|'ride'|'fly'|'take', target: object } |
- *   { type: 'exit', blocked: null|'fast'|'airborne' } | { type: 'loot', found: object }}
+ *   { type: 'exit', blocked: null|'airborne' } | { type: 'loot', found: object }}
  */
 export function interaction(controller) {
   if (controller.boarding?.active) return null;

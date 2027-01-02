@@ -8,6 +8,7 @@ import { readEvent } from './protocol.js';
 import { VehicleTable } from './vehicle-table.js';
 import { HITBOX, RAM_SPEED, sweptNear } from '../vehicles/ramming.js';
 import { HELI_BOT } from '../combat/shooter-police.js';
+import { CAR_SEATS } from '../vehicles/glass.js';
 import { createHitGate, perspective, plausibleHit, score } from './rules.js';
 
 // Seconds between two of the host's words about a match's bots and score
@@ -16,7 +17,7 @@ const STATE_EVERY = 0.2;
 const ASK_AGAIN = 1;
 // Where each seat is in the vehicle's own frame ([+x, up, +z ahead]); seat 0 is the driver's
 const SEATS = {
-  car: [[0, 0, 0], [-1.25, 0, 0.2], [1.25, 0, -0.9], [-1.25, 0, -0.9]],
+  car: CAR_SEATS,
   helicopter: [[0, 0, 0], [1.35, 0.5, 0.4]]
 };
 const FLAG = { alive: 1, crouch: 2, engage: 4 };
@@ -364,6 +365,14 @@ export class SharedWorld {
     this.send({ t: 'heat', kind });
   }
 
+  /** A window of a car cracked here: traffic goes by its place in the pool, anything else by its id. */
+  glass(car) {
+    const k = this.shooter.traffic?.indexOf?.(car) ?? -1;
+    const id = car.netId?.startsWith?.('car:') ? car.netId : car.id ?? car.netId;
+    if (k >= 0) this.send({ t: 'glass', k, g: car.glass });
+    else if (typeof id === 'string') this.send({ t: 'glass', id, g: car.glass });
+  }
+
   ram(to, { x, z, px = x, pz = z, heading, speed }) {
     this.send({ t: 'ram', to, x, z, px, pz, heading, speed });
   }
@@ -393,12 +402,13 @@ export class SharedWorld {
     const w = shooter.unarmed ? null : shooter.current;
     const reload = !shooter.unarmed && state.reloadingUntil > shooter.time;
     const s = this.controller.activeMode === 'person' && Boolean(this.controller.entities.person?.sliding);
-    const key = `${w}:${reload}:${s}`;
+    const seat = this.controller.activeMode === 'car' ? this.controller.riding?.seat ?? 0 : null;
+    const key = `${w}:${reload}:${s}:${seat}`;
     // Said again now and then: whoever just came may not have heard
     if (key === this.told && shooter.time - this.toldAt < 5) return;
     this.told = key;
     this.toldAt = shooter.time;
-    this.send({ t: 'held', w, reload, s });
+    this.send({ t: 'held', w, reload, s, seat });
   }
 
   /** What another player has in their hands, for drawing them; null while not known. */
@@ -408,9 +418,10 @@ export class SharedWorld {
     const { shooter } = this;
     const weapon = arms.w && Object.hasOwn(shooter.weapons, arms.w) ? shooter.weapons[arms.w] : null;
     const slide = Boolean(arms.slide);
-    if (!weapon) return { model: null, reload: -1, kick: 0, slide };
+    const seat = arms.seat ?? null;
+    if (!weapon) return { model: null, reload: -1, kick: 0, slide, seat };
     const done = arms.reloadAt === null ? -1 : (shooter.time - arms.reloadAt) / weapon.reload;
-    return { model: weapon.model, reload: done <= 1 ? done : -1, kick: Math.max(0, 1 - (shooter.time - arms.firedAt) * 8), slide };
+    return { model: weapon.model, reload: done <= 1 ? done : -1, kick: Math.max(0, 1 - (shooter.time - arms.firedAt) * 8), slide, seat };
   }
 
   botHit(member, amount, w) {
@@ -841,7 +852,7 @@ export class SharedWorld {
       case 'held': {
         const before = this.arms.get(from);
         if (event.s && !before?.slide) shooter.sfx?.at('slide', this.peers.get(from), 1);
-        this.arms.set(from, { w: event.w ?? null, reloadAt: event.reload ? shooter.time : null, firedAt: before?.firedAt ?? -1, slide: Boolean(event.s) });
+        this.arms.set(from, { w: event.w ?? null, reloadAt: event.reload ? shooter.time : null, firedAt: before?.firedAt ?? -1, slide: Boolean(event.s), seat: event.seat ?? null });
         break;
       }
       case 'react': {
@@ -888,6 +899,9 @@ export class SharedWorld {
         if (!member.alive) shooter.heat('takedown', from);
         break;
       }
+      case 'glass':
+        shooter.mirrorGlass?.(event);
+        break;
       case 'state':
         this.applyState(event);
         break;

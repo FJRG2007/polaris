@@ -92,14 +92,14 @@ describe("getting into a vehicle", () => {
         expect(s.person.position.x).toBeCloseTo(-1.45);
     });
 
-    it("refuses to let a driver out at speed, or a pilot in the air", () => {
+    it("lets a driver out at speed, but not a pilot in the air", () => {
         const s = scene();
         stand(s, 1.6, 0);
         interact(s.controller);
         s.step();
         s.car.speed = 20;
-        expect(interact(s.controller)).toMatchObject({ type: "exit", blocked: "fast" });
-        expect(s.controller.activeMode).toBe("car");
+        expect(interact(s.controller)).toMatchObject({ type: "exit", blocked: null });
+        expect(s.controller.activeMode).toBe("person");
 
         const flying = scene();
         stand(flying, 61.7, 60.9);
@@ -215,7 +215,7 @@ describe("Skyline Roam", () => {
             const catalog = JSON.parse(readFileSync(join(APP, "messages", locale, "new-york.json"), "utf8"));
             expect(catalog.teleport).toBeUndefined();
             // Seats are switched inside one vehicle; there is still no key to swap vehicles.
-            expect(Object.keys(catalog.shooter.vehicle).sort()).toEqual(["airborne", "board", "drive", "fast", "fly", "leave", "ride", "seat", "take"]);
+            expect(Object.keys(catalog.shooter.vehicle).sort()).toEqual(["airborne", "board", "drive", "fly", "leave", "ride", "seat", "take"]);
             expect(JSON.stringify(catalog.loading)).not.toMatch(/1 (to|a) 4/);
         }
     });

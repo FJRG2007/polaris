@@ -240,6 +240,37 @@ export function createRemotePlayers(scene, groundAt, hidden = () => false, held 
   });
 
   return {
+    /** Who sits in a car: { id, seat, car: { x, y, z, heading }, ref, aim, weapon }; drivers and those riding along. */
+    sitters() {
+      const drivers = [...markers].filter(([id, m]) => m.mode === 'car' && !hidden(id));
+      const out = drivers.map(([id, m]) => {
+        const car = { x: m.root.position.x, y: m.root.position.y, z: m.root.position.z, heading: m.root.rotation.y };
+        m.ref ??= { x: car.x, z: car.z, netId: `car:${id}` };
+        const arms = held(id);
+        return {
+          id, seat: 0, car, ref: m.ref, weapon: arms?.model ?? null,
+          aim: m.aiming && arms?.model === 'pistol' ? Math.PI / 2 : null
+        };
+      });
+      for (const [id, m] of markers) {
+        const seat = held(id)?.seat;
+        if (m.mode !== 'person' || seat === null || seat === undefined || seat === 0 || hidden(id)) continue;
+        // The car they ride in is the one nearest to them
+        const at = m.root.position;
+        const ride = drivers.map(([, d]) => d).sort((a, b) => a.root.position.distanceTo(at) - b.root.position.distanceTo(at))[0];
+        const car = ride && ride.root.position.distanceTo(at) < 6 ? ride.root : null;
+        if (!car) continue;
+        const heading = car.rotation.y;
+        const arms = held(id);
+        out.push({
+          id, seat, car: { x: car.position.x, y: car.position.y, z: car.position.z, heading }, ref: ride.ref,
+          aim: m.aiming ? m.root.rotation.y - heading : null, weapon: arms?.model ?? null
+        });
+      }
+      // The glass shot out of each is shown on its model
+      for (const [, m] of drivers) for (const mesh of m.model?.root.children ?? []) mesh.userData.glass = m.ref?.glass ?? 0;
+      return out;
+    },
     /** Everyone drawn right now, for the map. */
     list() {
       return [...markers].filter(([id]) => !hidden(id)).map(([, marker]) => ({
@@ -280,8 +311,11 @@ export function createRemotePlayers(scene, groundAt, hidden = () => false, held 
           if (marker.gun) scene.remove(marker.gun);
           continue;
         }
-        if (marker.mode === 'person') walk(marker, id, dt, camera);
-        else {
+        // Somebody riding along is drawn in their seat, not standing at it (engine/shooter/vehicles/seated.js)
+        const riding = marker.mode === 'person' && (held(id)?.seat ?? null) !== null;
+        if (riding && marker.gun) scene.remove(marker.gun);
+        if (marker.mode === 'person' && !riding) walk(marker, id, dt, camera);
+        else if (!riding) {
           if (marker.gun) scene.remove(marker.gun);
           if (marker.mode === 'cyclist') ride(marker, id, dt, camera);
         }

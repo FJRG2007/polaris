@@ -31,6 +31,8 @@ import {
   normalView,
   positionViewDirection,
   uniform,
+  screenCoordinate,
+  mod,
   texture,
   time,
   instanceIndex
@@ -1359,7 +1361,12 @@ function createLoftedCarMaterial(spec, fixedColorHex = null, owner = '') {
   const paint = fixed ? uniform(new THREE.Color(fixedColorHex)) : attribute('paintColor', 'vec3');
 
   // Decode per-instance style code (livery 0..7, metallic 0..1, trim 0..3, wheel 0..3) in the vertex stage
-  const wCode = fixed ? float(0.0) : state.w;
+  // state.w packs the style code (below 256) and the windows' damage above it (engine/shooter/vehicles/glass.js); a
+  // car with its own material says the damage per mesh instead
+  const wCode = fixed ? float(0.0) : mod(state.w, 256.0);
+  const vGlass = fixed
+    ? uniform(0).onObjectUpdate(({ object }) => object.userData.glass ?? 0)
+    : varying(vertexStage(floor(state.w.div(256.0))));
   const vStyle = varying(
     vertexStage(
       vec4(
@@ -1485,6 +1492,15 @@ function createLoftedCarMaterial(spec, fixedColorHex = null, owner = '') {
   const tlSize = vec2(tlW * 1.04, tlH * 1.2);
 
   // Shared glasshouse polygon evaluation (used by colorNode, roughnessNode & metalnessNode on CAR_PARTS.WINDOW only)
+  // Which of the six panes this pixel is in, and how damaged: 0 whole, 1 cracked, 2 gone
+  const ahead = step((cab.roofFront + cab.roofRear) / 2, p.z);
+  const isFlank = step(0.6, abs(n.x));
+  const paneIndex = mix(
+    one.sub(ahead),
+    mix(float(4.0), float(2.0), ahead).add(one.sub(step(0.0, p.x))),
+    isFlank
+  );
+  const paneDamage = mod(floor(vGlass.div(pow(float(3.0), paneIndex)).add(0.001)), 3.0);
   const evalWindowGlass = () => {
     const side = polygonEdge(p.z, p.y, sideGlassPlanes, 0.065, fwZ, fwY);
     let dSideG = side.d;
@@ -1752,7 +1768,13 @@ function createLoftedCarMaterial(spec, fixedColorHex = null, owner = '') {
       const tlcSticker = rrect(vec2(p.x.add(bc.x - 0.16), p.z.sub(cab.cowl - 0.14)), vec2(0.045, 0.03), 0.008, fwXZ)
         .mul(frontGlass)
         .mul(isTLC);
-      const glassCol = mix(glassBase, color(0x3a88e8), tlcSticker.mul(0.65));
+      // A cracked pane is crazed with pale lines
+      const crazeLine = (v) => step(abs(fract(v).sub(0.5)), 0.025);
+      const craze = max(
+        crazeLine(p.z.add(p.y.mul(1.7)).mul(6.0)),
+        crazeLine(p.z.sub(p.y.mul(2.3)).add(p.x.mul(1.3)).mul(4.3))
+      ).mul(step(0.5, paneDamage)).mul(glass);
+      const glassCol = mix(mix(glassBase, color(0x3a88e8), tlcSticker.mul(0.65)), color(0xbfc9d2), craze.mul(0.8));
       let roofPaint = mix(basePaint.mul(ao), color(0x111418), isTwoTone.mul(cov(float(rf.y - 0.04).sub(p.y), fwY)));
       if (spec.slidingDoor) {
         const [sdFront, sdRear, sdTop] = spec.slidingDoor;
@@ -1892,6 +1914,15 @@ function createLoftedCarMaterial(spec, fixedColorHex = null, owner = '') {
   mat.roughnessNode = roughFn();
   mat.metalnessNode = metalFn();
   mat.emissiveNode = emissiveFn();
+  // Glass is seen through by leaving out a scatter of its pixels, which needs no sorting of the panes; a pane shot
+  // out is left out altogether
+  mat.maskNode = Fn(() => {
+    const { glass } = evalWindowGlass();
+    const noise = fract(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715))).mul(52.9829189));
+    const open = step(1.5, paneDamage);
+    const gone = isWindow.mul(step(0.5, glass)).mul(max(open, step(noise, 0.3)));
+    return gone.lessThan(0.5);
+  })();
 
   _carMaterialCache.set(cacheKey, mat);
   return mat;

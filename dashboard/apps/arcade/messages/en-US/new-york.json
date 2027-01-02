@@ -353,7 +353,6 @@
             "fly": "Fly",
             "take": "Take the car",
             "leave": "Get out",
-            "fast": "Slow down to get out",
             "airborne": "Land to get out"
         },
         "hint": "Right mouse to aim, left to fire, R to reload, wheel or 1-5 to switch, E to pick up, Tab for inventory",
@@ -447,7 +446,8 @@
             "stowed": "Shield cell stowed: {key} to use",
             "full": "No room for more cells",
             "hint": "{key} uses a shield cell"
-        }
+        },
+        "window": "No shot from this window"
     },
     "lobby": {
         "hostPick": "The host picks the mode",

@@ -31,6 +31,7 @@ import { createKillFeed, feedText } from '../ui/kill-feed.js';
 import { createLootCard, lootLines } from '../ui/loot-card.js';
 import * as bag from './inventory.js';
 import { HELI_BOT, policeMethods } from './shooter-police.js';
+import { cabinMethods } from './shooter-cabin.js';
 import { HEALTH } from './balance.js';
 import { CIVILIAN_HEALTH } from './civilians.js';
 import { occupantPlan } from '../vehicles/occupants.js';
@@ -205,6 +206,7 @@ class Shooter {
     this.viewRoot.visible = false;
     this.root.add(this.playerGun, this.viewRoot);
     this.effects = new ShotEffects(this.root, quality);
+    this.initCabin();
     // The crews are people, drawn and animated like the rest of the city's
     this.crewCrowd = new PersonCrowd(MAX_CREW_DRAWN, { farDistance: 40, outline: true });
     this.root.add(...this.crewCrowd.meshes);
@@ -399,6 +401,7 @@ class Shooter {
     if (plan.action === 'drive') this.traffic?.flee(car);
     else if (!wrecked) this.traffic?.halt(car);
     if (plan.action === 'run') this.ejectDriver(at);
+    else if (plan.action === 'fight' && !police) this.angryDriver(at);
     this.heat(plan.wanted);
     if (plan.officers) this.officers(at, wrecked);
     else if (wrecked) {
@@ -824,7 +827,21 @@ class Shooter {
 
   /** The vehicles a round can strike around the player; never the one they are in. */
   vehiclesAround() {
-    return this.controllerManager.fleet?.targets(this.player.x, this.player.z, NEAR_RADIUS) ?? [];
+    const out = this.controllerManager.fleet?.targets(this.player.x, this.player.z, NEAR_RADIUS) ?? [];
+    // The cars the others drive, with who is in each
+    const cars = new Map();
+    for (const other of this.others?.({ all: true }) ?? []) {
+      if (other.seat === null || other.seat === undefined || this.riddenWith() === other.id) continue;
+      const key = `${Math.round(other.car.x)},${Math.round(other.car.z)}`;
+      let car = cars.get(key);
+      if (!car) {
+        car = { ref: other.ref, x: other.car.x, y: other.car.y, z: other.car.z, heading: other.car.heading, look: { body: 'sedan' }, players: [] };
+        cars.set(key, car);
+        out.push(car);
+      }
+      if (!this.net?.friend?.(other.id)) car.players.push({ seat: other.seat, pid: other.id });
+    }
+    return out;
   }
 
   // Crew
@@ -1287,6 +1304,11 @@ class Shooter {
       this.punch(player);
       return;
     }
+    // From a seat only what fits through its window, and only round that side
+    if (!this.canAim()) {
+      if ((this.input.fire || this.input.padFire || this.input.touchFire) && this.time >= this.messageUntil) this.say(t('shooter.window'), 1.4);
+      return;
+    }
     const state = this.inventory[this.current];
     const moving = Math.abs(this.controllerManager.getActiveEntity().speed ?? 0) > 0.5;
     const shot = pullTrigger(state, this.time, {
@@ -1316,7 +1338,7 @@ class Shooter {
     holder.getWorldQuaternion(_facing);
     // A passenger has no body of their own drawn here: the rounds leave from the seat
     if (this.controllerManager.riding) {
-      _muzzle.set(player.x, player.y + EYE, player.z);
+      _muzzle.set(player.x, player.y + 0.6, player.z);
       _facing.setFromUnitVectors(_barrel, _forward);
     }
     const targets = this.hitTargets();
@@ -1334,6 +1356,7 @@ class Shooter {
       _end.set(hit.point.x, hit.point.y, hit.point.z);
       const mark = hit.kind === 'target' ? undefined : this.worldImpact(hit, _start, _dir, _end, player.y);
       if (hit.vehicle?.ref) this.roundHits(hit.vehicle.ref, weapon, hit.distance);
+      if (hit.vehicle && this.strikeCar(hit, _start, _dir, weapon)) marked ??= 'hit';
       // What the round struck, for a game or a later effect to react to
       if (hit.kind !== 'target') this.onImpact?.(_end, mark?.surface ?? this.controllerManager.world?.surfaceAt?.(_end.x, _end.z));
       this.emitRound(weapon, _muzzle, _end, { own: true, ...mark });
@@ -1963,6 +1986,7 @@ class Shooter {
       this.fire(camera, player);
     }
     this.animatePickups();
+    this.bailOut();
     this.slideEffects(player, entity);
     // A match goes on whatever the player is looking at; the open city's crews come only while they can be fought
     if (on || this.match) this.reinforce(player);
@@ -1976,6 +2000,7 @@ class Shooter {
     this.updatePolice(dt);
     this.updateVehicles(dt, player);
     this.poseCrew(dt, player);
+    this.seated.update(this.sitters(player));
 
     camera.getWorldDirection(_forward);
     this.feedback.update(this.time, _forward, player);
@@ -1985,6 +2010,6 @@ class Shooter {
   }
 }
 
-Object.assign(Shooter.prototype, policeMethods);
+Object.assign(Shooter.prototype, policeMethods, cabinMethods);
 
 export { HELI_BOT, Shooter };

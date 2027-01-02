@@ -174,6 +174,17 @@ const CUES = {
   },
   // Cloth and soles scraping along the street, dying away
   slide: (rate) => finish(bandpass(noise(Math.floor(rate * 0.75), seeded(89), rate, 0.28, 0.04), rate, 1100, 0.6), rate, 0.55),
+  // A window giving way: a burst of grit and the shards ringing after it
+  shatter: (rate) => {
+    const out = new Float32Array(Math.floor(rate * 0.5));
+    mix(out, bandpass(noise(out.length, seeded(101), rate, 0.07), rate, 5200, 0.9), 1.6);
+    for (const [at, from] of [[0.02, 3900], [0.07, 5100], [0.13, 4400], [0.22, 5800]]) {
+      const shard = new Float32Array(out.length - Math.floor(rate * at));
+      thump(shard, rate, from, from * 0.96, 0.03, 0.5);
+      mix(out, shard, 1, Math.floor(rate * at));
+    }
+    return finish(out, rate, 0.75);
+  },
   // The snap of a supersonic round
   snap: (rate) => finish(noise(Math.floor(rate * 0.02), seeded(53), rate, 0.0018), rate, 0.9),
   // Where a round lands

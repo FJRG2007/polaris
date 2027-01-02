@@ -553,7 +553,8 @@ async function initApp() {
     // The police drive the same streets as everybody else (modes/police.js)
     shooter.roads = () => trafficSystem.network.nodes;
     shooter.unitBody = createPoliceBody;
-    shooter.others = () => remotePlayers.list().filter((p) => p.mode === "person");
+    // On foot, for keeping bodies apart; with `all`, who sits in which car (vehicles/seated.js)
+    shooter.others = (want) => (want?.all ? remotePlayers.sitters() : remotePlayers.list().filter((p) => p.mode === "person"));
     await stepDone("postFX");
 
     // Arenas hide the whole city, and no match but the open city has traffic or passers-by
