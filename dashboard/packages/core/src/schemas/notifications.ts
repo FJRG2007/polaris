@@ -249,10 +249,11 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         id: "runners.yourRunFailed",
         group: "deploy",
         label: "Your run failed",
-        description: "A workflow run you started did not succeed.",
+        description: "A workflow run you started on another branch did not succeed. Once per branch until it passes.",
         level: "danger",
         target: "/apps/runners",
-        defaults: { inapp: true, email: true }
+        // Branches fail while they are being worked on: only for who asks for it.
+        defaults: { inapp: false, email: false }
     },
     {
         id: "runners.approval",

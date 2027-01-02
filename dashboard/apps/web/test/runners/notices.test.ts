@@ -1,5 +1,6 @@
 /** Who is told what about a run, and only once. */
 
+import { NOTIFICATION_EVENTS } from "@polaris/core";
 import type { HistoryRun } from "@/lib/runners/history";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -62,14 +63,28 @@ beforeEach(() => {
 });
 
 describe("run notices", () => {
-    it("tells the author it was theirs and the others the branch broke, once", async () => {
+    it("tells everybody the default branch broke, once", async () => {
         await onRunFinished(repo, run(), owners);
         await onRunFinished(repo, run(), owners);
         expect(told()).toEqual([
-            ["author", "runners.yourRunFailed"],
+            ["author", "runners.failed"],
             ["other", "runners.failed"]
         ]);
         expect(mocks.sent[0]?.href).toBe("/apps/runners/repos/octo/app/runs/7");
+    });
+
+    it("says nothing more while the workflow keeps failing on the branch", async () => {
+        mocks.before.value = "failure";
+        await onRunFinished(repo, run({ id: 9 }), owners);
+        await onRunFinished(repo, run({ id: 10, head_branch: "feature" }), owners);
+        expect(told()).toEqual([]);
+    });
+
+    it("names a failure on another branch to its author, who has to ask for it", async () => {
+        await onRunFinished(repo, run({ head_branch: "feature" }), owners);
+        expect(told()).toEqual([["author", "runners.yourRunFailed"]]);
+        const event = NOTIFICATION_EVENTS.find((entry) => entry.id === "runners.yourRunFailed");
+        expect(event?.defaults).toEqual({ inapp: false, email: false });
     });
 
     it("says nothing of somebody else's failing branch", async () => {

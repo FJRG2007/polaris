@@ -1,7 +1,8 @@
 /**
  * Telling a repository's pool owners what its pipelines did: a workflow failed
- * on the default branch, it recovered, a run of theirs failed, a run is waiting
- * for approval.
+ * on the default branch, it recovered, a run of theirs failed on another branch,
+ * a run is waiting for approval. A workflow that keeps failing on a branch is told
+ * of once, until it passes.
  *
  * A notice is claimed in the database before it is sent, so a redelivered
  * webhook sends nothing. Workflow and branch names are the repository's own
@@ -71,6 +72,12 @@ export async function onRunFinished(
     const same = { repoKey: told.repoKey, workflow: run.name, branch: run.head_branch };
     const decided = { in: ["success", "failure"] };
 
+    const before = () =>
+        prisma.runnerHistoryRun.findFirst({
+            where: { ...same, conclusion: decided, startedAt: { lt: startedAt } },
+            orderBy: { startedAt: "desc" },
+            select: { conclusion: true }
+        });
     let recovered = false;
     if (onDefault) {
         // A delivery older than what the branch has since done says nothing now.
@@ -78,25 +85,21 @@ export async function onRunFinished(
             where: { ...same, conclusion: decided, startedAt: { gt: startedAt } }
         });
         if (newer > 0) return;
-        if (!failed) {
-            const before = await prisma.runnerHistoryRun.findFirst({
-                where: { ...same, conclusion: decided, startedAt: { lt: startedAt } },
-                orderBy: { startedAt: "desc" },
-                select: { conclusion: true }
-            });
-            recovered = before?.conclusion === "failure";
-        }
+        if (!failed) recovered = (await before())?.conclusion === "failure";
     }
     if (!failed && !recovered) return;
+    // Already told that it is broken.
+    if (failed && (await before())?.conclusion === "failure") return;
     if (!(await claim(told, "finished"))) return;
 
     const actor = run.actor?.login.toLowerCase();
-    const logins = failed && actor ? await connectionsForUsers("github", owners) : [];
+    const logins = failed && !onDefault && actor ? await connectionsForUsers("github", owners) : [];
     for (const userId of owners) {
         if (recovered) await send(userId, "recovered", told, detail);
+        else if (onDefault) await send(userId, "failed", told, detail);
         else if (logins.some((entry) => entry.userId === userId && entry.label.toLowerCase() === actor)) {
             await send(userId, "yourRunFailed", told, detail);
-        } else if (onDefault) await send(userId, "failed", told, detail);
+        }
     }
 }
 

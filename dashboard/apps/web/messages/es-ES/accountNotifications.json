@@ -758,7 +758,7 @@
         },
         "runnersYourRunFailed": {
             "label": "Tu ejecución falló",
-            "description": "Una ejecución de workflow que lanzaste no terminó bien."
+            "description": "Falló una ejecución que iniciaste en otra rama. Una vez por rama hasta que pase."
         },
         "runnersApproval": {
             "label": "Una ejecución espera",
