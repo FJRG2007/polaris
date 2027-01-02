@@ -230,8 +230,8 @@ describe("the first shot", () => {
         const { shooter } = arena();
         for (let frame = 0; frame < 200; frame++) shooter.sfx.warm();
         expect(shooter.sfx.cold).toHaveLength(0);
-        expect(shooter.sfx.samples.size).toBe(36);
+        expect(shooter.sfx.samples.size).toBe(45);
         shooter.sfx.report("rifle", { x: 0, y: 1, z: 0 }, true);
-        expect(shooter.sfx.samples.size).toBe(35);
+        expect(shooter.sfx.samples.size).toBe(44);
     });
 });
