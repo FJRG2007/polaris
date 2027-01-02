@@ -86,7 +86,7 @@ export function readProcesses(output: string): MachineProcesses {
 }
 
 /** What the script printed, or null when there is no running container. */
-async function inMachine(sessionId: string, script: string): Promise<string | null> {
+export async function inMachine(sessionId: string, script: string): Promise<string | null> {
     const target = await machineTarget(sessionId);
     if (!target) return null;
     const seen = await inspectMachine(target.hostId, target.name);

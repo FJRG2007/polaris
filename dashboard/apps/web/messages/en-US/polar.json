@@ -7392,6 +7392,14 @@
         "lookAroundHint": "Proposes things to do. Nothing happens until you accept."
     },
     "machine": {
+        "caches": {
+            "open": "Downloaded packages",
+            "none": "No downloaded packages take up space.",
+            "hint": "Each tool downloads them again when it needs them.",
+            "clear": "Free {size}",
+            "clearing": "Freeing...",
+            "cleared": "{size} freed"
+        },
         "processes": {
             "open": "Processes",
             "refresh": "Refresh",

@@ -16,6 +16,7 @@ import { addSessionMessage } from "@/lib/agents/session-service";
 import { polarCodeStartLike } from "@/lib/polar/code";
 import * as saved from "@/lib/agents/machine/saved";
 import * as share from "@/lib/agents/machine/share";
+import * as caches from "@/lib/agents/machine/caches";
 import * as processes from "@/lib/agents/machine/processes";
 import { after } from "next/server";
 import { pausedSessionIds } from "@/lib/agents/machine/db";
@@ -35,7 +36,7 @@ export const machineQuerySchema = z.union([
     z.object({
         sessionId: z.string().uuid(),
         /** Only whether it is paused, for the line above the workspace. */
-        only: z.enum(["paused", "saved", "console", "processes"]).optional()
+        only: z.enum(["paused", "saved", "console", "processes", "caches"]).optional()
     }),
     // The saved machines alone, for a task that has no session yet.
     z.object({ sessionId: z.undefined().optional(), only: z.literal("saved") })
@@ -68,6 +69,7 @@ export const machineActionSchema = z.discriminatedUnion("action", [
             .refine((value) => value === "" || value.length >= share.SHARE_PASSWORD_MIN)
     }),
     z.object({ action: z.literal("unshare"), sessionId: id, shareId: id }),
+    z.object({ action: z.literal("clearCaches"), sessionId: id }),
     z.object({
         action: z.literal("stopProcess"),
         sessionId: id,
@@ -91,7 +93,7 @@ async function allowed(user: SessionUser, level: "read" | "manage", sessionId: s
 export async function codeMachineRead(
     user: SessionUser,
     raw: unknown
-): Promise<MachineAnswer | processes.MachineProcesses | { paused: boolean } | { saved: saved.SavedMachineView[] } | { console: string } | { error: string }> {
+): Promise<MachineAnswer | processes.MachineProcesses | caches.MachineCaches | { paused: boolean } | { saved: saved.SavedMachineView[] } | { console: string } | { error: string }> {
     const t = await getTranslations("polar");
     const parsed = machineQuerySchema.safeParse(raw);
     if (!parsed.success) return { error: t("machine.errors.invalid") };
@@ -107,6 +109,12 @@ export async function codeMachineRead(
         if (parsed.data.only === "processes")
             return (
                 (await processes.listProcesses(parsed.data.sessionId)) ?? {
+                    error: t("machine.errors.gone")
+                }
+            );
+        if (parsed.data.only === "caches")
+            return (
+                (await caches.machineCaches(parsed.data.sessionId)) ?? {
                     error: t("machine.errors.gone")
                 }
             );
@@ -129,8 +137,8 @@ export async function codeMachineAction(
     const parsed = machineActionSchema.safeParse(raw);
     if (!parsed.success) return { error: t("machine.errors.invalid") };
     const input = parsed.data;
-    // Ending a process in somebody's machine is never done while looking as them.
-    if (input.action === "stopProcess" && user.viewingAs)
+    // Nothing in somebody's machine is ended or removed while looking as them.
+    if ((input.action === "stopProcess" || input.action === "clearCaches") && user.viewingAs)
         return { error: t("machine.errors.notYours") };
     if (!(await allowed(user, "manage", input.sessionId))) return { error: t("machine.errors.notYours") };
     let made: string | undefined;
@@ -264,6 +272,7 @@ async function run(
         return (await share.revokeShare(user.id, input.sessionId, input.shareId)) ? null : "noShare";
     if (input.action === "stopProcess")
         return processes.stopProcess(input.sessionId, input.pid, input.started);
+    if (input.action === "clearCaches") return caches.clearCaches(input.sessionId);
     if (input.action === "restore") return restore(user, input.sessionId, input.savedId);
     if (input.action === "copy") return copy(user, input.sessionId, input.count);
     if (input.action === "forget")

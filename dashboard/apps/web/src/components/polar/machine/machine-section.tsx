@@ -14,6 +14,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { MachineAnswer, MachineView } from "@/lib/agents/machine/view";
 import { MACHINE_SIZES, SIZE_SHAPES, type SizeChoice } from "@/lib/agents/machine/size";
 import { SharedPorts } from "@/components/polar/machine/shared-ports";
+import { MachineCacheList } from "@/components/polar/machine/machine-caches";
 import { MachineProcessList } from "@/components/polar/machine/machine-processes";
 import { postLifecycle, readLifecycle } from "@/components/polar/session-lifecycle/lifecycle-client";
 
@@ -172,7 +173,10 @@ export function MachineSection({
                         refresh={refresh}
                     />
                     {answer.machine.state === "running" ? (
-                        <MachineProcessList sessionId={sessionId} />
+                        <>
+                            <MachineProcessList sessionId={sessionId} />
+                            <MachineCacheList sessionId={sessionId} />
+                        </>
                     ) : null}
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                         {answer.machine.state === "paused" ? (

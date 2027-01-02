@@ -7392,6 +7392,14 @@
         "lookAroundHint": "Propone cosas que hacer. Nada ocurre hasta que aceptes."
     },
     "machine": {
+        "caches": {
+            "open": "Paquetes descargados",
+            "none": "No hay paquetes que ocupen espacio.",
+            "hint": "Cada herramienta los descarga de nuevo cuando los necesita.",
+            "clear": "Liberar {size}",
+            "clearing": "Liberando...",
+            "cleared": "{size} liberados"
+        },
         "processes": {
             "open": "Procesos",
             "refresh": "Actualizar",
