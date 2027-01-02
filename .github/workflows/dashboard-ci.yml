@@ -814,8 +814,7 @@ jobs:
       # 8.3 GB without, and faster without (8.2 min against 9.7). Nothing restores
       # .next/cache any more, for the same reason.
       #
-      # The 12 GB heap reaches the main process and the compile worker: the compile's
-      # peak passed 10 GB, and a build stopped there. The static
+      # The 10 GB heap reaches the main process and the compile worker. The static
       # generation workers after the compile get Node's default heap and used about
       # 1.3 GB each; POLARIS_BUILD_CPUS keeps them to two.
       #
@@ -835,7 +834,7 @@ jobs:
           trap 'kill "$sampler" 2>/dev/null || true' EXIT
           npm run build -w @polaris/web
         env:
-          NODE_OPTIONS: --max-old-space-size=12288
+          NODE_OPTIONS: --max-old-space-size=10240
           POLARIS_BUILD_COMPILE_CACHE: "off"
           POLARIS_BUILD_CPUS: "2"
           POLARIS_BUILD_SKIP_LINT: "1"
