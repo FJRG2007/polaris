@@ -1953,12 +1953,15 @@ async function sendToAgent(
 const reviewInputSchema = z
     .object({
         sessionId: sessionIdSchema,
+        /** The session that gets them, when it is not the one that was read. */
+        to: sessionIdSchema.optional(),
         comments: z
             .array(
                 z
                     .object({
                         path: z.string().trim().min(1).max(1024),
                         line: z.number().int().positive().max(10_000_000),
+                        start: z.number().int().positive().max(10_000_000).optional(),
                         side: z.enum(["new", "old"]),
                         code: z.string().max(2000),
                         body: z.string().trim().min(1).max(4000)
@@ -1980,13 +1983,43 @@ export async function sendReviewCommentsAction(input: unknown): Promise<{ error?
     if (!session) return { error: t("sessions.errors.gone") };
     if (!parsed.data.comments.every((comment) => safeChangePath(comment.path)))
         return { error: t("session.review.errors.invalid") };
+    const { to } = parsed.data;
+    const target = to && to !== session.id ? await sessions.getSession(to, user.id) : session;
+    // Comments on one repository mean nothing in another.
+    if (!target || target.repoFullName !== session.repoFullName)
+        return { error: t("sessions.errors.gone") };
     const text = loop.reviewPrompt(parsed.data.comments, {
-        intro: t("session.review.promptIntro"),
+        intro:
+            target === session
+                ? t("session.review.promptIntro")
+                : t("session.review.promptIntroOther", { branch: session.branch }),
         line: (line) => t("session.review.promptLine", { line }),
         removedLine: (line) => t("session.review.promptRemoved", { line })
     });
     if (!text) return { error: t("session.review.errors.invalid") };
-    return sendToAgent(session, user.id, text.slice(0, 20_000));
+    return sendToAgent(target, user.id, text.slice(0, 20_000));
+}
+
+/** The person's other sessions on the same repository that still take a
+ *  message, newest first, to hand a review to one of them. */
+export async function reviewTargetsAction(
+    input: unknown
+): Promise<{ targets: { id: string; title: string; branch: string }[] }> {
+    const user = await requirePermission("agents.manage");
+    const parsed = sessionIdSchema.safeParse(input);
+    const session = parsed.success ? await sessions.getSession(parsed.data, user.id) : null;
+    if (!session?.repoId) return { targets: [] };
+    const others = await sessions.listSessions(user.id, {
+        repoId: session.repoId,
+        live: true,
+        mine: true,
+        limit: 50
+    });
+    return {
+        targets: others
+            .filter((one) => one.id !== session.id && !core.isSessionOver(one.state))
+            .map((one) => ({ id: one.id, title: one.title, branch: one.branch }))
+    };
 }
 
 const selectionInputSchema = z

@@ -75,7 +75,7 @@ export function CheckLog({
                     >
                         {log}
                     </pre>
-                    <CopyButton value={log} className="absolute end-1 top-1" />
+                    <CopyButton value={log} label={name} className="absolute end-1 top-1" />
                 </div>
             ) : null}
         </>

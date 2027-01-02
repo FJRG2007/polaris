@@ -12,6 +12,8 @@ import { MessageSquarePlus, Send, X } from "lucide-react";
 import { TOUCH_TARGET } from "@/components/use-phone";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
+    commentOn,
+    lineRange,
     parseUnifiedDiff,
     selectionOf,
     selectionRange,
@@ -92,6 +94,13 @@ export function DiffReview({
         }
     };
 
+    const keep = () => {
+        if (!selection || !note.trim()) return;
+        onAdd(commentOn(selection, note));
+        setPicked(null);
+        setNote("");
+    };
+
     return (
         <div
             className="min-w-0 flex-1 overflow-auto overscroll-contain font-mono text-xs"
@@ -115,7 +124,22 @@ export function DiffReview({
                             if (event.key === "Escape") setPicked(null);
                         }}
                     />
-                    <Button size="sm" onClick={() => void send()} disabled={sending}>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        className={TOUCH_TARGET}
+                        onClick={keep}
+                        disabled={sending || !note.trim()}
+                    >
+                        <MessageSquarePlus className="size-4 shrink-0" />
+                        {t("session.review.save")}
+                    </Button>
+                    <Button
+                        size="sm"
+                        className={TOUCH_TARGET}
+                        onClick={() => void send()}
+                        disabled={sending}
+                    >
                         <Send className="size-4 shrink-0" />
                         {t("session.selection.send")}
                     </Button>
@@ -200,6 +224,11 @@ export function DiffReview({
                         </div>
                         {left && open !== key ? (
                             <div className="flex min-w-0 items-start gap-2 border-y border-border bg-card px-3 py-2 font-sans text-sm">
+                                {left.start ? (
+                                    <span className="shrink-0 font-mono text-xs leading-5 text-muted-foreground">
+                                        {lineRange(left)}
+                                    </span>
+                                ) : null}
                                 <p className="min-w-0 flex-1 whitespace-pre-wrap break-words">
                                     {left.body}
                                 </p>
@@ -256,7 +285,8 @@ export function DiffReview({
                                             onAdd({
                                                 path,
                                                 ...anchor,
-                                                code: line.text.slice(0, 2000),
+                                                code: left?.code ?? line.text.slice(0, 2000),
+                                                ...(left?.start ? { start: left.start } : {}),
                                                 body: draft.trim()
                                             });
                                             setOpen(null);

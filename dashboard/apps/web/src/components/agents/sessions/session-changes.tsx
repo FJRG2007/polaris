@@ -67,6 +67,7 @@ import {
     openSessionPullRequestAction,
     revertSessionChangeAction,
     sendDiffSelectionAction,
+    reviewTargetsAction,
     sendReviewCommentsAction,
     sessionFileDiffAction,
     sessionShipAction,
@@ -197,6 +198,24 @@ export function SessionChanges({
     // is dropped.
     const shape = useRef(0);
     const [comments, setComments] = useState<LineComment[]>([]);
+    // Which session gets them: this one, or another on the same repository.
+    const [target, setTarget] = useState(session.id);
+    const [targets, setTargets] = useState<
+        Awaited<ReturnType<typeof reviewTargetsAction>>["targets"]
+    >([]);
+    const unsent = comments.length > 0;
+    useEffect(() => {
+        setTarget(session.id);
+        setTargets([]);
+        if (!unsent) return;
+        let gone = false;
+        void reviewTargetsAction(session.id)
+            .then((answer) => !gone && setTargets(answer.targets))
+            .catch(() => undefined);
+        return () => {
+            gone = true;
+        };
+    }, [unsent, session.id]);
     // Unsent notes outlive a reload, per session, on this browser.
     const [notesOf, setNotesOf] = useState<string | null>(null);
     useEffect(() => {
@@ -548,7 +567,12 @@ export function SessionChanges({
         startSending(async () => {
             const sent = comments;
             const result = await runAction(
-                () => sendReviewCommentsAction({ sessionId: session.id, comments: sent }),
+                () =>
+                    sendReviewCommentsAction({
+                        sessionId: session.id,
+                        comments: sent,
+                        ...(target === session.id ? {} : { to: target })
+                    }),
                 (text) => setReviewNote({ tone: "error", text })
             );
             if (!result) return;
@@ -710,6 +734,26 @@ export function SessionChanges({
                         {comments.length > 0 ? (
                             <>
                                 <CopyButton value={kept.notesText(comments)} />
+                                {targets.length > 0 ? (
+                                    <SearchableSelect
+                                        className="w-56 max-w-full max-sm:w-full"
+                                        aria-label={t("session.review.to")}
+                                        searchPlaceholder={t("session.review.searchTo")}
+                                        emptyText={t("session.review.noTo")}
+                                        value={target}
+                                        onValueChange={setTarget}
+                                        options={[
+                                            {
+                                                value: session.id,
+                                                label: t("session.review.thisSession")
+                                            },
+                                            ...targets.map((one) => ({
+                                                value: one.id,
+                                                label: one.title || one.branch
+                                            }))
+                                        ]}
+                                    />
+                                ) : null}
                                 <Button
                                     size="sm"
                                     className={TOUCH_TARGET}
@@ -723,7 +767,7 @@ export function SessionChanges({
                                     size="sm"
                                     className={TOUCH_TARGET}
                                     onClick={sendReview}
-                                    disabled={sending || over}
+                                    disabled={sending || (over && target === session.id)}
                                 >
                                     {sending ? (
                                         <Loader2 className="size-4 shrink-0 animate-spin" />

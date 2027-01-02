@@ -5,7 +5,7 @@
  */
 
 import { z } from "zod";
-import type { LineComment } from "@/lib/agents/session-review-loop";
+import { lineRange, type LineComment } from "@/lib/agents/session-review-loop";
 
 export const NOTES_MAX = 100;
 
@@ -14,6 +14,7 @@ export const notesKey = (sessionId: string): string => `polaris:diff-notes:${ses
 const noteSchema = z.object({
     path: z.string().min(1).max(4096),
     line: z.number().int().positive(),
+    start: z.number().int().positive().optional(),
     side: z.enum(["new", "old"]),
     code: z.string().max(2000),
     body: z.string().min(1).max(4000)
@@ -36,6 +37,6 @@ export function parseNotes(kept: string | null): LineComment[] {
 /** One note a paragraph, each under the place it was left on. */
 export function notesText(notes: readonly LineComment[]): string {
     return notes
-        .map((note) => `${note.path}:${note.line}${note.side === "old" ? " (-)" : ""}\n${note.body}`)
+        .map((note) => `${note.path}:${lineRange(note)}${note.side === "old" ? " (-)" : ""}\n${note.body}`)
         .join("\n\n");
 }

@@ -513,6 +513,11 @@
             "hint": "\"Always\" applies until this session ends. Unanswered, the agent asks again in its terminal."
         },
         "review": {
+            "to": "Session that gets the comments",
+            "searchTo": "Find a session",
+            "noTo": "No session by that name",
+            "thisSession": "This session",
+            "promptIntroOther": "Review comments on the changes of the branch {branch}. Address each one:",
             "start": "Comment on lines",
             "stop": "Done commenting",
             "add": "Comment on line {line}",

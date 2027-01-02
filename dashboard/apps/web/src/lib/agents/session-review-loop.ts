@@ -60,10 +60,12 @@ export interface LineComment {
     readonly path: string;
     /** The line number on the side it was left on. */
     readonly line: number;
+    /** The first line, when it is about several: `line` is then the last. */
+    readonly start?: number;
     /** `new` for an added or unchanged line, `old` for a removed one. */
     readonly side: "new" | "old";
-    /** The line as it reads in the diff, so the agent sees what was meant even
-     *  after it has moved. */
+    /** The line as it reads in the diff, or the several of them, so the agent
+     *  sees what was meant even after it has moved. */
     readonly code: string;
     readonly body: string;
 }
@@ -78,7 +80,12 @@ const CODE_MAX = 300;
  */
 export function reviewPrompt(
     comments: readonly LineComment[],
-    words: { intro: string; removedLine: (line: number) => string; line: (line: number) => string }
+    words: {
+        intro: string;
+        /** Given `12`, or `12-18` for several. */
+        removedLine: (line: string) => string;
+        line: (line: string) => string;
+    }
 ): string {
     const byFile = new Map<string, LineComment[]>();
     for (const comment of comments) {
@@ -90,14 +97,51 @@ export function reviewPrompt(
     for (const [path, list] of byFile) {
         parts.push("", `${path}:`);
         for (const comment of list) {
-            const where =
-                comment.side === "old" ? words.removedLine(comment.line) : words.line(comment.line);
-            const code = comment.code.slice(0, CODE_MAX);
-            parts.push(`- ${where}: \`${code.replace(/`/g, "'")}\``);
+            const at = lineRange(comment);
+            const where = comment.side === "old" ? words.removedLine(at) : words.line(at);
+            const code = comment.code.split("\n").map((line) => line.slice(0, CODE_MAX));
+            if (code.length === 1)
+                parts.push(`- ${where}: \`${code[0]!.replace(/`/g, "'")}\``);
+            else {
+                const fence = fenceFor(code);
+                parts.push(
+                    `- ${where}:`,
+                    ...[`${fence}diff`, ...code, fence].map((line) => `  ${line}`)
+                );
+            }
             for (const said of comment.body.trim().split("\n")) parts.push(`  ${said}`);
         }
     }
     return parts.join("\n");
+}
+
+/** The lines a comment is about: `12`, or `12-18`. */
+export const lineRange = (comment: Pick<LineComment, "line" | "start">): string =>
+    comment.start !== undefined && comment.start < comment.line
+        ? `${comment.start}-${comment.line}`
+        : `${comment.line}`;
+
+const fenceFor = (code: readonly string[]) =>
+    code.some((line) => line.includes("```")) ? "~~~~" : "```";
+
+/** The most of several lines one comment carries. */
+export const COMMENT_CODE_MAX = 2000;
+
+/** A comment on every line of a selection, held with the others until sent. */
+export function commentOn(selection: DiffSelection, body: string): LineComment {
+    let code = "";
+    for (const line of selection.code) {
+        if (code.length + line.length + 1 > COMMENT_CODE_MAX) break;
+        code += `${code ? "\n" : ""}${line}`;
+    }
+    return {
+        path: selection.path,
+        side: selection.side,
+        line: selection.end,
+        ...(selection.start < selection.end ? { start: selection.start } : {}),
+        code,
+        body: body.trim()
+    };
 }
 
 /** Most lines one selection may carry to the agent. */
@@ -153,7 +197,7 @@ export function selectionRange(selection: Pick<DiffSelection, "start" | "end">):
  * prompt is shown in the session's conversation as theirs.
  */
 export function selectionPrompt(selection: DiffSelection, note: string, heading: string): string {
-    const fence = selection.code.some((line) => line.includes("```")) ? "~~~~" : "```";
+    const fence = fenceFor(selection.code);
     const parts = [heading, "", `${fence}diff`, ...selection.code, fence];
     if (note.trim()) parts.push("", note.trim());
     return parts.join("\n");

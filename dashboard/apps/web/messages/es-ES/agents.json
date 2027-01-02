@@ -513,6 +513,11 @@
             "hint": "\"Siempre\" dura hasta que acabe la sesión. Sin respuesta, el agente vuelve a preguntar en su terminal."
         },
         "review": {
+            "to": "Sesión que recibe los comentarios",
+            "searchTo": "Buscar una sesión",
+            "noTo": "Ninguna sesión se llama así",
+            "thisSession": "Esta sesión",
+            "promptIntroOther": "Comentarios de revisión sobre los cambios de la rama {branch}. Atiende cada uno:",
             "start": "Comentar líneas",
             "stop": "Terminar",
             "add": "Comentar la línea {line}",

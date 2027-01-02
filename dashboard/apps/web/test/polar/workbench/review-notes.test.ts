@@ -14,5 +14,6 @@ describe("kept review notes", () => {
         expect(notes.notesText([note, { ...note, side: "new", body: "ok" }])).toBe(
             "a.ts:3 (-)\nwhy?\n\na.ts:3\nok"
         );
+        expect(notes.notesText([{ ...note, side: "new", start: 1 }])).toBe("a.ts:1-3\nwhy?");
     });
 });
