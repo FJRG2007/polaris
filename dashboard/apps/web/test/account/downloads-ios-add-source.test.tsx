@@ -82,7 +82,7 @@ describe("adding the iPhone source", () => {
 
     it("opens the iPhone tab, on the app the code was made for", () => {
         window.history.replaceState(null, "", "?ios=altstore");
-        render(<MobileMethods repo="example/app" android={null} ios={<p>ios files</p>} serverUrl={null} />, {
+        render(<MobileMethods repo="example/app" android={null} ios={<p>ios files</p>} />, {
             wrapper: MessagesWrapper
         });
         expect(screen.getByText("ios files")).toBeTruthy();

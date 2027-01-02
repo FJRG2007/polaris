@@ -83,15 +83,18 @@ export async function policiesForPool(poolId: string): Promise<Map<string, Runne
 }
 
 /** The runners waiting for a job that were started before their repository's rules
- *  last changed. A runner is given the rules when it starts, so it holds the old ones. */
+ *  last changed, or before the Polaris serving now (`updatedAt`) took over. A runner is
+ *  given its rules and its scripts when it starts, so it holds the old ones. */
 export function onOldRules<T extends { state: string; startedAt: Date; targetOwner: string; targetRepo: string | null }>(
     jobs: readonly T[],
-    decided: readonly { key: string; updatedAt: Date }[]
+    decided: readonly { key: string; updatedAt: Date }[],
+    updatedAt: Date | null = null
 ): T[] {
     const changed = new Map(decided.map((row) => [row.key, row.updatedAt.getTime()]));
     return jobs.filter((job) => {
         const at = changed.get(job.targetRepo ? `${job.targetOwner}/${job.targetRepo}` : job.targetOwner);
-        return job.state === "idle" && at !== undefined && job.startedAt.getTime() <= at;
+        const since = Math.max(at ?? 0, updatedAt?.getTime() ?? 0);
+        return job.state === "idle" && job.startedAt.getTime() <= since;
     });
 }
 

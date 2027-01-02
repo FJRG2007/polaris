@@ -27,10 +27,6 @@ Obtainium sigue archivos de releases de GitHub en general; estos pasos no se han
 
 La app de iPhone es un archivo sin firmar, `polaris-ios.ipa`, en las releases `ios-v*` de [GitHub Releases](https://github.com/FJRG2007/polaris/releases?q=ios-v&expanded=true). iOS solo ejecuta apps firmadas, así que una herramienta la firma con tu Apple ID al instalarla. Para actualizar, descarga el archivo nuevo e instálalo igual.
 
-### App web
-
-En Safari en el iPhone, abre tu Polaris, toca **Compartir** y **Añadir a pantalla de inicio**, activa **Abrir como app web** si sale y toca **Añadir** ([guía de Apple](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios)). No hay nada que firmar ni renovar. Las notificaciones requieren iOS 16.4 o posterior ([WebKit](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/)). A diferencia de la app, cada icono abre un solo Polaris y no configura WireGuard.
-
 ### SideStore (recomendado)
 
 [SideStore](https://sidestore.io) firma con un Apple ID gratuito.

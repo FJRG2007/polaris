@@ -128,6 +128,7 @@
     "account.session.phone-proven": "Confirmó una sesión con el teléfono",
     "account.session.pinned": "Fijó una sesión",
     "account.session.reconfirm": "Se le pidió confirmar de nuevo la sesión",
+    "account.session.restored": "Siguió con la sesión abierta: el dispositivo demostró ser el mismo",
     "account.session.revoked": "Cerró una sesión",
     "account.session.revoked-device": "Cerró la sesión de un dispositivo",
     "account.session.revoked-others": "Cerró todas las demás sesiones",

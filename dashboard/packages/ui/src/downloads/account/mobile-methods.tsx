@@ -3,8 +3,9 @@
 /**
  * The phones card: which phone, then how - the same two picks as the browser
  * extension's card. Android has the files (the stores, once one lists the app,
- * and the APK) or Obtainium; iPhone has the Home Screen web app and each way of
- * signing the unsigned IPA, from least to most effort, each saying its cost.
+ * and the APK) or Obtainium; iPhone has each way of signing the unsigned IPA,
+ * from least to most effort, each saying its cost. The web page on the Home
+ * Screen is not one of them: it is not the app.
  * The long version is the public guide, `docs/features/mobile-install.md`.
  *
  * The phone starts on the one the page is open on and stays a picker, because
@@ -39,9 +40,7 @@ export function MobileMethods({
     repo,
     android,
     ios,
-    paid,
-    serverUrl,
-    webApp = false
+    paid
 }: {
     repo: string;
     /** The Android files, which wait on GitHub and the stores on their own. */
@@ -51,19 +50,12 @@ export function MobileMethods({
     /** Installing with the operator's own Apple account, which only a Polaris
      *  can do; the public site has none and shows the IPA instead. */
     paid?: ReactNode;
-    /** This Polaris's public address, or null for the one the page is on. */
-    serverUrl: string | null | Promise<string | null>;
-    /** Whether this page is served by a Polaris, which can then be added to the
-     *  Home Screen; the public site cannot. */
-    webApp?: boolean;
 }) {
     const t = useTranslations("account");
     const locale = useLocale();
     const [phone, setPhone] = useState<Phone>("android");
     const [androidWay, setAndroidWay] = useState<AndroidWay>("apk");
     const [iosWay, setIosWay] = useState<IosWay>("sidestore");
-
-    const [address, setAddress] = useState("");
 
     useEffect(() => {
         if (isApplePhone(navigator.userAgent, navigator.maxTouchPoints ?? 0)) setPhone("ios");
@@ -77,18 +69,6 @@ export function MobileMethods({
         }
     }, []);
 
-    // Settled here, not behind a boundary of its own: that would remount the card
-    // and drop the picks when the address arrives.
-    useEffect(() => {
-        let current = true;
-        void Promise.resolve(serverUrl).then((url) => {
-            if (current) setAddress((url ?? window.location.origin).replace(/\/+$/, ""));
-        });
-        return () => {
-            current = false;
-        };
-    }, [serverUrl]);
-
     const guide = (
         <a href={publicDocHref(locale, MOBILE_GUIDE)} target="_blank" rel="noreferrer" className={LINK}>
             {t("downloads.mobile.guide")}
@@ -96,14 +76,8 @@ export function MobileMethods({
     );
     const tool = iosWay === "altstore" ? "AltStore" : "SideStore";
     const limits = ["freeExpiry", "freeApps", "freePush", "freeVpn"] as const;
-    const web: RadioOption<IosWay> = {
-        value: "web",
-        label: t("downloads.mobile.wayWeb"),
-        description: t("downloads.mobile.web")
-    };
     // Least effort first.
     const ways: RadioOption<IosWay>[] = [
-        ...(webApp ? [web] : []),
         {
             value: "paid",
             label: t("downloads.mobile.wayPaid"),
@@ -183,77 +157,64 @@ export function MobileMethods({
                         variant="card"
                         options={ways}
                     />
-                    {iosWay === "web" ? (
-                        <>
-                            <p className="text-muted-foreground">{t("downloads.mobile.webSteps")}</p>
-                            {address ? <CopyLine value={address} /> : null}
-                            <p className="text-xs text-muted-foreground">
-                                {t("downloads.mobile.webNotifications")}
-                            </p>
-                            <div className="flex flex-col text-xs">{guide}</div>
-                        </>
+                    {iosWay === "paid" && paid ? (
+                        paid
                     ) : (
-                        <>
-                            {iosWay === "paid" && paid ? (
-                                paid
-                            ) : (
-                                <IosChoice.Provider value={iosWay}>{ios}</IosChoice.Provider>
-                            )}
-                            {iosWay === "sidestore" ? (
-                                <a
-                                    href={INSTALL_GUIDES.SideStore}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className={`${LINK} text-xs`}
-                                >
-                                    {t("downloads.mobile.sidestoreGuide")}
-                                </a>
-                            ) : null}
-                            {iosWay === "altstore" ? (
-                                <p className="text-xs text-muted-foreground">
-                                    {t("downloads.mobile.altstorePal")}
-                                </p>
-                            ) : null}
-                        <div>
-                            <StepsDialog
-                                label={t("downloads.mobile.iosOpen")}
-                                title={t("downloads.mobile.iosTitle")}
-                            >
-                                {iosWay === "paid" ? (
-                                    <p className="text-muted-foreground">{t("downloads.mobile.paid")}</p>
-                                ) : (
-                                    <>
-                                        <ol className="list-decimal ps-5">
-                                            <li>
-                                                {t("downloads.mobile.stepTool")}{" "}
-                                                <a
-                                                    href={INSTALL_GUIDES[tool]}
-                                                    target="_blank"
-                                                    rel="noreferrer"
-                                                    className="text-primary underline"
-                                                >
-                                                    {tool}
-                                                </a>
-                                            </li>
-                                            <li>{t("downloads.mobile.stepSource", { tool })}</li>
-                                            <li>{t("downloads.mobile.stepInstall", { tool })}</li>
-                                        </ol>
-                                        <div className="min-w-0">
-                                            <p className="font-medium">{t("downloads.mobile.freeTitle")}</p>
-                                            <ul className="list-disc ps-5 text-muted-foreground">
-                                                {limits.map((limit) => (
-                                                    <li key={limit}>{t(`downloads.mobile.${limit}`)}</li>
-                                                ))}
-                                            </ul>
-                                        </div>
-                                    </>
-                                )}
-                                <p className="text-muted-foreground">{t("downloads.mobile.eu")}</p>
-                                {guide}
-                            </StepsDialog>
-                        </div>
-                        </>
+                        <IosChoice.Provider value={iosWay}>{ios}</IosChoice.Provider>
                     )}
+                    {iosWay === "sidestore" ? (
+                        <a
+                            href={INSTALL_GUIDES.SideStore}
+                            target="_blank"
+                            rel="noreferrer"
+                            className={`${LINK} text-xs`}
+                        >
+                            {t("downloads.mobile.sidestoreGuide")}
+                        </a>
+                    ) : null}
+                    {iosWay === "altstore" ? (
+                        <p className="text-xs text-muted-foreground">
+                            {t("downloads.mobile.altstorePal")}
+                        </p>
+                    ) : null}
+                    <div>
+                        <StepsDialog
+                            label={t("downloads.mobile.iosOpen")}
+                            title={t("downloads.mobile.iosTitle")}
+                        >
+                            {iosWay === "paid" ? (
+                                <p className="text-muted-foreground">{t("downloads.mobile.paid")}</p>
+                            ) : (
+                                <>
+                                    <ol className="list-decimal ps-5">
+                                        <li>
+                                            {t("downloads.mobile.stepTool")}{" "}
+                                            <a
+                                                href={INSTALL_GUIDES[tool]}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="text-primary underline"
+                                            >
+                                                {tool}
+                                            </a>
+                                        </li>
+                                        <li>{t("downloads.mobile.stepSource", { tool })}</li>
+                                        <li>{t("downloads.mobile.stepInstall", { tool })}</li>
+                                    </ol>
+                                    <div className="min-w-0">
+                                        <p className="font-medium">{t("downloads.mobile.freeTitle")}</p>
+                                        <ul className="list-disc ps-5 text-muted-foreground">
+                                            {limits.map((limit) => (
+                                                <li key={limit}>{t(`downloads.mobile.${limit}`)}</li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                </>
+                            )}
+                            <p className="text-muted-foreground">{t("downloads.mobile.eu")}</p>
+                            {guide}
+                        </StepsDialog>
+                    </div>
                 </>
             )}
         </div>

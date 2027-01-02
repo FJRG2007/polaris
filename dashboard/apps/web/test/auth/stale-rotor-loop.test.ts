@@ -116,11 +116,13 @@ vi.mock("@/lib/chat/e2ee/flag", () => ({
 vi.mock("@/lib/phone-country", () => ({ requestPhoneCountry: async () => null }));
 vi.mock("@/lib/ip-location", () => ({ locate: vi.fn() }));
 vi.mock("@/app/oauth/login/login-form", () => ({ LoginForm: () => null }));
+vi.mock("@/app/oauth/login/session-restore", () => ({ SessionRestore: () => null }));
 vi.mock("@/components/i18n/messages", () => ({ Messages: () => null }));
 vi.mock("@/components/session-risk/risk-status", () => ({ RiskStatus: () => null }));
 
 const { guardSession } = await import("@/lib/session-guard");
 const { default: LoginPage } = await import("@/app/oauth/login/page");
+const { SessionRestore } = await import("@/app/oauth/login/session-restore");
 
 const OWNER = "00000000-0000-4000-8000-0000000000a1";
 const SESSION = "00000000-0000-4000-8000-0000000000b1";
@@ -210,6 +212,21 @@ describe("a browser left holding the previous rotating token", () => {
         await expect(signInPage()).rejects.toThrow("redirect:/oauth/login?fresh=1&redirect=%2Fdrive");
         expect(alive).toBe(true);
         await expect(again()).resolves.toBeTruthy();
+        expect(alive).toBe(false);
+        expect(db.endedSession.upsert.mock.calls[0]![0].create).toMatchObject({ reason: "stale" });
+    });
+
+    it("is let to prove itself before anything ends, when the session has a device key", async () => {
+        db.sessionState.findUnique.mockResolvedValue({ ...state(), risk: { keyId: "A".repeat(43) } });
+        for (const headers of [page(), script()]) {
+            sent.headers = headers;
+            expect(await guard()).toEqual({ ...refused, provable: true });
+            expect(await signInPage()).toMatchObject({ type: SessionRestore, props: { back: "/drive" } });
+            expect(alive).toBe(true);
+        }
+        // Back from there without the key's answer: over, and it says so.
+        sent.headers = page();
+        await LoginPage({ searchParams: Promise.resolve({ redirect: "/drive", fresh: "2" }) });
         expect(alive).toBe(false);
         expect(db.endedSession.upsert.mock.calls[0]![0].create).toMatchObject({ reason: "stale" });
     });

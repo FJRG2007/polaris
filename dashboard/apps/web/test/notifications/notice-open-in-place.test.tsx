@@ -16,6 +16,8 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 
 const markRead = vi.fn();
 const remove = vi.fn();
+const markManyRead = vi.fn();
+const removeMany = vi.fn();
 let items: NotificationView[] = [];
 
 vi.mock("@/components/notifications/notifications-provider", () => ({
@@ -26,8 +28,8 @@ vi.mock("@/components/notifications/notifications-provider", () => ({
         markAllRead: vi.fn(),
         remove,
         clearAll: vi.fn(),
-        markManyRead: vi.fn(),
-        removeMany: vi.fn(),
+        markManyRead,
+        removeMany,
         holdRead: vi.fn()
     })
 }));
@@ -67,6 +69,8 @@ afterEach(() => {
     cleanup();
     markRead.mockReset();
     remove.mockReset();
+    markManyRead.mockReset();
+    removeMany.mockReset();
     window.history.replaceState(null, "", "/");
 });
 
@@ -194,6 +198,66 @@ describe("the bell", () => {
         fireEvent.click(screen.getByRole("menuitem", { name: /^Suspicious mining/ }));
         fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
         expect(remove).toHaveBeenCalledWith("n-fixture");
+    });
+});
+
+/** Three failed runs of one repository, newest first. */
+function failedRuns(): NotificationView[] {
+    return [3, 2, 1].map((at) =>
+        row({
+            id: `run-${at}`,
+            type: "runners.failed",
+            title: "A run failed in example/repo",
+            body: `Workflow ${at}`,
+            href: `/runners/runs/${at}`,
+            actionRequired: false,
+            createdAt: `2026-11-30T1${at}:00:00.000Z`
+        })
+    );
+}
+
+describe("alerts that say the same thing", () => {
+    it("are one row in the bell, which opens into each of them and reads them all", () => {
+        items = [...failedRuns(), row({})];
+        render(<NotificationBell />, { wrapper: MessagesWrapper });
+        const trigger = screen.getByRole("button", { name: /Notifications/ });
+        fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: "mouse" });
+        if (trigger.getAttribute("aria-expanded") !== "true") fireEvent.keyDown(trigger, { key: "Enter" });
+        const stacked = screen.getAllByRole("menuitem", { name: /^A run failed in example\/repo/ });
+        expect(stacked).toHaveLength(1);
+        expect(stacked[0]!.textContent).toContain("x3");
+
+        fireEvent.click(stacked[0]!);
+
+        expect(markManyRead).toHaveBeenCalledWith(["run-3", "run-2", "run-1"]);
+        expect(screen.getByRole("menuitem", { name: /^Workflow 2/ }).getAttribute("href")).toBe("/runners/runs/2");
+        fireEvent.click(screen.getByRole("menuitem", { name: "Delete all 3" }));
+        expect(removeMany).toHaveBeenCalledWith(["run-3", "run-2", "run-1"]);
+    });
+
+    it("are one row in the history, and deleting it deletes them all", () => {
+        items = failedRuns();
+        render(<NotificationsView />, { wrapper: MessagesWrapper });
+        const titles = screen.getAllByRole("button", { name: /^A run failed in example\/repo/ });
+        expect(titles).toHaveLength(1);
+        fireEvent.click(titles[0]!);
+        expect(screen.getByRole("link", { name: /^Workflow 1/ }).getAttribute("href")).toBe("/runners/runs/1");
+        fireEvent.click(screen.getByRole("button", { name: "Delete all 3" }));
+        expect(removeMany).toHaveBeenCalledWith(["run-3", "run-2", "run-1"]);
+    });
+
+    it("are listed one by one when something is searched for", () => {
+        items = failedRuns();
+        render(<NotificationsView />, { wrapper: MessagesWrapper });
+        fireEvent.change(screen.getByPlaceholderText("Search notifications"), { target: { value: "failed" } });
+        expect(screen.getAllByRole("button", { name: /^A run failed in example\/repo/ })).toHaveLength(3);
+    });
+
+    it("open from a link to any one of them", () => {
+        window.history.replaceState(null, "", "/account/notifications?notice=run-2");
+        items = failedRuns();
+        render(<NotificationsView />, { wrapper: MessagesWrapper });
+        expect(screen.getByRole("link", { name: /^Workflow 2/ })).toBeTruthy();
     });
 });
 

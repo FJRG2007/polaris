@@ -4535,8 +4535,6 @@
             "otherHint": "Any OpenAI-compatible program takes this address and a key.",
             "example": "Example",
             "formats": "Other formats",
-            "noHost": "The API has no hostname of its own yet.",
-            "domains": "Set one in Domains",
             "toolLabel": "Coding tool"
         },
         "ollamaMode": {

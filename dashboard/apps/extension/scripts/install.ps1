@@ -52,6 +52,10 @@ function Invoke-PolarisExtensionInstall {
     # stand-in; the task carries it so a scheduled run asks the same place.
     $api = if ($Api) { $Api } elseif ($env:POLARIS_GITHUB_API) { $env:POLARIS_GITHUB_API } else { "https://api.github.com" }
     $api = $api.TrimEnd("/")
+    # Where the same release is when the API will not answer (Get-UnlistedRelease).
+    $official = $api -eq "https://api.github.com"
+    $raw = if ($official) { "https://raw.githubusercontent.com" } else { "$api/raw" }
+    $site = if ($official) { "https://github.com" } else { "$api/site" }
     if ($Mode -notin @("install", "scheduled", "uninstall")) {
         Write-Host "polaris: '$Mode' is not something this script does. Run it with no argument to install, or with 'uninstall'."
         return
@@ -134,6 +138,30 @@ function Invoke-PolarisExtensionInstall {
         }
     }
 
+    # The API answers 60 unsigned calls an hour for a whole household: every device
+    # and server behind one address. Once they are spent it refuses this script too,
+    # while the files themselves are not counted. So the version is read from the
+    # repository and the package from its fixed address. No digest is published
+    # there, so the package stands on its other checks; the updater is left alone.
+    function Get-UnlistedRelease {
+        $head = @{ "User-Agent" = "polaris-extension-installer" }
+        try {
+            $held = Invoke-WebRequest -Uri "$raw/$repo/main/dashboard/apps/extension/package.json" -UseBasicParsing -Headers $head
+            $version = ($held.Content | ConvertFrom-Json).version
+            if ($version -notmatch '^\d+(\.\d+){1,3}$') { return $null }
+            $name = "polaris-extension-chrome.zip"
+            $url = "$site/$repo/releases/download/extension-v$version/$name"
+            # A version whose release is still being built is not there yet.
+            Invoke-WebRequest -Uri $url -Method Head -UseBasicParsing -Headers $head | Out-Null
+            return [pscustomobject]@{
+                tag_name = "extension-v$version"
+                assets = @([pscustomobject]@{ name = $name; digest = $null; browser_download_url = $url })
+            }
+        } catch {
+            return $null
+        }
+    }
+
     if ($Mode -eq "uninstall") {
         Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
         foreach ($path in @($dir, $updater, $logFile)) {
@@ -173,9 +201,13 @@ function Invoke-PolarisExtensionInstall {
                 }
             }
         } catch {
-            Write-Log "could not reach GitHub: $($_.Exception.Message)"
-            Set-Failure "unreachable" $_.Exception.Message
-            return
+            $refusal = $_.Exception.Message
+            $release = if ($pinned) { $null } else { Get-UnlistedRelease }
+            if (-not $release) {
+                Write-Log "could not reach GitHub: $refusal"
+                Set-Failure "unreachable" $refusal
+                return
+            }
         }
         if (-not $release) {
             Write-Log "no extension release has been published yet"

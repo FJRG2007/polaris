@@ -18,7 +18,15 @@ const queue = (
     apis: 0,
     ...over
 });
-const row = (type: string, read = false) => ({ type, read });
+let made = 0;
+const row = (type: string, read = false) => ({
+    id: `n-${++made}`,
+    type,
+    title: type,
+    createdAt: "2026-11-30T10:00:00.000Z",
+    actionRequired: false,
+    read
+});
 
 describe("the tab icon", () => {
     it("counts a waiting update once, though the bell and Management both hold it", () => {
@@ -42,6 +50,16 @@ describe("the tab icon", () => {
             // 2 bell + 3 admin + 2 chat, less the one report the bell also holds.
             6
         );
+    });
+
+    it("counts alerts that say the same thing once, as the bell does", () => {
+        expect(
+            tabWaiting({
+                bell: [row("deploy.failed"), row("deploy.failed"), row("deploy.failed")],
+                apps: {},
+                admin: queue()
+            })
+        ).toBe(1);
     });
 
     it("keeps Management's count once the notification about it was read", () => {

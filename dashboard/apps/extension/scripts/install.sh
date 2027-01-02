@@ -125,6 +125,23 @@ newest_extension_tag() {
         '
 }
 
+# The newest extension release when the API will not say. It answers 60 unsigned
+# calls an hour for a whole household: every device and server behind one address.
+# Once they are spent it refuses this script too, while the files themselves are
+# not counted. So the version is read from the repository and the package from its
+# fixed address. No digest is published there, so the package stands on its other
+# checks. A version whose release is still being built is not there yet.
+case "$API" in
+    https://api.github.com) RAW=https://raw.githubusercontent.com SITE=https://github.com ;;
+    *) RAW=$API/raw SITE=$API/site ;;
+esac
+package_url() { printf '%s/%s/releases/download/%s/polaris-extension-chrome.zip' "$SITE" "$REPO" "$1"; }
+unlisted_extension_tag() {
+    listed=$(fetch "$RAW/$REPO/main/dashboard/apps/extension/package.json" |
+        sed -n 's/.*"version": *"\([0-9][0-9.]*\)".*/extension-v\1/p' | head -n1)
+    [ -n "$listed" ] && fetch -I "$(package_url "$listed")" >/dev/null && printf '%s' "$listed"
+}
+
 # One asset of a release, as "<url> <digest>" (the digest may be absent), for
 # the first asset whose name matches the pattern.
 #
@@ -394,6 +411,7 @@ main() {
         tag=$POLARIS_EXTENSION_TAG
     else
         tag=$(newest_extension_tag) || tag=""
+        [ -n "$tag" ] || tag=$(unlisted_extension_tag) || tag=""
     fi
     [ -n "$tag" ] || {
         fail unreachable "" "no extension release has been published yet, or GitHub could not be reached"
@@ -402,8 +420,11 @@ main() {
     version=${tag#extension-v}
 
     release=$(fetch "$API/repos/$REPO/releases/tags/$tag") || {
-        fail unreachable "$tag" "could not read release $tag"
-        return 1
+        if [ "$pinned" = 1 ] || ! fetch -I "$(package_url "$tag")" >/dev/null; then
+            fail unreachable "$tag" "could not read release $tag"
+            return 1
+        fi
+        release="\"browser_download_url\": \"$(package_url "$tag")\""
     }
     package=$(asset_of "$release" 'chrome.*[.]zip$')
     [ -n "$package" ] || {

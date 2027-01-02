@@ -5,12 +5,13 @@
  * runs by day, and each workflow and job beside them.
  */
 
+import { RowsWaiting } from "@/app/(app)/apps/runners/waiting";
 import { useState } from "react";
 import { readPoll } from "@/lib/poll-fetch";
 import { downloadCsv } from "@/lib/runners/csv";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import type { Read } from "@/lib/runners/actions-api";
-import { Button, Select, Skeleton } from "@polaris/ui";
+import { Button, Select } from "@polaris/ui";
 import type { DayFigures, Figures } from "@/lib/runners/insight";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ProblemNote, useLive } from "@/app/(app)/apps/runners/live";
@@ -109,7 +110,7 @@ export function InsightTab({ repo }: { repo: string }) {
             ) : null}
             {!data ? (
                 read.problem ? null : (
-                    <Skeleton className="h-64 w-full" />
+                    <RowsWaiting />
                 )
             ) : !data.runs.total ? (
                 <p className="text-sm text-muted-foreground">{t("insight.empty")}</p>

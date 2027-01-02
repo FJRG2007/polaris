@@ -758,7 +758,7 @@
         },
         "runnersYourRunFailed": {
             "label": "Your run failed",
-            "description": "A workflow run you started did not succeed."
+            "description": "A workflow run you started on another branch did not succeed. Once per branch until it passes."
         },
         "runnersApproval": {
             "label": "A run waits for approval",

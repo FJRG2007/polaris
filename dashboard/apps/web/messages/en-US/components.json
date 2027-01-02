@@ -223,7 +223,9 @@
         "markRead": "Mark as read",
         "viewAll": "View all",
         "repeated": "x{count}",
-        "repeatedTimes": "Repeated {count} times"
+        "repeatedTimes": "Repeated {count} times",
+        "stackMore": "Show {count} more",
+        "stackDelete": "Delete all {count}"
     },
     "audience": {
         "admins": "Admins",

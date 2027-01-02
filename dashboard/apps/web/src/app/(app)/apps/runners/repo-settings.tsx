@@ -1,5 +1,5 @@
+import { RowsWaiting } from "./waiting";
 import { Suspense } from "react";
-import { Skeleton } from "@polaris/ui";
 import { CiSection } from "./ci-section";
 import { RepoPolicyCard } from "./repos/repos-view";
 import { SecretsView } from "./secrets/secrets-view";
@@ -58,7 +58,7 @@ export async function RepoSettings({ ownerId, repoKey }: { ownerId: string; repo
     return (
         <div className="flex flex-col gap-6">
             {ciRepo ? (
-                <Suspense fallback={<Skeleton className="h-24 w-full" />}>
+                <Suspense fallback={<RowsWaiting rows={2} />}>
                     <CiSection repo={ciRepo} />
                 </Suspense>
             ) : null}

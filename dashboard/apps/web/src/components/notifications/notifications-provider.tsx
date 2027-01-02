@@ -58,6 +58,7 @@ import {
     markNotificationsReadAction
 } from "@/app/(app)/account/notifications/actions";
 import { useShelfScope, useShelfSeed } from "@/components/shelf-scope";
+import { unreadStacks } from "@/lib/notifications/stacks";
 import { conversationLink } from "@/lib/mailbox/conversation-link";
 
 export interface NotificationFeed {
@@ -308,7 +309,8 @@ export function NotificationsProvider({
     }, []);
 
     const value = useMemo<NotificationFeed>(() => {
-        const unread = items.reduce((total, row) => (row.read ? total : total + 1), 0);
+        // Alerts that say the same thing are drawn as one, and counted as one.
+        const unread = unreadStacks(items);
         return {
             items,
             unread,
@@ -331,9 +333,9 @@ export function NotificationsProvider({
                 // Only the ones that would actually change: marking twenty rows
                 // of which two are unread is two rows of work, and a write that
                 // changes nothing still costs a round trip and a rollback path.
-                const unreadIds = items
-                    .filter((row) => !row.read && ids.includes(row.id))
-                    .map((row) => row.id);
+                // One paged in from before the feed is not known here, so it goes.
+                const read = new Set(items.filter((row) => row.read).map((row) => row.id));
+                const unreadIds = ids.filter((id) => !read.has(id));
                 if (unreadIds.length === 0) return;
                 apply({ kind: "readMany", ids: unreadIds }, () =>
                     markNotificationsReadAction({ ids: unreadIds })
@@ -382,11 +384,9 @@ export function NotificationsProvider({
                 };
             },
             removeMany: (ids) => {
-                const present = items.filter((row) => ids.includes(row.id)).map((row) => row.id);
-                if (present.length === 0) return;
-                apply({ kind: "removeMany", ids: present }, () =>
-                    deleteNotificationsAction({ ids: present })
-                );
+                if (ids.length === 0) return;
+                const gone = [...ids];
+                apply({ kind: "removeMany", ids: gone }, () => deleteNotificationsAction({ ids: gone }));
             }
         };
     }, [items, apply]);

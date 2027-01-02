@@ -288,6 +288,8 @@ export interface ProofResult {
     /** The server always answers `false` now (BUG-0387): a lost key, rotor or
      *  DBSC cookie only unbinds the session and re-enrolls, never asks again. */
     readonly askAgain?: boolean;
+    /** The server took the report: this browser holds a token it accepts. */
+    readonly served?: boolean;
 }
 
 /** Whether a 401 is the server ending this session as stolen, rather than a
@@ -377,5 +379,5 @@ export async function proveSession(): Promise<ProofResult> {
             // Could not keep the key: the session simply stays unbound.
         }
     }
-    return { ended: false, status: body.status };
+    return { ended: false, status: body.status, served: true };
 }

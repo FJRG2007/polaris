@@ -23,9 +23,15 @@ vi.mock("@polaris/db", () => ({
     prisma: {
         user: { findUnique: async () => ({ name: "Sample Person" }) },
         notification: {
-            count: async (query: { where: { OR?: unknown } }) => {
+            findMany: async (query: { where: { OR?: unknown } }) => {
                 counted.push(query.where);
-                return query.where.OR ? 1 : 4;
+                return Array.from({ length: query.where.OR ? 1 : 4 }, (_, at) => ({
+                    id: `n-${at}`,
+                    type: "deploy.failed",
+                    title: `Service ${at} did not deploy`,
+                    createdAt: new Date("2026-11-30T10:00:00.000Z"),
+                    actionRequired: false
+                }));
             }
         }
     }
