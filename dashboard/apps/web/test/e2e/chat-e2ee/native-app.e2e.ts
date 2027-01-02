@@ -34,6 +34,24 @@ async function keepLog(phone: AndroidDevice, name: string): Promise<void> {
 }
 
 /**
+ * How long the app's page took to open, and where the time went: a slow answer
+ * and a slow phone look the same from outside. Milliseconds from the navigation.
+ */
+async function openTimes(page: Page): Promise<string> {
+    return Promise.race([
+        page.evaluate(() => {
+            const at = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+            const files = performance.getEntriesByType("resource") as PerformanceResourceTiming[];
+            const last = files.reduce((end, file) => Math.max(end, file.responseEnd), 0);
+            return at
+                ? `first byte ${Math.round(at.responseStart)}, page received ${Math.round(at.responseEnd)}, ready ${Math.round(at.domContentLoadedEventEnd)}, loaded ${Math.round(at.loadEventEnd)}, ${files.length} files until ${Math.round(last)}, now ${Math.round(performance.now())}`
+                : "unknown";
+        }),
+        new Promise<string>((resolve) => setTimeout(() => resolve("the page did not answer"), 20_000))
+    ]).catch((caught: unknown) => String(caught).slice(0, 200));
+}
+
+/**
  * The app's page, once it answers. The app has been found gone from the screen just
  * after it opened, and its page then never answers, with nothing to say so. Each start
  * gets a limit and the app is opened again, twice at most; what the phone wrote
@@ -123,7 +141,12 @@ describe.skipIf(!ON)("the Android app in a sealed conversation", () => {
         context = await session.personContext(browser);
         await context.tracing.start({ screenshots: true, snapshots: true });
         const bea = await session.signIn(context, "bea");
-        await session.openChat(abe, channel);
+        const opening = Date.now();
+        try {
+            await session.openChat(abe, channel);
+        } finally {
+            console.log(`Android: the chat took ${Date.now() - opening} ms to open (${await openTimes(abe)})`);
+        }
         await session.openChat(bea, channel);
 
         const tag = session.tag("na");
