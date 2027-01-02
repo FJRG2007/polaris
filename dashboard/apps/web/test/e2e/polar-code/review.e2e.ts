@@ -146,17 +146,23 @@ const runsOf = (pull: Pull) =>
     });
 
 /** Waits until the pull request has `count` runs and none of them is open. */
-function settled(pull: Pull, count: number) {
+async function settled(pull: Pull, count: number) {
     return s.eventually(
         `${count} ended run(s) of #${pull.number}`,
-        15 * MINUTE,
+        10 * MINUTE,
         async () => {
             const runs = await runsOf(pull);
             const open = runs.some((run) => run.state === "queued" || run.state === "running");
             return runs.length >= count && !open ? runs : null;
         },
         3_000
-    );
+    ).catch(async (caught: Error) => {
+        const runs = await prisma.agentRun.findMany({
+            where: { repoId, prNumber: pull.number },
+            select: { id: true, trigger: true, state: true, error: true, containerId: true, createdAt: true, startedAt: true }
+        });
+        throw new Error(`${caught.message}; its runs: ${JSON.stringify(runs)}`);
+    });
 }
 
 const reviewsOf = async (head: string) => (await github()).reviews.filter((review) => review.commit_id === head);

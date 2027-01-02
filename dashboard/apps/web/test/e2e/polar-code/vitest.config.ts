@@ -21,6 +21,7 @@ export default defineConfig({
         sequence: { concurrent: false },
         testTimeout: 600_000,
         hookTimeout: 600_000,
-        reporters: ["default"]
+        // Each test as it ends, so a step cut by its limit still says how far it got.
+        reporters: ["verbose"]
     }
 });

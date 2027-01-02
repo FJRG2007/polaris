@@ -583,6 +583,11 @@ function repositoryApi(res, method, url, path, body, who) {
     const repo = `/repos/${FULL}`;
     let found;
     if (method === "GET" && path === repo) return json(res, 200, repository());
+    if (path === `${repo}/branches` && method === "GET") {
+        const first = (url.searchParams.get("page") ?? "1") === "1";
+        const names = first ? git(["for-each-ref", "--format=%(refname:short)", "refs/heads"]).split("\n").filter(Boolean) : [];
+        return json(res, 200, names.map((name) => ({ name, commit: { sha: shaOf(name) }, protected: false })));
+    }
     if (path === `${repo}/pulls` && method === "POST") return createPull(res, body);
     if (path === `${repo}/pulls` && method === "GET") {
         const head = url.searchParams.get("head")?.split(":").slice(1).join(":");
